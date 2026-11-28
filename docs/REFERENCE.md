@@ -43,14 +43,14 @@ Mihai Pop（`pop-lab.org`）在 UMD 讲授本科与研究生生物信息学课�
 | [Backtracking through the DP table](https://mpop.gitbook.io/bioinformatics-lecture-notes/inexact-alignment/backtracking-through-the-dynamic-programming-table) | 回溯阶段、`BASICS.md` §4.6 | "当前格最优则每一步都最优"；多解时任意一条都是合法最短路 |
 | [From edit distance to alignment scores](https://mpop.gitbook.io/bioinformatics-lecture-notes/inexact-alignment/from-edit-distance-to-alignment-scores) | 场景 `align`（NW/SW）、`BASICS.md` §5 | 用打分函数 `f(a,b)` 取代单位代价；改 `min` 为 `max`；转位操作会让问题变 NP-hard |
 | [Local alignment](https://mpop.gitbook.io/bioinformatics-lecture-notes/inexact-alignment/local-alignment) | 场景 `align` 的前缀 / 局部模式（`M` 切三档）、`BASICS.md` §5 | 负分归零的重启规则；前缀比对只从"最高分格"起回溯，边界罚分照付 |
-| [Gap penalties](https://mpop.gitbook.io/bioinformatics-lecture-notes/advanced-inexact-alignment/gap-penalties) | `BASICS.md` §11「我们没做的」 | 仿射空位罚分（我们只做线性） |
+| [Gap penalties](https://mpop.gitbook.io/bioinformatics-lecture-notes/advanced-inexact-alignment/gap-penalties) | 场景 `align` 的 `A` 键、`BASICS.md` §5.1 | 仿射空位：一段只开一次价，再按格延伸；三张表互相不能串 |
 | [Introduction to biology (for computer scientists)](https://mpop.gitbook.io/bioinformatics-lecture-notes/introduction-to-biology-for-computer-scientists) | `BASICS.md` §0、场景 `codon` 讲义 | 为什么是三个碱基（4² = 16 不够 20，4³ = 64 够）；简并性；起始/终止密码子与读框 |
 | [Introduction to phylogenetic inference](https://mpop.gitbook.io/bioinformatics-lecture-notes/phylogenetic-analysis/introduction-to-phylogenetic-inference) | 场景 `tree` 讲义、`BASICS.md` §6.4 | 叶子是现存样本、内部节点是共同祖先、二叉、枝长是进化量；树本身不给簇，要按高度切 |
 | [Models of evolution](https://mpop.gitbook.io/bioinformatics-lecture-notes/phylogenetic-analysis/models-of-evolution) | 场景 `tree` 的 `M`（p 距离 / JC 修正）、`BASICS.md` §6.1 | 观察到的差异会饱和到 75%，JC 用同一替换率反推距离 |
 | [Hierarchical clustering](https://mpop.gitbook.io/bioinformatics-lecture-notes/data-clustering/hierarchical-clustering)、[Distance-based phylogenetic analysis](https://mpop.gitbook.io/bioinformatics-lecture-notes/phylogenetic-analysis/distance-based-phylogenetic-analysis) | 场景 `tree`、`BASICS.md` §6.2 / §6.3 | 距离矩阵、逐次合并、按簇大小加权平均、树高与聚类顺序 |
 | [Distance-based phylogenetic analysis](https://mpop.gitbook.io/bioinformatics-lecture-notes/phylogenetic-analysis/distance-based-phylogenetic-analysis)（同页后半） | 场景 `nj`、`BASICS.md` §7 | 邻接法的 Q 判据、两根枝各算各的、叶深不齐 |
 | [Introduction to multiple sequence alignment](https://mpop.gitbook.io/bioinformatics-lecture-notes/multiple-sequence-alignment/introduction-to-multiple-sequence-alignment)、[Scoring systems for multiple alignments](https://mpop.gitbook.io/bioinformatics-lecture-notes/multiple-sequence-alignment/scoring-systems-for-multiple-alignments) | 场景 `msa`、`BASICS.md` §8 | 为什么不能填高维表、sum-of-pairs 的代价、启发式做法 |
-| [Introduction to exact string matching](https://mpop.gitbook.io/bioinformatics-lecture-notes/exact-string-matching/introduction-to-exact-string-matching) | 场景 `kmer`、`BASICS.md` §9 | 逐字匹配的用途；我们只取了最简单的"建索引 + 滑窗查"，KMP / Z / Boyer-Moore 没做 |
+| [Introduction to exact string matching](https://mpop.gitbook.io/bioinformatics-lecture-notes/exact-string-matching/introduction-to-exact-string-matching) | 场景 `kmer`、`BASICS.md` §9 | 逐字匹配的用途；我们只取了最简单的"建索引 + 滑窗查"，KMP / Z / Boyer-Moore 没做。容错一位用"枚举单碱基变体再查表"，不是近似匹配算法 |
 
 讲义里还有后缀结构、组装、profile HMM、motif 发现等部分，与当前十个场景无关，只登记不取用。
 
@@ -64,8 +64,9 @@ Mihai Pop（`pop-lab.org`）在 UMD 讲授本科与研究生生物信息学课�
    `匹配 0 / 错配 -1 / 空位 -1`（`Scoring::edit()`），显示时再取反成代价。
    这样编辑距离和 NW 走同一条代码路径，不需要第二套回溯。
 3. **不做 BLOSUM/PAM。** 打分只有 `+1 / -1 / -1` 三个整数，界面上的算术才好跟。
-4. **空位罚分是线性的。** 讲义的 `gap-penalties` 一节里的仿射罚分（开gap + 延伸）
-   没有实现，状态里也没有 `E/I/D` 三张表。
+4. **仿射空位只画最大值那张表。** 讲义写三张表 `E/I/D`（我们叫 `M/X/Y`），屏幕只显示它们
+   的最大值——三张并排在 1600×900 下每格只有四十来像素，数字读不清。三张表的数由旁白逐格
+   报出；`X` 只能从 `M` 开或从 `X` 续，这一点靠旁白和讲义讲，不靠画面。
 5. **UPGMA 与两种距离。** p 距离与 Jukes-Cantor 修正，没有邻接法（NJ）、没有最大似然。
 
 ### 1.4 许可与引用

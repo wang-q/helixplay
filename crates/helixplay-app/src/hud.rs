@@ -77,7 +77,7 @@ impl Label {
 /// The help card, in display order: pointer first, then transport, then the
 /// toggles, and the two function keys plus Esc last. Key and description live
 /// in one row so adding a shortcut cannot leave the two halves out of step.
-pub const HELP_ROWS: [(Label, Key); 17] = [
+pub const HELP_ROWS: [(Label, Key); 18] = [
     (Label::Gesture(Key::HelpClickName), Key::HelpClick),
     (Label::Key("Space"), Key::HelpPlay),
     (Label::Key("← / →"), Key::HelpStep),
@@ -87,6 +87,7 @@ pub const HELP_ROWS: [(Label, Key); 17] = [
     (Label::Key("G"), Key::HelpGallery),
     (Label::Key("E"), Key::HelpExample),
     (Label::Key("M"), Key::HelpMode),
+    (Label::Key("A"), Key::HelpGaps),
     (Label::Key("I"), Key::HelpFigure),
     (Label::Key("L"), Key::HelpLang),
     (Label::Key("T"), Key::HelpHandout),

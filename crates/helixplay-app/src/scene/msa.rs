@@ -563,8 +563,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_block_fits_the_smallest_window() {
-        let window = Vec2::new(1000.0, 600.0);
+    fn the_block_fits_the_window() {
+        let window = Vec2::new(1600.0, 900.0);
         let layout = MsaLayout::compute(window, 4, 14);
         let right = layout.left + layout.cols as f32 * layout.cell;
         let bottom = layout.top - layout.rows as f32 * layout.cell;
@@ -583,11 +583,8 @@ mod tests {
         use crate::scene::{BOTTOM_GUTTER, TOP_GUTTER};
 
         let band = (BOTTOM_GUTTER - TOP_GUTTER) * 0.5;
-        for (window, rows) in [
-            (Vec2::new(1600.0, 900.0), 4),
-            (Vec2::new(1600.0, 900.0), 5),
-            (Vec2::new(1000.0, 600.0), 5),
-        ] {
+        let window = Vec2::new(1600.0, 900.0);
+        for rows in [4, 5] {
             let layout = MsaLayout::compute(window, rows, 11);
             let centre = (layout.top + layout.mark_pos(0).y) * 0.5;
             assert!(

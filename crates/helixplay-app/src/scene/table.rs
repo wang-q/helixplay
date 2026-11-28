@@ -88,9 +88,9 @@ const INS: Phrase = Phrase::new("插入", "insert");
 /// A deletion.
 const DEL: Phrase = Phrase::new("删除", "delete");
 /// The zero-padded border.
-const BORDER: Phrase = Phrase::new("边界：一路空位", "border: gaps all the way");
+pub const BORDER: Phrase = Phrase::new("边界：一路空位", "border: gaps all the way");
 /// Traceback marker.
-const BACK: Phrase = Phrase::new("回溯", "backtrack");
+pub const BACK: Phrase = Phrase::new("回溯", "backtrack");
 /// Closing sentence for edit-distance scenes.
 const DONE_EDIT: Phrase = Phrase::new(
     "回到起点：这条路径就是最优编辑序列",

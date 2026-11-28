@@ -46,6 +46,10 @@ pub struct Options {
     /// Linkage for the tree: `average`, `single` or `complete`.
     #[arg(long)]
     pub linkage: Option<String>,
+    /// Price alignment gaps by run (open `-3`, extend `-1`) instead of per
+    /// column.
+    #[arg(long)]
+    pub affine: bool,
     /// Open the help card on start (useful for screenshots).
     #[arg(long)]
     pub help_card: bool,
@@ -82,6 +86,7 @@ impl Default for Options {
             mode: None,
             distance: None,
             linkage: None,
+            affine: false,
             help_card: false,
             handout: false,
             no_hud: false,

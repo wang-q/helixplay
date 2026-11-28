@@ -254,6 +254,10 @@ pub trait Driver: Send + Sync {
     /// Flips the scene's parameter, if it has one.
     fn toggle_parameter(&mut self);
 
+    /// Switches the gap model where the scene offers one; does nothing
+    /// elsewhere.
+    fn toggle_gaps(&mut self) {}
+
     /// Looks up an `--example` id; returns true when this scene owns it.
     fn select_example(&mut self, _id: &str) -> bool {
         false
@@ -388,6 +392,11 @@ impl Demo {
     /// Flips the open scene's parameter.
     pub fn toggle_parameter(&mut self) {
         self.current_mut().toggle_parameter();
+    }
+
+    /// Switches the open scene's gap model.
+    pub fn toggle_gaps(&mut self) {
+        self.current_mut().toggle_gaps();
     }
 
     /// The open table, if the scene draws one.

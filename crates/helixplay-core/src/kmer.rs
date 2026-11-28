@@ -5,8 +5,16 @@
 //! actually use first cut the query into overlapping k-mers, look each one up in
 //! an index of the target, and only align around the hits. This module builds
 //! that index and walks the query one window at a time.
+//!
+//! A window only has to match *exactly* to be found by a lookup, so a single
+//! substitution hides a real seed. Tolerating one mismatch does not mean
+//! scanning the target again: it means looking up every single-substitution
+//! variant of the window as well, which costs `3k` extra lookups per window.
 
 use crate::seq::Sequence;
+
+/// Alphabet the variant lookups walk.
+const BASES: [u8; 4] = *b"ACGT";
 
 /// One window of the query, and where the target holds it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -17,12 +25,26 @@ pub struct Probe {
     pub kmer: String,
     /// Positions in the target where this k-mer starts, in order.
     pub hits: Vec<usize>,
+    /// Positions matched by a one-substitution variant, in order. Empty unless
+    /// the trace tolerates a mismatch.
+    pub near: Vec<usize>,
 }
 
 impl Probe {
-    /// True when the index holds this k-mer.
+    /// True when the index holds this k-mer exactly.
     pub fn is_hit(&self) -> bool {
         !self.hits.is_empty()
+    }
+
+    /// True when this window found anywhere worth following up, exactly or one
+    /// letter off.
+    pub fn is_seed(&self) -> bool {
+        self.is_hit() || !self.near.is_empty()
+    }
+
+    /// Target positions this window seeds, exact hits first.
+    pub fn seeded(&self) -> impl Iterator<Item = usize> + '_ {
+        self.hits.iter().chain(self.near.iter()).copied()
     }
 }
 
@@ -35,6 +57,8 @@ pub struct KmerTrace {
     pub query: Sequence,
     /// Window length.
     pub k: usize,
+    /// Substitutions a window may carry and still seed; `0` or `1`.
+    pub mismatches: usize,
     /// Distinct k-mers of the target, in first-occurrence order.
     pub index: Vec<String>,
     /// Occurrences of each indexed k-mer.
@@ -49,6 +73,12 @@ impl KmerTrace {
         self.probes.len()
     }
 
+    /// Lookups one window costs: the k-mer itself, plus three per position when
+    /// a substitution is tolerated.
+    pub fn lookups_per_window(&self) -> usize {
+        1 + if self.mismatches == 0 { 0 } else { self.k * 3 }
+    }
+
     /// Total ticks: the finished index, then one probe per window.
     pub fn timeline_len(&self) -> usize {
         self.probes.len() + 1
@@ -59,7 +89,7 @@ impl KmerTrace {
         tick.checked_sub(1).and_then(|index| self.probes.get(index))
     }
 
-    /// Hits scored up to and including `tick`.
+    /// Windows that matched exactly up to and including `tick`.
     pub fn hits_until(&self, tick: usize) -> usize {
         self.probes
             .iter()
@@ -68,13 +98,53 @@ impl KmerTrace {
             .count()
     }
 
-    /// Target positions covered by a hit, as `(start, end)` pairs in order.
+    /// Windows worth following up, exact or one letter off, up to `tick`.
+    pub fn seeds_until(&self, tick: usize) -> usize {
+        self.probes
+            .iter()
+            .take(tick)
+            .filter(|probe| probe.is_seed())
+            .count()
+    }
+
+    /// Target positions covered by a seed, exact or one letter off.
     pub fn seeds(&self, tick: usize) -> Vec<(usize, usize)> {
+        self.covered(tick, true)
+    }
+
+    /// Target positions covered by an exact hit only.
+    pub fn exact_seeds(&self, tick: usize) -> Vec<(usize, usize)> {
+        self.covered(tick, false)
+    }
+
+    /// Target positions covered only by a one-substitution seed.
+    pub fn near_seeds(&self, tick: usize) -> Vec<(usize, usize)> {
         let mut seeds: Vec<(usize, usize)> = self
             .probes
             .iter()
             .take(tick)
-            .flat_map(|probe| probe.hits.iter().map(|at| (*at, *at + self.k)))
+            .flat_map(|probe| probe.near.iter().map(|at| (*at, *at + self.k)))
+            .collect();
+        seeds.sort_unstable();
+        seeds.dedup();
+        seeds
+    }
+
+    /// Union of exact and tolerant seeds when `tolerant`, exact seeds only
+    /// otherwise.
+    fn covered(&self, tick: usize, tolerant: bool) -> Vec<(usize, usize)> {
+        let mut seeds: Vec<(usize, usize)> = self
+            .probes
+            .iter()
+            .take(tick)
+            .flat_map(|probe| {
+                let near = if tolerant { &probe.near[..] } else { &[][..] };
+                probe
+                    .hits
+                    .iter()
+                    .chain(near.iter())
+                    .map(|at| (*at, *at + self.k))
+            })
             .collect();
         seeds.sort_unstable();
         seeds.dedup();
@@ -114,25 +184,67 @@ pub fn index(target: &Sequence, k: usize) -> (Vec<String>, Vec<usize>) {
     )
 }
 
-/// Builds the index of `target` and probes `query` against it.
+/// Builds the index of `target` and probes `query` against it, exact matches
+/// only.
 pub fn trace(target: &Sequence, query: &Sequence, k: usize) -> KmerTrace {
+    trace_with(target, query, k, 0)
+}
+
+/// Builds the index and probes `query`, tolerating `mismatches` substitutions.
+///
+/// Only `0` and `1` are modelled. A tolerant lookup costs the window itself plus
+/// one lookup per single-substitution variant (`3k` of them), which is exactly
+/// the trade this scene teaches; higher tolerances multiply the variants until
+/// the index stops paying for itself.
+pub fn trace_with(
+    target: &Sequence,
+    query: &Sequence,
+    k: usize,
+    mismatches: usize,
+) -> KmerTrace {
     assert!(k > 0, "a k-mer needs at least one residue");
+    assert!(mismatches <= 1, "only one substitution is modelled");
     let (index, counts) = index(target, k);
+    let target_residues = target.residues();
+    let positions_of = |kmer: &[u8]| -> Vec<usize> {
+        (0..=target_residues.len().saturating_sub(k))
+            .filter(|start| {
+                *start + k <= target_residues.len()
+                    && &target_residues[*start..*start + k] == kmer
+            })
+            .collect()
+    };
     let residues = query.residues();
     let mut probes = Vec::new();
     if residues.len() >= k {
         for at in 0..=residues.len() - k {
             let kmer = &residues[at..at + k];
-            let hits = (0..=target.len().saturating_sub(k))
-                .filter(|start| {
-                    *start + k <= target.len()
-                        && &target.residues()[*start..*start + k] == kmer
-                })
-                .collect();
+            let hits = positions_of(kmer);
+            let mut near: Vec<usize> = Vec::new();
+            if mismatches > 0 {
+                let mut variant = kmer.to_vec();
+                for position in 0..k {
+                    let original = variant[position];
+                    for base in BASES {
+                        if base == original {
+                            continue;
+                        }
+                        variant[position] = base;
+                        if index.iter().any(|entry| entry.as_bytes() == variant) {
+                            near.extend(positions_of(&variant));
+                        }
+                    }
+                    variant[position] = original;
+                }
+                near.sort_unstable();
+                near.dedup();
+                near.retain(|start| !hits.contains(start));
+            }
             probes.push(Probe {
                 at,
                 kmer: String::from_utf8_lossy(kmer).into_owned(),
                 hits,
+                near,
             });
         }
     }
@@ -140,6 +252,7 @@ pub fn trace(target: &Sequence, query: &Sequence, k: usize) -> KmerTrace {
         target: target.clone(),
         query: query.clone(),
         k,
+        mismatches,
         index,
         counts,
         probes,
@@ -160,6 +273,8 @@ pub struct KmerExample {
     pub query: (&'static str, &'static str),
     /// Window length.
     pub k: usize,
+    /// Substitutions a window may carry and still seed.
+    pub mismatches: usize,
 }
 
 impl KmerExample {
@@ -176,11 +291,13 @@ impl KmerExample {
     /// Builds the seeding trace of this example.
     pub fn trace(&self) -> KmerTrace {
         let (target, query) = self.sequences();
-        trace(&target, &query, self.k)
+        trace_with(&target, &query, self.k, self.mismatches)
     }
 }
 
-/// Seeding examples, shortest target first.
+/// Seeding examples, shortest target first. The first two share their sequences
+/// on purpose: pressing `E` flips only the tolerance, so the extra seeds are the
+/// whole difference on screen.
 pub static EXAMPLES: &[KmerExample] = &[
     KmerExample {
         id: "kmer-read",
@@ -189,6 +306,16 @@ pub static EXAMPLES: &[KmerExample] = &[
         target: ("ref", "ACGTTGCAGATTACAGGCTAA"),
         query: ("read", "GCAGATTTAC"),
         k: 4,
+        mismatches: 0,
+    },
+    KmerExample {
+        id: "kmer-sloppy",
+        zh: "差一位",
+        en: "One off",
+        target: ("ref", "ACGTTGCAGATTACAGGCTAA"),
+        query: ("read", "GCAGATTTAC"),
+        k: 4,
+        mismatches: 1,
     },
     KmerExample {
         id: "kmer-short",
@@ -197,6 +324,7 @@ pub static EXAMPLES: &[KmerExample] = &[
         target: ("ref", "ACGTTGCAGATTACAGGCTAA"),
         query: ("read", "TTGCAGATTAC"),
         k: 3,
+        mismatches: 0,
     },
 ];
 
@@ -287,5 +415,64 @@ mod tests {
         let trace = trace(&seq("t", "ACGTACGT"), &seq("q", "CGT"), 3);
         assert_eq!(trace.window_count(), 1);
         assert_eq!(trace.probes[0].hits, vec![1, 5]);
+    }
+
+    /// Seeds found by tolerance really do sit one substitution away, and they
+    /// point at positions the exact pass could not reach.
+    #[test]
+    fn a_tolerant_pass_reaches_windows_the_index_misses() {
+        let strict = example("kmer-read").unwrap().trace();
+        let sloppy = example("kmer-sloppy").unwrap().trace();
+        let target = sloppy.target.text();
+        let mut rescued = 0;
+        for (a, b) in strict.probes.iter().zip(&sloppy.probes) {
+            assert_eq!(a.kmer, b.kmer);
+            assert_eq!(a.hits, b.hits, "tolerance must not change exact hits");
+            if !b.near.is_empty() && b.hits.is_empty() {
+                rescued += 1;
+            }
+            for at in &b.near {
+                assert!(!b.hits.contains(at), "{} hit twice", b.kmer);
+                let slice = &target[*at..*at + sloppy.k];
+                let differing = slice
+                    .bytes()
+                    .zip(b.kmer.bytes())
+                    .filter(|(x, y)| x != y)
+                    .count();
+                assert_eq!(differing, 1, "{slice} vs {}", b.kmer);
+            }
+        }
+        assert!(
+            rescued > 0,
+            "the example needs a window only tolerance finds"
+        );
+        assert_eq!(sloppy.window_count(), strict.window_count());
+        assert!(
+            sloppy.seeds_until(sloppy.window_count())
+                > strict.seeds_until(strict.window_count())
+        );
+    }
+
+    #[test]
+    fn a_tolerant_window_costs_three_lookups_per_position() {
+        let strict = example("kmer-read").unwrap().trace();
+        let sloppy = example("kmer-sloppy").unwrap().trace();
+        assert_eq!(strict.lookups_per_window(), 1);
+        assert_eq!(sloppy.lookups_per_window(), 1 + 3 * sloppy.k);
+    }
+
+    #[test]
+    fn tolerant_seeds_stay_separate_from_exact_ones() {
+        let trace = example("kmer-sloppy").unwrap().trace();
+        let last = trace.window_count();
+        let near = trace.near_seeds(last);
+        assert!(!near.is_empty());
+        let all = trace.seeds(last);
+        // Every tolerant seed is part of the covered set, and the exact set is
+        // what it was without tolerance.
+        for seed in &near {
+            assert!(all.contains(seed), "{seed:?}");
+        }
+        assert!(trace.seeds(last).len() > near.len());
     }
 }

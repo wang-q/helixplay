@@ -27,7 +27,8 @@
 - **序列比对**：Needleman–Wunsch（全局）、前缀比对（两端可不用完）与 Smith–Waterman
   （局部），按 `M` 依次切换。每一格显示得分，当前格的三个候选来源（对角 / 上 / 左）用箭头
   标出，右上角实时显示当前最高分、一致度、匹配 / 错配 / 空位。回溯阶段逐格揭示路径与最终
-  对齐结果。
+  对齐结果。`A` 把空位换成仿射计费：一段先付 3、之后每格只付 1，所以两段各一格（6）比一段
+  两格（4）贵；旁白逐格报出 M / X / Y 三张表的值与谁赢，统计里多一行空位段数。
 - **k-mer 种子**：整条序列比一遍太慢，先找"几乎一定对得上"的短串。目标序列的每个 k-mer
   记下出现位置做成索引（上方那张表），查询序列从右往左滑窗，命中就在下方画出下划线——那些
   就是种子。`E` 换成 k=3 的样例：命中更多也更碎，这就是 k 的取舍。
@@ -124,6 +125,7 @@ cargo run -p helixplay-app -- --scene tree --windowed    # 直接打开树场景
 | `--gallery` | 启动就打开画廊（截图用） |
 | `--example <id>` | 内置样例 id（见下）；`--example AUG` 或任何三联体直接读那个密码子 |
 | `--mode global\|prefix\|local` | 比对递推式（树场景忽略） |
+| `--affine` | 比对场景启动即用仿射空位（开 3 续 1），等同按 `A` |
 | `--distance p\|jc` | 树的距离模型：p 距离或 Jukes–Cantor 修正（邻接法同样认） |
 | `--linkage average\|single\|complete` | 树的合并规则：平均（UPGMA）/ 单链 / 全链 |
 | `--lang zh\|en` | 界面语言 |
@@ -159,6 +161,7 @@ py -3 tools/shot_stats.py bands shots/review/msa.png                # 构图先�
 | G | 打开 / 关闭画廊（↑↓ 选择，Enter 打开） |
 | E | 换下一个样例；密码子场景里是下一个三联体 |
 | M | 切换比对模式（全局 / 前缀 / 局部），或树的合并规则与距离模型（p / JC） |
+| A | 序列比对：空位按段计费（仿射，开 3 续 1）⇄ 按格计费（线性） |
 | I | 密码子卡片：平面结构式 ⇄ 三维模型 |
 | L | 中英切换 |
 | T | 打开 / 关闭这一屏的讲义（两到四段，按场景复杂度） |
@@ -184,9 +187,11 @@ py -3 tools/shot_stats.py bands shots/review/msa.png                # 构图先�
 | `edit-words` | 编辑距离 | `kitten` vs `sitting`，两次替换 + 一次插入，距离 3 |
 | `dna-global` | 比对 | `GATTACA` vs `GCATGCA`，经典短例 |
 | `dna-local` | 比对 | 两条 read 共享一段 `ACGT` 核心 |
+| `dna-indel` | 比对 | 两处缺失：线性拆成两段空位，仿射并成一段（`A` 切换看差别） |
 | `protein` | 比对 | `HEAGAWGHEE` vs `PAWHEAE`（Durbin 书里的例子） |
 | `dna-long` | 比对 | 21×20，用来看密集表格下的可读性 |
 | `kmer-read` | k-mer | k=4，两条 read 共享一段核心，命中有间隔 |
+| `kmer-sloppy` | k-mer | 同一对序列，允许差一位：7 个窗口全成种子（5 个精确 + 2 个容错） |
 | `kmer-short` | k-mer | k=3，命中更多也更碎 |
 | `apes` | 树 | 四种人科序列，12 个位点 |
 | `strains` | 树 | 六个菌株，16 个位点 |
@@ -208,12 +213,14 @@ cargo run -p helixplay-core --example trace -- change --example change-coins --s
 cargo run -p helixplay-core --example trace -- tour --example tour-lecture --steps
 cargo run -p helixplay-core --example trace -- align --example dna-global
 cargo run -p helixplay-core --example trace -- align --example dna-local --mode local --steps
+cargo run -p helixplay-core --example trace -- align --example dna-indel --affine  # 两段空位并成一段
 cargo run -p helixplay-core --example trace -- edit --example edit-words   # 代价表 + 操作计数
 cargo run -p helixplay-core --example trace -- pair GATTACA GCATGCA        # 临时比对两条序列
 cargo run -p helixplay-core --example trace -- tree --example apes          # 距离矩阵 + 合并顺序
 cargo run -p helixplay-core --example trace -- tree --example apes --linkage single
 cargo run -p helixplay-core --example trace -- nj --example nj-rates        # Q 表 + 每次合并的两枝
 cargo run -p helixplay-core --example trace -- kmer --example kmer-read     # 索引 + 每个窗口的命中
+cargo run -p helixplay-core --example trace -- kmer --example kmer-sloppy   # 多一列差一位的命中
 cargo run -p helixplay-core --example trace -- msa --example msa-reads      # 每次合并后的行
 ```
 
@@ -231,8 +238,11 @@ cargo install trunk                     # 只需一次
 powershell -ExecutionPolicy Bypass -File tools/build_wasm.ps1 -Release
 ```
 
-产物在 `dist-web/`（wasm 36 MB，gzip 后 11 MB），进入该目录双击 `serve.cmd` 即可
-（`file://` 不能加载 wasm）。开发时直接 `trunk serve` 有热重载。
+产物在 `dist-web/`（wasm 38 MB，gzip 后 12 MB），进入该目录双击 `serve.cmd` 即可
+（`file://` 不能加载 wasm）。开发时直接 `trunk serve` 有热重载。这个数是 wasm-bindgen
+之后、**没过 wasm-opt** 的体积：`[profile.release]` 里的 `strip = "symbols"` 会让
+wasm-bindgen 丢掉 `target_features` 段，Trunk 于是跳过 wasm-opt。想再瘦一圈就去掉
+`strip` 让它跑（桌面 release 的可执行文件会跟着变大，见 `docs/HANDOFF.md` §3）。
 
 `web` 特性 = `bevy/web` + `bevy/webgpu`，和 starwhirl 同一套走法。Bevy **只能编译
 一个 web 后端**，所以不要再叠加 `bevy/webgl2`——那等于白编译一份用不上的代码，

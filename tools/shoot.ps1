@@ -3,7 +3,7 @@
 #   powershell -ExecutionPolicy Bypass -File tools/shoot.ps1
 #   powershell -ExecutionPolicy Bypass -File tools/shoot.ps1 -Scene align,tree -En
 #   powershell -ExecutionPolicy Bypass -File tools/shoot.ps1 -Set docs
-#   powershell -ExecutionPolicy Bypass -File tools/shoot.ps1 -Width 1000 -Height 600 -Out shots/review-small
+#   powershell -ExecutionPolicy Bypass -File tools/shoot.ps1 -Scene align,tree -Out shots/check
 #
 # `review` (default) writes every scene at its final tick, the handout card for
 # each scene, and the gallery, under shots/review/. `docs` refreshes the images

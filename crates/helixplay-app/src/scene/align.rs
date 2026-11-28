@@ -3,10 +3,12 @@
 //! Same grid as the edit-distance scene, with a match earning and a mismatch
 //! or gap paying. The recurrence is the parameter the reader can flip: global
 //! Needleman-Wunsch, or local Smith-Waterman, which may restart from zero
-//! anywhere and whose answer is the best cell anywhere in the table.
+//! anywhere and whose answer is the best cell anywhere in the table. `A` swaps
+//! the price list to affine gaps, where a run pays once and then per extra
+//! column.
 
 use bevy::prelude::*;
-use helixplay_core::align::{AlignMode, EXAMPLES};
+use helixplay_core::align::{AlignMode, AlignTrace, EXAMPLES, GapCost, StepFrom};
 use helixplay_core::score::Scoring;
 
 use crate::cli::Options;
@@ -35,6 +37,14 @@ const GLOBAL: Phrase = Phrase::new("全局比对", "global");
 const PREFIX: Phrase = Phrase::new("前缀比对", "prefix");
 /// Local alignment.
 const LOCAL: Phrase = Phrase::new("局部比对", "local");
+/// Suffix on the mode line when runs are priced instead of columns.
+const AFFINE: Phrase = Phrase::new("仿射", "affine");
+/// Unit after the run count.
+const RUNS: Phrase = Phrase::new("段", "runs");
+/// Price of opening a gap run.
+const OPEN: Phrase = Phrase::new("开", "open");
+/// Price of extending a gap run.
+const EXTEND: Phrase = Phrase::new("续", "extend");
 /// Best score so far during the fill.
 const RUNNING_BEST: Phrase = Phrase::new("当前最高", "best so far");
 /// Nothing to align.
@@ -46,6 +56,38 @@ const OPENING: Phrase = Phrase::new(
     "问：同一张表换个读法——相同 +1、错配和空位 −1，怎么排最好？",
     "Q: the same table read as a score — +1 a match, −1 a mismatch or gap. Which arrangement is best?",
 );
+/// The same question once runs are priced instead of columns.
+const OPENING_AFFINE: Phrase = Phrase::new(
+    "问：开一段空位先付 3、每延长一格付 1，两段各一格还划得来吗？",
+    "Q: opening a gap costs 3 and each extra column 1 — are two short gaps still worth it?",
+);
+/// Winning-table phrases for the fill phase.
+const PICK_M: Phrase = Phrase::new("取 M，配对", "M wins: residues pair up");
+const PICK_X_OPEN: Phrase =
+    Phrase::new("取 X，空位从这里开", "X wins: the run opens here");
+const PICK_X_EXTEND: Phrase =
+    Phrase::new("取 X，空位再延一格", "X wins: the run extends");
+const PICK_Y_OPEN: Phrase =
+    Phrase::new("取 Y，空位从这里开", "Y wins: the run opens here");
+const PICK_Y_EXTEND: Phrase =
+    Phrase::new("取 Y，空位再延一格", "Y wins: the run extends");
+/// Traceback phrases: which way the path came and what that move cost.
+const BACK_M: Phrase = Phrase::new("← 对角（配对）", "← diagonal (paired)");
+const BACK_X_OPEN: Phrase = Phrase::new(
+    "← 上（这一段空位的第一格，付开启）",
+    "← up (first column of the run: pays the open)",
+);
+const BACK_X_EXTEND: Phrase = Phrase::new("← 上（只付延伸）", "← up (extend only)");
+const BACK_Y_OPEN: Phrase = Phrase::new(
+    "← 左（这一段空位的第一格，付开启）",
+    "← left (first column of the run: pays the open)",
+);
+const BACK_Y_EXTEND: Phrase = Phrase::new("← 左（只付延伸）", "← left (extend only)");
+/// Closing sentence under the affine model.
+const AFFINE_DONE: Phrase = Phrase::new(
+    "回到起点：这条路径就是仿射模型下的最优比对",
+    "back at the origin: this path is the best alignment under the affine model",
+);
 
 const HANDOUT_1: Phrase = Phrase::new(
     "把「代价最小」换成「得分最大」：相同 +1，错配和空位各 −1。问题从改几次变成怎么排最好。",
@@ -56,25 +98,27 @@ const HANDOUT_2: Phrase = Phrase::new(
     "S[i][j] = max(above -1, left -1, diagonal +1 or -1). Still the tourist grid: a diagonal edge pairs two letters, a horizontal or vertical one is a gap - only min has become max.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "全局从头比到尾，端部空位也付钱；局部首行首列归零，任意格从 0 重来，答案取全表最高分——常不在右下角。回溯只画其中一条，等价路线可能不止一条。",
-    "Global runs both strings end to end and pays for the end gaps too; local zeroes the first row and column, restarts from 0 anywhere, and takes the best cell - often not the corner. The traceback draws one path; others can tie.",
+    "全局从头比到尾，端部空位也付钱；前缀保留头部罚分，只让尾巴不同时用完；局部首行首列归零，答案取全表最高——常不在右下角。回溯只画一条，等价路线可能不止一条。",
+    "Global pays the end gaps; prefix keeps the opening penalty and only lets the tails go unused; local zeroes the first row and column and takes the best cell, often not the corner. The traceback draws one path; others can tie.",
 );
 const HANDOUT_4: Phrase = Phrase::new(
-    "格子颜色只看好坏：青绿正分，暗红负分。按 M 依次是全局、前缀、局部：前缀保留头部罚分，只让尾巴不同时用完。",
-    "Cell colour is only good or bad: teal positive, dark red negative. M walks global, prefix, local: a prefix alignment keeps the opening penalty and only lets the tails go unused.",
+    "按 A 换成仿射空位：一段只付一次开启 3，再按格延伸 1；两段各一格比一段两格贵，比对宁可并成一段。格子青绿是正分，暗红是负分。",
+    "A swaps in affine gaps: a run pays 3 once, then 1 per column, so two short gaps cost more than one long gap. Teal cells score positive, dark red negative.",
 );
 
-/// Alignment state: which example, its table, and the recurrence in use.
+/// Alignment state: which example, its table, and the two parameters.
 pub struct State {
     index: usize,
     table: Table,
     mode: AlignMode,
     scoring: Scoring,
+    gaps: GapCost,
     revision: u64,
 }
 
 impl State {
-    /// Builds the first example with the mode from the command line.
+    /// Builds the first example with the mode and gap model from the command
+    /// line.
     pub fn new(options: &Options) -> Self {
         let mode = match options
             .mode
@@ -87,11 +131,17 @@ impl State {
             _ => AlignMode::Global,
         };
         let scoring = Scoring::default();
+        let gaps = if options.affine {
+            GapCost::affine()
+        } else {
+            GapCost::Linear
+        };
         Self {
             index: 0,
-            table: Table::new(EXAMPLES[0].trace(mode, scoring)),
+            table: Table::new(EXAMPLES[0].trace_with(mode, scoring, gaps)),
             mode,
             scoring,
+            gaps,
             revision: 0,
         }
     }
@@ -101,10 +151,12 @@ impl State {
         &EXAMPLES[self.index]
     }
 
-    /// Rebuilds the table after the example or the mode changed.
+    /// Rebuilds the table after the example, the mode or the gap model changed.
     fn rebuild(&mut self) {
-        self.table
-            .reset(self.example().trace(self.mode, self.scoring));
+        self.table.reset(
+            self.example()
+                .trace_with(self.mode, self.scoring, self.gaps),
+        );
         self.revision += 1;
     }
 }
@@ -136,6 +188,11 @@ impl Driver for State {
             AlignMode::Prefix => PREFIX.get(lang),
             AlignMode::Local => LOCAL.get(lang),
         };
+        let mode = if self.gaps.is_affine() {
+            format!("{mode} · {}", AFFINE.get(lang))
+        } else {
+            mode.to_owned()
+        };
         let (label, score) = if tick < fill {
             (RUNNING_BEST.get(lang), trace.running_best(tick))
         } else {
@@ -165,14 +222,36 @@ impl Driver for State {
         } else {
             format!("{} {}", table::COLUMNS.get(lang), trace.stats.columns)
         };
-        [mode.to_owned(), format!("{label} {score}"), identity, tally].to_vec()
+        let mut lines = vec![mode, format!("{label} {score}"), identity, tally];
+        if let GapCost::Affine { open, extend } = self.gaps {
+            lines.push(format!(
+                "{} {} {} · {} {} {} {}",
+                table::GAPS.get(lang),
+                trace.stats.gap_runs,
+                RUNS.get(lang),
+                OPEN.get(lang),
+                -open,
+                EXTEND.get(lang),
+                -extend
+            ));
+        }
+        lines
     }
 
     fn narration(&self, tick: usize, lang: Lang) -> String {
         if tick == 0 {
-            return OPENING.get(lang).to_owned();
+            let opening = if self.gaps.is_affine() {
+                OPENING_AFFINE
+            } else {
+                OPENING
+            };
+            return opening.get(lang).to_owned();
         }
-        table::line(&self.table, tick, lang)
+        if self.gaps.is_affine() {
+            affine_line(&self.table.trace, tick, lang)
+        } else {
+            table::line(&self.table, tick, lang)
+        }
     }
 
     fn example_name(&self, lang: Lang) -> String {
@@ -202,6 +281,15 @@ impl Driver for State {
         self.rebuild();
     }
 
+    fn toggle_gaps(&mut self) {
+        self.gaps = if self.gaps.is_affine() {
+            GapCost::Linear
+        } else {
+            GapCost::affine()
+        };
+        self.rebuild();
+    }
+
     fn select_example(&mut self, id: &str) -> bool {
         let Some(index) = EXAMPLES.iter().position(|entry| entry.id == id) else {
             return false;
@@ -222,6 +310,68 @@ impl Driver for State {
 
     fn as_any(&self) -> &dyn std::any::Any {
         self
+    }
+}
+
+/// One line of commentary under the table when runs are priced.
+///
+/// The fill phase names all three tables and the winner; the traceback says
+/// whether the gap cell under the cursor opened its run or merely lengthened
+/// it, which is the whole difference from the linear model.
+fn affine_line(trace: &AlignTrace, tick: usize, lang: Lang) -> String {
+    let fill = trace.fill_steps();
+    if trace.timeline_len() == 0 {
+        return String::new();
+    }
+    if tick + 1 >= trace.timeline_len() {
+        return AFFINE_DONE.get(lang).to_owned();
+    }
+    if tick < fill {
+        let step = &trace.steps[tick];
+        let cell = format!("D[{}][{}]", step.row, step.col);
+        let Some(numbers) = step.affine else {
+            return format!(
+                "{cell} {} {} {}",
+                table::BORDER.get(lang),
+                table::SCORE.get(lang),
+                step.value
+            );
+        };
+        return format!(
+            "{cell} M={} · X={} · Y={} → {}",
+            numbers.m,
+            numbers.x,
+            numbers.y,
+            pick_phrase(step.from, numbers.opened).get(lang)
+        );
+    }
+    let Some(&(row, col)) = trace.revealed_path(tick).last() else {
+        return String::new();
+    };
+    let cell = format!("D[{row}][{col}]");
+    let back = table::BACK.get(lang);
+    let step = &trace.steps[trace.step_of(row, col)];
+    let Some(numbers) = step.affine else {
+        return format!("{back} {cell} {}", table::BORDER.get(lang));
+    };
+    let phrase = match step.from {
+        StepFrom::Up if numbers.opened => BACK_X_OPEN,
+        StepFrom::Up => BACK_X_EXTEND,
+        StepFrom::Left if numbers.opened => BACK_Y_OPEN,
+        StepFrom::Left => BACK_Y_EXTEND,
+        StepFrom::Diag | StepFrom::Zero | StepFrom::Border => BACK_M,
+    };
+    format!("{back} {cell} {}", phrase.get(lang))
+}
+
+/// Which table won and what that means in words.
+fn pick_phrase(from: StepFrom, opened: bool) -> Phrase {
+    match (from, opened) {
+        (StepFrom::Up, true) => PICK_X_OPEN,
+        (StepFrom::Up, false) => PICK_X_EXTEND,
+        (StepFrom::Left, true) => PICK_Y_OPEN,
+        (StepFrom::Left, false) => PICK_Y_EXTEND,
+        _ => PICK_M,
     }
 }
 
@@ -266,5 +416,47 @@ mod tests {
         assert!(demo.stats(0, Lang::Zh)[0].contains("局部"));
         demo.toggle_parameter();
         assert!(demo.stats(0, Lang::Zh)[0].contains("全局"));
+    }
+
+    #[test]
+    fn the_gap_key_walks_between_the_two_price_lists() {
+        let mut demo = demo();
+        let linear = demo.stats(demo.timeline_len() - 1, Lang::Zh);
+        assert_eq!(linear.len(), 4);
+        assert!(!linear[0].contains("仿射"));
+        demo.toggle_gaps();
+        let affine = demo.stats(demo.timeline_len() - 1, Lang::Zh);
+        assert!(affine[0].contains("仿射"), "{affine:?}");
+        assert_eq!(affine.len(), 5);
+        assert!(affine[4].contains('段'), "{affine:?}");
+        assert!(affine[4].contains('开'), "{affine:?}");
+        demo.toggle_gaps();
+        assert!(!demo.stats(0, Lang::Zh)[0].contains("仿射"));
+    }
+
+    #[test]
+    fn the_affine_narration_names_the_three_tables() {
+        let mut demo = demo();
+        demo.toggle_gaps();
+        // Step 9 is the first interior cell of the default example: the border
+        // steps carry no table values.
+        let line = demo.narration(9, Lang::Zh);
+        assert!(line.contains("M="), "{line}");
+        assert!(line.contains("X="), "{line}");
+        assert!(line.contains("Y="), "{line}");
+    }
+
+    #[test]
+    fn the_affine_example_merges_the_two_deletions() {
+        let mut demo = Demo::new(&Options {
+            scene: Some("align".to_owned()),
+            example: Some("dna-indel".to_owned()),
+            ..Default::default()
+        });
+        assert_eq!(demo.table().unwrap().trace.stats.gap_runs, 2);
+        demo.toggle_gaps();
+        let last = demo.timeline_len() - 1;
+        assert_eq!(demo.table().unwrap().trace.stats.gap_runs, 1);
+        assert!(demo.stats(last, Lang::Zh)[4].contains("空位 1"));
     }
 }

@@ -39,15 +39,21 @@
 | --- | --- |
 | `a` / `b` | 两条序列（行 / 列） |
 | `rows` / `cols` | 表尺寸，`a.len()+1` / `b.len()+1` |
-| `steps` | 按填充顺序排列的每一格：坐标、得分、来源、三个候选值 |
+| `steps` | 按填充顺序排列的每一格：坐标、得分、来源；线性模型带三个候选值（`candidates`），仿射模型带 M / X / Y 与"是否开新段"（`affine`） |
 | `table` / `order` | 终态得分矩阵；每格的填充序号（渲染时判"是否已填"） |
 | `best_cell` / `best_score` | 回溯起点；全局比对固定在右下角，前缀与局部比对取全表最大格 |
 | `path` | 回溯链，从比对起点到 `best_cell` |
 | `columns` | 比对结果的列（`Option<u8>` 表示空位） |
-| `stats` | 匹配 / 错配 / 空位 / 列数，以及一致度 |
+| `stats` | 匹配 / 错配 / 空位 / 空位段数 / 列数，以及一致度 |
+| `gaps` | 空位计费方式：`Linear` 或 `Affine { open, extend }` |
 
 `StepFrom` 决定这一格从哪来：`Diag`（残基对残基）、`Up`（第二条序列空位）、
 `Left`（第一条序列空位）、`Zero`（局部比对归零）、`Border`（首行首列，累积空位罚分）。
+
+仿射模型下 `from` 仍然只说方向（`M` → `Diag`、`X` → `Up`、`Y` → `Left`），所以回溯、
+列、时间轴三样一个字都不用改；但 `candidates` 是 `None`——可见表的上、左两格并不是这个格
+的候选（`X` 的候选是上一格的 `M` 和 `X`），拿它们画箭头会把递推讲错。三张表的数在
+`step.affine` 里，旁白照它念。
 
 **列是从每一格自己的 `from` 推出来的**，不是从相邻格坐标差推的。后者在局部比对上
 会漏掉第一对残基（因为回溯链停在零值格，而第一对残基就在零值格之后那一格）。
@@ -104,14 +110,17 @@
 | | `steps` | 每次插入：哪条序列、与中心的得分、新增了几列、插入后的**全部行** |
 | | `rows` / `columns` / `covered` / `conserved` | 终态块、列数、扫描到第几列、保守列掩码 |
 | `KmerTrace` | `index` / `counts` | k-mer → 出现位置（去重后按字典序），以及每个 k-mer 出现几次 |
-| | `probes` | 每个查询窗口：起点、它自己的 k-mer、落到的目标位置（可能为空） |
+| | `probes` | 每个查询窗口：起点、它自己的 k-mer、逐字命中的位置、差一位命中的位置 |
+| | `mismatches` | 容错几位（0 或 1）；`lookups_per_window()` 由它算出每窗查表次数 |
 
 `MsaTrace` 的 `steps` 存的是**整块快照**而不是增量：每次插入都会撑开所有已有行，存增量得
 让视图自己重放撑开逻辑，那正是"视图不许反推算法"要避免的。行数最多五条、列数几十，快照
 便宜得很。
 
-`KmerTrace` 只做逐字命中，没有错配容忍；`k` 由样例给定（`E` 换样例时连 `k` 一起换），
-所以这屏**没有 `M` 参数**。
+容错不是"再扫一遍目标"，那等于放弃索引：`trace_with` 枚举窗口的每个单碱基变体
+（`k=4` 时 12 个）逐个查索引，命中记进 `Probe::near`。所以"每窗查表 13 次"是算出来的
+（`1 + 3k`），不是估的；`Probe::is_seed()` 把两类合并，`exact_seeds()` 与 `near_seeds()`
+给视图分开上色。`k` 由样例给定（`E` 换样例时连 `k` 一起换），所以这屏**没有 `M` 参数**。
 
 ### 3.6 换零钱与游客：`CoinTrace`、`TourTrace`
 
@@ -181,7 +190,7 @@ crates/helixplay-core/src/
   lib.rs        模块入口
   seq.rs        Alphabet / Sequence / FASTA 解析
   score.rs      Scoring（match / mismatch / gap）
-  align.rs      AlignTrace、全局 / 前缀 / 局部递推、回溯、统计
+  align.rs      AlignTrace、全局 / 前缀 / 局部递推、线性与仿射空位（M/X/Y 三表）、回溯、统计
   amino.rs      氨基酸卡片：分子式、分子量、等电点、极性、体积、组成、
                 侧链类别与必需性（`AminoAcid::details`，止密码子为 `None`）
   codon.rs      遗传密码：Base / AminoAcid / Codon、64 格查找表、
@@ -214,7 +223,7 @@ crates/helixplay-app/src/
     tour.rs     街道与权重、路口分数、最优实线与贪心虚线
     dp.rs       小表格的统计与三段旁白（绘制走 table.rs）
     edit.rs     编辑距离的统计与单位代价词汇
-    align.rs    全局 / 前缀 / 局部打分、模式开关与统计
+    align.rs    全局 / 前缀 / 局部打分、模式与空位模型开关、仿射旁白与统计
     tree.rs     距离矩阵热力图、树枝、叶标签
     nj.rs       下三角矩阵 + 行和、phylogram（矩阵退场后铺满整幅）
     msa.rs      比对块：行名、逐列扫、保守列方框
@@ -290,7 +299,7 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
   给传输条留 108px），`ROW_HEIGHT` 34、`HEADING_HEIGHT` 34，行内 14px、选中行
   左侧 3×14 的 `ACCENT` 竖条 + 13% 底色，footer 显示"正在播放 / 分类 + 名称 + 一句说明"。
 - 抽屉打开时标题面板跟着淡出并向左滑（`1 - gallery.anim`），因为它俩占同一块位置。
-- 帮助卡是一张表：`hud::HELP_ROWS`，`(Label, Key)` 十七行，顺序照 starwhirl——指针 →
+- 帮助卡是一张表：`hud::HELP_ROWS`，`(Label, Key)` 十八行，顺序照 starwhirl——指针 →
   播放 → 开关 → 系统键 → `Esc`。`Label::Key` 是键帽（`Space`、`F11`，两语同形），
   `Label::Gesture` 是手势（`点击` / `Click`，跟着语言走）。行高固定 18 px。
 - **开场停住**：`Playback::default()` 是 `playing: false`，裸跑停在 tick 0，场景先给问题再动。

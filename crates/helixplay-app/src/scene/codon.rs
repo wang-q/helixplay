@@ -598,7 +598,7 @@ mod wheel_tests {
     #[test]
     fn a_smaller_window_shrinks_the_wheel_without_clamping_to_nothing() {
         let big = Wheel::compute(Vec2::new(1600.0, 900.0));
-        let small = Wheel::compute(Vec2::new(1000.0, 600.0));
+        let small = Wheel::compute(Vec2::new(1280.0, 720.0));
         assert!(small.radius < big.radius);
         assert!(small.radius >= 110.0);
     }

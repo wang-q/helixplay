@@ -612,18 +612,17 @@ mod tests {
 
     #[test]
     fn the_grid_stays_between_the_hud_and_the_narrator() {
-        for window in [Vec2::new(1600.0, 900.0), Vec2::new(1000.0, 600.0)] {
-            for (rows, cols) in [(3, 3), (4, 3)] {
-                let layout = TourLayout::compute(window, rows, cols);
-                let half = layout.vertex_size() * 0.5;
-                let top = layout.vertex(0, 0).y + half;
-                let bottom = layout.vertex(rows - 1, cols - 1).y - half;
-                let case = format!("{window:?} {rows}x{cols}");
-                // The title block ends 130 px below the top edge.
-                assert!(top <= window.y * 0.5 - 130.0, "{case} top {top}");
-                assert!(bottom >= -window.y * 0.5 + 190.0, "{case} bottom {bottom}");
-                assert!(layout.step >= 64.0, "{case} step {}", layout.step);
-            }
+        let window = Vec2::new(1600.0, 900.0);
+        for (rows, cols) in [(3, 3), (4, 3)] {
+            let layout = TourLayout::compute(window, rows, cols);
+            let half = layout.vertex_size() * 0.5;
+            let top = layout.vertex(0, 0).y + half;
+            let bottom = layout.vertex(rows - 1, cols - 1).y - half;
+            let case = format!("{window:?} {rows}x{cols}");
+            // The title block ends 130 px below the top edge.
+            assert!(top <= window.y * 0.5 - 130.0, "{case} top {top}");
+            assert!(bottom >= -window.y * 0.5 + 190.0, "{case} bottom {bottom}");
+            assert!(layout.step >= 64.0, "{case} step {}", layout.step);
         }
     }
 

@@ -12,7 +12,9 @@
 //! ```
 
 use clap::{Parser, Subcommand};
-use helixplay_core::align::{AlignMode, AlignTrace, EXAMPLES as ALIGN_EXAMPLES, align};
+use helixplay_core::align::{
+    AlignMode, AlignTrace, EXAMPLES as ALIGN_EXAMPLES, GapCost, align_with,
+};
 use helixplay_core::change::{CoinTrace, EXAMPLES as CHANGE_EXAMPLES};
 use helixplay_core::codon::{Codon, codon_count};
 use helixplay_core::dp::EXAMPLES as DP_EXAMPLES;
@@ -50,6 +52,9 @@ enum Command {
         /// Recurrence: global or local.
         #[arg(long, default_value = "global")]
         mode: String,
+        /// Price gaps by run (open -3, extend -1) instead of per column.
+        #[arg(long)]
+        affine: bool,
         /// Print the fill order cell by cell.
         #[arg(long)]
         steps: bool,
@@ -72,6 +77,9 @@ enum Command {
         /// Recurrence: global or local.
         #[arg(long, default_value = "global")]
         mode: String,
+        /// Price gaps by run (open -3, extend -1) instead of per column.
+        #[arg(long)]
+        affine: bool,
     },
     /// Print one codon, or the whole table in wheel order.
     Codon {
@@ -169,13 +177,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Command::Align {
             example,
             mode,
+            affine,
             steps,
         } => {
             let entry = ALIGN_EXAMPLES
                 .iter()
                 .find(|entry| entry.id == example)
                 .ok_or_else(|| format!("unknown example '{example}'"))?;
-            let trace = entry.trace(parse_mode(&mode), Scoring::default());
+            let gaps = if affine {
+                GapCost::affine()
+            } else {
+                GapCost::Linear
+            };
+            let trace = entry.trace_with(parse_mode(&mode), Scoring::default(), gaps);
             print_alignment(&trace, steps, false);
         }
         Command::Edit { example, steps } => {
@@ -188,10 +202,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             print_alignment(&trace, steps, true);
         }
         Command::Codon { triplet, all } => print_codon(&triplet, all)?,
-        Command::Pair { a, b, mode } => {
+        Command::Pair { a, b, mode, affine } => {
             let a = Sequence::new("a", &a)?;
             let b = Sequence::new("b", &b)?;
-            let trace = align(&a, &b, parse_mode(&mode), Scoring::default());
+            let gaps = if affine {
+                GapCost::affine()
+            } else {
+                GapCost::Linear
+            };
+            let trace = align_with(&a, &b, parse_mode(&mode), Scoring::default(), gaps);
             print_alignment(&trace, false, false);
         }
         Command::Tree {
@@ -417,26 +436,43 @@ fn print_nj(trace: &NjTrace) {
 /// Prints the index, then one line per window: the k-mer and where it landed.
 fn print_kmer(trace: &KmerTrace) {
     println!(
-        "k={}  {} windows, {} hits, index of {} distinct k-mers",
+        "k={}  {} windows, {} exact hits, {} seeds, index of {} distinct k-mers",
         trace.k,
         trace.window_count(),
         trace.hits_until(trace.window_count()),
+        trace.seeds_until(trace.window_count()),
         trace.index.len()
+    );
+    println!(
+        "tolerance {} substitution(s), {} lookups per window",
+        trace.mismatches,
+        trace.lookups_per_window()
     );
     println!("target  {}", trace.target.text());
     println!("query   {}", trace.query.text());
     for probe in &trace.probes {
-        let hits = if probe.hits.is_empty() {
-            "-".to_owned()
-        } else {
-            probe
-                .hits
-                .iter()
-                .map(|at| at.to_string())
-                .collect::<Vec<_>>()
-                .join(",")
+        let list = |positions: &[usize]| {
+            if positions.is_empty() {
+                "-".to_owned()
+            } else {
+                positions
+                    .iter()
+                    .map(|at| at.to_string())
+                    .collect::<Vec<_>>()
+                    .join(",")
+            }
         };
-        println!("  {:>2}  {:<8} target {hits}", probe.at + 1, probe.kmer);
+        let near = if trace.mismatches > 0 {
+            format!("  near {}", list(&probe.near))
+        } else {
+            String::new()
+        };
+        println!(
+            "  {:>2}  {:<8} exact {:<6}{near}",
+            probe.at + 1,
+            probe.kmer,
+            list(&probe.hits)
+        );
     }
 }
 
@@ -681,8 +717,13 @@ fn print_alignment(trace: &AlignTrace, steps: bool, cost: bool) {
     } else {
         format!("score {}", trace.best_score)
     };
+    let model = if trace.gaps.is_affine() {
+        " affine"
+    } else {
+        ""
+    };
     println!(
-        "{} vs {}   {}   {headline}   identity {:.1}%",
+        "{} vs {}   {}{model}   {headline}   identity {:.1}%",
         trace.a.name(),
         trace.b.name(),
         trace.mode.tag(),
@@ -701,6 +742,9 @@ fn print_alignment(trace: &AlignTrace, steps: bool, cost: bool) {
         trace.stats.gaps,
         trace.stats.columns
     );
+    if trace.gaps.is_affine() {
+        println!("gap runs {}", trace.stats.gap_runs);
+    }
 
     let width = trace
         .steps

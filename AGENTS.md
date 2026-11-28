@@ -85,6 +85,8 @@
 - 每个视图的 `sync` 由 `run_if` 门控到自己的场景：没门控的系统会拿默认几何去画别人的场景
   （曾经在比对场景上画出整棵树的枝条）。
 - 单元格数值的颜色按正负**分别**归一化，否则全局比对的表格会糊成一片红。
+- 仿射空位的格子只画**胜出的那一条**箭头（`AlignStep::candidates` 是 `None`）：上、左两个
+  邻居不是可见表的候选，画出来会把"X 只能接 X 或 M"讲错。三张表的数在 `step.affine` 里。
 - `Gizmos::arrow_2d` 的箭头长度默认是**整条线长 / 10**：跨十格的长箭头会盖住数字，给
   `.with_tip_length(8.0)`，或者改画不跨格子的形状。线只有 1 px，靠调低 alpha 区分两条线
   在缩小后等于看不见——换线型（虚线段）比换 alpha 可靠。
@@ -92,8 +94,8 @@
   的，共用一处代码；不要改成在格子上方画箭头（会横穿一整排数字）。
 - 中途覆盖层（帮助卡）必须有半透明遮罩，否则背后表格的亮字会透上来。
 - 截图不是每轮改动的必修课：只有改动真的动了画面（布局、着色、文案上屏、新场景）且需要
-  核对时才拍，一次拍自己要看的那一两张；纯逻辑、文档、测试改动不必截图。用户没要求时不要
-  "顺手重拍全部"。要拍时，改动过的画面至少看一张填充中、一张回溯完成（或树的中途）。
+  核对时才拍，一张能说明问题就够；纯逻辑、文档、测试改动不必截图。用户没要求时不要
+  "顺手重拍全部"，也不做多尺寸、多时点的对照——默认窗口就是唯一的验收尺寸。
 - 截图是后台活动，不能抢用户的焦点：`--screenshot` 启动的窗口用 `focused: false` 创建
   （winit `with_active(false)`），窗口会渲染但不激活。别把这条改回默认，也别用"先激活再
   截"的办法——那会在用户打字时把键盘夺走。
@@ -102,8 +104,8 @@
 
 - 键盘沿 starwhirl 的套路，**别自创**：单键助记、方向键表"方向"、系统键管系统。
   空格播放/暂停、←/→ 单步（Shift 跳 10）、↑/↓ 调速、R 重播、G 画廊、E 换样例、
-  M 切参数、I 结构式/三维、L 中英、T 讲义、H 键位帮助、Tab 隐藏 HUD、F11 全屏、
-  F12 截图、Esc 先关面板再退出。画廊内：↑↓ 选择、Enter 打开、G/Esc 关闭。
+  M 切参数、A 空位模型（线性/仿射）、I 结构式/三维、L 中英、T 讲义、H 键位帮助、Tab 隐藏
+  HUD、F11 全屏、F12 截图、Esc 先关面板再退出。画廊内：↑↓ 选择、Enter 打开、G/Esc 关闭。
 - 卡片是模态的：`T` / `H` 各自开一张，开一张就关另一张；卡片开着时 `handle_keys` 在
   处理完 `T`/`H`/`L` 之后直接返回，空格与方向键不推进时间轴（画面被遮住了，动了像按键坏了）。
 - 讲义卡（`T`）是分段散文，**不设固定小节**：段数按场景复杂度来（2–4 段），文案是场景
@@ -185,6 +187,7 @@
 cargo run -p helixplay-app                                  # 打开查看器
 cargo run -p helixplay-app -- --windowed --scene tree        # 树场景，窗口模式
 cargo run -p helixplay-app -- --screenshot shots/a.png --tick 45 --scene align
+cargo run -p helixplay-app -- --screenshot shots/b.png --tick 45 --scene align --affine --example dna-indel
 cargo run -p helixplay-app -- --scene dp --windowed             # 动态编程（最小表）
 cargo run -p helixplay-app -- --scene change --windowed          # 换零钱（一维 DP）
 cargo run -p helixplay-app -- --scene tour --windowed            # 曼哈顿游客（网格最长路）
