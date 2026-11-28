@@ -1,0 +1,800 @@
+{
+  "title": "The Genetic Code - extracted data",
+  "source": {
+    "app": "The Genetic Code (Flash interactive, SWF v7, 553656 bytes)",
+    "file": "Genetic_Code[0].swf",
+    "author": "Andre R.O. Cavalcanti (Princeton), advisor Laura Landweber",
+    "extracted": "2026-11-28 from DefineText/DefineFont2 tags, timeline reconstructed frame by frame",
+    "provenance": [
+      "pI: Zimmerman et al. 1968, J. Theor. Biol. 21:170-201",
+      "polarity, volume, composition: Grantham 1974, Science 185:862-864",
+      "alternative codes: NCBI Taxonomy genetic code tables"
+    ],
+    "timeline": {
+      "frame 0": "codon table coloured by chemical class",
+      "frame 1": "same table coloured by aaRS class I/II",
+      "frames 2-21": "20 amino acid detail cards",
+      "frame 22": "Watson-Crick base pairs",
+      "frame 23": "the five nucleotides",
+      "frames 24-40": "17 alternative code tables",
+      "frame 41": "all codes compared",
+      "frames 42-43": "codes glossary, credits"
+    }
+  },
+  "amino_acids": [
+    {
+      "name": "Alanine",
+      "code3": "Ala",
+      "code1": "A",
+      "class": "Aliphatic",
+      "essential": "Not Essential",
+      "formula": "C3H7NO2",
+      "weight": "89.09",
+      "pI": "6",
+      "polarity": "8.1",
+      "volume": "31",
+      "composition": "0",
+      "codons": [
+        "GCA",
+        "GCC",
+        "GCG",
+        "GCU"
+      ]
+    },
+    {
+      "name": "Arginine",
+      "code3": "Arg",
+      "code1": "R",
+      "class": "Basic",
+      "essential": "Not Essential",
+      "formula": "C6H14N4O2",
+      "weight": "174.20",
+      "pI": "10.76",
+      "polarity": "10.5",
+      "volume": "124",
+      "composition": "0.65",
+      "codons": [
+        "AGA",
+        "AGG",
+        "CGA",
+        "CGC",
+        "CGG",
+        "CGU"
+      ]
+    },
+    {
+      "name": "Asparagine",
+      "code3": "Asn",
+      "code1": "N",
+      "class": "Neutral",
+      "essential": "Not Essential",
+      "formula": "C4H8N2O3",
+      "weight": "132.12",
+      "pI": "5.41",
+      "polarity": "11.6",
+      "volume": "56",
+      "composition": "1.33",
+      "codons": [
+        "AAC",
+        "AAU"
+      ]
+    },
+    {
+      "name": "Aspartic Acid",
+      "code3": "Asp",
+      "code1": "D",
+      "class": "Acidic",
+      "essential": "Not Essential",
+      "formula": "C4H7NO4",
+      "weight": "133.10",
+      "pI": "2.77",
+      "polarity": "13",
+      "volume": "54",
+      "composition": "1.38",
+      "codons": [
+        "GAC",
+        "GAU"
+      ]
+    },
+    {
+      "name": "Cysteine",
+      "code3": "Cys",
+      "code1": "C",
+      "class": "Neutral",
+      "essential": "Not Essential",
+      "formula": "C3H7NO2S",
+      "weight": "121.16",
+      "pI": "5.05",
+      "polarity": "5.5",
+      "volume": "55",
+      "composition": "2.75",
+      "codons": [
+        "UGC",
+        "UGU"
+      ]
+    },
+    {
+      "name": "Glutamine",
+      "code3": "Gln",
+      "code1": "Q",
+      "class": "Neutral",
+      "essential": "Not Essential",
+      "formula": "C5H10N2O3",
+      "weight": "146.15",
+      "pI": "5.65",
+      "polarity": "10.5",
+      "volume": "85",
+      "composition": "0.89",
+      "codons": [
+        "CAA",
+        "CAG"
+      ],
+      "name_raw": "Glutanime"
+    },
+    {
+      "name": "Glutamic Acid",
+      "code3": "Glu",
+      "code1": "E",
+      "class": "Acidic",
+      "essential": "Not Essential",
+      "formula": "C5H9NO4",
+      "weight": "147.13",
+      "pI": "3.22",
+      "polarity": "12.3",
+      "volume": "83",
+      "composition": "0.92",
+      "codons": [
+        "GAA",
+        "GAG"
+      ]
+    },
+    {
+      "name": "Glycine",
+      "code3": "Gly",
+      "code1": "G",
+      "class": "Neutral",
+      "essential": "Not Essential",
+      "formula": "C2H5NO2",
+      "weight": "75.07",
+      "pI": "5.97",
+      "polarity": "9",
+      "volume": "3",
+      "composition": "0.74",
+      "codons": [
+        "GGA",
+        "GGC",
+        "GGG",
+        "GGU"
+      ]
+    },
+    {
+      "name": "Histidine",
+      "code3": "His",
+      "code1": "H",
+      "class": "Basic",
+      "essential": "Not Essential",
+      "formula": "C6H9N3O2",
+      "weight": "155.16",
+      "pI": "7.59",
+      "polarity": "10.4",
+      "volume": "96",
+      "composition": "0.58",
+      "codons": [
+        "CAC",
+        "CAU"
+      ]
+    },
+    {
+      "name": "Isoleucine",
+      "code3": "Ile",
+      "code1": "I",
+      "class": "Aliphatic",
+      "essential": "Essential",
+      "formula": "C6H13NO2",
+      "weight": "131.17",
+      "pI": "6.02",
+      "polarity": "5.2",
+      "volume": "111",
+      "composition": "0",
+      "codons": [
+        "AUA",
+        "AUC",
+        "AUU"
+      ]
+    },
+    {
+      "name": "Leucine",
+      "code3": "Leu",
+      "code1": "L",
+      "class": "Aliphatic",
+      "essential": "Essential",
+      "formula": "C6H13NO2",
+      "weight": "131.17",
+      "pI": "5.98",
+      "polarity": "4.9",
+      "volume": "111",
+      "composition": "0",
+      "codons": [
+        "CUA",
+        "CUC",
+        "CUG",
+        "CUU",
+        "UUA",
+        "UUG"
+      ]
+    },
+    {
+      "name": "Lysine",
+      "code3": "Lys",
+      "code1": "K",
+      "class": "Basic",
+      "essential": "Essential",
+      "formula": "C6H14N2O2",
+      "weight": "146.19",
+      "pI": "9.74",
+      "polarity": "11.3",
+      "volume": "119",
+      "composition": "0.33",
+      "codons": [
+        "AAA",
+        "AAG"
+      ]
+    },
+    {
+      "name": "Methionine",
+      "code3": "Met",
+      "code1": "M",
+      "class": "Neutral",
+      "essential": "Essential",
+      "formula": "C5H11NO2S",
+      "weight": "149.21",
+      "pI": "5.74",
+      "polarity": "5.7",
+      "volume": "105",
+      "composition": "0",
+      "codons": [
+        "AUG"
+      ]
+    },
+    {
+      "name": "Phenylalanine",
+      "code3": "Phe",
+      "code1": "F",
+      "class": "Aromatic",
+      "essential": "Essential",
+      "formula": "C9H11NO2",
+      "weight": "165.19",
+      "pI": "5.48",
+      "polarity": "5.2",
+      "volume": "132",
+      "composition": "0",
+      "codons": [
+        "UUC",
+        "UUU"
+      ]
+    },
+    {
+      "name": "Proline",
+      "code3": "Pro",
+      "code1": "P",
+      "class": "Imino",
+      "essential": "Not Essential",
+      "formula": "C5H9NO2",
+      "weight": "115.13",
+      "pI": "6.3",
+      "polarity": "8",
+      "volume": "32.5",
+      "composition": "0.39",
+      "codons": [
+        "CCA",
+        "CCC",
+        "CCG",
+        "CCU"
+      ]
+    },
+    {
+      "name": "Serine",
+      "code3": "Ser",
+      "code1": "S",
+      "class": "Neutral",
+      "essential": "Not Essential",
+      "formula": "C3H7NO3",
+      "weight": "105.09",
+      "pI": "5.68",
+      "polarity": "9.2",
+      "volume": "32",
+      "composition": "1.42",
+      "codons": [
+        "AGC",
+        "AGU",
+        "UCA",
+        "UCC",
+        "UCG",
+        "UCU"
+      ]
+    },
+    {
+      "name": "Threonine",
+      "code3": "Thr",
+      "code1": "T",
+      "class": "Neutral",
+      "essential": "Essential",
+      "formula": "C4H9NO3",
+      "weight": "119.12",
+      "pI": "5.66",
+      "polarity": "8.6",
+      "volume": "61",
+      "composition": "0.71",
+      "codons": [
+        "ACA",
+        "ACC",
+        "ACG",
+        "ACU"
+      ]
+    },
+    {
+      "name": "Tryptophan",
+      "code3": "Trp",
+      "code1": "W",
+      "class": "Aromatic",
+      "essential": "Essential",
+      "formula": "C11H12N2O2",
+      "weight": "204.23",
+      "pI": "5.89",
+      "polarity": "5.4",
+      "volume": "170",
+      "composition": "0.13",
+      "codons": [
+        "UGG"
+      ]
+    },
+    {
+      "name": "Tyrosine",
+      "code3": "Tyr",
+      "code1": "Y",
+      "class": "Aromatic",
+      "essential": "Not Essential",
+      "formula": "C9H11NO3",
+      "weight": "181.19",
+      "pI": "5.66",
+      "polarity": "6.2",
+      "volume": "136",
+      "composition": "0.2",
+      "codons": [
+        "UAC",
+        "UAU"
+      ]
+    },
+    {
+      "name": "Valine",
+      "code3": "Val",
+      "code1": "V",
+      "class": "Aliphatic",
+      "essential": "Essential",
+      "formula": "C5H11NO2",
+      "weight": "117.15",
+      "pI": "5.96",
+      "polarity": "5.9",
+      "volume": "84",
+      "composition": "0",
+      "codons": [
+        "GUA",
+        "GUC",
+        "GUG",
+        "GUU"
+      ]
+    }
+  ],
+  "codon_table": {
+    "UUU": "Phe",
+    "UUC": "Phe",
+    "UUA": "Leu",
+    "UUG": "Leu",
+    "CUU": "Leu",
+    "CUC": "Leu",
+    "CUA": "Leu",
+    "CUG": "Leu",
+    "AUU": "Ile",
+    "AUC": "Ile",
+    "AUA": "Ile",
+    "AUG": "Met",
+    "GUU": "Val",
+    "GUC": "Val",
+    "GUA": "Val",
+    "GUG": "Val",
+    "UCU": "Ser",
+    "UCC": "Ser",
+    "UCA": "Ser",
+    "UCG": "Ser",
+    "CCU": "Pro",
+    "CCC": "Pro",
+    "CCA": "Pro",
+    "CCG": "Pro",
+    "ACU": "Thr",
+    "ACC": "Thr",
+    "ACA": "Thr",
+    "ACG": "Thr",
+    "GCU": "Ala",
+    "GCC": "Ala",
+    "GCA": "Ala",
+    "GCG": "Ala",
+    "UAU": "Tyr",
+    "UAC": "Tyr",
+    "UAA": "TER",
+    "UAG": "TER",
+    "CAU": "His",
+    "CAC": "His",
+    "CAA": "Gln",
+    "CAG": "Gln",
+    "AAU": "Asn",
+    "AAC": "Asn",
+    "AAA": "Lys",
+    "AAG": "Lys",
+    "GAU": "Asp",
+    "GAC": "Asp",
+    "GAA": "Glu",
+    "GAG": "Glu",
+    "UGU": "Cys",
+    "UGC": "Cys",
+    "UGA": "TER",
+    "UGG": "Trp",
+    "CGU": "Arg",
+    "CGC": "Arg",
+    "CGA": "Arg",
+    "CGG": "Arg",
+    "AGU": "Ser",
+    "AGC": "Ser",
+    "AGA": "Arg",
+    "AGG": "Arg",
+    "GGU": "Gly",
+    "GGC": "Gly",
+    "GGA": "Gly",
+    "GGG": "Gly"
+  },
+  "alternative_codes": [
+    {
+      "ncbi_id": 1,
+      "name": "The Standard Code",
+      "table": "FFLLSSSSYY**CC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG",
+      "codon_order": "T,C,A,G per position (NCBI convention, DNA)",
+      "changes": []
+    },
+    {
+      "ncbi_id": 2,
+      "name": "The Vertebrate Mitochondrial Code",
+      "table": "FFLLSSSSYY**CCWWLLLLPPPPHHQQRRRRIIMMTTTTNNKKSS**VVVVAAAADDEEGGGG",
+      "codon_order": "T,C,A,G per position (NCBI convention, DNA)",
+      "changes": [
+        {
+          "codon": "UGA",
+          "from": "Stop",
+          "to": "Trp"
+        },
+        {
+          "codon": "AUA",
+          "from": "Ile",
+          "to": "Met"
+        },
+        {
+          "codon": "AGA",
+          "from": "Arg",
+          "to": "Stop"
+        },
+        {
+          "codon": "AGG",
+          "from": "Arg",
+          "to": "Stop"
+        }
+      ]
+    },
+    {
+      "ncbi_id": 3,
+      "name": "The Yeast Mitochondrial Code",
+      "table": "FFLLSSSSYY**CCWWTTTTPPPPHHQQRRRRIIMMTTTTNNKKSSRRVVVVAAAADDEEGGGG",
+      "codon_order": "T,C,A,G per position (NCBI convention, DNA)",
+      "changes": [
+        {
+          "codon": "UGA",
+          "from": "Stop",
+          "to": "Trp"
+        },
+        {
+          "codon": "CUU",
+          "from": "Leu",
+          "to": "Thr"
+        },
+        {
+          "codon": "CUC",
+          "from": "Leu",
+          "to": "Thr"
+        },
+        {
+          "codon": "CUA",
+          "from": "Leu",
+          "to": "Thr"
+        },
+        {
+          "codon": "CUG",
+          "from": "Leu",
+          "to": "Thr"
+        },
+        {
+          "codon": "AUA",
+          "from": "Ile",
+          "to": "Met"
+        }
+      ]
+    },
+    {
+      "ncbi_id": 4,
+      "name": "The Mold, Protozoan, and Coelenterate Mitochondrial Code and the Mycoplasma/Spiroplasma Code",
+      "table": "FFLLSSSSYY**CCWWLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG",
+      "codon_order": "T,C,A,G per position (NCBI convention, DNA)",
+      "changes": [
+        {
+          "codon": "UGA",
+          "from": "Stop",
+          "to": "Trp"
+        }
+      ]
+    },
+    {
+      "ncbi_id": 5,
+      "name": "The Invertebrate Mitochondrial Code",
+      "table": "FFLLSSSSYY**CCWWLLLLPPPPHHQQRRRRIIMMTTTTNNKKSSSSVVVVAAAADDEEGGGG",
+      "codon_order": "T,C,A,G per position (NCBI convention, DNA)",
+      "changes": [
+        {
+          "codon": "UGA",
+          "from": "Stop",
+          "to": "Trp"
+        },
+        {
+          "codon": "AUA",
+          "from": "Ile",
+          "to": "Met"
+        },
+        {
+          "codon": "AGA",
+          "from": "Arg",
+          "to": "Ser"
+        },
+        {
+          "codon": "AGG",
+          "from": "Arg",
+          "to": "Ser"
+        }
+      ]
+    },
+    {
+      "ncbi_id": 6,
+      "name": "The Ciliate, Dasycladacean and Hexamita Nuclear Code",
+      "table": "FFLLSSSSYYQQCC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG",
+      "codon_order": "T,C,A,G per position (NCBI convention, DNA)",
+      "changes": [
+        {
+          "codon": "UAA",
+          "from": "Stop",
+          "to": "Gln"
+        },
+        {
+          "codon": "UAG",
+          "from": "Stop",
+          "to": "Gln"
+        }
+      ]
+    },
+    {
+      "ncbi_id": 9,
+      "name": "The Echinoderm and Flatworm Mitochondrial Code",
+      "table": "FFLLSSSSYY**CCWWLLLLPPPPHHQQRRRRIIIMTTTTNNNKSSSSVVVVAAAADDEEGGGG",
+      "codon_order": "T,C,A,G per position (NCBI convention, DNA)",
+      "changes": [
+        {
+          "codon": "UGA",
+          "from": "Stop",
+          "to": "Trp"
+        },
+        {
+          "codon": "AAA",
+          "from": "Lys",
+          "to": "Asn"
+        },
+        {
+          "codon": "AGA",
+          "from": "Arg",
+          "to": "Ser"
+        },
+        {
+          "codon": "AGG",
+          "from": "Arg",
+          "to": "Ser"
+        }
+      ]
+    },
+    {
+      "ncbi_id": 10,
+      "name": "The Euplotid Nuclear Code",
+      "table": "FFLLSSSSYY**CCCWLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG",
+      "codon_order": "T,C,A,G per position (NCBI convention, DNA)",
+      "changes": [
+        {
+          "codon": "UGA",
+          "from": "Stop",
+          "to": "Cys"
+        }
+      ]
+    },
+    {
+      "ncbi_id": 11,
+      "name": "The Bacterial and Plant Plastid Code",
+      "table": "FFLLSSSSYY**CC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG",
+      "codon_order": "T,C,A,G per position (NCBI convention, DNA)",
+      "changes": []
+    },
+    {
+      "ncbi_id": 12,
+      "name": "The Alternative Yeast Nuclear Code",
+      "table": "FFLLSSSSYY**CC*WLLLSPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG",
+      "codon_order": "T,C,A,G per position (NCBI convention, DNA)",
+      "changes": [
+        {
+          "codon": "CUG",
+          "from": "Leu",
+          "to": "Ser"
+        }
+      ]
+    },
+    {
+      "ncbi_id": 13,
+      "name": "The Ascidian Mitochondrial Code",
+      "table": "FFLLSSSSYY**CCWWLLLLPPPPHHQQRRRRIIMMTTTTNNKKSSGGVVVVAAAADDEEGGGG",
+      "codon_order": "T,C,A,G per position (NCBI convention, DNA)",
+      "changes": [
+        {
+          "codon": "UGA",
+          "from": "Stop",
+          "to": "Trp"
+        },
+        {
+          "codon": "AUA",
+          "from": "Ile",
+          "to": "Met"
+        },
+        {
+          "codon": "AGA",
+          "from": "Arg",
+          "to": "Gly"
+        },
+        {
+          "codon": "AGG",
+          "from": "Arg",
+          "to": "Gly"
+        }
+      ]
+    },
+    {
+      "ncbi_id": 14,
+      "name": "The Alternative Flatworm Mitochondrial Code",
+      "table": "FFLLSSSSYYY*CCWWLLLLPPPPHHQQRRRRIIIMTTTTNNNKSSSSVVVVAAAADDEEGGGG",
+      "codon_order": "T,C,A,G per position (NCBI convention, DNA)",
+      "changes": [
+        {
+          "codon": "UAA",
+          "from": "Stop",
+          "to": "Tyr"
+        },
+        {
+          "codon": "UGA",
+          "from": "Stop",
+          "to": "Trp"
+        },
+        {
+          "codon": "AAA",
+          "from": "Lys",
+          "to": "Asn"
+        },
+        {
+          "codon": "AGA",
+          "from": "Arg",
+          "to": "Ser"
+        },
+        {
+          "codon": "AGG",
+          "from": "Arg",
+          "to": "Ser"
+        }
+      ]
+    },
+    {
+      "ncbi_id": 15,
+      "name": "Blepharisma Nuclear Code",
+      "table": "FFLLSSSSYY*QCC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG",
+      "codon_order": "T,C,A,G per position (NCBI convention, DNA)",
+      "changes": [
+        {
+          "codon": "UAG",
+          "from": "Stop",
+          "to": "Gln"
+        }
+      ]
+    },
+    {
+      "ncbi_id": 16,
+      "name": "Chlorophycean Mitochondrial Code",
+      "table": "FFLLSSSSYY*LCC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG",
+      "codon_order": "T,C,A,G per position (NCBI convention, DNA)",
+      "changes": [
+        {
+          "codon": "UAG",
+          "from": "Stop",
+          "to": "Leu"
+        }
+      ]
+    },
+    {
+      "ncbi_id": 21,
+      "name": "Trematode Mitochondrial Code",
+      "table": "FFLLSSSSYY**CCWWLLLLPPPPHHQQRRRRIIMMTTTTNNNKSSSSVVVVAAAADDEEGGGG",
+      "codon_order": "T,C,A,G per position (NCBI convention, DNA)",
+      "changes": [
+        {
+          "codon": "UGA",
+          "from": "Stop",
+          "to": "Trp"
+        },
+        {
+          "codon": "AUA",
+          "from": "Ile",
+          "to": "Met"
+        },
+        {
+          "codon": "AAA",
+          "from": "Lys",
+          "to": "Asn"
+        },
+        {
+          "codon": "AGA",
+          "from": "Arg",
+          "to": "Ser"
+        },
+        {
+          "codon": "AGG",
+          "from": "Arg",
+          "to": "Ser"
+        }
+      ]
+    },
+    {
+      "ncbi_id": 22,
+      "name": "Scenedesmus Obliquus Mitochondrial Code",
+      "table": "FFLLSS*SYY*LCC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG",
+      "codon_order": "T,C,A,G per position (NCBI convention, DNA)",
+      "changes": [
+        {
+          "codon": "UCA",
+          "from": "Ser",
+          "to": "Stop"
+        },
+        {
+          "codon": "UAG",
+          "from": "Stop",
+          "to": "Leu"
+        }
+      ]
+    },
+    {
+      "ncbi_id": 23,
+      "name": "Thraustochytrium Mitochondrial Code",
+      "table": "FF*LSSSSYY**CC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG",
+      "codon_order": "T,C,A,G per position (NCBI convention, DNA)",
+      "changes": [
+        {
+          "codon": "UUA",
+          "from": "Leu",
+          "to": "Stop"
+        }
+      ]
+    }
+  ]
+}

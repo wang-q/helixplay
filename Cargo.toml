@@ -1,0 +1,37 @@
+[workspace]
+members = ["crates/helixplay-core", "crates/helixplay-app", "crates/helixplay-utils"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97.1"
+license = "MIT"
+authors = ["wang-q <wang-q@outlook.com>"]
+
+[workspace.dependencies]
+bevy = { version = "0.20.1", default-features = false, features = [
+    "2d",
+    "ui",
+    "complex_script_segmentation",
+    # Decodes the amino-acid structure PNGs in `assets/amino-acids` at startup.
+    # The decoder comes from `image`, which is already in the lock file.
+    "png",
+] }
+clap = { version = "4.6", features = ["derive"] }
+helixplay-core = { path = "crates/helixplay-core" }
+
+[profile.dev]
+opt-level = 1
+# Keeps the first Bevy build tolerable; flip to 1 when line-level backtraces
+# matter more than compile time.
+debug = false
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"

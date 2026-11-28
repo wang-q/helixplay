@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>HelixPlay</title>
+    <link data-trunk rel="css" href="style.css" />
+    <!-- Copied next to index.html so the build folder can serve itself. -->
+    <link data-trunk rel="copy-file" href="serve.cmd" />
+    <link data-trunk rel="copy-file" href="serve.ps1" />
+    <link
+      data-trunk
+      rel="rust"
+      href="../crates/helixplay-app/Cargo.toml"
+      data-bin="helixplay"
+      data-cargo-features="web"
+      data-wasm-opt="z"
+      data-wasm-opt-params="--enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext"
+    />
+  </head>
+  <body>
+    <canvas id="helixplay-canvas"></canvas>
+    <div id="boot">
+      <h1>HelixPlay</h1>
+      <p id="boot-status">加载中…</p>
+    </div>
+    <div id="unsupported" hidden>
+      需要支持 WebGPU 的浏览器：Chrome / Edge 113+、Safari 26+、Firefox 141+。
+    </div>
+    <script type="module">
+      // `inject_scripts = false` in Trunk.toml: the bundle is imported here so a
+      // browser without WebGPU never downloads the wasm. Wait for `load`:
+      // `navigator.gpu` only shows up after the module script has started.
+      window.addEventListener("load", async () => {
+        const boot = document.getElementById("boot");
+        const unsupported = document.getElementById("unsupported");
+        if (!navigator.gpu) {
+          boot.remove();
+          unsupported.hidden = false;
+          return;
+        }
+        try {
+          const { default: init } = await import("./helixplay.js");
+          await init();
+          // Give the renderer a few frames before dropping the overlay.
+          setTimeout(() => boot.remove(), 600);
+        } catch (error) {
+          document.getElementById("boot-status").textContent =
+            "启动失败：" + error;
+          throw error;
+        }
+      });
+    </script>
+  </body>
+</html>

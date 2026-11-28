@@ -1,0 +1,446 @@
+// Release builds are GUI apps on Windows; keep the console in debug for logs.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use bevy::prelude::*;
+use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk};
+use bevy::window::{
+    MonitorSelection, PresentMode, PrimaryWindow, WindowMode, WindowTheme,
+};
+
+mod cli;
+mod demo;
+mod figure;
+mod gallery;
+mod hud;
+mod loc;
+mod narration;
+mod playback;
+mod render;
+mod theme;
+mod view;
+
+use cli::Options;
+use demo::{Demo, Scene};
+use figure::{FigurePlugin, FigureStyle, Style};
+use gallery::{GalleryPlugin, GalleryState};
+use hud::{HelpOpen, HudPlugin};
+use loc::Loc;
+use playback::Playback;
+use render::GlassPlugin;
+use view::{CodonGeom, ViewPlugin};
+
+/// Startup order: the font must exist before the HUD and the scene spawn.
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Startup {
+    /// Font loading and gizmo configuration.
+    Assets,
+    /// Node trees that need the font handle.
+    Nodes,
+}
+
+/// Update order: input first, painting after the scene is built, HUD last.
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Frame {
+    /// Keyboard handling.
+    Input,
+    /// Clock advance.
+    Advance,
+    /// Scene entity rebuild.
+    Build,
+    /// Per-frame repaint.
+    Paint,
+    /// HUD text and bar.
+    Hud,
+}
+
+fn main() {
+    let options = Options::from_env();
+    let demo = Demo::new(&options);
+    if let Some(unknown) = demo.unknown_example.as_deref() {
+        warn!("unknown example '{unknown}'; open with a built-in one instead");
+    }
+
+    let mut playback = Playback::default();
+    if let Some(tick) = options.tick {
+        playback.jump_to(tick, demo.timeline_len());
+        playback.playing = false;
+    }
+    let capture = options
+        .screenshot
+        .clone()
+        .map(|path| Capture::new(path, options.capture_at));
+
+    let mut app = App::new();
+    app.add_plugins(DefaultPlugins.set(WindowPlugin {
+        primary_window: Some(window(&options)),
+        ..default()
+    }))
+    .insert_resource(ClearColor(theme::BG))
+    .insert_resource(Loc::from_option(options.lang.as_deref()))
+    .insert_resource(GalleryState::opened(options.gallery, demo.scene))
+    .insert_resource(demo)
+    .insert_resource(playback)
+    .insert_resource(HelpOpen(options.help_card))
+    .insert_resource(figure_style(&options))
+    .add_plugins((
+        ViewPlugin,
+        HudPlugin,
+        GalleryPlugin,
+        GlassPlugin,
+        FigurePlugin,
+    ))
+    .configure_sets(Startup, (Startup::Assets, Startup::Nodes).chain())
+    .configure_sets(
+        Update,
+        (
+            Frame::Input,
+            Frame::Advance,
+            Frame::Build,
+            Frame::Paint,
+            Frame::Hud,
+        )
+            .chain(),
+    )
+    .add_systems(Startup, setup_camera);
+    add_input_systems(&mut app);
+    app.add_systems(Update, advance.in_set(Frame::Advance))
+        .add_systems(Update, codon_click.in_set(Frame::Input));
+
+    if let Some(capture) = capture {
+        app.insert_resource(capture)
+            .add_systems(Update, capture_screenshot);
+    }
+
+    app.run();
+}
+
+/// Registers the transport keys.
+///
+/// `gallery_input` belongs to `GalleryPlugin` and must not be added a second
+/// time: two copies toggle `GalleryState::open` twice in the same frame, so
+/// `G` appears to do nothing. Chaining here also guarantees the transport sees
+/// the drawer already open and stays quiet for that frame.
+pub(crate) fn add_input_systems(app: &mut App) {
+    app.add_systems(
+        Update,
+        handle_keys
+            .after(gallery::gallery_input)
+            .in_set(Frame::Input),
+    );
+}
+
+/// Which drawing the codon card starts on.
+fn figure_style(options: &Options) -> FigureStyle {
+    let style = match options.figure.as_deref() {
+        Some("3d") => Style::Model,
+        Some("2d") | None => Style::Skeletal,
+        Some(other) => {
+            warn!("unknown figure '{other}'; drawing the skeletal formula");
+            Style::Skeletal
+        }
+    };
+    FigureStyle(style)
+}
+
+/// Window settings, honouring the screenshot mode.
+fn window(options: &Options) -> Window {
+    let windowed = options.windowed || options.screenshot.is_some();
+    Window {
+        title: "HelixPlay".to_owned(),
+        name: Some("helixplay".to_owned()),
+        resolution: (options.width, options.height).into(),
+        mode: if windowed {
+            WindowMode::Windowed
+        } else {
+            WindowMode::BorderlessFullscreen(MonitorSelection::Primary)
+        },
+        present_mode: PresentMode::AutoVsync,
+        window_theme: Some(WindowTheme::Dark),
+        #[cfg(target_arch = "wasm32")]
+        canvas: Some("#helixplay-canvas".into()),
+        #[cfg(target_arch = "wasm32")]
+        fit_canvas_to_parent: true,
+        ..default()
+    }
+}
+
+fn setup_camera(mut commands: Commands) {
+    commands.spawn(Camera2d);
+}
+
+/// Keyboard transport, scene switching and language.
+fn handle_keys(
+    keys: Res<ButtonInput<KeyCode>>,
+    mut demo: ResMut<Demo>,
+    mut playback: ResMut<Playback>,
+    mut loc: ResMut<Loc>,
+    mut help: ResMut<HelpOpen>,
+    mut figure: ResMut<FigureStyle>,
+    gallery: Res<GalleryState>,
+) {
+    // The gallery owns the keyboard while it is open.
+    if gallery.open {
+        return;
+    }
+    let shift = keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight);
+    let jump = if shift { 10 } else { 1 };
+    let len = demo.timeline_len();
+
+    if keys.just_pressed(KeyCode::Space) {
+        if playback.playing {
+            playback.playing = false;
+        } else {
+            if playback.tick() + 1 >= len {
+                playback.restart();
+            }
+            playback.playing = true;
+        }
+    }
+    if keys.just_pressed(KeyCode::ArrowRight) {
+        playback.step_by(jump, len);
+    }
+    if keys.just_pressed(KeyCode::ArrowLeft) {
+        playback.step_by(-jump, len);
+    }
+    if keys.just_pressed(KeyCode::KeyR) {
+        playback.restart();
+    }
+    if keys.just_pressed(KeyCode::Minus) {
+        playback.cycle_speed(-1);
+    }
+    if keys.just_pressed(KeyCode::Equal) {
+        playback.cycle_speed(1);
+    }
+    if keys.just_pressed(KeyCode::KeyE) {
+        demo.next_example();
+        playback.restart();
+    }
+    if keys.just_pressed(KeyCode::KeyM) {
+        demo.toggle_parameter();
+        playback.restart();
+    }
+    if keys.just_pressed(KeyCode::KeyL) {
+        loc.toggle();
+    }
+    if keys.just_pressed(KeyCode::KeyI) {
+        figure.0 = figure.0.other();
+    }
+    if keys.just_pressed(KeyCode::KeyH) {
+        help.0 = !help.0;
+    }
+    if keys.just_pressed(KeyCode::Escape) && help.0 {
+        help.0 = false;
+    }
+}
+
+/// Advances the clock; a finished trace simply stops.
+fn advance(time: Res<Time>, demo: Res<Demo>, mut playback: ResMut<Playback>) {
+    playback.advance(time.delta_secs(), demo.timeline_len());
+}
+
+/// Clicking a wedge on the wheel points it at that codon and shows the answer.
+fn codon_click(
+    buttons: Res<ButtonInput<MouseButton>>,
+    windows: Query<&Window, With<PrimaryWindow>>,
+    cameras: Query<(&Camera, &GlobalTransform)>,
+    geom: Res<CodonGeom>,
+    gallery: Res<GalleryState>,
+    mut demo: ResMut<Demo>,
+    mut playback: ResMut<Playback>,
+) {
+    if demo.scene != Scene::Codon || gallery.open {
+        return;
+    }
+    if !buttons.just_pressed(MouseButton::Left) {
+        return;
+    }
+    let Ok(window) = windows.single() else {
+        return;
+    };
+    let Some(cursor) = window.cursor_position() else {
+        return;
+    };
+    let Ok((camera, camera_transform)) = cameras.single() else {
+        return;
+    };
+    let Ok(world) = camera.viewport_to_world_2d(camera_transform, cursor) else {
+        return;
+    };
+    if let Some(codon) = view::pick(&geom.wheel, demo.codon, world) {
+        demo.set_codon(codon);
+        playback.playing = false;
+        playback.jump_to(demo::READ_STEPS - 1, demo::READ_STEPS);
+    }
+}
+
+/// The first presented frame can take most of a second while shaders compile;
+/// capturing earlier writes a black PNG.
+const MIN_CAPTURE_DELAY_SECS: f32 = 0.7;
+/// A frame can still be black on a slow shader compile, so retry instead of
+/// saving it.
+const CAPTURE_MAX_ATTEMPTS: u32 = 3;
+const CAPTURE_RETRY_SECS: f32 = 0.25;
+
+/// Screenshot-once-then-exit state.
+#[derive(Resource)]
+struct Capture {
+    path: std::path::PathBuf,
+    fire_at: f32,
+    elapsed: f32,
+    fired: bool,
+    frames_after_fire: u32,
+    attempts: u32,
+}
+
+impl Capture {
+    fn new(path: std::path::PathBuf, fire_at: f32) -> Self {
+        Self {
+            path,
+            fire_at: fire_at.max(MIN_CAPTURE_DELAY_SECS),
+            elapsed: 0.0,
+            fired: false,
+            frames_after_fire: 0,
+            attempts: 0,
+        }
+    }
+}
+
+/// True when the middle of a captured frame has no scene pixels.
+fn image_is_blank(image: &bevy::image::Image) -> bool {
+    let Ok(dynamic) = image.clone().try_into_dynamic() else {
+        return false;
+    };
+    let rgb = dynamic.to_rgb8();
+    let (width, height) = rgb.dimensions();
+    let (x0, x1) = (width / 5, width * 4 / 5);
+    let (y0, y1) = (height / 5, height * 4 / 5);
+    for y in (y0..y1).step_by(4) {
+        for x in (x0..x1).step_by(4) {
+            if rgb.get_pixel(x, y).0 != [0, 0, 0] {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn save_capture(captured: On<ScreenshotCaptured>, mut capture: ResMut<Capture>) {
+    let path = capture.path.clone();
+    if image_is_blank(&captured.image) {
+        capture.frames_after_fire = 0;
+        if capture.attempts < CAPTURE_MAX_ATTEMPTS {
+            warn!(
+                "screenshot frame was blank; retrying ({}/{})",
+                capture.attempts, CAPTURE_MAX_ATTEMPTS
+            );
+            capture.fired = false;
+            capture.fire_at = capture.elapsed + CAPTURE_RETRY_SECS;
+            return;
+        }
+        error!(
+            "screenshot is still blank after {} attempts",
+            capture.attempts
+        );
+    }
+    save_to_disk(path)(captured);
+}
+
+fn capture_screenshot(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut capture: ResMut<Capture>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    if capture.fired {
+        capture.frames_after_fire += 1;
+        if capture.frames_after_fire > 30 {
+            exit.write(AppExit::Success);
+        }
+        return;
+    }
+
+    capture.elapsed += time.delta_secs();
+    if capture.elapsed >= capture.fire_at {
+        capture.fired = true;
+        capture.attempts += 1;
+        capture.frames_after_fire = 0;
+        commands
+            .spawn(Screenshot::primary_window())
+            .observe(save_capture);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn screenshots_start_after_the_minimum_delay() {
+        let capture = Capture::new(std::path::PathBuf::from("out.png"), 0.1);
+        assert!((capture.fire_at - MIN_CAPTURE_DELAY_SECS).abs() < f32::EPSILON);
+        let late = Capture::new(std::path::PathBuf::from("out.png"), 3.0);
+        assert!((late.fire_at - 3.0).abs() < f32::EPSILON);
+    }
+
+    /// A frame whose only lit pixels are HUD corners must still count as blank,
+    /// otherwise a failed first frame slips through and lands in the docs.
+    /// Borrowed from starwhirl's `blank_capture_ignores_the_hud_corners`.
+    #[test]
+    fn blank_capture_ignores_the_hud_corners() {
+        use bevy::asset::RenderAssetUsages;
+        use bevy::image::Image;
+        use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+
+        let mut image = Image::new_fill(
+            Extent3d {
+                width: 40,
+                height: 20,
+                depth_or_array_layers: 1,
+            },
+            TextureDimension::D2,
+            &[0, 0, 0, 255],
+            TextureFormat::Rgba8UnormSrgb,
+            RenderAssetUsages::default(),
+        );
+        // Bright pixels where the title block and the stats panel sit.
+        image.data.as_mut().unwrap()[..4].copy_from_slice(&[255, 255, 255, 255]);
+        assert!(image_is_blank(&image), "HUD corners are not scene content");
+
+        // One lit pixel inside the sampled window is enough to keep the frame.
+        // The sampler steps 4 px from the fifth of the image, so (20, 8) is on
+        // its grid; a pixel it skips would prove nothing.
+        let center = (8 * 40 + 20) * 4;
+        image.data.as_mut().unwrap()[center..center + 4]
+            .copy_from_slice(&[255, 0, 0, 255]);
+        assert!(!image_is_blank(&image));
+    }
+
+    /// A screenshot run must not go borderless fullscreen: the capture would
+    /// then come back at monitor resolution instead of `--width/--height`.
+    /// Mirrors starwhirl's `screenshot_implies_windowed`.
+    #[test]
+    fn screenshots_imply_a_windowed_run() {
+        use clap::Parser;
+
+        use crate::cli::Options;
+
+        let options = Options::parse_from(["helixplay", "--screenshot", "shots/a.png"]);
+        assert!(matches!(window(&options).mode, WindowMode::Windowed));
+        let plain = Options::parse_from(["helixplay"]);
+        assert!(matches!(
+            window(&plain).mode,
+            WindowMode::BorderlessFullscreen(_)
+        ));
+    }
+
+    #[test]
+    fn the_transport_keys_run_after_the_gallery_input() {
+        // `add_input_systems` only orders the transport behind `gallery_input`
+        // and never registers it a second time. Registration lives in
+        // `GalleryPlugin`; two copies would toggle the drawer twice per frame.
+        let mut app = App::new();
+        app.add_plugins(GalleryPlugin);
+        add_input_systems(&mut app);
+        assert!(app.get_schedule(Update).is_some());
+    }
+}

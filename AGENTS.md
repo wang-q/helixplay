@@ -1,0 +1,159 @@
+# AGENTS.md
+
+本文件是本仓库的工作准则。规则是硬性的，除非用户明确覆盖。
+
+## 语言
+
+- 与用户交流：中文
+- 本文件与文档正文（`README.md`、`docs/*.md`）：中文
+- 代码注释（`///`、`//`、`//!`）：英文
+- 提交信息：英文
+
+## 核心原则
+
+**先想再写。** 不要假设；不确定就问；有多种理解时列出来。有更简单的做法就说。
+
+**简洁优先。** 用最少的代码解决问题，不做推测性设计：不加没要求的功能、配置项和"灵活性"。
+
+**精准修改。** 只改必须改的；不顺手重构相邻代码；自己的改动产生的死代码要清掉。
+
+**目标驱动。** 多步任务先列"步骤 → 验证方式"；加功能先写测试。
+
+## 硬性要求
+
+- 每个改动完成前跑通：`cargo fmt`、`cargo clippy --locked --workspace --all-targets -- -D warnings`、
+  `cargo test --workspace`。三者 clean 才算完成。`cargo test` 会用 naga 解析并校验
+  `src/**/*.wgsl`（dev-dependency，与 wgpu 同版本），改着色器不必起窗口就能知道写错没有。
+- 公共 API（`pub fn` / `pub struct` / `pub enum` / 字段）写一行英文 doc comment，除非名字自解释。
+- 不引入新依赖。现有：`bevy`（渲染、输入、UI）、`clap`（CLI）。
+  要加先说明为什么 `std` 或现有依赖做不到，得到用户同意后再加。
+- 不用 `unsafe`。同一模式出现三次再抽象。
+- 不写半成品：stub / TODO 必须带明确后续。
+- 默认不主动 `git commit` / `git push`。提交前 `git status` 自查，确认没有 `target/`、`/shots/`、临时截图。
+
+## 项目结构
+
+三个 crate，边界是硬的：
+
+- `crates/helixplay-core`：**纯算法，不依赖 Bevy**。序列、打分、比对、距离、聚类、内置样例。
+  能在这个 crate 里测的东西不要放到 UI 里测。
+- `crates/helixplay-app`：Bevy 2D 视图、HUD、输入、时间段回放、截图。只做"怎么显示"。
+- `crates/helixplay-utils`：离线工具（打印轨迹、核对数值）。不进发布包。
+
+新增场景数据放 `helixplay-core/src/library.rs`（内置样例的中英名与序列都在这里）。
+场景的顺序与分类在 `demo::Scene::ALL` / `Scene::category`，画廊自动跟随，不要在画廊里
+再写一份列表。
+
+## 核心契约：一切算法都产出可回放的轨迹
+
+演示不是"跑完给结果"，而是"逐状态回放"。因此：
+
+- 算法函数返回 `AlignTrace` / `TreeTrace`，内含**有序的分步数据**，不要返回增量状态机。
+- 视图只能通过 `Playback::tick()` 读整数状态，不自己累加进度。
+- 时间轴语义（`tick`）一旦改动，必须同时改 `AlignTrace::timeline_len`、`revealed_path`、
+  `revealed_columns`、`Demo::phase` 与对应测试。这是最容易出差一错误的地方：填表最后一步
+  与回溯第一格不能共用同一个 tick。
+- 密码子场景没有轨迹：64 个密码子是静态表（`codon::TABLE`），`tick 0..=3` 是"读到第几层"，
+  不是算法状态。别为它编一条假 trace，也别把读码步骤塞进 `AlignTrace`。
+- 不许让视图反推算法细节（例如自己算 DP 回溯方向）；缺什么就在 core 里暴露一个纯函数。
+- 旁白（`app/narration.rs`）同理：每个字都要能从轨迹推出来，不许写死"第 7 步时说这句话"
+  的手写字幕表；`Scene` 之外的场景不要造旁白。
+
+## 渲染约定
+
+- 场景（表格、树、密码子轮）画在世界空间：`Sprite` 画矩形，`Mesh2d` +
+  `MeshMaterial2d<ColorMaterial>` 画带弧边的填充（轮盘扇区），`Gizmos` 画线/箭头，
+  `Text2d` 写字。HUD 画在 `bevy_ui`：标题块、统计、进度条、帮助卡。不要用 UI 画场景内容。
+- 布局是纯函数（`view/layout.rs`；轮盘的极坐标与命中测试在 `view/wheel.rs`），
+  窗口尺寸变化时重算；不写死像素坐标到系统里。
+- 每个视图的 `sync` 由 `run_if` 门控到自己的场景：没门控的系统会拿默认几何去画别人的场景
+  （曾经在比对场景上画出整棵树的枝条）。
+- 单元格数值的颜色按正负**分别**归一化，否则全局比对的表格会糊成一片红。
+- 中途覆盖层（帮助卡）必须有半透明遮罩，否则背后表格的亮字会透上来。
+- 改画面后必须用 `--screenshot` 核对：至少看一张填充中、一张回溯完成（或树的中途），
+  以及 1600×900 与 1000×600 两个尺寸。
+
+## 输入与交互
+
+- 键盘：空格播放/暂停、←/→ 单步（Shift 跳 10）、G 画廊、E 换样例、M 切参数、
+  L 中英、I 结构式/三维、- / = 调速、R 重播、H/Esc 帮助。画廊内：↑↓ 选择、Enter 打开、
+  G/Esc 关闭。
+- 密码子场景：`E` 是下一个三联体，鼠标左键点哪一圈就改哪一位碱基（`view::pick`，
+  纯函数、有单测）。点最外带跳到光标所在的那一格——那一带是按 `codon::spans()`
+  合并过的，一块含 1～4 个密码子，不能拿块首当结果。
+- 右上角统计面板固定摆 `hud::STAT_LINES`（12）行，`stat_lines` 返回 `Vec<String>`：
+  表格与树场景 4 行，密码子场景 12 行（整张氨基酸卡片）。**空行必须在系统里
+  `Display::None`**，否则切场景会留一排空洞。数值来自 `core/amino.rs`，出处是
+  Flash 课件（`docs/AMINO-ACIDS.md`）；小数用 `hud::trimmed` 去尾零，别改回 `{:.2}`。
+- 统计槽的查询带 `&mut Node`，必须与 `BarFill` / `HelpPanel` / `TitlePanel` 三条
+  `Node` 查询用 `Without` 分开，否则 Bevy 报 B0001 直接 panic。
+- 密码子卡片的图（`figure.rs`）：40 张 PNG 在 `assets/amino-acids/{2d,3d}/`，用
+  `include_bytes!` 编进二进制（同字体），解码要 bevy 的 `png` 特性。**别把它塞进
+  `hud::update`**——那里已经四条查询写 `Node`，再挤一条就是 B0001；`paint_figure` 单开一个
+  系统、靠 `Without<FigurePlate>` 分家。平面结构式是黑线透明底，必须垫 `theme::PAPER`；
+  三维模型是浅球黑底，底板要置空（`Color::NONE`）。尺寸按
+  `min(240/宽, 160/高, 1.0)`，只缩不放。
+- 画廊打开时键盘归它：`handle_keys` 直接返回，别让空格同时驱动时间轴。
+- **输入系统只能注册一次**：`gallery_input` 归 `GalleryPlugin`，`main` 只用
+  `.after(gallery::gallery_input)` 表达顺序。重复注册不会报错，只会让 `G` 一帧内翻转两次、
+  看起来完全没反应（`--gallery` 截图也验不出来，因为抽屉本来就是开的）。
+- 画廊是参考项目 starwhirl 的左侧抽屉（380 宽、52 头部、34 行、footer 预览），尺寸在
+  `gallery::Drawer::fit`，样式常量在文件头；不要改回居中弹窗，也不要自己另算一套行高。
+- 面板挂 `render::GlassSurface` 才有毛玻璃；填充 alpha 用 `theme::GLASS_ALPHA` 原值，
+  别再走 `linear_alpha`，否则合成 pass 拿到的模糊强度会被压到 18%。
+- 新增快捷键要同时更新 `loc.rs` 的帮助文案、`hud::HELP_SHORTCUTS` 与 `README.md`。
+- 覆盖层和面板要注意 z 序：画廊根节点带 `GlobalZIndex(20)`，标题面板在抽屉打开时
+  按 `1 - GalleryState::anim` 淡出并向左滑。
+- 交互逻辑（播放推进、clamp、换场景后的重置）写成纯函数并配单测。
+
+## 本地化与字体
+
+- 所有界面文案走 `loc.rs` 的 `Key`；中英两套必须齐全，测试会遍历检查。
+- 字体内嵌 Noto Sans SC 子集，由 `python tools/make_font_subset.py` 从源码字符集生成。
+  **改了界面文案（新增汉字/符号）后要重新生成**，否则缺字。
+- 不新增图标字体；HUD 只用文字。
+
+## 测试
+
+- 算法测试放 `helixplay-core` 的模块内 `#[cfg(test)]`：覆盖边界（空序列、单物种、全错配）、
+  守恒性质（每格只填一次、得分等于各列之和、高度单调）。
+- 布局与格式化的纯函数在 app 侧单测；不写依赖窗口/GPU 的自动测试。
+- 画面用 `--screenshot` 人工核对，读图成本要控制：单次改动最多读 1–2 张关键截图。
+- `cargo test --workspace` 全绿才算完成。
+
+## 常用命令
+
+```bash
+cargo run -p helixplay-app                                  # 打开查看器
+cargo run -p helixplay-app -- --windowed --scene tree        # 树场景，窗口模式
+cargo run -p helixplay-app -- --screenshot shots/a.png --tick 45 --scene align
+cargo run -p helixplay-app -- --scene dp --windowed             # 动态编程（最小表）
+cargo run -p helixplay-app -- --gallery --screenshot shots/g.png  # 画廊
+cargo run -p helixplay-utils -- edit --example edit-words        # 代价表 + 操作计数
+cargo run -p helixplay-utils -- examples                     # 列出内置样例
+cargo run -p helixplay-utils -- align --example dna-global --steps
+cargo run -p helixplay-utils -- tree --example apes
+python tools/make_font_subset.py                             # 重新生成字体子集
+powershell -ExecutionPolicy Bypass -File tools/build_wasm.ps1 -Release   # 网页包（需 trunk）
+trunk serve                                                  # 网页版热重载
+```
+
+`--tick N` 会把时钟冻结在第 N 个状态（超过末尾会被夹到末态），用于可重复截图。
+网页端没有 CLI 参数，构建产物进 `dist-web/` 后双击 `serve.cmd`（PowerShell 起静态服务器）
+打开；开发阶段直接用 `trunk serve`。网页端的验收标准就是编得过、能打开、键盘能用，
+不额外维护自动化截图脚本。
+
+## 文档维护
+
+- 只写一处：架构决策与目录归属在 `docs/ARCHITECTURE.md`，运行与操作在 `README.md`，
+  教学内容（编辑距离 / 动态编程）在 `docs/BASICS.md`，参考文献与章节映射在
+  `docs/REFERENCE.md`，里程碑交付状态、欠账与下一步在 `docs/STATUS.md`，踩过的坑与验收判据在
+  `docs/LESSONS.md`，本文件只写规则。
+- 修完一个"看起来能跑但结果是错的"缺陷、或量出一条新判据之后，往 `docs/LESSONS.md` 加一条：
+  写清症状（怎么看出来）、根因、修法（含数字）。只写结论不写症状，下次还会误判。
+- `docs/LESSONS.md` 里标 `[借自 starwhirl]` 的条目，改之前去读参考项目对应段落，那边有推导。
+- 讲算法时先查 `REFERENCE.md` 的映射表，引用用键（`POPNOTES`、`POP-DP`…），不贴裸 URL；
+  讲义正文字不复制，只写自己的理解。
+- 文档必须和实际行为一致：改了界面、快捷键或时间轴语义，同步改对应文字与截图。
+- 引用代码写"文件 + 符号名"，不写行号。
+- 截图放 `docs/img/`（JPG）；调试截图放 `/shots/`（已忽略，不入库）。

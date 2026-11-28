@@ -1,0 +1,132 @@
+//! Command line options.
+//!
+//! The browser build has no `argv`, so it takes the defaults instead; URL
+//! parameters are a later addition and are not parsed yet.
+
+use std::path::PathBuf;
+
+use bevy::prelude::Resource;
+use clap::Parser;
+
+/// Startup options for the viewer.
+#[derive(Parser, Clone, Debug, Resource)]
+#[command(
+    name = "helixplay",
+    version,
+    about = "Step-through visualizations of bioinformatics algorithms"
+)]
+pub struct Options {
+    /// Open a window instead of borderless fullscreen.
+    #[arg(long)]
+    pub windowed: bool,
+    /// Write one PNG frame and exit.
+    #[arg(long, value_name = "PATH", value_parser = png_path)]
+    pub screenshot: Option<PathBuf>,
+    /// Seconds of animation to run before the screenshot fires.
+    #[arg(long, default_value_t = 3.0)]
+    pub capture_at: f32,
+    /// Scene to open: `dp`, `edit`, `align` or `tree`.
+    #[arg(long)]
+    pub scene: Option<String>,
+    /// Built-in example id, e.g. `dna-global` or `apes`.
+    #[arg(long)]
+    pub example: Option<String>,
+    /// Freeze the clock on this tick instead of playing.
+    #[arg(long)]
+    pub tick: Option<usize>,
+    /// UI language: `zh` or `en`.
+    #[arg(long)]
+    pub lang: Option<String>,
+    /// Alignment recurrence: `global` or `local`.
+    #[arg(long)]
+    pub mode: Option<String>,
+    /// Distance model for the tree: `p` or `jc`.
+    #[arg(long)]
+    pub distance: Option<String>,
+    /// Open the help card on start (useful for screenshots).
+    #[arg(long)]
+    pub help_card: bool,
+    /// Codon card drawing: `2d` for the skeletal formula, `3d` for the model.
+    #[arg(long)]
+    pub figure: Option<String>,
+    /// Open the scene gallery on start.
+    #[arg(long)]
+    pub gallery: bool,
+    /// Window width in logical pixels.
+    #[arg(long, default_value_t = 1600)]
+    pub width: u32,
+    /// Window height in logical pixels.
+    #[arg(long, default_value_t = 900)]
+    pub height: u32,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            windowed: true,
+            screenshot: None,
+            capture_at: 3.0,
+            scene: None,
+            example: None,
+            tick: None,
+            lang: None,
+            mode: None,
+            distance: None,
+            help_card: false,
+            figure: None,
+            gallery: false,
+            width: 1600,
+            height: 900,
+        }
+    }
+}
+
+impl Options {
+    /// Parses `argv` on desktop and returns the defaults on the web.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn from_env() -> Self {
+        Self::parse()
+    }
+
+    /// The browser has no arguments; everything runs with the defaults.
+    #[cfg(target_arch = "wasm32")]
+    pub fn from_env() -> Self {
+        Self::default()
+    }
+}
+
+/// Only PNG is writable: asking for `.jpg` makes Bevy log
+/// "The image format Jpeg is not supported" and leave a 0-byte file behind.
+fn png_path(value: &str) -> Result<PathBuf, String> {
+    let path = PathBuf::from(value);
+    let png = path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("png"));
+    if !png {
+        return Err(format!(
+            "'{}' must end in .png — the screenshot writer only supports PNG",
+            path.display()
+        ));
+    }
+    Ok(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn screenshots_must_be_png() {
+        assert!(png_path("shots/a.png").is_ok());
+        assert!(png_path("shots/A.PNG").is_ok());
+        assert!(png_path("shots/a.jpg").is_err());
+        assert!(png_path("shots/a").is_err());
+    }
+
+    #[test]
+    fn the_jpeg_error_names_the_path() {
+        let err = png_path("shots/a.jpg").unwrap_err();
+        assert!(err.contains("shots/a.jpg"), "{err}");
+        assert!(err.contains(".png"), "{err}");
+    }
+}

@@ -1,0 +1,12 @@
+[build]
+target = "web/index.html"
+dist = "dist-web"
+filehash = false
+inject_scripts = false
+
+[watch]
+ignore = ["dist-web"]
+
+[serve]
+addresses = ["127.0.0.1"]
+port = 8081

@@ -1,0 +1,34 @@
+[package]
+name = "helixplay-app"
+description = "HelixPlay — step-through visualizations of bioinformatics algorithms"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+
+[[bin]]
+name = "helixplay"
+path = "src/main.rs"
+
+[dependencies]
+bevy.workspace = true
+clap.workspace = true
+helixplay-core.workspace = true
+
+[dev-dependencies]
+# Parses and validates the WGSL sources in `cargo test`; it is the same front end
+# wgpu runs before creating a pipeline, so a broken shader fails the test run
+# rather than the first scene that happens to use it. Same version wgpu already
+# pulls in, so this adds a declared edge, not a download. Mirrors starwhirl.
+naga = { version = "30", features = ["wgsl-in"] }
+
+[features]
+# Development only: debug tooling and asset hot reload.
+dev = ["bevy/bevy_dev_tools", "bevy/file_watcher", "bevy/embedded_watcher"]
+# wasm32 builds: Bevy's web glue plus the WebGPU render backend. Only browsers
+# with `navigator.gpu` are supported; the page checks for it before downloading
+# the wasm (web/index.html). Bevy compiles exactly one web backend, and WebGPU
+# wins when both are on, so do not add `bevy/webgl2` here.
+web = ["bevy/web", "bevy/webgpu"]

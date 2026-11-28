@@ -1,0 +1,55 @@
+# IDE / agent scratch
+.trae
+.workbuddy
+.zed
+.idea
+
+#----------------------------#
+# Rust / Cargo
+#----------------------------#
+/target
+
+# Debug screenshots and captures
+/shots
+
+# Release bundles
+/dist
+/dist-web
+*.orig
+*.rej
+
+#----------------------------#
+# IDE
+#----------------------------#
+.idea
+.vscode
+.zed
+.trae
+
+#----------------------------#
+# macOS
+#----------------------------#
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+#----------------------------#
+# Windows
+#----------------------------#
+Thumbs.db
+Desktop.ini
+
+#----------------------------#
+# Logs / diagnostics
+#----------------------------#
+*.log
+
+# Manual screenshots from F12
+helixplay-screenshot.png
+
+#----------------------------#
+# Python
+#----------------------------#
+__pycache__/
+*.pyc

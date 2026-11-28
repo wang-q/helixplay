@@ -1,0 +1,230 @@
+# 工程教训
+
+本文件只记**踩过的坑、量出来的判据、改了就会坏**的约定。分工：算法正文在
+[`BASICS.md`](BASICS.md)，出处与章节映射在 [`REFERENCE.md`](REFERENCE.md)，结构与目录归属在
+[`ARCHITECTURE.md`](ARCHITECTURE.md)，本文件回答"为什么这里长这样、别再这么改"。
+
+条目末尾的两个标记：`[本项目]` 是在这个仓库里真实发生过的；`[借自 starwhirl]` 是参考项目
+`../starwhirl/docs/LESSONS.md` 已经踩过、我们照抄了结论的（那边有更长的推导，值得连带读）。
+
+## 1. 轨迹是唯一真相
+
+- **视图和旁白都不许自己算算法**`[本项目]`：表里的数字、旁白说的"上 2 · 左 2 · 对角 0"、
+  回溯线画到哪，全部来自 `AlignTrace` / `TreeTrace`。视图里只要出现一处"顺手推一下 DP 方向"，
+  它就会和 core 的判定悄悄分叉。缺什么就在 core 里加一个纯函数，不要在 `view/` 里补。
+- **时间轴差一格**`[本项目]`：`revealed_path` 曾经少一列，末态永远差最后一对残基。根因是
+  路径长度与 tick 的换算写成 `tick - steps.len()`，末帧才凑满；现在用
+  `(tick + 1).saturating_sub(steps.len())`。改时间轴语义必须同时看：表格格子、结果行、进度条、
+  旁白——四处都从这一个数派生。
+- **局部比对回溯的第一对残基会漏**`[本项目]`：从"上一个格子"倒推列号时，`ACGT → CGT` 这类
+  共享前缀的样例会把第一列吞掉。正确做法是从**每格自己的 `from`** 推列号，不要跨格推。
+- **结果行不能按表格列数排版**`[本项目]`：早期结果行写死"几列就几个格子"，比对结束后只有
+  对齐段有内容、两侧是空的。现在是 `result_cell(index, total, line, window)` 把行居中在**数据列**
+  上（不含左侧序列名列）。改表格宽度或加表头时先看这个函数。
+- **树视图必须门控**`[本项目]`：`tree_view::sync` 漏了 `run_if`，比对场景上长出过一整棵树的枝条。
+  三个表格场景（dp / edit / align）共用一个渲染器，门控用 `Scene::is_table()`，不要一个场景
+  写一份 `if`。
+- **编辑距离不新写算法**`[本项目]`：`Scoring::edit()` 是匹配 0 / 错配 −1 / 空位 −1，表里存的是
+  **代价的相反数**，所以"取最大"就是"取代价最小"，回溯、时间轴、渲染全复用。
+  代价是这份约定牵动三处：`AlignTrace::is_edit()` 决定表格显示 `cost` 还是 `value`、颜色仍按
+  `value` 归一化、旁白措辞在"代价"和"得分"之间切换。改其中任何一处都要三处一起看。
+- **时间轴语义固定**`[本项目]`：`0..fill-1` 是逐格填表，`fill..` 是回溯；树场景的 tick 就是
+  已完成的合并数。新增场景照这个切，不要另发明一套相位。
+
+## 2. 渲染与 UI
+
+- **合并的色块：画的时候合并，点的时候不合并**`[本项目]`：密码子轮最外带按"相邻同义
+  密码子"合并成 25 段（原图就是这样，`Leu`/`Ser`/`Arg`/`Stop` 各出现两次），但**命中
+  测试仍按 64 格逐格算**。二者必须分开：几何用 `Wheel::wedge_range(ring, start, len)`
+  画整段，`Wheel::hit` 继续返回单个 slot——否则点一块 4 格的 `Leu` 只能落到块首，
+  "点哪个密码子就是哪个"就丢了。`codon::spans()` 只负责"哪些格子是一伙的"，不参与命中。
+  顺带一个假红：想验"整段是一块没有缝"，第一版断言"4 格的顶点数 > 1 格的 3 倍"——分段数
+  按**弧长**算（`ARC_STEP`），不按格数，4 格只比 1 格多几个点。改成断言**角度跨度**
+  = 3 个整格 + 1 个带缺口的格，才和实现对上。
+- **径向文字过 9 点要翻半圈**`[本项目]`：`rotation = π/2 - bearing` 在左半边会让字倒立
+  （`Val`、`Ala`、`Glu` 全反了）。判据是**字形的 up 向量 y ≥ 0**：`angle < -π/2` 时
+  `angle += π`，左半圈改成"从外向内读"，和印刷版一致。单看截图容易漏，因为右半边永远
+  是对的；`labels_never_stand_on_their_head` 把这件事钉住。
+- **同一个输入系统只能注册一次**`[本项目]`：加密码子场景时 `gallery_input` 既在
+  `GalleryPlugin::build` 里、又被 `main` 的 `(gallery_input, handle_keys).chain()` 加了一遍。
+  Bevy 不报错，两个实例在同帧各看到一次 `just_pressed(G)`，`open` 被翻转两次又回到原值——
+  **现象是"按 G 完全没反应"，而不是 panic 或双开**。截图验收也发现不了，因为 `--gallery`
+  是一启动就开抽屉。现在注册只留在 `GalleryPlugin`，`main` 只写 `.after(gallery_input)`
+  表达顺序（`.after(未注册系统)` 是静默无效的，别拿它当"已注册"的保证）。
+  回归测试 `gallery::tests::one_g_press_opens_the_drawer` 用 `MinimalPlugins` + 真插件
+  无头跑两次按键；把 bug 放回去这条测试立刻失败。
+- **无头跑 Bevy 输入要备齐三样资源**`[本项目]`：`ButtonInput<KeyCode>`、
+  `ButtonInput<MouseButton>`、`AccumulatedMouseScroll`，少一样就是
+  "Resource does not exist" 的 system panic。另外 `ButtonInput::clear()` 只清 `just_*`，
+  按键仍留在 `pressed` 里，模拟"再按一次"必须用 `reset_all()`，否则第二次按下不会产生
+  `just_pressed`，测试会误报"第二次没关掉"。
+- **玻璃的填充 alpha 不要二次线性化**`[本项目]`：`render/glass.rs` 用 `alpha / GLASS_ALPHA`
+  反推模糊强度，填充色如果走 `linear_alpha(0.22)`，实际只剩 0.04，模糊权重掉到 18%——现象是
+  "抽屉是半透明的，背后的矩阵文字清清楚楚透上来"，看起来像模糊没生效。填充直接用
+  `theme::GLASS.with_alpha(GLASS_ALPHA)`；只有**叠加色**（hover、选中底色、淡出）才走
+  `linear_alpha`。
+- **玻璃 pass 的位置**`[借自 starwhirl]`：必须在 `Core2dSystems::PostProcess` 内、
+  `.after(tonemapping)`，UI 之前；`post_process_write()` 会交换 view target，UI 画在交换后的
+  目标上。本项目是 `Camera2d`，参考项目是 `Core3d`——抄过来只改这一处。
+- **采样要写 `textureSampleLevel(..., 0.0)`**`[借自 starwhirl]`：WebGPU 的 Tint 要求采样在
+  uniform control flow 里，`textureSample` 放在非 uniform 分支后桌面能过、WebGPU 直接拒绝整个
+  模块，而 Bevy 在 wasm 上拿不到异步错误，只剩一行 `Invalid ShaderModule`。
+- **`[hidden]` 会被作者样式盖掉**`[借自 starwhirl]`：`#unsupported { display: flex }` 的优先级
+  高于浏览器默认的 `[hidden]`，必须补 `#unsupported[hidden] { display: none }`。本项目已沿用。
+- **覆盖层与 z 序**`[本项目]`：画廊根节点带 `GlobalZIndex(20)`，否则被后建的 HUD 节点压住；
+  抽屉打开时标题面板按 `1 - anim` 淡出并左滑 60px（它俩占同一块位置），帮助卡的显示条件要写成
+  `help.0 && !gallery.open`，否则两层叠在一起。
+- **抽屉的尺寸集中在一处**`[本项目]`：380 宽、52 头部、34 行、34 分组头、`Drawer::fit` 底部给
+  传输条留 108px。改行高不改 `fit`，最后一行就会被传输条压住；行必须 `flex_shrink: 0`，否则
+  列表一长就被挤扁。点击要求 `anim > 0.8`（滑入完成）且 `just_released`，与参考一致。
+- **单元格尺寸上下限**`[本项目]`：`clamp(20.0, 110.0)`。上限原来 76，4×3 的小表在 1600×900 下
+  数字小得看不清；下限保 1000×600 不溢出。
+- **字体子集**`[本项目]`：改 `loc.rs` 里任何中文后重跑 `python tools/make_font_subset.py`，
+  否则画面出现豆腐块（内嵌的是 Noto Sans SC 子集，不是系统字体）。
+  `complex_script_segmentation` 特性不能删，删了日志刷 segmentation 错误。
+- **位图也 `include_bytes!`，但翻译器要开特性**`[本项目]`：`assets/amino-acids/` 下那 40 张
+  PNG 和字体一样编进二进制，网页端不需要资源服务器；解码走 `Image::from_buffer`，得在
+  workspace 的 bevy 特性里加 `png`，否则它返回 `Err`、界面只是安静地空着。
+  判据写成测试（`figure::tests::every_residue_decodes_both_drawings`），关掉特性立刻红。
+- **黑线稿不能直接贴深色面板**`[本项目]`：结构式是黑墨 + 透明底，放在玻璃面板上等于隐形；
+  三维模型反过来（浅球 + 黑底）本来就配深色。同一个容器只能二选一：给线稿垫浅色圆角纸，
+  给模型把底板置空；`BackgroundColor` 按当前 `Style` 切。
+- **再要一个改 `Node` 的系统，就别塞进 `hud::update`**`[本项目]`：那里已经有统计行、进度条、
+  帮助卡、标题块四个查询都在写 `Node`，再加一个就是 `B0001`；`paint_figure` 单开一个系统，
+  两个查询之间只靠 `Without<FigurePlate>` 分家。
+
+## 3. 数据与入口
+
+- **场景只有一个家**`[本项目]`：内置样例的序列、中英名、tagline 全在
+  `helixplay-core/src/library.rs`；教学顺序与分类在 `demo::Scene::ALL` / `Scene::category`，
+  画廊自动跟随。不要在 `gallery.rs` 再写一份列表——两处一起改才是常态。
+- **离线工具与 GUI 共用 core**`[本项目]`：`helixplay-utils` 的 `examples / align / edit / pair / tree`
+  跑的就是同一份 `AlignTrace`，所以终端数字和画面必须一致；不一致就是 core 有分支没覆盖到，
+  不要用"工具另算一遍"掩盖。
+
+## 4. 验收与截图
+
+- **`--screenshot` 只接受 `.png`**`[本项目]` + `[借自 starwhirl]`：Bevy 遇到 `.jpg` 只打一行
+  `The image format Jpeg is not supported` 并留下 **0 字节文件**，很容易被当成"截图成功"。
+  现在 `cli::png_path` 在 clap 层就拒绝非 `.png`，错误信息里带路径。
+  **验收这条要认 exe 时间戳**：本轮拿旧 exe 试 `--screenshot x.jpg`，看到的是 Bevy 那条日志，
+  差点判定"校验没生效"——其实是 exe 还停在改动之前。校验生效的样子是**一行 clap 报错、立刻退出**，
+  根本不会打出 `SystemInfo` / `AdapterInfo`。
+- **改文案/改名后必须重拍文档图**`[本项目]`：`docs/img/*.jpg` 里有 HUD 文字，标题从"螺旋操场"
+  改成 `HelixPlay` 后六张图全部过期。判据不是"图还能打开"，是"图里的字和现在跑出来的一致"。
+- **截图核对六处**`[本项目]`：标题面板 / 统计面板 / 表格 / 旁白 / 传输条 / 提示行，两两不许
+  重叠；再用 `--width 1000 --height 600` 验一遍小窗。旁白在底部 98px、传输条 40px，改任何一个
+  都要同时看另一个。
+- **判断"玻璃生效没有"，看背后的内容**`[本项目]`：背后是虚化色块 = 生效；能读清格子里的数字
+  = 没生效。别看面板自己的透明度，那个数看不出来。
+- **一张图只回答一个问题**`[借自 starwhirl]`：他们的 `tools/shot_stats.py` 用像素统计代替读整图。
+  本项目场景简单，暂时靠 `ViewImage` 读文字即可，但要克制——一次改动最多看 1～2 张。
+
+## 5. 工具链与环境
+
+- **`target/debug/incremental` 坏了会让每次编译变成全量**`[本项目]`：症状是日志里反复出现
+  `error deleting lock file for incremental compilation session directory ... 拒绝访问 (os error 5)`，
+  然后 `Compiling helixplay-app` 卡十几分钟。cargo 认为缓存不可用，于是从头编 bevy 泛型那一坨。
+  修法：`rm -rf target/debug/incremental`（420MB），下一次重建后恢复正常（实测 app crate
+  全量 3 分钟 → 增量 2.8 秒）。
+- **同一行 warning 也可能是无害的，别只看文字要配耗时**`[本项目]`：增量缓存健康时，
+  `cargo build -p helixplay-app` 每次仍会打出**一条**上面那种 warning，但构建是 **0.93 秒**。
+  探了两次：它点名的 `.lock` 在磁盘上根本不存在（`ls` 报 No such file），42 个残留 0 字节锁
+  全删掉之后再编，warning 照旧出现一条、锁也没留下——说明是 rustc 收尾时 unlink 一个已消失的
+  session 锁，Windows 那边返回 ACCESS_DENIED 而不是 NOT_FOUND（多半是杀软/文件句柄），纯噪音。
+  判据：**warning + 1 秒 = 忽略；warning + 卡住/CPU 不涨 = 真坏了要去清**。别被这条吓到去删缓存，
+  删一次就是 71 秒全量。
+- **incremental 会自己长胖**`[本项目]`：正常用一段时间就到 616MB（十几个 session 目录，
+  每个 crate 几份），不影响正确性。真要收就 `cargo clean -p helixplay-app`，别整目录删——
+  那会把 core/utils 的缓存一起带走。
+- **这个执行环境会 SIGTERM 长时间前台命令**`[本项目]`：`cargo build/test/run` 在前台跑到一定
+  时长就被杀，退出码 1、**零输出**，看起来像命令没执行。对策：编译放后台（`run_in_background`），
+  截图**直接跑 `target/debug/helixplay.exe`**（一张 9 秒），不要反复 `cargo run` 起窗口。
+- **"卡住"和"慢"要用 CPU 时间区分，别看墙钟**`[本项目]`：本轮 `cargo build` 后台跑了 3 分 40 秒
+  一行输出没有，看进程列表 `rustc.exe` 在、以为是慢。实测 `Get-Process rustc | Select CPU` 两次
+  相隔 20 秒，**CPU 一直是 0.09**——进程活着但完全阻塞，不是在编译。判据就这一条：
+  **CPU 不涨 = 等锁，涨 = 真在编**。等锁的那次根因是杀掉上一个 cargo 后 `rustc` 还攥着
+  `target/debug/incremental/*.lock`，新进程排在后面。
+- **卡住后的清理顺序**`[本项目]`：① `TaskStop` 停后台任务；②
+  `Get-Process cargo,rustc | Stop-Process -Force`（Windows 上父进程死了子进程不一定跟着死）；
+  ③ 删 `target/debug/incremental`；④ 用 `CARGO_INCREMENTAL=0` 编一次。
+  不做 ②，只删缓存，下一个 build 照样卡在同一个锁上。
+- **`CARGO_INCREMENTAL=0` 是这套环境里的保险**`[本项目]`：关掉增量后不再产生 session 锁，
+  `cargo build -p helixplay-app` 全量 ≈ 71 秒（其中大半是链接 92 MB 的 exe），
+  `cargo test --workspace` ≈ 86 秒。等缓存重建稳定后再让它自己开增量，别一上手就赌。
+- **小改动的正常耗时**`[本项目]`：incremental 完好时实测三档——**什么都没改 1.0 秒**
+  （连跑三次 1.06 / 0.98 / 0.95）；**改一行重编 10～12 秒**（编 app crate + 链接 92 MB 的 exe，
+  链接是大头）；**客户端刚启动后第一次 16 秒**（`target/` 没进系统文件缓存，第一次遍历 stat 慢，
+  第二次就回到 1 秒）。对照：全量（incremental 缺失 / `CARGO_INCREMENTAL=0`）是 71 秒。
+  判据据此分档：超过 30 秒才是缓存或锁坏了，10 秒是改代码的正常成本。
+  **删过一次 incremental 之后就不能再拿 3 秒当基准**——下一次是全量，71 秒属于正常。
+- **PowerShell 会吃掉反引号**`[借自 starwhirl]`：`python -c` 里 `` ` `` 后面跟 `r`/`b` 会变成控制
+  字符，把路径写坏。改文档用编辑工具逐处替换，不要内联 heredoc；改完扫一遍控制字符。
+- **wasm-opt 的 enable 参数**`[本项目]`：`web/index.html` 的
+  `data-wasm-opt-params="--enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext"`
+  不能省，否则 wasm-opt 校验 bulk memory 失败、Trunk 构建中断。
+- **Trunk 找 binaryen 只看一个路径**`[借自 starwhirl]`：0.22.2 期望
+  `cache\wasm-opt-version_131\bin\wasm-opt.exe`，漏掉 `bin\` 就当成缺失、转去下载然后超时。
+
+## 6. 浏览器与 WebGPU
+
+- **只走 WebGPU**`[本项目]`：`web = ["bevy/web", "bevy/webgpu"]`。Bevy 编译期只留一个 web 后端，
+  同时开 `webgl2` 只会多编一份用不上的代码，没有运行时回退——所以是"只用 WebGPU、不照顾老浏览器"，
+  不要再把 `bevy/webgl2` 加回来。
+- **能力探测放在 `load` 之后**`[本项目]`：模块脚本开始前 `navigator.gpu` 可能还没挂上，早探测会
+  误判成"不支持"。`Trunk.toml` 里 `inject_scripts = false`，由 `web/index.html` 自己 `import`。
+- **浏览器滚轮是像素单位**`[借自 starwhirl]`：桌面 `LineDelta`（一格 1），浏览器 `PixelDelta`
+  （一格约 100）。画廊的滚动先把 delta 过一遍
+  `AccumulatedMouseScroll::to_lines(&MouseScrollPixelsPerLine::default())`，否则网页版拨一格
+  就飞到列表底。本轮补的就是这条。
+- **软件 WebGPU 不能当验收**`[借自 starwhirl]`：SwiftShader 上 Bevy 管线会报
+  `Invalid ShaderModule`，同一份 wasm 在硬件适配器上正常。
+- **不解析 URL 参数**`[本项目]`：浏览器版用默认场景起步，`?scene=tree` 之类还没做。
+
+## 7. 读 starwhirl 的 LESSONS 时记下的问题
+
+这些是**文档层面**的观察，不是代码缺陷；记在这里是因为下次再读那份文件时会同样卡住。
+
+- **同一条结论出现两次**：`|det − 1| ≤ 1e-2` 的 60/154 在 §1 末尾和 §2 各写了一遍（措辞几乎
+  相同，数字一致）；"GPU 有负载时 65k 从 10 ms 涨到 18–27 ms"在 §1 的 bench 条与 §2 的
+  "bench 的绝对值只能在同一会话里比"各写一遍。读的时候容易以为是两次独立测量。
+- **§1 混了"改代码会踩的"和"科研结论"**：洛希瓣投影、L1 流喷嘴宽度、周期精修、CAN/TSM 这些
+  属于物理与搜索专题，篇幅超过全文件一半，而 §1 的标题是"实现约定与坑"。建议按主题下沉到
+  `BLACKHOLE.md` / `SEARCH.md`，LESSONS 只留"改了就会坏、坏了怎么看出来"。
+- **玻璃那条只写了半句**：原文是"`GLASS_ALPHA` 只是面板底色，不是模糊强度"，没有写反过来的
+  坑——填充色若再走一次 `linear_alpha`，模糊权重会掉到 18%。我们正是在这里踩了一次，建议把
+  这半句补进去（合成 pass 用 `alpha / GLASS_ALPHA` 反推，所以填充必须用原值）。
+- **`--capture-at` 的语义讲了两遍**：§2 说"墙钟秒，同一参数不是同一个模拟时刻"，§3 结尾又说
+  "是墙钟且 sim 以 0.5× 推进"。可以合并成一条，附一个"想要可比 A/B 就让两次运行走同一帧序列"。
+
+## 8. 从 starwhirl 借来的测试
+
+三个 crate 里 `cargo test` 是唯一能在无 GPU 环境里发现图形问题的闸门。下面这些是从
+starwhirl 那边直接搬过来的，改的是路径和数字，思路没动；每条都验证过"把 bug 放回去会红"。
+
+- **着色器解析与校验**`[借自 starwhirl]`：`render::shader_checks::every_shader_parses_and_validates`
+  遍历 `src/` 下所有 `.wgsl`，用 naga（wgpu 建管线前跑的就是它）parse + validate。这是
+  dev-dependency（`naga = { version = "30", features = ["wgsl-in"] }`），版本与 wgpu 已经拉进来
+  的一致，只是补一条声明的依赖边，不新增下载。人肉验证过：往 `glass.wgsl` 末尾粘一行
+  `this is not wgsl`，测试立刻报 `expected global item ... found "this"` 并指出文件。
+  测试里带 `shaders.len() >= 2` 兜底，免得哪天目录改名、walk 空转还显示绿的。
+- **空白帧判定要无视 HUD 角标**`[借自 starwhirl]`：`blank_capture_ignores_the_hud_corners`。
+  我们只在画面中央 60% 采样，HUD 角上亮着不算内容；测试同时钉住"采样网格上的一个亮点
+  必须让这一帧保留"。写这条时踩了一下：随手挑的像素不在 `step_by(4)` 的网格上，断言假红。
+- **滚轮单位归一化**`[借自 starwhirl]`：`browser_pixel_scroll_matches_one_notch`，100 px 与
+  一个 notch 必须折算成同样的行数。网页端是像素、桌面端是行，不归一化就是"网页滚一屏、
+  桌面不动"。
+- **截图参数与窗口模式**`[借自 starwhirl]`：`screenshots_imply_a_windowed_run`，`--screenshot`
+  必须走窗口而不是全屏，否则截出来是显示器分辨率而不是 `--width/--height`。
+- 已经对齐、这次只是核对的：`the_uniform_block_matches_the_shader_array`（`GlassParams`
+  400 字节 = 16 字节头 + 16 个 `rects` + 两个 vec4 数组）、`Drawer::fit` 的短窗、
+  `every_scene_gets_exactly_one_row`、`help_rows_match_the_localized_table`。
+- **每个绘制单元都得有色有字**`[借自 starwhirl]`：`every_wedge_is_drawable_and_labelled` 走完
+  轮盘全部 148 个楔形，断言标签非空、`fill` 在亮/暗两种状态下 alpha 都大于 0，并核对第二圈
+  的字母确实是该槽位密码子的第三个碱基。写的时候连吃了两次假红：外圈终止密码子显示的是
+  `"Stop"`（4 个字符）而不是三联体，所以"长度必须是 3"这条断言本身错了。这类测试的价值在
+  第二半——只查"有没有字"会让"字写错位置"照样绿。
+
+没搬的：`projection_follows_the_scene_scale`、`stand_on_surface` 那一串是 3D 相机与天体
+几何，本项目是 2D；`transport_drops_buttons_until_it_fits` 依赖 starwhirl 的 `Layout` 与
+15 个按钮的传输条，我们的传输条只有 4 个元素、没有自适应收放逻辑，搬过来只是抄数字。
