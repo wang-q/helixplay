@@ -3027,13 +3027,8 @@ dependencies = [
 [[package]]
 name = "helixplay-core"
 version = "0.1.0"
-
-[[package]]
-name = "helixplay-utils"
-version = "0.1.0"
 dependencies = [
  "clap",
- "helixplay-core",
 ]
 
 [[package]]

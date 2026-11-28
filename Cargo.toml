@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/helixplay-core", "crates/helixplay-app", "crates/helixplay-utils"]
+members = ["crates/helixplay-core", "crates/helixplay-app"]
 resolver = "3"
 
 [workspace.package]

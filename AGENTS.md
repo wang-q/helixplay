@@ -33,12 +33,15 @@
 
 ## 项目结构
 
-三个 crate，边界是硬的：
+两个 crate，边界是硬的：
 
 - `crates/helixplay-core`：**纯算法，不依赖 Bevy**。序列、打分、比对、距离、聚类、内置样例。
-  能在这个 crate 里测的东西不要放到 UI 里测。
+  能在这个 crate 里测的东西不要放到 UI 里测。离线轨迹工具是这一包的 `examples/trace.rs`，
+  它只用 `clap` 这条 dev-dependency，`[dependencies]` 仍然是空的。
 - `crates/helixplay-app`：Bevy 2D 视图、HUD、输入、时间段回放、截图。只做"怎么显示"。
-- `crates/helixplay-utils`：离线工具（打印轨迹、核对数值）。不进发布包。
+
+不要为了放一个命令行工具再开 crate。工具当 core 的 example 就够，同一包的依赖全量参与链接，
+所以 core 的 example 天然是"没有 Bevy"的，这正是它需要的位置。
 
 **一个场景，一个文件。** 场景的所有内容就近放，不许再摊进共享大表：
 
@@ -172,12 +175,13 @@ cargo run -p helixplay-app -- --handout --screenshot shots/h.png  # 讲义卡
 powershell -ExecutionPolicy Bypass -File tools/shoot.ps1                    # 全部场景 + 讲义卡 + 画廊 → shots/review/
 powershell -ExecutionPolicy Bypass -File tools/shoot.ps1 -Set docs          # README 用图 → docs/img/
 powershell -ExecutionPolicy Bypass -File tools/shoot.ps1 -Scene align,tree -En -NoBuild  # 只补两屏的英文卡
-cargo run -p helixplay-utils -- edit --example edit-words        # 代价表 + 操作计数
-cargo run -p helixplay-utils -- examples                     # 列出内置样例
-cargo run -p helixplay-utils -- align --example dna-global --steps
-cargo run -p helixplay-utils -- tree --example apes
-cargo run -p helixplay-utils -- change --example change-greedy   # 每个金额的 min + 贪心对照
-cargo run -p helixplay-utils -- tour --example tour-lecture --steps   # 网格分数 + 两条路线
+cargo run -p helixplay-core --example trace -- edit --example edit-words   # 代价表 + 操作计数
+cargo run -p helixplay-core --example trace -- examples      # 列出内置样例
+cargo run -p helixplay-core --example trace -- codon AUG     # 一个密码子的读法
+cargo run -p helixplay-core --example trace -- align --example dna-global --steps
+cargo run -p helixplay-core --example trace -- tree --example apes           # 距离矩阵 + 合并顺序
+cargo run -p helixplay-core --example trace -- change --example change-greedy   # min + 贪心对照
+cargo run -p helixplay-core --example trace -- tour --example tour-lecture --steps
 python tools/make_font_subset.py                             # 重新生成字体子集
 powershell -ExecutionPolicy Bypass -File tools/build_wasm.ps1 -Release   # 网页包（需 trunk）
 trunk serve                                                  # 网页版热重载

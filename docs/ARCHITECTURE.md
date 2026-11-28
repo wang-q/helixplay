@@ -11,7 +11,7 @@
 （最长的内置样例是 21×20 的表格，六物种的树），内存可以忽略；换来的是：
 
 - **视图零算法知识**：`app` 不知道 DP 递推式，只知道"第 k 步长什么样"。
-- **可离线验证**：`helixplay-utils` 能把同一条轨迹打成文本，和画面逐格对得上。
+- **可离线验证**：`helixplay-core` 的 `examples/trace.rs` 能把同一条轨迹打成文本，和画面逐格对得上。
 - **可测试**：不依赖窗口和 GPU，CI 上就能跑完整逻辑。
 
 代价是轨迹必须**语义完整**——如果某一格的状态需要视图自己推算，那就是 core 漏了东西。
@@ -23,9 +23,13 @@
 | --- | --- | --- | --- |
 | `helixplay-core` | 无 | 序列、打分、比对、距离、聚类、内置样例 | 是（编译进去） |
 | `helixplay-app` | `bevy`、`clap`、core | 2D 视图、HUD、输入、回放时钟、截图 | 是 |
-| `helixplay-utils` | `clap`、core | 轨迹转文本、样例清单、数值核对 | 否 |
 
 `core` 不依赖 Bevy 是硬约束：物理/算法的正确性不能靠"跑起来看看"。
+
+只有两个 crate。离线工具（`core/examples/trace.rs`）不再单独成包：它要的只是 core 加上
+一个参数解析器，而同一个包里的 example 只链接该包的依赖，所以"不碰 Bevy"照样成立，
+`clap` 走 `[dev-dependencies]`，`core` 的 `[dependencies]` 仍是空的。反过来，把工具塞进
+`app` 当第二个 bin 会让它连 Bevy 一起编，这正是当初分家想避免的。
 
 ## 3. 数据模型
 
@@ -140,6 +144,8 @@ crates/helixplay-core/src/
 
   core 里每个场景都有且只有一个文件；`align.rs` 只留共用的递推与 `PairExample`。
 
+crates/helixplay-core/examples/trace.rs   离线工具：把任一场景的轨迹打成文本
+
 crates/helixplay-app/src/
   main.rs       CLI 装配、窗口、相机、键盘、时钟、截图
   cli.rs        Options
@@ -165,7 +171,6 @@ crates/helixplay-app/src/
     glass.rs    毛玻璃合成：面板背后的模糊幕布（Core2d 全屏 pass）
     *.wgsl      下采样与合成着色器
 
-crates/helixplay-utils/src/main.rs   examples / align / edit / pair / tree / change / tour
 docs/BASICS.md      基础正文：密码子、换零钱、游客、编辑距离、动态编程（教学顺序的第一站）
 docs/REFERENCE.md   参考文献清单与章节映射
 docs/HANDOFF.md      当前状态、剩余空白与下一轮优先级（唯一会滚动的状态文档）
@@ -267,7 +272,8 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
 3. `scene/mod.rs`：`Scene` 加变体、`Scene::ALL` 加一项、`META` 加 `&kmer::META`、
    `Demo::new` 的列表加一个 `Box`、`ViewPlugin` 里加 `kmer::sync.run_if(in_kmer)`。
    三处数组必须同序，`the_metadata_table_follows_the_gallery_order` 会查。
-4. `helixplay-utils`：加子命令，能在终端打出同一条轨迹。
+4. `helixplay-core/examples/trace.rs`：加子命令，能在终端打出同一条轨迹。加子命令时顺手
+   用 `cargo run -p helixplay-core --example trace -- <子命令>` 跑一遍真实输出。
 5. `cargo test --workspace`，再跑 `tools/shoot.ps1 -Scene kmer` 看一眼；若有新中文，
    `python tools/make_font_subset.py`。
 

@@ -156,24 +156,25 @@ powershell -ExecutionPolicy Bypass -File tools/shoot.ps1 -Set docs  # 刷新本�
 
 ## 离线工具
 
-不需要窗口也能看到同一条轨迹，用来核对算法改动：
+不需要窗口也能看到同一条轨迹，用来核对算法改动。它是 `helixplay-core` 的一个 example，
+所以只链 `clap`，不碰 Bevy，编译只要几秒：
 
 ```bash
-cargo run -p helixplay-utils -- examples                      # 列出样例
-cargo run -p helixplay-utils -- codon AUG                     # 一个密码子的读法
-cargo run -p helixplay-utils -- codon --all                   # 64 个，按轮盘顺序
-cargo run -p helixplay-utils -- change --example change-coins --steps   # 每个金额的 min
-cargo run -p helixplay-utils -- tour --example tour-lecture --steps     # 每格的两个候选
-cargo run -p helixplay-utils -- align --example dna-global     # 得分表 + 对齐结果
-cargo run -p helixplay-utils -- align --example dna-local --mode local --steps
-cargo run -p helixplay-utils -- edit --example edit-words       # 代价表 + 操作计数
-cargo run -p helixplay-utils -- pair GATTACA GCATGCA           # 临时比对两条序列
-cargo run -p helixplay-utils -- tree --example apes             # 距离矩阵 + 合并顺序
+cargo run -p helixplay-core --example trace -- examples       # 列出样例
+cargo run -p helixplay-core --example trace -- codon AUG      # 一个密码子的读法
+cargo run -p helixplay-core --example trace -- codon --all    # 64 个，按轮盘顺序
+cargo run -p helixplay-core --example trace -- change --example change-coins --steps
+cargo run -p helixplay-core --example trace -- tour --example tour-lecture --steps
+cargo run -p helixplay-core --example trace -- align --example dna-global
+cargo run -p helixplay-core --example trace -- align --example dna-local --mode local --steps
+cargo run -p helixplay-core --example trace -- edit --example edit-words   # 代价表 + 操作计数
+cargo run -p helixplay-core --example trace -- pair GATTACA GCATGCA        # 临时比对两条序列
+cargo run -p helixplay-core --example trace -- tree --example apes          # 距离矩阵 + 合并顺序
 ```
 
-`--steps` 会按填充顺序列出每一格：坐标、得分、来自哪一格、三个候选值。它和画面里的
-箭头是同一份数据；`change` 和 `tour` 的 `--steps` 列的是每个金额的候选硬币、每个路口的
-两个候选来源。
+`--` 后面才是工具自己的参数（前面的 `--` 属于 cargo）。`--steps` 会按填充顺序列出每一格：
+坐标、得分、来自哪一格、三个候选值。它和画面里的箭头是同一份数据；`change` 和 `tour` 的
+`--steps` 列的是每个金额的候选硬币、每个路口的两个候选来源。
 
 ## 网页版
 
@@ -209,8 +210,8 @@ python tools/make_font_subset.py
 
 ```text
 crates/helixplay-core/   纯算法：序列、打分、比对、距离、聚类、内置样例
+  examples/trace.rs      离线工具：轨迹转文本（cargo run -p helixplay-core --example trace）
 crates/helixplay-app/    Bevy 2D 视图、HUD、输入、回放
-crates/helixplay-utils/  离线工具：轨迹转文本
 web/                     Trunk 的网页壳（canvas、引导、静态服务器）
 assets/fonts/            内嵌的 Noto Sans SC 子集
 assets/amino-acids/      20 种氨基酸的平面结构式与三维模型（编译时内嵌）

@@ -1,7 +1,15 @@
-//! Offline tools: dump the traces the viewer replays, as plain text.
+//! Trace dumps for every demo, as plain text.
 //!
-//! These run without a GPU, which makes them the fastest way to check an
-//! algorithm change and the basis for the golden-output tests.
+//! This is the offline half of the viewer: it prints the same trace the app
+//! replays, so an algorithm change can be checked in a terminal instead of by
+//! squinting at a screenshot. It lives here as an example rather than as a
+//! second crate so that it can reach `helixplay_core` without pulling Bevy in:
+//! the whole tool builds in seconds and runs without a GPU.
+//!
+//! ```text
+//! cargo run -p helixplay-core --example trace -- examples
+//! cargo run -p helixplay-core --example trace -- change --example change-greedy --steps
+//! ```
 
 use clap::{Parser, Subcommand};
 use helixplay_core::align::{AlignMode, AlignTrace, EXAMPLES as ALIGN_EXAMPLES, align};
@@ -16,7 +24,7 @@ use helixplay_core::tree::{DistanceModel, EXAMPLES as TREE_EXAMPLES, TreeTrace};
 
 #[derive(Parser)]
 #[command(
-    name = "helixplay-utils",
+    name = "trace",
     version,
     about = "Trace dumps and checks for the helixplay demos"
 )]

@@ -22,11 +22,11 @@
 | 序列比对 | Needleman–Wunsch 与 Smith–Waterman，三候选箭头、实时最高分、回溯拼结果行 | `--scene align` |
 | 系统发生树 | UPGMA，左矩阵热力图随合并缩小、右树长高 | `--scene tree` |
 | 画廊 | `G` 左侧玻璃抽屉，分类、键盘选择 + 鼠标悬停 | `--gallery` |
-| 离线工具 | 同一条轨迹打印成文本（`codon` / `align` / `edit` / `pair` / `tree`） | `helixplay-utils` |
+| 离线工具 | 同一条轨迹打印成文本（`codon` / `align` / `edit` / `pair` / `tree`） | `cargo run -p helixplay-core --example trace` |
 | 网页版 | WebGPU only，Trunk 打包，`dist-web/serve.cmd` 起本地服务 | `tools/build_wasm.ps1` |
 
 数据面：内置样例 10 个（2 个 DP、2 个编辑距离、4 个比对、2 个树）写在
-`helixplay-core/src/library.rs`；密码子场景额外接受任意三联体（`--example AUG`）。20 种氨基酸的
+`helixplay-core/src/<场景>.rs` 的 `EXAMPLES` 里；密码子场景额外接受任意三联体（`--example AUG`）。20 种氨基酸的
 13 个字段与 40 张结构图来自 Flash 课件，出处与解析过程见 `docs/AMINO-ACIDS.md`。
 
 ## 2 验收记录

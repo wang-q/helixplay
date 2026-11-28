@@ -128,7 +128,7 @@
 - **场景只有一个家**`[本项目]`：一个场景 = core 里一个文件（算法 + `EXAMPLES`）+ app 里
   一个文件（状态、文案、绘制）。教学顺序与分类在 `scene::META`，画廊自动跟随。不要在
   `gallery.rs` 再写一份列表——两处一起改才是常态。
-- **离线工具与 GUI 共用 core**`[本项目]`：`helixplay-utils` 的
+- **离线工具与 GUI 共用 core**`[本项目]`：`helixplay-core/examples/trace.rs` 的
   `examples / align / edit / pair / tree / change / tour` 跑的就是同一份轨迹，所以终端数字和
   画面必须一致；不一致就是 core 有分支没覆盖到，不要用"工具另算一遍"掩盖。
 - **新场景顺手改的四个老测试会红**`[本项目]`：加两个场景之后，画廊的"抽屉贴合内容"（原来写死
@@ -168,9 +168,13 @@
   session 锁，Windows 那边返回 ACCESS_DENIED 而不是 NOT_FOUND（多半是杀软/文件句柄），纯噪音。
   判据：**warning + 1 秒 = 忽略；warning + 卡住/CPU 不涨 = 真坏了要去清**。别被这条吓到去删缓存，
   删一次就是 71 秒全量。
+- **同一个锁还会让 `cargo run` 直接失败**`[本项目]`：`cargo run` 报
+  `failed to open: target\debug\.cargo-build-lock ... 拒绝访问 (os error 5)` 并退出，同一时刻
+  `cargo build` / `cargo check` 都正常。不是代码问题：隔一会儿重跑就过，`cargo build` 之后
+  `target/debug/examples/<name>.exe` 也能直接跑。别去删 `target/` 排查。
 - **incremental 会自己长胖**`[本项目]`：正常用一段时间就到 616MB（十几个 session 目录，
   每个 crate 几份），不影响正确性。真要收就 `cargo clean -p helixplay-app`，别整目录删——
-  那会把 core/utils 的缓存一起带走。
+  那会把 core 的缓存一起带走。
 - **这个执行环境会 SIGTERM 长时间前台命令**`[本项目]`：`cargo build/test/run` 在前台跑到一定
   时长就被杀，退出码 1、**零输出**，看起来像命令没执行。对策：编译放后台（`run_in_background`），
   截图**直接跑 `target/debug/helixplay.exe`**（一张 9 秒），不要反复 `cargo run` 起窗口。
@@ -238,7 +242,7 @@
 
 ## 8. 从 starwhirl 借来的测试
 
-三个 crate 里 `cargo test` 是唯一能在无 GPU 环境里发现图形问题的闸门。下面这些是从
+两个 crate 里 `cargo test` 是唯一能在无 GPU 环境里发现图形问题的闸门。下面这些是从
 starwhirl 那边直接搬过来的，改的是路径和数字，思路没动；每条都验证过"把 bug 放回去会红"。
 
 - **着色器解析与校验**`[借自 starwhirl]`：`render::shader_checks::every_shader_parses_and_validates`
@@ -319,3 +323,18 @@ starwhirl 那边直接搬过来的，改的是路径和数字，思路没动；�
 - **文案离开 `loc.rs` 不是丢掉本地化**`[本项目]`：`Phrase` 是 `const fn`，中英缺一编译不过；
   界面外壳仍在 `loc.rs`。代价是同一个词（如"贪心"）在几个场景各写一遍——这是有意的：
   一屏的文案应该能在这一屏里读完并改完。
+
+## 12. 两个 crate 而不是三个
+
+- **工具的边界不该用 crate 表达**`[本项目]`：`helixplay-utils` 分家的唯一理由是"别链 Bevy"，
+  可同一个包里的 example 只链接该包的依赖，把工具搬到 `helixplay-core/examples/trace.rs`
+  之后"不碰 Bevy"照样成立——`clap` 走 `[dev-dependencies]`，`core` 的 `[dependencies]` 仍是
+  空的。多一份 manifest 换来的是"改算法要记得另一个包也得能编"，并不换来别的。
+- **反过来，别把工具塞进 `app` 当第二个 bin**`[本项目]`：同包依赖是全量链接的，CLI 会连带
+  Bevy 一起编（`cargo tree -e normal` 的节点数 26 → 468），"核对一条轨迹"就从几秒变成一次
+  完整的 Bevy 构建。
+- **从别的项目抄来的注释要当场核对**`[本项目]`：那个文件的头注释写着 "the basis for the
+  golden-output tests"，而全仓 0 个 golden 测试、0 个测试读它的 stdout——这句话在 starwhirl
+  是真的，搬过来就成了空话。注释里的"用途"必须和代码里的事实对得上，否则它是在替一个
+  不存在的功能作证。`AGENTS.md` 里那句"不进发布包"同理：release 只 `cargo build -p
+  helixplay`，本来就不可能打进去。

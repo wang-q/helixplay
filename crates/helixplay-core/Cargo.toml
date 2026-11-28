@@ -9,3 +9,9 @@ authors.workspace = true
 publish = false
 
 [dependencies]
+
+[dev-dependencies]
+# `examples/trace.rs` parses its own command line. Dev-dependencies are compiled
+# for tests and examples only, so the library itself still has no dependencies
+# and `helixplay-app` / the wasm build never see clap through this crate.
+clap.workspace = true
