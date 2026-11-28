@@ -168,6 +168,11 @@ fn window(options: &Options) -> Window {
         } else {
             WindowMode::BorderlessFullscreen(MonitorSelection::Primary)
         },
+        // A capture run must not pull focus away from whatever the user is
+        // doing: the window is created with winit's `with_active(false)`, so it
+        // still renders but never becomes the active window. Windows only; the
+        // docs above `Window::focused` list the platforms that ignore it.
+        focused: options.screenshot.is_none(),
         present_mode: PresentMode::AutoVsync,
         window_theme: Some(WindowTheme::Dark),
         #[cfg(target_arch = "wasm32")]
@@ -525,6 +530,20 @@ mod tests {
             window(&plain).mode,
             WindowMode::BorderlessFullscreen(_)
         ));
+    }
+
+    /// A capture run is background work: it must not steal the keyboard or the
+    /// mouse from whatever the user is doing.
+    #[test]
+    fn screenshot_windows_start_unfocused() {
+        use clap::Parser;
+
+        use crate::cli::Options;
+
+        let options = Options::parse_from(["helixplay", "--screenshot", "shots/a.png"]);
+        assert!(!window(&options).focused);
+        let plain = Options::parse_from(["helixplay", "--windowed"]);
+        assert!(window(&plain).focused);
     }
 
     #[test]

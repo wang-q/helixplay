@@ -13,6 +13,9 @@ pub enum AlignMode {
     /// Needleman-Wunsch: every residue is aligned, borders pay the gap penalty.
     #[default]
     Global,
+    /// Prefix alignment: borders and recurrence as global, but the trace starts
+    /// at the best cell anywhere, so either end of the pair may go unused.
+    Prefix,
     /// Smith-Waterman: negative scores reset to zero, the best cell ends the trace.
     Local,
 }
@@ -22,6 +25,7 @@ impl AlignMode {
     pub fn tag(self) -> &'static str {
         match self {
             AlignMode::Global => "NW",
+            AlignMode::Prefix => "prefix",
             AlignMode::Local => "SW",
         }
     }
@@ -165,7 +169,7 @@ pub fn align(
     let mut steps = Vec::with_capacity(rows * cols);
 
     let border_value = |gap_index: usize| match mode {
-        AlignMode::Global => scoring.gap * gap_index as i32,
+        AlignMode::Global | AlignMode::Prefix => scoring.gap * gap_index as i32,
         AlignMode::Local => 0,
     };
 
@@ -217,7 +221,9 @@ pub fn align(
 
     let best_cell = match mode {
         AlignMode::Global => (rows - 1, cols - 1),
-        AlignMode::Local => {
+        // Prefix and local both end on the best cell anywhere; the difference is
+        // the borders, which a prefix alignment still pays for.
+        AlignMode::Prefix | AlignMode::Local => {
             let mut best = (0usize, 0usize);
             let mut best_value = 0;
             for row in 1..rows {
@@ -235,7 +241,7 @@ pub fn align(
     let best_score = table[best_cell.0 * cols + best_cell.1];
 
     let mut path = Vec::new();
-    if best_score > 0 || mode == AlignMode::Global {
+    if mode != AlignMode::Local || best_score > 0 {
         let mut cell = best_cell;
         loop {
             let from = froms[cell.0 * cols + cell.1];
@@ -244,6 +250,22 @@ pub fn align(
             }
             path.push(cell);
             if from == StepFrom::Border {
+                // The trace ends where the alignment starts. A path that meets
+                // the first row or column away from the corner still owes the
+                // gaps between there and the corner, and those gaps are part of
+                // the alignment (`--AB` against `XXAB`). A local trace starts
+                // mid-string instead, so its border cell is a start, not a gap.
+                if mode != AlignMode::Local {
+                    if cell.0 == 0 {
+                        for col in (1..cell.1).rev() {
+                            path.push((0, col));
+                        }
+                    } else {
+                        for row in (1..cell.0).rev() {
+                            path.push((row, 0));
+                        }
+                    }
+                }
                 break;
             }
             cell = match from {
@@ -257,8 +279,8 @@ pub fn align(
     path.reverse();
 
     // One column per traceback cell, derived from the step that filled it. The
-    // origin cell of a global alignment filled nothing, so it contributes none;
-    // a local alignment starts on a filled cell and its first column counts.
+    // corner itself filled nothing, so it contributes none; a border cell away
+    // from the corner is one leading gap, paid for and shown.
     let mut columns = Vec::with_capacity(path.len());
     let mut marks = Vec::with_capacity(path.len());
     for &(row, col) in &path {
@@ -275,6 +297,18 @@ pub fn align(
                 a: None,
                 b: Some(b.residue(col - 1)),
             }),
+            StepFrom::Border if mode != AlignMode::Local && col > 0 => {
+                columns.push(Column {
+                    a: None,
+                    b: Some(b.residue(col - 1)),
+                })
+            }
+            StepFrom::Border if mode != AlignMode::Local && row > 0 => {
+                columns.push(Column {
+                    a: Some(a.residue(row - 1)),
+                    b: None,
+                })
+            }
             StepFrom::Border | StepFrom::Zero => {}
         }
         marks.push(columns.len());
@@ -467,22 +501,22 @@ impl PairExample {
 pub static EXAMPLES: &[PairExample] = &[
     PairExample {
         id: "dna-global",
-        zh: "DNA · 全局比对",
-        en: "DNA · global",
+        zh: "DNA · 短对",
+        en: "DNA · short pair",
         a: ("seq1", "GATTACA"),
         b: ("seq2", "GCATGCA"),
     },
     PairExample {
         id: "dna-local",
-        zh: "DNA · 局部比对",
-        en: "DNA · local",
+        zh: "DNA · 含共用片段",
+        en: "DNA · shared core",
         a: ("read1", "TTACGTAA"),
         b: ("read2", "GGACGTCC"),
     },
     PairExample {
         id: "protein",
-        zh: "蛋白 · 全局比对",
-        en: "Protein · global",
+        zh: "蛋白 · 不等长",
+        en: "Protein · unequal pair",
         a: ("HEAGAWGHE", "HEAGAWGHEE"),
         b: ("PAWHEAE", "PAWHEAE"),
     },
@@ -525,6 +559,49 @@ mod tests {
 
     fn seq(name: &str, text: &str) -> Sequence {
         Sequence::new(name, text).unwrap()
+    }
+
+    #[test]
+    fn leading_gaps_on_the_border_become_columns() {
+        let trace = align(
+            &seq("a", "AB"),
+            &seq("b", "XXAB"),
+            AlignMode::Global,
+            Scoring::default(),
+        );
+        // Two leading gaps plus two matches score 0, exactly like `AB` against a
+        // bare `AB`; only the columns can tell those two apart.
+        assert_eq!(trace.best_score, 0);
+        assert_eq!(trace.stats.gaps, 2);
+        assert_eq!(trace.columns.len(), 4);
+        assert_eq!(trace.rows_text(), ("--AB".into(), "XXAB".into()));
+    }
+
+    #[test]
+    fn prefix_alignment_drops_the_unused_tail() {
+        let long = seq("a", "ACGTAA");
+        let short = seq("b", "ACGT");
+        let global = align(&long, &short, AlignMode::Global, Scoring::default());
+        let prefix = align(&long, &short, AlignMode::Prefix, Scoring::default());
+        // Global pays for the two trailing gaps; the prefix trace stops at the
+        // cell where both strings agree and leaves them unused.
+        assert_eq!(global.best_score, 2);
+        assert_eq!(prefix.best_score, 4);
+        assert_eq!(prefix.stats.gaps, 0);
+        assert_eq!(prefix.columns.len(), 4);
+    }
+
+    #[test]
+    fn prefix_alignment_still_pays_for_the_starts() {
+        let a = seq("a", "GGACGT");
+        let b = seq("b", "ACGT");
+        // The borders keep the gap penalty, so the two leading Gs cannot be
+        // skipped the way a local alignment skips them.
+        let prefix = align(&a, &b, AlignMode::Prefix, Scoring::default());
+        let local = align(&a, &b, AlignMode::Local, Scoring::default());
+        assert_eq!(prefix.best_score, 2);
+        assert_eq!(local.best_score, 4);
+        assert_eq!(local.columns.len(), 4);
     }
 
     #[test]

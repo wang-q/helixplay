@@ -37,7 +37,7 @@ pub struct Options {
     /// UI language: `zh` or `en`.
     #[arg(long)]
     pub lang: Option<String>,
-    /// Alignment recurrence: `global` or `local`.
+    /// Alignment recurrence: `global`, `prefix` or `local`.
     #[arg(long)]
     pub mode: Option<String>,
     /// Distance model for the tree: `p` or `jc`.

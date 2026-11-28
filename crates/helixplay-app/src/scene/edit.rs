@@ -22,9 +22,9 @@ pub static META: Meta = Meta {
         "插入、删除、替换各记 1，右下角就是距离",
         "Insert, delete and replace cost 1; the corner is the distance",
     ),
-    category: crate::scene::Category::Basics,
+    category: crate::scene::Category::Pairwise,
     aliases: &["edit", "edit-distance", "levenshtein"],
-    handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
+    handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3, HANDOUT_4],
 };
 
 /// The scheme, in two words.
@@ -35,16 +35,26 @@ const SUBSTITUTIONS: Phrase = Phrase::new("替换", "substitutions");
 const INSERTIONS: Phrase = Phrase::new("插入", "insertions");
 /// Deletion tally.
 const DELETIONS: Phrase = Phrase::new("删除", "deletions");
+/// The question the screen answers, said before any cell is filled.
+const OPENING: Phrase = Phrase::new(
+    "问：插入、删除、替换各算一步，最少改几步？格子里记的就是步数",
+    "Q: insert, delete or substitute cost one step each — fewest steps? The boxes hold the counts",
+);
 
 const HANDOUT_1: Phrase = Phrase::new(
     "同一个问题换个读法：插入、删除、替换各记 1 步，两条序列最少改几步？这个数就是编辑距离。",
     "The same problem read another way: an insert, a delete or a substitution costs 1. Fewest edits between the sequences? That number is the edit distance.",
 );
+/// The obvious idea, and the shift that breaks it.
 const HANDOUT_2: Phrase = Phrase::new(
-    "递推和上一屏同一条，只是每格读作改几次：斜着是保留或替换，横竖是插一个或删一个。",
-    "Same recurrence as the last screen; each cell now counts edits: diagonal keeps or substitutes, horizontal and vertical insert or delete.",
+    "逐位对比是最直觉的办法，但开头少一个字母就全错：ATATATAT 对 TATATATA 逐位差 8，允许错位后只差 2。",
+    "Comparing letters in place is the obvious idea, but one missing letter at the front spoils all of it: ATATATAT against TATATATA differs in 8 positions, yet the edit distance is only 2.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
+    "递推和上一屏同一条，只是每格读作改几次：斜着保留或替换，横竖插一个或删一个。先填哪一格无所谓，按行按列结果一样。",
+    "Same recurrence as the last screen; each cell now counts edits: diagonal keeps or substitutes, horizontal and vertical insert or delete. Which cell you fill first does not matter - rows, columns or diagonals all end the same.",
+);
+const HANDOUT_4: Phrase = Phrase::new(
     "回溯完成后表下多出两行：排好的序列，空位画成 −。按空格播到底，先猜替换、删除各几次，再对右上角。",
     "After traceback two rows appear below: the aligned sequences, gaps as −. Play to the end with Space, guess the substitutions and deletions first, then check the corner.",
 );
@@ -135,6 +145,9 @@ impl Driver for State {
     }
 
     fn narration(&self, tick: usize, lang: Lang) -> String {
+        if tick == 0 {
+            return OPENING.get(lang).to_owned();
+        }
         table::line(&self.table, tick, lang)
     }
 

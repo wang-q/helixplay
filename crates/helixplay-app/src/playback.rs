@@ -24,7 +24,9 @@ impl Default for Playback {
         Self {
             pos: 0.0,
             speed: 2.0,
-            playing: true,
+            // Opening on the first state, paused: a reader who has never seen
+            // the screen needs the question before the answer starts moving.
+            playing: false,
         }
     }
 }

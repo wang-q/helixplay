@@ -194,6 +194,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 fn parse_mode(value: &str) -> AlignMode {
     match value.to_ascii_lowercase().as_str() {
         "local" | "sw" => AlignMode::Local,
+        "prefix" | "semi" | "glocal" => AlignMode::Prefix,
         _ => AlignMode::Global,
     }
 }

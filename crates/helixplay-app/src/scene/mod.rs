@@ -53,21 +53,30 @@ pub enum Scene {
 /// Gallery section.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Category {
-    /// What comes before the algorithms: DP and edit distance.
+    /// The genetic code: the one screen that is biology, not an algorithm.
+    GeneticCode,
+    /// Warm-ups before the tables: making change and the tourist grid.
     Basics,
-    /// Pairwise alignment.
-    Alignment,
+    /// Pairwise alignment: two sequences, one table at a time.
+    Pairwise,
     /// Distance-based clustering.
     Phylogeny,
+    /// Multiple alignment. No scene yet, so nothing constructs this variant;
+    /// the slot is here so the next scene files under the right heading and the
+    /// gallery keeps one heading per section.
+    #[allow(dead_code)]
+    Multiple,
 }
 
 impl Category {
     /// Section heading.
     pub fn label(self) -> crate::loc::Key {
         match self {
+            Category::GeneticCode => crate::loc::Key::CategoryGeneticCode,
             Category::Basics => crate::loc::Key::CategoryBasics,
-            Category::Alignment => crate::loc::Key::CategoryAlignment,
+            Category::Pairwise => crate::loc::Key::CategoryPairwise,
             Category::Phylogeny => crate::loc::Key::CategoryPhylogeny,
+            Category::Multiple => crate::loc::Key::CategoryMultiple,
         }
     }
 }
@@ -266,7 +275,10 @@ impl Demo {
     /// Resolves the command line into concrete traces.
     pub fn new(options: &Options) -> Self {
         let mut demo = Self {
-            scene: Scene::from_option(options.scene.as_deref()).unwrap_or(Scene::Align),
+            // Coin change is the entry point: one row of amounts, no grid, no
+            // prefix trick. Opening on the hardest table would ask a newcomer
+            // to read a 21×20 matrix before knowing what a cell means.
+            scene: Scene::from_option(options.scene.as_deref()).unwrap_or(Scene::Change),
             drivers: [
                 Box::new(codon::State::new(options)),
                 Box::new(change::State::new(options)),
@@ -590,21 +602,26 @@ mod tests {
             ..Default::default()
         });
         assert_eq!(demo.unknown_example.as_deref(), Some("nope"));
-        assert_eq!(demo.scene(), Scene::Align);
+        assert_eq!(demo.scene(), Scene::Change);
     }
 
     #[test]
-    fn the_basics_come_first_in_the_gallery_order() {
-        assert_eq!(Scene::ALL[0].category(), Category::Basics);
-        assert_eq!(Scene::ALL[1], Scene::Change);
-        assert_eq!(Scene::ALL[2], Scene::Tour);
-        assert_eq!(Scene::ALL[3].category(), Category::Basics);
+    fn the_gallery_groups_scenes_into_sections() {
+        // The gallery inserts a heading wherever the section changes, so this
+        // list is also the check that no section is split in two.
+        let sections: Vec<Category> =
+            Scene::ALL.iter().map(|scene| scene.category()).collect();
         assert_eq!(
-            Scene::ALL
-                .iter()
-                .filter(|scene| matches!(scene, Scene::Dp | Scene::Edit | Scene::Align))
-                .count(),
-            3
+            sections,
+            vec![
+                Category::GeneticCode,
+                Category::Basics,
+                Category::Basics,
+                Category::Pairwise,
+                Category::Pairwise,
+                Category::Pairwise,
+                Category::Phylogeny,
+            ]
         );
     }
 
@@ -674,6 +691,31 @@ mod handout_tests {
             });
             assert_eq!(demo.scene(), scene);
             assert!(demo.timeline_len() > 1);
+        }
+    }
+
+    /// A newcomer needs the question before the motion. The five screens that
+    /// replay a recurrence open by asking it; the wheel reads one base per step
+    /// (its first line is the reading order) and the tree names the merge in
+    /// its own header, so those two are exempt.
+    #[test]
+    fn scenes_that_compute_ask_their_question_first() {
+        for scene in [
+            Scene::Change,
+            Scene::Tour,
+            Scene::Dp,
+            Scene::Edit,
+            Scene::Align,
+        ] {
+            let demo = Demo::new(&Options {
+                scene: Some(format!("{scene:?}").to_ascii_lowercase()),
+                ..Default::default()
+            });
+            assert_eq!(demo.scene(), scene);
+            let zh = demo.narration(0, Lang::Zh);
+            let en = demo.narration(0, Lang::En);
+            assert!(zh.contains('？'), "{scene:?} opens without asking: {zh}");
+            assert!(en.contains('?'), "{scene:?} opens without asking: {en}");
         }
     }
 }

@@ -31,7 +31,7 @@ pub static META: Meta = Meta {
         "三个碱基决定一个氨基酸：从内圈读到外圈",
         "Three bases pick one amino acid: read inwards out",
     ),
-    category: crate::scene::Category::Basics,
+    category: crate::scene::Category::GeneticCode,
     aliases: &["codon", "genetic-code", "code"],
     handout: &[HANDOUT_1, HANDOUT_2],
 };
@@ -86,14 +86,14 @@ const FORMULA: Phrase = Phrase::new("分子式", "formula");
 const MOLECULAR_WEIGHT: Phrase = Phrase::new("分子量", "molecular weight");
 /// Isoelectric point.
 const ISOELECTRIC_POINT: Phrase = Phrase::new("等电点", "isoelectric point");
-/// Polarity index.
-const POLARITY: Phrase = Phrase::new("极性", "polarity");
+/// Polarity index (Grantham 1974); the word alone collided with the family line.
+const POLARITY: Phrase = Phrase::new("极性指数", "polarity index");
 /// Residue volume.
 const VOLUME: Phrase = Phrase::new("体积", "volume");
-/// Residue composition.
-const COMPOSITION: Phrase = Phrase::new("组成", "composition");
-/// Essential flag.
-const ESSENTIAL: Phrase = Phrase::new("必需", "essential");
+/// Composition ratio (Grantham 1974): non-carbon atoms against side-chain carbons.
+const COMPOSITION: Phrase = Phrase::new("组成比", "composition ratio");
+/// The label is a flag, so it needs its subject to read as one.
+const ESSENTIAL: Phrase = Phrase::new("必需氨基酸", "essential");
 /// Yes.
 const YES: Phrase = Phrase::new("是", "yes");
 /// No.
@@ -104,12 +104,12 @@ const START_NOTE: Phrase = Phrase::new("同时是起始密码子", "also the sta
 const STOP_NOTE: Phrase = Phrase::new("翻译在这里结束", "translation ends here");
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "三个碱基拼成一个密码子，决定一个氨基酸。这一屏不计算，只查表：61 个有氨基酸，3 个是终止信号。",
-    "Three bases make a codon, and a codon names an amino acid. Nothing is computed here — you just look it up: 61 codons have an amino acid, 3 are stop signals.",
+    "这一屏不计算，只查表。三个碱基一组：两个只有 16 种，不够 20 种氨基酸；三个有 64 种，61 个有氨基酸、3 个是终止。扇区颜色按侧链类别分。",
+    "Nothing is computed here, only looked up. Three bases per codon: two give just 16 combinations, not the 20 amino acids; three give 64 - 61 name an amino acid, 3 are stop. Wedge colour is the side-chain class.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "暖色扇区是当前密码子；Leu、Ser、Arg 的密码子被隔成两块，所以各出现两次。先猜 AUG 第 3 位换成 A 会怎样，再点那一圈验证。",
-    "The warm wedge is the current codon; Leu, Ser and Arg are split in two, so each appears twice. Guess what changing AUG's third base to A does, then click that ring.",
+    "暖色扇区是当前密码子。多数氨基酸有好几个密码子，第三位变了往往还是它：先猜 AUG 换成 AUA 会怎样，再点那一圈。",
+    "The warm wedge is the current codon. Most amino acids have several codons, and changing the third base often keeps the same one: guess what AUG to AUA gives, then click that ring.",
 );
 
 /// Codon-wheel state: the triplet being read and the wheel geometry.
@@ -1135,10 +1135,10 @@ mod tests {
         assert_eq!(lines[5], "分子式 C5H11NO2S");
         assert_eq!(lines[6], "分子量 149.21");
         assert_eq!(lines[7], "等电点 5.74");
-        assert_eq!(lines[8], "极性 5.7");
+        assert_eq!(lines[8], "极性指数 5.7");
         assert_eq!(lines[9], "体积 105");
-        assert_eq!(lines[10], "组成 0");
-        assert_eq!(lines[11], "必需 是");
+        assert_eq!(lines[10], "组成比 0");
+        assert_eq!(lines[11], "必需氨基酸 是");
     }
 
     #[test]

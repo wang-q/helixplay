@@ -61,9 +61,11 @@ pub struct Loc {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Key {
     Title,
+    CategoryGeneticCode,
     CategoryBasics,
-    CategoryAlignment,
+    CategoryPairwise,
     CategoryPhylogeny,
+    CategoryMultiple,
     PhaseRead,
     PhaseFill,
     PhaseTrace,
@@ -72,6 +74,7 @@ pub enum Key {
     Play,
     Pause,
     Hint,
+    HintLead,
     GalleryTitle,
     NowPlaying,
     GalleryHint,
@@ -105,9 +108,11 @@ impl Key {
     pub fn zh(self) -> &'static str {
         match self {
             Key::Title => "HelixPlay",
+            Key::CategoryGeneticCode => "遗传密码子",
             Key::CategoryBasics => "基础",
-            Key::CategoryAlignment => "比对",
+            Key::CategoryPairwise => "双序列比对",
             Key::CategoryPhylogeny => "聚类",
+            Key::CategoryMultiple => "多序列比对",
             Key::PhaseRead => "读码",
             Key::PhaseFill => "填表",
             Key::PhaseTrace => "回溯",
@@ -115,7 +120,10 @@ impl Key {
             Key::Tick => "步",
             Key::Play => "播放",
             Key::Pause => "暂停",
-            Key::Hint => "空格 播放/暂停 · ←/→ 单步 · G 画廊 · T 讲义 · H 帮助",
+            Key::Hint => "空格 播放/暂停 · ←/→ 单步 · G 画廊 · H 帮助",
+            // The one key a newcomer needs first, printed brighter and ahead of
+            // the rest of the line.
+            Key::HintLead => "T 讲义",
             Key::GalleryTitle => "画廊",
             Key::NowPlaying => "正在播放",
             Key::GalleryHint => "↑↓ 选择 · Enter 打开 · G / Esc 关闭",
@@ -149,9 +157,11 @@ impl Key {
     pub fn en(self) -> &'static str {
         match self {
             Key::Title => "HelixPlay",
+            Key::CategoryGeneticCode => "Genetic code",
             Key::CategoryBasics => "Basics",
-            Key::CategoryAlignment => "Alignment",
+            Key::CategoryPairwise => "Pairwise",
             Key::CategoryPhylogeny => "Clustering",
+            Key::CategoryMultiple => "Multiple",
             Key::PhaseRead => "Read",
             Key::PhaseFill => "Fill",
             Key::PhaseTrace => "Traceback",
@@ -159,7 +169,8 @@ impl Key {
             Key::Tick => "step",
             Key::Play => "play",
             Key::Pause => "pause",
-            Key::Hint => "Space play/pause · ←/→ step · G gallery · T handout · H help",
+            Key::Hint => "Space play/pause · ←/→ step · G gallery · H help",
+            Key::HintLead => "T handout",
             Key::GalleryTitle => "Gallery",
             Key::NowPlaying => "now playing",
             Key::GalleryHint => "↑↓ select · Enter open · G / Esc close",
@@ -226,9 +237,11 @@ mod tests {
     /// Every interface label must exist in both languages.
     const ALL: &[Key] = &[
         Key::Title,
+        Key::CategoryGeneticCode,
         Key::CategoryBasics,
-        Key::CategoryAlignment,
+        Key::CategoryPairwise,
         Key::CategoryPhylogeny,
+        Key::CategoryMultiple,
         Key::PhaseRead,
         Key::PhaseFill,
         Key::PhaseTrace,
@@ -237,6 +250,7 @@ mod tests {
         Key::Play,
         Key::Pause,
         Key::Hint,
+        Key::HintLead,
         Key::GalleryTitle,
         Key::NowPlaying,
         Key::GalleryHint,

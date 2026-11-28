@@ -41,7 +41,7 @@
 | `rows` / `cols` | 表尺寸，`a.len()+1` / `b.len()+1` |
 | `steps` | 按填充顺序排列的每一格：坐标、得分、来源、三个候选值 |
 | `table` / `order` | 终态得分矩阵；每格的填充序号（渲染时判"是否已填"） |
-| `best_cell` / `best_score` | 回溯起点；全局比对固定在右下角，局部比对是最大格 |
+| `best_cell` / `best_score` | 回溯起点；全局比对固定在右下角，前缀与局部比对取全表最大格 |
 | `path` | 回溯链，从比对起点到 `best_cell` |
 | `columns` | 比对结果的列（`Option<u8>` 表示空位） |
 | `stats` | 匹配 / 错配 / 空位 / 列数，以及一致度 |
@@ -110,8 +110,8 @@ tick:   0 ........... fill-1 | fill .......... fill+path_len-1
 - `revealed_path(tick) = clamp(tick + 1 - fill_steps, 0, path.len())`
   —— 填表最后一步（`fill_steps-1`）必须看到 0 个回溯格，否则它会和回溯第一格
   共用同一个 tick，末态永远差一格。
-- `revealed_columns(tick)` 由 `marks` 给出：全局比对的起点格不产生列，所以列数可能
-  比揭示的格数少 1。
+- `revealed_columns(tick)` 由 `marks` 给出：全局与前缀比对退回首行或首列（`Border`）
+  时那一格不产生列，所以列数可能比揭示的格数少 1；局部比对从被填过的格起步，不少。
 
 `change` 与 `tour` 用的是同一条规则：`timeline_len = fill_steps + path.len()`，
 `fill_steps` 分别是 `target + 1`（金额个数）与 `rows * cols`（路口个数）。所以
@@ -131,7 +131,7 @@ crates/helixplay-core/src/
   lib.rs        模块入口
   seq.rs        Alphabet / Sequence / FASTA 解析
   score.rs      Scoring（match / mismatch / gap）
-  align.rs      AlignTrace、全局与局部递推、回溯、统计
+  align.rs      AlignTrace、全局 / 前缀 / 局部递推、回溯、统计
   amino.rs      氨基酸卡片：分子式、分子量、等电点、极性、体积、组成、
                 侧链类别与必需性（`AminoAcid::details`，止密码子为 `None`）
   codon.rs      遗传密码：Base / AminoAcid / Codon、64 格查找表、
@@ -161,7 +161,7 @@ crates/helixplay-app/src/
     tour.rs     街道与权重、路口分数、最优实线与贪心虚线
     dp.rs       小表格的统计与三段旁白（绘制走 table.rs）
     edit.rs     编辑距离的统计与单位代价词汇
-    align.rs    全局 / 局部打分、模式开关与统计
+    align.rs    全局 / 前缀 / 局部打分、模式开关与统计
     tree.rs     距离矩阵热力图、树枝、叶标签
   gallery.rs    G 键画廊：左侧玻璃抽屉、分类、键盘选择 + 鼠标悬停/点选
   hud.rs        标题块、统计面板、旁白行、进度条、帮助卡、讲义的排版
@@ -171,7 +171,7 @@ crates/helixplay-app/src/
     glass.rs    毛玻璃合成：面板背后的模糊幕布（Core2d 全屏 pass）
     *.wgsl      下采样与合成着色器
 
-docs/BASICS.md      基础正文：密码子、换零钱、游客、编辑距离、动态编程（教学顺序的第一站）
+docs/BASICS.md      基础正文：密码子、换零钱、游客、编辑距离、动态编程、打分比对、系统发生树
 docs/REFERENCE.md   参考文献清单与章节映射
 docs/HANDOFF.md      当前状态、剩余空白与下一轮优先级（唯一会滚动的状态文档）
 docs/STATUS.md      第一波交付快照：有什么、欠什么、故意没做的
@@ -236,9 +236,17 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
 - 帮助卡是一张表：`hud::HELP_ROWS`，`(Label, Key)` 十七行，顺序照 starwhirl——指针 →
   播放 → 开关 → 系统键 → `Esc`。`Label::Key` 是键帽（`Space`、`F11`，两语同形），
   `Label::Gesture` 是手势（`点击` / `Click`，跟着语言走）。行高固定 18 px。
+- **开场停住**：`Playback::default()` 是 `playing: false`，裸跑停在 tick 0，场景先给问题再动。
+  tick 0 的旁白（各场景的 `OPENING`，dp 是 `IDEA_STATE`）说这一屏在解决什么，表格三屏与
+  两个热身场景都受 `scenes_that_compute_ask_their_question_first` 盯；密码子轮的首行是
+  读码顺序、树场景的合并信息写在画面顶部，两者不设问题句。默认场景是**换零钱**
+  （`Demo::new` 的 `unwrap_or`），不是最难的比对屏。
+- 底部提示行拆成两段：`T 讲义` 用 `ACCENT` 打头，其余键位 `TEXT_DIM` 跟在后面。新人第一
+  眼要的是那一张卡，不是整张键位表；toast 或画廊接管该行时前段置空。
 - 讲义卡（`T`）是给初学者的正文：`scene::Meta::handout` 给出 2–4 段，段落是场景文件里的
-  `HANDOUT_n` 常量。段数跟内容走——查表和两个热身场景两段，表格
-  三屏三段，比对与建树四段——**没有固定小标题**：套四个标题会把简单的屏撑成和难的一样重，
+  `HANDOUT_n` 常量。段数跟内容走——查表的密码子两段，游客与最小表三段，编辑、比对、建树
+  四段；入口的换零钱也是四段，因为它是所有人第一眼看到的屏，要把"为什么要有后面这几张表"
+  一并交代。**没有固定小标题**：套四个标题会把简单的屏撑成和难的一样重，
   难的那屏每节又只剩一句。它只读、跟着当前场景换内容，不含任何由 tick 算出来的字（那是
   旁白的事）。完整性由 `handouts_vary_in_length_with_the_scene` 检查：中英都不空、不重复、
   不是一句占位、单段不超过 80 汉字 / 240 字符，且七屏不能全是一个段数。标题由
@@ -271,7 +279,10 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
    `Phrase` 常量写在函数旁边，中英各一句；讲义 2–4 段，按这一屏的复杂度定。
 3. `scene/mod.rs`：`Scene` 加变体、`Scene::ALL` 加一项、`META` 加 `&kmer::META`、
    `Demo::new` 的列表加一个 `Box`、`ViewPlugin` 里加 `kmer::sync.run_if(in_kmer)`。
-   三处数组必须同序，`the_metadata_table_follows_the_gallery_order` 会查。
+   三处数组必须同序，`the_metadata_table_follows_the_gallery_order` 会查。**`Scene::ALL`
+   还必须按类别连续排**：画廊在类别变化处插一条标题，同一类别被别的类别切开就会出现
+   两个同名小节。归到既有类别只需在 `META` 里写 `Category::Pairwise` 之类；开新类别要
+   `Category` 变体、它的 `label()`、`loc.rs` 的 `Key` 与 `Key::ALL` 四处一起加。
 4. `helixplay-core/examples/trace.rs`：加子命令，能在终端打出同一条轨迹。加子命令时顺手
    用 `cargo run -p helixplay-core --example trace -- <子命令>` 跑一遍真实输出。
 5. `cargo test --workspace`，再跑 `tools/shoot.ps1 -Scene kmer` 看一眼；若有新中文，
@@ -282,7 +293,7 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
 - 打分只有线性空位罚分，没有替换矩阵（BLOSUM/PAM）。蛋白样例用的是同一套 +1/-1/-1。
 - 只有 UPGMA，没有邻接法（NJ）；距离只支持 p 距离与 JC 修正。
 - 没有鼠标交互（不拖时间轴、不点格子），键盘之外只有密码子轮支持点击。
-- 浏览器版不解析 URL 参数（`?scene=tree` 之类），默认从比对场景开始。
+- 浏览器版不解析 URL 参数（`?scene=tree` 之类），默认从换零钱开始。
 - 画廊没有搜索框和滚动条；列表超长时只靠滚轮和打开时自动居中。
 - 样例都是内置短序列，还不支持导入 FASTA（`parse_fasta` 已实现且测过，但没接到 UI）。
 - 网页版只有键盘，没有触摸或鼠标；手机上能打开但没法推进时间轴。
@@ -313,6 +324,9 @@ powershell -ExecutionPolicy Bypass -File tools/build_wasm.ps1 -Release
 桌面端靠 `--screenshot` + `--tick` 做可重复验收，批量重拍走 `tools/shoot.ps1`（默认
 `shots/review/`，`-Set docs` 写 README 配图）；网页端没有对应的 CLI 参数，验收标准
 降到「编得过、打得开、键盘能用」，不额外维护无头浏览器脚本。
+
+截图窗口用 `focused: false` 创建（winit 的 `with_active(false)`），只渲染、不激活：批量
+重拍时用户可以去干别的，键盘和鼠标不会被夺走。这一条别改成"先激活再截"。
 
 ### wasm-opt 的特性开关
 

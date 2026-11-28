@@ -46,20 +46,20 @@ const TAXA: Phrase = Phrase::new("物种", "taxa");
 const ROOT: Phrase = Phrase::new("根节点", "root node");
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "四个物种两两有多远已经算好，接下来每次合并最近的一对，直到只剩一个根。",
-    "Pairwise distances are already computed. Each round merges the closest pair until one root remains.",
+    "叶子是今天测到的物种，内部节点是它们的共同祖先；枝条高度是合并时的距离，不是年代。",
+    "Leaves are the species measured today, internal nodes their common ancestors; a branch's height is the merge distance, not a date.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "左边是这一步的距离矩阵，行列是还没合并的簇；右边枝条随合并长高，顶部一行写着合并谁、距离、高度。",
-    "Left is this step's distance matrix: rows and columns are the clusters still unmerged. On the right branches grow with each merge, and the top line names the merge, its distance and height.",
+    "每次合并最近的一对，直到只剩一个根；左边矩阵随合并缩小，顶部一行写着合并了谁、距离多少。想分组就横切一刀。",
+    "Each round merges the closest pair until one root is left; the matrix shrinks as it goes, and the top line names the merge and its distance. To get groups, cut the tree at a height.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
     "新簇到别人的距离取加权平均（UPGMA），簇越大权重越高，不是简单取两者较小值；节点高度是这次距离的一半，越晚合并越高。",
     "A new cluster's distance is the size-weighted average (UPGMA): bigger clusters carry more weight, so it is not simply the smaller of the two. Node height is half the merge distance, so later merges sit higher.",
 );
 const HANDOUT_4: Phrase = Phrase::new(
-    "要合并的那对标成暖色。先猜哪两个最近，再按 → 看第一步对不对；M 换成 JC 修正，次序会不会变？",
-    "The pair about to merge is tinted. Guess which two are closest, then press → to check the first merge. M switches to the JC correction — does the order change?",
+    "要合并的那对标成暖色。先猜哪两个最近，再按 → 核对；M 换 JC 修正：差异超过 75% 就分不出远近，修正把它拉开。",
+    "The pair about to merge is tinted. Guess which two are closest, then press → to check. M switches to JC: past 75% difference raw distances saturate, and the correction pulls them apart.",
 );
 
 /// Tree state: which example, its trace, the model, and where it is drawn.

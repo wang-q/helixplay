@@ -21,7 +21,7 @@ pub static META: Meta = Meta {
         "子问题被反复用到，表才需要填一次",
         "Subproblems repeat, so each cell is filled once",
     ),
-    category: crate::scene::Category::Basics,
+    category: crate::scene::Category::Pairwise,
     aliases: &["dp", "dynamic", "dynamic-programming"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
 };
@@ -30,10 +30,11 @@ pub static META: Meta = Meta {
 const STATE: Phrase = Phrase::new("状态", "state");
 /// Final distance.
 const DISTANCE: Phrase = Phrase::new("距离", "distance");
-/// The state, named.
+/// The state, named. The question comes first: a reader who does not know what
+/// the screen is for will not care what D[i][j] is called.
 const IDEA_STATE: Phrase = Phrase::new(
-    "状态 D[i][j]：A 前 i 个 与 B 前 j 个 的最小代价",
-    "state D[i][j]: cheapest way to match the first i and j letters",
+    "问：两条序列改到一样最少几步？状态 D[i][j]：A 前 i 个与 B 前 j 个的最小代价",
+    "Q: fewest edits to make the sequences equal? State D[i][j]: cheapest match of the first i and j letters",
 );
 /// The three candidates.
 const IDEA_MOVE: Phrase = Phrase::new(

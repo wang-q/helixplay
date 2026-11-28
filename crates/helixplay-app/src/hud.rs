@@ -37,6 +37,8 @@ pub enum Slot {
     Narration,
     /// Keyboard hint line.
     Hint,
+    /// The one hint a newcomer needs first, printed brighter.
+    HintLead,
     /// Help card heading.
     HelpTitle,
     /// Key name of one help row.
@@ -462,9 +464,12 @@ fn setup(mut commands: Commands, font: Res<UiFont>) {
                 left: px(0.0),
                 width: percent(100.0),
                 justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                column_gap: px(12.0),
                 ..default()
             })
             .with_children(|row| {
+                row.spawn(label(Slot::HintLead, &text, 11.5, theme::ACCENT));
                 row.spawn(label(Slot::Hint, &text, 11.5, theme::TEXT_DIM));
             });
 
@@ -663,6 +668,9 @@ fn update(
                     loc.text(Key::Hint).to_owned()
                 }
             }
+            // Hidden while the toast or the gallery owns the row.
+            Slot::HintLead if toast_on || gallery.open => String::new(),
+            Slot::HintLead => loc.text(Key::HintLead).to_owned(),
             Slot::Narration => demo.narration(tick, loc.lang),
             Slot::HelpTitle => loc.text(Key::HelpTitle).to_owned(),
             Slot::HelpKey(index) => {
@@ -706,6 +714,7 @@ fn update(
             Slot::Speed => theme::TEXT_DIM,
             Slot::Hint if toast_on => theme::WARM,
             Slot::Hint => theme::TEXT_DIM,
+            Slot::HintLead => theme::ACCENT,
             Slot::Narration => theme::TEXT,
             Slot::HelpTitle => theme::ACCENT,
             Slot::HelpKey(_) => theme::WARM,

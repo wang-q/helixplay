@@ -24,7 +24,7 @@ pub static META: Meta = Meta {
     ),
     category: crate::scene::Category::Basics,
     aliases: &["change", "coins", "coin-change"],
-    handout: &[HANDOUT_1, HANDOUT_2],
+    handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3, HANDOUT_4],
 };
 
 /// Coins the reader is spending.
@@ -41,10 +41,16 @@ const GREEDY: Phrase = Phrase::new("贪心", "greedy");
 const COMPUTED: Phrase = Phrase::new("已算", "computed");
 /// Start of the traceback.
 const BACK: Phrase = Phrase::new("回溯", "backtrack");
-/// The base case.
-const BASE: Phrase = Phrase::new(
-    "金额 0：0 枚硬币，整个递推从这里起步",
-    "amount 0: zero coins, the base case of the recurrence",
+/// The three marks inside a box, named once above the row.
+const CAPTION: Phrase = Phrase::new(
+    "框上角小字是金额，中间是凑它最少要几枚，右下 +c 是最后用的那枚",
+    "top corner = amount · middle = fewest coins · +c = the coin used last",
+);
+
+/// The question the screen answers, said before any box is filled.
+const OPENING: Phrase = Phrase::new(
+    "每个金额最少要几枚硬币？从 0 往上，一格算一个金额",
+    "Fewest coins for each amount? Start at zero, one box per amount",
 );
 /// Which coin the winning candidate used.
 const USE: Phrase = Phrase::new("用", "use");
@@ -59,8 +65,16 @@ const HANDOUT_1: Phrase = Phrase::new(
     "Coins of 1, 3 and 5, unlimited. Fewest coins to make 10? The row is amounts 0 to 10, each box holding that amount's answer: f(n) = min( f(n−c) + 1 ).",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "框中央是 f(n)，右下角 +c 是最后用的硬币。先猜 1/3/4 凑 6 要几枚，再按 E：贪心先拿 4，剩下只能用两个 1。",
-    "The big number is f(n); +c in the corner is the coin used last. Guess 1/3/4 for 6 first, then press E: greedy takes the 4 and needs two more.",
+    "框中央是 f(n)，右下角 +c 是最后用的硬币。先猜 1/3/4 凑 6 要几枚，再按 E：贪心（每次拿最大硬币）先拿 4，剩下只能用两个 1。",
+    "The big number is f(n); +c in the corner is the coin used last. Guess 1/3/4 for 6 first, then press E: greedy — always the largest coin — takes the 4 and needs two more.",
+);
+const HANDOUT_3: Phrase = Phrase::new(
+    "不存表会怎样？同一个金额会被反复重算：77 分、硬币 1/3/7 时，70 分要算 9 次。存下来，每格只算一次。",
+    "Why a table and not plain recursion? The same amount gets recomputed: for 77 cents with coins 1/3/7, the answer for 70 is computed 9 times. Stored, each box is solved once.",
+);
+const HANDOUT_4: Phrase = Phrase::new(
+    "找零和比 DNA 是一回事：拿到一条新序列，先去找最像的，像的往往功能也像。比对要允许插入删除，这就是后面几屏在做的事。",
+    "Making change and comparing DNA are one errand: a biologist with a new sequence looks for the closest one, since close usually means similar function. That search has to tolerate insertions and deletions; the next screens practise it.",
 );
 
 /// Coin-change state: which example, its trace, and where the line sits.
@@ -158,7 +172,7 @@ impl Driver for State {
         let fill = trace.fill_steps();
         if tick < fill {
             if tick == 0 {
-                return BASE.get(lang).to_owned();
+                return OPENING.get(lang).to_owned();
             }
             let Some(step) = trace.steps.get(tick - 1) else {
                 return String::new();
@@ -231,7 +245,7 @@ impl Driver for State {
     fn build(&mut self, ctx: &mut BuildCtx) {
         let count = self.trace.target as usize + 1;
         self.layout = ChangeLayout::compute(ctx.window, count);
-        render(ctx.commands, &self.trace, ctx.font, self.layout);
+        render(ctx.commands, &self.trace, ctx.font, self.layout, ctx.lang);
     }
 
     fn as_any(&self) -> &dyn std::any::Any {
@@ -372,7 +386,20 @@ fn render(
     trace: &CoinTrace,
     font: &Handle<Font>,
     layout: ChangeLayout,
+    lang: Lang,
 ) {
+    // The boxes carry three unlabelled marks; this line is their legend.
+    commands.spawn((
+        Text2d::new(CAPTION.get(lang)),
+        TextFont {
+            font: font.clone().into(),
+            font_size: 11.5.into(),
+            ..default()
+        },
+        TextColor(theme::TEXT_SECONDARY),
+        Transform::from_xyz(0.0, layout.origin.y + layout.cell.y * 0.5 + 26.0, 1.0),
+        ViewMarker::Change,
+    ));
     let size = layout.cell * INSET;
     let amount_font = (layout.cell.y * 0.16).clamp(9.0, 11.0);
     let best_font = (layout.cell.y * 0.36).clamp(16.0, 24.0);
@@ -592,8 +619,11 @@ pub fn sync(
     // candidates while the amount is being solved, the chosen coins while the
     // traceback walks back. Either way the numbers above stay readable.
     let base = layout.line_bottom();
-    if tick < fill {
-        if let Some(step) = trace.steps.get(tick.saturating_sub(1))
+    // `tick == 0` has only amount 0 on screen, so there is no step to draw yet;
+    // without this guard the first frame shows amount 1's ladder before amount 1
+    // is solved.
+    if tick < fill && tick > 0 {
+        if let Some(step) = trace.steps.get(tick - 1)
             && step.amount > 0
         {
             let from = layout.cell_center(step.amount as usize);
@@ -665,7 +695,7 @@ mod tests {
     #[test]
     fn the_line_lists_every_candidate_and_the_chosen_coin() {
         let demo = demo(None);
-        assert_eq!(demo.narration(0, Lang::Zh), BASE.zh);
+        assert_eq!(demo.narration(0, Lang::Zh), OPENING.zh);
         // Amount 5 with 1/3/5: every candidate is listed, and the single coin
         // wins outright.
         let fill = demo.narration(5, Lang::Zh);

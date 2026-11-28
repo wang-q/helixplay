@@ -239,6 +239,9 @@ fn reason_of(trace: &AlignTrace, from: StepFrom, row: usize, col: usize) -> Phra
 /// Gap between the title block and the transport bar, in pixels.
 const GRID_CENTER_Y: f32 = 40.0;
 
+/// Vertical step between the two result rows; the match bar sits at half of it.
+const RESULT_STEP: f32 = 27.0;
+
 /// Geometry of the alignment grid.
 #[derive(Clone, Copy, Debug)]
 pub struct AlignLayout {
@@ -321,7 +324,7 @@ impl AlignLayout {
         let start = block_center - width * 0.5 + self.cell * 0.5;
         Vec2::new(
             start + index as f32 * self.cell,
-            -window.y * 0.5 + 158.0 - line as f32 * 27.0,
+            -window.y * 0.5 + 158.0 - line as f32 * RESULT_STEP,
         )
     }
 }
@@ -342,8 +345,15 @@ pub enum Part {
     CellText { row: usize, col: usize },
     /// Residue letter in a header; `col_side` marks the top row.
     Header { col_side: bool, index: usize },
+    /// The `-` at the top-left corner: names the empty prefix both headers
+    /// are counted from.
+    Corner,
     /// One residue of the aligned result; `index` counts alignment columns.
     Glyph { index: usize, line: usize },
+    /// `|` under a result column whose two residues agree.
+    Bar { index: usize },
+    /// `A` or `B` in the gutter, naming which sequence a result row is.
+    RowTag { line: usize },
 }
 
 /// Shadow colour of cells the fill phase has not reached yet.
@@ -397,6 +407,22 @@ fn draw(
             ));
         }
     }
+
+    // Both headers count from the empty prefix, so the corner carries the same
+    // `-` the result rows use; textbooks write the headers as `-ABBA`.
+    let corner = layout.col_label(0);
+    commands.spawn((
+        Text2d::new("-"),
+        TextFont {
+            font: font.clone().into(),
+            font_size: (layout.text * 1.05).into(),
+            ..default()
+        },
+        TextColor(theme::TEXT_DIM),
+        Transform::from_xyz(corner.x, corner.y, 1.0),
+        Part::Corner,
+        ViewMarker::Table,
+    ));
 
     for col in 1..layout.cols {
         let label = layout.col_label(col);
@@ -460,6 +486,39 @@ fn draw(
                 ViewMarker::Table,
             ));
         }
+        // The match bar sits between the two rows, the way textbooks draw it:
+        // same size class as the row tags, so it reads as a mark, not a letter.
+        commands.spawn((
+            Text2d::new("|"),
+            TextFont {
+                font: font.clone().into(),
+                font_size: (layout.text * 0.55).into(),
+                ..default()
+            },
+            TextColor(theme::TEXT_DIM),
+            Transform::from_xyz(0.0, 0.0, 1.0),
+            Part::Bar { index },
+            Visibility::Hidden,
+            ViewMarker::Table,
+        ));
+    }
+
+    // The result rows are the two sequences; without a letter the reader
+    // cannot tell which line came from which side of the table.
+    for line in 0..2usize {
+        commands.spawn((
+            Text2d::new(if line == 0 { "A" } else { "B" }),
+            TextFont {
+                font: font.clone().into(),
+                font_size: (layout.text * 0.85).into(),
+                ..default()
+            },
+            TextColor(theme::TEXT_DIM),
+            Transform::from_xyz(0.0, 0.0, 1.0),
+            Part::RowTag { line },
+            Visibility::Hidden,
+            ViewMarker::Table,
+        ));
     }
 }
 
@@ -602,6 +661,29 @@ pub fn sync(
                     let pos = layout.result_cell(index, total, line, window);
                     transform.translation.x = pos.x;
                     transform.translation.y = pos.y;
+                    *visibility = Visibility::Visible;
+                } else {
+                    *visibility = Visibility::Hidden;
+                }
+            }
+            Part::Bar { index } => {
+                if index < shown_columns && trace.columns[index].is_match() {
+                    let total = trace.columns.len();
+                    let upper = layout.result_cell(index, total, 0, window);
+                    transform.translation.x = upper.x;
+                    transform.translation.y = upper.y - RESULT_STEP * 0.5;
+                    *visibility = Visibility::Visible;
+                } else {
+                    *visibility = Visibility::Hidden;
+                }
+            }
+            Part::Corner => {}
+            Part::RowTag { line } => {
+                if shown_columns > 0 {
+                    let total = trace.columns.len();
+                    let first = layout.result_cell(0, total, line, window);
+                    transform.translation.x = first.x - layout.cell * 0.95;
+                    transform.translation.y = first.y;
                     *visibility = Visibility::Visible;
                 } else {
                     *visibility = Visibility::Hidden;

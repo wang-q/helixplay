@@ -25,7 +25,7 @@ pub static META: Meta = Meta {
     ),
     category: crate::scene::Category::Basics,
     aliases: &["tour", "mtp", "manhattan"],
-    handout: &[HANDOUT_1, HANDOUT_2],
+    handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
 };
 
 /// Grid size row.
@@ -47,6 +47,11 @@ const START: Phrase = Phrase::new(
     "起点：0 分，从这里只能向东或向南",
     "source: zero points; from here only east or south",
 );
+/// The question the screen answers, said before any vertex is scored.
+const OPENING: Phrase = Phrase::new(
+    "每个路口最多能捡多少？只看上面和左边两个来源",
+    "Most you can collect at each corner? Two sources only: above and left",
+);
 /// Closing sentence.
 const DONE: Phrase = Phrase::new(
     "回到起点：这条路线拿到的景点最多",
@@ -58,8 +63,14 @@ const HANDOUT_1: Phrase = Phrase::new(
     "Walk from top left to bottom right, east or south only. A box is not the shortest distance but the most you can collect standing there: S[i][j] = max(above + south street, left + east street).",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "暖色实线是回溯出的最优路线，红色虚线是贪心。先猜贪心能拿几分，再按 → 走到头：它在起点拿走 8，就再没机会捡下面两个 5。",
-    "The solid warm line is the best route, the dashed red one greedy. Guess greedy's score, then press → to the end: it takes 8 at the start and never reaches the two 5s below.",
+    "暖色实线是回溯出的最优路线，红色虚线是贪心——每一步只挑眼前更宽的那条街。先猜贪心能拿几分，再按 → 走到头：它在起点拿走 8，就再没机会捡下面两个 5。",
+    "The solid warm line is the best route, the dashed red one greedy — each step takes the wider street right there. Guess greedy's score, then press → to the end: it takes 8 at the start and never reaches the two 5s below.",
+);
+
+/// Where the same grid shows up again, so three screens read as one idea.
+const HANDOUT_3: Phrase = Phrase::new(
+    "这张网格会再出现两次：编辑距离和比对把边上的数换成 +1 或 −1，网格和走法完全一样。",
+    "This grid comes back twice: edit distance and alignment swap the weights for +1 and -1, and keep the grid and the moves exactly as they are.",
 );
 
 /// Tourist state: which grid, its trace, and where the grid sits.
@@ -132,7 +143,7 @@ impl Driver for State {
         let fill = trace.fill_steps();
         if tick < fill {
             if tick == 0 {
-                return START.get(lang).to_owned();
+                return OPENING.get(lang).to_owned();
             }
             let Some(step) = trace.steps.get(tick) else {
                 return String::new();
@@ -589,7 +600,7 @@ mod tests {
     #[test]
     fn the_line_shows_both_streets_and_the_final_comparison() {
         let demo = demo();
-        assert_eq!(demo.narration(0, Lang::Zh), START.zh);
+        assert_eq!(demo.narration(0, Lang::Zh), OPENING.zh);
         // Vertex (1,1): from above 8-6=2, from the left 0+5=5.
         let fill = demo.narration(4, Lang::Zh);
         assert!(fill.contains("S[1][1]"), "{fill}");

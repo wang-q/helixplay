@@ -92,7 +92,8 @@ cargo test --workspace          # 137 项：core 52 + app 85
 
 ## 6 这一波提交了什么
 
-首个提交把整个仓库一次落盘：三个 crate、五个场景、网页壳、`assets/`（字体子集 + 40 张结构图）、
+首个提交把整个仓库一次落盘：三个 crate（那个只为躲 Bevy 的 `helixplay-utils` 后来并进了
+`core/examples/trace.rs`，现在只剩两个）、五个场景、网页壳、`assets/`（字体子集 + 40 张结构图）、
 `docs/`（含六张文档图与 `data/genetic-code.json`）。不进版本库的：`target/`、`dist-web/`、
 `shots/`、`.workbuddy/`（解析 SWF 用的一次性脚本也在里面，不进仓库）。
 

@@ -11,8 +11,9 @@
 # just means "the end".
 #
 # The app needs a GPU and a window, so each shot takes a few seconds; the whole
-# review pass is about a minute. Run it once after a HUD or copy change instead
-# of shooting scenes one at a time.
+# review pass is about a minute. The window is created unfocused, so you can keep
+# working while it runs. Run it when a change actually alters what is on screen,
+# not after every edit.
 param(
     [ValidateSet('review', 'docs', 'all')]
     [string]$Set = 'review',
@@ -55,7 +56,16 @@ function Invoke-Shot([string]$Path, [string[]]$Cli, [string]$Label) {
     if ($Height -gt 0) { $arguments += @('--height', "$Height") }
     $shown = if ($Path.StartsWith($root)) { $Path.Substring($root.Length + 1) } else { $Path }
     Write-Host ('  {0,-22} -> {1}' -f $Label, $shown)
-    & $exe @arguments *> $null
+    # The app logs to stderr. With $ErrorActionPreference = 'Stop' Windows
+    # PowerShell 5.1 turns the first such line into a terminating
+    # NativeCommandError, so relax it for this one call and restore it after.
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        & $exe @arguments 2>&1 | Out-Null
+    } finally {
+        $ErrorActionPreference = $previous
+    }
     if ($LASTEXITCODE -ne 0) { throw "helixplay exited with $LASTEXITCODE while shooting $Label" }
 }
 

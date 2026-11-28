@@ -714,8 +714,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_list_starts_with_the_basics_heading() {
-        assert_eq!(rows()[0], Row::Heading(Category::Basics));
+    fn the_list_starts_with_the_genetic_code_heading() {
+        assert_eq!(rows()[0], Row::Heading(Category::GeneticCode));
         assert_eq!(rows()[1], Row::Scene(0));
     }
 
@@ -740,17 +740,21 @@ mod tests {
         assert_eq!(
             headings,
             vec![
+                Row::Heading(Category::GeneticCode),
                 Row::Heading(Category::Basics),
-                Row::Heading(Category::Alignment),
+                Row::Heading(Category::Pairwise),
                 Row::Heading(Category::Phylogeny),
             ]
         );
+        // A section with no scene must not leave an empty heading behind.
+        assert!(!headings.contains(&Row::Heading(Category::Multiple)));
     }
 
     #[test]
     fn offsets_count_the_headings() {
         assert_eq!(offset_of(0), HEADING_HEIGHT);
-        assert_eq!(offset_of(1), HEADING_HEIGHT + ROW_HEIGHT);
+        // Change opens the second section, so one heading plus the first row.
+        assert_eq!(offset_of(1), 2.0 * HEADING_HEIGHT + ROW_HEIGHT);
         assert!(content_height() > offset_of(Scene::ALL.len() - 1));
     }
 
