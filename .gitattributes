@@ -1,0 +1,4 @@
+# Text files are committed with LF. Git auto-detects binary files from their
+# content, so new binary formats (png, ttf, otf, wasm, ...) need no per-extension
+# rule.
+* text=auto eol=lf
