@@ -440,10 +440,88 @@ impl AlignTrace {
     }
 }
 
+/// A named pair of sequences: the data behind one alignment example.
+pub struct PairExample {
+    /// Stable identifier used by `--example` and the CLI tools.
+    pub id: &'static str,
+    /// Chinese title.
+    pub zh: &'static str,
+    /// English title.
+    pub en: &'static str,
+    /// First record: name and residues.
+    pub a: (&'static str, &'static str),
+    /// Second record: name and residues.
+    pub b: (&'static str, &'static str),
+}
+
+impl PairExample {
+    /// Builds the trace for this example.
+    pub fn trace(&self, mode: AlignMode, scoring: Scoring) -> AlignTrace {
+        let a = Sequence::new(self.a.0, self.a.1).expect("built-in example is valid");
+        let b = Sequence::new(self.b.0, self.b.1).expect("built-in example is valid");
+        align(&a, &b, mode, scoring)
+    }
+}
+
+/// Alignment examples, shortest first.
+pub static EXAMPLES: &[PairExample] = &[
+    PairExample {
+        id: "dna-global",
+        zh: "DNA · 全局比对",
+        en: "DNA · global",
+        a: ("seq1", "GATTACA"),
+        b: ("seq2", "GCATGCA"),
+    },
+    PairExample {
+        id: "dna-local",
+        zh: "DNA · 局部比对",
+        en: "DNA · local",
+        a: ("read1", "TTACGTAA"),
+        b: ("read2", "GGACGTCC"),
+    },
+    PairExample {
+        id: "protein",
+        zh: "蛋白 · 全局比对",
+        en: "Protein · global",
+        a: ("HEAGAWGHE", "HEAGAWGHEE"),
+        b: ("PAWHEAE", "PAWHEAE"),
+    },
+    PairExample {
+        id: "dna-long",
+        zh: "DNA · 较长序列",
+        en: "DNA · longer pair",
+        a: ("gene-a", "ACGTTGCAGATTACAGGCTA"),
+        b: ("gene-b", "ACGTTGCAGTTTACAGCTA"),
+    },
+];
+
+/// Looks up an alignment example by identifier.
+pub fn example(id: &str) -> Option<&'static PairExample> {
+    EXAMPLES.iter().find(|entry| entry.id == id)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::seq::Sequence;
+
+    #[test]
+    fn every_example_builds_a_trace() {
+        for entry in EXAMPLES {
+            let trace = entry.trace(AlignMode::Global, Scoring::default());
+            assert!(!trace.columns.is_empty(), "{} has no alignment", entry.id);
+            assert_eq!(trace.stats.columns, trace.columns.len());
+        }
+    }
+
+    #[test]
+    fn the_local_example_finds_a_shorter_core_than_global() {
+        let entry = example("dna-local").unwrap();
+        let global = entry.trace(AlignMode::Global, Scoring::default());
+        let local = entry.trace(AlignMode::Local, Scoring::default());
+        assert!(local.stats.columns < global.stats.columns);
+        assert!(local.stats.identity() >= global.stats.identity());
+    }
 
     fn seq(name: &str, text: &str) -> Sequence {
         Sequence::new(name, text).unwrap()

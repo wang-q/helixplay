@@ -1,0 +1,143 @@
+# Re-shoots the windowed app in one pass.
+#
+#   powershell -ExecutionPolicy Bypass -File tools/shoot.ps1
+#   powershell -ExecutionPolicy Bypass -File tools/shoot.ps1 -Scene align,tree -En
+#   powershell -ExecutionPolicy Bypass -File tools/shoot.ps1 -Set docs
+#   powershell -ExecutionPolicy Bypass -File tools/shoot.ps1 -Width 1000 -Height 600 -Out shots/review-small
+#
+# `review` (default) writes every scene at its final tick, the handout card for
+# each scene, and the gallery, under shots/review/. `docs` refreshes the images
+# README embeds into docs/img/. Images are clamped to the last tick, so 9999
+# just means "the end".
+#
+# The app needs a GPU and a window, so each shot takes a few seconds; the whole
+# review pass is about a minute. Run it once after a HUD or copy change instead
+# of shooting scenes one at a time.
+param(
+    [ValidateSet('review', 'docs', 'all')]
+    [string]$Set = 'review',
+    [string[]]$Scene = @(),
+    [string]$Out = 'shots/review',
+    [string]$DocsDir = 'docs/img',
+    [switch]$En,
+    [switch]$NoBuild,
+    [int]$Width = 0,
+    [int]$Height = 0
+)
+
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+$exe = Join-Path $root 'target/debug/helixplay.exe'
+$clock = [System.Diagnostics.Stopwatch]::StartNew()
+
+$scenes = @('codon', 'change', 'tour', 'dp', 'edit', 'align', 'tree')
+$end = '9999'
+
+# README images. The align entry stops at tick 48, the last step of the filling
+# phase that the caption calls "填表阶段"; everything else ends at the last frame.
+# Keep this list in step with the `docs/img/` links in README.md.
+$docs = @(
+    @{ File = 'dp.jpg'; Scene = 'dp'; Tick = $end }
+    @{ File = 'change.jpg'; Scene = 'change'; Tick = $end }
+    @{ File = 'tour.jpg'; Scene = 'tour'; Tick = $end }
+    @{ File = 'codon-wheel.png'; Scene = 'codon'; Tick = '0'; Keep = 'png' }
+    @{ File = 'align.jpg'; Scene = 'align'; Tick = '48' }
+    @{ File = 'align-done.jpg'; Scene = 'align'; Tick = $end }
+    @{ File = 'tree.jpg'; Scene = 'tree'; Tick = $end }
+    @{ File = 'edit.jpg'; Scene = 'edit'; Tick = $end }
+    @{ File = 'handout.jpg'; Scene = 'change'; Tick = $end; Handout = $true }
+    @{ File = 'gallery.jpg'; Gallery = $true }
+)
+
+function Invoke-Shot([string]$Path, [string[]]$Cli, [string]$Label) {
+    $arguments = @('--screenshot', $Path) + $Cli
+    if ($Width -gt 0) { $arguments += @('--width', "$Width") }
+    if ($Height -gt 0) { $arguments += @('--height', "$Height") }
+    $shown = if ($Path.StartsWith($root)) { $Path.Substring($root.Length + 1) } else { $Path }
+    Write-Host ('  {0,-22} -> {1}' -f $Label, $shown)
+    & $exe @arguments *> $null
+    if ($LASTEXITCODE -ne 0) { throw "helixplay exited with $LASTEXITCODE while shooting $Label" }
+}
+
+function Convert-ToJpeg([string]$Png, [string]$Jpeg) {
+    $image = [System.Drawing.Image]::FromFile($Png)
+    try {
+        $codec = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() |
+            Where-Object { $_.MimeType -eq 'image/jpeg' }
+        if (-not $codec) { throw 'no JPEG encoder available' }
+        $parameters = New-Object System.Drawing.Imaging.EncoderParameters(1)
+        $parameters.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter(
+            [System.Drawing.Imaging.Encoder]::Quality, [int64]88)
+        $image.Save($Jpeg, $codec, $parameters)
+    } finally {
+        $image.Dispose()
+    }
+}
+
+if (-not $NoBuild) {
+    Push-Location $root
+    try {
+        & cargo build -p helixplay-app
+        if ($LASTEXITCODE -ne 0) { throw "cargo build failed with $LASTEXITCODE" }
+    } finally {
+        Pop-Location
+    }
+}
+if (-not (Test-Path $exe)) { throw "missing $exe; run without -NoBuild" }
+
+$count = 0
+$outDir = Join-Path $root $Out
+
+if ($Set -in @('review', 'all')) {
+    $targets = @($scenes | Where-Object { $Scene.Count -eq 0 -or $Scene -contains $_ })
+    if ($targets.Count -eq 0) { throw "no scene matches '$($Scene -join ', ')'" }
+    New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+
+    foreach ($name in $targets) {
+        Invoke-Shot (Join-Path $outDir "$name.png") @('--scene', $name, '--tick', $end) $name
+        $count++
+        Invoke-Shot (Join-Path $outDir "$name-handout.png") `
+            @('--scene', $name, '--tick', $end, '--handout') "$name + handout"
+        $count++
+        if ($En) {
+            Invoke-Shot (Join-Path $outDir "$name-handout-en.png") `
+                @('--scene', $name, '--tick', $end, '--handout', '--lang', 'en') "$name + handout (en)"
+            $count++
+        }
+    }
+
+    Invoke-Shot (Join-Path $outDir 'gallery.png') @('--gallery') 'gallery'
+    $count++
+    Write-Host "review: $($targets.Count) scene(s) -> $Out"
+}
+
+if ($Set -in @('docs', 'all')) {
+    Add-Type -AssemblyName System.Drawing
+    $sourceDir = Join-Path $root 'shots/docs-src'
+    $targetDir = Join-Path $root $DocsDir
+    New-Item -ItemType Directory -Force -Path $sourceDir, $targetDir | Out-Null
+
+    foreach ($doc in $docs) {
+        $png = Join-Path $sourceDir ([System.IO.Path]::GetFileNameWithoutExtension($doc.File) + '.png')
+        $cli = @()
+        if ($doc.Gallery) {
+            $cli = @('--gallery')
+        } else {
+            $cli = @('--scene', $doc.Scene, '--tick', $doc.Tick)
+            if ($doc.Handout) { $cli += '--handout' }
+        }
+        Invoke-Shot $png $cli $doc.File
+
+        $target = Join-Path $targetDir $doc.File
+        if ($doc.Keep -eq 'png') {
+            Copy-Item -Force $png $target
+        } else {
+            Convert-ToJpeg $png $target
+        }
+        $count++
+    }
+    Write-Host "docs: $($docs.Count) image(s) -> $DocsDir"
+}
+
+$clock.Stop()
+Write-Host ('{0} image(s) in {1:N0} s' -f $count, $clock.Elapsed.TotalSeconds)

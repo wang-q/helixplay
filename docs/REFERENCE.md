@@ -4,14 +4,16 @@
 **"这个演示依据的是哪份材料、对应哪一章、我们改了什么"**。每份来源用同一模板：是什么 →
 它讲哪些内容 → 我们取用了什么、放弃什么 → 深入阅读指路。
 
-三份来源：一份**主参考**（讲义，算法正文的依据），一份**图源**（密码子轮的版式依据），
-一份**数据源**（氨基酸的理化数值与备选密码表）。
+四份**内容来源**：一份主参考（讲义，算法正文的依据），一份副参考（另一门课把动态编程
+从一维讲到二维的讲法），一份图源（密码子轮的版式依据），一份数据源（氨基酸的理化数值与
+备选密码表）。另有三份**写法依据**（§5），只解释讲义卡为什么这样写，不提供算法内容。
 
 | 来源 | 许可 | 形式 | 给了我们什么 | 详见 |
 | --- | --- | --- | --- | --- |
 | [Bioinformatics lecture notes](https://mpop.gitbook.io/bioinformatics-lecture-notes)（Mihai Pop，马里兰大学） | 站点未声明开放许可 | 在线 GitBook，7 部分约 70 节；每页可加 `.md` 取 Markdown | 编辑距离、动态编程、比对打分、局部比对、层次聚类、距离法建树的定义与递推式 | §1 |
-| NHGRI 遗传密码轮（`genome.gov` 的 `Genetic-code.jpg`，讲义站点内嵌引用） | 美国政府作品，通常视为公有领域 | 一张圆形密码子轮 JPEG | 四层环的层序、`U/C/A/G` 的顺时针顺序、外圈氨基酸的排布 | §2 |
-| *The Genetic Code*（A. R. O. Cavalcanti，2006，Flash 7 课件，用户个人收藏） | 未声明许可，按个人学习用途解析 | `Genetic_Code[0].swf`，44 帧、343 条文本 | 20 种氨基酸的分子量 / 等电点 / 极性 / 体积 / 组成 / 必需性，17 套 NCBI 密码表 | §3、`docs/AMINO-ACIDS.md` |
+| *Dynamic Programming: Edit Distance*（D. Lopresti，CSE 308-408 Lecture 10，2007） | 公开领域（作者声明） | 84 页幻灯片 PDF | 换零钱（一维 DP）、曼哈顿游客（网格最长路）、LCS、编辑距离的引入顺序与贪心反例 | §2 |
+| NHGRI 遗传密码轮（`genome.gov` 的 `Genetic-code.jpg`，讲义站点内嵌引用） | 美国政府作品，通常视为公有领域 | 一张圆形密码子轮 JPEG | 四层环的层序、`U/C/A/G` 的顺时针顺序、外圈氨基酸的排布 | §3 |
+| *The Genetic Code*（A. R. O. Cavalcanti，2006，Flash 7 课件，用户个人收藏） | 未声明许可，按个人学习用途解析 | `Genetic_Code[0].swf`，44 帧、343 条文本 | 20 种氨基酸的分子量 / 等电点 / 极性 / 体积 / 组成 / 必需性，17 套 NCBI 密码表 | §4、`docs/AMINO-ACIDS.md` |
 
 **本仓库不收录第三方全文。** 需要离线副本时放 `ref/`（已在 `.gitignore` 里），不要把
 PDF / 抓取页面提交进来。
@@ -34,17 +36,17 @@ Mihai Pop（`pop-lab.org`）在 UMD 讲授本科与研究生生物信息学课�
 
 | 章节 | 用在哪 | 取用的是 |
 | --- | --- | --- |
-| [Introduction to inexact alignment](https://mpop.gitbook.io/bioinformatics-lecture-notes/inexact-alignment/introduction-to-inexact-alignment) | `docs/BASICS.md` §1、场景 `edit` | 编辑距离的定义、三种操作、为什么需要比对 |
-| [Inexact alignment calculation with dynamic programming](https://mpop.gitbook.io/bioinformatics-lecture-notes/inexact-alignment/inexact-alignment-calculation-with-dynamic-programming) | 场景 `dp`、`edit`；`BASICS.md` §2 | 递推式、边界（`E[i,0]=i`、`E[0,j]=j`）、按行填表 |
+| [Introduction to inexact alignment](https://mpop.gitbook.io/bioinformatics-lecture-notes/inexact-alignment/introduction-to-inexact-alignment) | `docs/BASICS.md` §3、场景 `edit` | 编辑距离的定义、三种操作、为什么需要比对 |
+| [Inexact alignment calculation with dynamic programming](https://mpop.gitbook.io/bioinformatics-lecture-notes/inexact-alignment/inexact-alignment-calculation-with-dynamic-programming) | 场景 `dp`、`edit`；`BASICS.md` §4 | 递推式、边界（`E[i,0]=i`、`E[0,j]=j`）、按行填表 |
 | [Example: filling the dynamic programming table](https://mpop.gitbook.io/bioinformatics-lecture-notes/inexact-alignment/example-filling-the-dynamic-programming-table) | 内置样例 `dp-lecture` | 逐步填表的讲法：先边界，再逐格取最小 |
-| [Modeling alignment as a graph](https://mpop.gitbook.io/bioinformatics-lecture-notes/inexact-alignment/modeling-alignment-as-a-graph) | `BASICS.md` §2.4 | "表里的每个格子是图上一个点，最优比对是最短路径"这个视角 |
-| [Backtracking through the DP table](https://mpop.gitbook.io/bioinformatics-lecture-notes/inexact-alignment/backtracking-through-the-dynamic-programming-table) | 回溯阶段、`BASICS.md` §2.5 | "当前格最优则每一步都最优"；多解时任意一条都是合法最短路 |
-| [From edit distance to alignment scores](https://mpop.gitbook.io/bioinformatics-lecture-notes/inexact-alignment/from-edit-distance-to-alignment-scores) | 场景 `align`（NW/SW）、`BASICS.md` §3 | 用打分函数 `f(a,b)` 取代单位代价；改 `min` 为 `max`；转位操作会让问题变 NP-hard |
+| [Modeling alignment as a graph](https://mpop.gitbook.io/bioinformatics-lecture-notes/inexact-alignment/modeling-alignment-as-a-graph) | `BASICS.md` §4.5 | "表里的每个格子是图上一个点，最优比对是最短路径"这个视角 |
+| [Backtracking through the DP table](https://mpop.gitbook.io/bioinformatics-lecture-notes/inexact-alignment/backtracking-through-the-dynamic-programming-table) | 回溯阶段、`BASICS.md` §4.6 | "当前格最优则每一步都最优"；多解时任意一条都是合法最短路 |
+| [From edit distance to alignment scores](https://mpop.gitbook.io/bioinformatics-lecture-notes/inexact-alignment/from-edit-distance-to-alignment-scores) | 场景 `align`（NW/SW）、`BASICS.md` §5 | 用打分函数 `f(a,b)` 取代单位代价；改 `min` 为 `max`；转位操作会让问题变 NP-hard |
 | [Local alignment](https://mpop.gitbook.io/bioinformatics-lecture-notes/inexact-alignment/local-alignment) | 场景 `align` 的局部模式 | 负分归零的重启规则 |
-| [Gap penalties](https://mpop.gitbook.io/bioinformatics-lecture-notes/advanced-inexact-alignment/gap-penalties) | `BASICS.md` §5「我们没做的」 | 仿射空位罚分（我们只做线性） |
+| [Gap penalties](https://mpop.gitbook.io/bioinformatics-lecture-notes/advanced-inexact-alignment/gap-penalties) | `BASICS.md` §7「我们没做的」 | 仿射空位罚分（我们只做线性） |
 | [Hierarchical clustering](https://mpop.gitbook.io/bioinformatics-lecture-notes/data-clustering/hierarchical-clustering)、[Distance-based phylogenetic analysis](https://mpop.gitbook.io/bioinformatics-lecture-notes/phylogenetic-analysis/distance-based-phylogenetic-analysis) | 场景 `tree` | 距离矩阵、逐次合并、树高与聚类顺序 |
 
-讲义里还有精确匹配、后缀结构、组装、HMM 等部分，与当前四个场景无关，只登记不取用。
+讲义里还有精确匹配、后缀结构、组装、HMM 等部分，与当前七个场景无关，只登记不取用。
 
 ### 1.3 我们与讲义不同的地方
 
@@ -75,15 +77,56 @@ Mihai Pop（`pop-lab.org`）在 UMD 讲授本科与研究生生物信息学课�
 
 ---
 
-## 2. 遗传密码轮（`NHGRI-CODE`）
+## 2. 第二门课的讲法（`LOPRESTI-L10`）
 
 ### 2.1 是什么
+
+D. Lopresti 在 Lehigh 的 CSE 308-408（Fall 2007）第 10 讲，标题就叫 *Dynamic Programming:
+Edit Distance*。84 页幻灯片，一路从"换零钱"这种一维问题推到"编辑距离"这种二维问题，
+中间用曼哈顿游客和 LCS 做桥。作者在课上声明材料属公开领域，用户从网上找到这份 PDF。
+
+### 2.2 我们取用的
+
+| 幻灯片里的推进 | 用在哪 | 取用的是 |
+| --- | --- | --- |
+| Change Problem：`f(n) = min(f(n-c)+1)` | 场景 `change`、`BASICS.md` §1 | 一维 DP 的递推、从小到大填、按 `choice` 回溯；`1/3/4` 凑 `6` 的贪心反例 |
+| Manhattan Tourist Problem | 场景 `tour`、`BASICS.md` §2 | 网格最长路的两个候选、贪心只看下一段街道会输、3×3 那张网格的权重 |
+| LCS：格子之间加对角边 | `BASICS.md` §2.6（只是对照，没有单独场景） | "同一张表，换一组边和权重"的说法 |
+| Edit Distance（Levenshtein 1966） | 场景 `edit` / `dp`、`BASICS.md` §3、§4 | `min` 版本的三候选；与"最长路"只差一个符号 |
+
+具体到数据：`change-coins`（`1/3/5` 凑 `10`）、`change-seven`（`1/3/7` 凑 `9`）与
+`tour-lecture`（3×3，贪心 8、最优 10）都直接照幻灯片上的表抄。`change-greedy`
+（`1/3/4` 凑 `6`）是同一页上说明"贪心不是最优"的标准反例，`tour-wide` 是自制的一张
+4×3，用来让"贪心在哪一步走岔"更明显。
+
+### 2.3 我们改的
+
+1. **贪心的答案也存进轨迹。** 幻灯片只在黑板上比较，我们把贪心路线（`CoinTrace::greedy`、
+   `TourTrace::greedy`）算进同一份轨迹，画面才能把两条路线叠在一起，右上角并排给出两个分数。
+2. **一维场景不叫 "DPChange"。** 幻灯片把一维版本叫 `DPChange`，这里按教学顺序放在
+   "动态编程"之前，函数名就叫 `change()`，文件名 `core/src/change.rs`。
+3. **平手规则写死。** 幻灯片说"并列时随便挑一个"，这里固定成"硬币按给入顺序、格子优先
+   走上"，因此同一个样例每次都得到同一条轨迹（截图和测试才能稳定）。
+4. **LCS 不做场景。** 见 `BASICS.md` §2.6：它和 `align` 场景几乎是同一张表。
+
+### 2.4 许可与引用
+
+作者在课堂上声明为公开领域材料；本仓库仍然**不收录 PDF**，只取事实性的递推式、样例
+数值与讲述顺序，正文按自己的理解重写。引用格式：
+
+> Lopresti, D. *Dynamic Programming: Edit Distance*. CSE 308-408, Lecture 10, 2007.
+
+---
+
+## 3. 遗传密码轮（`NHGRI-CODE`）
+
+### 3.1 是什么
 
 美国国家人类基因组研究所（NHGRI）出的那张圆形遗传密码图，把 64 个密码子摊在一个圆上：
 三层碱基环加一圈氨基酸，读法是"从圆心向外沿同一条射线"。这张图被大量教科书和课程页
 转引，讲义站点内嵌的也是它。
 
-### 2.2 我们取用的
+### 3.2 我们取用的
 
 - **四层结构**：内圈 4 格（第 1 碱基）、中圈 16 格（第 2 碱基）、外圈 64 格（第 3 碱基）、
   最外带按氨基酸分段。层数与内三圈的格数照搬；最外带**照原图把同一氨基酸的相邻密码子
@@ -95,7 +138,7 @@ Mihai Pop（`pop-lab.org`）在 UMD 讲授本科与研究生生物信息学课�
   所以外圈天然成块——最外带就是按这些块画的。
 - **事实性内容**：64 个密码子到 20 种氨基酸加终止的映射，以及 `AUG` 兼作起始。
 
-### 2.3 我们改的
+### 3.3 我们改的
 
 - **配色**：原图是浅底粉彩、一格一色。本项目是深色主题，改成按**化学性质**分五组
   （非极性 / 极性 / 酸性 / 碱性 / 终止）着色，组内再按成员微调明度。这样能看出
@@ -109,16 +152,16 @@ Mihai Pop（`pop-lab.org`）在 UMD 讲授本科与研究生生物信息学课�
 - **没有做的**：线粒体与其他遗传密码变体、硒代半胱氨酸（`UGA` 的例外读法）、
   读码框与开放阅读框（ORF）扫描。
 
-### 2.4 许可
+### 3.4 许可
 
 原图是美国联邦政府的作品，按惯例属公有领域；本仓库仍然**不搬运原图像素**，只用代码
 重画结构，正文按自己的理解写。图源页面的链接不写进代码，统一用引用键 `NHGRI-CODE`。
 
 ---
 
-## 3. 收藏的 Flash 课件（`FLASH-CODE`）
+## 4. 收藏的 Flash 课件（`FLASH-CODE`）
 
-### 3.1 是什么
+### 4.1 是什么
 
 *The Genetic Code*，André R. O. Cavalcanti（Princeton）2006 年做的 Flash 7 交互课件：
 64 格密码子表按化学性质或 aaRS 分类着色，点任一氨基酸进详情卡，另有 17 套 NCBI 备选
@@ -131,7 +174,7 @@ Flash Player 在 2020 年底停止支持、Win11 已移除，原文件双击打�
 `docs/AMINO-ACIDS.md`，机器可读版 `docs/data/genetic-code.json`，图在
 `assets/amino-acids/`（编译时嵌进二进制，密码子场景右上角直接显示）。
 
-### 3.2 我们取用的
+### 4.2 我们取用的
 
 - 20 种氨基酸的**分子量、等电点、极性、体积、组成、必需性**，以及化学类别
   （Aliphatic / Aromatic / Imino / Acidic / Neutral / Basic）——比 `AminoAcid` 现有字段细。
@@ -139,21 +182,76 @@ Flash Player 在 2020 年底停止支持、Win11 已移除，原文件双击打�
 - 64 格密码子表与 17 套变体的 64 字符对照，可当 `codon.rs` 的自检数据。
 - 界面组织方式：详情卡左侧纯文本、右侧结构式，一张卡一屏，不滚动。
 
-### 3.3 我们没取用的
+### 4.3 我们没取用的
 
 - **PDB 侧链结构图**：原课件是位图化的矢量原子标注（`O` / `N` / `H2` 逐个摆位），
   重画成本高于收益，暂不做。
 - 备选密码表的**动画**（改动格子飞入箭头）与颜色渐变。
-- 原文的 aaRS 分类页：与当前五个场景无衔接。
+- 原文的 aaRS 分类页：与当前七个场景无衔接。
 
-### 3.4 许可
+### 4.4 许可
 
 课件未附开放许可，按个人学习用途解析，不搬运原始素材、不重新分发 SWF；仓库里只存
-**数值与表格**，并按 §2.3 的惯例注明出处。
+**数值与表格**，并按 §3.3 的惯例注明出处。
 
 ---
 
-## 4. 引用键
+## 5. 讲义文本的写法（`MAYER-MULTIMEDIA`、`MUSEUM-LABEL`、`DISTILL-IA`）
+
+### 5.1 为什么单列一节
+
+讲义卡不是论文摘要，是贴在展品旁边的说明牌：读者只肯给它几十秒、一百来字，读不懂就按
+`Esc`。这类文本有自己的经验证据，和"把知识写成段落"是两件事。§5.4 的三份材料分别管
+认知负荷、展签措辞、交互阅读里的自我解释；下面六条是我们从中挑出来、并且真的落进
+`scene/<场景>.rs` 的。
+
+**不设固定小节。** 第一版给每屏套了"看什么 / 规则 / 画面怎么读 / 动手试"四个小标题，
+结果是简单的屏被撑成和难的一样重，难的那屏又被四个框压得每节只剩一句。现在只分段、不
+立标题：查表和两个热身场景两段，表格场景三段，比对和建树四段。段数由内容决定，不由
+版式决定。
+
+### 5.2 六条写作规则
+
+| 规则 | 出处 | 落到卡片上 |
+| --- | --- | --- |
+| 一段只说一件事，先说要紧的；不描述读者已经看见的东西，说它为什么重要 | Powerhouse 展签指南、Getty 导览指南（一件展品 1–3 个要点） | 段数随场景（2–4 段），第一段第一句就给出"这一屏在算什么" |
+| 每个记号都要定义：颜色、线型、数字的位置、缩写 | 图注规范（图注必须自足，读者不必回正文找符号） | 颜色、线、数字、描边都要在某一段里交代，但不单独开一节 |
+| 删掉与理解无关的修饰；用分段做结构线索 | Mayer 一致性原则（效应量 0.86）、信号原则（0.69） | 不写比喻段子，不介绍历史；用段距分层，不立小标题 |
+| 先让读者猜，再给他看结果；问题要聚焦到"为什么这一步" | POE（预测—观察—解释）、自我解释研究、Distill 的"先猜后揭晓" | 每份讲义的末段以"先猜……"开头，再给按键与要看的位置 |
+| 第二人称、主动语态、口语 | Mayer 个性化原则、Powerhouse / Ekarv 文本法 | 全篇用"你/这一屏"，不写"用户可观察到" |
+| 有硬上限 | 展签 25–75 词、单屏 ≤100 词 | 单段 ≤80 汉字 / ≤240 字符（英文），测试会拦 |
+
+### 5.3 一份讲义的验收问题
+
+按阅读顺序问，不要求每屏都开四个小标题：
+
+1. **首段**：遮住标题，只读这一段，能不能说出"这一屏在算什么"？
+2. **公式**：里面每个符号，是否在出现处或前一段定义过？没定义就是没写完。
+3. **画面**：遮住所有文字，只看画面，还有哪个颜色 / 线型 / 数字位置猜不出来？补进任何
+   一段都行，不必单开"画面怎么读"。
+4. **末段**：有没有一个可以先猜的答案？猜完要按哪个键、看哪里才算核对过？
+
+### 5.4 出处
+
+- Mayer, R. E. *Multimedia Learning*, 2nd ed., Cambridge University Press, 2009。十二条原则
+  与 2021 年效应量汇总见 [National University 的综述](https://www.nu.edu/blog/multimedia-design-principles/)
+  与 [中文逐条整理](https://www.coursebox.ai/zh/blog/mei-er-si-duo-mei-ti-xue-xi-ren-zhi-li-lun)
+  （一致性 0.86、信号 0.69、空间邻近 0.82、分段 0.67）。
+- Powerhouse Museum, *Write and produce your exhibition labels*：单屏不超过约 100 词、
+  先具体后一般、主动语态、解释术语。
+  <https://d55epuxr7x6s9.cloudfront.net/maas.museum/uploads/2018/06/How-to-write-and-produce-your-exhibition-labels.pdf>
+- J. Paul Getty Museum, *Quick Guide to Adult Audience Interpretive Materials*：一件展品 1–3 个
+  要点、从可见细节写起。 <http://www.getty.edu/education/museum_educators/downloads/aaim_quickguide.pdf>
+- Hohman, Conlen, Heer, Chau, *Communicating with Interactive Articles*, Distill, 2020：
+  "先猜后揭晓"、自我解释、details-on-demand。 <https://distill.pub/2020/communicating-with-interactive-articles/>
+- 图注自足与符号定义：[Wordvice 的 17 条](https://blog.wordvice.com.tw?p=923/)、
+  [FigureCheck 的图注结构](https://figurecheck.app/science/scientific-figure-caption-examples)。
+- POE（预测—观察—解释）在课堂上的用法：见各地教研室的经验文章，例如
+  <http://www.sxjybk.com/2020/0421/22476.html>。
+
+---
+
+## 6. 引用键
 
 代码与文档里需要指到出处时用这些键，别写裸 URL：
 
@@ -163,12 +261,16 @@ Flash Player 在 2020 年底停止支持、Win11 已移除，原文件双击打�
 | `POP-DP` | 讲义的 DP 递推一节的相对路径 `/inexact-alignment/inexact-alignment-calculation-with-dynamic-programming` | `crates/helixplay-core/src/align.rs` 顶部注释 |
 | `POP-SCORE` | `/inexact-alignment/from-edit-distance-to-alignment-scores` | `crates/helixplay-core/src/score.rs` |
 | `POP-CLUSTER` | `/data-clustering/hierarchical-clustering` | `crates/helixplay-core/src/tree.rs` |
-| `NHGRI-CODE` | NHGRI 的遗传密码轮（见 §2） | `crates/helixplay-core/src/codon.rs`、`app/view/codon_view.rs` |
-| `FLASH-CODE` | Cavalcanti 的 Flash 课件（见 §3） | `docs/AMINO-ACIDS.md`、`docs/data/genetic-code.json` |
+| `LOPRESTI-L10` | Lopresti 的 Lecture 10（见 §2） | `crates/helixplay-core/src/change.rs`、`src/tour.rs` |
+| `NHGRI-CODE` | NHGRI 的遗传密码轮（见 §3） | `crates/helixplay-core/src/codon.rs`、`app/scene/codon.rs` |
+| `FLASH-CODE` | Cavalcanti 的 Flash 课件（见 §4） | `docs/AMINO-ACIDS.md`、`docs/data/genetic-code.json` |
+| `MAYER-MULTIMEDIA` | Mayer 的多媒体学习原则（见 §5.4） | 各 `app/scene/<场景>.rs` 的 `HANDOUT_n` 与统计/旁白文案 |
+| `MUSEUM-LABEL` | Powerhouse / Getty 的展签写法（见 §5.4） | `docs/LESSONS.md`、`scene/mod.rs` 的讲义长度测试 |
+| `DISTILL-IA` | Distill 的交互式文章综述（见 §5.4） | 讲义"动手试"段的"先猜"写法 |
 
 ---
 
-## 5. 加一份新参考时
+## 7. 加一份新参考时
 
 1. 在开头的表格里加一行：来源、许可、形式、给了我们什么。
 2. 在对应小节的映射表里写清"哪一章 → 哪个场景 / 哪段文档 → 取用了什么"。

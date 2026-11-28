@@ -1,20 +1,16 @@
 //! HUD: title block, live statistics, transport bar and the help overlay.
 
-use bevy::prelude::*;
-use bevy::ui::{BorderRadius, UiRect};
-use helixplay_core::amino::SideChain;
-use helixplay_core::codon::{Group, codon_count};
-
-use crate::demo::{Demo, Phase, Scene};
 use crate::figure::{FigureStyle, Figures, Style};
 use crate::gallery::GalleryState;
-use crate::loc::{Key, Lang, Loc};
-use crate::narration;
+use crate::loc::{Key, Loc, Phrase};
 use crate::playback::Playback;
 use crate::render::GlassSurface;
+use crate::scene::{Demo, Phase, Scene, UiFont, codon};
 use crate::theme;
-use crate::view::UiFont;
 use crate::{Frame, Startup};
+use bevy::prelude::*;
+use bevy::text::LineHeight;
+use bevy::ui::{BorderRadius, UiRect};
 
 /// Height of the statistics stack.
 ///
@@ -47,6 +43,12 @@ pub enum Slot {
     HelpKey(usize),
     /// Description of one help row.
     HelpLine(usize),
+    /// Handout card heading.
+    HandoutTitle,
+    /// One paragraph of the handout, in reading order.
+    HandoutPara(usize),
+    /// Small print at the foot of the handout.
+    HandoutFooter,
 }
 
 /// Left half of a help row: a physical key name, or a localized pointer
@@ -73,7 +75,7 @@ impl Label {
 /// The help card, in display order: pointer first, then transport, then the
 /// toggles, and the two function keys plus Esc last. Key and description live
 /// in one row so adding a shortcut cannot leave the two halves out of step.
-pub const HELP_ROWS: [(Label, Key); 16] = [
+pub const HELP_ROWS: [(Label, Key); 17] = [
     (Label::Gesture(Key::HelpClickName), Key::HelpClick),
     (Label::Key("Space"), Key::HelpPlay),
     (Label::Key("← / →"), Key::HelpStep),
@@ -85,6 +87,7 @@ pub const HELP_ROWS: [(Label, Key); 16] = [
     (Label::Key("M"), Key::HelpMode),
     (Label::Key("I"), Key::HelpFigure),
     (Label::Key("L"), Key::HelpLang),
+    (Label::Key("T"), Key::HelpHandout),
     (Label::Key("H"), Key::HelpSelf),
     (Label::Key("Tab"), Key::HelpHide),
     (Label::Key("F11"), Key::HelpFullscreen),
@@ -99,6 +102,25 @@ pub struct BarFill;
 /// The help card, hidden until asked for.
 #[derive(Component)]
 pub struct HelpPanel;
+
+/// The scene handout, hidden until asked for.
+#[derive(Component)]
+pub struct HandoutPanel;
+
+/// Longest handout. The pure lookup and the two warm-ups need two paragraphs,
+/// the table scenes three, alignment and the tree four; slots past the end are
+/// hidden, so a short handout does not leave gaps.
+pub const HANDOUT_PARAS: usize = 4;
+
+/// The handout for one scene, in reading order.
+///
+/// A handout is prose, not a form. The paragraph count follows the scene, so a
+/// simple screen stays a few sentences instead of being stretched over the same
+/// four headings as the hard ones. Kept pure so the completeness test can walk
+/// every scene without a window.
+pub fn handout_paragraphs(scene: Scene) -> &'static [Phrase] {
+    scene.handout()
+}
 
 /// Plate that holds the residue drawing; hidden when the scene has no residue.
 #[derive(Component)]
@@ -150,6 +172,10 @@ type StatRows<'w, 's> = Query<
 #[derive(Resource, Default)]
 pub struct HelpOpen(pub bool);
 
+/// Whether the scene handout is open.
+#[derive(Resource, Default)]
+pub struct HandoutOpen(pub bool);
+
 /// Whether `Tab` has hidden the whole HUD.
 #[derive(Resource, Default)]
 pub struct HudHidden(pub bool);
@@ -185,313 +211,30 @@ pub struct HudPlugin;
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<HelpOpen>()
+            .init_resource::<HandoutOpen>()
             .init_resource::<HudHidden>()
             .init_resource::<ShotToast>()
             .add_systems(Startup, setup.in_set(Startup::Nodes))
             .add_systems(
                 Update,
-                (update, paint_figure, paint_hud, tick_toast).in_set(Frame::Hud),
+                (update, paint_figure, paint_hud, paint_handout, tick_toast)
+                    .in_set(Frame::Hud),
             );
     }
 }
 
 /// The live numbers for the open scene.
 ///
-/// Kept pure so the formatting is testable without a window. Short scenes
-/// return four rows; the codon scene returns [`STAT_LINES`], one per card
-/// field. Missing rows are displayed as nothing at all.
+/// The formatting lives with its scene (`scene/<name>.rs`); this is only the
+/// HUD's stable entry point, so the panel code and the tests do not have to
+/// know which scenes exist.
 pub fn stat_lines(demo: &Demo, tick: usize, loc: &Loc) -> Vec<String> {
-    if demo.scene == Scene::Codon {
-        return codon_stats(demo, loc);
-    }
-    let Some(trace) = demo.table() else {
-        return tree_stats(demo, tick, loc).to_vec();
-    };
-    let lines = match demo.scene {
-        Scene::Dp => dp_stats(trace, tick, loc),
-        Scene::Edit => edit_stats(trace, tick, loc),
-        _ => align_stats(demo, trace, tick, loc),
-    };
-    lines.to_vec()
-}
-
-/// Drops the trailing zeros of a two-decimal number: `6.00` reads `6`,
-/// `32.50` reads `32.5`, `0.20` reads `0.2`, exactly as the source card does.
-fn trimmed(value: f32) -> String {
-    let text = format!("{value:.2}");
-    text.trim_end_matches('0').trim_end_matches('.').to_owned()
-}
-
-/// The whole amino acid card for the triplet the wheel is reading: what it is,
-/// which family the wheel colours it with, and the six measurements plus the
-/// two flags from `docs/AMINO-ACIDS.md`.
-fn codon_stats(demo: &Demo, loc: &Loc) -> Vec<String> {
-    let codon = demo.codon;
-    let acid = codon.amino();
-    let name = match loc.lang {
-        Lang::Zh => acid.name_zh(),
-        Lang::En => acid.name_en(),
-    };
-    let family = match acid.group() {
-        Group::Nonpolar => Key::FamilyNonpolar,
-        Group::Polar => Key::FamilyPolar,
-        Group::Acidic => Key::FamilyAcidic,
-        Group::Basic => Key::FamilyBasic,
-        Group::Stop => Key::FamilyStop,
-    };
-    let mut lines = vec![
-        format!("{} {}", loc.text(Key::CodonOf), codon.rna()),
-        format!("{} {} · {}", loc.text(Key::AminoAcid), acid.triplet(), name),
-        format!("{} {}", loc.text(Key::Family), loc.text(family)),
-    ];
-    match acid.details() {
-        Some(card) => {
-            let side = match card.side_chain {
-                SideChain::Aliphatic => Key::SideChainAliphatic,
-                SideChain::Aromatic => Key::SideChainAromatic,
-                SideChain::Imino => Key::SideChainImino,
-                SideChain::Acidic => Key::SideChainAcidic,
-                SideChain::Basic => Key::SideChainBasic,
-                SideChain::Neutral => Key::SideChainNeutral,
-            };
-            let flag = if card.essential { Key::Yes } else { Key::No };
-            lines.extend([
-                format!("{} {}", loc.text(Key::SideChain), loc.text(side)),
-                format!("{} {}", loc.text(Key::CodonsInFamily), codon_count(acid)),
-                format!("{} {}", loc.text(Key::Formula), card.formula),
-                format!(
-                    "{} {}",
-                    loc.text(Key::MolecularWeight),
-                    trimmed(card.weight)
-                ),
-                format!(
-                    "{} {}",
-                    loc.text(Key::IsoelectricPoint),
-                    trimmed(card.isoelectric)
-                ),
-                format!("{} {}", loc.text(Key::Polarity), trimmed(card.polarity)),
-                format!("{} {}", loc.text(Key::Volume), trimmed(card.volume)),
-                format!(
-                    "{} {}",
-                    loc.text(Key::Composition),
-                    trimmed(card.composition)
-                ),
-                format!("{} {}", loc.text(Key::Essential), loc.text(flag)),
-            ]);
-        }
-        // Stop codons have no residue, so every card field reads as a dash.
-        None => {
-            lines.push(format!("{} —", loc.text(Key::SideChain)));
-            lines.push(format!(
-                "{} {}",
-                loc.text(Key::CodonsInFamily),
-                codon_count(acid)
-            ));
-            for key in [
-                Key::Formula,
-                Key::MolecularWeight,
-                Key::IsoelectricPoint,
-                Key::Polarity,
-                Key::Volume,
-                Key::Composition,
-                Key::Essential,
-            ] {
-                lines.push(format!("{} —", loc.text(key)));
-            }
-        }
-    }
-    lines
-}
-
-/// Score-based alignment: mode, score, identity, column tally.
-fn align_stats(
-    demo: &Demo,
-    trace: &helixplay_core::align::AlignTrace,
-    tick: usize,
-    loc: &Loc,
-) -> [String; 4] {
-    let fill = trace.fill_steps();
-    let revealed = trace.revealed_path(tick).len();
-    let done = revealed > 1 || (tick + 1 >= demo.timeline_len());
-    let mode = match demo.align_mode {
-        helixplay_core::align::AlignMode::Global => loc.text(Key::Global),
-        helixplay_core::align::AlignMode::Local => loc.text(Key::Local),
-    };
-    let (label, score) = if tick < fill {
-        (loc.text(Key::RunningBest), trace.running_best(tick))
-    } else {
-        (loc.text(Key::Score), trace.best_score)
-    };
-    let identity = if done {
-        format!(
-            "{} {:.0}%",
-            loc.text(Key::Identity),
-            trace.stats.identity() * 100.0
-        )
-    } else {
-        format!("{} —", loc.text(Key::Identity))
-    };
-    let tally = if trace.columns.is_empty() {
-        loc.text(Key::NoAlignment).to_owned()
-    } else if done {
-        format!(
-            "{} {} · {} {} · {} {}",
-            loc.text(Key::Matches),
-            trace.stats.matches,
-            loc.text(Key::Mismatches),
-            trace.stats.mismatches,
-            loc.text(Key::Gaps),
-            trace.stats.gaps
-        )
-    } else {
-        format!("{} {}", loc.text(Key::Columns), trace.stats.columns)
-    };
-    [
-        mode.to_string(),
-        format!("{label} {score}"),
-        identity,
-        tally,
-    ]
-}
-
-/// Unit-cost edit distance: cost of the open cell, then the operation tally.
-fn edit_stats(
-    trace: &helixplay_core::align::AlignTrace,
-    tick: usize,
-    loc: &Loc,
-) -> [String; 4] {
-    let fill = trace.fill_steps();
-    let done = tick + 1 >= fill;
-    let cost = match trace.steps.get(tick.min(fill.saturating_sub(1))) {
-        Some(step) if !done => trace.cost(step.row, step.col),
-        _ => trace.best_cost(),
-    };
-    let (substitutions, deletions, insertions) = trace.edit_ops();
-    let tally = if done {
-        format!(
-            "{} {} · {} {} · {} {}",
-            loc.text(Key::Substitutions),
-            substitutions,
-            loc.text(Key::Deletions),
-            deletions,
-            loc.text(Key::Insertions),
-            insertions
-        )
-    } else {
-        format!("{} {}", loc.text(Key::Columns), trace.stats.columns)
-    };
-    [
-        loc.text(Key::UnitCost).to_owned(),
-        format!("{} {cost}", loc.text(Key::Cost)),
-        if done {
-            format!(
-                "{} {:.0}%",
-                loc.text(Key::Identity),
-                trace.stats.identity() * 100.0
-            )
-        } else {
-            format!("{} —", loc.text(Key::Identity))
-        },
-        tally,
-    ]
-}
-
-/// Basics scene: the open cell, the distance and how much of the table is done.
-fn dp_stats(
-    trace: &helixplay_core::align::AlignTrace,
-    tick: usize,
-    loc: &Loc,
-) -> [String; 4] {
-    let fill = trace.fill_steps();
-    let (cell, value) = match trace.steps.get(tick) {
-        Some(step) => (
-            format!("D[{}][{}]", step.row, step.col),
-            trace.cost(step.row, step.col),
-        ),
-        None => (
-            format!("D[{}][{}]", trace.rows - 1, trace.cols - 1),
-            trace.best_cost(),
-        ),
-    };
-    [
-        loc.text(Key::State).to_owned(),
-        format!("{cell} = {value}"),
-        if tick + 1 >= fill {
-            format!("{} {}", loc.text(Key::Distance), trace.best_cost())
-        } else {
-            format!("{} —", loc.text(Key::Distance))
-        },
-        format!(
-            "{} {}/{}",
-            loc.text(Key::Filled),
-            (tick + 1).min(fill),
-            fill
-        ),
-    ]
-}
-
-/// Clustering: distance model, merge counter, distance and height.
-fn tree_stats(demo: &Demo, tick: usize, loc: &Loc) -> [String; 4] {
-    let trace = &demo.tree;
-    let model = match demo.distance {
-        helixplay_core::tree::DistanceModel::P => loc.text(Key::DistanceP),
-        helixplay_core::tree::DistanceModel::JukesCantor => loc.text(Key::DistanceJc),
-    };
-    let step = trace.steps.get(tick.min(trace.merge_count()));
-    let (distance, height) = match step {
-        Some(step) => (
-            format!("{} {:.3}", loc.text(Key::Distance), step.distance),
-            format!("{} {:.3}", loc.text(Key::Height), step.height),
-        ),
-        None => (
-            format!("{} —", loc.text(Key::Distance)),
-            format!("{} {:.3}", loc.text(Key::Height), trace.max_height()),
-        ),
-    };
-    [
-        model.to_string(),
-        format!("{} {}/{}", loc.text(Key::Merge), tick, trace.merge_count()),
-        distance,
-        height,
-    ]
+    demo.stats(tick, loc.lang)
 }
 
 /// Scene subtitle with the example name.
 fn subtitle(demo: &Demo, loc: &Loc) -> String {
-    if demo.scene == Scene::Codon {
-        let acid = demo.codon.amino();
-        let name = match loc.lang {
-            Lang::Zh => acid.name_zh(),
-            Lang::En => acid.name_en(),
-        };
-        return format!(
-            "{} · {} {}",
-            loc.text(Key::SubtitleCodon),
-            demo.codon.rna(),
-            name
-        );
-    }
-    let name = match demo.scene {
-        Scene::Tree => match loc.lang {
-            Lang::Zh => demo.tree_example().zh,
-            Lang::En => demo.tree_example().en,
-        },
-        _ => {
-            let example = demo.table_example().expect("table scene has an example");
-            match loc.lang {
-                Lang::Zh => example.zh,
-                Lang::En => example.en,
-            }
-        }
-    };
-    let scene = match demo.scene {
-        Scene::Codon => loc.text(Key::SubtitleCodon),
-        Scene::Dp => loc.text(Key::SubtitleDp),
-        Scene::Edit => loc.text(Key::SubtitleEdit),
-        Scene::Align => loc.text(Key::SubtitleAlign),
-        Scene::Tree => loc.text(Key::SubtitleTree),
-    };
-    format!("{scene} · {name}")
+    demo.subtitle(loc.lang)
 }
 
 /// Phase label with the step counter.
@@ -519,6 +262,16 @@ fn label(slot: Slot, font: &Handle<Font>, size: f32, color: Color) -> impl Bundl
     )
 }
 
+/// Prose label: the shared font at a line height you can read a paragraph at.
+/// Bevy's default 1.2 is tuned for one-line labels; multi-line paragraphs run
+/// together at that spacing.
+fn prose(slot: Slot, font: &Handle<Font>, size: f32, color: Color) -> impl Bundle {
+    (
+        label(slot, font, size, color),
+        LineHeight::RelativeToFont(1.45),
+    )
+}
+
 /// Panel node with the shared glass styling: the fill stays light, the render
 /// pass blurs the scene behind it (`render::glass`).
 fn panel(radius: f32, mut node: Node) -> impl Bundle {
@@ -527,6 +280,25 @@ fn panel(radius: f32, mut node: Node) -> impl Bundle {
     (
         node,
         BackgroundColor(theme::GLASS),
+        BorderColor::all(theme::GLASS_BORDER),
+        GlassSurface,
+    )
+}
+
+/// Fill of the handout card. The shared glass alpha (0.22) is meant for panels
+/// that sit beside the drawing; a card that covers half the screen lets the
+/// table show through its own paragraphs, so reading material gets a nearly
+/// solid fill of the same hue. The blur pass derives its strength from
+/// `alpha / GLASS_ALPHA`, so this still caps at full blur.
+const READING_ALPHA: f32 = 0.96;
+
+/// Panel with the glass border and a fill you can read on.
+fn reading_panel(radius: f32, mut node: Node) -> impl Bundle {
+    node.border = UiRect::all(px(1.0));
+    node.border_radius = BorderRadius::all(px(radius));
+    (
+        node,
+        BackgroundColor(theme::GLASS.with_alpha(READING_ALPHA)),
         BorderColor::all(theme::GLASS_BORDER),
         GlassSurface,
     )
@@ -555,7 +327,9 @@ fn setup(mut commands: Commands, font: Res<UiFont>) {
                         top: px(26.0),
                         left: px(34.0),
                         flex_direction: FlexDirection::Column,
-                        width: px(340.0),
+                        // Same width as the gallery drawer that replaces it, so
+                        // the slide-in lands exactly on the block it covers.
+                        width: px(380.0),
                         padding: UiRect::new(px(22.0), px(22.0), px(18.0), px(16.0)),
                         row_gap: px(5.0),
                         ..default()
@@ -719,7 +493,7 @@ fn setup(mut commands: Commands, font: Res<UiFont>) {
                     BackgroundColor(Color::srgba(0.01, 0.02, 0.03, 0.62)),
                 ));
                 overlay
-                    .spawn(panel(
+                    .spawn(reading_panel(
                         14.0,
                         Node {
                             flex_direction: FlexDirection::Column,
@@ -757,6 +531,74 @@ fn setup(mut commands: Commands, font: Res<UiFont>) {
                                 cell_spawn(row, &text, index);
                             });
                         }
+                    });
+            });
+
+            // Handout card: the same glass and dim as the help card, but a
+            // column of prose instead of a two-column key table. One system
+            // shows and hides it (`paint_handout`), so `update` keeps its four
+            // `Node` queries and never trips B0001.
+            root.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    width: percent(100.0),
+                    height: percent(100.0),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    display: Display::None,
+                    ..default()
+                },
+                HandoutPanel,
+            ))
+            .with_children(|overlay| {
+                overlay.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        width: percent(100.0),
+                        height: percent(100.0),
+                        ..default()
+                    },
+                    BackgroundColor(Color::srgba(0.01, 0.02, 0.03, 0.80)),
+                ));
+                overlay
+                    .spawn(reading_panel(
+                        16.0,
+                        Node {
+                            flex_direction: FlexDirection::Column,
+                            width: px(680.0),
+                            padding: UiRect::new(px(28.0), px(28.0), px(22.0), px(18.0)),
+                            row_gap: px(14.0),
+                            ..default()
+                        },
+                    ))
+                    .with_children(|card| {
+                        card.spawn(label(
+                            Slot::HandoutTitle,
+                            &text,
+                            16.0,
+                            theme::ACCENT,
+                        ));
+                        for index in 0..HANDOUT_PARAS {
+                            // The opening paragraph is the gist and stays at
+                            // full strength; the rest are detail.
+                            let (size, tone) = if index == 0 {
+                                (13.5, theme::TEXT)
+                            } else {
+                                (13.0, theme::TEXT_SECONDARY)
+                            };
+                            card.spawn(prose(
+                                Slot::HandoutPara(index),
+                                &text,
+                                size,
+                                tone,
+                            ));
+                        }
+                        card.spawn(label(
+                            Slot::HandoutFooter,
+                            &text,
+                            11.5,
+                            theme::TEXT_DIM,
+                        ));
                     });
             });
         });
@@ -821,7 +663,7 @@ fn update(
                     loc.text(Key::Hint).to_owned()
                 }
             }
-            Slot::Narration => narration::line(&demo, tick, &loc),
+            Slot::Narration => demo.narration(tick, loc.lang),
             Slot::HelpTitle => loc.text(Key::HelpTitle).to_owned(),
             Slot::HelpKey(index) => {
                 let (label, _) = HELP_ROWS[index.min(HELP_ROWS.len() - 1)];
@@ -831,6 +673,17 @@ fn update(
                 let (_, key) = HELP_ROWS[index.min(HELP_ROWS.len() - 1)];
                 loc.text(key).to_owned()
             }
+            // The heading names the scene, the way a museum label names its
+            // object before explaining it.
+            Slot::HandoutTitle => format!(
+                "{} · {}",
+                loc.text(Key::HandoutTitle),
+                demo.scene().name().get(loc.lang)
+            ),
+            Slot::HandoutPara(index) => handout_paragraphs(demo.scene())
+                .get(index)
+                .map_or_else(String::new, |phrase| phrase.get(loc.lang).to_owned()),
+            Slot::HandoutFooter => loc.text(Key::HandoutFooter).to_owned(),
         };
         if node_text.0 != wanted {
             node_text.0 = wanted;
@@ -857,6 +710,10 @@ fn update(
             Slot::HelpTitle => theme::ACCENT,
             Slot::HelpKey(_) => theme::WARM,
             Slot::HelpLine(_) => theme::TEXT,
+            Slot::HandoutTitle => theme::ACCENT,
+            Slot::HandoutPara(0) => theme::TEXT,
+            Slot::HandoutPara(_) => theme::TEXT_SECONDARY,
+            Slot::HandoutFooter => theme::TEXT_DIM,
         };
         let alpha = match *slot {
             Slot::Title | Slot::Subtitle => title_fade,
@@ -904,6 +761,25 @@ fn paint_hud(hidden: Res<HudHidden>, mut root: Query<&mut Node, With<HudRoot>>) 
     }
 }
 
+/// Shows the handout card while it is open. The gallery drawer wins: it is the
+/// thing the user just asked for, and the card comes back when it closes.
+fn paint_handout(
+    handout: Res<HandoutOpen>,
+    gallery: Res<GalleryState>,
+    mut panels: Query<&mut Node, With<HandoutPanel>>,
+) {
+    let display = if handout.0 && !gallery.open {
+        Display::Flex
+    } else {
+        Display::None
+    };
+    for mut node in &mut panels {
+        if node.display != display {
+            node.display = display;
+        }
+    }
+}
+
 /// Counts the footer message down to nothing.
 fn tick_toast(time: Res<Time>, mut toast: ResMut<ShotToast>) {
     if toast.0 > 0.0 {
@@ -923,8 +799,11 @@ fn paint_figure(
     mut plate: FigurePlates,
     mut drawing: FigureDrawings,
 ) {
-    let picture = match (&figures, demo.scene) {
-        (Some(figures), Scene::Codon) => figures.picture(demo.codon.amino(), style.0),
+    let acid = demo
+        .driver::<codon::State>()
+        .map(|state| state.codon().amino());
+    let picture = match (&figures, demo.scene(), acid) {
+        (Some(figures), Scene::Codon, Some(acid)) => figures.picture(acid, style.0),
         _ => None,
     };
     let shown = if picture.is_some() {
@@ -971,33 +850,10 @@ fn paint_figure(
 mod tests {
     use super::*;
     use crate::cli::Options;
+    use crate::loc::Lang;
+
     fn loc(lang: Lang) -> Loc {
         Loc { lang }
-    }
-
-    #[test]
-    fn alignment_stats_start_neutral_and_end_complete() {
-        let demo = Demo::new(&Options::default());
-        let zh = loc(Lang::Zh);
-        let first = stat_lines(&demo, 0, &zh);
-        assert_eq!(first[0], "全局 NW");
-        assert!(first[2].contains('—'));
-
-        let last = stat_lines(&demo, demo.timeline_len() - 1, &zh);
-        assert!(last[2].contains('%'));
-        assert!(last[3].contains('·'));
-    }
-
-    #[test]
-    fn tree_stats_count_merges() {
-        let options = Options {
-            scene: Some("tree".to_owned()),
-            ..Default::default()
-        };
-        let demo = Demo::new(&options);
-        let en = loc(Lang::En);
-        let lines = stat_lines(&demo, 0, &en);
-        assert_eq!(lines[1], format!("merge 0/{}", demo.tree.merge_count()));
     }
 
     #[test]
@@ -1009,35 +865,6 @@ mod tests {
             phase_text(&demo, demo.timeline_len() - 1, demo.timeline_len(), &zh)
                 .starts_with("回溯")
         );
-    }
-
-    #[test]
-    fn edit_stats_report_the_cost_and_the_operations() {
-        let options = Options {
-            scene: Some("edit".to_owned()),
-            ..Default::default()
-        };
-        let demo = Demo::new(&options);
-        let zh = loc(Lang::Zh);
-        let last = stat_lines(&demo, demo.timeline_len() - 1, &zh);
-        assert_eq!(last[0], "单位代价");
-        assert!(last[1].starts_with("代价 "), "{}", last[1]);
-        assert!(last[3].contains('·'), "{}", last[3]);
-    }
-
-    #[test]
-    fn dp_stats_count_the_filled_cells() {
-        let options = Options {
-            scene: Some("dp".to_owned()),
-            ..Default::default()
-        };
-        let demo = Demo::new(&options);
-        let en = loc(Lang::En);
-        let first = stat_lines(&demo, 0, &en);
-        assert_eq!(first[0], "state");
-        assert!(first[3].starts_with("filled 1/"), "{}", first[3]);
-        let last = stat_lines(&demo, demo.timeline_len() - 1, &en);
-        assert!(last[2].starts_with("distance "), "{}", last[2]);
     }
 
     /// Every row has both halves, and the order is the one the card claims:
@@ -1069,60 +896,15 @@ mod tests {
     }
 
     #[test]
-    fn numbers_drop_trailing_zeros() {
-        assert_eq!(trimmed(6.0), "6");
-        assert_eq!(trimmed(32.5), "32.5");
-        assert_eq!(trimmed(0.2), "0.2");
-        assert_eq!(trimmed(174.2), "174.2");
-        assert_eq!(trimmed(0.0), "0");
-        assert_eq!(trimmed(100.0), "100");
-    }
-
-    #[test]
-    fn codon_panel_shows_the_whole_card() {
-        let options = Options {
-            scene: Some("codon".to_owned()),
-            example: Some("AUG".to_owned()),
+    fn the_subtitle_names_the_scene_and_the_example() {
+        let demo = Demo::new(&Options {
+            scene: Some("change".to_owned()),
+            example: Some("change-greedy".to_owned()),
             ..Default::default()
-        };
-        let demo = Demo::new(&options);
-        let zh = loc(Lang::Zh);
-        let lines = stat_lines(&demo, 0, &zh);
-        assert_eq!(lines.len(), STAT_LINES);
-        assert_eq!(lines[0], "密码子 AUG");
-        assert_eq!(lines[3], "侧链 中性");
-        assert_eq!(lines[4], "密码子数 1");
-        assert_eq!(lines[5], "分子式 C5H11NO2S");
-        assert_eq!(lines[6], "分子量 149.21");
-        assert_eq!(lines[7], "等电点 5.74");
-        assert_eq!(lines[8], "极性 5.7");
-        assert_eq!(lines[9], "体积 105");
-        assert_eq!(lines[10], "组成 0");
-        assert_eq!(lines[11], "必需 是");
-    }
-
-    #[test]
-    fn stop_codons_have_no_card_numbers() {
-        let options = Options {
-            scene: Some("codon".to_owned()),
-            example: Some("UAA".to_owned()),
-            ..Default::default()
-        };
-        let demo = Demo::new(&options);
-        let en = loc(Lang::En);
-        let lines = stat_lines(&demo, 0, &en);
-        assert_eq!(lines.len(), STAT_LINES);
-        assert_eq!(lines[4], "codons 3");
-        for line in &lines[5..] {
-            assert!(line.ends_with('—'), "{line}");
-        }
-    }
-
-    #[test]
-    fn other_scenes_fill_only_the_first_rows() {
-        let demo = Demo::new(&Options::default());
-        let zh = loc(Lang::Zh);
-        let lines = stat_lines(&demo, 0, &zh);
-        assert_eq!(lines.len(), 4);
+        });
+        assert_eq!(
+            subtitle(&demo, &loc(Lang::Zh)),
+            "换零钱 · 逐金额递推 · 1/3/4 凑 6（贪心输）"
+        );
     }
 }

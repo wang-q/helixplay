@@ -2,12 +2,19 @@
 
 把生物信息学的经典算法**一格一格地放给你看**：先看表怎么被填满，再看结果怎么被回走。
 
-按 `G` 打开画廊选场景，教学顺序是先基础、再算法：
+按 `G` 打开画廊选场景，`T` 看这一屏的讲义，教学顺序是先基础、再算法：
 
 - **遗传密码**：NHGRI 那张密码子轮。四层同心环依次读第一、第二、第三个碱基，最外圈落到
   氨基酸——同一个氨基酸的相邻密码子合成一块，所以 `Leu`、`Ser`、`Arg`、`Stop` 各出现两次；
   播放键就是读码顺序，一圈一圈点亮。点任意扇区可以直接换密码子，右上角摊开整张氨基酸卡片：
   三字母与中文名、化学性质、侧链类别、分子式、分子量、等电点、极性、体积、组成、必需性。
+- **换零钱**：一维的动态编程，也是全项目最好懂的第一个场景。金额 0…目标排成一行，每个金额
+  只算一次：`f(n) = min(f(n-c)+1)`。线下的横线表示"这个金额由哪个更小的金额凑出来"：填表时
+  几个候选一起画、选中的那枚变成箭头，回溯时同一个位置逐枚揭出硬币，落到下面的托盘里。
+  右上角一直把最优枚数和"先拿最大硬币"的贪心枚数摆在一起，`1/3/4` 凑 `6` 那组贪心多花一枚。
+- **曼哈顿游客**：网格上的最长路——每个路口取"上面来的"和"左边来的"两个分数里的较大者。
+  填表时两个候选来源各画一条线，胜出的变成箭头；回溯时实线是走出来的最优路线，红色虚线是
+  "只挑眼前最宽街道"的贪心路线，两条路的分数一起给出来：讲义那张 3×3 网格里贪心 8、最优 10。
 - **动态编程**：在 4×3 的最小表上把"子问题 / 转移 / 顺序"三条讲一遍。每一步的旁白直接由
   轨迹算出（三个候选值、选了谁、为什么），不是手写的字幕。
 - **编辑距离**：单位代价（插入、删除、替换各记 1）。表格显示代价而不是得分，右下角就是距离，
@@ -22,6 +29,17 @@
 回溯出来的编辑序列是 `A - C A`：
 
 ![动态编程：填完并回溯](docs/img/dp.jpg)
+
+比它更简单的两个入口场景在这里。**换零钱**把金额 0…10 排成一行，每个金额只算一次；
+线下的横线画出"这个金额由哪个更小的金额凑出来"，回溯时硬币逐枚落进托盘（`1/3/5` 凑 `10`，
+最优 `5+5`，贪心也是两枚）：
+
+![换零钱：回溯完成](docs/img/change.jpg)
+
+**曼哈顿游客**在网格上求最长路：每个路口取"上面来的"和"左边来的"里较大的那个。实线是走出
+来的最优路线，红色虚线是只挑眼前最宽街道的贪心路线——这张 3×3 网格上贪心 8 分、最优 10 分：
+
+![曼哈顿游客：最优路线与贪心路线](docs/img/tour.jpg)
 
 密码子轮取自 NHGRI 的遗传密码图（`docs/REFERENCE.md` 有出处）。这里读的是 `AUG`：
 内圈 `A`、中圈 `U`、外圈 `G`，最外圈落到 `Met`——它同时是起始密码子：
@@ -41,6 +59,22 @@
 
 ![系统发生树](docs/img/tree.jpg)
 
+## 每一屏都有一张讲义
+
+按 `T` 打开**讲义卡**：这一屏在算什么、递推式长什么样、画面上的颜色和线分别读作什么、
+先按哪个键才能看到最值得看的那一步。卡片只读，`Esc` 或 `T` 关掉，`G` 换场景，`L` 中英
+切换；换场景后内容是下一个场景的。启动时默认不弹，底部提示行一直写着 `T 讲义`。
+
+七屏七份，各写在自己那一屏的文件里（`crates/helixplay-app/src/scene/<场景>.rs` 的
+`HANDOUT_n` 常量，中英各一句），按场景排成 2–4 段：查表、换零钱、曼哈顿游客两段，
+三个表格场景三段，比对与建树四段。不设固定小节，
+简单的屏不必凑满四节，难的屏也不会被四个框压成四句。写法照展签与图注的规矩：一段一件
+事、先说要紧的、每个颜色和线型都有交代、末段先让你猜再看结果；依据见
+[`docs/REFERENCE.md`](docs/REFERENCE.md) §5。`cargo test` 会查段数、不重复、中英不缺，
+单段不超过 80 字（英文 240 字符），并确认七屏不是同一个段数。
+
+![讲义卡：换零钱](docs/img/handout.jpg)
+
 ## 运行
 
 ```bash
@@ -53,7 +87,7 @@ cargo run -p helixplay-app -- --scene tree --windowed    # 直接打开树场景
 
 | 参数 | 说明 |
 | --- | --- |
-| `--scene codon\|dp\|edit\|align\|tree` | 打开哪个场景 |
+| `--scene codon\|change\|tour\|dp\|edit\|align\|tree` | 打开哪个场景 |
 | `--gallery` | 启动就打开画廊（截图用） |
 | `--example <id>` | 内置样例 id（见下）；`--example AUG` 或任何三联体直接读那个密码子 |
 | `--mode global\|local` | 比对递推式（树场景忽略） |
@@ -64,8 +98,16 @@ cargo run -p helixplay-app -- --scene tree --windowed    # 直接打开树场景
 | `--width / --height` | 窗口尺寸（逻辑像素），截图时有用 |
 | `--screenshot <path>` | 截一帧 PNG 后退出 |
 | `--help-card` | 启动就打开帮助卡 |
+| `--handout` | 启动就打开讲义卡（等同开机按 `T`；截图用） |
 | `--no-hud` | 启动就隐藏 HUD，只留画面（等于按了 Tab） |
 | `--figure 2d\|3d` | 密码子卡片的图：平面结构式（默认）或三维模型 |
+
+改界面或讲义文案后要重拍时，不要一屏一条命令手跑：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools/shoot.ps1            # 七屏 + 讲义卡 + 画廊 → shots/review/
+powershell -ExecutionPolicy Bypass -File tools/shoot.ps1 -Set docs  # 刷新本文配图 → docs/img/
+```
 
 ## 键盘
 
@@ -84,17 +126,23 @@ cargo run -p helixplay-app -- --scene tree --windowed    # 直接打开树场景
 | M | 切换比对模式（全局 / 局部）或距离模型（p / JC） |
 | I | 密码子卡片：平面结构式 ⇄ 三维模型 |
 | L | 中英切换 |
-| H | 打开 / 关闭帮助 |
+| T | 打开 / 关闭这一屏的讲义（两到四段，按场景复杂度） |
+| H | 打开 / 关闭帮助（键位表） |
 | Tab | 隐藏 / 显示整个 HUD（画面继续跑，方便干净截图） |
 | F11 | 全屏 / 窗口 |
 | F12 | 截图，存成工作目录下的 `helixplay-screenshot.png` |
-| Esc | 先关面板（帮助卡、画廊）；都没开时退出程序 |
+| Esc | 先关面板（讲义卡、帮助卡、画廊）；都没开时退出程序 |
 
 ## 内置样例
 
 | id | 场景 | 内容 |
 | --- | --- | --- |
 | 任意三联体 | 遗传密码 | `--example AUG`、`--example uaa` 都行；DNA 拼法 `ATG` 同样接受 |
+| `change-coins` | 换零钱 | `1/3/5` 凑 `10`，讲义那张逐金额填的表（2 枚） |
+| `change-seven` | 换零钱 | `1/3/7` 凑 `9`，讲义用来解释"先算小金额"的那张表（3 枚） |
+| `change-greedy` | 换零钱 | `1/3/4` 凑 `6`：贪心 `4+1+1` 三枚，最优 `3+3` 两枚 |
+| `tour-lecture` | 曼哈顿游客 | 讲义那张 3×3 网格：贪心 8，最优 10 |
+| `tour-wide` | 曼哈顿游客 | 4×3，街道更多，可以看出贪心在哪一步走了岔路 |
 | `dp-lecture` | 动态编程 | `ABBA` vs `ACA`，讲义里逐格填的那张表（距离 2） |
 | `dp-tiny` | 动态编程 | `AC` vs `GC`，3×3，最小可读表 |
 | `edit-dna` | 编辑距离 | `GATTACA` vs `GCATGCA`，三次替换，距离 3 |
@@ -114,6 +162,8 @@ cargo run -p helixplay-app -- --scene tree --windowed    # 直接打开树场景
 cargo run -p helixplay-utils -- examples                      # 列出样例
 cargo run -p helixplay-utils -- codon AUG                     # 一个密码子的读法
 cargo run -p helixplay-utils -- codon --all                   # 64 个，按轮盘顺序
+cargo run -p helixplay-utils -- change --example change-coins --steps   # 每个金额的 min
+cargo run -p helixplay-utils -- tour --example tour-lecture --steps     # 每格的两个候选
 cargo run -p helixplay-utils -- align --example dna-global     # 得分表 + 对齐结果
 cargo run -p helixplay-utils -- align --example dna-local --mode local --steps
 cargo run -p helixplay-utils -- edit --example edit-words       # 代价表 + 操作计数
@@ -122,7 +172,8 @@ cargo run -p helixplay-utils -- tree --example apes             # 距离矩阵 +
 ```
 
 `--steps` 会按填充顺序列出每一格：坐标、得分、来自哪一格、三个候选值。它和画面里的
-箭头是同一份数据。
+箭头是同一份数据；`change` 和 `tour` 的 `--steps` 列的是每个金额的候选硬币、每个路口的
+两个候选来源。
 
 ## 网页版
 
@@ -171,7 +222,7 @@ tools/                   字体子集、网页打包脚本
 
 | 文件 | 内容 |
 | --- | --- |
-| [`docs/BASICS.md`](docs/BASICS.md) | 基础正文：编辑距离、动态编程、怎么过渡到打分比对 |
+| [`docs/BASICS.md`](docs/BASICS.md) | 基础正文：换零钱、曼哈顿游客、编辑距离、动态编程、怎么过渡到打分比对 |
 | [`docs/REFERENCE.md`](docs/REFERENCE.md) | 参考文献清单：讲义站点、章节到场景的映射、引用键 |
 | [`docs/AMINO-ACIDS.md`](docs/AMINO-ACIDS.md) | 从 Flash 课件里解出来的 20 种氨基酸数值与 17 套密码表 |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | 架构决策、时间轴语义、扩展清单 |

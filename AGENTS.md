@@ -40,15 +40,24 @@
 - `crates/helixplay-app`：Bevy 2D 视图、HUD、输入、时间段回放、截图。只做"怎么显示"。
 - `crates/helixplay-utils`：离线工具（打印轨迹、核对数值）。不进发布包。
 
-新增场景数据放 `helixplay-core/src/library.rs`（内置样例的中英名与序列都在这里）。
-场景的顺序与分类在 `demo::Scene::ALL` / `Scene::category`，画廊自动跟随，不要在画廊里
-再写一份列表。
+**一个场景，一个文件。** 场景的所有内容就近放，不许再摊进共享大表：
+
+- `helixplay-core/src/<scene>.rs`：算法轨迹 + 该场景的样例（`EXAMPLES`）与预设（`trace()`）。
+  `dp` / `edit` 各自成文件，虽然共用 `align` 的递推，但数据与预设属于场景。
+- `helixplay-app/src/scene/<scene>.rs`：这一屏的状态、样例切换、统计行、旁白、讲义文案、
+  参数开关和绘制（布局 + `render` + `sync`）。中英文案作为 `Phrase` 常量写在用它的函数旁边。
+- `scene/mod.rs` 只有注册表与共享件：`Scene` 枚举、`Driver` 契约、`Demo` 资源、重建系统、
+  `table.rs`（三张表共用的网格绘制）。新增场景 = 两个新文件 + 三处注册（`Scene` 变体、
+  `META` 数组、`Demo::new` 的列表）。
+
+场景的顺序与分类在 `scene::META` / `Scene::ALL`，画廊自动跟随，不要在画廊里再写一份列表。
 
 ## 核心契约：一切算法都产出可回放的轨迹
 
 演示不是"跑完给结果"，而是"逐状态回放"。因此：
 
-- 算法函数返回 `AlignTrace` / `TreeTrace`，内含**有序的分步数据**，不要返回增量状态机。
+- 算法函数返回 `AlignTrace` / `TreeTrace` / `CoinTrace` / `TourTrace`，内含**有序的分步
+  数据**，不要返回增量状态机。
 - 视图只能通过 `Playback::tick()` 读整数状态，不自己累加进度。
 - 时间轴语义（`tick`）一旦改动，必须同时改 `AlignTrace::timeline_len`、`revealed_path`、
   `revealed_columns`、`Demo::phase` 与对应测试。这是最容易出差一错误的地方：填表最后一步
@@ -56,19 +65,24 @@
 - 密码子场景没有轨迹：64 个密码子是静态表（`codon::TABLE`），`tick 0..=3` 是"读到第几层"，
   不是算法状态。别为它编一条假 trace，也别把读码步骤塞进 `AlignTrace`。
 - 不许让视图反推算法细节（例如自己算 DP 回溯方向）；缺什么就在 core 里暴露一个纯函数。
-- 旁白（`app/narration.rs`）同理：每个字都要能从轨迹推出来，不许写死"第 7 步时说这句话"
-  的手写字幕表；`Scene` 之外的场景不要造旁白。
+- 旁白（各场景文件里的 `Driver::narration`）同理：每个字都要能从轨迹推出来，不许写死
+  "第 7 步时说这句话"的手写字幕表；没有旁白的场景就返回空串。
 
 ## 渲染约定
 
 - 场景（表格、树、密码子轮）画在世界空间：`Sprite` 画矩形，`Mesh2d` +
   `MeshMaterial2d<ColorMaterial>` 画带弧边的填充（轮盘扇区），`Gizmos` 画线/箭头，
   `Text2d` 写字。HUD 画在 `bevy_ui`：标题块、统计、进度条、帮助卡。不要用 UI 画场景内容。
-- 布局是纯函数（`view/layout.rs`；轮盘的极坐标与命中测试在 `view/wheel.rs`），
-  窗口尺寸变化时重算；不写死像素坐标到系统里。
+- 布局是纯函数，放在用它的场景文件里（`ChangeLayout` 在 `scene/change.rs`，轮盘的极坐标
+  与命中测试在 `scene/codon.rs`）；窗口尺寸变化时重算；不写死像素坐标到系统里。
 - 每个视图的 `sync` 由 `run_if` 门控到自己的场景：没门控的系统会拿默认几何去画别人的场景
   （曾经在比对场景上画出整棵树的枝条）。
 - 单元格数值的颜色按正负**分别**归一化，否则全局比对的表格会糊成一片红。
+- `Gizmos::arrow_2d` 的箭头长度默认是**整条线长 / 10**：跨十格的长箭头会盖住数字，给
+  `.with_tip_length(8.0)`，或者改画不跨格子的形状。线只有 1 px，靠调低 alpha 区分两条线
+  在缩小后等于看不见——换线型（虚线段）比换 alpha 可靠。
+- 换零钱场景"线下方"只有一种含义：这个金额由哪个更小的金额凑出来。填表画候选、回溯画走过
+  的，共用一处代码；不要改成在格子上方画箭头（会横穿一整排数字）。
 - 中途覆盖层（帮助卡）必须有半透明遮罩，否则背后表格的亮字会透上来。
 - 改画面后必须用 `--screenshot` 核对：至少看一张填充中、一张回溯完成（或树的中途），
   以及 1600×900 与 1000×600 两个尺寸。
@@ -77,17 +91,28 @@
 
 - 键盘沿 starwhirl 的套路，**别自创**：单键助记、方向键表"方向"、系统键管系统。
   空格播放/暂停、←/→ 单步（Shift 跳 10）、↑/↓ 调速、R 重播、G 画廊、E 换样例、
-  M 切参数、I 结构式/三维、L 中英、H 帮助、Tab 隐藏 HUD、F11 全屏、F12 截图、
-  Esc 先关面板再退出。画廊内：↑↓ 选择、Enter 打开、G/Esc 关闭。
+  M 切参数、I 结构式/三维、L 中英、T 讲义、H 键位帮助、Tab 隐藏 HUD、F11 全屏、
+  F12 截图、Esc 先关面板再退出。画廊内：↑↓ 选择、Enter 打开、G/Esc 关闭。
+- 卡片是模态的：`T` / `H` 各自开一张，开一张就关另一张；卡片开着时 `handle_keys` 在
+  处理完 `T`/`H`/`L` 之后直接返回，空格与方向键不推进时间轴（画面被遮住了，动了像按键坏了）。
+- 讲义卡（`T`）是分段散文，**不设固定小节**：段数按场景复杂度来（2–4 段），文案是场景
+  文件里的 `HANDOUT_n` 常量，由 `Meta::handout` 排。别再加回"看什么 / 规则 / 画面怎么读 /
+  动手试"四个标题——那会把简单的屏撑成和难的一样重，难的那屏每节又只剩一句。它只读、
+  不含 tick 算出来的字（逐拍讲解是 `Driver::narration` 的事）；新增场景补 2–4 段，测试会
+  查空段、重复段、单段长度，以及"七屏不能都是同一个段数"。
+  写法照 `docs/REFERENCE.md` §5 的六条：一段一事、画面上的每个记号都定义、末段先让人猜。
+- 讲义卡默认不弹：启动直接进场景，底部提示行常驻 `T 讲义`，`--handout` 只给截图与文档用。
+  别再给启动路径加"看情况弹卡"的默认值——曾经有过（裸跑自动弹），代价是每次 `cargo run`
+  都要多按一次 `Esc`，而卡片是模态的，不看内容的人会以为空格坏了。
 - 快捷键只有三处事实来源：实现（`main.rs` 的几个 `handle_*`）、`hud::HELP_ROWS`
   （键名 + 文案，一张表）、`README.md` 的键盘表。改一处就得三处一起改。
-- 密码子场景：`E` 是下一个三联体，鼠标左键点哪一圈就改哪一位碱基（`view::pick`，
+- 密码子场景：`E` 是下一个三联体，鼠标左键点哪一圈就改哪一位碱基（`scene::codon::pick`，
   纯函数、有单测）。点最外带跳到光标所在的那一格——那一带是按 `codon::spans()`
   合并过的，一块含 1～4 个密码子，不能拿块首当结果。
 - 右上角统计面板固定摆 `hud::STAT_LINES`（12）行，`stat_lines` 返回 `Vec<String>`：
   表格与树场景 4 行，密码子场景 12 行（整张氨基酸卡片）。**空行必须在系统里
   `Display::None`**，否则切场景会留一排空洞。数值来自 `core/amino.rs`，出处是
-  Flash 课件（`docs/AMINO-ACIDS.md`）；小数用 `hud::trimmed` 去尾零，别改回 `{:.2}`。
+  Flash 课件（`docs/AMINO-ACIDS.md`）；小数用密码子场景里的 `trimmed` 去尾零，别改回 `{:.2}`。
 - 统计槽的查询带 `&mut Node`，必须与 `BarFill` / `HelpPanel` / `TitlePanel` 三条
   `Node` 查询用 `Without` 分开，否则 Bevy 报 B0001 直接 panic。
 - 密码子卡片的图（`figure.rs`）：40 张 PNG 在 `assets/amino-acids/{2d,3d}/`，用
@@ -104,6 +129,9 @@
   `gallery::Drawer::fit`，样式常量在文件头；不要改回居中弹窗，也不要自己另算一套行高。
 - 面板挂 `render::GlassSurface` 才有毛玻璃；填充 alpha 用 `theme::GLASS_ALPHA` 原值，
   别再走 `linear_alpha`，否则合成 pass 拿到的模糊强度会被压到 18%。
+- **阅读面例外**：讲义卡与帮助卡正文多、又盖住画面，用 `hud::reading_panel`（填充 0.96）。
+  玻璃 pass 会把面板底下的像素换成 `blurred * 0.82`，0.22 的填充等于让底下的亮格子当水印，
+  正文读不下去；0.90 仍有残影。别为了"统一"把这两张卡改回 `panel`。
 - 新增快捷键要同时更新 `loc.rs` 的文案、`hud::HELP_ROWS` 与 `README.md`；`HELP_ROWS`
   是 `(Label, Key)` 一张表，别再拆成两个平行数组（拆开后必有一半忘改）。
 - `Esc` 的顺序是硬约束：`handle_escape` 必须排在 `gallery_input` **之前**。那只抽屉
@@ -114,7 +142,8 @@
 
 ## 本地化与字体
 
-- 所有界面文案走 `loc.rs` 的 `Key`；中英两套必须齐全，测试会遍历检查。
+- 界面外壳文案（帮助、画廊、提示行）走 `loc.rs` 的 `Key`；场景文案是场景文件里的
+  `Phrase`，`Phrase::new` 在编译期就拒绝空的一半。两种都有测试兜底。
 - 字体内嵌 Noto Sans SC 子集，由 `python tools/make_font_subset.py` 从源码字符集生成。
   **改了界面文案（新增汉字/符号）后要重新生成**，否则缺字。
 - 不新增图标字体；HUD 只用文字。
@@ -124,7 +153,9 @@
 - 算法测试放 `helixplay-core` 的模块内 `#[cfg(test)]`：覆盖边界（空序列、单物种、全错配）、
   守恒性质（每格只填一次、得分等于各列之和、高度单调）。
 - 布局与格式化的纯函数在 app 侧单测；不写依赖窗口/GPU 的自动测试。
-- 画面用 `--screenshot` 人工核对，读图成本要控制：单次改动最多读 1–2 张关键截图。
+- 画面用 `--screenshot` 核对。**改完 HUD / 文案要重拍时跑 `tools/shoot.ps1` 一次拍全**
+  （七个场景 + 每屏讲义卡 + 画廊，约一分钟），不要一屏一条命令地手跑；人工读图仍要省，
+  单次改动最多读 1–2 张关键截图。
 - `cargo test --workspace` 全绿才算完成。
 
 ## 常用命令
@@ -134,11 +165,19 @@ cargo run -p helixplay-app                                  # 打开查看器
 cargo run -p helixplay-app -- --windowed --scene tree        # 树场景，窗口模式
 cargo run -p helixplay-app -- --screenshot shots/a.png --tick 45 --scene align
 cargo run -p helixplay-app -- --scene dp --windowed             # 动态编程（最小表）
+cargo run -p helixplay-app -- --scene change --windowed          # 换零钱（一维 DP）
+cargo run -p helixplay-app -- --scene tour --windowed            # 曼哈顿游客（网格最长路）
 cargo run -p helixplay-app -- --gallery --screenshot shots/g.png  # 画廊
+cargo run -p helixplay-app -- --handout --screenshot shots/h.png  # 讲义卡
+powershell -ExecutionPolicy Bypass -File tools/shoot.ps1                    # 全部场景 + 讲义卡 + 画廊 → shots/review/
+powershell -ExecutionPolicy Bypass -File tools/shoot.ps1 -Set docs          # README 用图 → docs/img/
+powershell -ExecutionPolicy Bypass -File tools/shoot.ps1 -Scene align,tree -En -NoBuild  # 只补两屏的英文卡
 cargo run -p helixplay-utils -- edit --example edit-words        # 代价表 + 操作计数
 cargo run -p helixplay-utils -- examples                     # 列出内置样例
 cargo run -p helixplay-utils -- align --example dna-global --steps
 cargo run -p helixplay-utils -- tree --example apes
+cargo run -p helixplay-utils -- change --example change-greedy   # 每个金额的 min + 贪心对照
+cargo run -p helixplay-utils -- tour --example tour-lecture --steps   # 网格分数 + 两条路线
 python tools/make_font_subset.py                             # 重新生成字体子集
 powershell -ExecutionPolicy Bypass -File tools/build_wasm.ps1 -Release   # 网页包（需 trunk）
 trunk serve                                                  # 网页版热重载

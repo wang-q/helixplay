@@ -8,26 +8,23 @@ use bevy::window::{
 };
 
 mod cli;
-mod demo;
 mod figure;
 mod gallery;
 mod hud;
 mod loc;
-mod narration;
 mod playback;
 mod render;
+mod scene;
 mod theme;
-mod view;
 
 use cli::Options;
-use demo::{Demo, Scene};
 use figure::{FigurePlugin, FigureStyle, Style};
 use gallery::{GalleryPlugin, GalleryState};
-use hud::{HelpOpen, HudHidden, HudPlugin, SHOT_TOAST_SECS, ShotToast};
+use hud::{HandoutOpen, HelpOpen, HudHidden, HudPlugin, SHOT_TOAST_SECS, ShotToast};
 use loc::Loc;
 use playback::Playback;
 use render::GlassPlugin;
-use view::{CodonGeom, ViewPlugin};
+use scene::{Demo, Scene, ViewPlugin};
 
 /// Where `F12` puts the capture: the working directory, overwritten each time.
 /// The name is repeated in `loc::Key::ShotSaved`, which tells the reader where
@@ -82,10 +79,11 @@ fn main() {
     }))
     .insert_resource(ClearColor(theme::BG))
     .insert_resource(Loc::from_option(options.lang.as_deref()))
-    .insert_resource(GalleryState::opened(options.gallery, demo.scene))
+    .insert_resource(GalleryState::opened(options.gallery, demo.scene()))
     .insert_resource(demo)
     .insert_resource(playback)
     .insert_resource(HelpOpen(options.help_card))
+    .insert_resource(HandoutOpen(options.handout))
     .insert_resource(HudHidden(options.no_hud))
     .insert_resource(figure_style(&options))
     .add_plugins((
@@ -185,12 +183,14 @@ fn setup_camera(mut commands: Commands) {
 }
 
 /// Keyboard transport, scene switching and language.
+#[allow(clippy::too_many_arguments)]
 fn handle_keys(
     keys: Res<ButtonInput<KeyCode>>,
     mut demo: ResMut<Demo>,
     mut playback: ResMut<Playback>,
     mut loc: ResMut<Loc>,
     mut help: ResMut<HelpOpen>,
+    mut handout: ResMut<HandoutOpen>,
     mut figure: ResMut<FigureStyle>,
     gallery: Res<GalleryState>,
 ) {
@@ -201,6 +201,28 @@ fn handle_keys(
     let shift = keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight);
     let jump = if shift { 10 } else { 1 };
     let len = demo.timeline_len();
+
+    // The two cards are modal: while one is open only the keys that switch
+    // cards or the language do anything, so reading is not disturbed by the
+    // scene playing underneath the dim overlay.
+    if keys.just_pressed(KeyCode::KeyT) {
+        handout.0 = !handout.0;
+        if handout.0 {
+            help.0 = false;
+        }
+    }
+    if keys.just_pressed(KeyCode::KeyH) {
+        help.0 = !help.0;
+        if help.0 {
+            handout.0 = false;
+        }
+    }
+    if keys.just_pressed(KeyCode::KeyL) {
+        loc.toggle();
+    }
+    if help.0 || handout.0 {
+        return;
+    }
 
     if keys.just_pressed(KeyCode::Space) {
         if playback.playing {
@@ -235,14 +257,8 @@ fn handle_keys(
         demo.toggle_parameter();
         playback.restart();
     }
-    if keys.just_pressed(KeyCode::KeyL) {
-        loc.toggle();
-    }
     if keys.just_pressed(KeyCode::KeyI) {
         figure.0 = figure.0.other();
-    }
-    if keys.just_pressed(KeyCode::KeyH) {
-        help.0 = !help.0;
     }
 }
 
@@ -254,10 +270,15 @@ fn handle_keys(
 fn handle_escape(
     keys: Res<ButtonInput<KeyCode>>,
     mut help: ResMut<HelpOpen>,
+    mut handout: ResMut<HandoutOpen>,
     gallery: Res<GalleryState>,
     mut exit: MessageWriter<AppExit>,
 ) {
     if !keys.just_pressed(KeyCode::Escape) || gallery.open {
+        return;
+    }
+    if handout.0 {
+        handout.0 = false;
         return;
     }
     if help.0 {
@@ -318,12 +339,11 @@ fn codon_click(
     buttons: Res<ButtonInput<MouseButton>>,
     windows: Query<&Window, With<PrimaryWindow>>,
     cameras: Query<(&Camera, &GlobalTransform)>,
-    geom: Res<CodonGeom>,
     gallery: Res<GalleryState>,
     mut demo: ResMut<Demo>,
     mut playback: ResMut<Playback>,
 ) {
-    if demo.scene != Scene::Codon || gallery.open {
+    if demo.scene() != Scene::Codon || gallery.open {
         return;
     }
     if !buttons.just_pressed(MouseButton::Left) {
@@ -341,10 +361,9 @@ fn codon_click(
     let Ok(world) = camera.viewport_to_world_2d(camera_transform, cursor) else {
         return;
     };
-    if let Some(codon) = view::pick(&geom.wheel, demo.codon, world) {
-        demo.set_codon(codon);
+    if demo.click(world) {
         playback.playing = false;
-        playback.jump_to(demo::READ_STEPS - 1, demo::READ_STEPS);
+        playback.jump_to(scene::codon::READ_STEPS - 1, scene::codon::READ_STEPS);
     }
 }
 
@@ -532,6 +551,7 @@ mod tests {
             .insert_resource(Playback::default())
             .insert_resource(Loc::default())
             .insert_resource(HelpOpen::default())
+            .insert_resource(HandoutOpen::default())
             .insert_resource(HudHidden::default())
             .insert_resource(GalleryState::default())
             .insert_resource(figure_style(&options))
@@ -582,6 +602,81 @@ mod tests {
 
         press(&mut app, KeyCode::Escape);
         assert!(app.should_exit().is_some(), "the second Esc should quit");
+    }
+
+    /// `T` and `H` open two different cards and each closes the other, so the
+    /// screen never carries two dim overlays.
+    #[test]
+    fn the_two_cards_take_turns() {
+        let mut app = key_app();
+        press(&mut app, KeyCode::KeyT);
+        assert!(
+            app.world().resource::<HandoutOpen>().0,
+            "T opens the handout"
+        );
+
+        press(&mut app, KeyCode::KeyH);
+        assert!(
+            app.world().resource::<HelpOpen>().0,
+            "H opens the help card"
+        );
+        assert!(
+            !app.world().resource::<HandoutOpen>().0,
+            "the handout steps aside"
+        );
+
+        press(&mut app, KeyCode::KeyT);
+        assert!(app.world().resource::<HandoutOpen>().0);
+        assert!(!app.world().resource::<HelpOpen>().0);
+
+        press(&mut app, KeyCode::KeyT);
+        assert!(
+            !app.world().resource::<HandoutOpen>().0,
+            "T closes it again"
+        );
+    }
+
+    /// While a card is up the transport stays quiet: the scene is dimmed, so a
+    /// space bar that starts an invisible animation reads as a broken key.
+    #[test]
+    fn a_card_owns_the_transport_keys() {
+        let mut app = key_app();
+        app.world_mut().resource_mut::<HandoutOpen>().0 = true;
+        app.world_mut().resource_mut::<Playback>().playing = false;
+
+        press(&mut app, KeyCode::Space);
+        assert!(!app.world().resource::<Playback>().playing);
+        press(&mut app, KeyCode::ArrowRight);
+        assert_eq!(app.world().resource::<Playback>().tick(), 0);
+
+        press(&mut app, KeyCode::KeyT);
+        press(&mut app, KeyCode::Space);
+        assert!(app.world().resource::<Playback>().playing);
+    }
+
+    #[test]
+    fn escape_closes_the_handout_before_quitting() {
+        let mut app = key_app();
+        app.world_mut().resource_mut::<HandoutOpen>().0 = true;
+
+        press(&mut app, KeyCode::Escape);
+        assert!(!app.world().resource::<HandoutOpen>().0);
+        assert!(app.should_exit().is_none(), "the first Esc must not quit");
+    }
+
+    /// The card is opt-in: a plain run goes straight to the scene, so
+    /// relaunching during development does not cost a keystroke. `T` and
+    /// `--handout` are the only ways in.
+    #[test]
+    fn a_plain_run_leaves_the_handout_closed() {
+        use clap::Parser;
+
+        use crate::cli::Options;
+
+        assert!(!Options::parse_from(["helixplay"]).handout);
+
+        let asked = Options::parse_from(["helixplay", "--handout", "--scene", "tree"]);
+        assert!(asked.handout);
     }
 
     #[test]

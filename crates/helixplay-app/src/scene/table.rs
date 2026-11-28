@@ -1,0 +1,716 @@
+//! The alignment table, shared by the three scenes that draw one.
+//!
+//! DP, edit distance and scoring alignment differ in what a cell *means* and
+//! which numbers the panel shows; the grid, the cursor, the traceback line and
+//! the result rows are the same. That shared drawing — and the vocabulary it
+//! needs — lives here; each scene keeps its own statistics, handout and
+//! parameters.
+
+use bevy::prelude::*;
+use helixplay_core::align::{AlignTrace, StepFrom};
+
+use crate::loc::{Lang, Phrase};
+use crate::playback::Playback;
+use crate::scene::{BuildCtx, Demo, ViewMarker};
+use crate::theme;
+
+/// The table one scene is showing: its trace and where it sits.
+pub struct Table {
+    /// Filled table plus the traced path.
+    pub trace: AlignTrace,
+    /// Grid geometry for the current window.
+    pub layout: AlignLayout,
+    /// Logical window size, needed for the result rows.
+    pub window: Vec2,
+}
+
+impl Table {
+    /// Builds a table for `trace` in a default window.
+    pub fn new(trace: AlignTrace) -> Self {
+        let layout =
+            AlignLayout::compute(Vec2::new(1600.0, 900.0), trace.rows, trace.cols);
+        Self {
+            trace,
+            layout,
+            window: Vec2::new(1600.0, 900.0),
+        }
+    }
+
+    /// Fits the table to a new window.
+    pub fn resize(&mut self, window: Vec2) {
+        self.window = window;
+        self.layout = AlignLayout::compute(window, self.trace.rows, self.trace.cols);
+    }
+
+    /// Number of replayable states: fill, then traceback.
+    pub fn timeline_len(&self) -> usize {
+        self.trace.timeline_len()
+    }
+
+    /// Replaces the trace (an example or a parameter changed).
+    pub fn reset(&mut self, trace: AlignTrace) {
+        self.trace = trace;
+        self.layout =
+            AlignLayout::compute(self.window, self.trace.rows, self.trace.cols);
+    }
+}
+
+/// Cell value label: a cost under the unit-cost scheme, a score otherwise.
+pub const COST: Phrase = Phrase::new("代价", "cost");
+/// Cell value label for scoring alignment.
+pub const SCORE: Phrase = Phrase::new("得分", "score");
+/// Identity percentage.
+pub const IDENTITY: Phrase = Phrase::new("一致度", "identity");
+/// Matched columns.
+pub const MATCHES: Phrase = Phrase::new("匹配", "matches");
+/// Mismatched columns.
+pub const MISMATCHES: Phrase = Phrase::new("错配", "mismatches");
+/// Columns with a gap.
+pub const GAPS: Phrase = Phrase::new("空位", "gaps");
+/// Number of alignment columns.
+pub const COLUMNS: Phrase = Phrase::new("列数", "columns");
+/// How much of the table is filled.
+pub const FILLED: Phrase = Phrase::new("已填", "filled");
+/// Candidate from above.
+const UP: Phrase = Phrase::new("上", "up");
+/// Candidate from the left.
+const LEFT: Phrase = Phrase::new("左", "left");
+/// Candidate on the diagonal.
+const DIAG: Phrase = Phrase::new("对角", "diag");
+/// A residue paired with the same residue.
+const SAME: Phrase = Phrase::new("相同", "same");
+/// A local alignment restart.
+const RESTART: Phrase = Phrase::new("重启", "restart");
+/// A substitution.
+const SUB: Phrase = Phrase::new("替换", "replace");
+/// An insertion.
+const INS: Phrase = Phrase::new("插入", "insert");
+/// A deletion.
+const DEL: Phrase = Phrase::new("删除", "delete");
+/// The zero-padded border.
+const BORDER: Phrase = Phrase::new("边界：一路空位", "border: gaps all the way");
+/// Traceback marker.
+const BACK: Phrase = Phrase::new("回溯", "backtrack");
+/// Closing sentence for edit-distance scenes.
+const DONE_EDIT: Phrase = Phrase::new(
+    "回到起点：这条路径就是最优编辑序列",
+    "back at the origin: this path is the best edit script",
+);
+/// Closing sentence for scoring alignment.
+const DONE_ALIGN: Phrase = Phrase::new(
+    "回到起点：这条路径就是最优比对",
+    "back at the origin: this path is the best alignment",
+);
+
+/// Builds a table and draws it.
+pub fn render(ctx: &mut BuildCtx, table: &Table) {
+    draw(ctx.commands, &table.trace, ctx.font, table.layout);
+}
+
+/// One line of commentary for the table at `tick`; empty when there is none.
+pub fn line(table: &Table, tick: usize, lang: Lang) -> String {
+    let trace = &table.trace;
+    if trace.fill_steps() == 0 {
+        return String::new();
+    }
+    if tick + 1 >= trace.timeline_len() {
+        done(trace).get(lang).to_owned()
+    } else if tick < trace.fill_steps() {
+        fill_line(trace, tick, lang)
+    } else {
+        back_line(trace, tick, lang)
+    }
+}
+
+/// Closing sentence matching the scoring scheme.
+fn done(trace: &AlignTrace) -> Phrase {
+    if trace.is_edit() {
+        DONE_EDIT
+    } else {
+        DONE_ALIGN
+    }
+}
+
+/// Sign that turns a stored value into the number the reader should see: costs
+/// under the unit-cost scheme, scores otherwise.
+fn shown(trace: &AlignTrace, value: i32) -> i32 {
+    if trace.is_edit() { -value } else { value }
+}
+
+/// Word for the number in a cell.
+fn value_label(trace: &AlignTrace, lang: Lang) -> &'static str {
+    if trace.is_edit() {
+        COST.get(lang)
+    } else {
+        SCORE.get(lang)
+    }
+}
+
+/// Sentence for a cell the fill phase is writing.
+fn fill_line(trace: &AlignTrace, tick: usize, lang: Lang) -> String {
+    let Some(step) = trace.steps.get(tick) else {
+        return String::new();
+    };
+    let cell = format!("D[{}][{}]", step.row, step.col);
+    match step.candidates {
+        None => format!(
+            "{cell}  {} {} {}",
+            BORDER.get(lang),
+            value_label(trace, lang),
+            shown(trace, step.value)
+        ),
+        Some([diag, up, left]) => {
+            let direction = match step.from {
+                StepFrom::Diag => DIAG,
+                StepFrom::Up => UP,
+                _ => LEFT,
+            };
+            let reason = reason_of(trace, step.from, step.row, step.col);
+            format!(
+                "{cell}  {} {} · {} {} · {} {}  →  {} {}（{}）",
+                UP.get(lang),
+                shown(trace, up),
+                LEFT.get(lang),
+                shown(trace, left),
+                DIAG.get(lang),
+                shown(trace, diag),
+                direction.get(lang),
+                shown(trace, step.value),
+                reason.get(lang),
+            )
+        }
+    }
+}
+
+/// Sentence for a cell the traceback is walking.
+fn back_line(trace: &AlignTrace, tick: usize, lang: Lang) -> String {
+    let Some(&(row, col)) = trace.revealed_path(tick).last() else {
+        return String::new();
+    };
+    let cell = format!("D[{row}][{col}]");
+    let back = BACK.get(lang);
+    match trace.from_of(row, col) {
+        StepFrom::Border => format!(
+            "{back} {cell}  {} {} {}",
+            BORDER.get(lang),
+            value_label(trace, lang),
+            shown(trace, trace.value(row, col))
+        ),
+        StepFrom::Zero => format!("{back} {cell}  {}", RESTART.get(lang)),
+        from => format!(
+            "{back} {cell}  ← {}（{}）",
+            direction_of(from).get(lang),
+            reason_of(trace, from, row, col).get(lang)
+        ),
+    }
+}
+
+/// Direction label matching a `StepFrom`.
+fn direction_of(from: StepFrom) -> Phrase {
+    match from {
+        StepFrom::Diag | StepFrom::Zero | StepFrom::Border => DIAG,
+        StepFrom::Up => UP,
+        StepFrom::Left => LEFT,
+    }
+}
+
+/// What the step cost or earned, in words.
+fn reason_of(trace: &AlignTrace, from: StepFrom, row: usize, col: usize) -> Phrase {
+    match from {
+        StepFrom::Diag => {
+            if trace.a.residue(row - 1) == trace.b.residue(col - 1) {
+                SAME
+            } else {
+                SUB
+            }
+        }
+        // From above: a residue of the first sequence paired with nothing.
+        StepFrom::Up => DEL,
+        StepFrom::Left => INS,
+        StepFrom::Zero => RESTART,
+        StepFrom::Border => BORDER,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Drawing
+// ---------------------------------------------------------------------------
+
+/// Gap between the title block and the transport bar, in pixels.
+const GRID_CENTER_Y: f32 = 40.0;
+
+/// Geometry of the alignment grid.
+#[derive(Clone, Copy, Debug)]
+pub struct AlignLayout {
+    /// Edge length of one cell.
+    pub cell: f32,
+    /// Font size for cell contents and residues.
+    pub text: f32,
+    /// Top-left corner of the whole block, headers included.
+    pub origin: Vec2,
+    /// Table height in cells, `a.len() + 1`.
+    pub rows: usize,
+    /// Table width in cells, `b.len() + 1`.
+    pub cols: usize,
+}
+
+impl Default for AlignLayout {
+    fn default() -> Self {
+        Self::compute(Vec2::new(1600.0, 900.0), 2, 2)
+    }
+}
+
+impl AlignLayout {
+    /// Fits the block into the window, keeping the sequence headers visible.
+    pub fn compute(window: Vec2, rows: usize, cols: usize) -> Self {
+        use crate::scene::{BOTTOM_GUTTER, TOP_GUTTER};
+        let avail_w = (window.x - 180.0).max(120.0);
+        let avail_h = (window.y - TOP_GUTTER - BOTTOM_GUTTER).max(120.0);
+        let cell = (avail_w / (cols as f32 + 2.0))
+            .min(avail_h / (rows as f32 + 2.0))
+            .clamp(20.0, 110.0);
+        let block_w = (cols as f32 + 1.0) * cell;
+        let block_h = (rows as f32 + 1.0) * cell;
+        Self {
+            cell,
+            text: (cell * 0.40).clamp(10.0, 18.0),
+            origin: Vec2::new(-block_w * 0.5, GRID_CENTER_Y + block_h * 0.5),
+            rows,
+            cols,
+        }
+    }
+
+    /// Centre of a table cell; `(0, 0)` is the corner border cell.
+    pub fn cell_center(&self, row: usize, col: usize) -> Vec2 {
+        Vec2::new(
+            self.origin.x + (col as f32 + 1.5) * self.cell,
+            self.origin.y - (row as f32 + 1.5) * self.cell,
+        )
+    }
+
+    /// Centre of the residue label above table column `col`.
+    pub fn col_label(&self, col: usize) -> Vec2 {
+        Vec2::new(
+            self.origin.x + (col as f32 + 1.5) * self.cell,
+            self.origin.y - 0.5 * self.cell,
+        )
+    }
+
+    /// Centre of the residue label left of table row `row`.
+    pub fn row_label(&self, row: usize) -> Vec2 {
+        Vec2::new(
+            self.origin.x + 0.5 * self.cell,
+            self.origin.y - (row as f32 + 1.5) * self.cell,
+        )
+    }
+
+    /// Centre of glyph `index` of `total` in the aligned result; `line` 0 is
+    /// the top row. The rows are centred under the table, so they stay readable
+    /// when the alignment is wider than the table.
+    pub fn result_cell(
+        &self,
+        index: usize,
+        total: usize,
+        line: usize,
+        window: Vec2,
+    ) -> Vec2 {
+        // Centre on the data columns, not on the block: the row-label gutter
+        // would otherwise pull the result rows left of the numbers they belong to.
+        let block_center = self.origin.x + (self.cols as f32 + 2.0) * self.cell * 0.5;
+        let width = total.max(1) as f32 * self.cell;
+        let start = block_center - width * 0.5 + self.cell * 0.5;
+        Vec2::new(
+            start + index as f32 * self.cell,
+            -window.y * 0.5 + 158.0 - line as f32 * 27.0,
+        )
+    }
+}
+
+/// A drawable rectangle: a score cell, one edge of the cursor frame, or a path dot.
+#[derive(Component)]
+pub enum Shape {
+    /// Score cell at `(row, col)`.
+    Cell { row: usize, col: usize },
+    /// Cursor frame edge: 0 top, 1 bottom, 2 left, 3 right.
+    Edge(u8),
+}
+
+/// A text element: a cell value, a header residue, or one glyph of the result.
+#[derive(Component)]
+pub enum Part {
+    /// Number inside a score cell.
+    CellText { row: usize, col: usize },
+    /// Residue letter in a header; `col_side` marks the top row.
+    Header { col_side: bool, index: usize },
+    /// One residue of the aligned result; `index` counts alignment columns.
+    Glyph { index: usize, line: usize },
+}
+
+/// Shadow colour of cells the fill phase has not reached yet.
+const UNFILLED: Color = Color::srgb(0.045, 0.055, 0.072);
+/// Cell fill inset, so the grid reads as a grid.
+const INSET: f32 = 0.92;
+/// Faint colour for the candidates that lost.
+const LOSER: Color = Color::srgba(0.45, 0.85, 1.0, 0.16);
+
+/// Largest positive and largest negative magnitude in the table, used to
+/// normalize cell colours in each direction separately.
+fn spans(trace: &AlignTrace) -> (i32, i32) {
+    let mut positive = 1;
+    let mut negative = 1;
+    for step in &trace.steps {
+        positive = positive.max(step.value);
+        negative = negative.max(-step.value);
+    }
+    (positive, negative)
+}
+
+/// Spawns every entity of the table.
+fn draw(
+    commands: &mut Commands,
+    trace: &AlignTrace,
+    font: &Handle<Font>,
+    layout: AlignLayout,
+) {
+    let size = Vec2::splat(layout.cell * INSET);
+
+    for row in 0..layout.rows {
+        for col in 0..layout.cols {
+            let center = layout.cell_center(row, col);
+            commands.spawn((
+                Sprite::from_color(UNFILLED, size),
+                Transform::from_xyz(center.x, center.y, 0.0),
+                Shape::Cell { row, col },
+                ViewMarker::Table,
+            ));
+            commands.spawn((
+                Text2d::new(""),
+                TextFont {
+                    font: font.clone().into(),
+                    font_size: layout.text.into(),
+                    ..default()
+                },
+                TextColor(theme::TEXT),
+                Transform::from_xyz(center.x, center.y, 1.0),
+                Part::CellText { row, col },
+                ViewMarker::Table,
+            ));
+        }
+    }
+
+    for col in 1..layout.cols {
+        let label = layout.col_label(col);
+        commands.spawn((
+            Text2d::new((trace.b.residue(col - 1) as char).to_string()),
+            TextFont {
+                font: font.clone().into(),
+                font_size: (layout.text * 1.05).into(),
+                ..default()
+            },
+            TextColor(theme::ACCENT),
+            Transform::from_xyz(label.x, label.y, 1.0),
+            Part::Header {
+                col_side: true,
+                index: col,
+            },
+            ViewMarker::Table,
+        ));
+    }
+    for row in 1..layout.rows {
+        let label = layout.row_label(row);
+        commands.spawn((
+            Text2d::new((trace.a.residue(row - 1) as char).to_string()),
+            TextFont {
+                font: font.clone().into(),
+                font_size: (layout.text * 1.05).into(),
+                ..default()
+            },
+            TextColor(theme::ACCENT),
+            Transform::from_xyz(label.x, label.y, 1.0),
+            Part::Header {
+                col_side: false,
+                index: row,
+            },
+            ViewMarker::Table,
+        ));
+    }
+
+    for side in 0..4u8 {
+        commands.spawn((
+            Sprite::from_color(theme::ACCENT, Vec2::splat(2.0)),
+            Transform::from_xyz(0.0, 0.0, 2.0),
+            Shape::Edge(side),
+            ViewMarker::Table,
+        ));
+    }
+
+    for index in 0..trace.columns.len() {
+        for line in 0..2usize {
+            commands.spawn((
+                Text2d::new(""),
+                TextFont {
+                    font: font.clone().into(),
+                    font_size: (layout.text * 1.15).into(),
+                    ..default()
+                },
+                TextColor(theme::TEXT),
+                Transform::from_xyz(0.0, 0.0, 1.0),
+                Part::Glyph { index, line },
+                Visibility::Hidden,
+                ViewMarker::Table,
+            ));
+        }
+    }
+}
+
+/// Repaints cells, headers, cursor and result rows for the current tick.
+///
+/// Runs every frame: colours are cheap and text is only rewritten when the
+/// string actually changes, so a paused view costs almost nothing.
+pub fn sync(
+    demo: Res<Demo>,
+    playback: Res<Playback>,
+    mut gizmos: Gizmos,
+    mut shapes: Query<(&Shape, &mut Sprite, &mut Transform)>,
+    mut parts: Query<
+        (
+            &Part,
+            &mut Text2d,
+            &mut TextColor,
+            &mut Transform,
+            &mut Visibility,
+        ),
+        Without<Shape>,
+    >,
+) {
+    let Some(table) = demo.table() else {
+        return;
+    };
+    let trace = &table.trace;
+    let layout = table.layout;
+    let window = table.window;
+    let tick = playback.tick();
+    let fill_steps = trace.fill_steps();
+    let (positive, negative) = spans(trace);
+    let shown_columns = trace.revealed_columns(tick);
+    let current = if tick < fill_steps {
+        trace.cell_of(tick)
+    } else {
+        trace.path.get(tick - fill_steps).copied()
+    };
+
+    for (shape, mut sprite, mut transform) in &mut shapes {
+        match *shape {
+            Shape::Cell { row, col } => {
+                sprite.color = if trace.step_of(row, col) <= tick {
+                    let value = trace.value(row, col);
+                    let span = if value >= 0 { positive } else { negative };
+                    theme::score_color(value, span)
+                } else {
+                    UNFILLED
+                };
+                let center = layout.cell_center(row, col);
+                transform.translation.x = center.x;
+                transform.translation.y = center.y;
+            }
+            Shape::Edge(side) => match current {
+                Some((row, col)) => {
+                    let center = layout.cell_center(row, col);
+                    let half = (layout.cell * INSET + 5.0) * 0.5;
+                    let (dx, dy, size) = match side {
+                        0 => (0.0, half, Vec2::new(half * 2.0, 2.0)),
+                        1 => (0.0, -half, Vec2::new(half * 2.0, 2.0)),
+                        2 => (-half, 0.0, Vec2::new(2.0, half * 2.0)),
+                        _ => (half, 0.0, Vec2::new(2.0, half * 2.0)),
+                    };
+                    transform.translation.x = center.x + dx;
+                    transform.translation.y = center.y + dy;
+                    sprite.custom_size = Some(size);
+                    sprite.color = theme::ACCENT;
+                }
+                None => sprite.color = Color::NONE,
+            },
+        }
+    }
+
+    for (part, mut text, mut color, mut transform, mut visibility) in &mut parts {
+        match *part {
+            Part::CellText { row, col } => {
+                let filled = trace.step_of(row, col) <= tick;
+                // Cost scenes store the score negated, so the reader sees costs.
+                let shown = if trace.is_edit() {
+                    trace.cost(row, col)
+                } else {
+                    trace.value(row, col)
+                };
+                let wanted = if filled {
+                    shown.to_string()
+                } else {
+                    String::new()
+                };
+                if text.0 != wanted {
+                    text.0 = wanted;
+                }
+                let tone = if !filled || trace.value(row, col) >= 0 {
+                    theme::TEXT
+                } else {
+                    theme::TEXT_DIM
+                };
+                if color.0 != tone {
+                    color.0 = tone;
+                }
+            }
+            Part::Header { col_side, index } => {
+                let highlight = match current {
+                    Some((row, col)) => {
+                        if col_side {
+                            index == col
+                        } else {
+                            index == row
+                        }
+                    }
+                    None => false,
+                };
+                let tone = if highlight {
+                    theme::WARM
+                } else {
+                    theme::ACCENT
+                };
+                if color.0 != tone {
+                    color.0 = tone;
+                }
+            }
+            Part::Glyph { index, line } => {
+                if index < shown_columns {
+                    let column = trace.columns[index];
+                    let wanted = if line == 0 {
+                        column.a_char().to_string()
+                    } else {
+                        column.b_char().to_string()
+                    };
+                    if text.0 != wanted {
+                        text.0 = wanted;
+                    }
+                    color.0 = if column.is_gap() {
+                        theme::GAP
+                    } else if column.is_match() {
+                        theme::MATCH
+                    } else {
+                        theme::MISS
+                    };
+                    let total = trace.columns.len();
+                    let pos = layout.result_cell(index, total, line, window);
+                    transform.translation.x = pos.x;
+                    transform.translation.y = pos.y;
+                    *visibility = Visibility::Visible;
+                } else {
+                    *visibility = Visibility::Hidden;
+                }
+            }
+        }
+    }
+
+    // Traceback path as one polyline, so the numbers underneath stay readable.
+    for pair in trace.revealed_path(tick).windows(2) {
+        let from = layout.cell_center(pair[0].0, pair[0].1);
+        let to = layout.cell_center(pair[1].0, pair[1].1);
+        gizmos.line_2d(from, to, theme::WARM);
+    }
+    // Only while walking back: during the fill the frame already marks the cell
+    // and a ring would sit on top of the number being explained.
+    if tick >= fill_steps
+        && let Some((row, col)) = current
+    {
+        gizmos
+            .circle_2d(
+                layout.cell_center(row, col),
+                layout.cell * 0.34,
+                theme::WARM,
+            )
+            .resolution(28);
+    }
+
+    // Candidates for the cell being filled: the loser routes stay faint, the
+    // chosen one gets an arrowhead so the recurrence is readable at a glance.
+    if tick < fill_steps {
+        let step = &trace.steps[tick];
+        let center = layout.cell_center(step.row, step.col);
+        let routes = [
+            (
+                StepFrom::Diag,
+                step.row.wrapping_sub(1),
+                step.col.wrapping_sub(1),
+            ),
+            (StepFrom::Up, step.row.wrapping_sub(1), step.col),
+            (StepFrom::Left, step.row, step.col.wrapping_sub(1)),
+        ];
+        for (kind, row, col) in routes {
+            if row >= trace.rows || col >= trace.cols {
+                continue;
+            }
+            let start = layout.cell_center(row, col);
+            if step.from == kind {
+                gizmos.arrow_2d(start, center, theme::ACCENT);
+            } else if step.candidates.is_some() {
+                gizmos.line_2d(start, center, LOSER);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cells_are_a_uniform_grid() {
+        let layout = AlignLayout::compute(Vec2::new(1600.0, 900.0), 8, 9);
+        let a = layout.cell_center(2, 3);
+        let b = layout.cell_center(2, 4);
+        let c = layout.cell_center(3, 3);
+        assert!((b.x - a.x - layout.cell).abs() < 1e-4);
+        assert!((a.y - c.y - layout.cell).abs() < 1e-4);
+        assert!((a.y - b.y).abs() < 1e-4);
+    }
+
+    #[test]
+    fn the_header_row_sits_above_the_table() {
+        let layout = AlignLayout::compute(Vec2::new(1200.0, 800.0), 6, 7);
+        assert!(layout.col_label(1).y > layout.cell_center(0, 1).y);
+        assert!(layout.row_label(1).x < layout.cell_center(1, 0).x);
+    }
+
+    #[test]
+    fn a_bigger_grid_still_fits_the_window() {
+        let window = Vec2::new(900.0, 600.0);
+        let layout = AlignLayout::compute(window, 24, 24);
+        let block_w = (layout.cols as f32 + 1.0) * layout.cell;
+        let block_bottom = layout.origin.y - (layout.rows as f32 + 1.0) * layout.cell;
+        assert!(block_w <= window.x);
+        assert!(layout.cell >= 20.0);
+        assert!(block_bottom > -window.y * 0.5);
+    }
+
+    #[test]
+    fn result_rows_stay_below_the_block_and_above_the_transport_bar() {
+        let window = Vec2::new(1600.0, 900.0);
+        let layout = AlignLayout::compute(window, 8, 9);
+        let block_bottom = layout.origin.y - (layout.rows as f32 + 1.0) * layout.cell;
+        let top = layout.result_cell(1, 8, 0, window);
+        let bottom = layout.result_cell(1, 8, 1, window);
+        assert!(top.y > bottom.y);
+        assert!(top.y < block_bottom);
+        assert!(bottom.y > -window.y * 0.5 + 100.0);
+    }
+
+    #[test]
+    fn a_table_carries_one_state_per_cell_plus_the_path() {
+        let table = Table::new(helixplay_core::edit::trace(
+            &helixplay_core::edit::EXAMPLES[0],
+        ));
+        assert_eq!(
+            table.timeline_len(),
+            table.trace.fill_steps() + table.trace.path.len()
+        );
+    }
+}

@@ -15,12 +15,12 @@ use bevy::text::Font;
 use bevy::ui::{BorderRadius, Overflow, RelativeCursorPosition, UiRect};
 use bevy::window::PrimaryWindow;
 
-use crate::demo::{Category, Demo, Scene};
 use crate::loc::{Key, Loc};
 use crate::playback::Playback;
 use crate::render::GlassSurface;
+use crate::scene::UiFont;
+use crate::scene::{Category, Demo, Scene};
 use crate::theme;
-use crate::view::UiFont;
 use crate::{Frame, Startup};
 
 /// Height of one list row.
@@ -440,7 +440,7 @@ fn sync(
         window.resolution.height(),
     ));
     let max_scroll = (content_height() + 10.0 - drawer.list).max(0.0);
-    let current = index_of(demo.scene);
+    let current = index_of(demo.scene());
 
     // Opening the drawer jumps the list so the running scene is centred.
     if gallery.open && !gallery.was_open {
@@ -551,7 +551,7 @@ fn sync(
                 } else {
                     theme::TEXT_SECONDARY
                 };
-                (loc.text(Scene::ALL[index].name()).to_owned(), base)
+                (Scene::ALL[index].name().get(loc.lang).to_owned(), base)
             }
             GalleryText::FooterTag => {
                 if preview == current {
@@ -564,12 +564,13 @@ fn sync(
                     )
                 }
             }
-            GalleryText::FooterName => {
-                (loc.text(Scene::ALL[preview].name()).to_owned(), theme::TEXT)
-            }
+            GalleryText::FooterName => (
+                Scene::ALL[preview].name().get(loc.lang).to_owned(),
+                theme::TEXT,
+            ),
             GalleryText::FooterDesc => {
                 let value = if drawer.footer > FOOTER_SHORT {
-                    loc.text(Scene::ALL[preview].tagline()).to_owned()
+                    Scene::ALL[preview].tagline().get(loc.lang).to_owned()
                 } else {
                     String::new()
                 };
@@ -618,7 +619,7 @@ pub fn gallery_input(
     if keys.just_pressed(KeyCode::KeyG) {
         gallery.open = !gallery.open;
         if gallery.open {
-            gallery.selected = index_of(demo.scene);
+            gallery.selected = index_of(demo.scene());
             // Reading the list while the clock runs is noise; the caller
             // restarts playback when it opens a scene.
             playback.playing = false;
@@ -772,9 +773,16 @@ mod tests {
 
     #[test]
     fn a_tall_window_shows_the_footer_description() {
-        let drawer = Drawer::fit(Vec2::new(1600.0, 900.0));
+        let window = Vec2::new(1600.0, 900.0);
+        let drawer = Drawer::fit(window);
         assert!(drawer.footer > FOOTER_SHORT);
-        assert!(drawer.height < 500.0, "the drawer hugs its content");
+        // Hugging the content means the drawer is shorter than the band it
+        // may use, yet still tall enough to show every row without scrolling.
+        assert!(
+            drawer.height < window.y - TOP - BOTTOM_RESERVE,
+            "the drawer hugs its content: {drawer:?}"
+        );
+        assert!(content_height() <= drawer.list, "no scrolling: {drawer:?}");
     }
 
     /// `G` must open the drawer on the first press. Runs the real wiring —
@@ -786,12 +794,12 @@ mod tests {
         use clap::Parser;
 
         use crate::cli::Options;
-        use crate::demo::Demo;
         use crate::figure::FigureStyle;
-        use crate::hud::{HelpOpen, HudHidden, ShotToast};
+        use crate::hud::{HandoutOpen, HelpOpen, HudHidden, ShotToast};
         use crate::loc::Loc;
         use crate::playback::Playback;
-        use crate::view::UiFont;
+        use crate::scene::Demo;
+        use crate::scene::UiFont;
 
         let options = Options::parse_from(["helixplay", "--scene", "align"]);
         let mut app = App::new();
@@ -801,6 +809,7 @@ mod tests {
             })
             .insert_resource(Loc::from_option(None))
             .insert_resource(HelpOpen(false))
+            .insert_resource(HandoutOpen(false))
             .insert_resource(ButtonInput::<KeyCode>::default())
             .insert_resource(ButtonInput::<MouseButton>::default())
             .insert_resource(AccumulatedMouseScroll::default())

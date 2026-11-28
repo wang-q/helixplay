@@ -4,14 +4,15 @@
 //! algorithm change and the basis for the golden-output tests.
 
 use clap::{Parser, Subcommand};
-use helixplay_core::align::{AlignMode, AlignTrace, align};
+use helixplay_core::align::{AlignMode, AlignTrace, EXAMPLES as ALIGN_EXAMPLES, align};
+use helixplay_core::change::{CoinTrace, EXAMPLES as CHANGE_EXAMPLES};
 use helixplay_core::codon::{Codon, codon_count};
-use helixplay_core::library::{
-    ALIGN_EXAMPLES, DP_EXAMPLES, EDIT_EXAMPLES, TREE_EXAMPLES,
-};
+use helixplay_core::dp::EXAMPLES as DP_EXAMPLES;
+use helixplay_core::edit::EXAMPLES as EDIT_EXAMPLES;
 use helixplay_core::score::Scoring;
 use helixplay_core::seq::{Alphabet, Sequence};
-use helixplay_core::tree::{DistanceModel, TreeTrace};
+use helixplay_core::tour::{EXAMPLES as TOUR_EXAMPLES, TourFrom, TourTrace};
+use helixplay_core::tree::{DistanceModel, EXAMPLES as TREE_EXAMPLES, TreeTrace};
 
 #[derive(Parser)]
 #[command(
@@ -76,6 +77,24 @@ enum Command {
         /// Distance model: p or jc.
         #[arg(long, default_value = "p")]
         model: String,
+    },
+    /// Print the coin-change line, the picked coins and the greedy comparison.
+    Change {
+        /// Example id (see `examples`).
+        #[arg(long, default_value = "change-coins")]
+        example: String,
+        /// Print the recurrence of every amount.
+        #[arg(long)]
+        steps: bool,
+    },
+    /// Print the tourist grid, both routes and the scores they collect.
+    Tour {
+        /// Example id (see `examples`).
+        #[arg(long, default_value = "tour-lecture")]
+        example: String,
+        /// Print the two candidates of every vertex.
+        #[arg(long)]
+        steps: bool,
     },
 }
 
@@ -146,6 +165,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let trace = entry.trace(parse_model(&model));
             print_tree(&trace);
         }
+        Command::Change { example, steps } => {
+            let entry = CHANGE_EXAMPLES
+                .iter()
+                .find(|entry| entry.id == example)
+                .ok_or_else(|| format!("unknown example '{example}'"))?;
+            print_change(&entry.trace(), steps);
+        }
+        Command::Tour { example, steps } => {
+            let entry = TOUR_EXAMPLES
+                .iter()
+                .find(|entry| entry.id == example)
+                .ok_or_else(|| format!("unknown example '{example}'"))?;
+            print_tour(&entry.trace(), steps);
+        }
     }
     Ok(())
 }
@@ -207,6 +240,239 @@ fn examples() {
             entry.taxa[0].1.len()
         );
     }
+    println!("coin-change examples");
+    for entry in CHANGE_EXAMPLES {
+        let trace = entry.trace();
+        let coins = entry
+            .denominations
+            .iter()
+            .map(|coin| coin.to_string())
+            .collect::<Vec<_>>()
+            .join("/");
+        println!(
+            "  {:<12} {} / {:<30} {coins} to {}: {} coins (greedy {})",
+            entry.id,
+            entry.zh,
+            entry.en,
+            entry.target,
+            trace.path.len(),
+            trace
+                .greedy_count()
+                .map_or("-".to_owned(), |count| count.to_string())
+        );
+    }
+    println!("tourist examples");
+    for entry in TOUR_EXAMPLES {
+        let trace = entry.trace();
+        println!(
+            "  {:<12} {} / {:<26} {}x{} grid: best {} (greedy {})",
+            entry.id,
+            entry.zh,
+            entry.en,
+            entry.rows,
+            entry.cols,
+            trace.best_score,
+            trace.greedy_score
+        );
+    }
+}
+
+/// Prints the coin-change line, with the greedy answer next to the optimum.
+fn print_change(trace: &CoinTrace, steps: bool) {
+    let coins = trace
+        .denominations
+        .iter()
+        .map(|coin| coin.to_string())
+        .collect::<Vec<_>>()
+        .join(" ");
+    println!("coins {coins}   target {}", trace.target);
+    let width = trace.target.to_string().len().max(2) + 1;
+
+    print!("{:<8}", "amount");
+    for amount in 0..=trace.target {
+        print!("{amount:>width$}");
+    }
+    println!();
+    print!("{:<8}", "fewest");
+    for amount in 0..=trace.target {
+        match trace.best_of(amount) {
+            Some(count) => print!("{count:>width$}"),
+            None => print!("{:>width$}", "-"),
+        }
+    }
+    println!();
+    print!("{:<8}", "coin");
+    for amount in 0..=trace.target {
+        let coin = trace.choice.get(amount as usize).copied().unwrap_or(0);
+        if coin == 0 {
+            print!("{:>width$}", "-");
+        } else {
+            print!("{coin:>width$}");
+        }
+    }
+    println!();
+
+    println!();
+    println!(
+        "{:<8}{:<12}{} coins",
+        "path",
+        coin_list(&trace.path),
+        trace.path.len()
+    );
+    let greedy = match trace.greedy_count() {
+        Some(count) => format!(
+            "{:<12}{count} coins   {}",
+            coin_list(&trace.greedy),
+            if count as usize == trace.path.len() {
+                "same"
+            } else {
+                "worse"
+            }
+        ),
+        None => "no way to pay".to_owned(),
+    };
+    println!("{:<8}{greedy}", "greedy");
+
+    if steps {
+        println!();
+        for (index, step) in trace.steps.iter().enumerate() {
+            let options = step
+                .candidates
+                .iter()
+                .map(|(coin, count)| format!("{coin}+{}=({count})", count - 1))
+                .collect::<Vec<_>>()
+                .join("  ");
+            let best = if step.best == u32::MAX {
+                "-".to_owned()
+            } else {
+                step.best.to_string()
+            };
+            let picked = if step.coin == 0 {
+                "-".to_owned()
+            } else {
+                step.coin.to_string()
+            };
+            println!(
+                "{index:>4}  amount {:>3}  [{options}] = {best}  coin {picked}",
+                step.amount
+            );
+        }
+    }
+}
+
+/// Prints the tourist grid with both routes, so the greedy loss is visible.
+fn print_tour(trace: &TourTrace, steps: bool) {
+    println!(
+        "grid {}x{}   best {}   greedy {}",
+        trace.rows, trace.cols, trace.best_score, trace.greedy_score
+    );
+    let width = trace
+        .steps
+        .iter()
+        .map(|step| step.value.to_string().len())
+        .max()
+        .unwrap_or(1)
+        .max(2)
+        + 1;
+
+    println!();
+    print!("{:>6}", "");
+    for col in 0..trace.cols {
+        print!("{col:>width$}");
+    }
+    println!("   scores");
+    for row in 0..trace.rows {
+        print!("{row:>6}");
+        for col in 0..trace.cols {
+            print!("{:>width$}", trace.value(row, col));
+        }
+        println!();
+    }
+
+    print!("{:>6}", "");
+    for col in 0..trace.cols {
+        print!("{col:>width$}");
+    }
+    println!("   came from");
+    for row in 0..trace.rows {
+        print!("{row:>6}");
+        for col in 0..trace.cols {
+            let mark = match trace.from_of(row, col) {
+                TourFrom::Start => "S",
+                TourFrom::Up => "^",
+                TourFrom::Left => "<",
+            };
+            print!("{mark:>width$}");
+        }
+        println!();
+    }
+
+    println!();
+    println!("east rows");
+    for row in 0..trace.rows {
+        let weights = (0..trace.cols.saturating_sub(1))
+            .map(|col| trace.east[row * (trace.cols - 1) + col].to_string())
+            .collect::<Vec<_>>()
+            .join(" ");
+        println!("  {row}: {weights}");
+    }
+    println!("south rows");
+    for row in 0..trace.rows.saturating_sub(1) {
+        let weights = (0..trace.cols)
+            .map(|col| trace.south[row * trace.cols + col].to_string())
+            .collect::<Vec<_>>()
+            .join(" ");
+        println!("  {row}: {weights}");
+    }
+
+    println!();
+    println!(
+        "{:<8}{}   {}",
+        "best",
+        route_text(&trace.route()),
+        trace.best_score
+    );
+    println!(
+        "{:<8}{}   {}",
+        "greedy",
+        route_text(&trace.greedy),
+        trace.greedy_score
+    );
+
+    if steps {
+        println!();
+        for (index, step) in trace.steps.iter().enumerate() {
+            let up = step
+                .up
+                .map_or_else(|| "-".to_owned(), |value| value.to_string());
+            let left = step
+                .left
+                .map_or_else(|| "-".to_owned(), |value| value.to_string());
+            println!(
+                "{index:>4}  ({},{}) = {:<4} from {:?}  [up {up}  left {left}]",
+                step.row, step.col, step.value, step.from
+            );
+        }
+    }
+}
+
+fn coin_list(coins: &[u32]) -> String {
+    if coins.is_empty() {
+        return "-".to_owned();
+    }
+    coins
+        .iter()
+        .map(|coin| coin.to_string())
+        .collect::<Vec<_>>()
+        .join("+")
+}
+
+fn route_text(route: &[(usize, usize)]) -> String {
+    route
+        .iter()
+        .map(|(row, col)| format!("({row},{col})"))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 fn print_alignment(trace: &AlignTrace, steps: bool, cost: bool) {

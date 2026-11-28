@@ -310,10 +310,90 @@ impl TreeTrace {
     }
 }
 
+/// A set of equal-length sequences for the tree scene.
+pub struct TreeExample {
+    /// Stable identifier used by `--example` and the CLI tools.
+    pub id: &'static str,
+    /// Chinese title.
+    pub zh: &'static str,
+    /// English title.
+    pub en: &'static str,
+    /// Taxa in display order: name and residues.
+    pub taxa: &'static [(&'static str, &'static str)],
+}
+
+impl TreeExample {
+    /// Builds the taxon list for this example.
+    pub fn taxa(&self) -> Vec<Sequence> {
+        self.taxa
+            .iter()
+            .map(|(name, text)| {
+                Sequence::new(*name, text).expect("built-in example is valid")
+            })
+            .collect()
+    }
+
+    /// Builds the clustering trace for this example.
+    pub fn trace(&self, model: DistanceModel) -> TreeTrace {
+        upgma(&self.taxa(), model)
+    }
+}
+
+/// Tree examples, fewest taxa first.
+pub static EXAMPLES: &[TreeExample] = &[
+    TreeExample {
+        id: "apes",
+        zh: "四种类人猿",
+        en: "Four apes",
+        taxa: &[
+            ("human", "ACGTACGTACGT"),
+            ("chimp", "ACGTACGTACGA"),
+            ("gorilla", "ACGTACGAACGA"),
+            ("orangutan", "TTTTTTTTTTTA"),
+        ],
+    },
+    TreeExample {
+        id: "strains",
+        zh: "六个菌株",
+        en: "Six strains",
+        taxa: &[
+            ("st-01", "ACGTTGCAACGTTGCA"),
+            ("st-02", "ACGTTGCAACGTTGAA"),
+            ("st-03", "ACGTTGCATCGTTGCA"),
+            ("st-04", "ACGTTGCATCGTTGAA"),
+            ("st-05", "TTTTGGGGCCCCAAAA"),
+            ("st-06", "TTTTGGGGCCCCAAAT"),
+        ],
+    },
+];
+
+/// Looks up a tree example by identifier.
+pub fn example(id: &str) -> Option<&'static TreeExample> {
+    EXAMPLES.iter().find(|entry| entry.id == id)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::seq::Sequence;
+
+    #[test]
+    fn every_example_builds_a_rooted_tree() {
+        for entry in EXAMPLES {
+            let trace = entry.trace(DistanceModel::P);
+            assert_eq!(trace.nodes.len(), 2 * entry.taxa.len() - 1, "{}", entry.id);
+            assert_eq!(trace.descendants(trace.root).len(), entry.taxa.len());
+        }
+    }
+
+    #[test]
+    fn the_ape_example_groups_human_with_chimp() {
+        let trace = example("apes").unwrap().trace(DistanceModel::P);
+        let first = &trace.steps[0];
+        assert_eq!(first.left, 0);
+        assert_eq!(first.right, 1);
+        assert!(trace.max_height() > 0.0);
+    }
 
     fn seq(name: &str, text: &str) -> Sequence {
         Sequence::new(name, text).unwrap()

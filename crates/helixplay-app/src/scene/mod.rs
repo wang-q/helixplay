@@ -1,0 +1,679 @@
+//! One module per scene.
+//!
+//! A scene is one file. Everything that only that scene needs lives there: its
+//! example data, the parameters it lets the reader flip, the live statistics,
+//! the narration, the handout, and the drawing. This module holds only what all
+//! seven share — the [`Scene`] enum, the [`Driver`] contract, the resource that
+//! owns the open scene, and the systems that rebuild it.
+//!
+//! Adding a scene means writing one file, adding one variant to [`Scene`], one
+//! entry to [`META`] and one box to [`Demo::new`]. Nothing else should need to
+//! learn the new scene's name.
+
+pub mod align;
+pub mod change;
+pub mod codon;
+pub mod dp;
+pub mod edit;
+pub mod table;
+pub mod tour;
+pub mod tree;
+
+use std::any::Any;
+
+use bevy::prelude::*;
+use bevy::sprite_render::ColorMaterial;
+use bevy::window::PrimaryWindow;
+
+use crate::cli::Options;
+use crate::loc::{Lang, Phrase};
+use crate::{Frame, Startup};
+
+/// Which demo is on screen, in teaching order: the basics first, then the
+/// algorithm the basics were preparing for.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Scene {
+    /// The genetic code wheel: what a triplet codes for.
+    Codon,
+    /// Coin change: the one-dimensional warm-up for dynamic programming.
+    Change,
+    /// Manhattan tourist: the longest path across a weighted grid.
+    Tour,
+    /// Dynamic programming on the smallest table.
+    Dp,
+    /// Unit-cost edit distance.
+    Edit,
+    /// Scoring-based sequence alignment.
+    #[default]
+    Align,
+    /// UPGMA dendrogram.
+    Tree,
+}
+
+/// Gallery section.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Category {
+    /// What comes before the algorithms: DP and edit distance.
+    Basics,
+    /// Pairwise alignment.
+    Alignment,
+    /// Distance-based clustering.
+    Phylogeny,
+}
+
+impl Category {
+    /// Section heading.
+    pub fn label(self) -> crate::loc::Key {
+        match self {
+            Category::Basics => crate::loc::Key::CategoryBasics,
+            Category::Alignment => crate::loc::Key::CategoryAlignment,
+            Category::Phylogeny => crate::loc::Key::CategoryPhylogeny,
+        }
+    }
+}
+
+/// Phase of the current trace, shown next to the step counter.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Phase {
+    /// The wheel lighting up one reading step at a time.
+    Read,
+    /// Alignment table being filled.
+    Fill,
+    /// Traceback walking the chosen cells.
+    Trace,
+    /// Tree clusters being merged.
+    Merge,
+}
+
+/// What every scene publishes about itself: the gallery needs this without
+/// building the scene, so it is plain data rather than a method on [`Driver`].
+pub struct Meta {
+    /// The scene this entry describes.
+    pub scene: Scene,
+    /// Name in the gallery.
+    pub name: Phrase,
+    /// Longer line under the title, ending in the example name.
+    pub subtitle: Phrase,
+    /// One line saying what the scene teaches.
+    pub tagline: Phrase,
+    /// Gallery section.
+    pub category: Category,
+    /// `--scene` spellings, lowercase.
+    pub aliases: &'static [&'static str],
+    /// Handout paragraphs in reading order.
+    pub handout: &'static [Phrase],
+}
+
+impl Meta {
+    /// True when `value` names this scene on the command line.
+    pub fn matches(&self, value: &str) -> bool {
+        self.aliases.contains(&value)
+    }
+}
+
+/// Every scene's metadata, in [`Scene::ALL`] order.
+pub static META: [&Meta; 7] = [
+    &codon::META,
+    &change::META,
+    &tour::META,
+    &dp::META,
+    &edit::META,
+    &align::META,
+    &tree::META,
+];
+
+impl Scene {
+    /// Every scene, in the order the gallery lists them.
+    pub const ALL: [Scene; 7] = [
+        Scene::Codon,
+        Scene::Change,
+        Scene::Tour,
+        Scene::Dp,
+        Scene::Edit,
+        Scene::Align,
+        Scene::Tree,
+    ];
+
+    /// Position in [`Scene::ALL`], which is also the driver index.
+    pub fn index(self) -> usize {
+        Scene::ALL
+            .iter()
+            .position(|scene| *scene == self)
+            .expect("Scene::ALL lists every variant")
+    }
+
+    /// Parses `--scene`; unknown values fall back to the alignment demo.
+    pub fn from_option(value: Option<&str>) -> Option<Self> {
+        let value = value?.to_ascii_lowercase();
+        META.iter()
+            .find(|meta| meta.matches(&value))
+            .map(|meta| meta.scene)
+    }
+
+    /// Metadata, including the name and the tagline.
+    pub fn meta(self) -> &'static Meta {
+        META[self.index()]
+    }
+
+    /// Scene name, used by the subtitle and the gallery.
+    pub fn name(self) -> Phrase {
+        self.meta().name
+    }
+
+    /// One line saying what this scene teaches.
+    pub fn tagline(self) -> Phrase {
+        self.meta().tagline
+    }
+
+    /// Section the gallery files this scene under.
+    pub fn category(self) -> Category {
+        self.meta().category
+    }
+
+    /// Handout paragraphs in reading order.
+    pub fn handout(self) -> &'static [Phrase] {
+        self.meta().handout
+    }
+}
+
+/// Height reserved at the top of the window for the title block.
+pub const TOP_GUTTER: f32 = 110.0;
+/// Height reserved at the bottom for the result rows, transport bar and hint.
+pub const BOTTOM_GUTTER: f32 = 200.0;
+
+/// What a scene needs to draw itself: the entity commands, the font, and the
+/// two asset stores meshes and materials come from.
+pub struct BuildCtx<'a, 'w, 's> {
+    /// Entity commands owned by the rebuild system.
+    pub commands: &'a mut Commands<'w, 's>,
+    /// Embedded UI font.
+    pub font: &'a Handle<Font>,
+    /// Logical window size.
+    pub window: Vec2,
+    /// Language the labels are built in; a language toggle rebuilds the scene.
+    pub lang: Lang,
+    /// Mesh store for the wheel wedges.
+    pub meshes: &'a mut Assets<Mesh>,
+    /// Material store for the wheel wedges.
+    pub materials: &'a mut Assets<ColorMaterial>,
+}
+
+/// Everything the viewer asks of the open scene.
+///
+/// Implemented once per scene, in that scene's file. `Demo` is only the
+/// registry: it forwards every call to the open driver instead of matching on
+/// the scene, so no shared file has to know what the scenes contain.
+pub trait Driver: Send + Sync {
+    /// Which scene this is.
+    fn scene(&self) -> Scene;
+
+    /// Number of replayable states.
+    fn timeline_len(&self) -> usize;
+
+    /// Which phase `tick` belongs to.
+    fn phase(&self, tick: usize) -> Phase;
+
+    /// Live statistics panel, one string per row.
+    fn stats(&self, tick: usize, lang: Lang) -> Vec<String>;
+
+    /// One line of commentary under the drawing; empty when the scene has none.
+    fn narration(&self, tick: usize, lang: Lang) -> String;
+
+    /// Example name for the subtitle, without the scene name.
+    fn example_name(&self, lang: Lang) -> String;
+
+    /// Bumped whenever the drawing must be rebuilt.
+    fn revision(&self) -> u64;
+
+    /// Moves to the next example of this scene.
+    fn next_example(&mut self);
+
+    /// Flips the scene's parameter, if it has one.
+    fn toggle_parameter(&mut self);
+
+    /// Looks up an `--example` id; returns true when this scene owns it.
+    fn select_example(&mut self, _id: &str) -> bool {
+        false
+    }
+
+    /// Rebuilds this scene's entities for the current window.
+    fn build(&mut self, ctx: &mut BuildCtx);
+
+    /// Handles a click at `point` (world units); true when the scene used it.
+    fn click(&mut self, _point: Vec2) -> bool {
+        false
+    }
+
+    /// The table this scene draws, for the shared table renderer.
+    fn table(&self) -> Option<&table::Table> {
+        None
+    }
+
+    /// Downcast hook for the systems that own a scene's private widgets.
+    fn as_any(&self) -> &dyn Any;
+}
+
+/// The open scene and the seven drivers behind it.
+#[derive(Resource)]
+pub struct Demo {
+    scene: Scene,
+    drivers: [Box<dyn Driver>; 7],
+    /// Example id from the command line that matched nothing.
+    pub unknown_example: Option<String>,
+}
+
+impl Demo {
+    /// Resolves the command line into concrete traces.
+    pub fn new(options: &Options) -> Self {
+        let mut demo = Self {
+            scene: Scene::from_option(options.scene.as_deref()).unwrap_or(Scene::Align),
+            drivers: [
+                Box::new(codon::State::new(options)),
+                Box::new(change::State::new(options)),
+                Box::new(tour::State::new(options)),
+                Box::new(dp::State::new(options)),
+                Box::new(edit::State::new(options)),
+                Box::new(align::State::new(options)),
+                Box::new(tree::State::new(options)),
+            ],
+            unknown_example: None,
+        };
+        if let Some(id) = options.example.as_deref() {
+            match demo
+                .drivers
+                .iter_mut()
+                .position(|driver| driver.select_example(id))
+            {
+                Some(index) => {
+                    if options.scene.is_none() {
+                        demo.scene = demo.drivers[index].scene();
+                    }
+                }
+                None => demo.unknown_example = Some(id.to_owned()),
+            }
+        }
+        demo
+    }
+
+    /// The open scene.
+    pub fn scene(&self) -> Scene {
+        self.scene
+    }
+
+    /// The open scene's driver.
+    pub fn current(&self) -> &dyn Driver {
+        self.drivers[self.scene.index()].as_ref()
+    }
+
+    /// The open scene's driver, for the keys that change it.
+    pub fn current_mut(&mut self) -> &mut dyn Driver {
+        self.drivers[self.scene.index()].as_mut()
+    }
+
+    /// A scene's driver, whether or not it is open.
+    pub fn driver<T: 'static>(&self) -> Option<&T> {
+        self.drivers
+            .iter()
+            .find_map(|driver| driver.as_any().downcast_ref::<T>())
+    }
+
+    /// Switches scene, keeping every trace as it is.
+    pub fn set_scene(&mut self, scene: Scene) {
+        self.scene = scene;
+    }
+
+    /// Number of replayable states in the open scene.
+    pub fn timeline_len(&self) -> usize {
+        self.current().timeline_len()
+    }
+
+    /// Which phase `tick` belongs to.
+    pub fn phase(&self, tick: usize) -> Phase {
+        self.current().phase(tick)
+    }
+
+    /// Live statistics panel of the open scene.
+    pub fn stats(&self, tick: usize, lang: Lang) -> Vec<String> {
+        self.current().stats(tick, lang)
+    }
+
+    /// Commentary of the open scene at `tick`.
+    pub fn narration(&self, tick: usize, lang: Lang) -> String {
+        self.current().narration(tick, lang)
+    }
+
+    /// `场景名 · 样例名`, the line above the drawing.
+    pub fn subtitle(&self, lang: Lang) -> String {
+        format!(
+            "{} · {}",
+            self.scene.meta().subtitle.get(lang),
+            self.current().example_name(lang)
+        )
+    }
+
+    /// Advances to the next example of the open scene.
+    pub fn next_example(&mut self) {
+        self.current_mut().next_example();
+    }
+
+    /// Flips the open scene's parameter.
+    pub fn toggle_parameter(&mut self) {
+        self.current_mut().toggle_parameter();
+    }
+
+    /// The open table, if the scene draws one.
+    pub fn table(&self) -> Option<&table::Table> {
+        self.current().table()
+    }
+
+    /// Lets the open scene handle a click.
+    pub fn click(&mut self, point: Vec2) -> bool {
+        self.current_mut().click(point)
+    }
+
+    /// Rebuilds the open scene's entities.
+    pub fn build(&mut self, ctx: &mut BuildCtx) {
+        self.current_mut().build(ctx);
+    }
+}
+
+/// Marks entities owned by a scene so a rebuild can clear them.
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
+pub enum ViewMarker {
+    /// Entity belongs to a table scene: DP, edit distance or alignment.
+    Table,
+    /// Entity belongs to the tree scene.
+    Tree,
+    /// Entity belongs to the genetic-code wheel.
+    Codon,
+    /// Entity belongs to the coin-change line.
+    Change,
+    /// Entity belongs to the tourist grid.
+    Tour,
+}
+
+/// Embedded UI font, shared by the HUD and every scene label.
+#[derive(Resource, Clone)]
+pub struct UiFont {
+    /// Handle to the subset font built by `tools/make_font_subset.py`.
+    pub text: Handle<Font>,
+}
+
+/// What the scene entities were last built for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct BuiltKey {
+    scene: Scene,
+    revision: u64,
+    width: u32,
+    height: u32,
+    lang: Lang,
+}
+
+/// Installs the scene systems.
+pub struct ViewPlugin;
+
+impl Plugin for ViewPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(
+            Startup,
+            (load_font, configure_gizmos).in_set(Startup::Assets),
+        )
+        .add_systems(Update, rebuild.in_set(Frame::Build))
+        .add_systems(
+            Update,
+            (
+                table::sync.run_if(in_table),
+                tree::sync.run_if(in_tree),
+                codon::sync.run_if(in_codon),
+                change::sync.run_if(in_change),
+                tour::sync.run_if(in_tour),
+            )
+                .in_set(Frame::Paint),
+        );
+    }
+}
+
+/// True while one of the table scenes is open.
+fn in_table(demo: Res<Demo>) -> bool {
+    demo.table().is_some()
+}
+
+/// True while the tree scene is open.
+fn in_tree(demo: Res<Demo>) -> bool {
+    demo.scene() == Scene::Tree
+}
+
+/// True while the codon wheel is open.
+fn in_codon(demo: Res<Demo>) -> bool {
+    demo.scene() == Scene::Codon
+}
+
+/// True while the coin-change line is open.
+fn in_change(demo: Res<Demo>) -> bool {
+    demo.scene() == Scene::Change
+}
+
+/// True while the tourist grid is open.
+fn in_tour(demo: Res<Demo>) -> bool {
+    demo.scene() == Scene::Tour
+}
+
+/// Loads the embedded subset font once.
+fn load_font(mut commands: Commands, mut fonts: ResMut<Assets<Font>>) {
+    let text = fonts.add(Font::from_bytes(
+        include_bytes!("../../../../assets/fonts/NotoSansSC-subset.ttf").to_vec(),
+    ));
+    commands.insert_resource(UiFont { text });
+}
+
+/// Thickens gizmo lines: the default hairline vanishes on a 4K screen.
+fn configure_gizmos(mut store: ResMut<GizmoConfigStore>) {
+    let (config, _) = store.config_mut::<DefaultGizmoConfigGroup>();
+    config.line.width = 2.5;
+}
+
+/// Rebuilds the open scene when the trace, the scene or the window changes.
+#[allow(clippy::too_many_arguments)]
+fn rebuild(
+    mut commands: Commands,
+    mut demo: ResMut<Demo>,
+    font: Option<Res<UiFont>>,
+    loc: Res<crate::loc::Loc>,
+    windows: Query<&Window, With<PrimaryWindow>>,
+    existing: Query<Entity, With<ViewMarker>>,
+    mut built: Local<Option<BuiltKey>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<ColorMaterial>>,
+) {
+    let Some(font) = font else {
+        return;
+    };
+    let Ok(window) = windows.single() else {
+        return;
+    };
+    let window_size = Vec2::new(window.resolution.width(), window.resolution.height());
+    let key = BuiltKey {
+        scene: demo.scene(),
+        revision: demo.current().revision(),
+        width: window_size.x as u32,
+        height: window_size.y as u32,
+        lang: loc.lang,
+    };
+    if *built == Some(key) {
+        return;
+    }
+
+    for entity in &existing {
+        commands.entity(entity).despawn();
+    }
+
+    let mut ctx = BuildCtx {
+        commands: &mut commands,
+        font: &font.text,
+        window: window_size,
+        lang: loc.lang,
+        meshes: &mut meshes,
+        materials: &mut materials,
+    };
+    demo.build(&mut ctx);
+    // A build may bump the revision (the wheel does); store what the state
+    // reports now so the next frame sees a stable key instead of rebuilding
+    // forever.
+    *built = Some(BuiltKey {
+        revision: demo.current().revision(),
+        ..key
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_metadata_table_follows_the_gallery_order() {
+        for (index, scene) in Scene::ALL.iter().enumerate() {
+            assert_eq!(META[index].scene, *scene);
+            assert_eq!(scene.index(), index);
+            assert_eq!(scene.name().zh, META[index].name.zh);
+        }
+    }
+
+    #[test]
+    fn every_scene_names_itself_in_both_languages() {
+        for meta in META {
+            assert!(!meta.name.zh.is_empty());
+            assert!(!meta.name.en.is_empty());
+            assert!(!meta.tagline.zh.is_empty());
+            assert!(!meta.tagline.en.is_empty());
+            assert!(!meta.aliases.is_empty());
+            assert!(!meta.handout.is_empty());
+        }
+    }
+
+    #[test]
+    fn an_example_id_opens_the_scene_that_owns_it() {
+        let tree = Demo::new(&Options {
+            example: Some("apes".to_owned()),
+            ..Default::default()
+        });
+        assert_eq!(tree.scene(), Scene::Tree);
+
+        let dp = Demo::new(&Options {
+            example: Some("dp-lecture".to_owned()),
+            ..Default::default()
+        });
+        assert_eq!(dp.scene(), Scene::Dp);
+
+        let edit = Demo::new(&Options {
+            example: Some("edit-words".to_owned()),
+            ..Default::default()
+        });
+        assert_eq!(edit.scene(), Scene::Edit);
+
+        let change = Demo::new(&Options {
+            example: Some("change-greedy".to_owned()),
+            ..Default::default()
+        });
+        assert_eq!(change.scene(), Scene::Change);
+
+        let tour = Demo::new(&Options {
+            example: Some("tour-lecture".to_owned()),
+            ..Default::default()
+        });
+        assert_eq!(tour.scene(), Scene::Tour);
+    }
+
+    #[test]
+    fn an_unknown_example_is_reported_not_fatal() {
+        let demo = Demo::new(&Options {
+            example: Some("nope".to_owned()),
+            ..Default::default()
+        });
+        assert_eq!(demo.unknown_example.as_deref(), Some("nope"));
+        assert_eq!(demo.scene(), Scene::Align);
+    }
+
+    #[test]
+    fn the_basics_come_first_in_the_gallery_order() {
+        assert_eq!(Scene::ALL[0].category(), Category::Basics);
+        assert_eq!(Scene::ALL[1], Scene::Change);
+        assert_eq!(Scene::ALL[2], Scene::Tour);
+        assert_eq!(Scene::ALL[3].category(), Category::Basics);
+        assert_eq!(
+            Scene::ALL
+                .iter()
+                .filter(|scene| matches!(scene, Scene::Dp | Scene::Edit | Scene::Align))
+                .count(),
+            3
+        );
+    }
+
+    #[test]
+    fn scene_aliases_resolve_to_their_scene() {
+        assert_eq!(Scene::from_option(Some("sw")), Some(Scene::Align));
+        assert_eq!(Scene::from_option(Some("coins")), Some(Scene::Change));
+        assert_eq!(Scene::from_option(Some("nope")), None);
+    }
+}
+
+#[cfg(test)]
+mod handout_tests {
+    use super::*;
+
+    /// A handout is prose, not a form: two to four paragraphs depending on the
+    /// scene, none a stub, none an essay, and no paragraph lent to two scenes.
+    #[test]
+    fn handouts_vary_in_length_with_the_scene() {
+        let mut shortest = usize::MAX;
+        let mut longest = 0;
+        for lang in [Lang::Zh, Lang::En] {
+            let mut seen = Vec::new();
+            for scene in Scene::ALL {
+                let paragraphs = scene.handout();
+                assert!(
+                    (2..=4).contains(&paragraphs.len()),
+                    "{scene:?} has {} paragraphs",
+                    paragraphs.len()
+                );
+                shortest = shortest.min(paragraphs.len());
+                longest = longest.max(paragraphs.len());
+                for phrase in paragraphs {
+                    assert!(!seen.contains(phrase), "{scene:?} repeats {phrase:?}");
+                    seen.push(*phrase);
+                    let text = phrase.get(lang);
+                    let chars = text.chars().count();
+                    assert!(chars > 20, "{scene:?} is a stub: {text}");
+                    // One idea per paragraph, at label length: past this it
+                    // reads as an essay and the beginner stops.
+                    let limit = match lang {
+                        Lang::Zh => 80,
+                        Lang::En => 240,
+                    };
+                    assert!(
+                        chars <= limit,
+                        "{scene:?} runs {chars} characters, over {limit}: {text}"
+                    );
+                }
+            }
+        }
+        // Dropping the fixed four sections only helps if the simple screens
+        // stay short. If every scene ends up the same length again, this fails.
+        assert_eq!(
+            (shortest, longest),
+            (2, 4),
+            "handouts run {shortest}..{longest} paragraphs"
+        );
+    }
+
+    #[test]
+    fn every_scene_answers_its_own_example_list() {
+        for scene in Scene::ALL {
+            let demo = Demo::new(&Options {
+                scene: Some(format!("{scene:?}").to_ascii_lowercase()),
+                ..Default::default()
+            });
+            assert_eq!(demo.scene(), scene);
+            assert!(demo.timeline_len() > 1);
+        }
+    }
+}

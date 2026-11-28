@@ -25,7 +25,7 @@ pub struct Options {
     /// Seconds of animation to run before the screenshot fires.
     #[arg(long, default_value_t = 3.0)]
     pub capture_at: f32,
-    /// Scene to open: `dp`, `edit`, `align` or `tree`.
+    /// Scene to open: `codon`, `change`, `tour`, `dp`, `edit`, `align` or `tree`.
     #[arg(long)]
     pub scene: Option<String>,
     /// Built-in example id, e.g. `dna-global` or `apes`.
@@ -46,6 +46,9 @@ pub struct Options {
     /// Open the help card on start (useful for screenshots).
     #[arg(long)]
     pub help_card: bool,
+    /// Open the scene handout on start (useful for screenshots).
+    #[arg(long)]
+    pub handout: bool,
     /// Start with the HUD hidden, as if `Tab` had been pressed.
     #[arg(long)]
     pub no_hud: bool,
@@ -76,6 +79,7 @@ impl Default for Options {
             mode: None,
             distance: None,
             help_card: false,
+            handout: false,
             no_hud: false,
             figure: None,
             gallery: false,

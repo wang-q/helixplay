@@ -6,8 +6,11 @@
 
 pub mod align;
 pub mod amino;
+pub mod change;
 pub mod codon;
-pub mod library;
+pub mod dp;
+pub mod edit;
 pub mod score;
 pub mod seq;
+pub mod tour;
 pub mod tree;

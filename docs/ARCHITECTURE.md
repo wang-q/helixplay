@@ -53,7 +53,7 @@
 编辑距离不需要第二套算法：`Scoring::edit()` 给出 `匹配 0 / 错配 -1 / 空位 -1`，
 表里存的是**代价的相反数**，取最大就等于取代价的最小（`AlignTrace::cost` 取反显示）。
 好处是回溯、时间轴、渲染全复用；代价是"编辑距离"和"打分比对"只差一个 `Scoring`，
-这一点在 `docs/BASICS.md` §3 里讲透。`AlignTrace::is_edit()` 标记这份轨迹该按代价显示。
+这一点在 `docs/BASICS.md` §5 里讲透。`AlignTrace::is_edit()` 标记这份轨迹该按代价显示。
 
 ### 3.3 聚类：`TreeTrace`
 
@@ -68,7 +68,29 @@
 快照让"上一步的矩阵"不需要重算，也让视图能直接画出"矩阵在缩小"。`n ≤ 6` 时这点
 内存根本不是问题；真要支持上百个物种，再改成按需重算。
 
-### 3.4 时间轴（最容易出错的地方）
+### 3.4 换零钱与游客：`CoinTrace`、`TourTrace`
+
+两节课件里的一维版与网格版，形状都比分对表小，但同样"一条轨迹看完所有状态"：
+
+| 轨迹 | 字段 | 说明 |
+| --- | --- | --- |
+| `CoinTrace` | `best` / `choice` | 每个金额的最少枚数、这一步用的硬币（`u32::MAX` / `0` 表示凑不出） |
+| | `steps` | 每个金额的候选硬币与对应枚数，填表顺序 |
+| | `path` | 回溯得到的硬币序列（`10 → [5, 5]`） |
+| | `greedy` | 最大面值优先的贪心答案，只为了对照 |
+| `TourTrace` | `east` / `south` | 两组街道权重，行优先 |
+| | `table` / `froms` | 终态分数与每个路口的来源（`Start` / `Up` / `Left`）；私有，经 `value()` / `from_of()` 读 |
+| | `steps` | 按填充顺序排列的路口，含"上""左"两个候选值 |
+| | `path` / `greedy` | 最优路线（**汇点回源点**，与回溯顺序一致）与贪心路线（源点起）；`route()` 给出源点在前的正序 |
+
+两者的 `revealed_*` 语义与 `AlignTrace` 对齐：填表阶段一个 tick 一个格子，回溯阶段一个
+tick 一步。区别只在名字：`CoinTrace` 的 `revealed_count(tick)` 返回**枚数**（不是切片），
+因为硬币序列是 `Vec<u32>` 而不是坐标对。
+
+**贪心答案存在 core 里**，不在视图里现算：`greedy_count()` / `greedy_score` 是 HUD 与
+旁白唯一的数据来源，否则"贪心输了多少"就会有两个版本。
+
+### 3.5 时间轴（最容易出错的地方）
 
 `tick` 是**状态的编号**，从 0 开始。比对场景：
 
@@ -86,6 +108,10 @@ tick:   0 ........... fill-1 | fill .......... fill+path_len-1
   共用同一个 tick，末态永远差一格。
 - `revealed_columns(tick)` 由 `marks` 给出：全局比对的起点格不产生列，所以列数可能
   比揭示的格数少 1。
+
+`change` 与 `tour` 用的是同一条规则：`timeline_len = fill_steps + path.len()`，
+`fill_steps` 分别是 `target + 1`（金额个数）与 `rows * cols`（路口个数）。所以
+"最后一个金额/路口填完"与"回溯第一步"仍然分居两个 tick——`revealed_count(填充末拍) = 0`。
 
 树场景简单些：`tick = 已完成合并数`，取值 `0..=merge_count`。`tick` 时的画面是
 "第 `tick` 次合并之前"的矩阵，加 `tick` 条已有枝条。
@@ -106,34 +132,41 @@ crates/helixplay-core/src/
                 侧链类别与必需性（`AminoAcid::details`，止密码子为 `None`）
   codon.rs      遗传密码：Base / AminoAcid / Codon、64 格查找表、
                 相邻同义密码子的合并段（`spans`，最外带按它画块）
-  tree.rs       Matrix、p 距离与 JC 修正、UPGMA、TreeTrace
-  library.rs    内置样例（中英名 + 序列）
+  tree.rs       Matrix、p 距离与 JC 修正、UPGMA、TreeTrace + TREE_EXAMPLES
+  change.rs     换零钱：一维 DP、每金额的候选硬币、贪心对照 + CHANGE_EXAMPLES
+  tour.rs       曼哈顿游客：网格最长路、每路口的两个候选、路线 + TOUR_EXAMPLES
+  dp.rs         最小表格的预设（PairExample + 单位代价 trace）
+  edit.rs       编辑距离的样例与单位代价预设
+
+  core 里每个场景都有且只有一个文件；`align.rs` 只留共用的递推与 `PairExample`。
 
 crates/helixplay-app/src/
   main.rs       CLI 装配、窗口、相机、键盘、时钟、截图
   cli.rs        Options
-  demo.rs       Scene / Category 枚举、Demo 资源、相位判定、重建
   playback.rs   Playback（tick / 步进 / 调速 / 进度）
   theme.rs      调色板、玻璃常量、颜色插值
-  loc.rs        中英文案表
-  narration.rs  旁白：由轨迹算出的逐格解说（三个候选、选了谁、为什么）
+  loc.rs        语言、`Phrase`、界面外壳文案（帮助 / 画廊 / 提示行）
+  scene/
+    mod.rs      注册表：Scene / Category / Phase、Driver 契约、Demo 资源、
+                重建系统、ViewPlugin、共享几何常量
+    table.rs    三张表共用的网格绘制 + 表格词汇 + 表格旁白
+    codon.rs    轮盘：几何、扇区网格、径向标签、氨基酸卡片、命中选择
+    change.rs   金额行、线下横线（候选 / 回溯共用一处）、硬币托盘
+    tour.rs     街道与权重、路口分数、最优实线与贪心虚线
+    dp.rs       小表格的统计与三段旁白（绘制走 table.rs）
+    edit.rs     编辑距离的统计与单位代价词汇
+    align.rs    全局 / 局部打分、模式开关与统计
+    tree.rs     距离矩阵热力图、树枝、叶标签
   gallery.rs    G 键画廊：左侧玻璃抽屉、分类、键盘选择 + 鼠标悬停/点选
-  hud.rs        标题块、统计、旁白行、进度条、帮助卡、密码子卡片的图
+  hud.rs        标题块、统计面板、旁白行、进度条、帮助卡、讲义的排版
   figure.rs     20 种氨基酸的平面结构式与三维模型（PNG 内嵌、按 Style 取图）
   render/
     mod.rs      幕布特效模块入口
     glass.rs    毛玻璃合成：面板背后的模糊幕布（Core2d 全屏 pass）
     *.wgsl      下采样与合成着色器
-  view/
-    mod.rs      字体、几何资源、场景重建、门控
-    layout.rs   布局纯函数（单元格中心、结果行、树坐标）
-    wheel.rs    密码子轮的极坐标几何：环半径、任意槽跨度的扇区顶点、鼠标命中
-    align_view.rs  表格、表头、光标、回溯线、结果行（dp / edit / align 共用）
-    tree_view.rs   距离矩阵热力图、树枝、叶标签
-    codon_view.rs  轮盘扇区网格（最外带按氨基酸合并）、径向标签、逐圈点亮
 
-crates/helixplay-utils/src/main.rs   examples / align / edit / pair / tree 五个子命令
-docs/BASICS.md      基础正文：密码子、编辑距离与动态编程（教学顺序的第一站）
+crates/helixplay-utils/src/main.rs   examples / align / edit / pair / tree / change / tour
+docs/BASICS.md      基础正文：密码子、换零钱、游客、编辑距离、动态编程（教学顺序的第一站）
 docs/REFERENCE.md   参考文献清单与章节映射
 docs/HANDOFF.md      当前状态、剩余空白与下一轮优先级（唯一会滚动的状态文档）
 docs/STATUS.md      第一波交付快照：有什么、欠什么、故意没做的
@@ -142,7 +175,7 @@ docs/STATUS.md      第一波交付快照：有什么、欠什么、故意没做
 ## 5. 渲染
 
 **世界空间画场景，`bevy_ui` 画 HUD。** 两者不混：世界坐标（原点在窗口中心，`+y` 向上）
-只出现在 `view/`，UI 坐标只出现在 `hud.rs`。
+只出现在 `scene/`，UI 坐标只出现在 `hud.rs`。
 
 - 矩形（单元格、节点）用 `Sprite`；带弧边的填充（密码子轮的扇区）用 `Mesh2d` +
   `MeshMaterial2d<ColorMaterial>`；线、箭头用 `Gizmos`；文字用 `Text2d`。
@@ -150,7 +183,7 @@ docs/STATUS.md      第一波交付快照：有什么、欠什么、故意没做
   不把像素写死。
 - 每个 `sync` 用 `run_if` 绑定到自己的场景。没有门控的系统会拿默认几何去画别人的场景
   ——开发中真的发生过：比对场景上出现了一整棵树的枝条。三个表格场景（dp / edit / align）
-  共用一个渲染器，门控用 `Scene::is_table()`，不要为它们各写一份。
+  共用 `table::sync`，门控是"当前场景有表"（`demo.table().is_some()`），不要为它们各写一份。
 - 单元格数值颜色按**正负分别归一化**，否则全局比对（大量负分）会糊成一片红。
 - 覆盖层（帮助卡、画廊）必须带半透明遮罩，否则背后的亮字会透上来；画廊还要
   `GlobalZIndex`，否则会被后建的 HUD 节点压住。
@@ -162,16 +195,25 @@ docs/STATUS.md      第一波交付快照：有什么、欠什么、故意没做
   这一条踩过：抽屉的模糊看着没生效，实际是填充 alpha 被压到了 0.04。
 - 表格里的数字：代价场景显示 `cost`（非负），得分场景显示 `value`；颜色始终按
   `value` 归一化，所以"越贵越红"和"越负越红"是同一套配色。
+- 换零钱的"线下方"只有一种含义：这个金额由哪个更小的金额凑出来。填表时画候选、回溯时
+  画走过的，两者共用同一段代码和同一组 y 坐标——**不要把候选画在格子上面**，那会横穿
+  一整排数字（改过一次，退回）。
+- 游客的两条路线靠**线型**区分而不是靠颜色深浅：最优是暖色实线，贪心是红色虚线。缩放
+  到 1092 px 宽时，只靠 alpha 变淡的线会直接消失。
 
 z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精灵之上）。
 
 ## 6. HUD 与本地化
 
-- 文案全部走 `loc.rs` 的 `Key`，中英两套齐全，`both_languages_are_complete` 遍历检查。
+- 界面外壳（帮助、画廊、提示行、相位名）走 `loc.rs` 的 `Key`；场景自己的文案是场景文件里的
+  `Phrase` 常量，中英写在一起。`Phrase::new` 是 `const fn`，少写一半直接编译失败；
+  两边都有测试兜底（`both_languages_are_complete`、`every_scene_names_itself_in_both_languages`）。
 - 字体内嵌 Noto Sans SC 子集，字符集来自 Rust 源码本身：
   `python tools/make_font_subset.py`。加文案后忘记重跑就会缺字。
-- 统计行由 `hud::stat_lines` 生成——纯函数，有单测，不依赖窗口。它返回 `Vec<String>`：
-  表格与树场景 4 行，密码子场景 12 行（整张氨基酸卡片）。右上角固定摆 `STAT_LINES` 行，
+- 统计行由各场景的 `Driver::stats` 生成（`hud::stat_lines` 只是转发），纯函数，有单测，
+  不依赖窗口。它返回 `Vec<String>`：
+  表格与树场景 4 行，换零钱与游客 5 行（最优与贪心并排），密码子场景 12 行（整张氨基酸
+  卡片）。右上角固定摆 `STAT_LINES` 行，
   空行 `Display::None`，所以切场景时面板会缩回去而不是留一排空洞。
 - 卡片数值来自 `core/amino.rs`，出处是 Flash 课件（`docs/AMINO-ACIDS.md`、`FLASH-CODE`）；
   数字用 `trimmed` 去掉多余的零（`6.00` 写成 `6`），与原卡片一致。
@@ -186,9 +228,25 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
   给传输条留 108px），`ROW_HEIGHT` 34、`HEADING_HEIGHT` 34，行内 14px、选中行
   左侧 3×14 的 `ACCENT` 竖条 + 13% 底色，footer 显示"正在播放 / 分类 + 名称 + 一句说明"。
 - 抽屉打开时标题面板跟着淡出并向左滑（`1 - gallery.anim`），因为它俩占同一块位置。
-- 帮助卡是一张表：`hud::HELP_ROWS`，`(Label, Key)` 十六行，顺序照 starwhirl——指针 →
+- 帮助卡是一张表：`hud::HELP_ROWS`，`(Label, Key)` 十七行，顺序照 starwhirl——指针 →
   播放 → 开关 → 系统键 → `Esc`。`Label::Key` 是键帽（`Space`、`F11`，两语同形），
   `Label::Gesture` 是手势（`点击` / `Click`，跟着语言走）。行高固定 18 px。
+- 讲义卡（`T`）是给初学者的正文：`scene::Meta::handout` 给出 2–4 段，段落是场景文件里的
+  `HANDOUT_n` 常量。段数跟内容走——查表和两个热身场景两段，表格
+  三屏三段，比对与建树四段——**没有固定小标题**：套四个标题会把简单的屏撑成和难的一样重，
+  难的那屏每节又只剩一句。它只读、跟着当前场景换内容，不含任何由 tick 算出来的字（那是
+  旁白的事）。完整性由 `handouts_vary_in_length_with_the_scene` 检查：中英都不空、不重复、
+  不是一句占位、单段不超过 80 汉字 / 240 字符，且七屏不能全是一个段数。标题由
+  `讲义 · <场景名>` 拼成，一眼知道这张卡在讲哪一屏。首段用亮色（`TEXT`）、其余用
+  `TEXT_SECONDARY`，行高 1.45（`hud::prose`），读长段时不挤。文案照
+  `REFERENCE.md` §5 的六条写（一段一事、记号全定义、先猜后看、对话语气、长度上限），
+  改动前先读那一节。卡片默认 **关闭**：只有 `T` 与启动参数 `--handout` 能打开它，
+  启动路径不再看参数组合猜意图。
+- 两张卡都是"阅读面"，用 `reading_panel`（填充 alpha 0.96）而不是 `panel`（0.22）。玻璃
+  pass 先把面板底下的像素换成 `blurred * 0.82`，UI 再把填充盖上去，所以填充越透、底下的
+  亮格子越会像水印一样浮在正文里（0.22 时几乎读不了，0.90 仍有残影，0.96 才干净）。
+- 讲义卡的显隐单独一个系统 `paint_handout`，不塞进 `hud::update`：后者已经有统计行、进度条、
+  帮助卡、标题块四条 `Node` 查询，再加一条就要给每一条补 `Without`，而漏一个是 B0001 panic。
 - 系统键各管一件事，拆在 `main.rs` 的四个系统里：`Tab` 用 `HudRoot` + `HudHidden` 把整个
   HUD 的根节点设成 `Display::None`；`F11` 改 `Window.mode`（窗口 ⇄ 无边框全屏）；
   `F12` 用 Bevy 的 `Screenshot::primary_window` + `save_to_disk` 写
@@ -197,25 +255,27 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
 
 ## 7. 新增一个演示（清单）
 
-以"k-mer 谱"为例，按顺序做：
+以"k-mer 谱"为例，按顺序做。整个场景只落在**两个新文件**里，其余都是注册：
 
-1. `core`：新建 `kmer.rs`，定义 `KmerTrace`（有序状态 + 终态快照）与构造函数，写边界测试。
-2. `core/library.rs`：加样例（中英名 + 序列）。
-3. `app/demo.rs`：`Scene` 加变体、`Scene::ALL` 与分类，`Demo` 加字段与 `rebuild_*`，
-   `timeline_len` / `phase` 分支；画廊会自动列出新场景。
-4. `app/view/layout.rs`：加该场景的布局纯函数（配测试）。
-5. `app/view/<name>_view.rs`：`build` + `sync`，实体带 `ViewMarker::<Name>`。
-6. `app/view/mod.rs`：注册 `run_if(in_<name>)` 与重建分支。
-7. `app/hud.rs`：`stat_lines` 加分支、`narration` 决定是否有旁白；新文案在 `loc.rs` 加
-   `Key` 并补中英两套。
-8. `helixplay-utils`：加子命令，能在终端打出同一条轨迹。
-9. `python tools/make_font_subset.py`，然后 `--screenshot` 核对两个尺寸。
+1. `core/kmer.rs`：轨迹类型（有序状态 + 终态快照）、构造函数、`EXAMPLES` 与 `trace()`，
+   边界测试同文件。
+2. `app/scene/kmer.rs`：`State`（样例序号 / 参数 / 轨迹 / 布局 / revision）、`impl Driver`
+   （`timeline_len` / `phase` / `stats` / `narration` / `example_name` / `next_example` /
+   `toggle_parameter` / `select_example` / `build`，需要点选再实现 `click`）、`META`
+   （名字、副标题、分类、别名、`handout`）、布局纯函数、`render` 与 `sync`。文案作为
+   `Phrase` 常量写在函数旁边，中英各一句；讲义 2–4 段，按这一屏的复杂度定。
+3. `scene/mod.rs`：`Scene` 加变体、`Scene::ALL` 加一项、`META` 加 `&kmer::META`、
+   `Demo::new` 的列表加一个 `Box`、`ViewPlugin` 里加 `kmer::sync.run_if(in_kmer)`。
+   三处数组必须同序，`the_metadata_table_follows_the_gallery_order` 会查。
+4. `helixplay-utils`：加子命令，能在终端打出同一条轨迹。
+5. `cargo test --workspace`，再跑 `tools/shoot.ps1 -Scene kmer` 看一眼；若有新中文，
+   `python tools/make_font_subset.py`。
 
 ## 8. 已知限制
 
 - 打分只有线性空位罚分，没有替换矩阵（BLOSUM/PAM）。蛋白样例用的是同一套 +1/-1/-1。
 - 只有 UPGMA，没有邻接法（NJ）；距离只支持 p 距离与 JC 修正。
-- 没有鼠标交互（不拖时间轴、不点格子），全部走键盘。
+- 没有鼠标交互（不拖时间轴、不点格子），键盘之外只有密码子轮支持点击。
 - 浏览器版不解析 URL 参数（`?scene=tree` 之类），默认从比对场景开始。
 - 画廊没有搜索框和滚动条；列表超长时只靠滚轮和打开时自动居中。
 - 样例都是内置短序列，还不支持导入 FASTA（`parse_fasta` 已实现且测过，但没接到 UI）。
@@ -244,7 +304,8 @@ powershell -ExecutionPolicy Bypass -File tools/build_wasm.ps1 -Release
 浏览器拒绝 ES module 和 wasm 从 `file://` 加载，所以必须有 HTTP 源；脚本用
 `TcpListener` 起一个回环静态服务器，不依赖 Python、不用管理员权限、不弹防火墙。
 
-桌面端靠 `--screenshot` + `--tick` 做可重复验收；网页端没有对应的 CLI 参数，验收标准
+桌面端靠 `--screenshot` + `--tick` 做可重复验收，批量重拍走 `tools/shoot.ps1`（默认
+`shots/review/`，`-Set docs` 写 README 配图）；网页端没有对应的 CLI 参数，验收标准
 降到「编得过、打得开、键盘能用」，不额外维护无头浏览器脚本。
 
 ### wasm-opt 的特性开关
