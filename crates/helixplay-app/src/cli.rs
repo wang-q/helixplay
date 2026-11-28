@@ -1,7 +1,7 @@
 //! Command line options.
 //!
-//! The browser build has no `argv`, so it takes the defaults instead; URL
-//! parameters are a later addition and are not parsed yet.
+//! The browser build has no `argv` and takes the defaults; URL parameters are
+//! deliberately not parsed, so the web build always opens the first scene.
 
 use std::path::PathBuf;
 

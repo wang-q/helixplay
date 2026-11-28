@@ -2,9 +2,9 @@
 //!
 //! A scene is one file. Everything that only that scene needs lives there: its
 //! example data, the parameters it lets the reader flip, the live statistics,
-//! the narration, the handout, and the drawing. This module holds only what all
-//! seven share — the [`Scene`] enum, the [`Driver`] contract, the resource that
-//! owns the open scene, and the systems that rebuild it.
+//! the narration, the handout, and the drawing. This module holds only what
+//! every scene shares — the [`Scene`] enum, the [`Driver`] contract, the
+//! resource that owns the open scene, and the systems that rebuild it.
 //!
 //! Adding a scene means writing one file, adding one variant to [`Scene`], one
 //! entry to [`META`] and one box to [`Demo::new`]. Nothing else should need to
