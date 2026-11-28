@@ -65,7 +65,8 @@ cargo test --workspace          # 137 项：core 52 + app 85
 
 ## 4 已知欠账
 
-> 这一节是收口当时的样子；哪条还欠着、哪条已经补掉，以 [`HANDOFF.md`](HANDOFF.md) §3 为准。
+> 这一节是收口当时的样子；哪条还欠着、哪条已经补掉，以 [`HANDOFF.md`](HANDOFF.md) 为准
+> （待办在 §1.1，已知问题在 §3）。
 
 - **release 版 wasm 尺寸没复测**：`README.md` 里 36 MB / 11 MB(gzip) 是加结构图之前量的；
   现在 dev 包 115 MB / 19.4 MB(gzip)，图只多 548 KB，release 估计 36.5 MB 左右，但没实测。
