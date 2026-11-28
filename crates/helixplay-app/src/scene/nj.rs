@@ -1,0 +1,810 @@
+//! Neighbour joining: the same distances, a tree whose branches differ.
+//!
+//! The left panel is the distance matrix of the round that decided the join,
+//! shown as a lower triangle with each row's sum beside it — Q is a function of
+//! those sums, so the numbers that decide are on screen. The right panel is a
+//! phylogram: leaves end at different distances from the root, which is exactly
+//! what UPGMA's equal-rate assumption forbids.
+
+use bevy::prelude::*;
+use helixplay_core::nj::{EXAMPLES, NjTrace};
+use helixplay_core::tree::DistanceModel;
+
+use crate::cli::Options;
+use crate::loc::{Lang, Phrase};
+use crate::playback::Playback;
+use crate::scene::{BuildCtx, Demo, Driver, Meta, Phase, Scene, ViewMarker};
+use crate::theme;
+
+/// What the gallery and the subtitle call this scene.
+pub static META: Meta = Meta {
+    scene: Scene::Nj,
+    name: Phrase::new("邻接法", "Neighbour joining"),
+    subtitle: Phrase::new(
+        "邻接法 · 枝长各算各的",
+        "Neighbour joining · branch by branch",
+    ),
+    tagline: Phrase::new(
+        "不假设速度一样，叶子就不在同一高度",
+        "No equal-rate assumption, so leaves stop lining up",
+    ),
+    category: crate::scene::Category::Phylogeny,
+    aliases: &["nj", "neighbor", "neighbour", "neighbor-joining"],
+    handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
+};
+
+/// Merge counter.
+const MERGE: Phrase = Phrase::new("合并", "merge");
+/// Smallest Q value of the round.
+const QMIN: Phrase = Phrase::new("Q 最小", "smallest Q");
+/// The two branch lengths of the chosen pair.
+const LIMBS: Phrase = Phrase::new("枝长", "limbs");
+/// Deepest leaf.
+const DEEPEST: Phrase = Phrase::new("最深", "deepest");
+/// Plain p-distance.
+const DISTANCE_P: Phrase = Phrase::new("p 距离", "p-distance");
+/// Jukes-Cantor correction.
+const DISTANCE_JC: Phrase = Phrase::new("JC 修正", "JC corrected");
+/// Header over the distance columns.
+const HEAD_D: Phrase = Phrase::new("距离", "d");
+/// Header over the row sums.
+const HEAD_R: Phrase = Phrase::new("行和", "r");
+
+const HANDOUT_1: Phrase = Phrase::new(
+    "UPGMA 假设每条枝的突变速度一样，画出来叶子都在一条横线上。真实数据常常不是：有的谱系快、有的慢，树就会歪。",
+    "UPGMA assumes every branch mutates at the same rate, so all leaves end on one line. Real data rarely behaves: some lineages run fast, others slow, and the tree leans.",
+);
+const HANDOUT_2: Phrase = Phrase::new(
+    "邻接法只问谁该做邻居：Q = (n−2)·d(i,j) − r_i − r_j，r 是这一行之和。离别人都很远的两个，Q 被拉低——那是长枝，不是亲缘近。",
+    "Neighbour joining asks only who should be neighbours: Q = (n−2)·d(i,j) − r_i − r_j, where r is the row sum. Two taxa far from everyone get a low Q — long branches, not close relatives.",
+);
+const HANDOUT_3: Phrase = Phrase::new(
+    "先猜：右边最深和最浅的叶子差多少？按 → 看每次合并分出的两根枝长，末了矩阵收掉，只剩这棵叶子不对齐的树。",
+    "Guess first: how far apart are the deepest and shallowest leaves? Press → to watch each join hand out two limbs; at the end the matrix goes away and the uneven tree is all that is left.",
+);
+
+/// The question, asked before the first join.
+const OPENING: Phrase = Phrase::new(
+    "问：速度不一样时树怎么建？先扣掉「离别人远」的部分，再看谁最近",
+    "Q: how do we build the tree when rates differ? Subtract how far each sits from the rest, then look for the closest pair",
+);
+/// Closing sentence.
+const DONE: Phrase = Phrase::new(
+    "叶子不在同一高度：它们到根的距离不同，这正是 UPGMA 假设掉的那件事",
+    "the leaves sit at different heights: their distances to the root differ, which is exactly what UPGMA assumes away",
+);
+
+/// Neighbour-joining state.
+pub struct State {
+    index: usize,
+    trace: NjTrace,
+    distance: DistanceModel,
+    layout: NjLayout,
+    revision: u64,
+}
+
+impl State {
+    /// Builds the first example with the model from the command line.
+    pub fn new(options: &Options) -> Self {
+        let distance = match options
+            .distance
+            .as_deref()
+            .map(str::to_ascii_lowercase)
+            .as_deref()
+        {
+            Some("jc") | Some("jukes-cantor") => DistanceModel::JukesCantor,
+            _ => DistanceModel::P,
+        };
+        let trace = EXAMPLES[0].trace(distance);
+        let layout = NjLayout::compute(
+            Vec2::new(1600.0, 900.0),
+            trace.leaves.len(),
+            trace.max_depth,
+        );
+        Self {
+            index: 0,
+            trace,
+            distance,
+            layout,
+            revision: 0,
+        }
+    }
+
+    /// Current example.
+    fn example(&self) -> &'static helixplay_core::nj::NjExample {
+        &EXAMPLES[self.index]
+    }
+
+    /// Rebuilds the tree after the example or the model changed.
+    fn rebuild(&mut self) {
+        self.trace = self.example().trace(self.distance);
+        self.layout = NjLayout::compute(
+            Vec2::new(1600.0, 900.0),
+            self.trace.leaves.len(),
+            self.trace.max_depth,
+        );
+        self.revision += 1;
+    }
+}
+
+impl Driver for State {
+    fn scene(&self) -> Scene {
+        Scene::Nj
+    }
+
+    fn timeline_len(&self) -> usize {
+        self.trace.timeline_len()
+    }
+
+    fn phase(&self, _tick: usize) -> Phase {
+        Phase::Merge
+    }
+
+    fn stats(&self, tick: usize, lang: Lang) -> Vec<String> {
+        let trace = &self.trace;
+        let model = match self.distance {
+            DistanceModel::P => DISTANCE_P.get(lang),
+            DistanceModel::JukesCantor => DISTANCE_JC.get(lang),
+        };
+        let joined = trace.joined_at(tick);
+        let step = joined.checked_sub(1).map(|index| &trace.steps[index]);
+        let (q, limbs) = match step {
+            Some(step) => (
+                format!("{} {:.3}", QMIN.get(lang), step.q),
+                format!(
+                    "{} {:.3} + {:.3}",
+                    LIMBS.get(lang),
+                    step.left_limb.max(0.0),
+                    step.right_limb.max(0.0)
+                ),
+            ),
+            None => (
+                format!("{} —", QMIN.get(lang)),
+                format!("{} —", LIMBS.get(lang)),
+            ),
+        };
+        vec![
+            format!(
+                "{model} · {} {}/{}",
+                MERGE.get(lang),
+                joined,
+                trace.merge_count()
+            ),
+            q,
+            limbs,
+            format!("{} {:.3}", DEEPEST.get(lang), trace.max_depth),
+        ]
+    }
+
+    fn narration(&self, tick: usize, lang: Lang) -> String {
+        let trace = &self.trace;
+        if tick == 0 {
+            return OPENING.get(lang).to_owned();
+        }
+        let joined = trace.joined_at(tick);
+        if joined > trace.merge_count() || tick > trace.merge_count() {
+            return DONE.get(lang).to_owned();
+        }
+        let step = &trace.steps[joined - 1];
+        let left = side_name(trace, step.left, lang);
+        let right = side_name(trace, step.right, lang);
+        match lang {
+            Lang::Zh => format!(
+                "合并 {left} 与 {right}：Q {:.3}，两枝 {:.3} 与 {:.3}，加起来就是距离 {:.3}",
+                step.q,
+                step.left_limb.max(0.0),
+                step.right_limb.max(0.0),
+                step.distance
+            ),
+            Lang::En => format!(
+                "join {left} with {right}: Q {:.3}, limbs {:.3} and {:.3}, summing to the distance {:.3}",
+                step.q,
+                step.left_limb.max(0.0),
+                step.right_limb.max(0.0),
+                step.distance
+            ),
+        }
+    }
+
+    fn example_name(&self, lang: Lang) -> String {
+        match lang {
+            Lang::Zh => self.example().zh.to_owned(),
+            Lang::En => self.example().en.to_owned(),
+        }
+    }
+
+    fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    fn next_example(&mut self) {
+        self.index = (self.index + 1) % EXAMPLES.len();
+        self.rebuild();
+    }
+
+    fn toggle_parameter(&mut self) {
+        self.distance = match self.distance {
+            DistanceModel::P => DistanceModel::JukesCantor,
+            DistanceModel::JukesCantor => DistanceModel::P,
+        };
+        self.rebuild();
+    }
+
+    fn select_example(&mut self, id: &str) -> bool {
+        let Some(index) = EXAMPLES.iter().position(|entry| entry.id == id) else {
+            return false;
+        };
+        self.index = index;
+        self.rebuild();
+        true
+    }
+
+    fn build(&mut self, ctx: &mut BuildCtx) {
+        self.layout =
+            NjLayout::compute(ctx.window, self.trace.leaves.len(), self.trace.max_depth);
+        render(ctx, &self.trace, self.layout);
+    }
+
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Drawing
+// ---------------------------------------------------------------------------
+
+/// Width of the row-label gutter.
+const GUTTER: f32 = 104.0;
+
+/// Geometry: lower-triangle matrix on the left, phylogram on the right.
+#[derive(Clone, Copy, Debug)]
+pub struct NjLayout {
+    /// Edge length of one matrix cell.
+    pub cell: f32,
+    /// Font size for matrix values.
+    pub text: f32,
+    /// Left edge of the matrix block, labels included.
+    pub matrix_left: f32,
+    /// Top edge of the first matrix row.
+    pub matrix_top: f32,
+    /// Number of taxa in the example.
+    pub n: usize,
+    /// Left edge of the phylogram.
+    pub left: f32,
+    /// x of the deepest node.
+    pub right: f32,
+    /// y of the first leaf.
+    pub top: f32,
+    /// y of the last leaf.
+    pub bottom: f32,
+    /// Depth mapped to `right`.
+    pub max_depth: f32,
+}
+
+impl Default for NjLayout {
+    fn default() -> Self {
+        Self::compute(Vec2::new(1600.0, 900.0), 4, 1.0)
+    }
+}
+
+impl NjLayout {
+    /// Fits the triangle and the tree side by side.
+    pub fn compute(window: Vec2, n: usize, max_depth: f32) -> Self {
+        let n = n.max(1);
+        let cell = ((window.x * 0.20) / n as f32).clamp(30.0, 54.0);
+        let matrix_left = -window.x * 0.5 + 120.0;
+        let matrix_top = n as f32 * cell * 0.5 + 10.0;
+        let block_w = GUTTER + n as f32 * cell + 64.0;
+        let height = (window.y * 0.55).min(430.0);
+        Self {
+            cell,
+            text: (cell * 0.42).clamp(10.0, 20.0),
+            matrix_left,
+            matrix_top,
+            n,
+            left: matrix_left + block_w + 46.0,
+            right: window.x * 0.5 - 110.0,
+            top: height * 0.5,
+            bottom: -height * 0.5,
+            max_depth: max_depth.max(f32::EPSILON),
+        }
+    }
+
+    /// Centre of value cell `(row, col)`, with `col < row`.
+    pub fn matrix_cell(&self, row: usize, col: usize) -> Vec2 {
+        Vec2::new(
+            self.matrix_left + GUTTER + (col as f32 + 0.5) * self.cell,
+            self.matrix_top - (row as f32 + 0.5) * self.cell,
+        )
+    }
+
+    /// Centre of the row label of `row`.
+    pub fn row_label(&self, row: usize) -> Vec2 {
+        Vec2::new(
+            self.matrix_left + GUTTER * 0.5,
+            self.matrix_top - (row as f32 + 0.5) * self.cell,
+        )
+    }
+
+    /// Centre of the row sum of `row`.
+    pub fn row_sum(&self, row: usize) -> Vec2 {
+        Vec2::new(
+            self.matrix_left + GUTTER + self.n as f32 * self.cell + 26.0,
+            self.matrix_top - (row as f32 + 0.5) * self.cell,
+        )
+    }
+
+    /// Header over the first distance column.
+    pub fn head_distance(&self) -> Vec2 {
+        Vec2::new(
+            self.matrix_left + GUTTER + 0.5 * self.cell,
+            self.matrix_top + 0.4 * self.cell,
+        )
+    }
+
+    /// Header over the row sums.
+    pub fn head_sum(&self) -> Vec2 {
+        Vec2::new(
+            self.matrix_left + GUTTER + self.n as f32 * self.cell + 26.0,
+            self.matrix_top + 0.4 * self.cell,
+        )
+    }
+
+    /// y of the leaf in slot `slot`.
+    pub fn leaf_y(&self, slot: usize, n: usize) -> f32 {
+        if n <= 1 {
+            return (self.top + self.bottom) * 0.5;
+        }
+        let t = slot as f32 / (n as f32 - 1.0);
+        self.top + t * (self.bottom - self.top)
+    }
+
+    /// x of a node at `depth`.
+    pub fn depth_x(&self, depth: f32) -> f32 {
+        let t = (depth / self.max_depth).clamp(0.0, 1.0);
+        self.left + t * (self.right - self.left)
+    }
+
+    /// Left edge of the phylogram once the matrix has stepped aside.
+    pub fn alone_left(&self) -> f32 {
+        self.matrix_left
+    }
+
+    /// Right edge of the phylogram once the matrix has stepped aside, kept a
+    /// little inside the frame so the deepest label has room.
+    pub fn alone_right(&self) -> f32 {
+        self.right - 24.0
+    }
+
+    /// x of a node at `depth` when the tree has the whole width to itself.
+    pub fn alone_x(&self, depth: f32) -> f32 {
+        let t = (depth / self.max_depth).clamp(0.0, 1.0);
+        self.alone_left() + t * (self.alone_right() - self.alone_left())
+    }
+}
+
+/// A matrix value, a row label, a row sum, a header, or a leaf name.
+#[derive(Component)]
+pub enum Part {
+    /// Distance `(row, col)` of the round being explained.
+    Distance { row: usize, col: usize },
+    /// Row label: a taxon name or a cluster size.
+    Label { row: usize },
+    /// Row sum beside the triangle.
+    Sum { row: usize },
+    /// Column header over the triangle; only there while the matrix is.
+    Head,
+    /// Leaf name at the end of its branch.
+    Leaf { leaf: usize },
+}
+
+/// Spawns the matrix text and the leaf names; the tree is drawn each frame with
+/// gizmos, because it changes shape on every tick.
+fn render(ctx: &mut BuildCtx, trace: &NjTrace, layout: NjLayout) {
+    for row in 0..layout.n {
+        for col in 0..row {
+            let pos = layout.matrix_cell(row, col);
+            ctx.commands.spawn((
+                empty_text(ctx.font, layout.text, theme::TEXT_SECONDARY),
+                Transform::from_xyz(pos.x, pos.y, 1.0),
+                Part::Distance { row, col },
+                ViewMarker::Nj,
+            ));
+        }
+        let label = layout.row_label(row);
+        ctx.commands.spawn((
+            empty_text(ctx.font, layout.text, theme::ACCENT),
+            Transform::from_xyz(label.x, label.y, 1.0),
+            Part::Label { row },
+            ViewMarker::Nj,
+        ));
+        let sum = layout.row_sum(row);
+        ctx.commands.spawn((
+            empty_text(ctx.font, layout.text * 0.9, theme::TEXT_DIM),
+            Transform::from_xyz(sum.x, sum.y, 1.0),
+            Part::Sum { row },
+            ViewMarker::Nj,
+        ));
+    }
+
+    for (pos, phrase) in [
+        (layout.head_distance(), HEAD_D),
+        (layout.head_sum(), HEAD_R),
+    ] {
+        ctx.commands.spawn((
+            Text2d::new(phrase.get(ctx.lang)),
+            TextFont {
+                font: ctx.font.clone().into(),
+                font_size: (layout.text * 0.8).into(),
+                ..default()
+            },
+            TextColor(theme::TEXT_DIM),
+            Transform::from_xyz(pos.x, pos.y, 1.0),
+            Part::Head,
+            ViewMarker::Nj,
+        ));
+    }
+
+    for leaf in 0..trace.leaves.len() {
+        let y = layout.leaf_y(leaf, trace.leaves.len());
+        ctx.commands.spawn((
+            Text2d::new(trace.leaves[leaf].clone()),
+            TextFont {
+                font: ctx.font.clone().into(),
+                font_size: (layout.text * 0.95).into(),
+                ..default()
+            },
+            TextColor(theme::TEXT_SECONDARY),
+            Transform::from_xyz(0.0, y, 1.0),
+            Part::Leaf { leaf },
+            ViewMarker::Nj,
+        ));
+    }
+}
+
+/// An empty text bundle at `size`, filled in by the repaint system.
+fn empty_text(font: &Handle<Font>, size: f32, colour: Color) -> impl Bundle {
+    (
+        Text2d::new(""),
+        TextFont {
+            font: font.clone().into(),
+            font_size: size.into(),
+            ..default()
+        },
+        TextColor(colour),
+    )
+}
+
+/// Name of one side of a join: the taxon, or every taxon in the cluster.
+fn side_name(trace: &NjTrace, node: usize, lang: Lang) -> String {
+    if trace.nodes[node].leaf.is_some() {
+        return cluster_label(trace, node);
+    }
+    let names: Vec<&str> = trace
+        .descendants(node)
+        .iter()
+        .map(|leaf| trace.leaves[*leaf].as_str())
+        .collect();
+    let separator = match lang {
+        Lang::Zh => "、",
+        Lang::En => ", ",
+    };
+    names.join(separator)
+}
+
+/// Label for a cluster row: the taxon itself, or its first member plus an
+/// ellipsis, which tells two same-sized clusters apart.
+fn cluster_label(trace: &NjTrace, node: usize) -> String {
+    match trace.nodes[node].leaf {
+        Some(leaf) => trace.leaves[leaf].clone(),
+        None => format!("{}…", trace.leaves[trace.descendants(node)[0]]),
+    }
+}
+
+/// Repaints the matrix of the current round and draws the tree so far.
+pub fn sync(
+    demo: Res<Demo>,
+    playback: Res<Playback>,
+    mut gizmos: Gizmos,
+    mut parts: Query<(
+        &Part,
+        &mut Text2d,
+        &mut TextColor,
+        &mut Transform,
+        &mut Visibility,
+    )>,
+) {
+    let Some(state) = demo.driver::<State>() else {
+        return;
+    };
+    let trace = &state.trace;
+    let layout = state.layout;
+    let tick = playback.tick();
+    let joined = trace.joined_at(tick);
+    let steps = trace.merge_count();
+    let n = trace.leaves.len();
+
+    // The matrix is the one that decided this round; once every join is done it
+    // steps aside and leaves the tree alone on the screen.
+    let round = if tick == 0 {
+        Some(((0..n).collect::<Vec<_>>(), trace.initial.clone(), None))
+    } else if tick <= steps {
+        let step = &trace.steps[tick - 1];
+        Some((
+            step.active.clone(),
+            step.matrix.clone(),
+            Some((step.left, step.right)),
+        ))
+    } else {
+        None
+    };
+    // With no matrix to stand beside, the tree spreads over the whole width
+    // instead of hugging the right edge.
+    let alone = round.is_none();
+    let x_of = |depth: f32| {
+        if alone {
+            layout.alone_x(depth)
+        } else {
+            layout.depth_x(depth)
+        }
+    };
+
+    // A leaf whose parent has not been drawn yet is still waiting for a join,
+    // so it is shown as a bare label instead of an end of a branch.
+    let visible = trace.visible_nodes(joined);
+    let mut linked = vec![false; n];
+    for node in n..visible {
+        if let (Some(left), Some(right)) =
+            (trace.nodes[node].left, trace.nodes[node].right)
+        {
+            for child in [left, right] {
+                if child < n {
+                    linked[child] = true;
+                }
+            }
+        }
+    }
+
+    for (part, mut text, mut color, mut transform, mut visibility) in &mut parts {
+        match *part {
+            Part::Distance { row, col } => {
+                let Some((active, matrix, pair)) = &round else {
+                    *visibility = Visibility::Hidden;
+                    continue;
+                };
+                let size = active.len();
+                if row >= size || col >= row {
+                    *visibility = Visibility::Hidden;
+                    continue;
+                }
+                *visibility = Visibility::Visible;
+                let value = matrix[row * size + col];
+                let wanted = format!("{value:.3}");
+                if text.0 != wanted {
+                    text.0 = wanted;
+                }
+                let on_pair = pair.is_some_and(|(left, right)| {
+                    let left = active.iter().position(|node| *node == left);
+                    let right = active.iter().position(|node| *node == right);
+                    matches!((left, right), (Some(l), Some(r)) if
+                        (row == l && col == r) || (row == r && col == l))
+                });
+                color.0 = if on_pair {
+                    theme::WARM
+                } else {
+                    theme::TEXT_SECONDARY
+                };
+                let pos = layout.matrix_cell(row, col);
+                transform.translation.x = pos.x;
+                transform.translation.y = pos.y;
+            }
+            Part::Label { row } => {
+                let Some((active, _, _)) = &round else {
+                    *visibility = Visibility::Hidden;
+                    continue;
+                };
+                if row >= active.len() {
+                    *visibility = Visibility::Hidden;
+                    continue;
+                }
+                *visibility = Visibility::Visible;
+                let node = active[row];
+                let wanted = cluster_label(trace, node);
+                if text.0 != wanted {
+                    text.0 = wanted;
+                }
+                color.0 = if trace.nodes[node].leaf.is_some() {
+                    theme::ACCENT
+                } else {
+                    theme::WARM
+                };
+                let pos = layout.row_label(row);
+                transform.translation.x = pos.x;
+                transform.translation.y = pos.y;
+            }
+            Part::Sum { row } => {
+                let Some((active, matrix, _)) = &round else {
+                    *visibility = Visibility::Hidden;
+                    continue;
+                };
+                let size = active.len();
+                if row >= size {
+                    *visibility = Visibility::Hidden;
+                    continue;
+                }
+                *visibility = Visibility::Visible;
+                let sum: f32 = (0..size)
+                    .filter(|col| *col != row)
+                    .map(|col| matrix[row * size + col])
+                    .sum();
+                let wanted = format!("{sum:.3}");
+                if text.0 != wanted {
+                    text.0 = wanted;
+                }
+                let pos = layout.row_sum(row);
+                transform.translation.x = pos.x;
+                transform.translation.y = pos.y;
+            }
+            Part::Head => {
+                *visibility = if round.is_some() {
+                    Visibility::Visible
+                } else {
+                    Visibility::Hidden
+                };
+            }
+            Part::Leaf { leaf } => {
+                color.0 = if linked[leaf] {
+                    theme::TEXT_SECONDARY
+                } else {
+                    theme::TEXT_DIM
+                };
+                let x = x_of(trace.nodes[leaf].depth) + 16.0;
+                let y = layout.leaf_y(leaf, n);
+                transform.translation.x = x;
+                transform.translation.y = y;
+            }
+        }
+    }
+
+    // Node positions: leaves on their slots, joins midway between their two
+    // children. The arena puts every parent after its children, so one forward
+    // pass is enough.
+    let mut y = vec![0.0f32; trace.nodes.len()];
+    for (leaf, slot) in y.iter_mut().take(n).enumerate() {
+        *slot = layout.leaf_y(leaf, n);
+    }
+    for node in n..visible {
+        if let (Some(left), Some(right)) =
+            (trace.nodes[node].left, trace.nodes[node].right)
+        {
+            y[node] = (y[left] + y[right]) * 0.5;
+        }
+    }
+
+    for node in 0..visible {
+        let (Some(left), Some(right)) =
+            (trace.nodes[node].left, trace.nodes[node].right)
+        else {
+            continue;
+        };
+        let x = x_of(trace.nodes[node].depth);
+        let current = tick >= 1 && tick <= steps && trace.steps[tick - 1].node == node;
+        let colour = if current {
+            theme::WARM
+        } else {
+            theme::TEXT_DIM
+        };
+        gizmos.line_2d(Vec2::new(x, y[left]), Vec2::new(x, y[right]), colour);
+        gizmos.line_2d(
+            Vec2::new(x, y[left]),
+            Vec2::new(x_of(trace.nodes[left].depth), y[left]),
+            colour,
+        );
+        gizmos.line_2d(
+            Vec2::new(x, y[right]),
+            Vec2::new(x_of(trace.nodes[right].depth), y[right]),
+            colour,
+        );
+    }
+    // Tip dots make the unequal leaf depths easy to compare; a leaf still
+    // waiting for its join gets a faint one.
+    for leaf in 0..n {
+        let pos = Vec2::new(x_of(trace.nodes[leaf].depth), y[leaf]);
+        let colour = if linked[leaf] {
+            theme::ACCENT
+        } else {
+            theme::TEXT_DIM
+        };
+        gizmos.circle_2d(pos, 2.5, colour).resolution(10);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_triangle_and_the_tree_do_not_overlap() {
+        for window in [Vec2::new(1600.0, 900.0), Vec2::new(1000.0, 600.0)] {
+            let layout = NjLayout::compute(window, 6, 0.9);
+            let matrix_right = layout.row_sum(0).x + layout.cell;
+            assert!(matrix_right < layout.left, "{window:?}");
+            assert!(layout.right < window.x * 0.5);
+            assert!(layout.top < window.y * 0.5);
+            assert!(layout.bottom > -window.y * 0.5);
+        }
+    }
+
+    #[test]
+    fn depth_maps_left_to_right() {
+        let layout = NjLayout::compute(Vec2::new(1600.0, 900.0), 4, 0.5);
+        assert!((layout.depth_x(0.0) - layout.left).abs() < 1e-3);
+        assert!((layout.depth_x(0.5) - layout.right).abs() < 1e-3);
+        assert!(layout.depth_x(0.25) < layout.depth_x(0.4));
+        // Out-of-range depths clamp instead of drawing outside the panel.
+        assert!((layout.depth_x(9.0) - layout.right).abs() < 1e-3);
+    }
+
+    #[test]
+    fn rows_go_down_and_columns_go_right() {
+        let layout = NjLayout::compute(Vec2::new(1600.0, 900.0), 4, 0.5);
+        assert!(layout.matrix_cell(1, 0).y < layout.matrix_cell(0, 0).y);
+        assert!(layout.matrix_cell(2, 1).x > layout.matrix_cell(2, 0).x);
+        assert!(layout.row_label(0).x < layout.matrix_cell(0, 0).x);
+        assert!(layout.row_sum(0).x > layout.matrix_cell(3, 2).x);
+    }
+
+    #[test]
+    fn the_tree_widens_when_the_matrix_leaves() {
+        let layout = NjLayout::compute(Vec2::new(1600.0, 900.0), 4, 0.2);
+        // Once the matrix is gone the tree starts further left and covers more
+        // width than it did beside the triangle, and the deepest label still
+        // has room inside the frame.
+        assert!(layout.alone_x(0.0) < layout.depth_x(0.0));
+        assert!(layout.alone_right() - layout.alone_left() > layout.right - layout.left);
+        assert!(layout.alone_x(0.0) > -800.0);
+        assert!(layout.alone_x(0.2) + 16.0 < 800.0);
+    }
+
+    #[test]
+    fn two_clusters_of_the_same_size_are_named_differently() {
+        let entry = helixplay_core::nj::example("nj-strains").expect("built-in example");
+        let trace = entry.trace(DistanceModel::P);
+        let first = trace.steps[0].node;
+        let second = trace.steps[1].node;
+        assert_eq!(cluster_label(&trace, first), "st-03…");
+        assert_eq!(cluster_label(&trace, second), "st-05…");
+    }
+
+    #[test]
+    fn the_panel_reports_the_join_and_its_limbs() {
+        let demo = Demo::new(&Options {
+            scene: Some("nj".to_owned()),
+            ..Default::default()
+        });
+        let first = demo.stats(0, Lang::En);
+        assert!(
+            first[0].starts_with("p-distance · merge 0/"),
+            "{}",
+            first[0]
+        );
+        assert!(first[1].ends_with('—'), "{}", first[1]);
+
+        let second = demo.stats(1, Lang::En);
+        assert!(second[1].starts_with("smallest Q "), "{}", second[1]);
+        assert!(second[2].starts_with("limbs "), "{}", second[2]);
+    }
+
+    #[test]
+    fn the_caption_asks_then_names_each_join() {
+        let demo = Demo::new(&Options {
+            scene: Some("nj".to_owned()),
+            ..Default::default()
+        });
+        assert!(demo.narration(0, Lang::Zh).contains('？'));
+        assert!(demo.narration(1, Lang::Zh).contains("合并"));
+        let last = demo.narration(demo.timeline_len() - 1, Lang::Zh);
+        assert!(last.contains("叶子"), "{last}");
+    }
+}

@@ -17,10 +17,15 @@ use helixplay_core::change::{CoinTrace, EXAMPLES as CHANGE_EXAMPLES};
 use helixplay_core::codon::{Codon, codon_count};
 use helixplay_core::dp::EXAMPLES as DP_EXAMPLES;
 use helixplay_core::edit::EXAMPLES as EDIT_EXAMPLES;
+use helixplay_core::kmer::{EXAMPLES as KMER_EXAMPLES, KmerTrace};
+use helixplay_core::msa::{EXAMPLES as MSA_EXAMPLES, MsaTrace};
+use helixplay_core::nj::{EXAMPLES as NJ_EXAMPLES, NjTrace};
 use helixplay_core::score::Scoring;
 use helixplay_core::seq::{Alphabet, Sequence};
 use helixplay_core::tour::{EXAMPLES as TOUR_EXAMPLES, TourFrom, TourTrace};
-use helixplay_core::tree::{DistanceModel, EXAMPLES as TREE_EXAMPLES, TreeTrace};
+use helixplay_core::tree::{
+    DistanceModel, EXAMPLES as TREE_EXAMPLES, Linkage, TreeTrace,
+};
 
 #[derive(Parser)]
 #[command(
@@ -85,6 +90,9 @@ enum Command {
         /// Distance model: p or jc.
         #[arg(long, default_value = "p")]
         model: String,
+        /// Linkage: average, single or complete.
+        #[arg(long, default_value = "average")]
+        linkage: String,
     },
     /// Print the coin-change line, the picked coins and the greedy comparison.
     Change {
@@ -94,6 +102,27 @@ enum Command {
         /// Print the recurrence of every amount.
         #[arg(long)]
         steps: bool,
+    },
+    /// Print the neighbour-joining joins, their Q values and limb lengths.
+    Nj {
+        /// Example id (see `examples`).
+        #[arg(long, default_value = "nj-rates")]
+        example: String,
+        /// Distance model: p or jc.
+        #[arg(long, default_value = "p")]
+        model: String,
+    },
+    /// Print the k-mer index and every window of the query.
+    Kmer {
+        /// Example id (see `examples`).
+        #[arg(long, default_value = "kmer-read")]
+        example: String,
+    },
+    /// Print the merged block, the merge order and the conserved columns.
+    Msa {
+        /// Example id (see `examples`).
+        #[arg(long, default_value = "msa-reads")]
+        example: String,
     },
     /// Print the tourist grid, both routes and the scores they collect.
     Tour {
@@ -165,13 +194,38 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let trace = align(&a, &b, parse_mode(&mode), Scoring::default());
             print_alignment(&trace, false, false);
         }
-        Command::Tree { example, model } => {
+        Command::Tree {
+            example,
+            model,
+            linkage,
+        } => {
             let entry = TREE_EXAMPLES
                 .iter()
                 .find(|entry| entry.id == example)
                 .ok_or_else(|| format!("unknown example '{example}'"))?;
-            let trace = entry.trace(parse_model(&model));
+            let trace = entry.trace(parse_model(&model), parse_linkage(&linkage));
             print_tree(&trace);
+        }
+        Command::Nj { example, model } => {
+            let entry = NJ_EXAMPLES
+                .iter()
+                .find(|entry| entry.id == example)
+                .ok_or_else(|| format!("unknown example '{example}'"))?;
+            print_nj(&entry.trace(parse_model(&model)));
+        }
+        Command::Kmer { example } => {
+            let entry = KMER_EXAMPLES
+                .iter()
+                .find(|entry| entry.id == example)
+                .ok_or_else(|| format!("unknown example '{example}'"))?;
+            print_kmer(&entry.trace());
+        }
+        Command::Msa { example } => {
+            let entry = MSA_EXAMPLES
+                .iter()
+                .find(|entry| entry.id == example)
+                .ok_or_else(|| format!("unknown example '{example}'"))?;
+            print_msa(&entry.trace(Scoring::default()));
         }
         Command::Change { example, steps } => {
             let entry = CHANGE_EXAMPLES
@@ -203,6 +257,14 @@ fn parse_model(value: &str) -> DistanceModel {
     match value.to_ascii_lowercase().as_str() {
         "jc" | "jukes-cantor" => DistanceModel::JukesCantor,
         _ => DistanceModel::P,
+    }
+}
+
+fn parse_linkage(value: &str) -> Linkage {
+    match value.to_ascii_lowercase().as_str() {
+        "single" | "min" => Linkage::Single,
+        "complete" | "max" => Linkage::Complete,
+        _ => Linkage::Average,
     }
 }
 
@@ -249,6 +311,44 @@ fn examples() {
             entry.taxa[0].1.len()
         );
     }
+    println!("neighbour-joining examples");
+    for entry in NJ_EXAMPLES {
+        let trace = entry.trace(DistanceModel::P);
+        println!(
+            "  {:<12} {} / {:<26} {} taxa, deepest leaf {:.3}",
+            entry.id,
+            entry.zh,
+            entry.en,
+            entry.taxa.len(),
+            trace.max_depth
+        );
+    }
+    println!("k-mer examples");
+    for entry in KMER_EXAMPLES {
+        let trace = entry.trace();
+        println!(
+            "  {:<12} {} / {:<26} k={}, {} windows, {} hits",
+            entry.id,
+            entry.zh,
+            entry.en,
+            trace.k,
+            trace.window_count(),
+            trace.hits_until(trace.window_count())
+        );
+    }
+    println!("multiple-alignment examples");
+    for entry in MSA_EXAMPLES {
+        let trace = entry.trace(Scoring::default());
+        println!(
+            "  {:<12} {} / {:<26} {} rows, {} columns, {} conserved",
+            entry.id,
+            entry.zh,
+            entry.en,
+            trace.names.len(),
+            trace.columns,
+            trace.conserved_count()
+        );
+    }
     println!("coin-change examples");
     for entry in CHANGE_EXAMPLES {
         let trace = entry.trace();
@@ -282,6 +382,97 @@ fn examples() {
             entry.cols,
             trace.best_score,
             trace.greedy_score
+        );
+    }
+}
+
+/// Prints every join with the Q value that won and the two limbs it handed out.
+fn print_nj(trace: &NjTrace) {
+    println!(
+        "{} taxa   model {:?}   deepest leaf {:.3}",
+        trace.leaves.len(),
+        trace.model,
+        trace.max_depth
+    );
+    for (index, step) in trace.steps.iter().enumerate() {
+        println!(
+            "join {}  {:<12} + {:<12} d={:.3}  q={:+.3}  limbs {:.3} / {:.3}",
+            index + 1,
+            trace.leaves[trace.descendants(step.left)[0]],
+            trace.leaves[trace.descendants(step.right)[0]],
+            step.distance,
+            step.q,
+            step.left_limb,
+            step.right_limb
+        );
+    }
+    for leaf in 0..trace.leaves.len() {
+        println!(
+            "  {:<12} depth {:.3}",
+            trace.leaves[leaf], trace.nodes[leaf].depth
+        );
+    }
+}
+
+/// Prints the index, then one line per window: the k-mer and where it landed.
+fn print_kmer(trace: &KmerTrace) {
+    println!(
+        "k={}  {} windows, {} hits, index of {} distinct k-mers",
+        trace.k,
+        trace.window_count(),
+        trace.hits_until(trace.window_count()),
+        trace.index.len()
+    );
+    println!("target  {}", trace.target.text());
+    println!("query   {}", trace.query.text());
+    for probe in &trace.probes {
+        let hits = if probe.hits.is_empty() {
+            "-".to_owned()
+        } else {
+            probe
+                .hits
+                .iter()
+                .map(|at| at.to_string())
+                .collect::<Vec<_>>()
+                .join(",")
+        };
+        println!("  {:>2}  {:<8} target {hits}", probe.at + 1, probe.kmer);
+    }
+}
+
+/// Prints the merged block, one merge per line, then the conserved columns.
+fn print_msa(trace: &MsaTrace) {
+    println!(
+        "{} sequences, centre {}, {} columns, {} conserved",
+        trace.names.len(),
+        trace.names[trace.centre],
+        trace.columns,
+        trace.conserved_count()
+    );
+    let width = trace
+        .names
+        .iter()
+        .map(|name| name.chars().count())
+        .max()
+        .unwrap_or(0)
+        + 2;
+    for (name, row) in trace.names.iter().zip(&trace.rows) {
+        println!("{:<width$}{row}", name);
+    }
+    let marks: String = trace
+        .conserved
+        .iter()
+        .map(|same| if *same { '*' } else { '.' })
+        .collect();
+    println!("{:<width$}{marks}", "same");
+    for (index, step) in trace.steps.iter().enumerate() {
+        println!(
+            "merge {}  {:<10} score {:>3}  +{} columns  width {}",
+            index + 1,
+            trace.names[step.seq],
+            step.score,
+            step.inserted,
+            step.width()
         );
     }
 }

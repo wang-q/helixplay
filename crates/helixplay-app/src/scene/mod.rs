@@ -15,6 +15,9 @@ pub mod change;
 pub mod codon;
 pub mod dp;
 pub mod edit;
+pub mod kmer;
+pub mod msa;
+pub mod nj;
 pub mod table;
 pub mod tour;
 pub mod tree;
@@ -46,8 +49,14 @@ pub enum Scene {
     /// Scoring-based sequence alignment.
     #[default]
     Align,
+    /// k-mer seeding: the cheap pass that decides where to align.
+    Kmer,
     /// UPGMA dendrogram.
     Tree,
+    /// Neighbour joining: a tree with branch lengths.
+    Nj,
+    /// Several sequences spliced into one block.
+    Msa,
 }
 
 /// Gallery section.
@@ -61,10 +70,7 @@ pub enum Category {
     Pairwise,
     /// Distance-based clustering.
     Phylogeny,
-    /// Multiple alignment. No scene yet, so nothing constructs this variant;
-    /// the slot is here so the next scene files under the right heading and the
-    /// gallery keeps one heading per section.
-    #[allow(dead_code)]
+    /// Multiple alignment: one block, several rows.
     Multiple,
 }
 
@@ -92,6 +98,8 @@ pub enum Phase {
     Trace,
     /// Tree clusters being merged.
     Merge,
+    /// Reading a finished block back, one column at a time.
+    Scan,
 }
 
 /// What every scene publishes about itself: the gallery needs this without
@@ -121,26 +129,32 @@ impl Meta {
 }
 
 /// Every scene's metadata, in [`Scene::ALL`] order.
-pub static META: [&Meta; 7] = [
+pub static META: [&Meta; 10] = [
     &codon::META,
     &change::META,
     &tour::META,
     &dp::META,
     &edit::META,
     &align::META,
+    &kmer::META,
     &tree::META,
+    &nj::META,
+    &msa::META,
 ];
 
 impl Scene {
     /// Every scene, in the order the gallery lists them.
-    pub const ALL: [Scene; 7] = [
+    pub const ALL: [Scene; 10] = [
         Scene::Codon,
         Scene::Change,
         Scene::Tour,
         Scene::Dp,
         Scene::Edit,
         Scene::Align,
+        Scene::Kmer,
         Scene::Tree,
+        Scene::Nj,
+        Scene::Msa,
     ];
 
     /// Position in [`Scene::ALL`], which is also the driver index.
@@ -266,7 +280,7 @@ pub trait Driver: Send + Sync {
 #[derive(Resource)]
 pub struct Demo {
     scene: Scene,
-    drivers: [Box<dyn Driver>; 7],
+    drivers: [Box<dyn Driver>; 10],
     /// Example id from the command line that matched nothing.
     pub unknown_example: Option<String>,
 }
@@ -286,7 +300,10 @@ impl Demo {
                 Box::new(dp::State::new(options)),
                 Box::new(edit::State::new(options)),
                 Box::new(align::State::new(options)),
+                Box::new(kmer::State::new(options)),
                 Box::new(tree::State::new(options)),
+                Box::new(nj::State::new(options)),
+                Box::new(msa::State::new(options)),
             ],
             unknown_example: None,
         };
@@ -402,6 +419,12 @@ pub enum ViewMarker {
     Change,
     /// Entity belongs to the tourist grid.
     Tour,
+    /// Entity belongs to the k-mer strips.
+    Kmer,
+    /// Entity belongs to the neighbour-joining tree.
+    Nj,
+    /// Entity belongs to the multiple-alignment block.
+    Msa,
 }
 
 /// Embedded UI font, shared by the HUD and every scene label.
@@ -439,6 +462,9 @@ impl Plugin for ViewPlugin {
                 codon::sync.run_if(in_codon),
                 change::sync.run_if(in_change),
                 tour::sync.run_if(in_tour),
+                kmer::sync.run_if(in_kmer),
+                nj::sync.run_if(in_nj),
+                msa::sync.run_if(in_msa),
             )
                 .in_set(Frame::Paint),
         );
@@ -463,6 +489,21 @@ fn in_codon(demo: Res<Demo>) -> bool {
 /// True while the coin-change line is open.
 fn in_change(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Change
+}
+
+/// True while the neighbour-joining tree is open.
+fn in_nj(demo: Res<Demo>) -> bool {
+    demo.scene() == Scene::Nj
+}
+
+/// True while the k-mer strips are open.
+fn in_kmer(demo: Res<Demo>) -> bool {
+    demo.scene() == Scene::Kmer
+}
+
+/// True while the multiple-alignment block is open.
+fn in_msa(demo: Res<Demo>) -> bool {
+    demo.scene() == Scene::Msa
 }
 
 /// True while the tourist grid is open.
@@ -620,7 +661,10 @@ mod tests {
                 Category::Pairwise,
                 Category::Pairwise,
                 Category::Pairwise,
+                Category::Pairwise,
                 Category::Phylogeny,
+                Category::Phylogeny,
+                Category::Multiple,
             ]
         );
     }
@@ -706,6 +750,8 @@ mod handout_tests {
             Scene::Dp,
             Scene::Edit,
             Scene::Align,
+            Scene::Kmer,
+            Scene::Msa,
         ] {
             let demo = Demo::new(&Options {
                 scene: Some(format!("{scene:?}").to_ascii_lowercase()),

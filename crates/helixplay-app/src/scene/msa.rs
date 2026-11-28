@@ -1,0 +1,638 @@
+//! Multiple alignment: several sequences spliced into one block.
+//!
+//! The three scenes before this one fill a table for two sequences. Here the
+//! table has a row per sequence, and the work is the merge: every newcomer is
+//! aligned to the centre row, then spliced in — widening every existing row
+//! wherever it needs a gap. The last phase reads the finished block back one
+//! column at a time, because only columns where all rows agree can be compared.
+
+use bevy::prelude::*;
+use helixplay_core::msa::{EXAMPLES, MsaTrace};
+
+use crate::cli::Options;
+use crate::loc::{Lang, Phrase};
+use crate::playback::Playback;
+use crate::scene::{BuildCtx, Demo, Driver, Meta, Phase, Scene, ViewMarker};
+use crate::theme;
+
+/// What the gallery and the subtitle call this scene.
+pub static META: Meta = Meta {
+    scene: Scene::Msa,
+    name: Phrase::new("多序列比对", "Multiple alignment"),
+    subtitle: Phrase::new(
+        "多序列比对 · 逐条并入",
+        "Multiple alignment · one sequence at a time",
+    ),
+    tagline: Phrase::new(
+        "一条插空位，上面所有行都得跟着插",
+        "One gap widens every row above it",
+    ),
+    category: crate::scene::Category::Multiple,
+    aliases: &["msa", "multiple", "multi"],
+    handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
+};
+
+/// Row count label.
+const SEQUENCES: Phrase = Phrase::new("序列", "sequences");
+/// Which row the others were aligned against.
+const CENTRE: Phrase = Phrase::new("中心", "centre");
+/// Block width label.
+const COLUMNS: Phrase = Phrase::new("列数", "columns");
+/// Columns where every row agrees.
+const CONSERVED: Phrase = Phrase::new("保守列", "conserved");
+/// Label on the mark row under the block.
+const MARKS: Phrase = Phrase::new("保守", "same");
+
+/// The question, asked before the first merge.
+const OPENING: Phrase = Phrase::new(
+    "问：几条序列怎么排成一张表？先挑最像所有其它序列的那条当中心",
+    "Q: how do several sequences become one table? Start from the one closest to all the rest",
+);
+/// Closing sentence once every column has been read.
+const DONE: Phrase = Phrase::new(
+    "只有全同的列能直接横向比较，其余列是空位造成的错位",
+    "only columns where every row agrees can be compared across; the rest are gap-induced shifts",
+);
+
+const HANDOUT_1: Phrase = Phrase::new(
+    "两条比对只要一张表。四五条要排在一起，难的就不是算法而是列：一条序列插了一个空位，它上下每一行都得跟着插，否则后面的列全错开。",
+    "Two sequences need one table. Four or five need columns: when one sequence takes a gap, every other row has to take one too, or every column after it shifts.",
+);
+const HANDOUT_2: Phrase = Phrase::new(
+    "做法朴素：挑一条最像所有人的当中心，其余每条与它两两比对，再把结果并进来。并进来的空位会加宽整张表，所以表只会越拼越宽。",
+    "The method is plain: pick the sequence closest to all the others as the centre, align each of the rest against it, and splice the result in. Splicing adds columns, so the block only ever gets wider.",
+);
+const HANDOUT_3: Phrase = Phrase::new(
+    "先猜最后那行星号在数什么，再按 → 逐列读到头。它是每列一条：这一列所有行都相同才点亮。多序列比对的结论只在这些列上成立。",
+    "Guess what the stars under the block count, then press → to read to the end. One star per column, lit only when every row agrees. A multiple alignment only supports conclusions on those columns.",
+);
+
+/// Multiple-alignment state: which example, its trace, and where the block sits.
+pub struct State {
+    index: usize,
+    trace: MsaTrace,
+    layout: MsaLayout,
+    revision: u64,
+}
+
+impl State {
+    /// Builds the first example for the command line.
+    pub fn new(_options: &Options) -> Self {
+        let trace = EXAMPLES[0].trace(Default::default());
+        let layout = MsaLayout::compute(
+            Vec2::new(1600.0, 900.0),
+            trace.names.len(),
+            trace.columns,
+        );
+        Self {
+            index: 0,
+            trace,
+            layout,
+            revision: 0,
+        }
+    }
+
+    /// Current example.
+    fn example(&self) -> &'static helixplay_core::msa::MsaExample {
+        &EXAMPLES[self.index]
+    }
+
+    /// Rebuilds the trace after the example changed.
+    fn rebuild(&mut self) {
+        self.trace = self.example().trace(Default::default());
+        self.layout = MsaLayout::compute(
+            Vec2::new(1600.0, 900.0),
+            self.trace.names.len(),
+            self.trace.columns,
+        );
+        self.revision += 1;
+    }
+
+    /// Width of the block at `tick`; unmerged rows are still raw.
+    fn width_at(&self, tick: usize) -> usize {
+        self.trace
+            .rows_at(tick)
+            .iter()
+            .map(|row| row.len())
+            .max()
+            .unwrap_or(0)
+    }
+}
+
+impl Driver for State {
+    fn scene(&self) -> Scene {
+        Scene::Msa
+    }
+
+    fn timeline_len(&self) -> usize {
+        self.trace.timeline_len()
+    }
+
+    fn phase(&self, tick: usize) -> Phase {
+        if tick <= self.trace.merge_steps() {
+            Phase::Merge
+        } else {
+            Phase::Scan
+        }
+    }
+
+    fn stats(&self, tick: usize, lang: Lang) -> Vec<String> {
+        let trace = &self.trace;
+        let lit = trace.revealed_columns(tick);
+        let conserved = trace.conserved[..lit].iter().filter(|same| **same).count();
+        vec![
+            format!("{} {}", SEQUENCES.get(lang), trace.names.len()),
+            format!("{} {}", CENTRE.get(lang), trace.names[trace.centre]),
+            format!("{} {}", COLUMNS.get(lang), self.width_at(tick)),
+            format!("{} {}/{}", CONSERVED.get(lang), conserved, lit),
+        ]
+    }
+
+    fn narration(&self, tick: usize, lang: Lang) -> String {
+        let trace = &self.trace;
+        let merges = trace.merge_steps();
+        if tick == 0 {
+            return format!("{}：{}", OPENING.get(lang), trace.names[trace.centre]);
+        }
+        if tick <= merges {
+            return merge_line(trace, tick - 1, lang);
+        }
+        let column = trace.revealed_columns(tick).saturating_sub(1);
+        if tick + 1 == trace.timeline_len() {
+            return format!(
+                "{}：{} 列里 {} 列全同",
+                DONE.get(lang),
+                trace.columns,
+                trace.conserved_count()
+            );
+        }
+        column_line(trace, column, lang)
+    }
+
+    fn example_name(&self, lang: Lang) -> String {
+        match lang {
+            Lang::Zh => self.example().zh.to_owned(),
+            Lang::En => self.example().en.to_owned(),
+        }
+    }
+
+    fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    fn next_example(&mut self) {
+        self.index = (self.index + 1) % EXAMPLES.len();
+        self.rebuild();
+    }
+
+    fn toggle_parameter(&mut self) {}
+
+    fn select_example(&mut self, id: &str) -> bool {
+        let Some(index) = EXAMPLES.iter().position(|entry| entry.id == id) else {
+            return false;
+        };
+        self.index = index;
+        self.rebuild();
+        true
+    }
+
+    fn build(&mut self, ctx: &mut BuildCtx) {
+        self.layout =
+            MsaLayout::compute(ctx.window, self.trace.names.len(), self.trace.columns);
+        render(ctx, self.layout);
+    }
+
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
+/// Sentence for one merge.
+fn merge_line(trace: &MsaTrace, index: usize, lang: Lang) -> String {
+    let step = &trace.steps[index];
+    match lang {
+        Lang::Zh => format!(
+            "把 {} 对齐到中心：{} 分，插 {} 列空位，表宽 {} 列",
+            trace.names[step.seq],
+            step.score,
+            step.inserted,
+            step.width()
+        ),
+        Lang::En => format!(
+            "align {} to the centre: {} points, {} column(s) inserted, block {} wide",
+            trace.names[step.seq],
+            step.score,
+            step.inserted,
+            step.width()
+        ),
+    }
+}
+
+/// Sentence for one column being read back.
+fn column_line(trace: &MsaTrace, column: usize, lang: Lang) -> String {
+    let covered = trace.covered.get(column).copied().unwrap_or(0);
+    let residues: String = trace
+        .rows
+        .iter()
+        .map(|row| row.as_bytes().get(column).copied().unwrap_or(b'-') as char)
+        .collect();
+    match lang {
+        Lang::Zh if trace.conserved[column] => {
+            format!("第 {} 列：{} —— {} 条全同", column + 1, residues, covered)
+        }
+        Lang::Zh => format!(
+            "第 {} 列：{} —— {} 条里 {} 条相同",
+            column + 1,
+            residues,
+            trace.names.len(),
+            covered
+        ),
+        Lang::En if trace.conserved[column] => format!(
+            "column {}: {} — all {} agree",
+            column + 1,
+            residues,
+            covered
+        ),
+        Lang::En => format!(
+            "column {}: {} — {} of {} agree",
+            column + 1,
+            residues,
+            covered,
+            trace.names.len()
+        ),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Drawing
+// ---------------------------------------------------------------------------
+
+/// Space left of the block for the row names.
+const GUTTER: f32 = 118.0;
+
+/// Geometry of the block: a cell per residue, names in the gutter.
+#[derive(Clone, Copy, Debug)]
+pub struct MsaLayout {
+    /// Edge length of one residue cell.
+    pub cell: f32,
+    /// Font size inside a cell.
+    pub text: f32,
+    /// Left edge of column 0.
+    pub left: f32,
+    /// Top edge of row 0.
+    pub top: f32,
+    /// Cells down.
+    pub rows: usize,
+    /// Cells across.
+    pub cols: usize,
+}
+
+impl Default for MsaLayout {
+    fn default() -> Self {
+        Self::compute(Vec2::new(1600.0, 900.0), 3, 12)
+    }
+}
+
+impl MsaLayout {
+    /// Fits the block into the window, leaving a row under it for the marks.
+    pub fn compute(window: Vec2, rows: usize, cols: usize) -> Self {
+        use crate::scene::{BOTTOM_GUTTER, TOP_GUTTER};
+        let avail_w = (window.x - GUTTER - 120.0).max(120.0);
+        let avail_h = (window.y - TOP_GUTTER - BOTTOM_GUTTER).max(120.0);
+        let cell = (avail_w / cols.max(1) as f32)
+            .min(avail_h / (rows as f32 + 2.0))
+            .clamp(16.0, 80.0);
+        let block_w = cols.max(1) as f32 * cell;
+        // Block plus its mark row, centred in the band between the title block
+        // and the caption, so a four-row scene does not float near the top. The
+        // mark row is drawn at `rows + 0.6` cells (see `mark_pos`), so anything
+        // taller than that is empty space the block pays for by moving up.
+        let group_h = (rows.max(1) as f32 + 0.7) * cell;
+        Self {
+            cell,
+            text: (cell * 0.50).clamp(9.0, 26.0),
+            left: -(block_w + GUTTER) * 0.5 + GUTTER,
+            top: window.y * 0.5 - TOP_GUTTER - (avail_h - group_h) * 0.5,
+            rows: rows.max(1),
+            cols: cols.max(1),
+        }
+    }
+
+    /// Centre of the cell at `(row, col)`.
+    pub fn cell_center(&self, row: usize, col: usize) -> Vec2 {
+        Vec2::new(
+            self.left + (col as f32 + 0.5) * self.cell,
+            self.top - (row as f32 + 0.5) * self.cell,
+        )
+    }
+
+    /// Left edge of the name of `row`.
+    pub fn name_pos(&self, row: usize) -> Vec2 {
+        Vec2::new(self.left - GUTTER + 8.0, self.cell_center(row, 0).y)
+    }
+
+    /// Centre of the conservation mark under `col`.
+    pub fn mark_pos(&self, col: usize) -> Vec2 {
+        Vec2::new(
+            self.left + (col as f32 + 0.5) * self.cell,
+            self.top - (self.rows as f32 + 0.6) * self.cell,
+        )
+    }
+}
+
+/// Background of cell `(row, col)`; separate from [`Part`] because it carries
+/// no text and the repaint systems must not fight over the same query.
+#[derive(Component)]
+pub struct Cell {
+    /// Row of the cell.
+    pub row: usize,
+    /// Column of the cell.
+    pub col: usize,
+}
+
+/// A residue, a row name, or a column mark.
+#[derive(Component)]
+pub enum Part {
+    /// Residue at `(row, col)`.
+    Glyph { row: usize, col: usize },
+    /// Row name in the gutter.
+    Name { row: usize },
+    /// Conservation mark under column `col`.
+    Mark { col: usize },
+}
+
+/// Block fill, so the merged rows read as one shape.
+const CELL: Color = Color::srgba(0.075, 0.095, 0.130, 0.85);
+
+/// Spawns the block, the names, the mark row and the sweep bar.
+fn render(ctx: &mut BuildCtx, layout: MsaLayout) {
+    let size = Vec2::splat(layout.cell * 0.92);
+    for row in 0..layout.rows {
+        for col in 0..layout.cols {
+            let center = layout.cell_center(row, col);
+            ctx.commands.spawn((
+                Sprite::from_color(CELL, size),
+                Transform::from_xyz(center.x, center.y, 0.0),
+                Visibility::Hidden,
+                Cell { row, col },
+                ViewMarker::Msa,
+            ));
+            ctx.commands.spawn((
+                Text2d::new(""),
+                TextFont {
+                    font: ctx.font.clone().into(),
+                    font_size: layout.text.into(),
+                    ..default()
+                },
+                TextColor(theme::TEXT),
+                Transform::from_xyz(center.x, center.y, 1.0),
+                Part::Glyph { row, col },
+                ViewMarker::Msa,
+            ));
+        }
+        let name = layout.name_pos(row);
+        ctx.commands.spawn((
+            Text2d::new(""),
+            TextFont {
+                font: ctx.font.clone().into(),
+                font_size: (layout.text * 0.85).into(),
+                ..default()
+            },
+            TextColor(theme::TEXT_SECONDARY),
+            Transform::from_xyz(name.x, name.y, 1.0),
+            Part::Name { row },
+            ViewMarker::Msa,
+        ));
+    }
+
+    for col in 0..layout.cols {
+        let pos = layout.mark_pos(col);
+        ctx.commands.spawn((
+            Text2d::new(""),
+            TextFont {
+                font: ctx.font.clone().into(),
+                font_size: (layout.text * 0.9).into(),
+                ..default()
+            },
+            TextColor(theme::MATCH),
+            Transform::from_xyz(pos.x, pos.y, 1.0),
+            Part::Mark { col },
+            ViewMarker::Msa,
+        ));
+    }
+
+    // Name the mark row once, in the gutter it belongs to.
+    let marks = layout.mark_pos(0);
+    ctx.commands.spawn((
+        Text2d::new(MARKS.get(ctx.lang)),
+        TextFont {
+            font: ctx.font.clone().into(),
+            font_size: (layout.text * 0.85).into(),
+            ..default()
+        },
+        TextColor(theme::TEXT_DIM),
+        Transform::from_xyz(marks.x - GUTTER, marks.y, 1.0),
+        ViewMarker::Msa,
+    ));
+}
+
+/// Repaints the block for the current tick.
+pub fn sync(
+    demo: Res<Demo>,
+    playback: Res<Playback>,
+    mut gizmos: Gizmos,
+    mut cells: Query<(&Cell, &mut Transform, &mut Visibility), Without<Part>>,
+    mut parts: Query<
+        (&Part, &mut Text2d, &mut TextColor, &mut Transform),
+        Without<Cell>,
+    >,
+) {
+    let Some(state) = demo.driver::<State>() else {
+        return;
+    };
+    let trace = &state.trace;
+    let layout = state.layout;
+    let tick = playback.tick();
+    let rows = trace.rows_at(tick);
+    let merges = trace.merge_steps();
+    let lit = trace.revealed_columns(tick);
+    let merged = trace.merged_rows(tick);
+    let newest = if (1..=merges).contains(&tick) {
+        Some(trace.steps[tick - 1].seq)
+    } else {
+        None
+    };
+
+    for (cell, mut transform, mut visibility) in &mut cells {
+        // Only rows the block has reached get a cell; an unmerged row still
+        // shows its raw letters, so giving it a background would claim an
+        // alignment it does not have yet.
+        let placed = merged.get(cell.row).copied().unwrap_or(false)
+            && rows.get(cell.row).is_some_and(|row| cell.col < row.len());
+        *visibility = if placed {
+            Visibility::Visible
+        } else {
+            Visibility::Hidden
+        };
+        let center = layout.cell_center(cell.row, cell.col);
+        transform.translation.x = center.x;
+        transform.translation.y = center.y;
+    }
+
+    for (part, mut text, mut color, mut transform) in &mut parts {
+        match *part {
+            Part::Glyph { row, col } => {
+                let residue = rows
+                    .get(row)
+                    .and_then(|row| row.as_bytes().get(col))
+                    .copied();
+                let wanted =
+                    residue.map(|r| (r as char).to_string()).unwrap_or_default();
+                if text.0 != wanted {
+                    text.0 = wanted;
+                }
+                color.0 = match residue {
+                    None => theme::TEXT,
+                    Some(_) if !merged.get(row).copied().unwrap_or(false) => {
+                        theme::TEXT_DIM
+                    }
+                    Some(b'-') => theme::GAP,
+                    Some(_) if col < lit && trace.conserved[col] => theme::MATCH,
+                    Some(_) => theme::TEXT,
+                };
+                let center = layout.cell_center(row, col);
+                transform.translation.x = center.x;
+                transform.translation.y = center.y;
+            }
+            Part::Name { row } => {
+                let wanted = trace.names.get(row).cloned().unwrap_or_default();
+                if text.0 != wanted {
+                    text.0 = wanted;
+                }
+                color.0 = if newest == Some(row) {
+                    theme::WARM
+                } else if merged.get(row).copied().unwrap_or(false) {
+                    theme::TEXT_SECONDARY
+                } else {
+                    theme::TEXT_DIM
+                };
+                let pos = layout.name_pos(row);
+                transform.translation.x = pos.x;
+                transform.translation.y = pos.y;
+            }
+            Part::Mark { col } => {
+                let shown = col < lit;
+                let wanted = if !shown {
+                    String::new()
+                } else if trace.conserved[col] {
+                    "*".to_owned()
+                } else {
+                    "\u{00b7}".to_owned()
+                };
+                if text.0 != wanted {
+                    text.0 = wanted;
+                }
+                color.0 = if shown && trace.conserved[col] {
+                    theme::MATCH
+                } else {
+                    theme::TEXT_DIM
+                };
+                let pos = layout.mark_pos(col);
+                transform.translation.x = pos.x;
+                transform.translation.y = pos.y;
+            }
+        }
+    }
+
+    // The column being read gets a frame rather than a fill: a translucent bar
+    // over the letters hides the very residues it points at.
+    if let Some(col) = lit.checked_sub(1).filter(|_| tick > merges) {
+        let top = layout.cell_center(0, col);
+        let center = Vec2::new(
+            top.x,
+            top.y - (layout.rows as f32 - 1.0) * layout.cell * 0.5,
+        );
+        let size =
+            Vec2::new(layout.cell * 0.94, layout.rows as f32 * layout.cell * 0.94);
+        gizmos.rect_2d(center, size, theme::WARM);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_block_fits_the_smallest_window() {
+        let window = Vec2::new(1000.0, 600.0);
+        let layout = MsaLayout::compute(window, 4, 14);
+        let right = layout.left + layout.cols as f32 * layout.cell;
+        let bottom = layout.top - layout.rows as f32 * layout.cell;
+        assert!(right - layout.left + GUTTER <= window.x);
+        assert!(right < window.x * 0.5);
+        assert!(layout.cell >= 16.0);
+        assert!(layout.mark_pos(0).y < bottom);
+        assert!(layout.name_pos(0).x < layout.left);
+    }
+
+    /// The block and its mark row are centred in the band between the title and
+    /// the caption. Modelling the mark row taller than it is drawn would push
+    /// the whole block up by half a cell.
+    #[test]
+    fn the_block_sits_centred_between_the_title_and_the_caption() {
+        use crate::scene::{BOTTOM_GUTTER, TOP_GUTTER};
+
+        let band = (BOTTOM_GUTTER - TOP_GUTTER) * 0.5;
+        for (window, rows) in [
+            (Vec2::new(1600.0, 900.0), 4),
+            (Vec2::new(1600.0, 900.0), 5),
+            (Vec2::new(1000.0, 600.0), 5),
+        ] {
+            let layout = MsaLayout::compute(window, rows, 11);
+            let centre = (layout.top + layout.mark_pos(0).y) * 0.5;
+            assert!(
+                (centre - band).abs() < layout.cell * 0.15,
+                "{window:?} rows {rows}: group centre {centre} vs band centre {band}"
+            );
+        }
+    }
+
+    #[test]
+    fn columns_stay_in_order_and_rows_go_down() {
+        let layout = MsaLayout::compute(Vec2::new(1600.0, 900.0), 4, 12);
+        assert!(layout.cell_center(0, 1).x > layout.cell_center(0, 0).x);
+        assert!(layout.cell_center(1, 0).y < layout.cell_center(0, 0).y);
+        assert!((layout.mark_pos(3).y - (layout.top - 4.6 * layout.cell)).abs() < 1e-3);
+    }
+
+    #[test]
+    fn the_panel_counts_merges_and_conserved_columns() {
+        let demo = Demo::new(&Options {
+            scene: Some("msa".to_owned()),
+            ..Default::default()
+        });
+        let first = demo.stats(0, Lang::En);
+        assert_eq!(first[0], "sequences 4");
+        assert!(first[1].starts_with("centre "), "{}", first[1]);
+        // Nothing is read before the block is complete.
+        assert!(first[3].ends_with("0/0"), "{}", first[3]);
+
+        let last = demo.stats(demo.timeline_len() - 1, Lang::En);
+        assert!(last[3].starts_with("conserved "), "{}", last[3]);
+        assert!(!last[3].ends_with("0/0"), "{}", last[3]);
+    }
+
+    #[test]
+    fn the_caption_merges_then_reads_columns() {
+        let demo = Demo::new(&Options {
+            scene: Some("msa".to_owned()),
+            ..Default::default()
+        });
+        let first = demo.narration(0, Lang::Zh);
+        assert!(first.contains('？'), "{first}");
+        let merged = demo.narration(1, Lang::Zh);
+        assert!(merged.contains("空位"), "{merged}");
+        let reading = demo.narration(4, Lang::Zh);
+        assert!(reading.contains("列"), "{reading}");
+    }
+}

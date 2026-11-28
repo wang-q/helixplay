@@ -5,8 +5,9 @@
 比序列是生物学的日常：新测到一条 DNA，第一件事是去数据库里找最像的已知序列——像，往往
 意味着功能也像。下面这些表，就是把「像」算成一个数。
 
-按 `G` 打开画廊选场景，`T` 看这一屏的讲义。画廊分四段：**遗传密码子**（生物学起点）、
-**基础**（两个网格热身）、**双序列比对**（同一张表，从最小表走到打分）、**聚类**：
+按 `G` 打开画廊选场景，`T` 看这一屏的讲义。画廊分五段：**遗传密码子**（生物学起点）、
+**基础**（两个网格热身）、**双序列比对**（同一张表，从最小表走到打分，再加一屏种子索引）、
+**聚类**（UPGMA 与邻接法）、**多序列比对**（几条序列拼成一块）：
 
 - **遗传密码**：NHGRI 那张密码子轮。四层同心环依次读第一、第二、第三个碱基，最外圈落到
   氨基酸——同一个氨基酸的相邻密码子合成一块，所以 `Leu`、`Ser`、`Arg`、`Stop` 各出现两次；
@@ -27,8 +28,20 @@
   （局部），按 `M` 依次切换。每一格显示得分，当前格的三个候选来源（对角 / 上 / 左）用箭头
   标出，右上角实时显示当前最高分、一致度、匹配 / 错配 / 空位。回溯阶段逐格揭示路径与最终
   对齐结果。
+- **k-mer 种子**：整条序列比一遍太慢，先找"几乎一定对得上"的短串。目标序列的每个 k-mer
+  记下出现位置做成索引（上方那张表），查询序列从右往左滑窗，命中就在下方画出下划线——那些
+  就是种子。`E` 换成 k=3 的样例：命中更多也更碎，这就是 k 的取舍。
 - **系统发生树**：UPGMA 聚类。左边是距离矩阵热力图，每次合并后矩阵缩小一格；右边是
-  树在长高；当前合并的一对被高亮，右侧显示合并距离与节点高度。
+  树在长高；当前合并的一对被高亮，右侧显示合并距离与节点高度。`M` 在"平均 / 单链 / 全链"
+  三条合并规则与 p / JC 两个距离模型之间循环：单链只取两行里的最小值，会拉出长链；全链取
+  最大值，簇会被挤成球。
+- **邻接法**：UPGMA 假设每条枝的突变速度一样，画出来叶子都在一条横线上。邻接法先扣掉
+  "这一行离别人有多远"（`Q = (n−2)·d − r_i − r_j`），再把距离分给两根枝——叶子于是停在
+  不同深度，这就是系统发生树（phylogram）与树状图（dendrogram）的差别。左边给出每一轮
+  的矩阵与行和，右边那棵树随合并逐步长出来。
+- **多序列比对**：星形比对。先挑一条与其余所有序列总得分最高的做中心，再把每条序列按中心
+  逐个残基插进去，缺的地方垫空位——一行一行合进去，列宽跟着长。合完之后逐列扫一遍，
+  标出保守列（同一列全是同一个残基）。
 
 双序列比对那一组从这张最小的表起步，讲义里逐格填的就是它（`ABBA → ACA`）：右下角的 `2`
 是距离，回溯出来的编辑序列是 `A - C A`：
@@ -64,19 +77,31 @@
 
 ![系统发生树](docs/img/tree.jpg)
 
+邻接法那屏左边是每一轮的距离矩阵与行和（`Q` 就是拿这两样算的），右边那棵树按枝长画，
+叶子停在不同的深度：
+
+![邻接法：合并之后枝长各算各的](docs/img/nj.jpg)
+
+k-mer 种子那屏：上面是 k-mer 索引，中间是查询窗口，命中的位置在下面画下划线：
+
+![k-mer：命中即种子](docs/img/kmer.jpg)
+
+多序列比对把那几条序列拼成一块，逐列扫过去标出保守列：
+
+![多序列比对](docs/img/msa.jpg)
 ## 每一屏都有一张讲义
 
 按 `T` 打开**讲义卡**：这一屏在算什么、递推式长什么样、画面上的颜色和线分别读作什么、
 先按哪个键才能看到最值得看的那一步。卡片只读，`Esc` 或 `T` 关掉，`G` 换场景，`L` 中英
 切换；换场景后内容是下一个场景的。启动时默认不弹，底部提示行一直写着 `T 讲义`。
 
-七屏七份，各写在自己那一屏的文件里（`crates/helixplay-app/src/scene/<场景>.rs` 的
-`HANDOUT_n` 常量，中英各一句），按场景排成 2–4 段：查表、换零钱、曼哈顿游客两段，
-三个表格场景三段，比对与建树四段。不设固定小节，
+十屏十份，各写在自己那一屏的文件里（`crates/helixplay-app/src/scene/<场景>.rs` 的
+`HANDOUT_n` 常量，中英各一句），按场景排成 2–4 段：密码子两段；游客、最小表、k-mer、
+邻接法、多序列比对三段；换零钱、编辑距离、比对与建树四段。不设固定小节，
 简单的屏不必凑满四节，难的屏也不会被四个框压成四句。写法照展签与图注的规矩：一段一件
 事、先说要紧的、每个颜色和线型都有交代、末段先让你猜再看结果；依据见
 [`docs/REFERENCE.md`](docs/REFERENCE.md) §5。`cargo test` 会查段数、不重复、中英不缺，
-单段不超过 80 字（英文 240 字符），并确认七屏不是同一个段数。
+单段不超过 80 字（英文 240 字符），并确认十屏不是同一个段数。
 
 ![讲义卡：换零钱](docs/img/handout.jpg)
 
@@ -95,16 +120,17 @@ cargo run -p helixplay-app -- --scene tree --windowed    # 直接打开树场景
 
 | 参数 | 说明 |
 | --- | --- |
-| `--scene codon\|change\|tour\|dp\|edit\|align\|tree` | 打开哪个场景 |
+| `--scene codon\|change\|tour\|dp\|edit\|align\|kmer\|tree\|nj\|msa` | 打开哪个场景 |
 | `--gallery` | 启动就打开画廊（截图用） |
 | `--example <id>` | 内置样例 id（见下）；`--example AUG` 或任何三联体直接读那个密码子 |
 | `--mode global\|prefix\|local` | 比对递推式（树场景忽略） |
-| `--distance p\|jc` | 树的距离模型：p 距离或 Jukes–Cantor 修正 |
+| `--distance p\|jc` | 树的距离模型：p 距离或 Jukes–Cantor 修正（邻接法同样认） |
+| `--linkage average\|single\|complete` | 树的合并规则：平均（UPGMA）/ 单链 / 全链 |
 | `--lang zh\|en` | 界面语言 |
 | `--tick N` | 冻结在第 N 个状态（用于截图；超过末尾会被夹到末态） |
 | `--windowed` | 窗口模式 |
 | `--width / --height` | 窗口尺寸（逻辑像素），截图时有用 |
-| `--screenshot <path>` | 截一帧 PNG 后退出 |
+| `--screenshot <path>` | 截一帧 PNG 后退出（窗口是隐藏的：不盖桌面、不抢焦点） |
 | `--help-card` | 启动就打开帮助卡 |
 | `--handout` | 启动就打开讲义卡（等同开机按 `T`；截图用） |
 | `--no-hud` | 启动就隐藏 HUD，只留画面（等于按了 Tab） |
@@ -113,8 +139,9 @@ cargo run -p helixplay-app -- --scene tree --windowed    # 直接打开树场景
 改界面或讲义文案后要重拍时，不要一屏一条命令手跑：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools/shoot.ps1            # 七屏 + 讲义卡 + 画廊 → shots/review/
+powershell -ExecutionPolicy Bypass -File tools/shoot.ps1            # 十屏 + 讲义卡 + 画廊 → shots/review/
 powershell -ExecutionPolicy Bypass -File tools/shoot.ps1 -Set docs  # 刷新本文配图 → docs/img/
+py -3 tools/shot_stats.py bands shots/review/msa.png                # 构图先看数字，省得读整图
 ```
 
 ## 键盘
@@ -131,7 +158,7 @@ powershell -ExecutionPolicy Bypass -File tools/shoot.ps1 -Set docs  # 刷新本�
 | R | 从头重播 |
 | G | 打开 / 关闭画廊（↑↓ 选择，Enter 打开） |
 | E | 换下一个样例；密码子场景里是下一个三联体 |
-| M | 切换比对模式（全局 / 前缀 / 局部）或距离模型（p / JC） |
+| M | 切换比对模式（全局 / 前缀 / 局部），或树的合并规则与距离模型（p / JC） |
 | I | 密码子卡片：平面结构式 ⇄ 三维模型 |
 | L | 中英切换 |
 | T | 打开 / 关闭这一屏的讲义（两到四段，按场景复杂度） |
@@ -159,8 +186,14 @@ powershell -ExecutionPolicy Bypass -File tools/shoot.ps1 -Set docs  # 刷新本�
 | `dna-local` | 比对 | 两条 read 共享一段 `ACGT` 核心 |
 | `protein` | 比对 | `HEAGAWGHEE` vs `PAWHEAE`（Durbin 书里的例子） |
 | `dna-long` | 比对 | 21×20，用来看密集表格下的可读性 |
+| `kmer-read` | k-mer | k=4，两条 read 共享一段核心，命中有间隔 |
+| `kmer-short` | k-mer | k=3，命中更多也更碎 |
 | `apes` | 树 | 四种人科序列，12 个位点 |
 | `strains` | 树 | 六个菌株，16 个位点 |
+| `nj-rates` | 邻接法 | 四条序列，速率不同：叶子落在三个不同深度 |
+| `nj-strains` | 邻接法 | 六个菌株，枝长全为正，深度分五档 |
+| `msa-reads` | 多序列比对 | 四条 read，中间有一段共同的 `ACGT` 核心 |
+| `msa-protein` | 多序列比对 | 五条短肽，有一列全是同一个残基 |
 
 ## 离线工具
 
@@ -178,6 +211,10 @@ cargo run -p helixplay-core --example trace -- align --example dna-local --mode 
 cargo run -p helixplay-core --example trace -- edit --example edit-words   # 代价表 + 操作计数
 cargo run -p helixplay-core --example trace -- pair GATTACA GCATGCA        # 临时比对两条序列
 cargo run -p helixplay-core --example trace -- tree --example apes          # 距离矩阵 + 合并顺序
+cargo run -p helixplay-core --example trace -- tree --example apes --linkage single
+cargo run -p helixplay-core --example trace -- nj --example nj-rates        # Q 表 + 每次合并的两枝
+cargo run -p helixplay-core --example trace -- kmer --example kmer-read     # 索引 + 每个窗口的命中
+cargo run -p helixplay-core --example trace -- msa --example msa-reads      # 每次合并后的行
 ```
 
 `--` 后面才是工具自己的参数（前面的 `--` 属于 cargo）。`--steps` 会按填充顺序列出每一格：
@@ -231,7 +268,7 @@ tools/                   字体子集、网页打包脚本
 
 | 文件 | 内容 |
 | --- | --- |
-| [`docs/BASICS.md`](docs/BASICS.md) | 基础正文：密码子、换零钱、曼哈顿游客、编辑距离、动态编程、打分比对、系统发生树 |
+| [`docs/BASICS.md`](docs/BASICS.md) | 基础正文：密码子、换零钱、曼哈顿游客、编辑距离、动态编程、打分比对、k-mer 种子、系统发生树与邻接法、多序列比对 |
 | [`docs/REFERENCE.md`](docs/REFERENCE.md) | 参考文献清单：讲义站点、章节到场景的映射、引用键 |
 | [`docs/AMINO-ACIDS.md`](docs/AMINO-ACIDS.md) | 从 Flash 课件里解出来的 20 种氨基酸数值与 17 套密码表 |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | 架构决策、时间轴语义、扩展清单 |

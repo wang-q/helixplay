@@ -43,6 +43,9 @@ pub struct Options {
     /// Distance model for the tree: `p` or `jc`.
     #[arg(long)]
     pub distance: Option<String>,
+    /// Linkage for the tree: `average`, `single` or `complete`.
+    #[arg(long)]
+    pub linkage: Option<String>,
     /// Open the help card on start (useful for screenshots).
     #[arg(long)]
     pub help_card: bool,
@@ -78,6 +81,7 @@ impl Default for Options {
             lang: None,
             mode: None,
             distance: None,
+            linkage: None,
             help_card: false,
             handout: false,
             no_hud: false,

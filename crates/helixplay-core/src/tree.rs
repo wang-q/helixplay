@@ -1,8 +1,10 @@
 //! Distance-based tree building, recorded as replayable merge steps.
 //!
-//! Only UPGMA is wired up: it produces an ultrametric tree, so a dendrogram
-//! draws straight from the merge heights and the demo can show the distance
-//! matrix shrinking next to the tree growing.
+//! Every run picks the closest pair, merges it, and re-measures the new cluster
+//! against the rest. What changes between methods is only that last step: the
+//! average of the two rows (UPGMA), the smaller of them (single linkage), or the
+//! larger (complete linkage). All three produce a dendrogram whose heights are
+//! the merge distances, so the viewer draws them the same way.
 
 use crate::seq::Sequence;
 
@@ -22,6 +24,29 @@ impl DistanceModel {
         match self {
             DistanceModel::P => "p",
             DistanceModel::JukesCantor => "JC",
+        }
+    }
+}
+
+/// How a merged cluster is measured against the clusters still in the matrix.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Linkage {
+    /// UPGMA: the size-weighted average of the two rows.
+    #[default]
+    Average,
+    /// Single linkage: the smaller of the two rows, so clusters chain up.
+    Single,
+    /// Complete linkage: the larger of the two rows, so clusters stay compact.
+    Complete,
+}
+
+impl Linkage {
+    /// Short label for the viewer.
+    pub fn tag(self) -> &'static str {
+        match self {
+            Linkage::Average => "avg",
+            Linkage::Single => "min",
+            Linkage::Complete => "max",
         }
     }
 }
@@ -164,11 +189,11 @@ pub struct TreeTrace {
     pub initial: Vec<f32>,
 }
 
-/// Clusters taxa bottom-up by average linkage.
+/// Clusters taxa bottom-up, merging the closest pair until one root is left.
 ///
 /// Requires at least one taxon and equal-length sequences. Ties are broken by
 /// the first pair in index order, so a fixed input always yields one trace.
-pub fn upgma(taxa: &[Sequence], model: DistanceModel) -> TreeTrace {
+pub fn cluster(taxa: &[Sequence], model: DistanceModel, linkage: Linkage) -> TreeTrace {
     assert!(!taxa.is_empty(), "upgma needs at least one taxon");
     let start = distance_matrix(taxa, model);
     let size = taxa.len();
@@ -242,8 +267,15 @@ pub fn upgma(taxa: &[Sequence], model: DistanceModel) -> TreeTrace {
             for (col, &other) in keep.iter().enumerate() {
                 next_cells[row * width + col] = cells[k * n + other];
             }
-            // Average linkage weights each cluster by how many leaves it holds.
-            let d = (wi * cells[k * n + bi] + wj * cells[k * n + bj]) / (wi + wj);
+            // Only this line separates the three methods: a weighted average
+            // (UPGMA), the closer of the two rows, or the farther one.
+            let d = match linkage {
+                Linkage::Average => {
+                    (wi * cells[k * n + bi] + wj * cells[k * n + bj]) / (wi + wj)
+                }
+                Linkage::Single => cells[k * n + bi].min(cells[k * n + bj]),
+                Linkage::Complete => cells[k * n + bi].max(cells[k * n + bj]),
+            };
             next_cells[row * width + new_index] = d;
             next_cells[new_index * width + row] = d;
         }
@@ -334,8 +366,8 @@ impl TreeExample {
     }
 
     /// Builds the clustering trace for this example.
-    pub fn trace(&self, model: DistanceModel) -> TreeTrace {
-        upgma(&self.taxa(), model)
+    pub fn trace(&self, model: DistanceModel, linkage: Linkage) -> TreeTrace {
+        cluster(&self.taxa(), model, linkage)
     }
 }
 
@@ -380,7 +412,7 @@ mod tests {
     #[test]
     fn every_example_builds_a_rooted_tree() {
         for entry in EXAMPLES {
-            let trace = entry.trace(DistanceModel::P);
+            let trace = entry.trace(DistanceModel::P, Linkage::Average);
             assert_eq!(trace.nodes.len(), 2 * entry.taxa.len() - 1, "{}", entry.id);
             assert_eq!(trace.descendants(trace.root).len(), entry.taxa.len());
         }
@@ -388,7 +420,9 @@ mod tests {
 
     #[test]
     fn the_ape_example_groups_human_with_chimp() {
-        let trace = example("apes").unwrap().trace(DistanceModel::P);
+        let trace = example("apes")
+            .unwrap()
+            .trace(DistanceModel::P, Linkage::Average);
         let first = &trace.steps[0];
         assert_eq!(first.left, 0);
         assert_eq!(first.right, 1);
@@ -418,7 +452,7 @@ mod tests {
     #[test]
     fn upgma_merges_the_closest_pair_first() {
         let taxa = vec![seq("a", "AAAA"), seq("b", "AAAT"), seq("c", "AATT")];
-        let trace = upgma(&taxa, DistanceModel::P);
+        let trace = cluster(&taxa, DistanceModel::P, Linkage::Average);
         assert_eq!(trace.steps.len(), 2);
         assert_eq!(trace.nodes.len(), 5);
 
@@ -443,7 +477,7 @@ mod tests {
             seq("d", "AGGTTCGA"),
             seq("e", "AGGTTCAA"),
         ];
-        let trace = upgma(&taxa, DistanceModel::JukesCantor);
+        let trace = cluster(&taxa, DistanceModel::JukesCantor, Linkage::Average);
         assert_eq!(trace.nodes.len(), 2 * taxa.len() - 1);
         for pair in trace.steps.windows(2) {
             assert!(pair[1].height >= pair[0].height - 1e-6);
@@ -454,8 +488,49 @@ mod tests {
     }
 
     #[test]
+    fn linkage_changes_the_shape_not_the_leaves() {
+        let taxa = vec![
+            seq("a", "AAAAAAAA"),
+            seq("b", "AAAAAAAT"),
+            seq("c", "AAAAAATT"),
+            seq("d", "TTTTTTTT"),
+        ];
+        let average = cluster(&taxa, DistanceModel::P, Linkage::Average);
+        let single = cluster(&taxa, DistanceModel::P, Linkage::Single);
+        let complete = cluster(&taxa, DistanceModel::P, Linkage::Complete);
+
+        for trace in [&average, &single, &complete] {
+            assert_eq!(trace.nodes.len(), 2 * taxa.len() - 1);
+            assert_eq!(trace.descendants(trace.root).len(), taxa.len());
+            for pair in trace.steps.windows(2) {
+                assert!(pair[1].distance >= pair[0].distance - 1e-6);
+            }
+        }
+        // Single linkage chains: the new cluster keeps the smaller distance to
+        // everything, so later merges happen as early as possible.
+        assert!(single.max_height() <= complete.max_height() + 1e-6);
+        assert!(single.steps[2].distance <= average.steps[2].distance + 1e-6);
+        assert!(complete.steps[2].distance >= average.steps[2].distance - 1e-6);
+    }
+
+    #[test]
+    fn single_linkage_keeps_the_minimum_and_complete_the_maximum() {
+        let taxa = vec![
+            seq("a", "AAAAAAAA"),
+            seq("b", "AAAAAAAT"),
+            seq("c", "AAAAAATT"),
+        ];
+        let single = cluster(&taxa, DistanceModel::P, Linkage::Single);
+        let complete = cluster(&taxa, DistanceModel::P, Linkage::Complete);
+        // The second merge joins the cluster {a,b} to c: single linkage keeps
+        // the smaller of d(a,c) and d(b,c), complete the larger.
+        assert!((single.steps[1].distance - 0.125).abs() < 1e-6);
+        assert!((complete.steps[1].distance - 0.25).abs() < 1e-6);
+    }
+
+    #[test]
     fn upgma_of_one_taxon_is_the_leaf_itself() {
-        let trace = upgma(&[seq("solo", "ACGT")], DistanceModel::P);
+        let trace = cluster(&[seq("solo", "ACGT")], DistanceModel::P, Linkage::Average);
         assert_eq!(trace.root, 0);
         assert!(trace.steps.is_empty());
         assert_eq!(trace.descendants(trace.root), vec![0]);
@@ -465,6 +540,6 @@ mod tests {
     #[should_panic(expected = "equal length")]
     fn unequal_sequences_are_rejected() {
         let taxa = vec![seq("a", "ACGT"), seq("b", "ACG")];
-        upgma(&taxa, DistanceModel::P);
+        cluster(&taxa, DistanceModel::P, Linkage::Average);
     }
 }

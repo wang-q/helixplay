@@ -168,10 +168,12 @@ fn window(options: &Options) -> Window {
         } else {
             WindowMode::BorderlessFullscreen(MonitorSelection::Primary)
         },
-        // A capture run must not pull focus away from whatever the user is
-        // doing: the window is created with winit's `with_active(false)`, so it
-        // still renders but never becomes the active window. Windows only; the
-        // docs above `Window::focused` list the platforms that ignore it.
+        // A capture run must stay out of the user's way. `focused: false` alone
+        // is not enough: winit still shows the window, so every capture paints
+        // a 1600x900 rectangle over whatever the user is looking at. Hiding it
+        // keeps the surface alive (Bevy renders hidden windows) while nothing
+        // appears on screen and nothing can take focus.
+        visible: options.screenshot.is_none(),
         focused: options.screenshot.is_none(),
         present_mode: PresentMode::AutoVsync,
         window_theme: Some(WindowTheme::Dark),
@@ -532,17 +534,22 @@ mod tests {
         ));
     }
 
-    /// A capture run is background work: it must not steal the keyboard or the
-    /// mouse from whatever the user is doing.
+    /// A capture run is background work: it must not paint over the screen, and
+    /// it must not steal the keyboard from whatever the user is doing. Hiding
+    /// the window is what stops the rectangle from appearing; `focused` alone
+    /// still shows it. The rendered pixels are identical either way, so the
+    /// capture does not care.
     #[test]
-    fn screenshot_windows_start_unfocused() {
+    fn screenshot_windows_stay_hidden_and_unfocused() {
         use clap::Parser;
 
         use crate::cli::Options;
 
         let options = Options::parse_from(["helixplay", "--screenshot", "shots/a.png"]);
+        assert!(!window(&options).visible);
         assert!(!window(&options).focused);
         let plain = Options::parse_from(["helixplay", "--windowed"]);
+        assert!(window(&plain).visible);
         assert!(window(&plain).focused);
     }
 

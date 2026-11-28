@@ -744,10 +744,13 @@ mod tests {
                 Row::Heading(Category::Basics),
                 Row::Heading(Category::Pairwise),
                 Row::Heading(Category::Phylogeny),
+                Row::Heading(Category::Multiple),
             ]
         );
-        // A section with no scene must not leave an empty heading behind.
-        assert!(!headings.contains(&Row::Heading(Category::Multiple)));
+        // One heading per section: a category split in two would list twice.
+        for pair in headings.windows(2) {
+            assert_ne!(pair[0], pair[1]);
+        }
     }
 
     #[test]

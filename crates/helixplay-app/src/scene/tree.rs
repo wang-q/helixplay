@@ -8,7 +8,7 @@
 
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
-use helixplay_core::tree::{DistanceModel, EXAMPLES, TreeTrace};
+use helixplay_core::tree::{DistanceModel, EXAMPLES, Linkage, TreeTrace};
 
 use crate::cli::Options;
 use crate::loc::{Lang, Loc, Phrase};
@@ -34,6 +34,12 @@ pub static META: Meta = Meta {
 const DISTANCE_P: Phrase = Phrase::new("p 距离", "p-distance");
 /// Jukes-Cantor correction.
 const DISTANCE_JC: Phrase = Phrase::new("JC 修正", "JC corrected");
+/// Average linkage: the UPGMA rule.
+const LINKAGE_AVERAGE: Phrase = Phrase::new("平均链", "average");
+/// Single linkage.
+const LINKAGE_SINGLE: Phrase = Phrase::new("单链", "single");
+/// Complete linkage.
+const LINKAGE_COMPLETE: Phrase = Phrase::new("全链", "complete");
 /// Merge counter.
 const MERGE: Phrase = Phrase::new("合并", "merge");
 /// Merge distance.
@@ -54,12 +60,12 @@ const HANDOUT_2: Phrase = Phrase::new(
     "Each round merges the closest pair until one root is left; the matrix shrinks as it goes, and the top line names the merge and its distance. To get groups, cut the tree at a height.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "新簇到别人的距离取加权平均（UPGMA），簇越大权重越高，不是简单取两者较小值；节点高度是这次距离的一半，越晚合并越高。",
-    "A new cluster's distance is the size-weighted average (UPGMA): bigger clusters carry more weight, so it is not simply the smaller of the two. Node height is half the merge distance, so later merges sit higher.",
+    "新簇到别人的距离有三种算法：平均链取加权平均（簇越大权重越高），单链取两者较小，全链取较大。节点高度都是这次距离的一半。",
+    "Three rules set a new cluster's distance: average linkage takes the size-weighted mean, single takes the smaller of the two rows, complete the larger. Every node's height is half that distance.",
 );
 const HANDOUT_4: Phrase = Phrase::new(
-    "要合并的那对标成暖色。先猜哪两个最近，再按 → 核对；M 换 JC 修正：差异超过 75% 就分不出远近，修正把它拉开。",
-    "The pair about to merge is tinted. Guess which two are closest, then press → to check. M switches to JC: past 75% difference raw distances saturate, and the correction pulls them apart.",
+    "要合并的那对标成暖色。先猜哪两个最近，再按 → 核对。M 依次换：JC 修正（差异过 75% 就分不出远近）、单链、全链——单链爱串成一条，全链把簇压紧。",
+    "The pair about to merge is tinted. Guess which two are closest, then press → to check. M cycles: JC correction (past 75% difference nothing is far), single linkage, complete linkage — single chains, complete packs.",
 );
 
 /// Tree state: which example, its trace, the model, and where it is drawn.
@@ -67,6 +73,7 @@ pub struct State {
     index: usize,
     trace: TreeTrace,
     distance: DistanceModel,
+    linkage: Linkage,
     layout: TreeLayout,
     revision: u64,
 }
@@ -83,10 +90,21 @@ impl State {
             Some("jc") | Some("jukes-cantor") => DistanceModel::JukesCantor,
             _ => DistanceModel::P,
         };
+        let linkage = match options
+            .linkage
+            .as_deref()
+            .map(str::to_ascii_lowercase)
+            .as_deref()
+        {
+            Some("single") | Some("min") => Linkage::Single,
+            Some("complete") | Some("max") => Linkage::Complete,
+            _ => Linkage::Average,
+        };
         Self {
             index: 0,
-            trace: EXAMPLES[0].trace(distance),
+            trace: EXAMPLES[0].trace(distance, linkage),
             distance,
+            linkage,
             layout: TreeLayout::default(),
             revision: 0,
         }
@@ -99,7 +117,7 @@ impl State {
 
     /// Rebuilds the trace after the example or the model changed.
     fn rebuild(&mut self) {
-        self.trace = self.example().trace(self.distance);
+        self.trace = self.example().trace(self.distance, self.linkage);
         self.revision += 1;
     }
 }
@@ -123,6 +141,11 @@ impl Driver for State {
             DistanceModel::P => DISTANCE_P.get(lang),
             DistanceModel::JukesCantor => DISTANCE_JC.get(lang),
         };
+        let linkage = match self.linkage {
+            Linkage::Average => LINKAGE_AVERAGE.get(lang),
+            Linkage::Single => LINKAGE_SINGLE.get(lang),
+            Linkage::Complete => LINKAGE_COMPLETE.get(lang),
+        };
         let step = trace.steps.get(tick.min(trace.merge_count()));
         let (distance, height) = match step {
             Some(step) => (
@@ -135,7 +158,7 @@ impl Driver for State {
             ),
         };
         [
-            model.to_owned(),
+            format!("{linkage} · {model}"),
             format!("{} {}/{}", MERGE.get(lang), tick, trace.merge_count()),
             distance,
             height,
@@ -163,10 +186,20 @@ impl Driver for State {
         self.rebuild();
     }
 
+    /// One key, four named combinations: the corrected distance first, then the
+    /// two linkage rules that trade chaining against compactness.
     fn toggle_parameter(&mut self) {
-        self.distance = match self.distance {
-            DistanceModel::P => DistanceModel::JukesCantor,
-            DistanceModel::JukesCantor => DistanceModel::P,
+        (self.distance, self.linkage) = match (self.distance, self.linkage) {
+            (DistanceModel::P, _) => (DistanceModel::JukesCantor, Linkage::Average),
+            (DistanceModel::JukesCantor, Linkage::Average) => {
+                (DistanceModel::JukesCantor, Linkage::Single)
+            }
+            (DistanceModel::JukesCantor, Linkage::Single) => {
+                (DistanceModel::JukesCantor, Linkage::Complete)
+            }
+            (DistanceModel::JukesCantor, Linkage::Complete) => {
+                (DistanceModel::P, Linkage::Average)
+            }
         };
         self.rebuild();
     }
@@ -676,17 +709,41 @@ mod tests {
         });
         let lines = demo.stats(0, Lang::En);
         assert_eq!(lines[1], "merge 0/3");
-        assert_eq!(lines[0], "p-distance");
+        assert_eq!(lines[0], "average · p-distance");
     }
 
     #[test]
-    fn m_switches_the_distance_model() {
+    fn m_cycles_distance_then_linkage() {
         let mut demo = Demo::new(&Options {
             scene: Some("tree".to_owned()),
             ..Default::default()
         });
-        demo.toggle_parameter();
-        assert_eq!(demo.stats(0, Lang::En)[0], "JC corrected");
+        let mut seen = Vec::new();
+        for _ in 0..4 {
+            seen.push(demo.stats(0, Lang::En)[0].clone());
+            demo.toggle_parameter();
+        }
+        assert_eq!(
+            seen,
+            vec![
+                "average · p-distance",
+                "average · JC corrected",
+                "single · JC corrected",
+                "complete · JC corrected",
+            ]
+        );
+        // Four flips come back to where they started.
+        assert_eq!(demo.stats(0, Lang::En)[0], "average · p-distance");
+    }
+
+    #[test]
+    fn the_linkage_flag_opens_the_matching_rule() {
+        let demo = Demo::new(&Options {
+            scene: Some("tree".to_owned()),
+            linkage: Some("complete".to_owned()),
+            ..Default::default()
+        });
+        assert_eq!(demo.stats(0, Lang::En)[0], "complete · p-distance");
     }
 
     #[test]

@@ -9,7 +9,8 @@
 
 ## 0. 一句话状态
 
-七个场景（密码子轮、换零钱、曼哈顿游客、动态编程、编辑距离、序列比对、系统发生树）、
+十个场景（密码子轮、换零钱、曼哈顿游客、动态编程、编辑距离、序列比对、k-mer 种子、
+系统发生树、邻接法、多序列比对）、
 氨基酸卡（12 行数值 + 结构图）、**每屏一张讲义卡（`T`）**、画廊、离线工具与网页版都已
 落地，桌面下逐场景截图核过，`fmt` / `clippy -D warnings` / 全量测试全绿。**代码已按场景
 切开**：一屏一个文件（core 的算法+样例、app 的状态+文案+绘制），`scene/mod.rs` 只剩注册表；
@@ -17,8 +18,9 @@ crate 收到两个（只为躲 Bevy 而存在的 `helixplay-utils` 变成 `core/
 "初学者第一眼看不懂画面"补的：按 `T` 打开（默认不弹），按场景复杂度分 2–4 段，不立小节——
 简单的屏两段讲完，比对与建树才铺到四段。换零钱与游客是从 Lopresti 的 Lecture 10 搬进来的两个入门场景。网页版停在 dev 包，
 浏览器里只到"打得开、键盘能用"的程度；`F11` / `F12` 两个系统键只有代码路径验过，没人真正按过。
-序列比对的递推式有三档（全局 / 前缀 / 局部，`M` 循环），画廊分五类，"多序列比对"一类已
-留位、暂无场景。
+序列比对的递推式有三档（全局 / 前缀 / 局部，`M` 循环），树的合并规则有三档（平均 / 单链 /
+全链，`M` 与距离模型一起循环），画廊五类都已有场景：系统发生树那类多了邻接法，"多序列比对"
+那一类从留位变成了真的一屏。
 
 按初学者视角复查过一轮后补的"第一分钟"：裸跑默认进**换零钱**、停在 tick 0 且不自动播放，
 首帧旁白先说这一屏要回答什么；底部提示行把 `T 讲义` 拆出来、用强调色打头；换零钱上方多一行
@@ -30,7 +32,7 @@ crate 收到两个（只为躲 Bevy 而存在的 `helixplay-utils` 变成 `core/
 
 ### 1.1 明确的空白
 
-1. **浏览器里把七个场景走一遍**。`dist-web/` 是 dev 包（`tools/build_wasm.ps1` 刚重建过，
+1. **浏览器里把十个场景走一遍**。`dist-web/` 是 dev 包（`tools/build_wasm.ps1` 刚重建过，
    116 MB），双击 `serve.cmd` 起服务。要看的是：密码子卡片的结构图在 WebGPU 下能否解码
    （`Image::from_buffer` 与桌面同一条路径，但没在浏览器里看过）、`Tab` 隐藏是否漏掉某块、
    帮助卡汉字是否齐全（字体子集是同一份，桌面核过）、滚轮/键盘在 canvas 焦点下是否都收得到。
@@ -58,10 +60,15 @@ crate 收到两个（只为躲 Bevy 而存在的 `helixplay-utils` 变成 `core/
 7. **网页版 URL 参数**。`Options::from_env` 在 wasm 下直接返回 `default()`，接上
    `location.search` 就能分享 `?scene=codon&example=AUG`。桌面侧已有同名参数，解析逻辑
    可以共用一份。
-8. **多序列比对**。画廊里已经预留了 `Category::Multiple`（第五类），没有场景，所以不出标题
-   行。这是"双序列比对"之后的下一步：把两两比对的结果合并成公共列。按 `ARCHITECTURE` §7
-   的七步走（`core/msa.rs` + `app/scene/msa.rs`），动手前先定 `1000×600` 下三条以上序列
-   的列宽——现在 `table.rs` 的网格是按两条序列写死的。
+8. **多序列比对只有星形**。现在挑一条中心、逐条往里插，中心选不好结果就一般。下一步是
+   **渐进式**（按树的顺序两两合并，已成型的那一块用 profile 表示）——`core/msa.rs` 的
+   `MergeStep` 得换成"两块对齐"而不是"一条插进一块"，`app/scene/msa.rs` 的逐行高亮也要
+   改成逐块。动手前先读 `BASICS.md` §8.3，别把它做成又一次星形。
+9. **k-mer 只认逐字命中**。一个错配就让窗口失效，真实程序会允许种子里有 1–2 个错配、
+   或者成对取相邻种子。要改的是 `core/kmer.rs` 的 `probes`（命中判据）与
+   `app/scene/kmer.rs` 的下划线颜色（区分"完全命中"与"容错命中"）。另外这屏没有 `M`：
+   `k` 跟着样例走（`E` 换样例时连 `k` 一起换），要做成可调就加 `M`，并在
+   `hud::HELP_ROWS` 与 `README` 里说清它在哪些场景生效。
 
 ### 1.2 可选，优先级低
 
@@ -104,9 +111,9 @@ crate 收到两个（只为躲 Bevy 而存在的 `helixplay-utils` 变成 `core/
 1. `git status --short` 应为空；不为空先 `git diff --stat`，把"该提交的"和"实验性的"分开。
 2. `cargo fmt --all --check`、`cargo clippy --workspace --all-targets -- -D warnings`、
    `cargo test --workspace` 三条全绿再动手。
-3. 画面靠 `--screenshot` 人读图。改 HUD / 文案后**先全量重拍一次**，别一屏一条命令手跑：
+3. 画面核对是先看数字、再看图。改 HUD / 文案后**先全量重拍一次**，别一屏一条命令手跑：
    ```powershell
-   powershell -ExecutionPolicy Bypass -File tools/shoot.ps1            # 七屏终态 + 每屏讲义卡 + 画廊 → shots/review/
+   powershell -ExecutionPolicy Bypass -File tools/shoot.ps1            # 十屏终态 + 每屏讲义卡 + 画廊 → shots/review/
    powershell -ExecutionPolicy Bypass -File tools/shoot.ps1 -Set docs  # 刷新 docs/img/ 里 README 的配图
    powershell -ExecutionPolicy Bypass -File tools/shoot.ps1 -Scene align,tree -En -NoBuild
    ```
@@ -116,7 +123,10 @@ crate 收到两个（只为躲 Bevy 而存在的 `helixplay-utils` 变成 `core/
    helixplay.exe --scene codon --example AUG --help-card --screenshot shots/c.png --width 1000 --height 600
    ```
    `--screenshot` 会等 `--capture-at` 秒（默认 3.0）再抓一帧然后退出；要定格某一格就加
-   `--tick`（脚本统一写 9999，超过末尾会夹到末态）。`--help-card` 与 `--no-hud` 别同时用，
+   `--tick`（脚本统一写 9999，超过末尾会夹到末态）。截图窗口是**隐藏**的（`visible: false`），
+   渲染照常、出图逐像素不变，所以批量重拍不会盖住桌面、也不抢焦点——别改回可见。
+   构图先用 `py -3 tools/shot_stats.py ink|bands|sides <png>` 看数字（外框、边距、分带墨迹），
+   `diff a.png b.png` 比两张图；数字说不清才读图，一次最多 1–2 张。`--help-card` 与 `--no-hud` 别同时用，
    后者会把帮助卡一起藏掉。`docs/img/codon-wheel.png` 由脚本从 codon 场景原样复制 PNG，
    `handout.jpg` 是带 `--handout` 拍的——改讲义文案后记得跑 `-Set docs`。
 4. 动过任何中文文案（`loc.rs` 或 `scene/*.rs`）→ `py -3 tools/make_font_subset.py`，否则
@@ -135,7 +145,7 @@ crate 收到两个（只为躲 Bevy 而存在的 `helixplay-utils` 变成 `core/
   少一个汉字就是一个方框，测试查不出来，只能看截图。
 - **帮助卡靠固定行高**：每行 18 px、`row_gap: 3`，十七行在 `1000×600` 下刚好不压旁白。再加
   行要重算；`row_gap` 调大会直接顶穿（上一版 `9` 就是这样翻车的）。
-- **帮助卡第一行"点击"是密码子场景专属**：其它六个场景没有指针交互，那行在其他场景里属于
+- **帮助卡第一行"点击"是密码子场景专属**：其它九个场景没有指针交互，那行在其他场景里属于
   多余。两种改法——按场景隐藏该行，或文案加"（密码子）"；下一轮顺手挑一个。
 - **结构图是位图**：2D 线稿黑墨透明底，垫 `theme::PAPER` 浅色纸才看得见；3D 是浅球黑底，
   底板置 `Color::NONE` 融进玻璃面板。换图别把这两个底色规则搞混，否则要么看不见要么一块黑。
