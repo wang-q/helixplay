@@ -135,7 +135,8 @@ crates/helixplay-app/src/
 crates/helixplay-utils/src/main.rs   examples / align / edit / pair / tree 五个子命令
 docs/BASICS.md      基础正文：密码子、编辑距离与动态编程（教学顺序的第一站）
 docs/REFERENCE.md   参考文献清单与章节映射
-docs/STATUS.md      里程碑交付状态：有什么、欠什么、下一步
+docs/HANDOFF.md      当前状态、剩余空白与下一轮优先级（唯一会滚动的状态文档）
+docs/STATUS.md      第一波交付快照：有什么、欠什么、故意没做的
 ```
 
 ## 5. 渲染
@@ -185,6 +186,14 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
   给传输条留 108px），`ROW_HEIGHT` 34、`HEADING_HEIGHT` 34，行内 14px、选中行
   左侧 3×14 的 `ACCENT` 竖条 + 13% 底色，footer 显示"正在播放 / 分类 + 名称 + 一句说明"。
 - 抽屉打开时标题面板跟着淡出并向左滑（`1 - gallery.anim`），因为它俩占同一块位置。
+- 帮助卡是一张表：`hud::HELP_ROWS`，`(Label, Key)` 十六行，顺序照 starwhirl——指针 →
+  播放 → 开关 → 系统键 → `Esc`。`Label::Key` 是键帽（`Space`、`F11`，两语同形），
+  `Label::Gesture` 是手势（`点击` / `Click`，跟着语言走）。行高固定 18 px。
+- 系统键各管一件事，拆在 `main.rs` 的四个系统里：`Tab` 用 `HudRoot` + `HudHidden` 把整个
+  HUD 的根节点设成 `Display::None`；`F11` 改 `Window.mode`（窗口 ⇄ 无边框全屏）；
+  `F12` 用 Bevy 的 `Screenshot::primary_window` + `save_to_disk` 写
+  `helixplay-screenshot.png`，页脚靠 `ShotToast` 提示 2.5 秒。`Esc` 先关面板、都没开才退出，
+  它必须排在 `gallery::gallery_input` 之前（原因见 `docs/LESSONS.md`）。
 
 ## 7. 新增一个演示（清单）
 

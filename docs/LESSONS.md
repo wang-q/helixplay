@@ -57,7 +57,8 @@
   `ButtonInput<MouseButton>`、`AccumulatedMouseScroll`，少一样就是
   "Resource does not exist" 的 system panic。另外 `ButtonInput::clear()` 只清 `just_*`，
   按键仍留在 `pressed` 里，模拟"再按一次"必须用 `reset_all()`，否则第二次按下不会产生
-  `just_pressed`，测试会误报"第二次没关掉"。
+  `just_pressed`，测试会误报"第二次没关掉"。`add_input_systems` 现在还会带 `Tab` / `F12`
+  那两个系统，测试 app 得额外插 `HudHidden` 与 `ShotToast`，少一个就是同一种 panic。
 - **玻璃的填充 alpha 不要二次线性化**`[本项目]`：`render/glass.rs` 用 `alpha / GLASS_ALPHA`
   反推模糊强度，填充色如果走 `linear_alpha(0.22)`，实际只剩 0.04，模糊权重掉到 18%——现象是
   "抽屉是半透明的，背后的矩阵文字清清楚楚透上来"，看起来像模糊没生效。填充直接用
@@ -92,6 +93,16 @@
 - **再要一个改 `Node` 的系统，就别塞进 `hud::update`**`[本项目]`：那里已经有统计行、进度条、
   帮助卡、标题块四个查询都在写 `Node`，再加一个就是 `B0001`；`paint_figure` 单开一个系统，
   两个查询之间只靠 `Without<FigurePlate>` 分家。
+- **帮助卡的行高要固定，别靠 `row_gap` 撑**`[本项目]`：行数从 10 涨到 16 后，`row_gap: 9` +
+  13 px 行在 1000×600 下把卡片顶穿了旁白行。照 starwhirl 的做法：行节点 `height: 18`、
+  `align_items: center`、`row_gap: 3`，16 行也才 ~410 高。改行数后必须按 1000×600 重拍一次。
+- **`Esc` 的系统顺序是个语义问题**`[本项目]`：抽屉自己在 `gallery_input` 里关，如果
+  `handle_escape` 排在它后面，读到的 `gallery.open` 已经是 `false`，"关抽屉"那次按键会直接
+  退掉程序。所以 `handle_escape` 用 `.before(gallery::gallery_input)`，并且测试里单独盯这条
+  （`escape_leaves_the_open_drawer_to_the_gallery`）。
+- **运行期截图和 `--screenshot` 是两条路**`[本项目]`：`F12` 走 `Screenshot::primary_window()`
+  + `save_to_disk`（立刻写工作目录，可重复按）；`--screenshot` 走 `Capture` + 延迟一帧 + 空白帧
+  重试，还会自己退出。两者共用 `png` 特性，但别把 `Capture` 那套状态机搬到 `F12` 上。
 
 ## 3. 数据与入口
 

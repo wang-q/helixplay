@@ -49,32 +49,47 @@ pub enum Slot {
     HelpLine(usize),
 }
 
-/// Key names shown in the help card, in the order of `HELP_KEYS`.
-pub const HELP_SHORTCUTS: [&str; 10] = [
-    "Space",
-    "← / →",
-    "Shift + ←/→",
-    "G",
-    "E",
-    "M",
-    "L",
-    "I",
-    "- / =",
-    "H / Esc",
-];
+/// Left half of a help row: a physical key name, or a localized pointer
+/// gesture. Key names never translate (`Space`, `F11`); gestures do, which is
+/// why the pointer rows carry a [`Key`] instead of a literal.
+#[derive(Clone, Copy)]
+pub enum Label {
+    /// A key cap, printed as-is in both languages.
+    Key(&'static str),
+    /// A pointer gesture, looked up in the active language.
+    Gesture(Key),
+}
 
-/// Shortcut lines of the help card, in display order.
-pub const HELP_KEYS: [Key; 10] = [
-    Key::HelpPlay,
-    Key::HelpStep,
-    Key::HelpJump,
-    Key::HelpGallery,
-    Key::HelpExample,
-    Key::HelpMode,
-    Key::HelpLang,
-    Key::HelpFigure,
-    Key::HelpSpeed,
-    Key::HelpClose,
+impl Label {
+    /// The left cell of the row in the active language.
+    pub fn text(self, loc: &Loc) -> String {
+        match self {
+            Label::Key(name) => name.to_owned(),
+            Label::Gesture(key) => loc.text(key).to_owned(),
+        }
+    }
+}
+
+/// The help card, in display order: pointer first, then transport, then the
+/// toggles, and the two function keys plus Esc last. Key and description live
+/// in one row so adding a shortcut cannot leave the two halves out of step.
+pub const HELP_ROWS: [(Label, Key); 16] = [
+    (Label::Gesture(Key::HelpClickName), Key::HelpClick),
+    (Label::Key("Space"), Key::HelpPlay),
+    (Label::Key("← / →"), Key::HelpStep),
+    (Label::Key("Shift + ←/→"), Key::HelpJump),
+    (Label::Key("↑ / ↓"), Key::HelpSpeed),
+    (Label::Key("R"), Key::HelpRestart),
+    (Label::Key("G"), Key::HelpGallery),
+    (Label::Key("E"), Key::HelpExample),
+    (Label::Key("M"), Key::HelpMode),
+    (Label::Key("I"), Key::HelpFigure),
+    (Label::Key("L"), Key::HelpLang),
+    (Label::Key("H"), Key::HelpSelf),
+    (Label::Key("Tab"), Key::HelpHide),
+    (Label::Key("F11"), Key::HelpFullscreen),
+    (Label::Key("F12"), Key::HelpShot),
+    (Label::Key("Esc"), Key::HelpClose),
 ];
 
 /// The filled part of the progress bar.
@@ -135,6 +150,23 @@ type StatRows<'w, 's> = Query<
 #[derive(Resource, Default)]
 pub struct HelpOpen(pub bool);
 
+/// Whether `Tab` has hidden the whole HUD.
+#[derive(Resource, Default)]
+pub struct HudHidden(pub bool);
+
+/// Root of every HUD panel, so `Tab` can hide them in one write. The scene
+/// keeps drawing; only the overlay goes away.
+#[derive(Component)]
+pub struct HudRoot;
+
+/// Short-lived footer message that replaces the hint line, so `F12` says
+/// something happened. Counts down in [`tick_toast`].
+#[derive(Resource, Default)]
+pub struct ShotToast(pub f32);
+
+/// Long enough to read, short enough not to stick around in a screenshot.
+pub const SHOT_TOAST_SECS: f32 = 2.5;
+
 /// Plate query: the node that hides the drawing, and the paper behind it.
 type FigurePlates<'w, 's> =
     Query<'w, 's, (&'static mut Node, &'static mut BackgroundColor), With<FigurePlate>>;
@@ -153,8 +185,13 @@ pub struct HudPlugin;
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<HelpOpen>()
+            .init_resource::<HudHidden>()
+            .init_resource::<ShotToast>()
             .add_systems(Startup, setup.in_set(Startup::Nodes))
-            .add_systems(Update, (update, paint_figure).in_set(Frame::Hud));
+            .add_systems(
+                Update,
+                (update, paint_figure, paint_hud, tick_toast).in_set(Frame::Hud),
+            );
     }
 }
 
@@ -498,12 +535,15 @@ fn panel(radius: f32, mut node: Node) -> impl Bundle {
 fn setup(mut commands: Commands, font: Res<UiFont>) {
     let text = font.text.clone();
     commands
-        .spawn(Node {
-            position_type: PositionType::Absolute,
-            width: percent(100.0),
-            height: percent(100.0),
-            ..default()
-        })
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                width: percent(100.0),
+                height: percent(100.0),
+                ..default()
+            },
+            HudRoot,
+        ))
         .with_children(|root| {
             // Title block, top left: a glass panel the gallery drawer replaces.
             root.spawn((
@@ -683,17 +723,19 @@ fn setup(mut commands: Commands, font: Res<UiFont>) {
                         14.0,
                         Node {
                             flex_direction: FlexDirection::Column,
-                            padding: UiRect::all(px(28.0)),
-                            row_gap: px(9.0),
-                            min_width: px(330.0),
+                            padding: UiRect::all(px(20.0)),
+                            row_gap: px(3.0),
+                            min_width: px(340.0),
                             ..default()
                         },
                     ))
                     .with_children(|card| {
                         card.spawn(label(Slot::HelpTitle, &text, 16.0, theme::ACCENT));
-                        for index in 0..HELP_KEYS.len() {
+                        for index in 0..HELP_ROWS.len() {
                             card.spawn(Node {
                                 flex_direction: FlexDirection::Row,
+                                align_items: AlignItems::Center,
+                                height: px(18.0),
                                 column_gap: px(14.0),
                                 ..default()
                             })
@@ -736,9 +778,11 @@ fn update(
     mut bar: Query<&mut Node, With<BarFill>>,
     mut panel_nodes: Query<&mut Node, (With<HelpPanel>, Without<BarFill>)>,
     mut titles: TitlePanels,
+    toast: Res<ShotToast>,
 ) {
     let tick = playback.tick();
     let len = demo.timeline_len();
+    let toast_on = toast.0 > 0.0;
     let stats = stat_lines(&demo, tick, &loc);
     let pause = if playback.playing {
         loc.text(Key::Pause)
@@ -769,7 +813,9 @@ fn update(
             Slot::Phase => phase_text(&demo, tick, len, &loc),
             Slot::Speed => format!("{pause} · {:.2}×", playback.speed),
             Slot::Hint => {
-                if gallery.open {
+                if toast_on {
+                    loc.text(Key::ShotSaved).to_owned()
+                } else if gallery.open {
                     loc.text(Key::GalleryHint).to_owned()
                 } else {
                     loc.text(Key::Hint).to_owned()
@@ -778,11 +824,13 @@ fn update(
             Slot::Narration => narration::line(&demo, tick, &loc),
             Slot::HelpTitle => loc.text(Key::HelpTitle).to_owned(),
             Slot::HelpKey(index) => {
-                HELP_SHORTCUTS[index.min(HELP_SHORTCUTS.len() - 1)].to_owned()
+                let (label, _) = HELP_ROWS[index.min(HELP_ROWS.len() - 1)];
+                label.text(&loc)
             }
-            Slot::HelpLine(index) => loc
-                .text(HELP_KEYS[index.min(HELP_KEYS.len() - 1)])
-                .to_owned(),
+            Slot::HelpLine(index) => {
+                let (_, key) = HELP_ROWS[index.min(HELP_ROWS.len() - 1)];
+                loc.text(key).to_owned()
+            }
         };
         if node_text.0 != wanted {
             node_text.0 = wanted;
@@ -802,7 +850,9 @@ fn update(
             Slot::Subtitle | Slot::Stat(1..) => theme::TEXT_DIM,
             Slot::Stat(_) => theme::TEXT,
             Slot::Phase => theme::WARM,
-            Slot::Speed | Slot::Hint => theme::TEXT_DIM,
+            Slot::Speed => theme::TEXT_DIM,
+            Slot::Hint if toast_on => theme::WARM,
+            Slot::Hint => theme::TEXT_DIM,
             Slot::Narration => theme::TEXT,
             Slot::HelpTitle => theme::ACCENT,
             Slot::HelpKey(_) => theme::WARM,
@@ -836,6 +886,28 @@ fn update(
         if node.display != display {
             node.display = display;
         }
+    }
+}
+
+/// `Tab` hides every panel at once; the scene keeps running underneath, so a
+/// screenshot taken now is the drawing alone.
+fn paint_hud(hidden: Res<HudHidden>, mut root: Query<&mut Node, With<HudRoot>>) {
+    let display = if hidden.0 {
+        Display::None
+    } else {
+        Display::Flex
+    };
+    for mut node in &mut root {
+        if node.display != display {
+            node.display = display;
+        }
+    }
+}
+
+/// Counts the footer message down to nothing.
+fn tick_toast(time: Res<Time>, mut toast: ResMut<ShotToast>) {
+    if toast.0 > 0.0 {
+        toast.0 = (toast.0 - time.delta_secs()).max(0.0);
     }
 }
 
@@ -968,15 +1040,31 @@ mod tests {
         assert!(last[2].starts_with("distance "), "{}", last[2]);
     }
 
+    /// Every row has both halves, and the order is the one the card claims:
+    /// the pointer gesture first, then Space, then the system keys, Esc last.
     #[test]
     fn help_card_lists_every_shortcut_in_both_languages() {
         for language in [Lang::Zh, Lang::En] {
             let loc = loc(language);
-            assert_eq!(HELP_KEYS.len(), HELP_SHORTCUTS.len());
-            for key in HELP_KEYS {
-                assert!(!loc.text(key).is_empty());
+            for (label, key) in HELP_ROWS {
+                assert!(!label.text(&loc).is_empty(), "{key:?} has no left half");
+                assert!(!loc.text(key).is_empty(), "{key:?} has no right half");
             }
-            assert_eq!(HELP_SHORTCUTS[0], "Space");
+            assert!(matches!(HELP_ROWS[0].0, Label::Gesture(_)));
+            assert_eq!(HELP_ROWS[1].0.text(&loc), "Space");
+            assert_eq!(HELP_ROWS[HELP_ROWS.len() - 1].0.text(&loc), "Esc");
+        }
+    }
+
+    /// No two rows may claim the same key, or the card promises something the
+    /// keyboard does not do.
+    #[test]
+    fn help_keys_are_unique() {
+        let mut seen = std::collections::HashSet::new();
+        for (label, _) in HELP_ROWS {
+            if let Label::Key(name) = label {
+                assert!(seen.insert(name), "{name} appears twice");
+            }
         }
     }
 

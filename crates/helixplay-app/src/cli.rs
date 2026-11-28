@@ -46,6 +46,9 @@ pub struct Options {
     /// Open the help card on start (useful for screenshots).
     #[arg(long)]
     pub help_card: bool,
+    /// Start with the HUD hidden, as if `Tab` had been pressed.
+    #[arg(long)]
+    pub no_hud: bool,
     /// Codon card drawing: `2d` for the skeletal formula, `3d` for the model.
     #[arg(long)]
     pub figure: Option<String>,
@@ -73,6 +76,7 @@ impl Default for Options {
             mode: None,
             distance: None,
             help_card: false,
+            no_hud: false,
             figure: None,
             gallery: false,
             width: 1600,

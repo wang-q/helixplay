@@ -75,9 +75,12 @@
 
 ## 输入与交互
 
-- 键盘：空格播放/暂停、←/→ 单步（Shift 跳 10）、G 画廊、E 换样例、M 切参数、
-  L 中英、I 结构式/三维、- / = 调速、R 重播、H/Esc 帮助。画廊内：↑↓ 选择、Enter 打开、
-  G/Esc 关闭。
+- 键盘沿 starwhirl 的套路，**别自创**：单键助记、方向键表"方向"、系统键管系统。
+  空格播放/暂停、←/→ 单步（Shift 跳 10）、↑/↓ 调速、R 重播、G 画廊、E 换样例、
+  M 切参数、I 结构式/三维、L 中英、H 帮助、Tab 隐藏 HUD、F11 全屏、F12 截图、
+  Esc 先关面板再退出。画廊内：↑↓ 选择、Enter 打开、G/Esc 关闭。
+- 快捷键只有三处事实来源：实现（`main.rs` 的几个 `handle_*`）、`hud::HELP_ROWS`
+  （键名 + 文案，一张表）、`README.md` 的键盘表。改一处就得三处一起改。
 - 密码子场景：`E` 是下一个三联体，鼠标左键点哪一圈就改哪一位碱基（`view::pick`，
   纯函数、有单测）。点最外带跳到光标所在的那一格——那一带是按 `codon::spans()`
   合并过的，一块含 1～4 个密码子，不能拿块首当结果。
@@ -101,7 +104,10 @@
   `gallery::Drawer::fit`，样式常量在文件头；不要改回居中弹窗，也不要自己另算一套行高。
 - 面板挂 `render::GlassSurface` 才有毛玻璃；填充 alpha 用 `theme::GLASS_ALPHA` 原值，
   别再走 `linear_alpha`，否则合成 pass 拿到的模糊强度会被压到 18%。
-- 新增快捷键要同时更新 `loc.rs` 的帮助文案、`hud::HELP_SHORTCUTS` 与 `README.md`。
+- 新增快捷键要同时更新 `loc.rs` 的文案、`hud::HELP_ROWS` 与 `README.md`；`HELP_ROWS`
+  是 `(Label, Key)` 一张表，别再拆成两个平行数组（拆开后必有一半忘改）。
+- `Esc` 的顺序是硬约束：`handle_escape` 必须排在 `gallery_input` **之前**。那只抽屉
+  自己在同一帧关掉，若顺序反过来，`Esc` 看到的是"已经关了"，会直接把程序退掉。
 - 覆盖层和面板要注意 z 序：画廊根节点带 `GlobalZIndex(20)`，标题面板在抽屉打开时
   按 `1 - GalleryState::anim` 淡出并向左滑。
 - 交互逻辑（播放推进、clamp、换场景后的重置）写成纯函数并配单测。
@@ -147,10 +153,13 @@ trunk serve                                                  # 网页版热重�
 
 - 只写一处：架构决策与目录归属在 `docs/ARCHITECTURE.md`，运行与操作在 `README.md`，
   教学内容（编辑距离 / 动态编程）在 `docs/BASICS.md`，参考文献与章节映射在
-  `docs/REFERENCE.md`，里程碑交付状态、欠账与下一步在 `docs/STATUS.md`，踩过的坑与验收判据在
-  `docs/LESSONS.md`，本文件只写规则。
+  `docs/REFERENCE.md`，**当前状态与下一轮优先级在 `docs/HANDOFF.md`**，`docs/STATUS.md`
+  只是一次性交付快照（不再滚），踩过的坑与验收判据在 `docs/LESSONS.md`，本文件只写规则。
 - 修完一个"看起来能跑但结果是错的"缺陷、或量出一条新判据之后，往 `docs/LESSONS.md` 加一条：
   写清症状（怎么看出来）、根因、修法（含数字）。只写结论不写症状，下次还会误判。
+- `docs/HANDOFF.md` 只写**会变的东西**：一句话状态、明确的空白、明确不做的、开工步骤、已知
+  问题。不记过程（查 `git log`）、不记会涨的计数（测试数、场景数）。每轮收尾先删已完成项、
+  再写新空白，让它保持"一页能读完"。
 - `docs/LESSONS.md` 里标 `[借自 starwhirl]` 的条目，改之前去读参考项目对应段落，那边有推导。
 - 讲算法时先查 `REFERENCE.md` 的映射表，引用用键（`POPNOTES`、`POP-DP`…），不贴裸 URL；
   讲义正文字不复制，只写自己的理解。

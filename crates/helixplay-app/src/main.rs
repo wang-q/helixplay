@@ -23,11 +23,16 @@ use cli::Options;
 use demo::{Demo, Scene};
 use figure::{FigurePlugin, FigureStyle, Style};
 use gallery::{GalleryPlugin, GalleryState};
-use hud::{HelpOpen, HudPlugin};
+use hud::{HelpOpen, HudHidden, HudPlugin, SHOT_TOAST_SECS, ShotToast};
 use loc::Loc;
 use playback::Playback;
 use render::GlassPlugin;
 use view::{CodonGeom, ViewPlugin};
+
+/// Where `F12` puts the capture: the working directory, overwritten each time.
+/// The name is repeated in `loc::Key::ShotSaved`, which tells the reader where
+/// the file went.
+const SNAPSHOT_FILE: &str = "helixplay-screenshot.png";
 
 /// Startup order: the font must exist before the HUD and the scene spawn.
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -81,6 +86,7 @@ fn main() {
     .insert_resource(demo)
     .insert_resource(playback)
     .insert_resource(HelpOpen(options.help_card))
+    .insert_resource(HudHidden(options.no_hud))
     .insert_resource(figure_style(&options))
     .add_plugins((
         ViewPlugin,
@@ -114,7 +120,7 @@ fn main() {
     app.run();
 }
 
-/// Registers the transport keys.
+/// Registers the transport keys and the four global ones.
 ///
 /// `gallery_input` belongs to `GalleryPlugin` and must not be added a second
 /// time: two copies toggle `GalleryState::open` twice in the same frame, so
@@ -123,8 +129,18 @@ fn main() {
 pub(crate) fn add_input_systems(app: &mut App) {
     app.add_systems(
         Update,
-        handle_keys
-            .after(gallery::gallery_input)
+        handle_escape
+            .before(gallery::gallery_input)
+            .in_set(Frame::Input),
+    )
+    .add_systems(
+        Update,
+        (
+            handle_keys.after(gallery::gallery_input),
+            handle_hud_key,
+            handle_fullscreen,
+            handle_snapshot,
+        )
             .in_set(Frame::Input),
     );
 }
@@ -205,11 +221,11 @@ fn handle_keys(
     if keys.just_pressed(KeyCode::KeyR) {
         playback.restart();
     }
-    if keys.just_pressed(KeyCode::Minus) {
-        playback.cycle_speed(-1);
-    }
-    if keys.just_pressed(KeyCode::Equal) {
+    if keys.just_pressed(KeyCode::ArrowUp) {
         playback.cycle_speed(1);
+    }
+    if keys.just_pressed(KeyCode::ArrowDown) {
+        playback.cycle_speed(-1);
     }
     if keys.just_pressed(KeyCode::KeyE) {
         demo.next_example();
@@ -228,9 +244,68 @@ fn handle_keys(
     if keys.just_pressed(KeyCode::KeyH) {
         help.0 = !help.0;
     }
-    if keys.just_pressed(KeyCode::Escape) && help.0 {
-        help.0 = false;
+}
+
+/// `Esc` closes whatever is open and, with nothing open, leaves the app.
+///
+/// Ordered before `gallery_input` on purpose: that system closes the drawer on
+/// the same key press, so by the time it has run the drawer looks shut and this
+/// would quit instead of just closing it.
+fn handle_escape(
+    keys: Res<ButtonInput<KeyCode>>,
+    mut help: ResMut<HelpOpen>,
+    gallery: Res<GalleryState>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    if !keys.just_pressed(KeyCode::Escape) || gallery.open {
+        return;
     }
+    if help.0 {
+        help.0 = false;
+        return;
+    }
+    exit.write(AppExit::Success);
+}
+
+/// `Tab` hides the HUD. The scene keeps running, so a capture taken now is the
+/// drawing alone.
+fn handle_hud_key(keys: Res<ButtonInput<KeyCode>>, mut hidden: ResMut<HudHidden>) {
+    if keys.just_pressed(KeyCode::Tab) {
+        hidden.0 = !hidden.0;
+    }
+}
+
+/// `F11` swaps windowed and borderless fullscreen.
+fn handle_fullscreen(
+    keys: Res<ButtonInput<KeyCode>>,
+    mut window: Query<&mut Window, With<PrimaryWindow>>,
+) {
+    if !keys.just_pressed(KeyCode::F11) {
+        return;
+    }
+    let Ok(mut window) = window.single_mut() else {
+        return;
+    };
+    window.mode = if matches!(window.mode, WindowMode::Windowed) {
+        WindowMode::BorderlessFullscreen(MonitorSelection::Primary)
+    } else {
+        WindowMode::Windowed
+    };
+}
+
+/// `F12` writes the window to the working directory and says so in the footer.
+fn handle_snapshot(
+    keys: Res<ButtonInput<KeyCode>>,
+    mut commands: Commands,
+    mut toast: ResMut<ShotToast>,
+) {
+    if !keys.just_pressed(KeyCode::F12) {
+        return;
+    }
+    commands
+        .spawn(Screenshot::primary_window())
+        .observe(save_to_disk(SNAPSHOT_FILE));
+    toast.0 = SHOT_TOAST_SECS;
 }
 
 /// Advances the clock; a finished trace simply stops.
@@ -442,5 +517,89 @@ mod tests {
         app.add_plugins(GalleryPlugin);
         add_input_systems(&mut app);
         assert!(app.get_schedule(Update).is_some());
+    }
+
+    /// A bare app: the keyboard systems plus the resources they read. No
+    /// renderer and no window, so the shortcuts can be exercised headless.
+    fn key_app() -> App {
+        use clap::Parser;
+
+        use crate::cli::Options;
+
+        let options = Options::parse_from(["helixplay"]);
+        let mut app = App::new();
+        app.insert_resource(Demo::new(&options))
+            .insert_resource(Playback::default())
+            .insert_resource(Loc::default())
+            .insert_resource(HelpOpen::default())
+            .insert_resource(HudHidden::default())
+            .insert_resource(GalleryState::default())
+            .insert_resource(figure_style(&options))
+            .init_resource::<ButtonInput<KeyCode>>()
+            .add_systems(Update, (handle_keys, handle_escape, handle_hud_key));
+        app
+    }
+
+    /// One press, one frame; the key is released afterwards so the next call
+    /// sees a fresh `just_pressed` instead of the same held key.
+    fn press(app: &mut App, key: KeyCode) {
+        {
+            let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+            keys.press(key);
+        }
+        app.update();
+        let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+        keys.release(key);
+        keys.clear_just_pressed(key);
+        keys.clear_just_released(key);
+    }
+
+    #[test]
+    fn the_arrow_keys_walk_the_speed_ladder() {
+        let mut app = key_app();
+        assert_eq!(app.world().resource::<Playback>().speed, 2.0);
+
+        press(&mut app, KeyCode::ArrowUp);
+        assert_eq!(app.world().resource::<Playback>().speed, 4.0);
+        press(&mut app, KeyCode::ArrowDown);
+        press(&mut app, KeyCode::ArrowDown);
+        assert_eq!(app.world().resource::<Playback>().speed, 1.0);
+
+        // The old pair is gone: `-` and `=` no longer touch the rate.
+        press(&mut app, KeyCode::Minus);
+        press(&mut app, KeyCode::Equal);
+        assert_eq!(app.world().resource::<Playback>().speed, 1.0);
+    }
+
+    #[test]
+    fn escape_closes_the_help_card_before_quitting() {
+        let mut app = key_app();
+        app.world_mut().resource_mut::<HelpOpen>().0 = true;
+
+        press(&mut app, KeyCode::Escape);
+        assert!(!app.world().resource::<HelpOpen>().0, "help should close");
+        assert!(app.should_exit().is_none(), "the first Esc must not quit");
+
+        press(&mut app, KeyCode::Escape);
+        assert!(app.should_exit().is_some(), "the second Esc should quit");
+    }
+
+    #[test]
+    fn escape_leaves_the_open_drawer_to_the_gallery() {
+        // `gallery_input` closes the drawer on the same press; quitting here as
+        // well would take the window down with it.
+        let mut app = key_app();
+        app.world_mut().resource_mut::<GalleryState>().open = true;
+        press(&mut app, KeyCode::Escape);
+        assert!(app.should_exit().is_none());
+    }
+
+    #[test]
+    fn tab_toggles_the_hud() {
+        let mut app = key_app();
+        press(&mut app, KeyCode::Tab);
+        assert!(app.world().resource::<HudHidden>().0);
+        press(&mut app, KeyCode::Tab);
+        assert!(!app.world().resource::<HudHidden>().0);
     }
 }

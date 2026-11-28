@@ -64,24 +64,31 @@ cargo run -p helixplay-app -- --scene tree --windowed    # 直接打开树场景
 | `--width / --height` | 窗口尺寸（逻辑像素），截图时有用 |
 | `--screenshot <path>` | 截一帧 PNG 后退出 |
 | `--help-card` | 启动就打开帮助卡 |
+| `--no-hud` | 启动就隐藏 HUD，只留画面（等于按了 Tab） |
 | `--figure 2d\|3d` | 密码子卡片的图：平面结构式（默认）或三维模型 |
 
 ## 键盘
 
+顺序与帮助卡一致：指针手势、播放、开关、系统键、Esc。
+
 | 键 | 作用 |
 | --- | --- |
+| 鼠标左键 | 密码子场景：点哪一圈就改哪一位碱基，直接得到新密码子 |
 | 空格 | 播放 / 暂停 |
 | ← / → | 后退 / 前进一步 |
 | Shift + ← / → | 跳 10 步 |
+| ↑ / ↓ | 调慢 / 调快 |
+| R | 从头重播 |
 | G | 打开 / 关闭画廊（↑↓ 选择，Enter 打开） |
 | E | 换下一个样例；密码子场景里是下一个三联体 |
-| 鼠标左键 | 密码子场景：点哪一圈就改哪一位碱基，直接得到新密码子 |
 | M | 切换比对模式（全局 / 局部）或距离模型（p / JC） |
-| L | 中英切换 |
 | I | 密码子卡片：平面结构式 ⇄ 三维模型 |
-| - / = | 调慢 / 调快 |
-| R | 从头重播 |
-| H / Esc | 打开 / 关闭帮助 |
+| L | 中英切换 |
+| H | 打开 / 关闭帮助 |
+| Tab | 隐藏 / 显示整个 HUD（画面继续跑，方便干净截图） |
+| F11 | 全屏 / 窗口 |
+| F12 | 截图，存成工作目录下的 `helixplay-screenshot.png` |
+| Esc | 先关面板（帮助卡、画廊）；都没开时退出程序 |
 
 ## 内置样例
 
@@ -168,7 +175,8 @@ tools/                   字体子集、网页打包脚本
 | [`docs/REFERENCE.md`](docs/REFERENCE.md) | 参考文献清单：讲义站点、章节到场景的映射、引用键 |
 | [`docs/AMINO-ACIDS.md`](docs/AMINO-ACIDS.md) | 从 Flash 课件里解出来的 20 种氨基酸数值与 17 套密码表 |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | 架构决策、时间轴语义、扩展清单 |
-| [`docs/STATUS.md`](docs/STATUS.md) | 第一波交付状态：有什么、验到什么程度、故意没做的、下一步 |
+| [`docs/HANDOFF.md`](docs/HANDOFF.md) | 当前状态、剩余空白与下一轮优先级（接手先读这篇） |
+| [`docs/STATUS.md`](docs/STATUS.md) | 第一波交付快照：有什么、验到什么程度、故意没做的 |
 | [`docs/LESSONS.md`](docs/LESSONS.md) | 工程教训：踩过的坑、验收判据、别再这么改 |
 | [`AGENTS.md`](AGENTS.md) | 仓库工作准则 |
 

@@ -130,6 +130,8 @@ pub enum Key {
     IdeaOrder,
     IdeaAnswer,
     HelpTitle,
+    HelpClickName,
+    HelpClick,
     HelpPlay,
     HelpStep,
     HelpJump,
@@ -139,7 +141,13 @@ pub enum Key {
     HelpLang,
     HelpFigure,
     HelpSpeed,
+    HelpRestart,
+    HelpSelf,
+    HelpHide,
+    HelpFullscreen,
+    HelpShot,
     HelpClose,
+    ShotSaved,
 }
 
 impl Key {
@@ -251,6 +259,8 @@ impl Key {
             Key::IdeaOrder => "顺序：三个邻居先算好，这一格才有得算",
             Key::IdeaAnswer => "答案在右下角，路径靠回溯读出来",
             Key::HelpTitle => "操作说明",
+            Key::HelpClickName => "点击",
+            Key::HelpClick => "点密码子块改这一位的碱基",
             Key::HelpPlay => "播放 / 暂停",
             Key::HelpStep => "前进 / 后退一步",
             Key::HelpJump => "跳 10 步",
@@ -259,8 +269,14 @@ impl Key {
             Key::HelpMode => "切换比对模式",
             Key::HelpLang => "中英切换",
             Key::HelpFigure => "结构式 / 三维模型",
-            Key::HelpSpeed => "调慢 / 调快",
-            Key::HelpClose => "关闭帮助",
+            Key::HelpSpeed => "快 / 慢",
+            Key::HelpRestart => "从头重播",
+            Key::HelpSelf => "帮助",
+            Key::HelpHide => "隐藏界面",
+            Key::HelpFullscreen => "全屏 / 窗口",
+            Key::HelpShot => "截图",
+            Key::HelpClose => "关面板 / 退出",
+            Key::ShotSaved => "截图已保存：helixplay-screenshot.png",
         }
     }
 
@@ -378,6 +394,8 @@ impl Key {
                 "the answer sits in the corner; backtracking recovers the path"
             }
             Key::HelpTitle => "Controls",
+            Key::HelpClickName => "Click",
+            Key::HelpClick => "click a codon sector to set its base",
             Key::HelpPlay => "play / pause",
             Key::HelpStep => "one step back / forward",
             Key::HelpJump => "jump 10 steps",
@@ -386,8 +404,14 @@ impl Key {
             Key::HelpMode => "toggle mode",
             Key::HelpLang => "switch language",
             Key::HelpFigure => "skeletal / 3D model",
-            Key::HelpSpeed => "slower / faster",
-            Key::HelpClose => "close help",
+            Key::HelpSpeed => "faster / slower",
+            Key::HelpRestart => "restart from the top",
+            Key::HelpSelf => "help",
+            Key::HelpHide => "hide the HUD",
+            Key::HelpFullscreen => "fullscreen / window",
+            Key::HelpShot => "screenshot",
+            Key::HelpClose => "close panel / quit",
+            Key::ShotSaved => "screenshot saved: helixplay-screenshot.png",
         }
     }
 }
@@ -530,6 +554,8 @@ mod tests {
         Key::IdeaOrder,
         Key::IdeaAnswer,
         Key::HelpTitle,
+        Key::HelpClickName,
+        Key::HelpClick,
         Key::HelpPlay,
         Key::HelpStep,
         Key::HelpJump,
@@ -539,7 +565,13 @@ mod tests {
         Key::HelpLang,
         Key::HelpFigure,
         Key::HelpSpeed,
+        Key::HelpRestart,
+        Key::HelpSelf,
+        Key::HelpHide,
+        Key::HelpFullscreen,
+        Key::HelpShot,
         Key::HelpClose,
+        Key::ShotSaved,
     ];
 
     #[test]
