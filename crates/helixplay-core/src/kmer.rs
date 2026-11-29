@@ -14,8 +14,13 @@
 //! That price only makes sense because a lookup is a hash probe into the index
 //! rather than a walk along the target: with a scan, tolerance would be
 //! quadratic again and the comparison in the statistics panel a lie. The trace
-//! counts what it pays — `lookups_until` against `cells` — so the claim on
-//! screen is measured, not asserted.
+//! counts what it pays — `lookups` against `cells` — so the claim on screen is
+//! measured, not asserted.
+//!
+//! The pass has no order worth watching: every window is looked up on its own,
+//! and none reads the result of the one before. The screen therefore shows the
+//! whole read at once — which windows seeded, which missed — and the panel
+//! carries the arithmetic.
 
 use std::collections::HashMap;
 
@@ -154,12 +159,12 @@ impl KmerTrace {
         1 + if self.mismatches == 0 { 0 } else { self.k * 3 }
     }
 
-    /// Index probes paid for up to and including `tick`.
+    /// Index probes this pass costs.
     ///
     /// Every probe is one hash lookup of one k-mer; nothing here walks the
     /// target, so the number the viewer reports is the work actually done.
-    pub fn lookups_until(&self, tick: usize) -> usize {
-        self.probes.len().min(tick) * self.lookups_per_window()
+    pub fn lookups(&self) -> usize {
+        self.probes.len() * self.lookups_per_window()
     }
 
     /// Cells a cell-by-cell comparison of the two sequences would fill.
@@ -170,50 +175,31 @@ impl KmerTrace {
         self.target.len() * self.query.len()
     }
 
-    /// Total ticks: the finished index, then one probe per window.
-    pub fn timeline_len(&self) -> usize {
-        self.probes.len() + 1
+    /// Windows that matched exactly.
+    pub fn hits(&self) -> usize {
+        self.probes.iter().filter(|probe| probe.is_hit()).count()
     }
 
-    /// Probe revealed at `tick`; `None` while the index is still being shown.
-    pub fn probe_at(&self, tick: usize) -> Option<&Probe> {
-        tick.checked_sub(1).and_then(|index| self.probes.get(index))
-    }
-
-    /// Windows that matched exactly up to and including `tick`.
-    pub fn hits_until(&self, tick: usize) -> usize {
-        self.probes
-            .iter()
-            .take(tick)
-            .filter(|probe| probe.is_hit())
-            .count()
-    }
-
-    /// Windows worth following up, exact or one letter off, up to `tick`.
-    pub fn seeds_until(&self, tick: usize) -> usize {
-        self.probes
-            .iter()
-            .take(tick)
-            .filter(|probe| probe.is_seed())
-            .count()
+    /// Windows worth following up, exact or one letter off.
+    pub fn seed_count(&self) -> usize {
+        self.probes.iter().filter(|probe| probe.is_seed()).count()
     }
 
     /// Target positions covered by a seed, exact or one letter off.
-    pub fn seeds(&self, tick: usize) -> Vec<(usize, usize)> {
-        self.covered(tick, true)
+    pub fn covered(&self) -> Vec<(usize, usize)> {
+        self.spans(true)
     }
 
     /// Target positions covered by an exact hit only.
-    pub fn exact_seeds(&self, tick: usize) -> Vec<(usize, usize)> {
-        self.covered(tick, false)
+    pub fn exact_covered(&self) -> Vec<(usize, usize)> {
+        self.spans(false)
     }
 
     /// Target positions covered only by a one-substitution seed.
-    pub fn near_seeds(&self, tick: usize) -> Vec<(usize, usize)> {
+    pub fn near_covered(&self) -> Vec<(usize, usize)> {
         let mut seeds: Vec<(usize, usize)> = self
             .probes
             .iter()
-            .take(tick)
             .flat_map(|probe| probe.near.iter().map(|at| (*at, *at + self.k)))
             .collect();
         seeds.sort_unstable();
@@ -223,11 +209,10 @@ impl KmerTrace {
 
     /// Union of exact and tolerant seeds when `tolerant`, exact seeds only
     /// otherwise.
-    fn covered(&self, tick: usize, tolerant: bool) -> Vec<(usize, usize)> {
+    fn spans(&self, tolerant: bool) -> Vec<(usize, usize)> {
         let mut seeds: Vec<(usize, usize)> = self
             .probes
             .iter()
-            .take(tick)
             .flat_map(|probe| {
                 let near = if tolerant { &probe.near[..] } else { &[][..] };
                 probe
@@ -502,16 +487,11 @@ mod tests {
         let entry = example("kmer-read").unwrap();
         let trace = entry.trace();
         let windows = trace.window_count();
-        assert_eq!(trace.lookups_until(0), 0);
-        assert_eq!(trace.lookups_until(1), 1);
-        assert_eq!(trace.lookups_until(usize::MAX), windows);
+        assert_eq!(trace.lookups(), windows);
         assert_eq!(trace.cells(), trace.target.len() * trace.query.len());
 
         let sloppy = example("kmer-sloppy").unwrap().trace();
-        assert_eq!(
-            sloppy.lookups_until(usize::MAX),
-            windows * sloppy.k * 3 + windows
-        );
+        assert_eq!(sloppy.lookups(), windows * sloppy.k * 3 + windows);
     }
 
     #[test]
@@ -548,26 +528,13 @@ mod tests {
         let trace = entry.trace();
         let missed = trace.probes.iter().filter(|probe| !probe.is_hit()).count();
         assert!(missed > 0, "the example needs a window that misses");
-        assert!(trace.hits_until(trace.window_count()) < trace.window_count());
-    }
-
-    #[test]
-    fn the_timeline_starts_with_the_index_and_ends_after_the_last_probe() {
-        let trace = example("kmer-read").unwrap().trace();
-        assert_eq!(trace.timeline_len(), trace.window_count() + 1);
-        assert!(trace.probe_at(0).is_none());
-        assert_eq!(trace.probe_at(1), trace.probes.first());
-        assert_eq!(
-            trace.probe_at(trace.timeline_len() - 1),
-            trace.probes.last()
-        );
-        assert_eq!(trace.hits_until(0), 0);
+        assert!(trace.hits() < trace.window_count());
     }
 
     #[test]
     fn seeds_are_merged_and_sorted() {
         let trace = example("kmer-read").unwrap().trace();
-        let seeds = trace.seeds(trace.timeline_len() - 1);
+        let seeds = trace.covered();
         assert!(!seeds.is_empty());
         for pair in seeds.windows(2) {
             assert!(pair[0] < pair[1]);
@@ -611,10 +578,7 @@ mod tests {
             "the example needs a window only tolerance finds"
         );
         assert_eq!(sloppy.window_count(), strict.window_count());
-        assert!(
-            sloppy.seeds_until(sloppy.window_count())
-                > strict.seeds_until(strict.window_count())
-        );
+        assert!(sloppy.seed_count() > strict.seed_count());
     }
 
     #[test]
@@ -628,16 +592,15 @@ mod tests {
     #[test]
     fn tolerant_seeds_stay_separate_from_exact_ones() {
         let trace = example("kmer-sloppy").unwrap().trace();
-        let last = trace.window_count();
-        let near = trace.near_seeds(last);
+        let near = trace.near_covered();
         assert!(!near.is_empty());
-        let all = trace.seeds(last);
+        let all = trace.covered();
         // Every tolerant seed is part of the covered set, and the exact set is
         // what it was without tolerance.
         for seed in &near {
             assert!(all.contains(seed), "{seed:?}");
         }
-        assert!(trace.seeds(last).len() > near.len());
+        assert!(trace.covered().len() > near.len());
     }
 
     /// `M` moves one dial at a time and comes home after four presses.
@@ -693,7 +656,7 @@ mod tests {
             mismatches: 0,
         });
 
-        let seeds = |trace: &KmerTrace| trace.seeds_until(trace.window_count());
+        let seeds = |trace: &KmerTrace| trace.seed_count();
         assert_eq!(seeds(&strict), 5);
         assert_eq!(seeds(&long), 3);
         assert_eq!(seeds(&short), 7);

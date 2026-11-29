@@ -243,25 +243,12 @@ pub struct MatrixTrace {
 }
 
 impl MatrixTrace {
-    /// Number of replayable states: one per column, plus the empty table.
-    pub fn timeline_len(&self) -> usize {
-        self.lookups.len() + 1
-    }
-
-    /// Columns already summed at `tick`.
-    pub fn read(&self, tick: usize) -> usize {
-        tick.min(self.lookups.len())
-    }
-
-    /// The column `tick` is reading, `None` at tick 0 and past the end.
-    pub fn current(&self, tick: usize) -> Option<&Lookup> {
-        tick.checked_sub(1)
-            .and_then(|index| self.lookups.get(index))
-    }
-
-    /// Total after `tick` columns.
-    pub fn running(&self, tick: usize) -> i32 {
-        self.current(tick).map_or(0, |lookup| lookup.running)
+    /// How many columns the alignment has.
+    ///
+    /// The screen has no clock — every column is an independent lookup — so
+    /// this is a count of columns, not of replayable states.
+    pub fn columns(&self) -> usize {
+        self.lookups.len()
     }
 }
 
@@ -446,19 +433,6 @@ mod tests {
                 running += lookup.score;
                 assert_eq!(lookup.running, running, "{}", example.id);
             }
-        }
-    }
-
-    #[test]
-    fn the_first_tick_reads_nothing_and_the_last_reads_everything() {
-        for example in EXAMPLES {
-            let trace = example.trace(&PAM250);
-            assert_eq!(trace.read(0), 0);
-            assert!(trace.current(0).is_none());
-            assert_eq!(trace.running(0), 0);
-            let last = trace.timeline_len() - 1;
-            assert_eq!(trace.read(last), trace.lookups.len());
-            assert_eq!(trace.running(last), trace.total);
         }
     }
 

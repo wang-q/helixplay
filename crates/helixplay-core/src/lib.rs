@@ -26,5 +26,6 @@ pub mod rna;
 pub mod sbh;
 pub mod score;
 pub mod seq;
+pub mod spectrum;
 pub mod tour;
 pub mod tree;

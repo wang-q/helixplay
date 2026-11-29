@@ -59,6 +59,18 @@ pub enum Slot {
 #[derive(Component)]
 pub struct BarFill;
 
+/// The groove the progress bar fills. Hidden, with the counter and the speed,
+/// on a scene that has nothing to play.
+#[derive(Component)]
+pub struct Track;
+
+/// One row of the help card, by index into [`keymap::ROWS`].
+///
+/// The transport rows are hidden on a still scene: a card that lists a play key
+/// over a picture that never moves is the lie this whole change is removing.
+#[derive(Component)]
+pub struct HelpRow(pub usize);
+
 /// The help card, hidden until asked for.
 #[derive(Component)]
 pub struct HelpPanel;
@@ -109,7 +121,32 @@ type TitlePanels<'w, 's> = Query<
         &'static mut BackgroundColor,
         &'static mut Visibility,
     ),
-    (With<TitlePanel>, Without<HelpPanel>, Without<BarFill>),
+    (
+        With<TitlePanel>,
+        Without<HelpPanel>,
+        Without<BarFill>,
+        Without<TransportPlate>,
+    ),
+>;
+
+/// The glass pill the transport sits on.
+///
+/// Hidden when the pill would hold nothing: a still scene prints no phase, no
+/// groove and no speed, and `frames` has no dials either, so all that is left
+/// is an empty capsule floating under the sentence.
+#[derive(Component)]
+pub struct TransportPlate;
+
+/// Whether the transport pill has anything in it.
+type TransportPlates<'w, 's> = Query<
+    'w,
+    's,
+    &'static mut Visibility,
+    (
+        With<TransportPlate>,
+        Without<TitlePanel>,
+        Without<HelpPanel>,
+    ),
 >;
 
 /// Statistics label query: the text, its colour, and the node used to hide
@@ -126,6 +163,36 @@ type StatRows<'w, 's> = Query<
         &'static mut Node,
     ),
     (Without<BarFill>, Without<HelpPanel>, Without<TitlePanel>),
+>;
+
+/// The progress groove. `Without<Text>` is what keeps it disjoint from
+/// [`StatRows`], which mutates `Node` on every label in the same system.
+type TrackNodes<'w, 's> = Query<
+    'w,
+    's,
+    &'static mut Node,
+    (
+        With<Track>,
+        Without<Text>,
+        Without<BarFill>,
+        Without<HelpPanel>,
+        Without<TitlePanel>,
+        Without<HelpRow>,
+    ),
+>;
+
+/// The help card's rows, so the transport ones can go away on a still scene.
+type HelpRowNodes<'w, 's> = Query<
+    'w,
+    's,
+    (&'static HelpRow, &'static mut Node),
+    (
+        Without<Text>,
+        Without<BarFill>,
+        Without<HelpPanel>,
+        Without<TitlePanel>,
+        Without<Track>,
+    ),
 >;
 
 /// Whether the help card is open.
@@ -385,19 +452,24 @@ fn setup(mut commands: Commands, font: Res<UiFont>) {
                 ..default()
             })
             .with_children(|row| {
-                row.spawn(panel(
-                    20.0,
-                    Node {
-                        height: px(42.0),
-                        padding: UiRect::horizontal(px(20.0)),
-                        align_items: AlignItems::Center,
-                        column_gap: px(14.0),
-                        ..default()
-                    },
+                row.spawn((
+                    panel(
+                        20.0,
+                        Node {
+                            height: px(42.0),
+                            padding: UiRect::horizontal(px(20.0)),
+                            align_items: AlignItems::Center,
+                            column_gap: px(14.0),
+                            ..default()
+                        },
+                    ),
+                    TransportPlate,
+                    Visibility::Inherited,
                 ))
                 .with_children(|bar| {
                     bar.spawn(label(Slot::Phase, &text, 13.0, theme::WARM));
                     bar.spawn((
+                        Track,
                         Node {
                             width: px(280.0),
                             height: px(4.0),
@@ -492,13 +564,16 @@ fn setup(mut commands: Commands, font: Res<UiFont>) {
                     .with_children(|card| {
                         card.spawn(label(Slot::HelpTitle, &text, 16.0, theme::ACCENT));
                         for index in 0..keymap::ROWS.len() {
-                            card.spawn(Node {
-                                flex_direction: FlexDirection::Row,
-                                align_items: AlignItems::Center,
-                                height: px(18.0),
-                                column_gap: px(14.0),
-                                ..default()
-                            })
+                            card.spawn((
+                                HelpRow(index),
+                                Node {
+                                    flex_direction: FlexDirection::Row,
+                                    align_items: AlignItems::Center,
+                                    height: px(18.0),
+                                    column_gap: px(14.0),
+                                    ..default()
+                                },
+                            ))
                             .with_children(|row| {
                                 row.spawn(Node {
                                     width: px(104.0),
@@ -606,10 +681,17 @@ fn update(
     mut bar: Query<&mut Node, With<BarFill>>,
     mut panel_nodes: Query<&mut Node, (With<HelpPanel>, Without<BarFill>)>,
     mut titles: TitlePanels,
+    mut track: TrackNodes,
+    mut help_rows: HelpRowNodes,
+    mut plate: TransportPlates,
     toast: Res<ShotToast>,
 ) {
     let tick = playback.tick();
     let len = demo.timeline_len();
+    // A still scene has one state: no step to count, no progress to fill, no
+    // speed to set. Everything the replay would print drops out of the bar, and
+    // what is left is the scene's own dials.
+    let still = !demo.replayable();
     let toast_on = toast.0 > 0.0;
     let stats = stat_lines(&demo, tick, &loc);
     let pause = if playback.playing {
@@ -617,6 +699,21 @@ fn update(
     } else {
         loc.text(Key::Play)
     };
+
+    // The pill exists to hold the transport and the scene's dials. With
+    // neither — a still scene whose only settings are keyboard ones — it is an
+    // empty capsule under the sentence, so it goes too.
+    let hold_nothing = still && demo.knobs(loc.lang).is_empty();
+    let wanted = if hold_nothing {
+        Visibility::Hidden
+    } else {
+        Visibility::Inherited
+    };
+    for mut visibility in &mut plate {
+        if *visibility != wanted {
+            *visibility = wanted;
+        }
+    }
 
     // The drawer slides over the title block, so the block fades out with it.
     let title_fade = 1.0 - gallery.anim;
@@ -638,19 +735,31 @@ fn update(
             Slot::Title => loc.text(Key::Title).to_owned(),
             Slot::Subtitle => subtitle(&demo, &loc),
             Slot::Stat(index) => stats.get(index).cloned().unwrap_or_default(),
+            // A still scene prints neither: one state is not a position, and
+            // there is no clock to run at a speed.
+            Slot::Phase if still => String::new(),
             Slot::Phase => phase_text(&demo, tick, len, &loc),
+            Slot::Speed if still => String::new(),
             Slot::Speed => format!("{pause} · {:.2}×", playback.speed),
             Slot::Hint => {
                 if toast_on {
                     loc.text(Key::ShotSaved).to_owned()
                 } else if gallery.open {
                     loc.text(Key::GalleryHint).to_owned()
+                } else if still {
+                    // Space and the arrows have nothing to move; the line
+                    // names the one thing that does work.
+                    loc.text(Key::HintStill).to_owned()
                 } else {
                     loc.text(Key::Hint).to_owned()
                 }
             }
             // Hidden while the toast or the gallery owns the row.
             Slot::HintLead if toast_on || gallery.open => String::new(),
+            // "Drag the dials" is only true when there are dials: `frames`
+            // has none, so its line starts at `T`.
+            Slot::HintLead if still && demo.knobs(loc.lang).is_empty() => String::new(),
+            Slot::HintLead if still => loc.text(Key::HintDrag).to_owned(),
             Slot::HintLead => loc.text(Key::HintLead).to_owned(),
             Slot::Narration => demo.narration(tick, loc.lang),
             Slot::HelpTitle => loc.text(Key::HelpTitle).to_owned(),
@@ -722,6 +831,25 @@ fn update(
         let wanted = percent(progress * 100.0);
         if node.width != wanted {
             node.width = wanted;
+        }
+    }
+
+    // The groove goes with the counter and the speed: an empty bar under a
+    // scene that never advances is furniture, not information.
+    for mut node in &mut track {
+        let wanted = if still { Display::None } else { Display::Flex };
+        if node.display != wanted {
+            node.display = wanted;
+        }
+    }
+    for (row, mut node) in &mut help_rows {
+        let wanted = if still && keymap::ROWS[row.0].plays() {
+            Display::None
+        } else {
+            Display::Flex
+        };
+        if node.display != wanted {
+            node.display = wanted;
         }
     }
 
@@ -847,6 +975,25 @@ mod tests {
 
     fn loc(lang: Lang) -> Loc {
         Loc { lang }
+    }
+
+    /// The pill is only hidden when it would hold nothing at all: a still
+    /// scene keeps its dials, and exactly one screen is both still and
+    /// dial-free. If this list changes, look at the bar before the test.
+    #[test]
+    fn the_transport_pill_is_empty_only_on_a_frame_with_no_dials() {
+        let empty: Vec<Scene> = Scene::ALL
+            .iter()
+            .copied()
+            .filter(|scene| {
+                let demo = Demo::new(&Options {
+                    scene: Some(format!("{scene:?}").to_ascii_lowercase()),
+                    ..Default::default()
+                });
+                !demo.replayable() && demo.knobs(Lang::Zh).is_empty()
+            })
+            .collect();
+        assert_eq!(empty, vec![Scene::Frames], "the pill empties for {empty:?}");
     }
 
     #[test]

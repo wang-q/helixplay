@@ -3,8 +3,10 @@
 //! Nothing in DNA says where a codon starts, so the same letters give six
 //! different proteins depending on the first base and the strand. The screen
 //! stacks the six rows on one column axis — the letters underneath each other
-//! are the same letters, only the cuts move — and reads one frame per tick.
-//! The last tick marks the only row that runs from a start codon to a stop.
+//! are the same letters, only the cuts move — and all six rows are there at
+//! once, because the comparison is the point: five of them are fragments and
+//! one runs from a start codon to a stop. Opening them one per tick only
+//! delayed the comparison.
 
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
@@ -12,7 +14,6 @@ use helixplay_core::frames::{self, FRAMES, Frame, FramesTrace};
 
 use crate::cli::Options;
 use crate::loc::{Lang, Phrase};
-use crate::playback::Playback;
 use crate::scene::{
     BOTTOM_GUTTER, BuildCtx, Demo, Driver, Meta, Phase, Scene, TOP_GUTTER, ViewMarker,
 };
@@ -41,15 +42,10 @@ const HANDOUT_2: Phrase = Phrase::new(
     "The six rows share one column axis, so a column holds one base: the cutting moves, the letters do not. Most cuts hit a stop almost at once, or never meet a start at all, and the row reads as fragments rather than a protein.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "按 → 一框一框读，末拍圈出唯一从 ATG 读到终止的那一框，它通常就是基因。先猜：把整段换成反链重写（E 换样例），答案会跳到哪一框？",
-    "Press → to read one frame per tick; the last one rings the only row that runs from ATG to a stop, which is usually the gene. Guess first: write the same molecule the other way round (E) and which frame wins?",
+    "六行同帧给出：竖着看是同一个碱基，横着看才是三种切法，圈暖色的那一行从起始读到终止。先猜：把整段换成反链重写（E 换样例），圈住的会跳到哪一行？",
+    "All six rows are on screen at once: a column holds one base, a row holds one cut, and the ringed row is the one that reads through. Guess first: write the same molecule the other way round (E) and which row gets ringed?",
 );
 
-/// The question, asked before any motion.
-const OPENING: Phrase = Phrase::new(
-    "问：同一条链从第二个碱基开始切，还是刚才那个蛋白吗？六种切法，先猜哪一框读得通。",
-    "Q: start the cuts one base later - is it still the same protein? Six ways to cut; guess which one reads through.",
-);
 /// The last tick, when one frame wins.
 const ANSWER_ONE: Phrase = Phrase::new(
     "只有这一框读得通，其余五框都是碎片——这就是读框。",
@@ -59,6 +55,11 @@ const ANSWER_ONE: Phrase = Phrase::new(
 const ANSWER_MANY: Phrase = Phrase::new(
     "有几框都有起始密码子，最长的那一框才是基因。",
     "Several frames meet a start; the longest one is the gene.",
+);
+/// No frame in this sequence reads from a start to a stop.
+const NO_FRAME: Phrase = Phrase::new(
+    "六框都读不通：没有一框从起始读到终止",
+    "no frame runs from a start to a stop",
 );
 /// A frame that runs out of sequence before any stop.
 const OPEN_END: Phrase =
@@ -71,22 +72,14 @@ const NO_START: Phrase = Phrase::new("整框没有起始密码子", "no start co
 
 /// Bases on the row label.
 const BASES_LABEL: Phrase = Phrase::new("碱基", "bases");
-/// Frames read so far.
-const READ_LABEL: Phrase = Phrase::new("已读", "read");
-/// The frame just opened.
-const FRAME_LABEL: Phrase = Phrase::new("这一框", "frame");
-/// Amino acids in the frame just opened.
-const ACIDS_LABEL: Phrase = Phrase::new("氨基酸", "acids");
-/// Codons in the frame just opened.
-const CODONS: Phrase = Phrase::new("个密码子", "codons");
+/// Frames that meet a start codon.
+const STARTS_LABEL: Phrase = Phrase::new("有起始", "with a start");
 /// The winning frame, once the answer is in.
 const BEST_LABEL: Phrase = Phrase::new("最长开放读框", "longest ORF");
 /// Header over the three forward rows.
 const FORWARD: Phrase = Phrase::new("前链 5'→3'", "forward 5'→3'");
 /// Header over the three reverse rows.
 const REVERSE: Phrase = Phrase::new("反链 5'→3'", "reverse 5'→3'");
-/// Shown before any frame is read.
-const UNREAD: Phrase = Phrase::new("先按 →", "press → first");
 
 /// One example and its six frames.
 pub struct State {
@@ -117,12 +110,6 @@ impl State {
     fn reload(&mut self) {
         self.trace = self.example().trace();
         self.revision += 1;
-    }
-
-    /// Tick clamped to the trace, so `E` after a longer example cannot leave
-    /// the replay past its end.
-    fn clamp(&self, tick: usize) -> usize {
-        tick.min(self.trace.timeline_len().saturating_sub(1))
     }
 
     /// One frame's outcome, in a line.
@@ -168,67 +155,41 @@ impl Driver for State {
     }
 
     fn timeline_len(&self) -> usize {
-        self.trace.timeline_len()
+        1
     }
 
-    fn phase(&self, tick: usize) -> Phase {
-        if self.trace.answered(self.clamp(tick)) {
-            Phase::Trace
-        } else {
-            Phase::Read
-        }
+    fn phase(&self, _tick: usize) -> Phase {
+        Phase::Read
     }
 
-    fn stats(&self, tick: usize, lang: Lang) -> Vec<String> {
-        let tick = self.clamp(tick);
-        let opened = self.trace.opened_at(tick);
-        let current = opened.saturating_sub(1);
-        let frame = self.trace.frame(current);
-        let mut rows = vec![
-            format!("{} {}", BASES_LABEL.get(lang), self.trace.bases()),
-            format!("{} {}/{}", READ_LABEL.get(lang), opened, FRAMES),
-        ];
-        // Nothing is read yet: the panel says so rather than borrowing the
-        // first frame's numbers before the reader has seen them.
-        if opened == 0 {
-            rows.push(format!("{} —", FRAME_LABEL.get(lang)));
-            rows.push(format!("{} —", ACIDS_LABEL.get(lang)));
-        } else {
-            rows.push(format!(
-                "{} {} · {} {}",
-                FRAME_LABEL.get(lang),
-                frame.label(),
-                frame.codons.len(),
-                CODONS.get(lang)
-            ));
-            rows.push(format!("{} {}", ACIDS_LABEL.get(lang), frame.acids()));
-        }
+    fn stats(&self, _tick: usize, lang: Lang) -> Vec<String> {
         let best = match self.trace.longest() {
-            Some((index, orf)) if self.trace.answered(tick) => format!(
+            Some((index, orf)) => format!(
                 "{} {} · {}",
                 BEST_LABEL.get(lang),
                 self.trace.frame(index).label(),
                 orf.acids()
             ),
-            _ => format!("{} {}", BEST_LABEL.get(lang), UNREAD.get(lang)),
+            None => format!("{} —", BEST_LABEL.get(lang)),
         };
-        rows.push(best);
-        rows
+        vec![
+            format!("{} {}", BASES_LABEL.get(lang), self.trace.bases()),
+            format!(
+                "{} {}/{}",
+                STARTS_LABEL.get(lang),
+                self.frames_with_stretch(),
+                FRAMES
+            ),
+            best,
+        ]
     }
 
-    fn narration(&self, tick: usize, lang: Lang) -> String {
-        let tick = self.clamp(tick);
-        let opened = self.trace.opened_at(tick);
-        let body = if opened == 0 {
-            OPENING.get(lang).to_owned()
-        } else {
-            self.outcome(opened - 1, lang)
-        };
-        if !self.trace.answered(tick) {
-            return body;
-        }
+    /// The answer and the reason, on the frame that shows all six rows: the
+    /// comparison between the rows is what the screen is for, so it is not
+    /// withheld until the end.
+    fn narration(&self, _tick: usize, lang: Lang) -> String {
         let Some((index, _)) = self.trace.longest() else {
-            return body;
+            return NO_FRAME.get(lang).to_owned();
         };
         let closing = if self.frames_with_stretch() > 1 {
             ANSWER_MANY
@@ -488,7 +449,6 @@ fn render(ctx: &mut BuildCtx, trace: &FramesTrace, layout: Layout) {
 /// Repaints the letters, the boxes and the winning stretch.
 pub fn sync(
     demo: Res<Demo>,
-    playback: Res<Playback>,
     loc: Res<crate::loc::Loc>,
     mut gizmos: Gizmos,
     mut parts: Query<(&Part, &mut Text2d, &mut TextColor, &mut Transform)>,
@@ -498,30 +458,22 @@ pub fn sync(
     };
     let trace = &state.trace;
     let layout = state.layout;
-    let tick = state.clamp(playback.tick());
-    let opened = trace.opened_at(tick);
-    let answered = trace.answered(tick);
-    let best = if answered { trace.longest() } else { None };
+    let best = trace.longest();
 
     for index in 0..FRAMES {
         let frame: &Frame = trace.frame(index);
         let row = layout.rows[index];
-        let reading = index + 1 == opened && !answered;
         let winning = best.is_some_and(|(slot, _)| slot == index);
-        if index < opened {
-            let colour = if winning {
-                theme::WARM
-            } else if reading {
-                theme::ACCENT
-            } else {
-                theme::GLASS_BORDER
-            };
-            for codon in 0..frame.codons.len() {
-                gizmos.linestrip_2d(
-                    layout.codon_box(row, layout.codon_left(frame.offset, codon)),
-                    colour,
-                );
-            }
+        let colour = if winning {
+            theme::WARM
+        } else {
+            theme::GLASS_BORDER
+        };
+        for codon in 0..frame.codons.len() {
+            gizmos.linestrip_2d(
+                layout.codon_box(row, layout.codon_left(frame.offset, codon)),
+                colour,
+            );
         }
     }
 
@@ -554,9 +506,7 @@ pub fn sync(
                         && slot >= trace.frame(index).offset + 3 * orf.first
                         && slot < trace.frame(index).offset + 3 * (orf.last + 1)
                 });
-                color.0 = if index >= opened {
-                    theme::TEXT_DIM
-                } else if inside || index + 1 == opened {
+                color.0 = if inside {
                     theme::TEXT
                 } else {
                     theme::TEXT_SECONDARY
@@ -580,14 +530,10 @@ pub fn sync(
                 let in_best = best.is_some_and(|(best_index, orf)| {
                     best_index == index && codon >= orf.first && codon <= orf.last
                 });
-                color.0 = if index >= opened {
-                    Color::NONE
-                } else if acid.is_some_and(|acid| acid.is_stop()) {
+                color.0 = if acid.is_some_and(|acid| acid.is_stop()) {
                     theme::MISS
                 } else if in_best {
                     theme::WARM
-                } else if index + 1 == opened {
-                    theme::TEXT
                 } else {
                     theme::TEXT_SECONDARY
                 };
@@ -601,10 +547,8 @@ pub fn sync(
                     Vec2::new(layout.label_x, layout.rows[index]).extend(2.0);
                 color.0 = if best.is_some_and(|(slot, _)| slot == index) {
                     theme::WARM
-                } else if index < opened {
-                    theme::TEXT_SECONDARY
                 } else {
-                    theme::TEXT_DIM
+                    theme::TEXT_SECONDARY
                 };
             }
             Part::Header { which } => {
@@ -678,52 +622,48 @@ mod tests {
     }
 
     #[test]
-    fn the_caption_opens_with_the_question() {
+    fn the_screen_is_a_still_picture_of_six_rows() {
         let demo = demo("frames", "frames-gene");
-        assert!(demo.narration(0, Lang::Zh).contains('？'));
-        assert!(demo.narration(0, Lang::En).contains('?'));
-    }
-
-    #[test]
-    fn every_tick_reads_one_more_frame() {
-        let demo = demo("frames", "frames-gene");
-        assert_eq!(demo.timeline_len(), FRAMES + 2);
-        for tick in 1..=FRAMES {
-            let row = &demo.stats(tick, Lang::Zh)[1];
-            assert!(row.contains(&format!("{tick}/{FRAMES}")), "{row}");
+        assert_eq!(demo.timeline_len(), 1, "six rows, no clock");
+        for tick in [0, 5] {
+            assert_eq!(demo.narration(tick, Lang::Zh), demo.narration(0, Lang::Zh));
+            assert_eq!(demo.stats(tick, Lang::Zh), demo.stats(0, Lang::Zh));
         }
     }
 
     #[test]
-    fn the_last_tick_names_the_only_frame_that_reads_through() {
+    fn the_panel_counts_every_frame_at_once() {
         let demo = demo("frames", "frames-gene");
-        let last = demo.timeline_len() - 1;
-        let zh = demo.narration(last, Lang::Zh);
-        let en = demo.narration(last, Lang::En);
+        let rows = demo.stats(0, Lang::Zh);
+        assert_eq!(rows[0], "碱基 33");
+        assert_eq!(rows[1], format!("有起始 {}/6", 1));
+        assert_eq!(rows[2], "最长开放读框 +1 · 10");
+        assert!(rows.len() <= crate::hud::STAT_LINES);
+    }
+
+    #[test]
+    fn the_line_names_the_only_frame_that_reads_through() {
+        let demo = demo("frames", "frames-gene");
+        let zh = demo.narration(0, Lang::Zh);
+        let en = demo.narration(0, Lang::En);
         assert!(zh.contains("+1"), "{zh}");
         assert!(en.contains("+1"), "{en}");
-        assert!(zh.contains('1') && en.contains('1'));
-        assert!(
-            demo.stats(last, Lang::Zh)
-                .iter()
-                .any(|row| row.contains("+1"))
-        );
+        assert!(zh.contains("10 个氨基酸"), "{zh}");
+        assert!(zh.contains("碎片"), "the other five rows are named: {zh}");
+        assert!(demo.stats(0, Lang::Zh).iter().any(|row| row.contains("+1")));
     }
 
     #[test]
     fn reading_the_other_way_round_moves_the_answer_to_the_reverse_rows() {
-        let first = demo("frames", "frames-gene");
         let second = demo("frames", "frames-flip");
-        assert!(first.narration(0, Lang::Zh).contains("六种"));
-        let last = second.timeline_len() - 1;
-        assert!(second.narration(last, Lang::Zh).contains("−1"));
+        assert!(second.narration(0, Lang::Zh).contains("−1"));
     }
 
     #[test]
     fn the_stat_panel_holds_a_full_block() {
         let demo = demo("frames", "frames-gene");
-        for tick in [0, 3, demo.timeline_len() - 1] {
-            let stats = demo.stats(tick, Lang::Zh);
+        for lang in [Lang::Zh, Lang::En] {
+            let stats = demo.stats(0, lang);
             assert!(stats.len() <= crate::hud::STAT_LINES);
             assert!(stats.iter().all(|row| !row.trim().is_empty()));
         }
@@ -737,10 +677,10 @@ mod tests {
     }
 
     #[test]
-    fn switching_examples_keeps_the_clock_inside_the_trace() {
+    fn switching_examples_keeps_the_panel_inside_its_lines() {
         let mut demo = demo("frames", "frames-gene");
         demo.next_example();
-        assert_eq!(demo.timeline_len(), FRAMES + 2);
+        assert_eq!(demo.timeline_len(), 1);
         assert!(demo.stats(99, Lang::Zh).iter().all(|row| !row.is_empty()));
     }
 }

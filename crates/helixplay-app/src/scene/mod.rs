@@ -22,6 +22,7 @@ pub mod frames;
 pub mod kmer;
 pub mod magic;
 pub mod matrix;
+pub mod microbe;
 pub mod motif;
 pub mod msa;
 pub mod nj;
@@ -29,6 +30,7 @@ pub mod poa;
 pub mod reversal;
 pub mod rna;
 pub mod sbh;
+pub mod spectrum;
 pub mod table;
 pub mod tour;
 pub mod tree;
@@ -90,6 +92,10 @@ pub enum Scene {
     Poa,
     /// RNA folding: the most base pairs one sequence can form.
     Rna,
+    /// A haploid k-mer spectrum: one copy, two stretches, one division.
+    Microbe,
+    /// k-mer spectrum: the genome size read off one histogram.
+    Spectrum,
 }
 
 /// Gallery section.
@@ -109,6 +115,8 @@ pub enum Category {
     Multiple,
     /// What one sequence folds into on its own.
     Structure,
+    /// Counting a sequencing run instead of aligning two sequences.
+    Survey,
 }
 
 impl Category {
@@ -122,6 +130,7 @@ impl Category {
             Category::Phylogeny => crate::loc::Key::CategoryPhylogeny,
             Category::Multiple => crate::loc::Key::CategoryMultiple,
             Category::Structure => crate::loc::Key::CategoryStructure,
+            Category::Survey => crate::loc::Key::CategorySurvey,
         }
     }
 }
@@ -188,7 +197,7 @@ impl Meta {
 }
 
 /// Every scene's metadata, in [`Scene::ALL`] order.
-pub static META: [&Meta; 21] = [
+pub static META: [&Meta; 23] = [
     &codon::META,
     &frames::META,
     &magic::META,
@@ -210,11 +219,13 @@ pub static META: [&Meta; 21] = [
     &msa::META,
     &poa::META,
     &rna::META,
+    &microbe::META,
+    &spectrum::META,
 ];
 
 impl Scene {
     /// Every scene, in the order the gallery lists them.
-    pub const ALL: [Scene; 21] = [
+    pub const ALL: [Scene; 23] = [
         Scene::Codon,
         Scene::Frames,
         Scene::Magic,
@@ -236,6 +247,8 @@ impl Scene {
         Scene::Msa,
         Scene::Poa,
         Scene::Rna,
+        Scene::Microbe,
+        Scene::Spectrum,
     ];
 
     /// Position in [`Scene::ALL`], which is also the driver index.
@@ -318,6 +331,10 @@ pub struct Knob {
     /// False when pressing would change nothing, e.g. a graph with one walk.
     /// The bar greys such a button out instead of pretending it works.
     pub live: bool,
+    /// `Some(fraction)` makes this a range dial: the bar draws a hairline filled
+    /// to `fraction` of the way across, and a drag moves it instead of a click
+    /// stepping it. `None` is a step button.
+    pub fill: Option<f32>,
 }
 
 impl Knob {
@@ -327,6 +344,7 @@ impl Knob {
             label,
             value: value.into(),
             live: true,
+            fill: None,
         }
     }
 
@@ -336,6 +354,20 @@ impl Knob {
             label,
             value: value.into(),
             live: false,
+            fill: None,
+        }
+    }
+
+    /// A dial the reader drags, `fraction` of the way across its range.
+    ///
+    /// The scene owns the range; the bar only knows how full the hairline is,
+    /// so a dial with a log scale or a table of steps is the same code here.
+    pub fn dial(label: Phrase, value: impl Into<String>, fraction: f32) -> Self {
+        Self {
+            label,
+            value: value.into(),
+            live: true,
+            fill: Some(fraction.clamp(0.0, 1.0)),
         }
     }
 }
@@ -350,7 +382,22 @@ pub trait Driver: Send + Sync {
     fn scene(&self) -> Scene;
 
     /// Number of replayable states.
+    ///
+    /// One state means a still picture: a chart the reader studies and adjusts
+    /// rather than a process they watch. Nothing about the scene is hidden
+    /// behind the cursor in that case, and [`Driver::replayable`] says so.
     fn timeline_len(&self) -> usize;
+
+    /// Whether there is anything to play.
+    ///
+    /// Derived from the timeline rather than declared beside it, so the two can
+    /// never disagree. A still scene reports one state; the transport bar then
+    /// drops the step counter, the progress bar and the speed, keeping only the
+    /// scene's own dials — a play button over a picture that never moves is a
+    /// promise the app cannot keep.
+    fn replayable(&self) -> bool {
+        self.timeline_len() > 1
+    }
 
     /// Which phase `tick` belongs to.
     fn phase(&self, tick: usize) -> Phase;
@@ -383,6 +430,19 @@ pub trait Driver: Send + Sync {
     /// so a scene only changes its state and rebuilds.
     fn turn(&mut self, _index: usize) {}
 
+    /// Drags the range dial at `index` to `amount` (0 at the left end, 1 at the
+    /// right). The caller does *not* rewind: a dial is read on a finished
+    /// picture, and rewinding would empty the plot under the reader's hand.
+    fn slide(&mut self, _index: usize, _amount: f32) {}
+
+    /// Sets a named dial from the command line, e.g. `--param depth=45`.
+    ///
+    /// Returns false for a name this scene does not own, so a typo is reported
+    /// instead of silently ignored.
+    fn set_param(&mut self, _name: &str, _value: f64) -> bool {
+        false
+    }
+
     /// Looks up an `--example` id; returns true when this scene owns it.
     fn select_example(&mut self, _id: &str) -> bool {
         false
@@ -409,9 +469,11 @@ pub trait Driver: Send + Sync {
 #[derive(Resource)]
 pub struct Demo {
     scene: Scene,
-    drivers: [Box<dyn Driver>; 21],
+    drivers: [Box<dyn Driver>; 23],
     /// Example id from the command line that matched nothing.
     pub unknown_example: Option<String>,
+    /// `--param` name no scene took, reported once at startup.
+    pub unknown_param: Option<String>,
 }
 
 impl Demo {
@@ -444,8 +506,11 @@ impl Demo {
                 Box::new(msa::State::new(options)),
                 Box::new(poa::State::new(options)),
                 Box::new(rna::State::new(options)),
+                Box::new(spectrum::State::new(options)),
+                Box::new(spectrum::State::new(options)),
             ],
             unknown_example: None,
+            unknown_param: None,
         };
         if let Some(id) = options.example.as_deref() {
             match demo
@@ -467,6 +532,14 @@ impl Demo {
         for slot in &options.turn {
             demo.turn(*slot);
         }
+        // Range dials cannot be stated as "press it n times", so they get a
+        // name. Same door as the drag: a scripted state is a state the bar can
+        // reach, and one it cannot is reported rather than ignored.
+        for (name, value) in &options.param {
+            if !demo.set_param(name, *value) && demo.unknown_param.is_none() {
+                demo.unknown_param = Some(name.clone());
+            }
+        }
         demo
     }
 
@@ -485,8 +558,18 @@ impl Demo {
         self.drivers[self.scene.index()].as_mut()
     }
 
-    /// A scene's driver, whether or not it is open.
+    /// The open scene's driver, or any scene's, asked for by type.
+    ///
+    /// The open scene is tried first, and that is not an optimisation: two
+    /// screens can share one state type (the two spectra are two boxes of
+    /// `spectrum::State`), and a scan from the top would hand the view the
+    /// *other* box — the plot would then freeze at the opening run while the
+    /// statistics panel reported the dragged one. Everything else still works,
+    /// because a type that appears once is found either way.
     pub fn driver<T: 'static>(&self) -> Option<&T> {
+        if let Some(found) = self.current().as_any().downcast_ref::<T>() {
+            return Some(found);
+        }
         self.drivers
             .iter()
             .find_map(|driver| driver.as_any().downcast_ref::<T>())
@@ -500,6 +583,11 @@ impl Demo {
     /// Number of replayable states in the open scene.
     pub fn timeline_len(&self) -> usize {
         self.current().timeline_len()
+    }
+
+    /// Whether the open scene has anything to play.
+    pub fn replayable(&self) -> bool {
+        self.current().replayable()
     }
 
     /// Which phase `tick` belongs to.
@@ -541,6 +629,16 @@ impl Demo {
     /// Presses the open scene's knob at `index`.
     pub fn turn(&mut self, index: usize) {
         self.current_mut().turn(index);
+    }
+
+    /// Drags the open scene's range dial to `amount` of the way across it.
+    pub fn slide(&mut self, index: usize, amount: f32) {
+        self.current_mut().slide(index, amount);
+    }
+
+    /// Sets one of the open scene's named dials, from `--param`.
+    pub fn set_param(&mut self, name: &str, value: f64) -> bool {
+        self.current_mut().set_param(name, value)
     }
 
     /// The open table, if the scene draws one.
@@ -600,6 +698,8 @@ pub enum ViewMarker {
     Cluster,
     /// Entity belongs to the motif search.
     Motif,
+    /// Entity belongs to the k-mer spectrum.
+    Spectrum,
 }
 
 /// Embedded fonts: proportional for prose, monospaced for residues and numbers.
@@ -663,6 +763,10 @@ impl Plugin for ViewPlugin {
             (poa::sync_table, poa::sync_graph, poa::sync_draw)
                 .run_if(in_poa)
                 .in_set(Frame::Paint),
+        )
+        .add_systems(
+            Update,
+            spectrum::sync.run_if(in_spectrum).in_set(Frame::Paint),
         );
     }
 }
@@ -730,6 +834,13 @@ fn in_msa(demo: Res<Demo>) -> bool {
 /// True while the partial order graph is open.
 fn in_poa(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Poa
+}
+
+/// True while either k-mer spectrum is open. The two readings share one
+/// drawing: bars, axis and labels are built once and repainted by the same
+/// system, so a scene is either reading or the other.
+fn in_spectrum(demo: Res<Demo>) -> bool {
+    matches!(demo.scene(), Scene::Microbe | Scene::Spectrum)
 }
 
 /// True while the shared-motif search is open.
@@ -1024,6 +1135,8 @@ mod tests {
                 Category::Multiple,
                 Category::Multiple,
                 Category::Structure,
+                Category::Survey,
+                Category::Survey,
             ]
         );
     }
@@ -1078,7 +1191,13 @@ mod tests {
                 if !knob.live {
                     continue;
                 }
-                demo.turn(index);
+                // A step button moves on a press, a range dial on a drag; both
+                // have to move something, or the bar is offering a dead knob.
+                if knob.fill.is_some() {
+                    demo.slide(index, 1.0);
+                } else {
+                    demo.turn(index);
+                }
                 let after = demo.knobs(Lang::Zh);
                 assert_ne!(
                     after[index].value, knob.value,
@@ -1106,6 +1225,36 @@ mod tests {
                 assert!(!en.value.is_empty(), "{scene:?} value missing in English");
                 assert!(!zh.value.is_empty(), "{scene:?} value missing in Chinese");
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod registry_tests {
+    use super::*;
+
+    /// The view asks for `spectrum::State` by type, and this is the one place a
+    /// type is not unique: the two spectrum screens are two boxes of it. Both
+    /// are built from the same command line, so a dial set through the bar has
+    /// to reach the box the view is handed — otherwise the plot freezes at the
+    /// opening run while the panel reports the new one.
+    #[test]
+    fn the_view_finds_the_state_the_bar_edits() {
+        for scene in [Scene::Microbe, Scene::Spectrum] {
+            let demo = Demo::new(&Options {
+                scene: Some(format!("{scene:?}").to_ascii_lowercase()),
+                param: vec![("depth".to_owned(), 45.0)],
+                ..Default::default()
+            });
+            let seen = demo
+                .driver::<spectrum::State>()
+                .expect("the spectrum driver is in the registry")
+                .stats(0, Lang::Zh);
+            // The panel reads the open scene; the view reads by type. Both
+            // numbers have to be the 45-fold run, or the plot is frozen at the
+            // opening depth while the panel reports the new one.
+            assert_eq!(seen, demo.current().stats(0, Lang::Zh), "{scene:?}");
+            assert!(seen[3].ends_with("44"), "{scene:?}: {seen:?}");
         }
     }
 }
@@ -1167,23 +1316,28 @@ mod handout_tests {
                 ..Default::default()
             });
             assert_eq!(demo.scene(), scene);
-            assert!(demo.timeline_len() > 1);
+            // One state is allowed — the spectrum is a still picture — but the
+            // two numbers have to agree about it, or the bar would show a
+            // transport over a scene that has nothing to play.
+            assert_eq!(
+                demo.replayable(),
+                demo.timeline_len() > 1,
+                "{scene:?} disagrees with itself"
+            );
         }
     }
 
-    /// A newcomer needs the question before the motion. The five screens that
-    /// replay a recurrence open by asking it; the wheel reads one base per step
-    /// (its first line is the reading order) and the tree names the merge in
-    /// its own header, so those two are exempt.
+    /// A newcomer needs the question before the motion. The screens that replay
+    /// an operation open by asking it; the tree names the merge in its own
+    /// header, so it is exempt.
     #[test]
-    fn scenes_that_compute_ask_their_question_first() {
+    fn scenes_that_replay_ask_their_question_first() {
         for scene in [
             Scene::Change,
             Scene::Tour,
             Scene::Dp,
             Scene::Edit,
             Scene::Align,
-            Scene::Kmer,
             Scene::DotPlot,
             Scene::Msa,
             Scene::Poa,
@@ -1191,17 +1345,56 @@ mod handout_tests {
             Scene::Sbh,
             Scene::Magic,
             Scene::Motif,
-            Scene::Frames,
         ] {
             let demo = Demo::new(&Options {
                 scene: Some(format!("{scene:?}").to_ascii_lowercase()),
                 ..Default::default()
             });
             assert_eq!(demo.scene(), scene);
+            assert!(
+                demo.replayable(),
+                "{scene:?} is a still screen: it has a line to say, not a question to ask"
+            );
             let zh = demo.narration(0, Lang::Zh);
             let en = demo.narration(0, Lang::En);
             assert!(zh.contains('？'), "{scene:?} opens without asking: {zh}");
             assert!(en.contains('?'), "{scene:?} opens without asking: {en}");
+        }
+    }
+
+    /// The other half of that rule: a still screen has no "before", so its one
+    /// frame must already be the answer, and the line must not move.
+    #[test]
+    fn still_screens_state_their_answer_on_the_only_frame() {
+        for scene in [
+            Scene::Spectrum,
+            Scene::Microbe,
+            Scene::Codon,
+            Scene::Frames,
+            Scene::Kmer,
+            Scene::Matrix,
+        ] {
+            let demo = Demo::new(&Options {
+                scene: Some(format!("{scene:?}").to_ascii_lowercase()),
+                ..Default::default()
+            });
+            assert_eq!(demo.scene(), scene);
+            assert_eq!(demo.timeline_len(), 1, "{scene:?} kept a clock");
+            assert!(!demo.replayable(), "{scene:?} still offers to play");
+            for lang in [Lang::Zh, Lang::En] {
+                let line = demo.narration(0, lang);
+                assert!(!line.trim().is_empty(), "{scene:?} says nothing");
+                assert!(
+                    !line.contains('？') && !line.contains('?'),
+                    "{scene:?} asks a question with no answer to follow: {line}"
+                );
+                assert_eq!(
+                    demo.narration(7, lang),
+                    line,
+                    "{scene:?} had something to reveal after all"
+                );
+                assert_eq!(demo.stats(7, lang), demo.stats(0, lang));
+            }
         }
     }
 }

@@ -3,6 +3,7 @@
 #   powershell -ExecutionPolicy Bypass -File tools/shoot.ps1
 #   powershell -ExecutionPolicy Bypass -File tools/shoot.ps1 -Scene align,tree -En
 #   powershell -ExecutionPolicy Bypass -File tools/shoot.ps1 -Set docs
+#   powershell -ExecutionPolicy Bypass -File tools/shoot.ps1 -Set docs -Scene frames,kmer
 #   powershell -ExecutionPolicy Bypass -File tools/shoot.ps1 -Scene align,tree -Out shots/check
 #
 # `review` (default) writes every scene at its final tick, the handout card for
@@ -31,7 +32,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $exe = Join-Path $root 'target/debug/helixplay.exe'
 $clock = [System.Diagnostics.Stopwatch]::StartNew()
 
-$scenes = @('codon', 'frames', 'magic', 'change', 'tour', 'digest', 'reversal', 'sbh', 'dp', 'edit', 'align', 'kmer', 'dotplot', 'matrix', 'tree', 'nj', 'cluster', 'motif', 'msa', 'poa', 'rna')
+$scenes = @('codon', 'frames', 'magic', 'change', 'tour', 'digest', 'reversal', 'sbh', 'dp', 'edit', 'align', 'kmer', 'dotplot', 'matrix', 'tree', 'nj', 'cluster', 'motif', 'msa', 'poa', 'rna', 'microbe', 'spectrum')
 $end = '9999'
 
 # README images. The align entry stops at tick 48, the last step of the filling
@@ -52,6 +53,8 @@ $docs = @(
     @{ File = 'dotplot.jpg'; Scene = 'dotplot'; Tick = $end }
     @{ File = 'msa.jpg'; Scene = 'msa'; Tick = $end }
     @{ File = 'poa.jpg'; Scene = 'poa'; Tick = $end }
+    @{ File = 'microbe.jpg'; Scene = 'microbe'; Tick = $end }
+    @{ File = 'spectrum.jpg'; Scene = 'spectrum'; Tick = $end }
     @{ File = 'motif.jpg'; Scene = 'motif'; Tick = $end }
     @{ File = 'sbh.jpg'; Scene = 'sbh'; Example = 'sbh-two'; Tick = $end }
     @{ File = 'edit.jpg'; Scene = 'edit'; Tick = $end }
@@ -136,7 +139,10 @@ if ($Set -in @('docs', 'all')) {
     $targetDir = Join-Path $root $DocsDir
     New-Item -ItemType Directory -Force -Path $sourceDir, $targetDir | Out-Null
 
-    foreach ($doc in $docs) {
+    $wanted = @($docs | Where-Object { $Scene.Count -eq 0 -or $Scene -contains $_.Scene })
+    if ($wanted.Count -eq 0) { throw "no doc image is shot from '$($Scene -join ', ')'" }
+
+    foreach ($doc in $wanted) {
         $png = Join-Path $sourceDir ([System.IO.Path]::GetFileNameWithoutExtension($doc.File) + '.png')
         $cli = @()
         if ($doc.Gallery) {
@@ -156,7 +162,7 @@ if ($Set -in @('docs', 'all')) {
         }
         $count++
     }
-    Write-Host "docs: $($docs.Count) image(s) -> $DocsDir"
+    Write-Host "docs: $($wanted.Count) image(s) -> $DocsDir"
 }
 
 $clock.Stop()

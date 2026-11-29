@@ -79,6 +79,25 @@ impl Row {
             .collect::<Vec<_>>()
             .join(" / ")
     }
+
+    /// True when this row operates the replay rather than the app.
+    ///
+    /// The help card hides these on a scene with one state: the keys are still
+    /// bound (a still scene simply clamps them to nothing), but listing them
+    /// beside a picture that cannot advance reads as a promise.
+    pub fn plays(&self) -> bool {
+        self.keys.iter().any(|(_, action)| {
+            matches!(
+                action,
+                Action::Play
+                    | Action::StepBack
+                    | Action::StepForward
+                    | Action::Faster
+                    | Action::Slower
+                    | Action::Restart
+            )
+        })
+    }
 }
 
 /// The card, in display order: the bar's button first, then transport, then

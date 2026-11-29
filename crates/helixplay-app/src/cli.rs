@@ -27,7 +27,7 @@ pub struct Options {
     /// Seconds of animation to run before the screenshot fires.
     #[arg(long, default_value_t = 3.0)]
     pub capture_at: f32,
-    /// Scene id from the gallery, e.g. `poa` or `dp`.
+    /// Scene id from the gallery, e.g. `poa`, `microbe` or `dp`.
     #[arg(long)]
     pub scene: Option<String>,
     /// Built-in example id, e.g. `dna-global` or `apes`.
@@ -38,6 +38,11 @@ pub struct Options {
     /// `--turn 1 --turn 1` presses it twice, exactly as two clicks would.
     #[arg(long, value_name = "SLOT", value_parser = knob_slot)]
     pub turn: Vec<usize>,
+    /// Set a range dial before the first frame, e.g. `--param depth=45`. One
+    /// name per scene, applied in order after `--example`, so a screenshot can
+    /// reproduce a dragged dial the bar cannot state by clicking.
+    #[arg(long, value_name = "NAME=VALUE", value_parser = named_param)]
+    pub param: Vec<(String, f64)>,
     /// Freeze the clock on this tick instead of playing.
     #[arg(long)]
     pub tick: Option<usize>,
@@ -93,6 +98,7 @@ impl Default for Options {
             scene: None,
             example: None,
             turn: Vec::new(),
+            param: Vec::new(),
             tick: None,
             lang: None,
             mode: None,
@@ -137,6 +143,20 @@ fn k_window(value: &str) -> Result<usize, String> {
     } else {
         Err(format!("k must be between 2 and 8, got {k}"))
     }
+}
+
+/// `name=value`, the pair a range dial is set from.
+fn named_param(value: &str) -> Result<(String, f64), String> {
+    let (name, number) = value
+        .split_once('=')
+        .ok_or_else(|| format!("'{value}' should read name=value, e.g. depth=45"))?;
+    let amount: f64 = number
+        .parse()
+        .map_err(|_| format!("'{number}' is not a number"))?;
+    if name.is_empty() {
+        return Err(format!("'{value}' has no name before the '='"));
+    }
+    Ok((name.to_owned(), amount))
 }
 
 /// The bar has at most [`knobs::MAX`] buttons and they are numbered from zero,
@@ -185,13 +205,22 @@ mod tests {
     }
 
     #[test]
+    fn a_param_is_a_name_and_a_number() {
+        assert_eq!(named_param("depth=45"), Ok(("depth".to_owned(), 45.0)));
+        assert_eq!(named_param("error=0.001"), Ok(("error".to_owned(), 0.001)));
+        assert!(named_param("depth").is_err());
+        assert!(named_param("=45").is_err());
+        assert!(named_param("depth=deep").is_err());
+    }
+
+    #[test]
     fn the_turn_flag_repeats_and_rejects_a_slot_the_bar_lacks() {
         let twice = Options::try_parse_from(["helixplay", "--turn", "1", "--turn", "1"])
             .expect("two presses parse");
         assert_eq!(twice.turn, vec![1, 1]);
         let none = Options::try_parse_from(["helixplay"]).expect("defaults parse");
         assert!(none.turn.is_empty(), "a scene opens on its own settings");
-        assert!(Options::try_parse_from(["helixplay", "--turn", "2"]).is_err());
+        assert!(Options::try_parse_from(["helixplay", "--turn", "3"]).is_err());
         assert!(Options::try_parse_from(["helixplay", "--turn", "x"]).is_err());
     }
 

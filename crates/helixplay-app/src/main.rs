@@ -64,6 +64,9 @@ fn main() {
     if let Some(unknown) = demo.unknown_example.as_deref() {
         warn!("unknown example '{unknown}'; open with a built-in one instead");
     }
+    if let Some(unknown) = demo.unknown_param.as_deref() {
+        warn!("this scene has no dial called '{unknown}'; --param ignored");
+    }
 
     let mut playback = Playback::default();
     if let Some(tick) = options.tick {
@@ -325,7 +328,7 @@ fn advance(time: Res<Time>, demo: Res<Demo>, mut playback: ResMut<Playback>) {
     playback.advance(time.delta_secs(), demo.timeline_len());
 }
 
-/// Clicking a wedge on the wheel points it at that codon and shows the answer.
+/// Clicking a wedge on the wheel points it at that codon.
 ///
 /// The bar's buttons are drawn over the bottom of the window and the wheel is
 /// centred, so a click on a knob would otherwise also land on whatever slice of
@@ -337,7 +340,6 @@ fn codon_click(
     gallery: Res<GalleryState>,
     slots: knobs::Slots,
     mut demo: ResMut<Demo>,
-    mut playback: ResMut<Playback>,
 ) {
     if demo.scene() != Scene::Codon || gallery.open || knobs::over_button(&slots) {
         return;
@@ -357,10 +359,9 @@ fn codon_click(
     let Ok(world) = camera.viewport_to_world_2d(camera_transform, cursor) else {
         return;
     };
-    if demo.click(world) {
-        playback.playing = false;
-        playback.jump_to(scene::codon::READ_STEPS - 1, scene::codon::READ_STEPS);
-    }
+    // Nothing to seek: the wheel is a still frame, so the click only picks
+    // another codon.
+    demo.click(world);
 }
 
 /// The first presented frame can take most of a second while shaders compile;

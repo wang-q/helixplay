@@ -3,19 +3,23 @@
 //!
 //! The screen exists to answer a question the `+1/-1` table cannot: why is
 //! `R→K` cheap and `R→W` catastrophic? The grid is the answer, as data. On the
-//! right, a finished alignment goes back through the grid one column at a time,
-//! and the running total is the sum of the cells it touches.
+//! right, a finished alignment goes back through the grid, and the running
+//! total is the sum of the cells it touches.
+//!
+//! Every column is an independent lookup, so the sum is on screen at once: the
+//! cells the alignment used are framed together, each column's score sits under
+//! it, and the two totals are compared. A clock here would only count five
+//! numbers that add up the same way in any order.
 
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
-use helixplay_core::codon::{AminoAcid, Group};
+use helixplay_core::codon::AminoAcid;
 use helixplay_core::matrix::{
-    self, GAP_INDEX, Lookup, MatrixTrace, PAM250, RESIDUES, Substitution, Verdict,
+    self, GAP_INDEX, MatrixTrace, PAM250, RESIDUES, Substitution, Verdict,
 };
 
 use crate::cli::Options;
 use crate::loc::{Lang, Phrase};
-use crate::playback::Playback;
 use crate::scene::{
     BOTTOM_GUTTER, BuildCtx, Category, Demo, Driver, Knob, Meta, Phase, Scene,
     TOP_GUTTER, ViewMarker,
@@ -39,35 +43,21 @@ pub static META: Meta = Meta {
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
 };
 
-/// The question, asked before any motion.
-const OPENING: Phrase = Phrase::new(
-    "问：一列比对值多少分？「不同就扣 1」分不出 R 换 K 与 R 换 W 的差别。左边是二十种残基两两的分，右边这条比对逐列去查",
-    "Q: what is one aligned column worth? Charging one for any difference cannot tell R→K from R→W. The grid holds every pair; the alignment reads it column by column",
-);
-
 /// Ledger labels.
 const LOOKUP: Phrase = Phrase::new("查表", "look up");
-const SAME_RESIDUE: Phrase = Phrase::new("同一个残基", "the same residue");
+const SAME_RESIDUE: Phrase = Phrase::new("相同", "same");
 const KEPT: Phrase = Phrase::new("同类替换", "same family");
 const BROKEN: Phrase = Phrase::new("跨类替换", "across families");
-const A_GAP: Phrase = Phrase::new("空位 · 表里最后一行", "a gap · the table's last row");
+const A_GAP: Phrase = Phrase::new("空位", "a gap");
 const TOTAL: Phrase = Phrase::new("累计", "total");
 const FLAT: Phrase = Phrase::new("统一打分", "flat scoring");
-const ONLY: Phrase = Phrase::new("只有", "would give");
+const FLAT_GIVES: Phrase = Phrase::new("统一打分只给", "flat scoring gives");
 
 /// Statistics panel labels.
 const TABLE: Phrase = Phrase::new("价目表", "table");
 const COLUMNS: Phrase = Phrase::new("列数", "columns");
-const READ: Phrase = Phrase::new("已查", "read");
 
-/// Family names, the same four the genetic-code wheel colours by.
-const NONPOLAR: Phrase = Phrase::new("非极性", "nonpolar");
-const POLAR: Phrase = Phrase::new("极性", "polar");
-const ACIDIC: Phrase = Phrase::new("酸性", "acidic");
-const BASIC: Phrase = Phrase::new("碱性", "basic");
-
-/// Closing line under the ledger.
-/// Shown in the readout slot until the first column is read.
+/// Sits above the strip: what the columns below it are doing.
 const PROMPT: Phrase = Phrase::new(
     "每一列，去左边查一个格子",
     "every column reads one cell on the left",
@@ -135,12 +125,6 @@ impl State {
             Lang::En => en,
         }
     }
-
-    /// Tick clamped to the trace, so a shorter pair cannot leave the replay
-    /// past its end after `E`.
-    fn clamp(&self, tick: usize) -> usize {
-        tick.min(self.trace.timeline_len().saturating_sub(1))
-    }
 }
 
 /// The residue on one side of a column, `-` for a gap.
@@ -148,32 +132,34 @@ fn letter(residue: Option<AminoAcid>) -> char {
     residue.map_or('-', |acid| acid.code())
 }
 
-/// Family name of a residue, empty for a gap.
-fn family(acid: Option<AminoAcid>, lang: Lang) -> &'static str {
-    match acid.map(AminoAcid::group) {
-        Some(Group::Nonpolar) => NONPOLAR.get(lang),
-        Some(Group::Polar) => POLAR.get(lang),
-        Some(Group::Acidic) => ACIDIC.get(lang),
-        Some(Group::Basic) => BASIC.get(lang),
-        _ => "",
-    }
-}
-
-/// One sentence saying why the column scored what it did.
-fn verdict_text(lookup: &Lookup, lang: Lang) -> String {
-    match lookup.verdict {
-        Verdict::Same => SAME_RESIDUE.get(lang).to_owned(),
-        Verdict::Conservative => {
-            format!("{} · {}", KEPT.get(lang), family(lookup.a, lang))
+/// How many columns fell into each kind of verdict, most telling first.
+///
+/// One column at a time this would be a caption that changes; counted, it is a
+/// statement about the whole alignment, which is what a still frame can carry.
+fn tally(trace: &MatrixTrace, lang: Lang) -> String {
+    let mut same = 0;
+    let mut kept = 0;
+    let mut broken = 0;
+    let mut gap = 0;
+    for lookup in &trace.lookups {
+        match lookup.verdict {
+            Verdict::Same => same += 1,
+            Verdict::Conservative => kept += 1,
+            Verdict::Radical => broken += 1,
+            Verdict::Gap => gap += 1,
         }
-        Verdict::Radical => format!(
-            "{} · {}→{}",
-            BROKEN.get(lang),
-            family(lookup.a, lang),
-            family(lookup.b, lang)
-        ),
-        Verdict::Gap => A_GAP.get(lang).to_owned(),
     }
+    [
+        (same, SAME_RESIDUE),
+        (kept, KEPT),
+        (broken, BROKEN),
+        (gap, A_GAP),
+    ]
+    .iter()
+    .filter(|(count, _)| *count > 0)
+    .map(|(count, phrase)| format!("{} {count}", phrase.get(lang)))
+    .collect::<Vec<_>>()
+    .join(" · ")
 }
 
 impl Driver for State {
@@ -182,55 +168,38 @@ impl Driver for State {
     }
 
     fn timeline_len(&self) -> usize {
-        self.trace.timeline_len()
+        1
     }
 
-    fn phase(&self, tick: usize) -> Phase {
-        let _ = tick;
+    fn phase(&self, _tick: usize) -> Phase {
         Phase::Scan
     }
 
-    fn stats(&self, tick: usize, lang: Lang) -> Vec<String> {
-        let tick = self.clamp(tick);
+    fn stats(&self, _tick: usize, lang: Lang) -> Vec<String> {
         vec![
             format!("{} {}", TABLE.get(lang), self.table_name(lang)),
-            format!("{} {}", COLUMNS.get(lang), self.trace.lookups.len()),
-            format!(
-                "{} {}/{}",
-                READ.get(lang),
-                self.trace.read(tick),
-                self.trace.lookups.len()
-            ),
-            format!("{} {}", TOTAL.get(lang), self.trace.running(tick)),
+            format!("{} {}", COLUMNS.get(lang), self.trace.columns()),
+            format!("{} {}", TOTAL.get(lang), self.trace.total),
             format!("{} {:+}", FLAT.get(lang), self.trace.naive),
         ]
     }
 
-    fn narration(&self, tick: usize, lang: Lang) -> String {
-        let tick = self.clamp(tick);
-        let last = self.trace.timeline_len().saturating_sub(1);
-        let mut line = match self.trace.current(tick) {
-            None => OPENING.get(lang).to_owned(),
-            Some(lookup) => format!(
-                "{} {}/{}   {}   {}   {} {}",
-                LOOKUP.get(lang),
-                letter(lookup.a),
-                letter(lookup.b),
-                signed(lookup.score),
-                verdict_text(lookup, lang),
-                TOTAL.get(lang),
-                lookup.running
-            ),
-        };
-        if tick == last && tick > 0 && self.trace.naive != self.trace.total {
-            line.push_str(&format!(
-                "；{} {} {}",
-                FLAT.get(lang),
-                ONLY.get(lang),
-                signed(self.trace.naive)
-            ));
+    /// The whole sum in one line: every column's score, the total, and what
+    /// flat scoring would have made of the same alignment.
+    fn narration(&self, _tick: usize, lang: Lang) -> String {
+        let trace = &self.trace;
+        let list = trace
+            .lookups
+            .iter()
+            .map(|lookup| signed(lookup.score))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let head = format!("{} {list} = {}", LOOKUP.get(lang), trace.total);
+        if trace.naive == trace.total {
+            head
+        } else {
+            format!("{head}；{} {}", FLAT_GIVES.get(lang), signed(trace.naive))
         }
-        line
     }
 
     fn example_name(&self, lang: Lang) -> String {
@@ -400,13 +369,9 @@ impl MatrixLayout {
 /// A ledger text: the readout, a strip glyph or a total.
 #[derive(Component)]
 pub enum Part {
-    /// The pair being read, above its score.
-    Pair,
-    /// Hint standing in for the readout before the first column is read.
+    /// What the columns below are doing.
     Prompt,
-    /// That column's score.
-    Delta,
-    /// Why it scored that.
+    /// How the columns split between the four kinds of verdict.
     Verdict,
     /// Residue `index` of the alignment; `line` 0 is the first peptide.
     Strip {
@@ -433,9 +398,14 @@ pub enum Part {
     },
 }
 
-/// One edge of the frame around the cell being read.
+/// One edge of the warm frame around a cell the alignment reads.
 #[derive(Component)]
-pub struct Edge(u8);
+pub struct Edge {
+    /// Which lookup, index into `trace.lookups`.
+    lookup: usize,
+    /// `0` top, `1` bottom, `2` left, `3` right.
+    side: u8,
+}
 
 /// Cell fill for a gap entry, darker than any residue pair.
 const GAP_CELL_FILL: Color = Color::srgb(0.045, 0.055, 0.072);
@@ -508,13 +478,18 @@ fn render(
         }
     }
 
-    for side in 0..4u8 {
-        ctx.commands.spawn((
-            Sprite::from_color(theme::ACCENT, Vec2::splat(2.0)),
-            Transform::from_xyz(0.0, 0.0, 2.0),
-            Edge(side),
-            ViewMarker::Matrix,
-        ));
+    // Every cell the alignment reads gets a warm frame at once: the five cells
+    // are the whole story, and a cursor that walked them one at a time would
+    // say nothing the set does not.
+    for lookup in 0..trace.lookups.len() {
+        for side in 0..4u8 {
+            ctx.commands.spawn((
+                Sprite::from_color(theme::WARM, Vec2::splat(2.0)),
+                Transform::from_xyz(0.0, 0.0, 2.0),
+                Edge { lookup, side },
+                ViewMarker::Matrix,
+            ));
+        }
     }
 
     // A hairline between the readout and the strip: the top of the ledger is
@@ -585,9 +560,7 @@ fn render(
     }
 
     let readout = [
-        (Part::Pair, layout.read_y, 34.0, theme::TEXT, true),
         (Part::Prompt, layout.read_y, 16.0, theme::TEXT_DIM, false),
-        (Part::Delta, layout.read_y, 34.0, theme::TEXT, true),
         (
             Part::Verdict,
             layout.verdict_y,
@@ -599,10 +572,9 @@ fn render(
         (Part::Flat, layout.flat_y, 14.0, theme::TEXT_DIM, false),
     ];
     for (part, y, font_size, color, mono) in readout {
-        // The score sits across the ledger from the pair it belongs to; the
-        // two totals hug the left edge of the column.
+        // The two totals hug the left edge of the column; the lines above them
+        // start at the column itself.
         let x = match part {
-            Part::Delta => layout.panel_x + 200.0,
             Part::Total | Part::Flat => layout.panel_x + 8.0,
             _ => layout.panel_x,
         };
@@ -639,10 +611,9 @@ fn render(
 // Drawing
 // ---------------------------------------------------------------------------
 
-/// Repaints the cursor frame, the header highlight and the ledger for `tick`.
+/// Repaints the cell frames, the header highlight and the ledger.
 pub fn sync(
     demo: Res<Demo>,
-    playback: Res<Playback>,
     loc: Res<crate::loc::Loc>,
     mut edges: Query<(&Edge, &mut Sprite, &mut Transform)>,
     mut parts: Query<(&Part, &mut Text2d, &mut TextColor)>,
@@ -653,38 +624,34 @@ pub fn sync(
     let trace = &state.trace;
     let layout = state.layout;
     let lang = loc.lang;
-    let tick = state.clamp(playback.tick());
-    let current = trace.current(tick);
-    let read = trace.read(tick);
 
-    // The cursor frames the cell being read; the headers light up with it so
-    // the row and the column are readable from either edge.
+    // Each cell the alignment used keeps its frame; nothing else is framed, so
+    // the five frames are the set of lookups rather than a cursor on one.
     for (edge, mut sprite, mut transform) in &mut edges {
-        match current {
-            Some(lookup) => {
-                let center = layout.cell_center(lookup.row + 1, lookup.col + 1);
-                let half = (layout.cell * 0.94 + 4.0) * 0.5;
-                let (dx, dy, size) = match edge.0 {
-                    0 => (0.0, half, Vec2::new(half * 2.0, 2.0)),
-                    1 => (0.0, -half, Vec2::new(half * 2.0, 2.0)),
-                    2 => (-half, 0.0, Vec2::new(2.0, half * 2.0)),
-                    _ => (half, 0.0, Vec2::new(2.0, half * 2.0)),
-                };
-                transform.translation.x = center.x + dx;
-                transform.translation.y = center.y + dy;
-                sprite.custom_size = Some(size);
-                sprite.color = theme::WARM;
-            }
-            None => sprite.color = Color::NONE,
-        }
+        let Some(lookup) = trace.lookups.get(edge.lookup) else {
+            sprite.color = Color::NONE;
+            continue;
+        };
+        let center = layout.cell_center(lookup.row + 1, lookup.col + 1);
+        let half = (layout.cell * 0.94 + 4.0) * 0.5;
+        let (dx, dy, size) = match edge.side {
+            0 => (0.0, half, Vec2::new(half * 2.0, 2.0)),
+            1 => (0.0, -half, Vec2::new(half * 2.0, 2.0)),
+            2 => (-half, 0.0, Vec2::new(2.0, half * 2.0)),
+            _ => (half, 0.0, Vec2::new(2.0, half * 2.0)),
+        };
+        transform.translation.x = center.x + dx;
+        transform.translation.y = center.y + dy;
+        sprite.custom_size = Some(size);
+        sprite.color = theme::WARM;
     }
 
-    // A line under the column headers would be a fifth entity; the header
-    // letters alone already mark the row and the column.
+    // A header is lit when any column read it: the row and the column of every
+    // lookup stay readable from either edge.
     for (part, mut text, mut color) in &mut parts {
         match *part {
             Part::Header { col_side, index } => {
-                let lit = current.is_some_and(|lookup| {
+                let lit = trace.lookups.iter().any(|lookup| {
                     if col_side {
                         index == lookup.col
                     } else {
@@ -696,61 +663,18 @@ pub fn sync(
                     color.0 = tone;
                 }
             }
-            Part::Pair => {
-                // The separator has to be ASCII: this text uses the
-                // monospaced face, which has no middle dot.
-                let line = current.map_or_else(String::new, |lookup| {
-                    format!("{} / {}", letter(lookup.a), letter(lookup.b))
-                });
-                if text.0 != line {
-                    text.0 = line;
-                }
-                color.0 = theme::TEXT;
-            }
-            Part::Prompt => {
-                let line = if tick == 0 {
-                    PROMPT.get(lang).to_owned()
-                } else {
-                    String::new()
-                };
-                if text.0 != line {
-                    text.0 = line;
-                }
-            }
-            Part::Delta => {
-                let line =
-                    current.map_or_else(String::new, |lookup| signed(lookup.score));
-                if text.0 != line {
-                    text.0 = line;
-                }
-                color.0 = match current {
-                    Some(lookup) if lookup.score < 0 => theme::MISS,
-                    Some(_) => theme::MATCH,
-                    None => theme::TEXT,
-                };
-            }
-            Part::Verdict => {
-                let line = current
-                    .map_or_else(String::new, |lookup| verdict_text(lookup, lang));
-                if text.0 != line {
-                    text.0 = line;
-                }
-            }
+            Part::Prompt => paint(&mut text, PROMPT.get(lang)),
+            Part::Verdict => paint(&mut text, &tally(trace, lang)),
             Part::Strip { index, line } => {
                 let Some(lookup) = trace.lookups.get(index) else {
                     continue;
                 };
                 let residue = if line == 0 { lookup.a } else { lookup.b };
-                let wanted = letter(residue).to_string();
-                if text.0 != wanted {
-                    text.0 = wanted;
-                }
-                let tone = if index + 1 == read {
-                    theme::WARM
-                } else if index < read {
-                    theme::TEXT
-                } else {
+                paint(&mut text, &letter(residue).to_string());
+                let tone = if residue.is_none() {
                     theme::TEXT_DIM
+                } else {
+                    theme::TEXT
                 };
                 if color.0 != tone {
                     color.0 = tone;
@@ -760,18 +684,9 @@ pub fn sync(
                 let Some(lookup) = trace.lookups.get(index) else {
                     continue;
                 };
-                let line = if index < read {
-                    signed(lookup.score)
-                } else {
-                    String::new()
-                };
-                if text.0 != line {
-                    text.0 = line;
-                }
+                paint(&mut text, &signed(lookup.score));
                 let tone = if lookup.score < 0 {
                     theme::MISS
-                } else if index + 1 == read {
-                    theme::WARM
                 } else {
                     theme::TEXT_SECONDARY
                 };
@@ -780,18 +695,20 @@ pub fn sync(
                 }
             }
             Part::Total => {
-                let line = format!("{} {}", TOTAL.get(lang), trace.running(tick));
-                if text.0 != line {
-                    text.0 = line;
-                }
+                paint(&mut text, &format!("{} {}", TOTAL.get(lang), trace.total))
             }
             Part::Flat => {
-                let line = format!("{} {:+}", FLAT.get(lang), trace.naive);
-                if text.0 != line {
-                    text.0 = line;
-                }
+                paint(&mut text, &format!("{} {:+}", FLAT.get(lang), trace.naive))
             }
         }
+    }
+}
+
+/// Writes a line only when it changed, so the text system is not woken for a
+/// line that stayed the same.
+fn paint(text: &mut Text2d, line: &str) {
+    if text.0 != line {
+        text.0 = line.to_owned();
     }
 }
 
@@ -862,58 +779,84 @@ mod tests {
     }
 
     #[test]
-    fn the_ledger_opens_with_the_question_and_ends_on_the_comparison() {
+    fn the_line_adds_every_column_up_and_ends_on_the_comparison() {
         let demo = demo();
-        assert!(demo.narration(0, Lang::Zh).contains('？'));
-        assert!(demo.narration(0, Lang::En).contains('?'));
-        let last = demo.timeline_len() - 1;
-        assert!(demo.narration(last, Lang::Zh).contains(FLAT.zh));
-        assert!(demo.narration(last, Lang::En).contains(FLAT.en));
+        assert_eq!(demo.timeline_len(), 1, "the sum has no clock");
+        let zh = demo.narration(0, Lang::Zh);
+        assert!(zh.contains("+3 +3 -4 +0 +12 = 14"), "{zh}");
+        assert!(zh.contains("统一打分只给 -3"), "{zh}");
+        let en = demo.narration(0, Lang::En);
+        assert!(en.contains("= 14"), "{en}");
+        assert!(en.contains(FLAT_GIVES.en), "{en}");
+        assert_eq!(demo.narration(9, Lang::Zh), zh, "the line does not move");
     }
 
     #[test]
-    fn every_tick_names_the_column_it_reads() {
+    fn the_line_lists_one_score_per_column() {
         let demo = demo();
         let Some(state) = demo.driver::<State>() else {
             panic!("the matrix scene is not loaded");
         };
-        for tick in 1..demo.timeline_len() {
-            let lookup = state
-                .trace
-                .current(tick)
-                .expect("every tick reads a column");
-            for lang in [Lang::Zh, Lang::En] {
-                let line = demo.narration(tick, lang);
-                let pair = format!("{}/{}", letter(lookup.a), letter(lookup.b));
-                assert!(line.contains(&pair), "{lang:?} lost the pair: {line}");
-                assert!(
-                    line.contains(&signed(lookup.score)),
-                    "{lang:?} lost the score: {line}"
-                );
-            }
+        let scores = state
+            .trace
+            .lookups
+            .iter()
+            .map(|lookup| signed(lookup.score))
+            .collect::<Vec<_>>()
+            .join(" ");
+        for lang in [Lang::Zh, Lang::En] {
+            assert!(demo.narration(0, lang).contains(&scores), "{lang:?}");
+        }
+        // The sum of those numbers is the total, so the line cannot drift.
+        let sum: i32 = state.trace.lookups.iter().map(|lookup| lookup.score).sum();
+        assert_eq!(sum, state.trace.total);
+    }
+
+    #[test]
+    fn the_verdict_line_counts_every_kind_of_column() {
+        let demo = demo();
+        let Some(state) = demo.driver::<State>() else {
+            panic!("the matrix scene is not loaded");
+        };
+        let columns = state.trace.lookups.len();
+        for lang in [Lang::Zh, Lang::En] {
+            let line = tally(&state.trace, lang);
+            let counted: usize = line
+                .split(" · ")
+                .filter_map(|part| part.rsplit(' ').next())
+                .filter_map(|count| count.parse::<usize>().ok())
+                .sum();
+            assert_eq!(counted, columns, "{lang:?} lost a column: {line}");
         }
     }
 
     #[test]
     fn the_stat_panel_stays_inside_its_twelve_lines() {
         let demo = demo();
-        for tick in [0, demo.timeline_len() / 2, demo.timeline_len() - 1] {
-            for lang in [Lang::Zh, Lang::En] {
-                let stats = demo.stats(tick, lang);
-                assert!(stats.len() <= crate::hud::STAT_LINES);
-                assert!(stats.iter().all(|row| !row.trim().is_empty()));
-            }
+        for lang in [Lang::Zh, Lang::En] {
+            let stats = demo.stats(0, lang);
+            assert_eq!(stats.len(), 4);
+            assert!(stats.len() <= crate::hud::STAT_LINES);
+            assert!(stats.iter().all(|row| !row.trim().is_empty()));
         }
     }
 
     #[test]
     fn switching_pairs_re_reads_the_table() {
         let mut demo = demo();
-        let first = demo.timeline_len();
+        let first = demo.narration(0, Lang::Zh);
         demo.next_example();
-        assert_ne!(demo.timeline_len(), first, "the toggle changed nothing");
+        assert_ne!(
+            demo.narration(0, Lang::Zh),
+            first,
+            "the toggle changed nothing"
+        );
         demo.next_example();
-        assert_eq!(demo.timeline_len(), first, "the cycle did not come back");
+        assert_eq!(
+            demo.narration(0, Lang::Zh),
+            first,
+            "the cycle did not come back"
+        );
     }
 
     #[test]

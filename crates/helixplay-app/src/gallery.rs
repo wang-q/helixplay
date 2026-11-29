@@ -752,6 +752,7 @@ mod tests {
                 Row::Heading(Category::Phylogeny),
                 Row::Heading(Category::Multiple),
                 Row::Heading(Category::Structure),
+                Row::Heading(Category::Survey),
             ]
         );
         // One heading per section: a category split in two would list twice.

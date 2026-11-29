@@ -1,11 +1,14 @@
 //! k-mer seeding: find the few places worth aligning, then align there.
 //!
-//! The screen is two strips of letters and an index beside them. Every tick
-//! slides the query's window one residue right and looks the k-mer up: a hit
-//! marks the target, a miss skips. Behind the strips the panel puts the probes
-//! spent against the cells a full table would need — that comparison is the
-//! reason the index exists, and it only holds while a probe is a hash lookup
-//! rather than a walk along the target.
+//! The screen is two strips of letters and an index beside them. Every window
+//! of the read is looked up in the index: a hit marks the target, a miss is
+//! skipped. Behind the strips the panel puts the probes spent against the cells
+//! a full table would need — that comparison is the reason the index exists,
+//! and it only holds while a probe is a hash lookup rather than a walk along
+//! the target.
+//!
+//! No window reads the one before it, so there is no clock: all the windows are
+//! marked on the first frame, and the legend says what a mark means.
 
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
@@ -13,7 +16,6 @@ use helixplay_core::kmer::{EXAMPLES, KmerTrace, Params};
 
 use crate::cli::Options;
 use crate::loc::{Lang, Phrase};
-use crate::playback::Playback;
 use crate::scene::{BuildCtx, Demo, Driver, Knob, Meta, Phase, Scene, ViewMarker};
 use crate::theme;
 
@@ -58,13 +60,8 @@ const LEGEND_TOLERANT: Phrase = Phrase::new(
 );
 /// Legend: what the frame means.
 const LEGEND_WINDOW: Phrase = Phrase::new(
-    "方框：read 正在查的 k 个字",
-    "box: the k letters the read is looking up",
-);
-/// The question, asked before the first window moves.
-const OPENING: Phrase = Phrase::new(
-    "问：两条长序列逐格比对太贵，能不能先只算几处？",
-    "Q: cell-by-cell alignment of two long strings is expensive — can we compute only a few spots?",
+    "短横：read 的每个窗口，查到了没有",
+    "tick: every window of the read, hit or missed",
 );
 /// Closing sentence.
 const DONE: Phrase = Phrase::new(
@@ -156,14 +153,14 @@ impl Driver for State {
     }
 
     fn timeline_len(&self) -> usize {
-        self.trace.timeline_len()
+        1
     }
 
     fn phase(&self, _tick: usize) -> Phase {
         Phase::Scan
     }
 
-    fn stats(&self, tick: usize, lang: Lang) -> Vec<String> {
+    fn stats(&self, _tick: usize, lang: Lang) -> Vec<String> {
         let trace = &self.trace;
         let setting = if trace.params().is_exact() {
             EXACT
@@ -184,15 +181,15 @@ impl Driver for State {
             rows.push(format!(
                 "{} {}/{}",
                 HITS.get(lang),
-                trace.hits_until(tick),
+                trace.hits(),
                 trace.window_count()
             ));
         } else {
             // `5+2` reads as "five exact, two more only because a letter may
             // differ"; both count as seeds, which is why the second number is
             // not part of the first.
-            let exact = trace.hits_until(tick);
-            let seeds = trace.seeds_until(tick);
+            let exact = trace.hits();
+            let seeds = trace.seed_count();
             rows.push(format!(
                 "{} {}+{}/{}",
                 HITS.get(lang),
@@ -204,134 +201,28 @@ impl Driver for State {
         // Lookups are hash probes, so they can be put next to the cells a full
         // table would need: that comparison is the reason seeding exists.
         rows.push(match lang {
-            Lang::Zh => format!(
-                "查表 {} 次 / 逐格 {}",
-                trace.lookups_until(tick),
-                trace.cells()
-            ),
-            Lang::En => format!(
-                "{} lookups / {} cells",
-                trace.lookups_until(tick),
-                trace.cells()
-            ),
+            Lang::Zh => format!("查表 {} 次 / 逐格 {}", trace.lookups(), trace.cells()),
+            Lang::En => format!("{} lookups / {} cells", trace.lookups(), trace.cells()),
         });
         rows
     }
 
-    fn narration(&self, tick: usize, lang: Lang) -> String {
+    /// One line for the finished pass: how many windows seeded, and what the
+    /// arithmetic bought. Every window is already marked on the strips, so
+    /// naming them one at a time would only repeat the picture.
+    fn narration(&self, _tick: usize, lang: Lang) -> String {
         let trace = &self.trace;
-        if tick == 0 {
-            return match (lang, trace.mismatches) {
-                (Lang::Zh, 0) => format!(
-                    "{}：先把 {} 的每个 {} 字片记进索引，共 {} 片",
-                    OPENING.get(lang),
-                    trace.target.name(),
-                    trace.k,
-                    trace.index.len()
-                ),
-                (Lang::Zh, _) => format!(
-                    "{}：索引 {} 片；这次允许差一位，每个窗口要查 {} 次表",
-                    OPENING.get(lang),
-                    trace.index.len(),
-                    trace.lookups_per_window()
-                ),
-                (Lang::En, 0) => format!(
-                    "{} The index of {} holds {} distinct {}-letter slices",
-                    OPENING.get(lang),
-                    trace.target.name(),
-                    trace.index.len(),
-                    trace.k
-                ),
-                (Lang::En, _) => format!(
-                    "{} The index holds {} slices; tolerating one mismatch costs {} lookups per window",
-                    OPENING.get(lang),
-                    trace.index.len(),
-                    trace.lookups_per_window()
-                ),
-            };
-        }
-        let Some(probe) = trace.probe_at(tick) else {
-            return String::new();
-        };
-        if tick + 1 == trace.timeline_len() {
-            let done = if trace.mismatches == 0 {
-                DONE
-            } else {
-                DONE_NEAR
-            };
-            return format!(
-                "{}：{} 个窗口里 {} 个成了种子",
-                done.get(lang),
-                trace.window_count(),
-                trace.seeds_until(tick)
-            );
-        }
-        let separator = match lang {
-            Lang::Zh => "、",
-            Lang::En => ", ",
-        };
-        let list = |positions: &[usize]| {
-            positions
-                .iter()
-                .map(|at| at.to_string())
-                .collect::<Vec<_>>()
-                .join(separator)
-        };
-        if probe.is_hit() {
-            match lang {
-                Lang::Zh => format!(
-                    "窗口 {} {}：{} 也有，位置 {} → 一个种子",
-                    probe.at + 1,
-                    probe.kmer,
-                    trace.target.name(),
-                    list(&probe.hits)
-                ),
-                Lang::En => format!(
-                    "window {} {}: also in {}, at {} — a seed",
-                    probe.at + 1,
-                    probe.kmer,
-                    trace.target.name(),
-                    list(&probe.hits)
-                ),
-            }
-        } else if !probe.near.is_empty() {
-            match lang {
-                Lang::Zh => format!(
-                    "窗口 {} {}：ref 里没有一样的，位置 {} 只差一位 → 也算种子",
-                    probe.at + 1,
-                    probe.kmer,
-                    list(&probe.near)
-                ),
-                Lang::En => format!(
-                    "window {} {}: not in {}, but {} is one letter off — still a seed",
-                    probe.at + 1,
-                    probe.kmer,
-                    trace.target.name(),
-                    list(&probe.near)
-                ),
-            }
+        let done = if trace.mismatches == 0 {
+            DONE
         } else {
-            match (lang, trace.mismatches) {
-                (Lang::Zh, 0) => {
-                    format!("窗口 {} {}：索引里没有 → 跳过", probe.at + 1, probe.kmer)
-                }
-                (Lang::Zh, _) => format!(
-                    "窗口 {} {}：连同差一位的都没有 → 跳过",
-                    probe.at + 1,
-                    probe.kmer
-                ),
-                (Lang::En, 0) => format!(
-                    "window {} {}: not in the index — skipped",
-                    probe.at + 1,
-                    probe.kmer
-                ),
-                (Lang::En, _) => format!(
-                    "window {} {}: nothing even one letter off — skipped",
-                    probe.at + 1,
-                    probe.kmer
-                ),
-            }
-        }
+            DONE_NEAR
+        };
+        format!(
+            "{}：{} 个窗口里 {} 个成了种子",
+            done.get(lang),
+            trace.window_count(),
+            trace.seed_count()
+        )
     }
 
     fn example_name(&self, lang: Lang) -> String {
@@ -496,12 +387,20 @@ pub enum Part {
     IndexRow { row: usize },
 }
 
-/// Bar under one target position; separate from [`Part`] because it carries no
+/// A tick under one of the strips; separate from [`Part`] because it carries no
 /// text and the repaint systems must not share a query.
 #[derive(Component)]
-pub struct SeedMark {
-    /// Target position the bar sits under.
-    pub pos: usize,
+pub enum Mark {
+    /// Bar under target position `pos`, lit when a seed covers it.
+    Seed {
+        /// Position on the target strip.
+        pos: usize,
+    },
+    /// Bar under window `window` of the read, lit when that window seeded.
+    Window {
+        /// Which window, left to right.
+        window: usize,
+    },
 }
 
 /// Spawns the strips, the names, the index and one bar per target position.
@@ -542,13 +441,25 @@ fn render(ctx: &mut BuildCtx, trace: &KmerTrace, layout: KmerLayout) {
         }
     }
 
+    // A bar per target position, lit where a seed landed; a second row of bars
+    // under the read, one per window, showing which windows found anything.
     for pos in 0..trace.target.len() {
         let center = layout.residue_pos(0, pos);
         ctx.commands.spawn((
             Sprite::from_color(theme::MATCH, Vec2::new(layout.advance * 0.8, 2.0)),
             Transform::from_xyz(center.x, center.y - layout.text * 0.72, 0.5),
             Visibility::Hidden,
-            SeedMark { pos },
+            Mark::Seed { pos },
+            ViewMarker::Kmer,
+        ));
+    }
+    for window in 0..trace.window_count() {
+        let center = layout.residue_pos(1, window);
+        ctx.commands.spawn((
+            Sprite::from_color(theme::MATCH, Vec2::new(layout.advance * 0.8, 2.0)),
+            Transform::from_xyz(center.x, center.y - layout.text * 0.72, 0.5),
+            Visibility::Hidden,
+            Mark::Window { window },
             ViewMarker::Kmer,
         ));
     }
@@ -606,14 +517,12 @@ fn render(ctx: &mut BuildCtx, trace: &KmerTrace, layout: KmerLayout) {
     }
 }
 
-/// Repaints the strips, the index and the seed bars for the current tick.
+/// Repaints the strips, the index and the two rows of bars.
 pub fn sync(
     demo: Res<Demo>,
-    playback: Res<Playback>,
-    mut gizmos: Gizmos,
-    mut parts: Query<(&Part, &mut Text2d, &mut TextColor), Without<SeedMark>>,
-    mut bars: Query<
-        (&SeedMark, &mut Transform, &mut Visibility, &mut Sprite),
+    mut parts: Query<(&Part, &mut Text2d, &mut TextColor), Without<Mark>>,
+    mut marks: Query<
+        (&Mark, &mut Transform, &mut Visibility, &mut Sprite),
         Without<Part>,
     >,
 ) {
@@ -622,12 +531,10 @@ pub fn sync(
     };
     let trace = &state.trace;
     let layout = state.layout;
-    let tick = playback.tick();
-    let probe = trace.probe_at(tick);
-    let exact = trace.exact_seeds(tick);
-    let seeds = trace.seeds(tick);
+    let exact = trace.exact_covered();
+    let seeds = trace.covered();
     // `Some(true)` exact, `Some(false)` one letter off, `None` untouched.
-    let seeded = |pos: usize| {
+    let covered = |pos: usize| {
         if exact.iter().any(|(start, end)| pos >= *start && pos < *end) {
             Some(true)
         } else if seeds.iter().any(|(start, end)| pos >= *start && pos < *end) {
@@ -637,35 +544,48 @@ pub fn sync(
         }
     };
 
-    for (seed, mut transform, mut visibility, mut sprite) in &mut bars {
-        match seeded(seed.pos) {
-            Some(is_exact) => {
-                *visibility = Visibility::Visible;
-                sprite.color = if is_exact {
+    for (mark, mut transform, mut visibility, mut sprite) in &mut marks {
+        let (color, at) = match *mark {
+            Mark::Seed { pos } => (
+                match covered(pos) {
+                    Some(true) => Some(theme::MATCH),
+                    Some(false) => Some(theme::ACCENT),
+                    None => None,
+                },
+                layout.residue_pos(0, pos),
+            ),
+            // A missed window gets a dim bar rather than none: the point of the
+            // example is that a window can find nothing at all.
+            Mark::Window { window } => {
+                let probe = &trace.probes[window];
+                let color = if probe.is_hit() {
                     theme::MATCH
-                } else {
+                } else if probe.is_seed() {
                     theme::ACCENT
+                } else {
+                    theme::GAP
                 };
+                (Some(color), layout.residue_pos(1, window))
+            }
+        };
+        match color {
+            Some(color) => {
+                *visibility = Visibility::Visible;
+                sprite.color = color;
             }
             None => *visibility = Visibility::Hidden,
         }
-        let center = layout.residue_pos(0, seed.pos);
-        transform.translation.x = center.x;
-        transform.translation.y = center.y - layout.text * 0.72;
+        transform.translation.x = at.x;
+        transform.translation.y = at.y - layout.text * 0.72;
     }
 
     for (part, mut text, mut color) in &mut parts {
         match *part {
             Part::Letter { row, index } => {
-                let inside = probe.is_some_and(|probe| {
-                    row == 1 && index >= probe.at && index < probe.at + trace.k
-                });
-                color.0 = if inside {
-                    theme::WARM
-                } else if row == 1 {
+                color.0 = if row == 1 {
                     theme::TEXT_SECONDARY
                 } else {
-                    match seeded(index) {
+                    match covered(index) {
                         Some(true) => theme::MATCH,
                         Some(false) => theme::ACCENT,
                         None => theme::TEXT_SECONDARY,
@@ -673,34 +593,19 @@ pub fn sync(
                 };
             }
             Part::Name { row } => {
-                color.0 = if row == 1 && probe.is_some() {
+                color.0 = if row == 1 {
                     theme::TEXT_SECONDARY
                 } else {
                     theme::TEXT_DIM
                 };
             }
             Part::IndexRow { row } => {
-                let current = probe.is_some_and(|probe| trace.index[row] == probe.kmer);
-                color.0 = if current {
-                    theme::WARM
-                } else {
-                    theme::TEXT_SECONDARY
-                };
+                color.0 = theme::TEXT_SECONDARY;
                 if text.0.is_empty() {
                     text.0 = format!("{}  {}", trace.index[row], trace.counts[row]);
                 }
             }
         }
-    }
-
-    if let Some(probe) = probe {
-        let first = layout.residue_pos(1, probe.at);
-        let last = layout.residue_pos(1, probe.at + trace.k - 1);
-        let half = Vec2::new(
-            (last.x - first.x) * 0.5 + layout.advance * 0.46,
-            layout.text * 0.75,
-        );
-        gizmos.rect_2d((first + last) * 0.5, half * 2.0, theme::WARM);
     }
 }
 
@@ -725,28 +630,26 @@ mod tests {
             scene: Some("kmer".to_owned()),
             ..Default::default()
         });
-        let first = demo.stats(0, Lang::En);
-        assert_eq!(first[0], "k 4 · exact");
-        assert!(first[1].starts_with("index "), "{}", first[1]);
-        assert!(first[3].ends_with("0/7"), "{}", first[3]);
-        // Nothing probed yet, and the table it replaces is the whole grid.
-        assert_eq!(first[4], "0 lookups / 210 cells");
-
-        let last = demo.stats(demo.timeline_len() - 1, Lang::En);
-        assert!(!last[3].ends_with("0/7"), "{}", last[3]);
-        assert_eq!(last[4], "7 lookups / 210 cells");
+        assert_eq!(demo.timeline_len(), 1, "the pass has no clock");
+        let rows = demo.stats(0, Lang::En);
+        assert_eq!(rows[0], "k 4 · exact");
+        assert!(rows[1].starts_with("index "), "{}", rows[1]);
+        assert_eq!(rows[3], "seeds 5/7");
+        // Every probe paid for, against the table it replaces.
+        assert_eq!(rows[4], "7 lookups / 210 cells");
+        assert_eq!(demo.stats(0, Lang::En), demo.stats(99, Lang::En));
     }
 
     #[test]
-    fn the_caption_opens_with_the_question_and_names_the_hits() {
+    fn the_line_names_the_seeds_in_one_go() {
         let demo = Demo::new(&Options {
             scene: Some("kmer".to_owned()),
             ..Default::default()
         });
-        assert!(demo.narration(0, Lang::Zh).contains('？'));
-        assert!(demo.narration(1, Lang::Zh).contains("窗口"));
-        let last = demo.narration(demo.timeline_len() - 1, Lang::Zh);
-        assert!(last.contains("种子"), "{last}");
+        let zh = demo.narration(0, Lang::Zh);
+        assert!(zh.contains("7 个窗口里 5 个成了种子"), "{zh}");
+        let en = demo.narration(0, Lang::En);
+        assert!(en.contains("5"), "{en}");
     }
 
     /// The tolerant example reports exact seeds, the ones tolerance added, and
@@ -758,20 +661,18 @@ mod tests {
             example: Some("kmer-sloppy".to_owned()),
             ..Default::default()
         });
-        let last = demo.stats(demo.timeline_len() - 1, Lang::En);
-        assert_eq!(last[3], "seeds 5+2/7");
-        assert_eq!(last[4], "91 lookups / 210 cells");
-        // One window costs thirteen probes, not one: that is the price the
-        // handout asks the reader to guess.
-        assert_eq!(demo.stats(1, Lang::En)[4], "13 lookups / 210 cells");
+        let rows = demo.stats(0, Lang::En);
+        assert_eq!(rows[3], "seeds 5+2/7");
+        assert_eq!(rows[4], "91 lookups / 210 cells");
+        assert_eq!(rows[0], "k 4 · tol 1");
         // The strict example keeps the same five lines, a seventh of the probes.
         let strict = Demo::new(&Options {
             scene: Some("kmer".to_owned()),
             ..Default::default()
         });
-        let strict_last = strict.stats(strict.timeline_len() - 1, Lang::En);
-        assert_eq!(strict_last.len(), 5);
-        assert_eq!(strict_last[4], "7 lookups / 210 cells");
+        let strict_rows = strict.stats(0, Lang::En);
+        assert_eq!(strict_rows.len(), 5);
+        assert_eq!(strict_rows[4], "7 lookups / 210 cells");
     }
 
     /// The button walks the four settings: tolerance first at the same `k`, then the
@@ -783,36 +684,36 @@ mod tests {
             scene: Some("kmer".to_owned()),
             ..Default::default()
         });
-        let baseline = demo.timeline_len();
         assert_eq!(demo.stats(0, Lang::En)[0], "k 4 · exact");
         assert_eq!(demo.stats(0, Lang::Zh)[0], "k 4 · 严格");
+        let windows = |demo: &Demo| demo.stats(0, Lang::En)[2].clone();
+        let baseline = windows(&demo);
+        assert_eq!(baseline, "windows 7");
 
         // Same k, so the same windows; only the allowance moved.
         demo.turn(0);
         assert_eq!(demo.stats(0, Lang::En)[0], "k 4 · tol 1");
-        assert_eq!(demo.timeline_len(), baseline);
-        let tolerant = demo.stats(demo.timeline_len() - 1, Lang::En);
+        assert_eq!(windows(&demo), baseline);
+        let tolerant = demo.stats(0, Lang::En);
         assert_eq!(tolerant[3], "seeds 5+2/7");
         assert_eq!(tolerant[4], "91 lookups / 210 cells");
 
         // Longer window: fewer windows to walk.
         demo.turn(0);
         assert_eq!(demo.stats(0, Lang::En)[0], "k 5 · exact");
-        assert!(demo.timeline_len() < baseline, "{}", demo.timeline_len());
-        let long = demo.stats(demo.timeline_len() - 1, Lang::En);
-        assert_eq!(long[3], "seeds 3/6");
+        assert_eq!(windows(&demo), "windows 6");
+        assert_eq!(demo.stats(0, Lang::En)[3], "seeds 3/6");
 
         // Shorter window: more of them, and more seeds.
         demo.turn(0);
         assert_eq!(demo.stats(0, Lang::En)[0], "k 3 · exact");
-        assert!(demo.timeline_len() > baseline, "{}", demo.timeline_len());
-        let short = demo.stats(demo.timeline_len() - 1, Lang::En);
-        assert_eq!(short[3], "seeds 7/8");
+        assert_eq!(windows(&demo), "windows 8");
+        assert_eq!(demo.stats(0, Lang::En)[3], "seeds 7/8");
 
         // Fourth press comes home to the same table and the same trace.
         demo.turn(0);
         assert_eq!(demo.stats(0, Lang::En)[0], "k 4 · exact");
-        assert_eq!(demo.timeline_len(), baseline);
+        assert_eq!(windows(&demo), baseline);
         assert_eq!(demo.current().revision(), 4);
 
         // An example carries its own dials; picking one resets the override.
@@ -855,19 +756,30 @@ mod tests {
         assert_eq!(mixed.stats(0, Lang::En)[0], "k 4 · exact");
     }
 
+    /// A window rescued by tolerance is drawn as a tinted bar, not a green one:
+    /// the panel counts it apart from the exact seeds.
     #[test]
-    fn a_window_rescued_by_tolerance_says_so() {
+    fn a_window_rescued_by_tolerance_is_counted_apart() {
         let demo = Demo::new(&Options {
             scene: Some("kmer".to_owned()),
             example: Some("kmer-sloppy".to_owned()),
             ..Default::default()
         });
-        // Window 5 is `ATTT`: no exact hit, one target slice one letter off.
-        let line = demo.narration(5, Lang::Zh);
-        assert!(line.contains("差一位"), "{line}");
-        assert!(line.contains("种子"), "{line}");
-        // Window 1 matches exactly; its line must not mention tolerance.
-        let exact = demo.narration(1, Lang::Zh);
-        assert!(!exact.contains("差一位"), "{exact}");
+        let Some(state) = demo.driver::<State>() else {
+            panic!("the k-mer scene is not loaded");
+        };
+        let rescued: Vec<&helixplay_core::kmer::Probe> = state
+            .trace
+            .probes
+            .iter()
+            .filter(|probe| !probe.is_hit() && !probe.near.is_empty())
+            .collect();
+        assert!(!rescued.is_empty(), "the tolerant example must rescue one");
+        // `5+2` in the panel is five exact plus these.
+        for probe in &rescued {
+            assert!(probe.is_seed(), "{} seeds under tolerance", probe.kmer);
+        }
+        let line = demo.narration(0, Lang::Zh);
+        assert!(line.contains("7 个窗口里 7 个成了种子"), "{line}");
     }
 }

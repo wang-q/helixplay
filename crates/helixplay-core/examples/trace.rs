@@ -46,6 +46,7 @@ use helixplay_core::rna::{
 use helixplay_core::sbh::{EXAMPLES as SBH_EXAMPLES, SbhTrace};
 use helixplay_core::score::Scoring;
 use helixplay_core::seq::{Alphabet, Sequence};
+use helixplay_core::spectrum::{EXAMPLES as SPECTRUM_EXAMPLES, Guess, Spectrum, named};
 use helixplay_core::tour::{EXAMPLES as TOUR_EXAMPLES, TourFrom, TourTrace};
 use helixplay_core::tree::{
     DistanceModel, EXAMPLES as TREE_EXAMPLES, Linkage, TreeTrace,
@@ -118,6 +119,24 @@ enum Command {
         #[arg(long, default_value = "poa-runs")]
         example: String,
         /// Print the fill order cell by cell.
+        #[arg(long)]
+        steps: bool,
+    },
+    /// Print the k-mer spectrum and the three coverage guesses.
+    Spectrum {
+        /// Example id (see `examples`).
+        #[arg(long, default_value = "reads")]
+        example: String,
+        /// Sequencing depth to use instead of the example's own.
+        #[arg(long)]
+        coverage: Option<f64>,
+        /// Per-base error rate to use instead of the example's own (Q30 is 0.001).
+        #[arg(long)]
+        error_rate: Option<f64>,
+        /// Fraction of the genome in repeats, instead of the example's own.
+        #[arg(long)]
+        repeats: Option<f64>,
+        /// Print every column the axis draws.
         #[arg(long)]
         steps: bool,
     },
@@ -488,6 +507,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .ok_or_else(|| format!("unknown example '{example}'"))?;
             print_poa(&entry.trace(), steps);
         }
+        Command::Spectrum {
+            example,
+            coverage,
+            error_rate,
+            repeats,
+            steps,
+        } => {
+            let mut params =
+                named(&example).ok_or_else(|| format!("unknown example '{example}'"))?;
+            if let Some(value) = coverage {
+                params = params.at_coverage(value);
+            }
+            if let Some(value) = error_rate {
+                params.error_rate = value;
+            }
+            if let Some(value) = repeats {
+                params.repeats = value;
+            }
+            print_spectrum(&Spectrum::build(params), steps);
+        }
         Command::Cluster { example, k } => {
             let entry = CLUSTER_EXAMPLES
                 .iter()
@@ -567,6 +606,31 @@ fn examples() {
             trace.optimal
         );
     }
+    println!("k-mer spectrum examples");
+    let mut listed = vec![(
+        "bacterium",
+        "单倍体细菌",
+        "a haploid bacterium",
+        helixplay_core::spectrum::HAPLOID,
+    )];
+    listed.extend(
+        SPECTRUM_EXAMPLES
+            .iter()
+            .map(|entry| (entry.id, entry.zh, entry.en, entry.params)),
+    );
+    for (id, zh, en, params) in listed {
+        let trace = Spectrum::build(params);
+        println!(
+            "  {:<12} {} / {:<26} {} distinct, peak {}, size {:.2} Mb, {} columns",
+            id,
+            zh,
+            en,
+            trace.kinds(),
+            trace.peak(),
+            trace.genome(Guess::Peak) / 1e6,
+            trace.columns()
+        );
+    }
     println!("tree examples");
     for entry in TREE_EXAMPLES {
         println!(
@@ -626,7 +690,7 @@ fn examples() {
             entry.en,
             trace.k,
             trace.window_count(),
-            trace.hits_until(trace.window_count())
+            trace.hits()
         );
     }
     println!("k-mer M cycle (on kmer-read)");
@@ -638,9 +702,9 @@ fn examples() {
             params.k,
             if params.is_exact() { "exact" } else { "tol 1" },
             trace.window_count(),
-            trace.hits_until(trace.window_count()),
-            trace.seeds_until(trace.window_count()),
-            trace.lookups_until(trace.window_count())
+            trace.hits(),
+            trace.seed_count(),
+            trace.lookups()
         );
     }
     println!("reading-frame examples");
@@ -1313,15 +1377,15 @@ fn print_kmer(trace: &KmerTrace) {
         "k={}  {} windows, {} exact hits, {} seeds, index of {} distinct k-mers",
         trace.k,
         trace.window_count(),
-        trace.hits_until(trace.window_count()),
-        trace.seeds_until(trace.window_count()),
+        trace.hits(),
+        trace.seed_count(),
         trace.index.len()
     );
     println!(
         "tolerance {} substitution(s), {} lookups per window: {} lookups for {} cells",
         trace.mismatches,
         trace.lookups_per_window(),
-        trace.lookups_until(trace.window_count()),
+        trace.lookups(),
         trace.cells()
     );
     println!("target  {}", trace.target.text());
@@ -1858,4 +1922,42 @@ fn print_poa(trace: &PoaTrace, steps: bool) {
         trace.consensus_score
     );
     println!("  ticks {}", trace.timeline_len());
+}
+
+fn print_spectrum(trace: &Spectrum, columns: bool) {
+    let params = trace.params();
+    println!(
+        "k {} · {} bp · {}x · {} columns",
+        params.k,
+        params.genome,
+        params.coverage,
+        trace.columns()
+    );
+    if columns {
+        for (index, count) in trace.bins().iter().enumerate().take(trace.columns()) {
+            println!("  {:>3}  {:>10}", index + 1, count);
+        }
+    }
+    println!(
+        "  kinds {}  instances {}  mean {:.1}",
+        trace.kinds(),
+        trace.instances(),
+        trace.mean()
+    );
+    println!(
+        "  trough {}  peak {}  tallest {}  double {}",
+        trace.valley(),
+        trace.peak(),
+        trace.tallest(),
+        trace.double_depth()
+    );
+    for (name, guess) in [
+        ("mean", Guess::Mean),
+        ("tallest", Guess::Tallest),
+        ("peak", Guess::Peak),
+    ] {
+        println!("  {:<8} {:>12.0} bp", name, trace.genome(guess));
+    }
+    println!("  double depth peak: {}", trace.has_double_depth());
+    println!("  axis {} columns wide", trace.columns());
 }

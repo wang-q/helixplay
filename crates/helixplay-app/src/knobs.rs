@@ -7,11 +7,17 @@
 //! now live where they can be read: one labelled button per dial, in the bar
 //! that already holds the phase, the progress and the speed.
 //!
-//! Which buttons exist comes from [`Driver::knobs`](crate::scene::Driver::knobs);
-//! this module owns the two slots, the hover tint and the click. `MAX` is a hard
-//! ceiling because the bar is laid out for the widest scene (`align`: mode and
-//! price list); a scene that needs a third button gets a second row, not three
-//! narrower buttons.
+//! Two kinds of dial: a **step** button, pressed to move to the next value in a
+//! table, and a **range** dial, which draws a hairline under its value and is
+//! dragged. The range kind exists because a table of three depths cannot show
+//! what a continuous depth does; the same gesture also lets the reader hunt for
+//! the number where a shape appears. Which kind a dial is comes from the knob
+//! itself ([`Knob::fill`]); the mapping back from a drag position to a value
+//! belongs to the scene ([`Driver::slide`](crate::scene::Driver::slide)).
+//!
+//! `MAX` is a hard ceiling because the bar is laid out once; it went from two
+//! to three when the spectrum screen asked for depth, error rate and repeats.
+//! A fourth dial needs a second row, not four narrower buttons.
 
 use bevy::prelude::*;
 use bevy::ui::RelativeCursorPosition;
@@ -24,7 +30,7 @@ use crate::scene::Demo;
 use crate::theme;
 
 /// Most knobs any one scene may declare. Checked by a test in `scene`.
-pub const MAX: usize = 2;
+pub const MAX: usize = 3;
 
 /// Fill behind a button at rest, over the glass pill.
 const REST_FILL: f32 = 0.06;
@@ -44,6 +50,14 @@ pub struct KnobLabel(pub usize);
 /// The value half of a button: where the dial stands now.
 #[derive(Component)]
 pub struct KnobValue(pub usize);
+
+/// The hairline under a range dial: the whole track.
+#[derive(Component)]
+pub struct KnobTrack(pub usize);
+
+/// The filled part of that hairline: where the dial stands in its range.
+#[derive(Component)]
+pub struct KnobFill(pub usize);
 
 /// The hairline between the transport and the scene's own buttons.
 #[derive(Component)]
@@ -112,6 +126,35 @@ pub fn spawn(bar: &mut ChildSpawnerCommands, font: &Handle<Font>) {
                 },
                 TextColor(theme::ACCENT),
             ));
+            // The range dial's track, hung under the text so a step button's
+            // layout does not change by a pixel. Absolute, so it costs the slot
+            // no height; hidden until a range dial takes the slot.
+            slot.spawn((
+                KnobTrack(index),
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(10.0),
+                    right: px(10.0),
+                    bottom: px(3.0),
+                    height: px(2.0),
+                    border_radius: BorderRadius::all(px(1.0)),
+                    display: Display::None,
+                    ..default()
+                },
+                BackgroundColor(theme::TRACK),
+            ))
+            .with_children(|track| {
+                track.spawn((
+                    KnobFill(index),
+                    Node {
+                        width: percent(0.0),
+                        height: percent(100.0),
+                        border_radius: BorderRadius::all(px(1.0)),
+                        ..default()
+                    },
+                    BackgroundColor(theme::ACCENT),
+                ));
+            });
         });
     }
 }
@@ -153,22 +196,59 @@ pub fn over_button(slots: &Slots) -> bool {
 /// Reads the list every frame: the value is the scene's state, and the state
 /// changes from the button, from `E`, or from a rebuild — there is nothing to
 /// cache without risking a label that lags its dial.
+/// Slot query for the tint: the slot's own box and its fill colour.
+type SlotBoxes<'w, 's> = Query<
+    'w,
+    's,
+    (
+        &'static KnobSlot,
+        &'static RelativeCursorPosition,
+        &'static mut Node,
+        &'static mut BackgroundColor,
+    ),
+    (Without<KnobDivider>, Without<KnobTrack>, Without<KnobFill>),
+>;
+
+/// Rail query: one hairline per range dial.
+type Tracks<'w, 's> = Query<
+    'w,
+    's,
+    (&'static KnobTrack, &'static mut Node),
+    (Without<KnobDivider>, Without<KnobSlot>, Without<KnobFill>),
+>;
+
+/// Fill query: the lit part of a rail.
+type Fills<'w, 's> = Query<
+    'w,
+    's,
+    (&'static KnobFill, &'static mut Node),
+    (Without<KnobDivider>, Without<KnobSlot>, Without<KnobTrack>),
+>;
+
+/// The hairline between the transport and the scene's knobs.
+type Divider<'w, 's> = Query<
+    'w,
+    's,
+    &'static mut Node,
+    (
+        With<KnobDivider>,
+        Without<KnobSlot>,
+        Without<KnobTrack>,
+        Without<KnobFill>,
+    ),
+>;
+
+#[allow(clippy::too_many_arguments)]
 pub fn sync(
     demo: Res<Demo>,
     loc: Res<Loc>,
     mouse: Res<ButtonInput<MouseButton>>,
-    mut slots: Query<
-        (
-            &KnobSlot,
-            &RelativeCursorPosition,
-            &mut Node,
-            &mut BackgroundColor,
-        ),
-        Without<KnobDivider>,
-    >,
+    mut slots: SlotBoxes,
     mut labels: Query<(&KnobLabel, &mut Text, &mut TextColor), Without<KnobValue>>,
     mut values: Query<(&KnobValue, &mut Text, &mut TextColor), Without<KnobLabel>>,
-    mut divider: Query<&mut Node, (With<KnobDivider>, Without<KnobSlot>)>,
+    mut tracks: Tracks,
+    mut fills: Fills,
+    mut divider: Divider,
 ) {
     let knobs = demo.knobs(loc.lang);
     // Read the hover first: the loop below takes the slots mutably, and the
@@ -248,13 +328,36 @@ pub fn sync(
             node.display = shown;
         }
     }
+
+    // The hairline only exists for range dials: a step button's slot keeps the
+    // height it always had, because the track is absolute and hidden.
+    for (slot, mut node) in &mut tracks {
+        let range = knobs.get(slot.0).is_some_and(|knob| knob.fill.is_some());
+        let want = if range { Display::Flex } else { Display::None };
+        if node.display != want {
+            node.display = want;
+        }
+    }
+    for (slot, mut node) in &mut fills {
+        let Some(fraction) = knobs.get(slot.0).and_then(|knob| knob.fill) else {
+            continue;
+        };
+        let want = percent(fraction * 100.0);
+        if node.width != want {
+            node.width = want;
+        }
+    }
 }
 
-/// Turns a click on a button into the scene's own change.
+/// Turns a press on a button into the scene's own change, and a drag on a range
+/// dial into a new value.
 ///
-/// Every knob rewinds the replay: the point of pressing one is to see the new
+/// A step button rewinds the replay: the point of pressing one is to see the new
 /// setting from the beginning, and a trace read halfway through belongs to the
-/// old setting. Cards and the gallery own the click while they are open.
+/// old setting. A range dial does the opposite — it is dragged while the reader
+/// watches one shape change, so the cursor stays where it is (clamped) and only
+/// a cursor that was already on the last state follows the new end. Cards and
+/// the gallery own the pointer while they are open.
 #[allow(clippy::too_many_arguments)]
 pub fn input(
     mouse: Res<ButtonInput<MouseButton>>,
@@ -266,7 +369,7 @@ pub fn input(
     mut demo: ResMut<Demo>,
     mut playback: ResMut<Playback>,
 ) {
-    if help.0 || handout.0 || gallery.open || !mouse.just_released(MouseButton::Left) {
+    if help.0 || handout.0 || gallery.open {
         return;
     }
     let Some(index) = hovered(&slots) else {
@@ -279,8 +382,39 @@ pub fn input(
     if !knob.live {
         return;
     }
-    demo.turn(index);
-    playback.restart();
+    match knob.fill {
+        Some(_) => {
+            // Drag, not click: every frame the pointer is down and inside the
+            // slot, the value follows it. Leaving the slot keeps the last value
+            // rather than snapping back, so a wide gesture still works.
+            if !mouse.pressed(MouseButton::Left) {
+                return;
+            }
+            let Some(amount) = fraction_at(&slots, index) else {
+                return;
+            };
+            let was_at_end = playback.tick() + 1 >= demo.timeline_len();
+            demo.slide(index, amount);
+            let len = demo.timeline_len();
+            let keep = if was_at_end { len } else { playback.tick() };
+            playback.jump_to(keep, len);
+        }
+        None => {
+            if !mouse.just_released(MouseButton::Left) {
+                return;
+            }
+            demo.turn(index);
+            playback.restart();
+        }
+    }
+}
+
+/// Where the pointer sits across the slot at `index`, `0` at the left edge and
+/// `1` at the right. `None` when the pointer has left the slot.
+fn fraction_at(slots: &Slots, index: usize) -> Option<f32> {
+    let (_, cursor, _) = slots.iter().find(|(slot, ..)| slot.0 == index)?;
+    let normalized = cursor.normalized?;
+    Some((normalized.x + 0.5).clamp(0.0, 1.0))
 }
 
 #[cfg(test)]
@@ -294,15 +428,37 @@ mod tests {
     /// renderer, no window: the click path is the part that cannot be checked
     /// by taking a picture, so it is checked here instead.
     fn bar_app(over: Option<usize>, display: Display) -> App {
+        bar_app_on("align", over, display, None)
+    }
+
+    /// The same, on a scene that has range dials, with the pointer held at
+    /// `across` of the way over the slot.
+    fn dial_app(across: f32) -> App {
+        bar_app_on("spectrum", Some(0), Display::Flex, Some(across))
+    }
+
+    fn bar_app_on(
+        scene: &str,
+        over: Option<usize>,
+        display: Display,
+        across: Option<f32>,
+    ) -> App {
         let mut app = App::new();
         app.insert_resource(Demo::new(&Options {
-            scene: Some("align".to_owned()),
+            scene: Some(scene.to_owned()),
             ..Default::default()
         }))
         .insert_resource(Loc::default())
         .insert_resource(HelpOpen(false))
         .insert_resource(HandoutOpen(false))
-        .insert_resource(GalleryState::opened(false, Scene::Align))
+        .insert_resource(GalleryState::opened(
+            false,
+            if scene == "spectrum" {
+                Scene::Spectrum
+            } else {
+                Scene::Align
+            },
+        ))
         .insert_resource(Playback::default())
         .init_resource::<ButtonInput<MouseButton>>()
         .add_systems(Update, input);
@@ -311,7 +467,7 @@ mod tests {
                 KnobSlot(index),
                 RelativeCursorPosition {
                     cursor_over: over == Some(index),
-                    normalized: None,
+                    normalized: across.map(|t| Vec2::new(t - 0.5, 0.0)),
                 },
                 Node {
                     display,
@@ -320,6 +476,14 @@ mod tests {
             ));
         }
         app
+    }
+
+    /// Holds the left button down without releasing it, as a drag does.
+    fn press(app: &mut App) {
+        app.world_mut()
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .press(MouseButton::Left);
+        app.update();
     }
 
     fn click(app: &mut App) {
@@ -373,6 +537,52 @@ mod tests {
         let mut app = bar_app(Some(1), Display::None);
         click(&mut app);
         assert_eq!(values(&app), ["全局比对", "逐格"]);
+    }
+
+    /// A drag moves the value under the hand, redraws, and leaves the replay
+    /// where it was: a dial is read on a finished picture, so rewinding would
+    /// empty the plot the reader is watching.
+    ///
+    /// The only range dials in the app are on the spectrum, which is a still
+    /// picture — one state, so there is no cursor to move and none to lose.
+    #[test]
+    fn dragging_a_dial_moves_it_and_leaves_the_cursor_alone() {
+        let mut app = dial_app(1.0);
+        let demo = app.world().resource::<Demo>();
+        assert_eq!(demo.timeline_len(), 1, "the spectrum grew a timeline");
+
+        press(&mut app);
+
+        assert_eq!(values(&app)[0], "45×", "the drag did not reach the dial");
+        assert_eq!(
+            app.world().resource::<Demo>().timeline_len(),
+            1,
+            "a drag must not start a replay"
+        );
+        assert_eq!(
+            app.world().resource::<Playback>().tick(),
+            0,
+            "a drag must not move the cursor"
+        );
+        assert!(
+            !app.world().resource::<Playback>().playing,
+            "a drag must not start playing"
+        );
+    }
+
+    /// The left end of the track is the low end of the range, and letting go is
+    /// not a press: a dial that stepped on release would jump back.
+    #[test]
+    fn the_left_end_is_the_low_end_and_release_changes_nothing() {
+        let mut app = dial_app(0.0);
+        press(&mut app);
+        assert_eq!(values(&app)[0], "10×");
+        {
+            let mut mouse = app.world_mut().resource_mut::<ButtonInput<MouseButton>>();
+            mouse.release(MouseButton::Left);
+        }
+        app.update();
+        assert_eq!(values(&app)[0], "10×");
     }
 
     /// Reading the handout means the bar is under a card, so a click there is

@@ -1,9 +1,11 @@
 //! The genetic code wheel: what a triplet codes for.
 //!
 //! No recurrence here — the wheel is a lookup table drawn as four rings, and
-//! the playback clock is the reading order: first base, second base, third
-//! base, then the amino acid. This file owns the wheel geometry, the amino-acid
-//! card, the commentary and the drawing.
+//! nothing about it moves. The three bases and the amino acid they name are lit
+//! on the first frame; the reading order (inner ring, middle, outer, then the
+//! band) is said in the line under the wheel rather than performed, because a
+//! lookup revealed in four steps is still one lookup. This file owns the wheel
+//! geometry, the amino-acid card, the commentary and the drawing.
 
 use std::f32::consts::TAU;
 
@@ -17,7 +19,6 @@ use helixplay_core::codon::{Base, Codon, Group, codon_count, spans};
 use crate::cli::Options;
 use crate::figure::Style;
 use crate::loc::{Lang, Phrase};
-use crate::playback::Playback;
 use crate::scene::{
     BOTTOM_GUTTER, BuildCtx, Demo, Driver, Knob, Meta, Phase, Scene, TOP_GUTTER,
     ViewMarker,
@@ -28,7 +29,10 @@ use crate::theme;
 pub static META: Meta = Meta {
     scene: Scene::Codon,
     name: Phrase::new("遗传密码", "Genetic code"),
-    subtitle: Phrase::new("遗传密码 · 逐圈读码", "Genetic code · read ring by ring"),
+    subtitle: Phrase::new(
+        "遗传密码 · 四个圈一个码",
+        "Genetic code · one codon, four rings",
+    ),
     tagline: Phrase::new(
         "三个碱基决定一个氨基酸：从内圈读到外圈",
         "Three bases pick one amino acid: read inwards out",
@@ -45,12 +49,6 @@ const SKELETAL: Phrase = Phrase::new("平面", "skeletal");
 /// The space-filling model.
 const MODEL: Phrase = Phrase::new("三维", "3D");
 
-/// Reading step 1.
-const ORD_FIRST: Phrase = Phrase::new("第 1 个碱基", "1st base");
-/// Reading step 2.
-const ORD_SECOND: Phrase = Phrase::new("第 2 个碱基", "2nd base");
-/// Reading step 3.
-const ORD_THIRD: Phrase = Phrase::new("第 3 个碱基", "3rd base");
 /// Innermost ring.
 const RING_INNER: Phrase = Phrase::new("内圈", "inner ring");
 /// Middle ring.
@@ -177,7 +175,7 @@ impl Driver for State {
     }
 
     fn timeline_len(&self) -> usize {
-        READ_STEPS
+        1
     }
 
     fn phase(&self, _tick: usize) -> Phase {
@@ -254,53 +252,42 @@ impl Driver for State {
         lines
     }
 
-    fn narration(&self, tick: usize, lang: Lang) -> String {
+    /// The whole reading in one line: which base sits on which ring, and the
+    /// amino acid they name. The order still matters — the inner ring is read
+    /// first — so the line says it instead of lighting one ring at a time.
+    fn narration(&self, _tick: usize, lang: Lang) -> String {
         let codon = self.codon;
-        let base = |base: Base| base.letter().to_string();
-        match tick {
-            0 => format!(
-                "{} {} · {}",
-                ORD_FIRST.get(lang),
-                base(codon.first),
-                RING_INNER.get(lang)
-            ),
-            1 => format!(
-                "{} {} · {}",
-                ORD_SECOND.get(lang),
-                base(codon.second),
-                RING_MIDDLE.get(lang)
-            ),
-            2 => format!(
-                "{} {} · {}",
-                ORD_THIRD.get(lang),
-                base(codon.third),
-                RING_OUTER.get(lang)
-            ),
-            _ => {
-                let acid = codon.amino();
-                let name = match lang {
-                    Lang::Zh => acid.name_zh(),
-                    Lang::En => acid.name_en(),
-                };
-                let head = format!(
-                    "{} {} → {} · {}",
-                    CODON_OF.get(lang),
-                    codon.rna(),
-                    acid.triplet(),
-                    name
-                );
-                let note = if acid.is_stop() {
-                    Some(STOP_NOTE)
-                } else if acid.is_start() {
-                    Some(START_NOTE)
-                } else {
-                    None
-                };
-                match note {
-                    Some(phrase) => format!("{head}  {}", phrase.get(lang)),
-                    None => head,
-                }
-            }
+        let acid = codon.amino();
+        let name = match lang {
+            Lang::Zh => acid.name_zh(),
+            Lang::En => acid.name_en(),
+        };
+        let rings = format!(
+            "{} {} · {} {} · {} {}",
+            RING_INNER.get(lang),
+            codon.first.letter(),
+            RING_MIDDLE.get(lang),
+            codon.second.letter(),
+            RING_OUTER.get(lang),
+            codon.third.letter()
+        );
+        let head = format!(
+            "{} {} → {} · {}   {rings}",
+            CODON_OF.get(lang),
+            codon.rna(),
+            acid.triplet(),
+            name
+        );
+        let note = if acid.is_stop() {
+            Some(STOP_NOTE)
+        } else if acid.is_start() {
+            Some(START_NOTE)
+        } else {
+            None
+        };
+        match note {
+            Some(phrase) => format!("{head}  {}", phrase.get(lang)),
+            None => head,
         }
     }
 
@@ -370,10 +357,6 @@ impl Driver for State {
         self
     }
 }
-
-/// Reading steps on the wheel: first base, second base, third base, and the
-/// amino acid the triplet codes for.
-pub const READ_STEPS: usize = 4;
 
 /// Drops the trailing zeros of a two-decimal number: `6.00` reads `6`,
 /// `32.50` reads `32.5`, `0.20` reads `0.2`, exactly as the source card does.
@@ -798,34 +781,32 @@ impl Painter<'_> {
     }
 }
 
-/// Repaints the wheel when the codon, the reading step or the build changes.
+/// Repaints the wheel when the codon or the build changes.
 pub fn sync(
     demo: Res<Demo>,
-    playback: Res<Playback>,
     wedges: Query<(&WedgeSlot, &MeshMaterial2d<ColorMaterial>)>,
     mut labels: Query<(&WedgeLabel, &mut TextColor)>,
     mut materials: ResMut<Assets<ColorMaterial>>,
-    mut painted: Local<Option<(Codon, usize, u64)>>,
+    mut painted: Local<Option<(Codon, u64)>>,
 ) {
     let Some(state) = demo.driver::<State>() else {
         return;
     };
     let codon = state.codon;
-    let tick = playback.tick();
-    let state = (codon, tick, state.revision);
+    let state = (codon, state.revision);
     if *painted == Some(state) {
         return;
     }
     *painted = Some(state);
 
     for (wedge, material_handle) in &wedges {
-        let lit = is_lit(wedge.ring, wedge.slot, wedge.len, codon, tick);
+        let lit = is_lit(wedge.ring, wedge.slot, wedge.len, codon);
         if let Some(mut material) = materials.get_mut(&material_handle.0) {
             material.color = fill(wedge.ring, wedge.slot, lit);
         }
     }
     for (label, mut color) in &mut labels {
-        let lit = is_lit(label.ring, label.slot, label.len, codon, tick);
+        let lit = is_lit(label.ring, label.slot, label.len, codon);
         *color = TextColor(if lit { INK } else { theme::TEXT });
     }
 }
@@ -847,17 +828,19 @@ pub fn pick(wheel: &Wheel, current: Codon, point: Vec2) -> Option<Codon> {
     })
 }
 
-/// True when the reading step has reached this wedge.
+/// True when this wedge is part of the codon on screen.
 ///
 /// `slot` is the wedge's first slot and `len` how many it covers, so a merged
 /// block of the amino-acid band lights as a whole — that is the point of
-/// merging: one family, one highlight.
-fn is_lit(ring: usize, slot: usize, len: usize, codon: Codon, tick: usize) -> bool {
+/// merging: one family, one highlight. Every ring is lit at once: the wheel is
+/// a lookup, and the reader does not need the animation to see where the three
+/// bases land.
+fn is_lit(ring: usize, slot: usize, len: usize, codon: Codon) -> bool {
     match ring {
         0 => slot == codon.first.index(),
-        1 => slot == codon.first.index() * 4 + codon.second.index() && tick >= 1,
-        2 => slot == codon.index() && tick >= 2,
-        _ => tick >= 3 && (slot..slot + len).contains(&codon.index()),
+        1 => slot == codon.first.index() * 4 + codon.second.index(),
+        2 => slot == codon.index(),
+        _ => (slot..slot + len).contains(&codon.index()),
     }
 }
 
@@ -964,24 +947,18 @@ mod draw_tests {
     }
 
     #[test]
-    fn the_first_step_lights_only_the_first_ring() {
+    fn every_ring_lights_one_block_at_once() {
         let codon = Codon::parse("AUG").unwrap();
         let lit: Vec<(usize, usize, usize)> = wedges()
             .into_iter()
-            .filter(|(ring, slot, len)| is_lit(*ring, *slot, *len, codon, 0))
+            .filter(|(ring, slot, len)| is_lit(*ring, *slot, *len, codon))
             .collect();
-        assert_eq!(lit, vec![(0, Base::A.index(), 1)]);
-    }
-
-    #[test]
-    fn each_step_adds_exactly_one_block() {
-        let codon = Codon::parse("AUG").unwrap();
-        for tick in 0..4 {
-            let lit = wedges()
-                .into_iter()
-                .filter(|(ring, slot, len)| is_lit(*ring, *slot, *len, codon, tick))
-                .count();
-            assert_eq!(lit, tick + 1, "tick {tick} light count");
+        // One block per ring, the amino-acid band included: four lights, and
+        // no ring left dark while another is lit.
+        assert_eq!(lit.len(), RINGS);
+        for ring in 0..RINGS {
+            let count = lit.iter().filter(|(own, _, _)| *own == ring).count();
+            assert_eq!(count, 1, "ring {ring} lit {count} blocks");
         }
     }
 
@@ -989,36 +966,31 @@ mod draw_tests {
     fn a_merged_block_lights_as_a_whole_and_only_for_its_family() {
         let leu = Codon::parse("CUC").unwrap();
         let (start, len) = blocks(AminoAcid::Leu)[1];
-        assert!(
-            is_lit(RINGS - 1, start, len, leu, 3),
-            "CUC sits in this block"
-        );
+        assert!(is_lit(RINGS - 1, start, len, leu), "CUC sits in this block");
         // Every codon of the run lights the same block...
         for slot in start..start + len {
             let codon = Codon::from_index(slot);
             assert!(
-                is_lit(RINGS - 1, start, len, codon, 3),
+                is_lit(RINGS - 1, start, len, codon),
                 "{codon} misses its block"
             );
         }
         // ...and a neighbour from another family does not.
         let ser = Codon::parse("UCU").unwrap();
-        assert!(!is_lit(RINGS - 1, start, len, ser, 3));
-        // The band stays dark until the third base has been read.
-        assert!(!is_lit(RINGS - 1, start, len, leu, 2));
+        assert!(!is_lit(RINGS - 1, start, len, ser));
     }
 
     #[test]
     fn the_lit_blocks_spell_the_codon() {
         let codon = Codon::parse("AUG").unwrap();
         let first = (0..Wheel::slots(0))
-            .find(|slot| is_lit(0, *slot, 1, codon, 3))
+            .find(|slot| is_lit(0, *slot, 1, codon))
             .expect("one first-base slot");
         let second = (0..Wheel::slots(1))
-            .find(|slot| is_lit(1, *slot, 1, codon, 3))
+            .find(|slot| is_lit(1, *slot, 1, codon))
             .expect("one second-base slot");
         let third = (0..Wheel::slots(2))
-            .find(|slot| is_lit(2, *slot, 1, codon, 3))
+            .find(|slot| is_lit(2, *slot, 1, codon))
             .expect("one third-base slot");
         assert_eq!(Base::ALL[first], Base::A);
         assert_eq!(Base::ALL[second % 4], Base::U);
@@ -1032,7 +1004,7 @@ mod draw_tests {
         let (slot, len) = wedges()
             .into_iter()
             .filter(|(ring, _, _)| *ring == RINGS - 1)
-            .find(|(ring, slot, len)| is_lit(*ring, *slot, *len, codon, 3))
+            .find(|(ring, slot, len)| is_lit(*ring, *slot, *len, codon))
             .map(|(_, slot, len)| (slot, len))
             .expect("one amino-acid block");
         assert_eq!((slot, len), (35, 1));
@@ -1192,10 +1164,18 @@ mod tests {
     }
 
     #[test]
-    fn the_narration_reads_one_ring_per_step() {
+    fn the_line_names_every_ring_at_once() {
         let demo = demo("AUG");
-        assert!(demo.narration(0, Lang::Zh).starts_with("第 1 个碱基 A"));
-        assert!(demo.narration(3, Lang::Zh).contains("起始密码子"));
+        for tick in [0, 3] {
+            let line = demo.narration(tick, Lang::Zh);
+            assert!(line.contains("内圈 A"), "{line}");
+            assert!(line.contains("中圈 U"), "{line}");
+            assert!(line.contains("外圈 G"), "{line}");
+            assert!(line.contains("起始密码子"), "{line}");
+        }
+        let en = demo.narration(0, Lang::En);
+        assert!(en.contains("inner ring A"), "{en}");
+        assert!(en.contains("outer ring G"), "{en}");
     }
 
     #[test]
@@ -1204,7 +1184,7 @@ mod tests {
         let before = demo.subtitle(Lang::Zh);
         demo.next_example();
         assert_ne!(demo.subtitle(Lang::Zh), before);
-        assert_eq!(demo.timeline_len(), READ_STEPS);
+        assert_eq!(demo.timeline_len(), 1, "the wheel has no clock");
     }
 
     #[test]

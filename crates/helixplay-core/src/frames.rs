@@ -79,8 +79,6 @@ pub struct FramesTrace {
     frames: Vec<Frame>,
     /// Frame index and stretch of the longest open reading frame.
     longest: Option<(usize, Orf)>,
-    /// Frames read by `tick`, the last tick added for the answer.
-    opened: usize,
 }
 
 /// Reads one sequence in all six frames.
@@ -123,7 +121,6 @@ pub fn read(dna: &str) -> FramesTrace {
         reverse,
         frames,
         longest,
-        opened: 0,
     }
 }
 
@@ -220,32 +217,6 @@ impl FramesTrace {
         self.forward.len()
     }
 
-    /// Frames read by `tick`; every frame after the answer tick.
-    pub fn opened_at(&self, tick: usize) -> usize {
-        tick.min(FRAMES)
-    }
-
-    /// Frames read by [`Self::opened`], the state before the answer tick.
-    pub fn opened(&self) -> usize {
-        self.opened
-    }
-
-    /// Points the replay at `tick`: frames open one at a time, the last state
-    /// adds the answer.
-    pub fn seek(&mut self, tick: usize) {
-        self.opened = self.opened_at(tick);
-    }
-
-    /// True on the last tick, when the longest frame is marked.
-    pub fn answered(&self, tick: usize) -> bool {
-        tick + 1 >= self.timeline_len()
-    }
-
-    /// Replayable states: undecoded, one per frame, then the answer.
-    pub fn timeline_len(&self) -> usize {
-        FRAMES + 2
-    }
-
     /// Frame index and stretch of the longest open reading frame.
     pub fn longest(&self) -> Option<(usize, Orf)> {
         self.longest
@@ -329,7 +300,6 @@ mod tests {
     #[test]
     fn six_frames_cover_both_strands_and_all_three_offsets() {
         let trace = EXAMPLES[0].trace();
-        assert_eq!(trace.timeline_len(), FRAMES + 2);
         let labels: Vec<String> = (0..FRAMES).map(|i| trace.frame(i).label()).collect();
         assert_eq!(labels, ["+1", "+2", "+3", "−1", "−2", "−3"]);
         for index in 0..3 {
@@ -429,16 +399,16 @@ mod tests {
     }
 
     #[test]
-    fn the_ticks_open_one_frame_each_and_end_on_the_answer() {
-        let mut trace = EXAMPLES[0].trace();
-        assert_eq!(trace.opened_at(0), 0);
-        for tick in 1..=FRAMES {
-            assert_eq!(trace.opened_at(tick), tick);
-            assert!(!trace.answered(tick), "tick {tick} is not the answer");
+    fn the_longest_open_reading_frame_is_the_one_that_reads_through() {
+        let trace = EXAMPLES[0].trace();
+        let (index, orf) = trace.longest().expect("this example has a gene");
+        assert_eq!(trace.frame(index).label(), "+1");
+        assert!(orf.closed(), "the gene runs from a start to a stop");
+        // No other frame spells a longer stretch.
+        for other in 0..FRAMES {
+            let acids = trace.frame(other).orf.map_or(0, |orf| orf.acids());
+            assert!(acids <= orf.acids(), "frame {other} is longer");
         }
-        assert!(trace.answered(trace.timeline_len() - 1));
-        trace.seek(3);
-        assert_eq!(trace.opened(), 3);
     }
 
     #[test]
