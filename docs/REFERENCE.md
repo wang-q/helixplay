@@ -5,18 +5,19 @@
 它讲哪些内容 → 我们取用了什么、放弃什么 → 深入阅读指路。
 
 四份**内容来源**：一份主参考（讲义，算法正文的依据），一份副参考（另一门课把动态编程
-从一维讲到二维的讲法），一份图源（密码子轮的版式依据），一份数据源（氨基酸的理化数值与
-备选密码表）。另有三份**写法依据**（§5），只解释讲义卡为什么这样写，不提供算法内容。
+从一维讲到二维的讲法；那门课一共 19 讲，完整目录见 §2.5），一份图源（密码子轮的版式依据），
+一份数据源（氨基酸的理化数值与备选密码表）。另有三份**写法依据**（§5），只解释讲义卡
+为什么这样写，不提供算法内容。
 
 | 来源 | 许可 | 形式 | 给了我们什么 | 详见 |
 | --- | --- | --- | --- | --- |
 | [Bioinformatics lecture notes](https://mpop.gitbook.io/bioinformatics-lecture-notes)（Mihai Pop，马里兰大学） | 站点未声明开放许可 | 在线 GitBook，7 部分约 70 节；每页可加 `.md` 取 Markdown | 编辑距离、动态编程、比对打分、局部比对、层次聚类、距离法建树的定义与递推式 | §1 |
-| *Dynamic Programming: Edit Distance*（D. Lopresti，CSE 308-408 Lecture 10，2007） | 公开领域（作者声明） | 84 页幻灯片 PDF | 换零钱（一维 DP）、曼哈顿游客（网格最长路）、LCS、编辑距离的引入顺序与贪心反例 | §2 |
+| *Dynamic Programming: Edit Distance*（D. Lopresti，CSE 308-408 Lecture 10，2007） | 公开领域（作者声明） | 84 页幻灯片 PDF；同一门课共 19 讲，全系列见 §2.5 | 换零钱（一维 DP）、曼哈顿游客（网格最长路）、LCS、编辑距离的引入顺序与贪心反例 | §2 |
 | NHGRI 遗传密码轮（`genome.gov` 的 `Genetic-code.jpg`，讲义站点内嵌引用） | 美国政府作品，通常视为公有领域 | 一张圆形密码子轮 JPEG | 四层环的层序、`U/C/A/G` 的顺时针顺序、外圈氨基酸的排布 | §3 |
 | *The Genetic Code*（A. R. O. Cavalcanti，2006，Flash 7 课件，用户个人收藏） | 未声明许可，按个人学习用途解析 | `Genetic_Code[0].swf`，44 帧、343 条文本 | 20 种氨基酸的分子量 / 等电点 / 极性 / 体积 / 组成 / 必需性，17 套 NCBI 密码表 | §4、`docs/AMINO-ACIDS.md` |
 
-**本仓库不收录第三方全文。** 需要离线副本时放 `ref/`（已在 `.gitignore` 里），不要把
-PDF / 抓取页面提交进来。
+**本仓库不收录第三方全文。** 需要离线副本时放 `ref/`（`/ref` 已在 `.gitignore` 里，
+现有的一份见 §2.5），不要把 PDF / 抓取页面提交进来。
 
 ---
 
@@ -91,6 +92,7 @@ Mihai Pop（`pop-lab.org`）在 UMD 讲授本科与研究生生物信息学课�
 D. Lopresti 在 Lehigh 的 CSE 308-408（Fall 2007）第 10 讲，标题就叫 *Dynamic Programming:
 Edit Distance*。84 页幻灯片，一路从"换零钱"这种一维问题推到"编辑距离"这种二维问题，
 中间用曼哈顿游客和 LCS 做桥。作者在课上声明材料属公开领域，用户从网上找到这份 PDF。
+同一目录下还有整门课的其余 18 讲，一并列在 §2.5。
 
 ### 2.2 我们取用的
 
@@ -118,10 +120,49 @@ Edit Distance*。84 页幻灯片，一路从"换零钱"这种一维问题推到"
 
 ### 2.4 许可与引用
 
-作者在课堂上声明为公开领域材料；本仓库仍然**不收录 PDF**，只取事实性的递推式、样例
-数值与讲述顺序，正文按自己的理解重写。引用格式：
+作者在课堂上声明为公开领域材料；本仓库仍然**不收录 PDF** 进版本库，只取事实性的递推式、
+样例数值与讲述顺序，正文按自己的理解重写。唯一放 PDF 的地方是 `ref/`（被 `.gitignore` 排除），
+那里存的是从公开地址取回的原始件，见 §2.5。引用格式：
 
 > Lopresti, D. *Dynamic Programming: Edit Distance*. CSE 308-408, Lecture 10, 2007.
+
+### 2.5 全系列 19 讲
+
+第 10 讲不是孤零零的一份：这门课 2007 年秋共 19 讲，全部公开在同一目录下，取一次就能把
+整个学期的讲法都拿到。下面按**已用 / 可补 / 备查**分档，省得以后又从头找一遍。
+
+目录页：<https://www.cse.lehigh.edu/~lopresti/Courses/2007-08/CSE308-408/Lectures/>
+单份地址：`lecture%20N.pdf`（`N` = 1–19；URL 里的空格必须写成 `%20`）
+
+| # | 标题 | 页 | 与项目的关系 |
+| --- | --- | --- | --- |
+| 1 | Course Introduction | 38 | 备查：课程行政与评分，没有算法内容 |
+| 2 | Introduction to Molecular Biology | 35 | 备查：DNA / RNA / 蛋白的层次，`codon` 与 `msa` 讲义的生物背景 |
+| 3 | Introduction to Algorithms | 41 | 备查：复杂度与递归，`dp` 讲义"为什么要记忆化"的铺垫 |
+| 4 | Introduction to Unix & Perl Programming 1 | 41 | 备查：与项目无关 |
+| 5 | Perl Programming 2 | 50 | 备查：同上 |
+| 6 | Perl Programming 3 | 32 | 备查：同上 |
+| 7 | Restriction Mapping | 36 | 备查：部分消化图的排列，和 `tour` 的网格只是长得像 |
+| 8 | Finding Regulatory Motifs in DNA Sequences | 68 | 备查：motif 的搜索树，项目没做这题 |
+| 9 | Greedy Algorithms and Genome Rearrangements | 48 | 备查：`change` / `tour` 里贪心反例的正统讲法 |
+| 10 | Dynamic Programming: Edit Distance | 84 | **已用**：§2.2 那四张表全部出自这里 |
+| 11 | Dynamic Programming: Variations | 51 | **可补**：带状比对、PAM / BLOSUM 打分矩阵、局部对齐——正是 `ARCHITECTURE.md` §8"没有替换矩阵"的上游，而且那里给的是能直接抄成一张表的做法 |
+| 12 | Divide and Conquer | 49 | 备查：Hirschberg 线性空间比对 |
+| 13 | Graph Algorithms in Bioinformatics | 68 | 备查：测序拼接与最短超串 |
+| 14 | Genetic Pattern Matching 1 | 43 | 备查：重复序列与后缀树，`kmer` 的上位 |
+| 15 | Genetic Pattern Matching 2 | 40 | 备查：FASTA / BLAST 的启发式，说清种子在真实工具里干什么 |
+| 16 | Clustering Techniques | 55 | **可补**：层次聚类与 k-means 的原始讲法，对应 `tree` 场景 |
+| 17 | Tools, Datasets, and Applications | 40 | 备查：ClustalW、BLAST 等实际工具，`msa` 的落点 |
+| 18 | RNA and Protein Structure Prediction | 45 | 备查：结构预测，偏出本项目范围 |
+| 19 | History of the Genetic Code | 45 | **可补**：Gamow 的菱形码与重叠码，`codon` 讲义可以再补的一层历史 |
+
+第 15、18 讲的页眉写的是 *Spring 2007*，是上学期留下来复用的，内容仍然对得上。
+2008-09 与 2009-10 两年也开过这门课，但课程目录里只有 flyer 与 syllabus，讲义放在
+Blackboard 上没公开；2010 年之后没再开。**公开能拿到的完整一套就是这 19 份。**
+
+离线副本在 `ref/lopresti-cse308-408/`，命名 `lecture-NN-<slug>.pdf`，另有一份
+`syllabus.pdf`（课程大纲与阅读进度）。这个目录被 `.gitignore` 的 `/ref` 排除，不进仓库；
+上面的地址才是可信来源，副本只是省去每次重抓。
 
 ---
 
@@ -282,4 +323,5 @@ Flash Player 在 2020 年底停止支持、Win11 已移除，原文件双击打�
 1. 在开头的表格里加一行：来源、许可、形式、给了我们什么。
 2. 在对应小节的映射表里写清"哪一章 → 哪个场景 / 哪段文档 → 取用了什么"。
 3. 与来源不一致的地方单独写一节，并说明为什么。
-4. 全文不入库；需要时放 `ref/`，在 `.gitignore` 里已有该目录。
+4. 全文不入库；需要时放 `ref/<来源>/`（`/ref` 已在 `.gitignore` 里），并在正文里写清命名
+   规则与重抓方式，像 §2.5 那样——副本可能被清掉，地址和文件名得留在仓库里。
