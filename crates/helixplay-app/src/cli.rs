@@ -27,7 +27,7 @@ pub struct Options {
     /// Seconds of animation to run before the screenshot fires.
     #[arg(long, default_value_t = 3.0)]
     pub capture_at: f32,
-    /// Scene to open: `codon`, `change`, `tour`, `dp`, `edit`, `align` or `tree`.
+    /// Scene id from the gallery, e.g. `poa` or `dp`.
     #[arg(long)]
     pub scene: Option<String>,
     /// Built-in example id, e.g. `dna-global` or `apes`.

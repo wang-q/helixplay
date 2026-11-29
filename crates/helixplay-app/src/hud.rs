@@ -221,6 +221,8 @@ fn phase_text(demo: &Demo, tick: usize, len: usize, loc: &Loc) -> String {
         Phase::Walk => loc.text(Key::PhaseWalk),
         Phase::Count => loc.text(Key::PhaseCount),
         Phase::Test => loc.text(Key::PhaseTest),
+        Phase::Insert => loc.text(Key::PhaseInsert),
+        Phase::Consensus => loc.text(Key::PhaseConsensus),
     };
     format!("{phase} · {} {}/{}", loc.text(Key::Tick), tick + 1, len)
 }

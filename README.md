@@ -77,6 +77,15 @@
 - **多序列比对**：渐进式。先用两两得分定一棵引导树，每轮把最像的两块并成一块；已经并好的
   那一块按整体参与下一次比对（profile），不再逐条插到中间去。合完之后逐列扫一遍，
   标出保守列（同一列全是同一个残基）。
+- **部分序比对**：上一屏的毛病是"早期的空位一旦定下就被后面所有序列继承"。这一屏不压平：
+  把已经排好的序列画成一张图，一个节点一个碱基，边记着哪些序列走过。`CCGCTTTTCCGC` 与
+  `CCGCAAAACCGC` 这对序列，四个空位放进八个槽里、`C(8,4) = 70` 种摆法全部并列最优——表只能
+  挑一条，图上却可以"要么 T 要么 A"两条都留着（分叉那个节点有两个前驱，方框外多一圈就是它）。
+  表还是那张表，只有一处变：斜和左要遍历**所有前驱**，上仍然只有一个邻居。写回时对上的碱基
+  字母相同就复用节点，不然新建，每步连一条边并记下"这个序列走过"——边上的数字就是走过它的
+  序列数。末幕每节点选权最大的入边，走出来的那条路就是共识（`CCGCTTTTCCGC`，权重 19）。
+  第二个样例里两条老 read 各走一条支路、各一票，第三条 read 上来给它那条支路加票，共识才有
+  主——另一条支路仍留在图上，只是没被选。`E` 换样例，`T` 讲义。
 - **共同 motif**：这一屏两头都是空的——不知道图案长什么样，也不知道它在每条序列的第几位。
   每条序列各取一段窗口，把窗口按列摞起来数四种碱基各几个；每列最多的那个数加起来就是这组
   窗口的分，满分是"三条完全一样"。每列"分数 + 距离"恒等于 `t`，所以数分最高，也就等于找到离
@@ -168,6 +177,12 @@ k-mer 种子那屏：上面是 k-mer 索引，中间是查询窗口，命中的�
 
 ![多序列比对](docs/img/msa.jpg)
 
+部分序比对把同一批序列画成一张图：节点是碱基，弧上的数字是"多少条序列走过这条边"，
+多出来的一圈表示这个节点有两个前驱（图在这里分叉）。末幕那条橙色线是最大权路径，也就是
+共识——它不一定最长，但走过的序列最多：
+
+![部分序比对：图上的分叉与共识](docs/img/poa.jpg)
+
 共同 motif 那屏，上半是三条序列（高亮的是当前取的那一段），下半是这组窗口的计数表，每列
 最多的那个数点亮，加起来就是左下角那个分数：
 
@@ -183,14 +198,14 @@ k-mer 种子那屏：上面是 k-mer 索引，中间是查询窗口，命中的�
 先按哪个键才能看到最值得看的那一步。卡片只读，`Esc` 或 `T` 关掉，`G` 换场景，`L` 中英
 切换；换场景后内容是下一个场景的。启动时默认不弹，底部提示行一直写着 `T 讲义`。
 
-二十屏二十份，各写在自己那一屏的文件里（`crates/helixplay-app/src/scene/<场景>.rs` 的
+二十一屏二十一份，各写在自己那一屏的文件里（`crates/helixplay-app/src/scene/<场景>.rs` 的
 `HANDOUT_n` 常量，中英各一句），按场景排成 2–4 段：密码子两段；游客、最小表、动态编程、排序反转、
 部分酶切、测序拼接、六种读框、打分矩阵、k 均值聚类、邻接法、共同 motif、多序列比对三段；换零钱、
-编辑距离、比对、k-mer、点阵与种子、建树、RNA 四段。不设固定小节，
+编辑距离、比对、k-mer、点阵与种子、建树、RNA、部分序比对四段。不设固定小节，
 简单的屏不必凑满四节，难的屏也不会被四个框压成四句。写法照展签与图注的规矩：一段一件
 事、先说要紧的、每个颜色和线型都有交代、末段先让你猜再看结果；依据见
 [`docs/REFERENCE.md`](docs/REFERENCE.md) §5。`cargo test` 会查段数、不重复、中英不缺，
-单段不超过 80 字（英文 240 字符），并确认二十屏不是同一个段数。
+单段不超过 80 字（英文 240 字符），并确认二十一屏不是同一个段数。
 
 ![讲义卡：换零钱](docs/img/handout.jpg)
 
@@ -209,7 +224,7 @@ cargo run -p helixplay-app -- --scene tree --windowed    # 直接打开树场景
 
 | 参数 | 说明 |
 | --- | --- |
-| `--scene codon\|frames\|magic\|change\|tour\|digest\|reversal\|sbh\|dp\|edit\|align\|kmer\|dotplot\|matrix\|tree\|nj\|cluster\|motif\|msa\|rna` | 打开哪个场景 |
+| `--scene codon\|frames\|magic\|change\|tour\|digest\|reversal\|sbh\|dp\|edit\|align\|kmer\|dotplot\|matrix\|tree\|nj\|cluster\|motif\|msa\|poa\|rna` | 打开哪个场景 |
 | `--gallery` | 启动就打开画廊（截图用） |
 | `--example <id>` | 内置样例 id（见下）；`--example AUG` 或任何三联体直接读那个密码子 |
 | `--turn <槽位>` | 启动时把控制条上的按钮按一下，可重复：`--turn 1 --turn 1` 按两次。槽位从 0 数，最多两格 |
@@ -219,24 +234,24 @@ cargo run -p helixplay-app -- --scene tree --windowed    # 直接打开树场景
 | `--linkage average\|single\|complete` | 树的合并规则：平均（UPGMA）/ 单链 / 全链 |
 | `--lang zh\|en` | 界面语言 |
 | `--tick N` | 冻结在第 N 个状态（用于截图；超过末尾会被夹到末态） |
-
-`--mode` / `--distance` / `--linkage` / `--k` / `--view` / `--figure` 是"命名状态"，读起来
-比"按几次"清楚，留着；**只有"按一下就换一档"的那种不再各占一个旗标**——仿射空位是
-`--turn 1`，RNA 的能量目标是 `--turn 0`，k 均值的 2 组 / 4 组是 `--turn 0` / `--turn 0 --turn 0`。
-拍非默认状态的图、或在脚本里复现某一档，都用这一条。
 | `--windowed` | 窗口模式 |
 | `--width / --height` | 窗口尺寸（逻辑像素），截图时有用 |
 | `--screenshot <path>` | 截一帧 PNG 后退出（窗口是隐藏的：不盖桌面、不抢焦点） |
 | `--help-card` | 启动就打开帮助卡 |
 | `--handout` | 启动就打开讲义卡（等同开机按 `T`；截图用） |
 | `--no-hud` | 启动就隐藏 HUD，只留画面（等于按了 Tab） |
+
+`--mode` / `--distance` / `--linkage` / `--k` / `--view` / `--figure` 是"命名状态"，读起来
+比"按几次"清楚，留着；**只有"按一下就换一档"的那种不再各占一个旗标**——仿射空位是
+`--turn 1`，RNA 的能量目标是 `--turn 0`，k 均值的 2 组 / 4 组是 `--turn 0` / `--turn 0 --turn 0`。
+拍非默认状态的图、或在脚本里复现某一档，都用这一条。
 | `--figure 2d\|3d` | 密码子卡片的图：平面结构式（默认）或三维模型 |
 | `--view edges\|vertices` | 测序拼接的画法：读串当边（欧拉，默认）或读串当点（哈密尔顿），等同点一次「顶点」 |
 
 改界面或讲义文案后要重拍时，不要一屏一条命令手跑：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools/shoot.ps1            # 二十屏 + 讲义卡 + 画廊 → shots/review/
+powershell -ExecutionPolicy Bypass -File tools/shoot.ps1            # 二十一屏 + 讲义卡 + 画廊 → shots/review/
 powershell -ExecutionPolicy Bypass -File tools/shoot.ps1 -Set docs  # 刷新本文配图 → docs/img/
 py -3 tools/shot_stats.py bands shots/review/msa.png                # 构图先看数字，省得读整图
 ```
@@ -318,6 +333,8 @@ py -3 tools/shot_stats.py bands shots/review/msa.png                # 构图先�
 | `msa-protein` | 多序列比对 | 三条短肽，末尾长短不一：短的两条要垫空位 |
 | `motif-clean` | 共同 motif | 三条 7 nt 序列，各取一段都是 `ATGC`：64 种搭配里唯一满分 12 |
 | `motif-noisy` | 共同 motif | 第三条差一个字母：最优 11/12，第三列只有两条一致 |
+| `poa-runs` | 部分序比对 | `CCGCTTTTCCGC` / `CCGCAAAACCGC`：一对序列 70 条并列最优，于是改画成图 |
+| `poa-third` | 部分序比对 | 两条已排好的 read 里有一处 `TT / A` 分叉（各一票），第三条走上来给它那条支路加票 |
 | `rna-stem` | RNA 二级结构 | `GGGAAAUCCC`：三档茎 + 四碱基环，两条规则下折法相同 |
 | `rna-wobble` | RNA 二级结构 | `GGCAAAAGCCUUUU`：G-U 算不算决定折成哪一个（3 对 vs 4 对） |
 | `rna-split` | RNA 二级结构 | `GGGAAAACCCAAAAUU`：一个发夹，外加右边一段独立的茎 |
@@ -371,6 +388,7 @@ cargo run -p helixplay-core --example trace -- rna --example rna-wobble --energy
 cargo run -p helixplay-core --example trace -- digest --example digest-twin     # 每一次放置 / 砍枝 / 撤销
 cargo run -p helixplay-core --example trace -- sbh --example sbh-two --path 1   # 图 + 每条边的拼串
 cargo run -p helixplay-core --example trace -- reversal --example reversal-lecture --optimal
+cargo run -p helixplay-core --example trace -- poa --example poa-runs --steps   # 填表 / 回溯 / 写回 / 共识
 ```
 
 `--` 后面才是工具自己的参数（前面的 `--` 属于 cargo）。`--steps` 会按填充顺序列出每一格：

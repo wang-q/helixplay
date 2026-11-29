@@ -37,6 +37,7 @@ use helixplay_core::motif::{
 };
 use helixplay_core::msa::{EXAMPLES as MSA_EXAMPLES, MsaTrace};
 use helixplay_core::nj::{EXAMPLES as NJ_EXAMPLES, NjTrace};
+use helixplay_core::poa::{self as poa, EXAMPLES as POA_EXAMPLES, PoaTrace};
 use helixplay_core::reversal::{EXAMPLES as REVERSAL_EXAMPLES, ReversalTrace, Strategy};
 use helixplay_core::rna::{
     EXAMPLES as RNA_EXAMPLES, Objective, PairRule, RnaMove, RnaTrace,
@@ -110,6 +111,15 @@ enum Command {
         /// Print all sixty-four codons instead of one.
         #[arg(long)]
         all: bool,
+    },
+    /// Print the graph table, the write-back and the consensus path.
+    Poa {
+        /// Example id (see `examples`).
+        #[arg(long, default_value = "poa-runs")]
+        example: String,
+        /// Print the fill order cell by cell.
+        #[arg(long)]
+        steps: bool,
     },
     /// Print the six reading frames and the longest open reading frame.
     Frames {
@@ -473,6 +483,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let table = if flat { &FLAT } else { &PAM250 };
             print_matrix(&entry.trace(table), table, steps);
         }
+        Command::Poa { example, steps } => {
+            let entry = poa::example(&example)
+                .ok_or_else(|| format!("unknown example '{example}'"))?;
+            print_poa(&entry.trace(), steps);
+        }
         Command::Cluster { example, k } => {
             let entry = CLUSTER_EXAMPLES
                 .iter()
@@ -537,6 +552,19 @@ fn examples() {
             entry.en,
             table.rows * table.cols,
             table.best_cost()
+        );
+    }
+    println!("partial order examples");
+    for entry in POA_EXAMPLES {
+        let trace = entry.trace();
+        println!(
+            "  {:<12} {} / {:<26} {} in, {} query, {} ties",
+            entry.id,
+            entry.zh,
+            entry.en,
+            trace.settled,
+            trace.query.len(),
+            trace.optimal
         );
     }
     println!("tree examples");
@@ -1720,4 +1748,114 @@ fn name(trace: &TreeTrace, node: usize) -> String {
         .map(|index| trace.leaves[*index].as_str())
         .collect::<Vec<_>>()
         .join("+")
+}
+
+fn print_poa(trace: &PoaTrace, steps: bool) {
+    let input = &trace.initial;
+    println!(
+        "query {} into a graph of {} sequence(s)",
+        trace.query, trace.settled
+    );
+    println!(
+        "  in    {} nodes, {} edges",
+        input.node_count(),
+        input.edges().len()
+    );
+    let letters: String = trace
+        .topo
+        .iter()
+        .map(|node| input.base(*node).unwrap_or(b'-') as char)
+        .collect();
+    println!("  cols  {letters}");
+    let last = trace.rows - 1;
+    println!(
+        "  best  {}   ties {}   end {} ({})",
+        trace.value(last, trace.column[trace.end]),
+        trace.optimal,
+        trace.end,
+        input.base(trace.end).map_or('-', char::from)
+    );
+
+    if steps {
+        let names = ["align", "skip-base", "skip-node"];
+        for cell in &trace.cells {
+            let base = input.base(cell.node).unwrap_or(b'-') as char;
+            let shown: Vec<String> = cell
+                .candidates
+                .iter()
+                .flatten()
+                .map(|candidate| {
+                    format!("{}={}", names[candidate.step as usize], candidate.value)
+                })
+                .collect();
+            println!(
+                "  r{} c{} {}  {:<34} -> {}",
+                cell.row,
+                cell.col,
+                base,
+                shown.join(" "),
+                names[cell.step as usize]
+            );
+        }
+    }
+
+    let path: String = trace
+        .path
+        .iter()
+        .map(|node| {
+            node.and_then(|node| input.base(node))
+                .map_or('.', char::from)
+        })
+        .collect();
+    println!("  path  {path}");
+
+    let moves: Vec<String> = trace
+        .walk
+        .iter()
+        .map(|step| {
+            format!(
+                "({},{})->({},{}) {}",
+                step.from_row,
+                step.from_col,
+                step.row,
+                step.col,
+                match step.step {
+                    poa::Move::Align => "align",
+                    poa::Move::GapInGraph => "skip-base",
+                    poa::Move::GapInQuery => "skip-node",
+                }
+            )
+        })
+        .collect();
+    println!("  walk  {} moves: {}", trace.walk.len(), moves.join("  "));
+
+    for step in &trace.inserts {
+        println!(
+            "  write {} {} {}  edge {} -> {}",
+            step.row + 1,
+            trace.query.as_bytes()[step.row] as char,
+            if step.reused { "reuse" } else { "new  " },
+            step.from,
+            step.node
+        );
+    }
+
+    let out = trace.graphs.last().expect("a trace always has a graph");
+    let edges: Vec<String> = out
+        .edges()
+        .iter()
+        .map(|edge| format!("{}->{}({})", edge.from, edge.to, edge.seqs.count_ones()))
+        .collect();
+    println!(
+        "  out   {} nodes, {} edges",
+        out.node_count(),
+        out.edges().len()
+    );
+    println!("  edges {}", edges.join(" "));
+    println!(
+        "  consensus {}  weight {}",
+        trace.consensus_string(),
+        trace.consensus_score
+    );
+    println!("  ticks {}", trace.timeline_len());
 }

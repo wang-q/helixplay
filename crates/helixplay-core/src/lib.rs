@@ -20,6 +20,7 @@ pub mod matrix;
 pub mod motif;
 pub mod msa;
 pub mod nj;
+pub mod poa;
 pub mod reversal;
 pub mod rna;
 pub mod sbh;

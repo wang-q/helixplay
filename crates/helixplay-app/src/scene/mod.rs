@@ -25,6 +25,7 @@ pub mod matrix;
 pub mod motif;
 pub mod msa;
 pub mod nj;
+pub mod poa;
 pub mod reversal;
 pub mod rna;
 pub mod sbh;
@@ -85,6 +86,8 @@ pub enum Scene {
     Motif,
     /// Several sequences spliced into one block.
     Msa,
+    /// A sequence aligned into the graph of the ones before it.
+    Poa,
     /// RNA folding: the most base pairs one sequence can form.
     Rna,
 }
@@ -152,6 +155,10 @@ pub enum Phase {
     Count,
     /// What the bench said about the count.
     Test,
+    /// Writing the aligned sequence back into the graph.
+    Insert,
+    /// Reading the heaviest path off the finished graph.
+    Consensus,
 }
 
 /// What every scene publishes about itself: the gallery needs this without
@@ -181,7 +188,7 @@ impl Meta {
 }
 
 /// Every scene's metadata, in [`Scene::ALL`] order.
-pub static META: [&Meta; 20] = [
+pub static META: [&Meta; 21] = [
     &codon::META,
     &frames::META,
     &magic::META,
@@ -201,12 +208,13 @@ pub static META: [&Meta; 20] = [
     &cluster::META,
     &motif::META,
     &msa::META,
+    &poa::META,
     &rna::META,
 ];
 
 impl Scene {
     /// Every scene, in the order the gallery lists them.
-    pub const ALL: [Scene; 20] = [
+    pub const ALL: [Scene; 21] = [
         Scene::Codon,
         Scene::Frames,
         Scene::Magic,
@@ -226,6 +234,7 @@ impl Scene {
         Scene::Cluster,
         Scene::Motif,
         Scene::Msa,
+        Scene::Poa,
         Scene::Rna,
     ];
 
@@ -400,7 +409,7 @@ pub trait Driver: Send + Sync {
 #[derive(Resource)]
 pub struct Demo {
     scene: Scene,
-    drivers: [Box<dyn Driver>; 20],
+    drivers: [Box<dyn Driver>; 21],
     /// Example id from the command line that matched nothing.
     pub unknown_example: Option<String>,
 }
@@ -433,6 +442,7 @@ impl Demo {
                 Box::new(cluster::State::new(options)),
                 Box::new(motif::State::new(options)),
                 Box::new(msa::State::new(options)),
+                Box::new(poa::State::new(options)),
                 Box::new(rna::State::new(options)),
             ],
             unknown_example: None,
@@ -574,6 +584,8 @@ pub enum ViewMarker {
     Nj,
     /// Entity belongs to the multiple-alignment block.
     Msa,
+    /// Entity belongs to the partial order graph.
+    Poa,
     /// Entity belongs to the RNA fold.
     Rna,
     /// Entity belongs to the partial-digest search.
@@ -645,6 +657,12 @@ impl Plugin for ViewPlugin {
                 sbh::sync.run_if(in_sbh),
             )
                 .in_set(Frame::Paint),
+        )
+        .add_systems(
+            Update,
+            (poa::sync_table, poa::sync_graph, poa::sync_draw)
+                .run_if(in_poa)
+                .in_set(Frame::Paint),
         );
     }
 }
@@ -707,6 +725,11 @@ fn in_matrix(demo: Res<Demo>) -> bool {
 /// True while the multiple-alignment block is open.
 fn in_msa(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Msa
+}
+
+/// True while the partial order graph is open.
+fn in_poa(demo: Res<Demo>) -> bool {
+    demo.scene() == Scene::Poa
 }
 
 /// True while the shared-motif search is open.
@@ -999,6 +1022,7 @@ mod tests {
                 Category::Phylogeny,
                 Category::Multiple,
                 Category::Multiple,
+                Category::Multiple,
                 Category::Structure,
             ]
         );
@@ -1162,6 +1186,7 @@ mod handout_tests {
             Scene::Kmer,
             Scene::DotPlot,
             Scene::Msa,
+            Scene::Poa,
             Scene::Rna,
             Scene::Sbh,
             Scene::Magic,
