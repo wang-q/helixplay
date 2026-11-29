@@ -241,6 +241,25 @@ impl SbhTrace {
         out
     }
 
+    /// Every pair of reads where the first one's suffix is the second one's
+    /// prefix, as `(earlier, later)` read indices.
+    ///
+    /// This is the same data as the Euler graph with the roles swapped: a pair
+    /// here is one arc of the graph a reader would draw first, the one whose
+    /// vertices are the reads themselves. Reads are never paired with
+    /// themselves — a vertex can only be visited once.
+    pub fn overlaps(&self) -> Vec<(usize, usize)> {
+        let mut pairs = Vec::new();
+        for (earlier, head) in self.edges.iter().enumerate() {
+            for (later, tail) in self.edges.iter().enumerate() {
+                if earlier != later && head.to == tail.from {
+                    pairs.push((earlier, later));
+                }
+            }
+        }
+        pairs
+    }
+
     /// True once every edge has been crossed.
     pub fn finished_at(&self, tick: usize) -> bool {
         tick + 1 >= self.timeline_len()
@@ -445,6 +464,55 @@ mod tests {
             assert!(trace.finished_at(last));
             assert!(!trace.finished_at(last.saturating_sub(1)) || last == 0);
         }
+    }
+
+    #[test]
+    fn the_overlap_pairs_carry_the_walk_and_only_it() {
+        for entry in EXAMPLES {
+            let trace = entry.trace();
+            let pairs = trace.overlaps();
+            // The walk needs one pair per step, so there can never be fewer.
+            assert!(
+                pairs.len() + 1 >= trace.walk().len(),
+                "{} walks more steps than it has overlaps",
+                entry.id
+            );
+            // Every step of the walk is one of the pairs.
+            for step in trace.walk().windows(2) {
+                assert!(
+                    pairs.contains(&(step[0], step[1])),
+                    "{} stepped from {} to {} with no overlap",
+                    entry.id,
+                    step[0],
+                    step[1]
+                );
+            }
+            // A pair means exactly what it says: head's suffix is tail's prefix.
+            for (earlier, later) in &pairs {
+                let head = trace.edges()[*earlier];
+                let tail = trace.edges()[*later];
+                assert_eq!(head.to, tail.from);
+                assert_eq!(trace.node(head.to), trace.node(tail.from));
+            }
+        }
+    }
+
+    #[test]
+    fn a_read_is_never_its_own_neighbour() {
+        for entry in EXAMPLES {
+            let trace = entry.trace();
+            assert!(
+                trace.overlaps().iter().all(|(a, b)| a != b),
+                "{} paired a read with itself",
+                entry.id
+            );
+        }
+    }
+
+    #[test]
+    fn a_chain_of_five_reads_has_four_overlaps() {
+        let trace = EXAMPLES[0].trace();
+        assert_eq!(trace.overlaps().len(), 4);
     }
 
     #[test]

@@ -18,6 +18,7 @@ pub mod digest;
 pub mod dotplot;
 pub mod dp;
 pub mod edit;
+pub mod frames;
 pub mod kmer;
 pub mod magic;
 pub mod matrix;
@@ -47,6 +48,8 @@ use crate::{Frame, Startup};
 pub enum Scene {
     /// The genetic code wheel: what a triplet codes for.
     Codon,
+    /// The same strand cut six ways: three offsets on each strand.
+    Frames,
     /// Why the code is three bases and twenty amino acids.
     Magic,
     /// Coin change: the one-dimensional warm-up for dynamic programming.
@@ -178,8 +181,9 @@ impl Meta {
 }
 
 /// Every scene's metadata, in [`Scene::ALL`] order.
-pub static META: [&Meta; 19] = [
+pub static META: [&Meta; 20] = [
     &codon::META,
+    &frames::META,
     &magic::META,
     &change::META,
     &tour::META,
@@ -202,8 +206,9 @@ pub static META: [&Meta; 19] = [
 
 impl Scene {
     /// Every scene, in the order the gallery lists them.
-    pub const ALL: [Scene; 19] = [
+    pub const ALL: [Scene; 20] = [
         Scene::Codon,
+        Scene::Frames,
         Scene::Magic,
         Scene::Change,
         Scene::Tour,
@@ -395,7 +400,7 @@ pub trait Driver: Send + Sync {
 #[derive(Resource)]
 pub struct Demo {
     scene: Scene,
-    drivers: [Box<dyn Driver>; 19],
+    drivers: [Box<dyn Driver>; 20],
     /// Example id from the command line that matched nothing.
     pub unknown_example: Option<String>,
 }
@@ -410,6 +415,7 @@ impl Demo {
             scene: Scene::from_option(options.scene.as_deref()).unwrap_or(Scene::Change),
             drivers: [
                 Box::new(codon::State::new(options)),
+                Box::new(frames::State::new(options)),
                 Box::new(magic::State::new(options)),
                 Box::new(change::State::new(options)),
                 Box::new(tour::State::new(options)),
@@ -546,6 +552,8 @@ pub enum ViewMarker {
     Tree,
     /// Entity belongs to the genetic-code wheel.
     Codon,
+    /// Entity belongs to the six reading frames.
+    Frames,
     /// Entity belongs to the "why twenty" grid.
     Magic,
     /// Entity belongs to the coin-change line.
@@ -614,6 +622,7 @@ impl Plugin for ViewPlugin {
                 table::sync.run_if(in_table),
                 tree::sync.run_if(in_tree),
                 codon::sync.run_if(in_codon),
+                frames::sync.run_if(in_frames),
                 magic::sync.run_if(in_magic),
                 change::sync.run_if(in_change),
                 tour::sync.run_if(in_tour),
@@ -647,6 +656,11 @@ fn in_tree(demo: Res<Demo>) -> bool {
 /// True while the codon wheel is open.
 fn in_codon(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Codon
+}
+
+/// True while the six reading frames are open.
+fn in_frames(demo: Res<Demo>) -> bool {
+    demo.scene() == Scene::Frames
 }
 
 /// True while the "why twenty" grid is open.
@@ -854,6 +868,12 @@ mod tests {
             ..Default::default()
         });
         assert_eq!(sbh.scene(), Scene::Sbh);
+
+        let frames = Demo::new(&Options {
+            example: Some("frames-flip".to_owned()),
+            ..Default::default()
+        });
+        assert_eq!(frames.scene(), Scene::Frames);
     }
 
     #[test]
@@ -875,6 +895,7 @@ mod tests {
         assert_eq!(
             sections,
             vec![
+                Category::GeneticCode,
                 Category::GeneticCode,
                 Category::GeneticCode,
                 Category::Basics,
@@ -1060,6 +1081,7 @@ mod handout_tests {
             Scene::Sbh,
             Scene::Magic,
             Scene::Motif,
+            Scene::Frames,
         ] {
             let demo = Demo::new(&Options {
                 scene: Some(format!("{scene:?}").to_ascii_lowercase()),

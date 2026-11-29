@@ -67,6 +67,10 @@ pub struct Options {
     /// Start with the HUD hidden, as if `Tab` had been pressed.
     #[arg(long)]
     pub no_hud: bool,
+    /// Assembly graph: `edges` for reads as edges (Euler), `vertices` for
+    /// reads as vertices (Hamiltonian).
+    #[arg(long)]
+    pub view: Option<String>,
     /// Codon card drawing: `2d` for the skeletal formula, `3d` for the model.
     #[arg(long)]
     pub figure: Option<String>,
@@ -100,6 +104,7 @@ impl Default for Options {
             help_card: false,
             handout: false,
             no_hud: false,
+            view: None,
             figure: None,
             gallery: false,
             width: 1600,

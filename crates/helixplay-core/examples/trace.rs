@@ -24,6 +24,7 @@ use helixplay_core::dotplot::{
 };
 use helixplay_core::dp::EXAMPLES as DP_EXAMPLES;
 use helixplay_core::edit::EXAMPLES as EDIT_EXAMPLES;
+use helixplay_core::frames::{self, EXAMPLES as FRAME_EXAMPLES, FramesTrace};
 use helixplay_core::kmer::{EXAMPLES as KMER_EXAMPLES, KmerTrace, Params as KmerParams};
 use helixplay_core::magic::{
     TRIPLETS, comma_free, cyclic_classes, is_comma_free, self_looping, upper_bound,
@@ -109,6 +110,12 @@ enum Command {
         /// Print all sixty-four codons instead of one.
         #[arg(long)]
         all: bool,
+    },
+    /// Print the six reading frames and the longest open reading frame.
+    Frames {
+        /// Example id (see `examples`).
+        #[arg(long, default_value = "frames-gene")]
+        example: String,
     },
     /// Print the distance matrix and the merge order.
     Tree {
@@ -311,6 +318,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             print_alignment(&trace, steps, true);
         }
         Command::Codon { triplet, all } => print_codon(&triplet, all)?,
+        Command::Frames { example } => {
+            let entry = FRAME_EXAMPLES
+                .iter()
+                .find(|entry| entry.id == example)
+                .ok_or_else(|| format!("unknown example '{example}'"))?;
+            print_frames(&entry.trace());
+        }
         Command::Pair { a, b, mode, affine } => {
             let a = Sequence::new("a", &a)?;
             let b = Sequence::new("b", &b)?;
@@ -601,6 +615,20 @@ fn examples() {
             trace.lookups_until(trace.window_count())
         );
     }
+    println!("reading-frame examples");
+    for entry in FRAME_EXAMPLES {
+        let trace = entry.trace();
+        let answer = trace.longest().map_or("-".to_owned(), |(index, orf)| {
+            format!("{} ({} aa)", trace.frame(index).label(), orf.acids())
+        });
+        println!(
+            "  {:<12} {} / {:<30} {} bases, longest {answer}",
+            entry.id,
+            entry.zh,
+            entry.en,
+            trace.bases()
+        );
+    }
     println!("multiple-alignment examples");
     for entry in MSA_EXAMPLES {
         let trace = entry.trace(Scoring::default());
@@ -820,6 +848,55 @@ fn print_sbh(trace: &SbhTrace) {
 }
 
 /// Prints the classes, the four that repeat, and one comma-free set.
+/// The six frames, one row of codons each, and the longest stretch.
+fn print_frames(trace: &FramesTrace) {
+    println!("forward  {}   {} bases", trace.forward(), trace.bases());
+    println!("reverse  {}", trace.reverse());
+    for index in 0..frames::FRAMES {
+        let frame = trace.frame(index);
+        println!();
+        println!(
+            "  {}  {:?}  offset {}",
+            frame.label(),
+            frame.strand,
+            frame.offset
+        );
+        let words: Vec<String> = frame.codons.iter().map(|codon| codon.rna()).collect();
+        println!("     {}", words.join(" "));
+        let acids: String = frame
+            .codons
+            .iter()
+            .map(|codon| codon.amino().code())
+            .collect();
+        println!("     {acids}");
+        match frame.orf {
+            Some(orf) => println!(
+                "     orf codons {}-{}: {} aa, {}",
+                orf.first + 1,
+                orf.last + 1,
+                orf.acids(),
+                if orf.closed() {
+                    "closed by a stop"
+                } else {
+                    "open to the end"
+                }
+            ),
+            None => println!("     no ATG, no stretch"),
+        }
+    }
+    println!();
+    match trace.longest() {
+        Some((index, orf)) => println!(
+            "longest  {}  {} aa  (codons {}-{})",
+            trace.frame(index).label(),
+            orf.acids(),
+            orf.first + 1,
+            orf.last + 1
+        ),
+        None => println!("longest  none"),
+    }
+}
+
 fn print_magic() {
     let classes = cyclic_classes();
     println!(

@@ -31,7 +31,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $exe = Join-Path $root 'target/debug/helixplay.exe'
 $clock = [System.Diagnostics.Stopwatch]::StartNew()
 
-$scenes = @('codon', 'magic', 'change', 'tour', 'digest', 'reversal', 'sbh', 'dp', 'edit', 'align', 'kmer', 'dotplot', 'matrix', 'tree', 'nj', 'cluster', 'motif', 'msa', 'rna')
+$scenes = @('codon', 'frames', 'magic', 'change', 'tour', 'digest', 'reversal', 'sbh', 'dp', 'edit', 'align', 'kmer', 'dotplot', 'matrix', 'tree', 'nj', 'cluster', 'motif', 'msa', 'rna')
 $end = '9999'
 
 # README images. The align entry stops at tick 48, the last step of the filling
@@ -43,6 +43,7 @@ $docs = @(
     @{ File = 'tour.jpg'; Scene = 'tour'; Tick = $end }
     @{ File = 'codon-wheel.png'; Scene = 'codon'; Tick = '0'; Keep = 'png' }
     @{ File = 'magic.jpg'; Scene = 'magic'; Tick = $end }
+    @{ File = 'frames.jpg'; Scene = 'frames'; Tick = $end }
     @{ File = 'align.jpg'; Scene = 'align'; Tick = '48' }
     @{ File = 'align-done.jpg'; Scene = 'align'; Tick = $end }
     @{ File = 'tree.jpg'; Scene = 'tree'; Tick = $end }

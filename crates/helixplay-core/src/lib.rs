@@ -13,6 +13,7 @@ pub mod digest;
 pub mod dotplot;
 pub mod dp;
 pub mod edit;
+pub mod frames;
 pub mod kmer;
 pub mod magic;
 pub mod matrix;

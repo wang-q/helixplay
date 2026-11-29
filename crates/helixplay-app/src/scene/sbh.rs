@@ -1,11 +1,20 @@
 //! Sequencing by hybridization: a spectrum of reads walked back into a genome.
 //!
 //! The one screen in here whose subject is a graph rather than a table or a
-//! tree. Each read is an edge between the `(l-1)`-mer it starts with and the
-//! one it ends with, so the genome is a walk that crosses every edge once. The
-//! drawing puts the nodes on one line in the order the walk first meets them:
-//! forward edges arc above the line, the ones that double back arc below it,
-//! and the assembled string grows along the bottom.
+//! tree. Two graphs can be drawn from the same pile of reads, and the button on
+//! the bar switches between them:
+//!
+//! * **reads as edges** — each read runs between the `(l-1)`-mer it starts with
+//!   and the one it ends with, so the genome is a walk crossing every edge once
+//!   (Euler, linear). This is the default picture.
+//! * **reads as vertices** — each read is a node of its own and an overlap is
+//!   an arc between two reads, so the same genome is a path through every
+//!   vertex once (Hamiltonian, NP-hard). This is the obvious graph, and the
+//!   reason the other one exists.
+//!
+//! Either way the nodes sit on one line in the order the walk first meets them:
+//! forward arcs bow above it, the ones that double back bow below, and the
+//! assembled string grows along the bottom.
 
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
@@ -33,10 +42,15 @@ pub static META: Meta = Meta {
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
 };
 
-/// The question, asked before any motion.
+/// The question, asked before any motion: reads as edges.
 const OPENING: Phrase = Phrase::new(
     "问：芯片只报出一堆短串，原来的基因组是什么？每条读串变成一条边，两端是它前后的碱基",
     "Q: the chip reported only short reads — what was the genome? Each read becomes an edge, its head at one end and its tail at the other",
+);
+/// The same question, with the reads as vertices instead.
+const OPENING_POINTS: Phrase = Phrase::new(
+    "问：换成每读串一个点、重叠才连一条线，这条“每点过一遭”的路好找吗？它是哈密尔顿路，不比最短超串容易",
+    "Q: now give every read its own vertex and join the ones that overlap — is a path through every vertex once any easier? It is Hamiltonian, as hard as the superstring",
 );
 /// One edge crossed, the string starting from it.
 const FIRST_EDGE: Phrase = Phrase::new(
@@ -61,9 +75,9 @@ const DONE_MANY: Phrase = Phrase::new(
 
 /// Reads on the table.
 const READS: Phrase = Phrase::new("读串", "reads");
-/// Vertices of the graph.
+/// Vertices of the drawn graph.
 const NODES: Phrase = Phrase::new("节点", "nodes");
-/// Edges crossed so far.
+/// Arcs crossed so far.
 const WALKED: Phrase = Phrase::new("走边", "walked");
 /// Bases assembled so far.
 const BASES: Phrase = Phrase::new("拼出", "bases");
@@ -73,40 +87,170 @@ const WALKS: Phrase = Phrase::new("走法", "walks");
 const ONLY: Phrase = Phrase::new("唯一", "only");
 /// Caption over the assembled string.
 const ASSEMBLED: Phrase = Phrase::new("拼出的串", "assembled");
+/// The button that says what a read is in the picture.
+const VERTEX: Phrase = Phrase::new("顶点", "vertex");
+/// Reads as edges: the vertices are the overlaps.
+const EDGE_VIEW: Phrase = Phrase::new("前后缀", "prefixes");
+/// Reads as vertices: the arcs are the overlaps.
+const POINT_VIEW: Phrase = Phrase::new("读串", "reads");
 
 const HANDOUT_1: Phrase = Phrase::new(
     "测序把基因组打成很多短串，芯片只报出这些短串本身，顺序全丢了。要还原的是最短的、能把它们全包进去的那条串——最短超串问题，NP-hard。",
     "Sequencing shreds the genome into short reads, and the chip reports only the reads themselves, in no order. The genome is the shortest string holding them all — NP-hard.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "显然的错办法是拿读串当点、按重叠连边，找每点只过一遭的路：那是哈密尔顿路，一样难。改成读串当边、前后缀当点，就成了每条边走一次——欧拉路径。",
-    "The obvious wrong move makes each read a vertex and looks for a path visiting every vertex once: that is Hamiltonian, just as hard. Make reads the edges and overlaps the vertices, and it is an Euler path.",
+    "最直白的图是读串当点、重叠连边：一条每点只过一遭的路，哈密尔顿路，一样难。控制条上的「顶点」换成读串当边、前后缀当点，同一条路就成了欧拉路径。",
+    "The obvious graph makes each read a vertex, joined where they overlap: a path through every vertex once, which is Hamiltonian and just as hard. The vertex button makes reads edges, and the same path becomes an Euler walk.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "按 → 每条读走一步：箭头亮起，底下的串长一个碱基。第三组有两条欧拉路径，两个答案都成立——重复序列让拼装不唯一，换控制条上的「走法」看另一条。",
-    "Press → once per read: an arrow lights up and the string gains one base. The third set has two Euler paths, so both genomes are valid — repeats make assembly ambiguous. Press M for the other.",
+    "按 → 每条读走一步：箭头亮起，底下的串长一个碱基。第三组有两条欧拉路径，两个答案都成立——重复序列让拼装不唯一，换「走法」看另一条。",
+    "Press → once per read: an arrow lights up and the string gains one base. The third set has two Euler paths, so both genomes are valid — repeats make assembly ambiguous. Switch walks in the bar.",
 );
 
-/// Which example and which walk are on screen.
-pub struct State {
-    index: usize,
-    trace: SbhTrace,
-    layout: SbhLayout,
+/// Which graph is on screen.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum View {
+    /// Reads are edges, `(l-1)`-mers are vertices: the Euler picture.
+    #[default]
+    Edges,
+    /// Reads are vertices, overlaps are edges: the Hamiltonian picture.
+    Vertices,
+}
+
+impl View {
+    /// The other picture.
+    fn flip(self) -> Self {
+        match self {
+            View::Edges => View::Vertices,
+            View::Vertices => View::Edges,
+        }
+    }
+}
+
+/// One arc of the drawn graph: where it leaves, where it lands, what it says.
+struct Arc {
+    from: usize,
+    to: usize,
+    label: String,
+}
+
+/// What is drawn: node labels, arcs, where each node sits, and the arc order
+/// the walk crosses them in. Both views fill this in, so the drawing code below
+/// never asks which one it is looking at.
+pub struct Picture {
+    nodes: Vec<String>,
+    arcs: Vec<Arc>,
     /// Graph node id -> position on the line.
     slots: Vec<usize>,
+    /// Arc indices in the order the replay crosses them.
+    walk: Vec<usize>,
+}
+
+impl Picture {
+    /// Builds the picture for `view` out of the same trace.
+    fn build(trace: &SbhTrace, view: View) -> Self {
+        let (nodes, arcs, walk): (Vec<String>, Vec<Arc>, Vec<usize>) = match view {
+            View::Edges => {
+                let nodes = trace.nodes().to_vec();
+                let arcs = trace
+                    .edges()
+                    .iter()
+                    .enumerate()
+                    .map(|(index, edge)| Arc {
+                        from: edge.from,
+                        to: edge.to,
+                        label: trace.read(index).to_owned(),
+                    })
+                    .collect();
+                (nodes, arcs, trace.walk().to_vec())
+            }
+            View::Vertices => {
+                let nodes = trace.reads().to_vec();
+                let pairs = trace.overlaps();
+                let arcs = pairs
+                    .iter()
+                    .map(|(earlier, later)| Arc {
+                        from: *earlier,
+                        to: *later,
+                        // Two reads overlap on exactly the bases the Euler
+                        // edge would have crossed: the shared `(l-1)`-mer.
+                        label: trace.node(trace.edges()[*earlier].to).to_owned(),
+                    })
+                    .collect();
+                let walk = trace
+                    .walk()
+                    .windows(2)
+                    .filter_map(|step| {
+                        pairs.iter().position(|pair| *pair == (step[0], step[1]))
+                    })
+                    .collect();
+                (nodes, arcs, walk)
+            }
+        };
+        let slots = visit_order(&arcs, &walk, nodes.len());
+        Self {
+            nodes,
+            arcs,
+            slots,
+            walk,
+        }
+    }
+
+    /// Nodes in the picture.
+    fn node_count(&self) -> usize {
+        self.nodes.len()
+    }
+
+    /// Arcs in the picture.
+    fn arc_count(&self) -> usize {
+        self.arcs.len()
+    }
+
+    /// Arcs crossed by `tick`; the vertex picture has one arc fewer than it
+    /// has reads, so the last tick simply has nothing left to cross.
+    fn walked_at(&self, tick: usize) -> usize {
+        tick.min(self.walk.len())
+    }
+
+    /// The arc crossed at `tick`; `None` at tick 0 and once the walk is done.
+    fn arc_at(&self, tick: usize) -> Option<usize> {
+        self.walk.get(tick.checked_sub(1)?).copied()
+    }
+
+    /// Where the walk stands at `tick`: the node it has just arrived at.
+    fn node_at(&self, tick: usize) -> Option<usize> {
+        match self.walked_at(tick) {
+            0 => self.walk.first().map(|arc| self.arcs[*arc].from),
+            walked => self.walk.get(walked - 1).map(|arc| self.arcs[*arc].to),
+        }
+    }
+}
+
+/// Which example, which walk and which picture are on screen.
+pub struct State {
+    index: usize,
+    view: View,
+    trace: SbhTrace,
+    picture: Picture,
+    layout: SbhLayout,
     revision: u64,
 }
 
 impl State {
     /// Builds the first example for the command line.
-    pub fn new(_options: &Options) -> Self {
+    pub fn new(options: &Options) -> Self {
+        let view = match options.view.as_deref() {
+            Some("vertices" | "points" | "tsp" | "ssp") => View::Vertices,
+            _ => View::Edges,
+        };
         let trace = sbh::EXAMPLES[0].trace();
-        let slots = visit_order(&trace);
+        let picture = Picture::build(&trace, view);
         Self {
             index: 0,
+            view,
             trace,
+            picture,
             layout: SbhLayout::default(),
-            slots,
             revision: 0,
         }
     }
@@ -119,7 +263,13 @@ impl State {
     /// Rebuilds the graph after the example changed.
     fn reload(&mut self) {
         self.trace = self.example().trace();
-        self.slots = visit_order(&self.trace);
+        self.picture = Picture::build(&self.trace, self.view);
+        self.revision += 1;
+    }
+
+    /// Rebuilds the picture after the walk or the view changed.
+    fn redraw(&mut self) {
+        self.picture = Picture::build(&self.trace, self.view);
         self.revision += 1;
     }
 
@@ -131,13 +281,13 @@ impl State {
 }
 
 /// Numbers the nodes in the order the walk first meets them: the walk then runs
-/// left to right, and every edge that doubles back stands out as an arc below.
-fn visit_order(trace: &SbhTrace) -> Vec<usize> {
-    let mut slots = vec![usize::MAX; trace.nodes().len()];
+/// left to right, and every arc that doubles back stands out below.
+fn visit_order(arcs: &[Arc], walk: &[usize], nodes: usize) -> Vec<usize> {
+    let mut slots = vec![usize::MAX; nodes];
     let mut next = 0;
-    for edge in trace.walk() {
-        let edge = &trace.edges()[*edge];
-        for node in [edge.from, edge.to] {
+    for arc in walk {
+        let arc = &arcs[*arc];
+        for node in [arc.from, arc.to] {
             if slots[node] == usize::MAX {
                 slots[node] = next;
                 next += 1;
@@ -171,12 +321,12 @@ impl Driver for State {
         let tick = self.clamp(tick);
         vec![
             format!("{} {}", READS.get(lang), self.trace.reads().len()),
-            format!("{} {}", NODES.get(lang), self.trace.nodes().len()),
+            format!("{} {}", NODES.get(lang), self.picture.node_count()),
             format!(
                 "{} {}/{}",
                 WALKED.get(lang),
-                self.trace.walked_at(tick),
-                self.trace.edges().len()
+                self.picture.walked_at(tick),
+                self.picture.arc_count()
             ),
             format!("{} {}", BASES.get(lang), self.trace.string_at(tick).len()),
             format!(
@@ -192,7 +342,12 @@ impl Driver for State {
         let tick = self.clamp(tick);
         let last = self.trace.timeline_len().saturating_sub(1);
         if tick == 0 {
-            return OPENING.get(lang).to_owned();
+            return match self.view {
+                View::Edges => OPENING,
+                View::Vertices => OPENING_POINTS,
+            }
+            .get(lang)
+            .to_owned();
         }
         let Some(edge) = self.trace.edge_at(tick) else {
             return OPENING.get(lang).to_owned();
@@ -240,27 +395,39 @@ impl Driver for State {
 
     fn knobs(&self, lang: Lang) -> Vec<Knob> {
         let paths = self.trace.paths().len();
-        if paths <= 1 {
+        let walks = if paths <= 1 {
             // Nothing to switch to: the button reads grey rather than doing
             // the same thing twice.
-            return vec![Knob::stuck(WALKS, ONLY.get(lang))];
-        }
-        let value = match lang {
-            Lang::Zh => format!("{} / {}", self.trace.chosen() + 1, paths),
-            Lang::En => format!("{} of {}", self.trace.chosen() + 1, paths),
+            Knob::stuck(WALKS, ONLY.get(lang))
+        } else {
+            let value = match lang {
+                Lang::Zh => format!("{} / {}", self.trace.chosen() + 1, paths),
+                Lang::En => format!("{} of {}", self.trace.chosen() + 1, paths),
+            };
+            Knob::new(WALKS, value)
         };
-        vec![Knob::new(WALKS, value)]
+        let vertices = match self.view {
+            View::Edges => EDGE_VIEW,
+            View::Vertices => POINT_VIEW,
+        };
+        vec![walks, Knob::new(VERTEX, vertices.get(lang))]
     }
 
-    /// Walks the same graph the other way round.
+    /// First button walks the graph the other way round; second swaps which
+    /// thing is a vertex.
     fn turn(&mut self, index: usize) {
-        if index != 0 || self.trace.paths().len() <= 1 {
-            return;
+        match index {
+            0 if self.trace.paths().len() > 1 => {
+                let next = self.trace.chosen() + 1;
+                self.trace.choose(next);
+                self.redraw();
+            }
+            1 => {
+                self.view = self.view.flip();
+                self.redraw();
+            }
+            _ => {}
         }
-        let next = self.trace.chosen() + 1;
-        self.trace.choose(next);
-        self.slots = visit_order(&self.trace);
-        self.revision += 1;
     }
 
     fn select_example(&mut self, id: &str) -> bool {
@@ -275,10 +442,15 @@ impl Driver for State {
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.layout = SbhLayout::compute(
             ctx.window,
-            self.trace.nodes().len(),
+            self.picture.node_count(),
             self.trace.edges().len() + self.trace.stride(),
         );
-        render(ctx, &self.trace, self.layout);
+        render(
+            ctx,
+            &self.picture,
+            self.layout,
+            self.trace.edges().len() + self.trace.stride(),
+        );
     }
 
     fn as_any(&self) -> &dyn std::any::Any {
@@ -378,18 +550,18 @@ impl SbhLayout {
     }
 }
 
-/// A node label, a read label, one character of the assembled string, or the
+/// A node label, an arc label, one character of the assembled string, or the
 /// caption over it.
 #[derive(Component)]
 pub enum Part {
     /// Label of graph node `index`.
     Node {
-        /// Index into the graph's nodes.
+        /// Index into the picture's nodes.
         index: usize,
     },
-    /// Read label of edge `index`.
+    /// Label of arc `index`.
     Edge {
-        /// Index into the graph's edges.
+        /// Index into the picture's arcs.
         index: usize,
     },
     /// Character `slot` of the assembled string.
@@ -401,10 +573,10 @@ pub enum Part {
     Caption,
 }
 
-/// Spawns the node labels, the read labels, the string slots and its caption.
-fn render(ctx: &mut BuildCtx, trace: &SbhTrace, layout: SbhLayout) {
+/// Spawns the node labels, the arc labels, the string slots and its caption.
+fn render(ctx: &mut BuildCtx, picture: &Picture, layout: SbhLayout, chars: usize) {
     let mono = ctx.mono.clone();
-    for index in 0..trace.nodes().len() {
+    for index in 0..picture.node_count() {
         ctx.commands.spawn((
             Text2d::new(""),
             TextFont {
@@ -418,7 +590,7 @@ fn render(ctx: &mut BuildCtx, trace: &SbhTrace, layout: SbhLayout) {
             ViewMarker::Sbh,
         ));
     }
-    for index in 0..trace.edges().len() {
+    for index in 0..picture.arc_count() {
         ctx.commands.spawn((
             Text2d::new(""),
             TextFont {
@@ -433,9 +605,9 @@ fn render(ctx: &mut BuildCtx, trace: &SbhTrace, layout: SbhLayout) {
         ));
     }
     // One slot per base the finished string can have: each read contributes its
-    // first base and every later edge one more.
-    let slots = trace.edges().len() + trace.stride();
-    for slot in 0..slots {
+    // first base and every later edge one more. The string is the same in both
+    // pictures, so this count comes from the trace, not from the arcs drawn.
+    for slot in 0..chars {
         ctx.commands.spawn((
             Text2d::new(""),
             TextFont {
@@ -512,29 +684,30 @@ pub fn sync(
         return;
     };
     let trace = &state.trace;
+    let picture = &state.picture;
     let layout = state.layout;
     let tick = state.clamp(playback.tick());
-    let walked = trace.walked_at(tick);
-    let current_edge = trace.edge_at(tick);
-    let current_node = trace.node_at(tick);
+    let walked = picture.walked_at(tick);
+    let current_edge = picture.arc_at(tick);
+    let current_node = picture.node_at(tick);
     let text = trace.string_at(tick);
 
-    let mut used = vec![false; trace.edges().len()];
-    for edge in &trace.walk()[..walked] {
-        used[*edge] = true;
+    let mut used = vec![false; picture.arc_count()];
+    for arc in &picture.walk[..walked] {
+        used[*arc] = true;
     }
 
-    let arcs: Vec<(Vec2, Vec2, f32)> = trace
-        .edges()
+    let arcs: Vec<(Vec2, Vec2, f32)> = picture
+        .arcs
         .iter()
-        .map(|edge| {
+        .map(|arc| {
             let (from, to) =
-                layout.anchors(state.slots[edge.from], state.slots[edge.to]);
+                layout.anchors(picture.slots[arc.from], picture.slots[arc.to]);
             (from, to, layout.lift(from, to))
         })
         .collect();
 
-    for (index, edge) in trace.edges().iter().enumerate() {
+    for (index, arc) in picture.arcs.iter().enumerate() {
         let (from, to, lift) = arcs[index];
         let color = if current_edge == Some(index) {
             theme::WARM
@@ -543,10 +716,10 @@ pub fn sync(
         } else {
             theme::mix(theme::BG, theme::GAP, 0.8)
         };
-        if edge.from == edge.to {
+        if arc.from == arc.to {
             // No span to bow: a self-loop becomes a small circle above its node.
             gizmos.circle_2d(
-                layout.node_pos(state.slots[edge.from]) + Vec2::new(0.0, 34.0),
+                layout.node_pos(picture.slots[arc.from]) + Vec2::new(0.0, 34.0),
                 22.0,
                 color,
             );
@@ -555,8 +728,8 @@ pub fn sync(
         edge_arc(&mut gizmos, &curve(from, to, lift), color);
     }
 
-    for node in 0..trace.nodes().len() {
-        let center = layout.node_pos(state.slots[node]);
+    for node in 0..picture.node_count() {
+        let center = layout.node_pos(picture.slots[node]);
         gizmos.rect_2d(
             center,
             layout.node,
@@ -583,10 +756,10 @@ pub fn sync(
     for (part, mut label, mut color, mut transform) in &mut parts {
         match *part {
             Part::Node { index } => {
-                let Some(slot) = state.slots.get(index) else {
+                let Some(slot) = picture.slots.get(index) else {
                     continue;
                 };
-                let line = trace.node(index).to_owned();
+                let line = picture.nodes[index].to_owned();
                 if label.0 != line {
                     label.0 = line;
                 }
@@ -601,7 +774,7 @@ pub fn sync(
                 let Some((from, to, lift)) = arcs.get(index).copied() else {
                     continue;
                 };
-                let line = trace.read(index).to_owned();
+                let line = picture.arcs[index].label.to_owned();
                 if label.0 != line {
                     label.0 = line;
                 }
@@ -672,13 +845,27 @@ mod tests {
         let window = Vec2::new(1600.0, 900.0);
         for entry in sbh::EXAMPLES {
             let trace = entry.trace();
-            let nodes = trace.nodes().len();
-            let layout =
-                SbhLayout::compute(window, nodes, entry.reads.len() + trace.stride());
-            let first = layout.node_pos(0).x - layout.node.x * 0.5;
-            let last = layout.node_pos(nodes - 1).x + layout.node.x * 0.5;
-            assert!(first >= -window.x * 0.5, "{} runs off the left", entry.id);
-            assert!(last <= window.x * 0.5, "{} runs off the right", entry.id);
+            for view in [View::Edges, View::Vertices] {
+                let picture = Picture::build(&trace, view);
+                let nodes = picture.node_count();
+                let layout = SbhLayout::compute(
+                    window,
+                    nodes,
+                    entry.reads.len() + trace.stride(),
+                );
+                let first = layout.node_pos(0).x - layout.node.x * 0.5;
+                let last = layout.node_pos(nodes - 1).x + layout.node.x * 0.5;
+                assert!(
+                    first >= -window.x * 0.5,
+                    "{} {view:?} off the left",
+                    entry.id
+                );
+                assert!(
+                    last <= window.x * 0.5,
+                    "{} {view:?} off the right",
+                    entry.id
+                );
+            }
         }
     }
 
@@ -686,21 +873,26 @@ mod tests {
     fn the_walk_line_orders_every_node_once() {
         for entry in sbh::EXAMPLES {
             let trace = entry.trace();
-            let slots = visit_order(&trace);
-            let mut sorted = slots.clone();
-            sorted.sort_unstable();
-            assert_eq!(
-                sorted,
-                (0..trace.nodes().len()).collect::<Vec<_>>(),
-                "{} left a node without a slot",
-                entry.id
-            );
+            for view in [View::Edges, View::Vertices] {
+                let picture = Picture::build(&trace, view);
+                let mut sorted = picture.slots.clone();
+                sorted.sort_unstable();
+                assert_eq!(
+                    sorted,
+                    (0..picture.node_count()).collect::<Vec<_>>(),
+                    "{} {view:?} left a node without a slot",
+                    entry.id
+                );
+            }
         }
     }
 
     #[test]
     fn the_caption_opens_with_the_question() {
-        let demo = demo("sbh", "sbh-five");
+        let mut demo = demo("sbh", "sbh-five");
+        assert!(demo.narration(0, Lang::Zh).contains('？'));
+        assert!(demo.narration(0, Lang::En).contains('?'));
+        demo.turn(1);
         assert!(demo.narration(0, Lang::Zh).contains('？'));
         assert!(demo.narration(0, Lang::En).contains('?'));
     }
@@ -738,14 +930,66 @@ mod tests {
         assert_eq!(demo.narration(len - 1, Lang::Zh), first);
     }
 
+    /// The second button is the whole point of the lecture's "obvious wrong
+    /// move": the same reads, drawn with reads as vertices, and one arc fewer
+    /// than there are reads.
+    #[test]
+    fn the_view_button_swaps_what_a_read_is() {
+        let mut demo = demo("sbh", "sbh-five");
+        assert_eq!(demo.knobs(Lang::Zh)[1].value, "前后缀");
+        demo.turn(1);
+        assert_eq!(demo.knobs(Lang::Zh)[1].value, "读串");
+        let trace = sbh::EXAMPLES[0].trace();
+        let edges = Picture::build(&trace, View::Edges);
+        let points = Picture::build(&trace, View::Vertices);
+        assert_eq!(edges.node_count(), trace.nodes().len());
+        assert_eq!(edges.arc_count(), trace.reads().len());
+        assert_eq!(points.node_count(), trace.reads().len());
+        assert_eq!(points.arc_count(), trace.reads().len() - 1);
+        assert_eq!(points.walk.len(), trace.reads().len() - 1);
+    }
+
+    /// `--view vertices` is only a starting position: the button still works.
+    #[test]
+    fn the_view_flag_opens_on_the_vertex_picture() {
+        let mut demo = Demo::new(&Options {
+            scene: Some("sbh".to_owned()),
+            view: Some("vertices".to_owned()),
+            ..Default::default()
+        });
+        assert_eq!(demo.knobs(Lang::Zh)[1].value, "读串");
+        demo.turn(1);
+        assert_eq!(demo.knobs(Lang::Zh)[1].value, "前后缀");
+    }
+
+    #[test]
+    fn the_vertex_picture_walks_the_same_reads_in_the_same_order() {
+        let trace = sbh::EXAMPLES[2].trace();
+        let points = Picture::build(&trace, View::Vertices);
+        let reads: Vec<&str> =
+            trace.walk().iter().map(|edge| trace.read(*edge)).collect();
+        let mut walked = vec![points.arcs[points.walk[0]].from];
+        for arc in &points.walk {
+            walked.push(points.arcs[*arc].to);
+        }
+        let labels: Vec<&str> = walked
+            .iter()
+            .map(|node| points.nodes[*node].as_str())
+            .collect();
+        assert_eq!(labels, reads);
+    }
+
     #[test]
     fn the_stat_panel_holds_a_full_block() {
-        let demo = demo("sbh", "sbh-five");
-        for tick in [0, demo.timeline_len() / 2, demo.timeline_len() - 1] {
-            let stats = demo.stats(tick, Lang::Zh);
-            assert!(!stats.is_empty());
-            assert!(stats.len() <= crate::hud::STAT_LINES);
-            assert!(stats.iter().all(|row| !row.trim().is_empty()));
+        let mut demo = demo("sbh", "sbh-five");
+        for _view in 0..2 {
+            for tick in [0, demo.timeline_len() / 2, demo.timeline_len() - 1] {
+                let stats = demo.stats(tick, Lang::Zh);
+                assert!(!stats.is_empty());
+                assert!(stats.len() <= crate::hud::STAT_LINES);
+                assert!(stats.iter().all(|row| !row.trim().is_empty()));
+            }
+            demo.turn(1);
         }
     }
 }

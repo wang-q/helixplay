@@ -33,7 +33,7 @@ pub static META: Meta = Meta {
     ),
     category: crate::scene::Category::Pairwise,
     aliases: &["dotplot", "dot", "seed", "seeds", "blast"],
-    handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
+    handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3, HANDOUT_4],
 };
 
 const HANDOUT_1: Phrase = Phrase::new(
@@ -45,8 +45,12 @@ const HANDOUT_2: Phrase = Phrase::new(
     "The obvious wrong way trusts only exact matches: one wrong letter breaks them. So a diagonal arrives in pieces, only long pieces survive, and extending them past a few mismatches joins them back into one stretch.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "控制条上的「种子」从 1 个字换到 3 个：点从八十掉到十几个，答案没变。短的吵、长的省，太长会漏掉短相似。BLAST 用 11 个字，这里用 1 才看得见点。",
-    "The seed button goes from one letter to three: dots fall from eighty to a dozen, the answer holds. Short seeds are noisy, long ones cheap but blind to short matches. Real BLAST uses 11; one is the length whose dots you can see.",
+    "种子能有多长？容忍 k 个错配，就把长 n 切成 k+1 段：k 个错配最多毁掉 k 段，总有一段全对，所以 l ≤ n/(k+1)。",
+    "How long can a seed be? To tolerate k mismatches, cut n into k+1 pieces: k mismatches spoil at most k of them, so one piece matches exactly and l <= n/(k+1).",
+);
+const HANDOUT_4: Phrase = Phrase::new(
+    "「种子」从 1 个字换到 3 个：点从八十掉到十几个，答案没变。BLAST 用 11 个字，这里用 1 才看得见点——长种子省查找，也漏掉短相似。",
+    "The seed button goes from one to three letters: dots fall from eighty to a dozen and the answer holds. BLAST uses 11; one is the length whose dots you can see. Long seeds save lookups and miss short matches.",
 );
 
 /// Bar knob: the seed length.
