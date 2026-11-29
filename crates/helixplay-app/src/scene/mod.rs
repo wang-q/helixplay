@@ -17,6 +17,7 @@ pub mod digest;
 pub mod dp;
 pub mod edit;
 pub mod kmer;
+pub mod matrix;
 pub mod msa;
 pub mod nj;
 pub mod reversal;
@@ -58,6 +59,8 @@ pub enum Scene {
     Align,
     /// k-mer seeding: the cheap pass that decides where to align.
     Kmer,
+    /// Substitution scores: what one aligned column is worth.
+    Matrix,
     /// UPGMA dendrogram.
     Tree,
     /// Neighbour joining: a tree with branch lengths.
@@ -148,7 +151,7 @@ impl Meta {
 }
 
 /// Every scene's metadata, in [`Scene::ALL`] order.
-pub static META: [&Meta; 13] = [
+pub static META: [&Meta; 14] = [
     &codon::META,
     &change::META,
     &tour::META,
@@ -158,6 +161,7 @@ pub static META: [&Meta; 13] = [
     &edit::META,
     &align::META,
     &kmer::META,
+    &matrix::META,
     &tree::META,
     &nj::META,
     &msa::META,
@@ -166,7 +170,7 @@ pub static META: [&Meta; 13] = [
 
 impl Scene {
     /// Every scene, in the order the gallery lists them.
-    pub const ALL: [Scene; 13] = [
+    pub const ALL: [Scene; 14] = [
         Scene::Codon,
         Scene::Change,
         Scene::Tour,
@@ -176,6 +180,7 @@ impl Scene {
         Scene::Edit,
         Scene::Align,
         Scene::Kmer,
+        Scene::Matrix,
         Scene::Tree,
         Scene::Nj,
         Scene::Msa,
@@ -311,7 +316,7 @@ pub trait Driver: Send + Sync {
 #[derive(Resource)]
 pub struct Demo {
     scene: Scene,
-    drivers: [Box<dyn Driver>; 13],
+    drivers: [Box<dyn Driver>; 14],
     /// Example id from the command line that matched nothing.
     pub unknown_example: Option<String>,
 }
@@ -334,6 +339,7 @@ impl Demo {
                 Box::new(edit::State::new(options)),
                 Box::new(align::State::new(options)),
                 Box::new(kmer::State::new(options)),
+                Box::new(matrix::State::new(options)),
                 Box::new(tree::State::new(options)),
                 Box::new(nj::State::new(options)),
                 Box::new(msa::State::new(options)),
@@ -470,6 +476,8 @@ pub enum ViewMarker {
     Digest,
     /// Entity belongs to the reversal row.
     Reversal,
+    /// Entity belongs to the substitution matrix.
+    Matrix,
 }
 
 /// Embedded fonts: proportional for prose, monospaced for residues and numbers.
@@ -513,6 +521,7 @@ impl Plugin for ViewPlugin {
                 change::sync.run_if(in_change),
                 tour::sync.run_if(in_tour),
                 kmer::sync.run_if(in_kmer),
+                matrix::sync.run_if(in_matrix),
                 nj::sync.run_if(in_nj),
                 msa::sync.run_if(in_msa),
                 rna::sync.run_if(in_rna),
@@ -552,6 +561,11 @@ fn in_nj(demo: Res<Demo>) -> bool {
 /// True while the k-mer strips are open.
 fn in_kmer(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Kmer
+}
+
+/// True while the substitution matrix is open.
+fn in_matrix(demo: Res<Demo>) -> bool {
+    demo.scene() == Scene::Matrix
 }
 
 /// True while the multiple-alignment block is open.
@@ -734,6 +748,7 @@ mod tests {
                 Category::Basics,
                 Category::Mapping,
                 Category::Mapping,
+                Category::Pairwise,
                 Category::Pairwise,
                 Category::Pairwise,
                 Category::Pairwise,

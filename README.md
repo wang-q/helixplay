@@ -7,7 +7,7 @@
 
 按 `G` 打开画廊选场景，`T` 看这一屏的讲义。画廊分七段：**遗传密码子**（生物学起点）、
 **基础**（两个网格热身）、**图谱与重排**（不用表格，靠搜索和翻转）、**双序列比对**（同一张表，
-从最小表走到打分，再加一屏种子索引）、**聚类**（UPGMA 与邻接法）、**多序列比对**（几条序列
+从最小表走到打分、价目表，再加一屏种子索引）、**聚类**（UPGMA 与邻接法）、**多序列比对**（几条序列
 拼成一块）、**结构预测**（一条序列自己跟自己配）：
 
 - **遗传密码**：NHGRI 那张密码子轮。四层同心环依次读第一、第二、第三个碱基，最外圈落到
@@ -35,6 +35,11 @@
   画出下划线——那些就是种子。右上角的统计面板并排报"查表 7 次 / 逐格 210"：筛子省下的就是
   这些格子。
   `E` 换成 k=3 的样例：命中更多也更碎，这就是 k 的取舍。
+- **打分矩阵**：比对屏每格加的分从哪来？这张 21×21 的表（二十种残基加空位）就是答案。
+  PAM250 的数是数出来的：R 换 K 两个都是碱性，`+3`；C 换 W 差得远，`-8`；同一种残基对
+  自己最好看，所以对角线永远是这一行最大的数。右边一条比对逐列回表：字母按"同一个 / 同类 /
+  跨类"上色，走过的格子被框住，分就这么一格一格加上去。`M` 换成统一打分那张表——对角线
+  `+1`、其余全 `-1`，同一屏就能看出它把化学差别全丢了。
 - **系统发生树**：UPGMA 聚类。左边是距离矩阵热力图，每次合并后矩阵缩小一格；右边是
   树在长高；当前合并的一对被高亮，右侧显示合并距离与节点高度。`M` 在"平均 / 单链 / 全链"
   三条合并规则与 p / JC 两个距离模型之间循环：单链只取两行里的最小值，会拉出长链；全链取
@@ -112,13 +117,13 @@ k-mer 种子那屏：上面是 k-mer 索引，中间是查询窗口，命中的�
 先按哪个键才能看到最值得看的那一步。卡片只读，`Esc` 或 `T` 关掉，`G` 换场景，`L` 中英
 切换；换场景后内容是下一个场景的。启动时默认不弹，底部提示行一直写着 `T 讲义`。
 
-十三屏十三份，各写在自己那一屏的文件里（`crates/helixplay-app/src/scene/<场景>.rs` 的
+十四屏十四份，各写在自己那一屏的文件里（`crates/helixplay-app/src/scene/<场景>.rs` 的
 `HANDOUT_n` 常量，中英各一句），按场景排成 2–4 段：密码子两段；游客、最小表、k-mer、
-邻接法、多序列比对、RNA 三段；换零钱、编辑距离、比对与建树四段。不设固定小节，
+邻接法、多序列比对、RNA、打分矩阵三段；换零钱、编辑距离、比对与建树四段。不设固定小节，
 简单的屏不必凑满四节，难的屏也不会被四个框压成四句。写法照展签与图注的规矩：一段一件
 事、先说要紧的、每个颜色和线型都有交代、末段先让你猜再看结果；依据见
 [`docs/REFERENCE.md`](docs/REFERENCE.md) §5。`cargo test` 会查段数、不重复、中英不缺，
-单段不超过 80 字（英文 240 字符），并确认十三屏不是同一个段数。
+单段不超过 80 字（英文 240 字符），并确认十四屏不是同一个段数。
 
 ![讲义卡：换零钱](docs/img/handout.jpg)
 
@@ -137,7 +142,7 @@ cargo run -p helixplay-app -- --scene tree --windowed    # 直接打开树场景
 
 | 参数 | 说明 |
 | --- | --- |
-| `--scene codon\|change\|tour\|digest\|reversal\|dp\|edit\|align\|kmer\|tree\|nj\|msa\|rna` | 打开哪个场景 |
+| `--scene codon\|change\|tour\|digest\|reversal\|dp\|edit\|align\|kmer\|matrix\|tree\|nj\|msa\|rna` | 打开哪个场景 |
 | `--gallery` | 启动就打开画廊（截图用） |
 | `--example <id>` | 内置样例 id（见下）；`--example AUG` 或任何三联体直接读那个密码子 |
 | `--mode global\|prefix\|local` | 比对递推式（树场景忽略） |
@@ -157,7 +162,7 @@ cargo run -p helixplay-app -- --scene tree --windowed    # 直接打开树场景
 改界面或讲义文案后要重拍时，不要一屏一条命令手跑：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools/shoot.ps1            # 十三屏 + 讲义卡 + 画廊 → shots/review/
+powershell -ExecutionPolicy Bypass -File tools/shoot.ps1            # 十四屏 + 讲义卡 + 画廊 → shots/review/
 powershell -ExecutionPolicy Bypass -File tools/shoot.ps1 -Set docs  # 刷新本文配图 → docs/img/
 py -3 tools/shot_stats.py bands shots/review/msa.png                # 构图先看数字，省得读整图
 ```
@@ -176,7 +181,7 @@ py -3 tools/shot_stats.py bands shots/review/msa.png                # 构图先�
 | R | 从头重播 |
 | G | 打开 / 关闭画廊（↑↓ 选择，Enter 打开） |
 | E | 换下一个样例；密码子场景里是下一个三联体 |
-| M | 切换比对模式（全局 / 前缀 / 局部）、树的合并规则与距离模型（p / JC）、RNA 的 G-U 摇摆对，或排序反转的贪心 / 最优 |
+| M | 切换参数：比对模式（全局 / 前缀 / 局部）、树的合并规则与距离模型（p / JC）、RNA 的 G-U 摇摆对、排序反转的贪心 / 最优，或打分矩阵的价目表（PAM250 / 统一打分） |
 | A | 序列比对：空位按段计费（仿射，开 3 续 1）⇄ 按格计费（线性） |
 | I | 密码子卡片：平面结构式 ⇄ 三维模型 |
 | L | 中英切换 |
@@ -209,6 +214,8 @@ py -3 tools/shot_stats.py bands shots/review/msa.png                # 构图先�
 | `kmer-read` | k-mer | k=4，两条 read 共享一段核心，命中有间隔 |
 | `kmer-sloppy` | k-mer | 同一对序列，允许差一位：7 个窗口全成种子（5 个精确 + 2 个容错） |
 | `kmer-short` | k-mer | k=3，命中更多也更碎 |
+| `matrix-swaps` | 打分矩阵 | `RKLAC` vs `KRDVC`：两处同类替换、一处跨类，表里 14 分，统一打分只有 -3 |
+| `matrix-gap` | 打分矩阵 | `ACDEFGHIK` vs `ACDFGHIK`：少一个残基，表的最后一行要读一次空位 |
 | `apes` | 树 | 四种人科序列，12 个位点 |
 | `strains` | 树 | 六个菌株，16 个位点 |
 | `nj-rates` | 邻接法 | 四条序列，速率不同：叶子落在三个不同深度 |
@@ -247,6 +254,7 @@ cargo run -p helixplay-core --example trace -- nj --example nj-rates        # Q 
 cargo run -p helixplay-core --example trace -- kmer --example kmer-read     # 索引 + 每个窗口的命中
 cargo run -p helixplay-core --example trace -- kmer --example kmer-sloppy   # 多一列差一位的命中
 cargo run -p helixplay-core --example trace -- msa --example msa-reads      # 每次合并后的行
+cargo run -p helixplay-core --example trace -- matrix --example matrix-swaps --steps  # 每列查了哪一格
 cargo run -p helixplay-core --example trace -- rna --example rna-stem       # 点括号行 + 配对
 cargo run -p helixplay-core --example trace -- rna --example rna-wobble --wobble --steps
 cargo run -p helixplay-core --example trace -- digest --example digest-twin     # 每一次放置 / 砍枝 / 撤销
@@ -307,7 +315,7 @@ tools/                   字体子集、网页打包脚本
 
 | 文件 | 内容 |
 | --- | --- |
-| [`docs/BASICS.md`](docs/BASICS.md) | 基础正文：密码子、换零钱、曼哈顿游客、编辑距离、动态编程、打分比对、k-mer 种子、系统发生树与邻接法、多序列比对 |
+| [`docs/BASICS.md`](docs/BASICS.md) | 基础正文：密码子、换零钱、曼哈顿游客、编辑距离、动态编程、打分比对、替换矩阵、k-mer 种子、系统发生树与邻接法、多序列比对 |
 | [`docs/REFERENCE.md`](docs/REFERENCE.md) | 参考文献清单：讲义站点、章节到场景的映射、引用键 |
 | [`docs/AMINO-ACIDS.md`](docs/AMINO-ACIDS.md) | 从 Flash 课件里解出来的 20 种氨基酸数值与 17 套密码表 |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | 架构决策、时间轴语义、扩展清单 |

@@ -206,13 +206,18 @@ RNA 折叠也是"填表再回溯"，但 `fill_steps` 就是格数本身（没有
   "第 `tick` 次翻转**已经做完**"的排列，翻转括号画在这一拍上（它解释的是眼前这一行是怎么
   来的）。翻到最后一拍时 `sorted_at(tick)` 必须为真，测试直接查这条。
 
+`matrix` 是"按列查表"，形状与 `change` / `tour` 相同：`timeline_len = 列数 + 1`，
+`tick 0` 是表铺开、一列还没查；第 `tick` 拍读的是第 `tick` 列（`current(tick)` 取
+`lookups[tick - 1]`），累计分等于前 `tick` 列之和。整条比对是 `align` 现成的全局递推
+算出来的，这一屏只回放**它的分怎么加出来的**——所以它没有填表、没有回溯，只扫描一遍。
+
 ## 4. 目录与模块
 
 ```text
 crates/helixplay-core/src/
   lib.rs        模块入口
   seq.rs        Alphabet / Sequence / FASTA 解析
-  score.rs      Scoring（match / mismatch / gap）
+  score.rs      Scoring（match / mismatch / gap，可挂一张替换表）
   align.rs      AlignTrace、全局 / 前缀 / 局部递推、线性与仿射空位（M/X/Y 三表）、回溯、统计
   amino.rs      氨基酸卡片：分子式、分子量、等电点、极性、体积、组成、
                 侧链类别与必需性（`AminoAcid::details`，止密码子为 `None`）
@@ -227,6 +232,7 @@ crates/helixplay-core/src/
   rna.rs        RNA 折叠：Nussinov 的区间 DP、每格两个分支、最小环、回溯 + RNA_EXAMPLES
   digest.rs     部分酶切图谱：最长片段先出场、逐点试放、砍枝与撤销、全部解 + DIGEST_EXAMPLES
   reversal.rs   排序反转：贪心逐步固定、BFS 求最短、断点计数 + REVERSAL_EXAMPLES
+  matrix.rs     替换矩阵：PAM250 与"统一打分"两张表、逐列查表的轨迹 + MATRIX_EXAMPLES
   dp.rs         最小表格的预设（PairExample + 单位代价 trace）
   edit.rs       编辑距离的样例与单位代价预设
 
@@ -349,7 +355,7 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
   会把简单的屏撑成和难的一样重，难的那屏每节又只剩一句。它只读、跟着当前场景换内容，
   不含任何由 tick 算出来的字（那是旁白的事）。完整性由
   `handouts_vary_in_length_with_the_scene` 检查：中英都不空、不重复、不是一句占位、
-  单段不超过 80 汉字 / 240 字符，且十一屏不能全是一个段数。标题由
+  单段不超过 80 汉字 / 240 字符，且十四屏不能全是一个段数。标题由
   `讲义 · <场景名>` 拼成，一眼知道这张卡在讲哪一屏。首段用亮色（`TEXT`）、其余用
   `TEXT_SECONDARY`，行高 1.45（`hud::prose`），读长段时不挤。文案照
   `REFERENCE.md` §5 的六条写（一段一事、记号全定义、先猜后看、对话语气、长度上限），
@@ -390,9 +396,10 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
 
 ## 8. 已知限制
 
-- 打分有空位线性与仿射两档（仿射 3 开 1 续，价目写死），没有替换矩阵（BLOSUM/PAM）。
-  蛋白样例用的是同一套 +1/-1/-1。要补，现成的讲法是 `REFERENCE.md` §2.5 的第 11 讲
-  （那里把 PAM / BLOSUM 讲成一张可以直接抄的 20×20 表）。
+- 打分有空位线性与仿射两档（仿射 3 开 1 续，价目写死），替换矩阵只有 PAM250 一张
+  （外加"统一打分"那张 +1/-1 的表做对照，`M` 切换）。没有 BLOSUM，也没有带状比对：
+  第 11 讲里"带宽 ±k、k 从 1 倍增到刚好装下最优路径"那一半还没做，`timeline_len` 与
+  画法都要另设计（不是加一档开关）。
 - 距离只支持 p 距离与 JC 修正；建树只有 UPGMA（含单链 / 全链）与邻接法，没有自举支持度。
 - 多序列比对是渐进式（平均相似度的引导树 + profile 合并）：没有迭代精修、没有替换矩阵，
   早期一次合错会被后面的步骤一路继承。

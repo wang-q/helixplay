@@ -12,6 +12,7 @@ pub mod digest;
 pub mod dp;
 pub mod edit;
 pub mod kmer;
+pub mod matrix;
 pub mod msa;
 pub mod nj;
 pub mod reversal;

@@ -21,6 +21,9 @@ use helixplay_core::digest::{DigestTrace, EXAMPLES as DIGEST_EXAMPLES, StepKind}
 use helixplay_core::dp::EXAMPLES as DP_EXAMPLES;
 use helixplay_core::edit::EXAMPLES as EDIT_EXAMPLES;
 use helixplay_core::kmer::{EXAMPLES as KMER_EXAMPLES, KmerTrace};
+use helixplay_core::matrix::{
+    EXAMPLES as MATRIX_EXAMPLES, FLAT, MatrixTrace, PAM250, Substitution, Verdict,
+};
 use helixplay_core::msa::{EXAMPLES as MSA_EXAMPLES, MsaTrace};
 use helixplay_core::nj::{EXAMPLES as NJ_EXAMPLES, NjTrace};
 use helixplay_core::reversal::{EXAMPLES as REVERSAL_EXAMPLES, ReversalTrace, Strategy};
@@ -170,6 +173,18 @@ enum Command {
         #[arg(long)]
         wobble: bool,
         /// Print the two branches of every cell.
+        #[arg(long)]
+        steps: bool,
+    },
+    /// Print one alignment as a list of substitution-matrix lookups.
+    Matrix {
+        /// Example id (see `examples`).
+        #[arg(long, default_value = "matrix-swaps")]
+        example: String,
+        /// Read the flat `+1/-1` table instead of PAM250.
+        #[arg(long)]
+        flat: bool,
+        /// Print every lookup with the cell it read.
         #[arg(long)]
         steps: bool,
     },
@@ -327,6 +342,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             };
             print_rna(&entry.trace(rule), steps);
         }
+        Command::Matrix {
+            example,
+            flat,
+            steps,
+        } => {
+            let entry = MATRIX_EXAMPLES
+                .iter()
+                .find(|entry| entry.id == example)
+                .ok_or_else(|| format!("unknown example '{example}'"))?;
+            let table = if flat { &FLAT } else { &PAM250 };
+            print_matrix(&entry.trace(table), table, steps);
+        }
     }
     Ok(())
 }
@@ -407,6 +434,19 @@ fn examples() {
             entry.en,
             entry.taxa.len(),
             trace.max_depth
+        );
+    }
+    println!("matrix examples");
+    for entry in MATRIX_EXAMPLES {
+        let trace = entry.trace(&PAM250);
+        println!(
+            "  {:<12} {} / {:<26} {} columns, total {} (flat {})",
+            entry.id,
+            entry.zh,
+            entry.en,
+            trace.lookups.len(),
+            trace.total,
+            trace.naive
         );
     }
     println!("k-mer examples");
@@ -588,6 +628,51 @@ fn print_digest(trace: &DigestTrace) {
 }
 
 /// Prints the fold as a dot-bracket line, then optionally every cell's branches.
+fn print_matrix(trace: &MatrixTrace, table: &Substitution, steps: bool) {
+    let mut top = String::new();
+    let mut bottom = String::new();
+    let mut marks = String::new();
+    for lookup in &trace.lookups {
+        top.push(lookup.a.map_or('-', |acid| acid.code()));
+        top.push(' ');
+        bottom.push(lookup.b.map_or('-', |acid| acid.code()));
+        bottom.push(' ');
+        marks.push(match lookup.verdict {
+            Verdict::Same => '=',
+            Verdict::Conservative => ':',
+            Verdict::Radical => 'x',
+            Verdict::Gap => ' ',
+        });
+        marks.push(' ');
+    }
+    println!(
+        "table {}   {} columns, total {}, flat {}",
+        table.name.1,
+        trace.lookups.len(),
+        trace.total,
+        trace.naive
+    );
+    println!("  A {top}");
+    println!("    {marks}");
+    println!("  B {bottom}");
+    if !steps {
+        return;
+    }
+    for (index, lookup) in trace.lookups.iter().enumerate() {
+        println!(
+            "  {:>2}  {}/{}  row {:>2} col {:>2}  {:+}  {:?}  running {}",
+            index + 1,
+            lookup.a.map_or('-', |acid| acid.code()),
+            lookup.b.map_or('-', |acid| acid.code()),
+            lookup.row,
+            lookup.col,
+            lookup.score,
+            lookup.verdict,
+            lookup.running
+        );
+    }
+}
+
 fn print_rna(trace: &RnaTrace, steps: bool) {
     println!(
         "{} bases   rule {}   {} pairs   {} cells + {} traceback steps",

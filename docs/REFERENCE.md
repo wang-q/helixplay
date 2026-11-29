@@ -147,7 +147,7 @@ Edit Distance*。84 页幻灯片，一路从"换零钱"这种一维问题推到"
 | 8 | Finding Regulatory Motifs in DNA Sequences | 68 | 备查：motif 的搜索树，项目没做这题 |
 | 9 | Greedy Algorithms and Genome Rearrangements | 48 | **已用**：排序反转做成了 `reversal` 场景（§2.8），断点那一段正是 `change` 贪心反例的正统讲法 |
 | 10 | Dynamic Programming: Edit Distance | 84 | **已用**：§2.2 那四张表全部出自这里 |
-| 11 | Dynamic Programming: Variations | 51 | **可补**：带状比对、PAM / BLOSUM 打分矩阵、局部对齐——正是 `ARCHITECTURE.md` §8"没有替换矩阵"的上游，而且那里给的是能直接抄成一张表的做法 |
+| 11 | Dynamic Programming: Variations | 51 | **部分已用**：PAM250 那张表做成了 `matrix` 场景（§2.9）；带状比对与 BLOSUM 没取，局部对齐早就在 `align` 的 `M` 里 |
 | 12 | Divide and Conquer | 49 | 备查：Hirschberg 线性空间比对 |
 | 13 | Graph Algorithms in Bioinformatics | 68 | 备查：测序拼接与最短超串 |
 | 14 | Genetic Pattern Matching 1 | 43 | 备查：重复序列与后缀树，`kmer` 的上位 |
@@ -225,6 +225,25 @@ threading + 分支限界——那是一棵搜索树，和 `tour` 的网格只是
 **没取的**：有符号排列（`+i` / `−i`）与它那套多项式精确算法；讲义后半的断点图
 （breakpoint graph）与 Hannenhalli–Pevzner 理论——那是另一门课的量，屏上讲不清；也没有做
 `ImprovedBreakpointReversalSort`，因为它的价值在"保证"，不在"看得见的每一步"。
+
+### 2.9 第 11 讲：替换矩阵取了什么
+
+`matrix` 场景只取第 15–22 页那一段——**打分矩阵**：
+
+- **第 21 页的 250-PAM 全表**原样抄进 `crates/helixplay-core/src/matrix.rs`，上三角按行
+  排好、编译期镜像成对称表。对角、`R/K = +3`、`C/W = -8`、`C/C = +12` 四个数在测试里钉死。
+- **第 15 页"矩阵要比序列多一行一列"**：多出来的那行那列是"残基对空位"。屏上它就是表的
+  最右一列与最下一行，`matrix-gap` 样例专门读它一次。
+- **第 17–18 页"为什么 `R` 换 `K` 是正分"**：屏上那一行判词（同类 / 跨类）用它给的例子——
+  同带正电、同属非极性、侧链长得像。判词用的是密码子轮那套四分类，读者不用学第二套词汇。
+- **第 19–20 页的 PAM 来历**（1-PAM 矩阵、`k` 次幂）只写进了 `BASICS.md` §5.2 的旁注，
+  没有做成动画：那是"表怎么算出来的"，屏上讲的是"表怎么用"。
+
+**没取的**：带状比对（第 6–12 页）。它的做法是"只算主对角线附近 ±k 的一条带，`k` 从 1
+倍增到够用为止"，确实漂亮，但屏幕上要多一个"带宽在涨"的维度，还得解释"凭什么说这条带
+够宽"（`c_match·(n−k−1) + c_indel·2(k+1)` 那个判据）。要做得先想清楚这两件事。
+BLOSUM 也没接：它和 PAM 的差别是"数出来的方式"，屏上多一张 20×20 的表只会让人对着两堵
+数字墙比较，得不偿失。
 
 ---
 
@@ -375,6 +394,7 @@ Flash Player 在 2020 年底停止支持、Win11 已移除，原文件双击打�
 | `LOPRESTI-L18` | Lopresti 的 Lecture 18，RNA 折叠部分（见 §2.6） | `crates/helixplay-core/src/rna.rs`、`docs/BASICS.md` §10 |
 | `LOPRESTI-L7` | Lopresti 的 Lecture 7，部分酶切图谱（见 §2.7） | `crates/helixplay-core/src/digest.rs`、`docs/BASICS.md` §11 |
 | `LOPRESTI-L9` | Lopresti 的 Lecture 9，排序反转与断点（见 §2.8） | `crates/helixplay-core/src/reversal.rs`、`docs/BASICS.md` §12 |
+| `LOPRESTI-L11` | Lopresti 的 Lecture 11，替换矩阵那张 PAM250 表（见 §2.9） | `crates/helixplay-core/src/matrix.rs`、`docs/BASICS.md` §5.2 |
 | `NHGRI-CODE` | NHGRI 的遗传密码轮（见 §3） | `crates/helixplay-core/src/codon.rs`、`app/scene/codon.rs` |
 | `FLASH-CODE` | Cavalcanti 的 Flash 课件（见 §4） | `docs/AMINO-ACIDS.md`、`docs/data/genetic-code.json` |
 | `MAYER-MULTIMEDIA` | Mayer 的多媒体学习原则（见 §5.4） | 各 `app/scene/<场景>.rs` 的 `HANDOUT_n` 与统计/旁白文案 |
