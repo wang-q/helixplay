@@ -15,6 +15,7 @@ use bevy::text::Font;
 use bevy::ui::{BorderRadius, Overflow, RelativeCursorPosition, UiRect};
 use bevy::window::PrimaryWindow;
 
+use crate::keymap::{self, Action};
 use crate::loc::{Key, Loc};
 use crate::playback::Playback;
 use crate::render::GlassSurface;
@@ -610,13 +611,17 @@ fn hovered_row(parts: &Query<(&Part, &RelativeCursorPosition)>) -> Option<usize>
 }
 
 /// `G` toggles, arrows move, `Enter` opens, `Esc` closes.
+///
+/// `G` and `Esc` come from the shared keymap. The drawer's own `↑`/`↓` and
+/// `Enter` stay here: they only mean "move the highlight" and "open the row"
+/// while the drawer is up, and the card does not list them.
 pub fn gallery_input(
     keys: Res<ButtonInput<KeyCode>>,
     mut gallery: ResMut<GalleryState>,
     mut demo: ResMut<Demo>,
     mut playback: ResMut<Playback>,
 ) {
-    if keys.just_pressed(KeyCode::KeyG) {
+    if keymap::pressed(&keys, Action::Gallery) {
         gallery.open = !gallery.open;
         if gallery.open {
             gallery.selected = index_of(demo.scene());
@@ -629,7 +634,7 @@ pub fn gallery_input(
     if !gallery.open {
         return;
     }
-    if keys.just_pressed(KeyCode::Escape) {
+    if keymap::pressed(&keys, Action::Close) {
         gallery.open = false;
         return;
     }

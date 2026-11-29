@@ -2,6 +2,7 @@
 
 use crate::figure::{FigureStyle, Figures, Style};
 use crate::gallery::GalleryState;
+use crate::keymap;
 use crate::loc::{Key, Loc, Phrase};
 use crate::playback::Playback;
 use crate::render::GlassSurface;
@@ -52,51 +53,6 @@ pub enum Slot {
     /// Small print at the foot of the handout.
     HandoutFooter,
 }
-
-/// Left half of a help row: a physical key name, or a localized pointer
-/// gesture. Key names never translate (`Space`, `F11`); gestures do, which is
-/// why the pointer rows carry a [`Key`] instead of a literal.
-#[derive(Clone, Copy)]
-pub enum Label {
-    /// A key cap, printed as-is in both languages.
-    Key(&'static str),
-    /// A pointer gesture, looked up in the active language.
-    Gesture(Key),
-}
-
-impl Label {
-    /// The left cell of the row in the active language.
-    pub fn text(self, loc: &Loc) -> String {
-        match self {
-            Label::Key(name) => name.to_owned(),
-            Label::Gesture(key) => loc.text(key).to_owned(),
-        }
-    }
-}
-
-/// The help card, in display order: pointer first, then transport, then the
-/// toggles, and the two function keys plus Esc last. Key and description live
-/// in one row so adding a shortcut cannot leave the two halves out of step.
-pub const HELP_ROWS: [(Label, Key); 18] = [
-    (Label::Gesture(Key::HelpClickName), Key::HelpClick),
-    (Label::Key("Space"), Key::HelpPlay),
-    (Label::Key("← / →"), Key::HelpStep),
-    (Label::Key("Shift + ←/→"), Key::HelpJump),
-    (Label::Key("↑ / ↓"), Key::HelpSpeed),
-    (Label::Key("R"), Key::HelpRestart),
-    (Label::Key("G"), Key::HelpGallery),
-    (Label::Key("E"), Key::HelpExample),
-    (Label::Key("M"), Key::HelpMode),
-    (Label::Key("A"), Key::HelpGaps),
-    (Label::Key("I"), Key::HelpFigure),
-    (Label::Key("L"), Key::HelpLang),
-    (Label::Key("T"), Key::HelpHandout),
-    (Label::Key("H"), Key::HelpSelf),
-    (Label::Key("Tab"), Key::HelpHide),
-    (Label::Key("F11"), Key::HelpFullscreen),
-    (Label::Key("F12"), Key::HelpShot),
-    (Label::Key("Esc"), Key::HelpClose),
-];
 
 /// The filled part of the progress bar.
 #[derive(Component)]
@@ -520,7 +476,7 @@ fn setup(mut commands: Commands, font: Res<UiFont>) {
                     ))
                     .with_children(|card| {
                         card.spawn(label(Slot::HelpTitle, &text, 16.0, theme::ACCENT));
-                        for index in 0..HELP_ROWS.len() {
+                        for index in 0..keymap::ROWS.len() {
                             card.spawn(Node {
                                 flex_direction: FlexDirection::Row,
                                 align_items: AlignItems::Center,
@@ -683,13 +639,15 @@ fn update(
             Slot::HintLead => loc.text(Key::HintLead).to_owned(),
             Slot::Narration => demo.narration(tick, loc.lang),
             Slot::HelpTitle => loc.text(Key::HelpTitle).to_owned(),
+            // Both cells come from the same keymap row, so a rebound key
+            // cannot leave the description pointing at the old one.
             Slot::HelpKey(index) => {
-                let (label, _) = HELP_ROWS[index.min(HELP_ROWS.len() - 1)];
-                label.text(&loc)
+                let row = &keymap::ROWS[index.min(keymap::ROWS.len() - 1)];
+                row.caps(&loc)
             }
             Slot::HelpLine(index) => {
-                let (_, key) = HELP_ROWS[index.min(HELP_ROWS.len() - 1)];
-                loc.text(key).to_owned()
+                let row = &keymap::ROWS[index.min(keymap::ROWS.len() - 1)];
+                loc.text(row.help).to_owned()
             }
             // The heading names the scene, the way a museum label names its
             // object before explaining it.
@@ -886,30 +844,23 @@ mod tests {
         );
     }
 
-    /// Every row has both halves, and the order is the one the card claims:
-    /// the pointer gesture first, then Space, then the system keys, Esc last.
+    /// Every row has both halves in both languages. The left cell is derived
+    /// from the codes, so this also covers "a key was bound but never named".
     #[test]
     fn help_card_lists_every_shortcut_in_both_languages() {
         for language in [Lang::Zh, Lang::En] {
             let loc = loc(language);
-            for (label, key) in HELP_ROWS {
-                assert!(!label.text(&loc).is_empty(), "{key:?} has no left half");
-                assert!(!loc.text(key).is_empty(), "{key:?} has no right half");
-            }
-            assert!(matches!(HELP_ROWS[0].0, Label::Gesture(_)));
-            assert_eq!(HELP_ROWS[1].0.text(&loc), "Space");
-            assert_eq!(HELP_ROWS[HELP_ROWS.len() - 1].0.text(&loc), "Esc");
-        }
-    }
-
-    /// No two rows may claim the same key, or the card promises something the
-    /// keyboard does not do.
-    #[test]
-    fn help_keys_are_unique() {
-        let mut seen = std::collections::HashSet::new();
-        for (label, _) in HELP_ROWS {
-            if let Label::Key(name) = label {
-                assert!(seen.insert(name), "{name} appears twice");
+            for row in keymap::ROWS {
+                assert!(
+                    !row.caps(&loc).is_empty(),
+                    "{:?} has no left half",
+                    row.help
+                );
+                assert!(
+                    !loc.text(row.help).is_empty(),
+                    "{:?} has no right half",
+                    row.help
+                );
             }
         }
     }

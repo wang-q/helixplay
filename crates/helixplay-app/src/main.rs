@@ -11,6 +11,7 @@ mod cli;
 mod figure;
 mod gallery;
 mod hud;
+mod keymap;
 mod loc;
 mod playback;
 mod render;
@@ -21,6 +22,7 @@ use cli::Options;
 use figure::{FigurePlugin, FigureStyle, Style};
 use gallery::{GalleryPlugin, GalleryState};
 use hud::{HandoutOpen, HelpOpen, HudHidden, HudPlugin, SHOT_TOAST_SECS, ShotToast};
+use keymap::Action;
 use loc::Loc;
 use playback::Playback;
 use render::GlassPlugin;
@@ -190,6 +192,9 @@ fn setup_camera(mut commands: Commands) {
 }
 
 /// Keyboard transport, scene switching and language.
+///
+/// The keys themselves live in `keymap`; this system only says what each
+/// action does and in which order (cards first, then the transport).
 #[allow(clippy::too_many_arguments)]
 fn handle_keys(
     keys: Res<ButtonInput<KeyCode>>,
@@ -212,26 +217,26 @@ fn handle_keys(
     // The two cards are modal: while one is open only the keys that switch
     // cards or the language do anything, so reading is not disturbed by the
     // scene playing underneath the dim overlay.
-    if keys.just_pressed(KeyCode::KeyT) {
+    if keymap::pressed(&keys, Action::Handout) {
         handout.0 = !handout.0;
         if handout.0 {
             help.0 = false;
         }
     }
-    if keys.just_pressed(KeyCode::KeyH) {
+    if keymap::pressed(&keys, Action::Help) {
         help.0 = !help.0;
         if help.0 {
             handout.0 = false;
         }
     }
-    if keys.just_pressed(KeyCode::KeyL) {
+    if keymap::pressed(&keys, Action::Lang) {
         loc.toggle();
     }
     if help.0 || handout.0 {
         return;
     }
 
-    if keys.just_pressed(KeyCode::Space) {
+    if keymap::pressed(&keys, Action::Play) {
         if playback.playing {
             playback.playing = false;
         } else {
@@ -241,33 +246,33 @@ fn handle_keys(
             playback.playing = true;
         }
     }
-    if keys.just_pressed(KeyCode::ArrowRight) {
+    if keymap::pressed(&keys, Action::StepForward) {
         playback.step_by(jump, len);
     }
-    if keys.just_pressed(KeyCode::ArrowLeft) {
+    if keymap::pressed(&keys, Action::StepBack) {
         playback.step_by(-jump, len);
     }
-    if keys.just_pressed(KeyCode::KeyR) {
+    if keymap::pressed(&keys, Action::Restart) {
         playback.restart();
     }
-    if keys.just_pressed(KeyCode::ArrowUp) {
+    if keymap::pressed(&keys, Action::Faster) {
         playback.cycle_speed(1);
     }
-    if keys.just_pressed(KeyCode::ArrowDown) {
+    if keymap::pressed(&keys, Action::Slower) {
         playback.cycle_speed(-1);
     }
-    if keys.just_pressed(KeyCode::KeyE) {
+    if keymap::pressed(&keys, Action::Example) {
         demo.next_example();
         playback.restart();
     }
-    if keys.just_pressed(KeyCode::KeyM) {
+    if keymap::pressed(&keys, Action::Mode) {
         demo.toggle_parameter();
         playback.restart();
     }
-    if keys.just_pressed(KeyCode::KeyA) && demo.cycle_gaps() {
+    if keymap::pressed(&keys, Action::Gaps) && demo.cycle_gaps() {
         playback.restart();
     }
-    if keys.just_pressed(KeyCode::KeyI) {
+    if keymap::pressed(&keys, Action::Figure) {
         figure.0 = figure.0.other();
     }
 }
@@ -284,7 +289,7 @@ fn handle_escape(
     gallery: Res<GalleryState>,
     mut exit: MessageWriter<AppExit>,
 ) {
-    if !keys.just_pressed(KeyCode::Escape) || gallery.open {
+    if !keymap::pressed(&keys, Action::Close) || gallery.open {
         return;
     }
     if handout.0 {
@@ -301,7 +306,7 @@ fn handle_escape(
 /// `Tab` hides the HUD. The scene keeps running, so a capture taken now is the
 /// drawing alone.
 fn handle_hud_key(keys: Res<ButtonInput<KeyCode>>, mut hidden: ResMut<HudHidden>) {
-    if keys.just_pressed(KeyCode::Tab) {
+    if keymap::pressed(&keys, Action::Hide) {
         hidden.0 = !hidden.0;
     }
 }
@@ -311,7 +316,7 @@ fn handle_fullscreen(
     keys: Res<ButtonInput<KeyCode>>,
     mut window: Query<&mut Window, With<PrimaryWindow>>,
 ) {
-    if !keys.just_pressed(KeyCode::F11) {
+    if !keymap::pressed(&keys, Action::Fullscreen) {
         return;
     }
     let Ok(mut window) = window.single_mut() else {
@@ -330,7 +335,7 @@ fn handle_snapshot(
     mut commands: Commands,
     mut toast: ResMut<ShotToast>,
 ) {
-    if !keys.just_pressed(KeyCode::F12) {
+    if !keymap::pressed(&keys, Action::Shot) {
         return;
     }
     commands

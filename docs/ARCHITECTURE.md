@@ -278,7 +278,8 @@ crates/helixplay-core/src/
 crates/helixplay-core/examples/trace.rs   离线工具：把任一场景的轨迹打成文本
 
 crates/helixplay-app/src/
-  main.rs       CLI 装配、窗口、相机、键盘、时钟、截图
+  main.rs       CLI 装配、窗口、相机、键盘动作、时钟、截图
+  keymap.rs     键位表：`Action`、`ROWS`（`KeyCode` → 动作 + 文案）、`pressed`
   cli.rs        Options
   playback.rs   Playback（tick / 步进 / 调速 / 进度）
   theme.rs      调色板、玻璃常量、颜色插值
@@ -381,9 +382,10 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
   给传输条留 108px），`ROW_HEIGHT` 34、`HEADING_HEIGHT` 34，行内 14px、选中行
   左侧 3×14 的 `ACCENT` 竖条 + 13% 底色，footer 显示"正在播放 / 分类 + 名称 + 一句说明"。
 - 抽屉打开时标题面板跟着淡出并向左滑（`1 - gallery.anim`），因为它俩占同一块位置。
-- 帮助卡是一张表：`hud::HELP_ROWS`，`(Label, Key)` 十八行，顺序照 starwhirl——指针 →
-  播放 → 开关 → 系统键 → `Esc`。`Label::Key` 是键帽（`Space`、`F11`，两语同形），
-  `Label::Gesture` 是手势（`点击` / `Click`，跟着语言走）。行高固定 18 px。
+- 帮助卡就是键位表本身：`keymap::ROWS`，十七行，顺序照 starwhirl——指针 → 播放 → 开关 →
+  系统键 → `Esc`。每行是 `(KeyCode, Action)` 列表加一条 `loc::Key` 文案，左格键帽由
+  `Row::caps` 从同一批 `KeyCode` 拼出（`Space`、`F11`、`← / →`，两语同形）；手势行没有键，
+  只写 `点击` / `Click`。`main.rs` 与 `gallery_input` 一律查 `keymap::pressed`。行高固定 18 px。
 - **开场停住**：`Playback::default()` 是 `playing: false`，裸跑停在 tick 0，场景先给问题再动。
   tick 0 的旁白（各场景的 `OPENING`，dp 是 `IDEA_STATE`）说这一屏在解决什么，表格三屏、两个热身
   场景、测序拼接与密码史都受 `scenes_that_compute_ask_their_question_first` 盯；密码子轮
