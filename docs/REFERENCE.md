@@ -51,7 +51,7 @@ Mihai Pop（`pop-lab.org`）在 UMD 讲授本科与研究生生物信息学课�
 | [Hierarchical clustering](https://mpop.gitbook.io/bioinformatics-lecture-notes/data-clustering/hierarchical-clustering)、[Distance-based phylogenetic analysis](https://mpop.gitbook.io/bioinformatics-lecture-notes/phylogenetic-analysis/distance-based-phylogenetic-analysis) | 场景 `tree`、`BASICS.md` §6.2 / §6.3 | 距离矩阵、逐次合并、按簇大小加权平均、树高与聚类顺序 |
 | [Distance-based phylogenetic analysis](https://mpop.gitbook.io/bioinformatics-lecture-notes/phylogenetic-analysis/distance-based-phylogenetic-analysis)（同页后半） | 场景 `nj`、`BASICS.md` §7 | 邻接法的 Q 判据、两根枝各算各的、叶深不齐 |
 | [Introduction to multiple sequence alignment](https://mpop.gitbook.io/bioinformatics-lecture-notes/multiple-sequence-alignment/introduction-to-multiple-sequence-alignment)、[Scoring systems for multiple alignments](https://mpop.gitbook.io/bioinformatics-lecture-notes/multiple-sequence-alignment/scoring-systems-for-multiple-alignments) | 场景 `msa`、`BASICS.md` §8 | 为什么不能填高维表、sum-of-pairs 的代价、启发式做法 |
-| [Introduction to exact string matching](https://mpop.gitbook.io/bioinformatics-lecture-notes/exact-string-matching/introduction-to-exact-string-matching) | 场景 `kmer`、`BASICS.md` §9 | 逐字匹配的用途；我们只取了最简单的"建索引 + 滑窗查"，KMP / Z / Boyer-Moore 没做。容错一位用"枚举单碱基变体再查表"，不是近似匹配算法 |
+| [Introduction to exact string matching](https://mpop.gitbook.io/bioinformatics-lecture-notes/exact-string-matching/introduction-to-exact-string-matching) | 场景 `kmer`、`BASICS.md` §9 | 逐字匹配的用途；我们只取了最简单的"建索引 + 滑窗查"，KMP / Z / Boyer-Moore 没做。容错一位用"枚举单碱基变体再查表"，不是近似匹配算法。屏上 `M` 的四档（`k` 与容错）是照这个取舍排的，不是原书的讲解顺序 |
 
 讲义里还有后缀结构、组装、profile HMM、motif 发现等部分，与当前十一个场景无关，只登记不取用。
 

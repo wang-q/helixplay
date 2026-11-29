@@ -24,6 +24,65 @@ use crate::seq::Sequence;
 /// Alphabet the variant lookups walk.
 const BASES: [u8; 4] = *b"ACGT";
 
+/// The two dials of a seeding pass: how long a window is, and how many
+/// substitutions it may carry and still seed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Params {
+    /// Window length.
+    pub k: usize,
+    /// Substitutions a window may carry and still seed; `0` or `1`.
+    pub mismatches: usize,
+}
+
+impl Params {
+    /// The settings the `M` key cycles, one dial at a time.
+    ///
+    /// It starts from the baseline, then pays for tolerance at the same `k`,
+    /// then moves `k` up and down. Longer windows make rarer and more
+    /// trustworthy seeds; shorter ones find more of them and blur the
+    /// difference, which is the trade the handout asks the reader to guess.
+    pub const ALL: [Params; 4] = [
+        Params {
+            k: 4,
+            mismatches: 0,
+        },
+        Params {
+            k: 4,
+            mismatches: 1,
+        },
+        Params {
+            k: 5,
+            mismatches: 0,
+        },
+        Params {
+            k: 3,
+            mismatches: 0,
+        },
+    ];
+
+    /// True when a window has to match exactly.
+    pub fn is_exact(self) -> bool {
+        self.mismatches == 0
+    }
+
+    /// The setting `M` moves to, wrapping round after the last.
+    pub fn next(self) -> Self {
+        match Self::ALL.iter().position(|entry| *entry == self) {
+            Some(at) => Self::ALL[(at + 1) % Self::ALL.len()],
+            // The command line can build a setting the cycle does not hold
+            // (`--k 3` on the tolerant example). Rather than guess a
+            // neighbour, the key starts the walk over from the top.
+            None => Self::ALL[0],
+        }
+    }
+}
+
+impl Default for Params {
+    fn default() -> Self {
+        Self::ALL[0]
+    }
+}
+
 /// One window of the query, and where the target holds it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Probe {
@@ -76,6 +135,14 @@ pub struct KmerTrace {
 }
 
 impl KmerTrace {
+    /// The two dials this trace ran with.
+    pub fn params(&self) -> Params {
+        Params {
+            k: self.k,
+            mismatches: self.mismatches,
+        }
+    }
+
     /// Number of windows the query yields.
     pub fn window_count(&self) -> usize {
         self.probes.len()
@@ -340,10 +407,26 @@ impl KmerExample {
         )
     }
 
-    /// Builds the seeding trace of this example.
+    /// The setting this example was written for.
+    pub fn params(&self) -> Params {
+        Params {
+            k: self.k,
+            mismatches: self.mismatches,
+        }
+    }
+
+    /// Builds the seeding trace of this example at its own setting.
     pub fn trace(&self) -> KmerTrace {
+        self.trace_with(self.params())
+    }
+
+    /// Builds the seeding trace of this example at another setting.
+    ///
+    /// The two sequences stay the same as `M` moves; only the dials change,
+    /// which is the point of holding them apart from the example.
+    pub fn trace_with(&self, params: Params) -> KmerTrace {
         let (target, query) = self.sequences();
-        trace_with(&target, &query, self.k, self.mismatches)
+        trace_with(&target, &query, params.k, params.mismatches)
     }
 }
 
@@ -555,5 +638,82 @@ mod tests {
             assert!(all.contains(seed), "{seed:?}");
         }
         assert!(trace.seeds(last).len() > near.len());
+    }
+
+    /// `M` moves one dial at a time and comes home after four presses.
+    #[test]
+    fn the_m_cycle_changes_one_dial_at_a_time() {
+        assert_eq!(Params::default(), Params::ALL[0]);
+        for (index, params) in Params::ALL.iter().enumerate() {
+            assert_eq!(
+                params.next(),
+                Params::ALL[(index + 1) % Params::ALL.len()],
+                "{params:?}"
+            );
+        }
+        // Four settings, none repeated: three presses must not come home early.
+        for (index, first) in Params::ALL.iter().enumerate() {
+            for second in &Params::ALL[index + 1..] {
+                assert_ne!(first, second);
+            }
+        }
+        // Only the second setting tolerates a substitution, and it is the one
+        // whose `next` goes back to paying thirteen probes a window.
+        let tolerant: Vec<Params> = Params::ALL
+            .iter()
+            .copied()
+            .filter(|params| !params.is_exact())
+            .collect();
+        assert_eq!(tolerant.len(), 1);
+        assert_eq!(tolerant[0], Params::ALL[1]);
+        assert!(tolerant[0].next().is_exact());
+        // A setting the cycle does not hold comes back to the baseline instead
+        // of landing on a neighbour by accident.
+        let outside = Params {
+            k: 3,
+            mismatches: 1,
+        };
+        assert!(!Params::ALL.contains(&outside));
+        assert_eq!(outside.next(), Params::ALL[0]);
+    }
+
+    /// Moving `k` rebuilds the index and the windows rather than carrying the
+    /// old ones over, and the trade shows up in the seed count: the same read
+    /// seeds three times at `k = 5`, five times at `k = 4`, seven at `k = 3`.
+    #[test]
+    fn a_longer_window_trades_seeds_for_certainty() {
+        let entry = example("kmer-read").unwrap();
+        let strict = entry.trace();
+        let long = entry.trace_with(Params {
+            k: 5,
+            mismatches: 0,
+        });
+        let short = entry.trace_with(Params {
+            k: 3,
+            mismatches: 0,
+        });
+
+        let seeds = |trace: &KmerTrace| trace.seeds_until(trace.window_count());
+        assert_eq!(seeds(&strict), 5);
+        assert_eq!(seeds(&long), 3);
+        assert_eq!(seeds(&short), 7);
+
+        // Windows come from the query at the new length, and the index from the
+        // target at the same one.
+        assert_eq!(long.window_count(), entry.query.1.len() - 5 + 1);
+        assert_eq!(short.window_count(), entry.query.1.len() - 3 + 1);
+        assert!(long.probes.iter().all(|probe| probe.kmer.len() == 5));
+        assert!(short.probes.iter().all(|probe| probe.kmer.len() == 3));
+        assert!(long.index.iter().all(|kmer| kmer.len() == 5));
+        assert!(short.index.iter().all(|kmer| kmer.len() == 3));
+        // A shorter window slices the target more finely, so its rows sum to
+        // more occurrences than a longer one: `k` moves the index, not just the
+        // query.
+        assert!(long.counts.iter().sum::<usize>() < strict.counts.iter().sum::<usize>());
+        assert!(
+            strict.counts.iter().sum::<usize>() < short.counts.iter().sum::<usize>()
+        );
+        assert_eq!(strict.params(), entry.params());
+        assert_eq!(long.params().k, 5);
     }
 }

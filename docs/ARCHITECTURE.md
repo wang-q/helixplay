@@ -127,8 +127,12 @@
 （`k=4` 时 12 个）各查一次，命中记进 `Probe::near`。于是"每窗查表 13 次"（`1 + 3k`）
 是运行里真花掉的次数，`lookups_until()` 与 `cells()` 把它和 21 × 10 = 210 个格子并排报在
 统计面板上——这一行只有在查表真是哈希查找时才成立，所以索引**必须**被查，不能只用来上屏。
-`Probe::is_seed()` 把两类合并，`exact_seeds()` 与 `near_seeds()` 给视图分开上色。`k` 由
-样例给定（`E` 换样例时连 `k` 一起换），所以这屏**没有 `M` 参数**。
+`Probe::is_seed()` 把两类合并，`exact_seeds()` 与 `near_seeds()` 给视图分开上色。
+
+`k` 与容错是这屏的**两个旋钮**，`Params` 把它们绑在一起：`M` 沿 `Params::ALL` 那张四档表
+往前走（k=4 严格 / k=4 容错 / k=5 / k=3），一次只动一个；`E` 换样例时把旋钮拨回该样例自己
+的定义（`kmer-sloppy` 是容错，`kmer-short` 是 `k=3`），否则样例名会撒谎。`--k` 是启动时的
+临时覆盖，按过 `M` 就交还给键——`Params::next()` 对"表外组合"返回第一档，而不是猜相邻档。
 
 ### 3.6 换零钱与游客：`CoinTrace`、`TourTrace`
 
@@ -185,7 +189,9 @@ tick:   0 ........... fill-1 | fill .......... fill+path_len-1
 
 多序列比对是"先合并、再扫列"：`timeline_len = merge_steps + columns + 1`。前
 `merge_steps` 拍每拍接进一行，之后每拍点亮一列，末拍无可再扫。k-mer 只有滑窗：
-`timeline_len = windows + 1`，`0` 拍是设问，之后每拍挪一格窗口。两者都没有回溯阶段。
+`timeline_len = windows + 1`，`0` 拍是设问，之后每拍挪一格窗口。窗口数跟着 `k` 走
+（同一段读长在四档下是 7 / 7 / 6 / 8），所以按 `M` 换 `k` 时时间轴会缩或伸——改的是步长，
+不是进度条上的位置。两者都没有回溯阶段。
 
 密码子场景更简单：`tick` 就是读码的第几步，取值 `0..=3`（`READ_STEPS = 4`）——
 点第 1 碱基、第 2 碱基、第 3 碱基、氨基酸。它没有回溯阶段，`timeline_len` 恒为 4，
@@ -253,7 +259,7 @@ crates/helixplay-core/src/
   tree.rs       Matrix、p 距离与 JC 修正、UPGMA / 单链 / 全链、TreeTrace + TREE_EXAMPLES
   nj.rs         邻接法：Q 判据、两根枝、phylogram 的深度 + NJ_EXAMPLES
   msa.rs        渐进式比对：引导树、profile 两两合并、保守列 + MSA_EXAMPLES
-  kmer.rs       k-mer 索引与滑窗命中（种子）+ KMER_EXAMPLES
+  kmer.rs       k-mer 索引与滑窗命中（种子）、四档 k/容错 + KMER_EXAMPLES
   change.rs     换零钱：一维 DP、每金额的候选硬币、贪心对照 + CHANGE_EXAMPLES
   tour.rs       曼哈顿游客：网格最长路、每路口的两个候选、路线 + TOUR_EXAMPLES
   rna.rs        RNA 折叠：Nussinov 的区间 DP、每格两个分支、最小环、回溯 + RNA_EXAMPLES
@@ -291,7 +297,7 @@ crates/helixplay-app/src/
     tree.rs     距离矩阵热力图、树枝、叶标签
     nj.rs       下三角矩阵 + 行和、phylogram（矩阵退场后铺满整幅）
     msa.rs      比对块：行名、逐列扫、保守列方框
-    kmer.rs     k-mer 索引表、查询窗口、种子下划线
+    kmer.rs     k-mer 索引表、查询窗口、种子下划线；`M` 换四档（窗口长度与容错）
     rna.rs      碱基行、按长度递增的区间括号、候选虚线弧与选中实线弧、两个分支行
     digest.rs   数轴、每个位点欠的括号、片段筹码（划掉而非消失）、缺一格的空槽
     reversal.rs 方块行、断点红标与相邻绿线、翻转括号、断点计数行
@@ -359,7 +365,7 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
 - 统计行由各场景的 `Driver::stats` 生成（`hud::stat_lines` 只是转发），纯函数，有单测，
   不依赖窗口。它返回 `Vec<String>`：
   表格与树场景 4 行（共同 motif 也是 4 行：序列 / 窗口 / 当前分 / 最优分），换零钱与游客 5 行
-  （最优与贪心并排），密码史 5 行
+  （最优与贪心并排），k-mer 5 行（当前档 / 索引 / 窗口 / 种子 / 查表），密码史 5 行
   （候选 / 剔除 / 组 / 上限 / 实际），密码子场景 12 行（整张氨基酸卡片）。右上角固定摆 `STAT_LINES` 行，
   空行 `Display::None`，所以切场景时面板会缩回去而不是留一排空洞。
 - 卡片数值来自 `core/amino.rs`，出处是 Flash 课件（`docs/AMINO-ACIDS.md`、`FLASH-CODE`）；
@@ -444,7 +450,8 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
 - 多序列比对是渐进式（平均相似度的引导树 + profile 合并）：没有迭代精修、没有替换矩阵，
   早期一次合错会被后面的步骤一路继承。
 - k-mer 最多容忍一位错配（枚举窗口的单碱基变体再查索引），没有成对种子、没有
-  Aho-Corasick 之类的多模式匹配。
+  Aho-Corasick 之类的多模式匹配。`M` 的四档是写死的一张表（`Params::ALL`），不是连续可调的
+  旋钮；`k` 只在 2..=8 有意义，档外状态只能由 `--k` 造出来。
 - RNA 折叠是 Nussinov：不允许假结（交叉弧），环里固定至少留四个碱基。目标是可切的：
   数对（`+1`、`max`）或能量（GC −3 / AU −2 / GU −1、`min`），`M` 在三档计分表之间循环。
   能量按讲义 p.8 的假设算——每对独立、不看堆叠也不看环，所以没有堆叠项与环惩罚；也

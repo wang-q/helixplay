@@ -9,7 +9,7 @@
 
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
-use helixplay_core::kmer::{EXAMPLES, KmerTrace};
+use helixplay_core::kmer::{EXAMPLES, KmerTrace, Params};
 
 use crate::cli::Options;
 use crate::loc::{Lang, Phrase};
@@ -37,6 +37,10 @@ const WINDOW: Phrase = Phrase::new("窗口", "windows");
 const INDEX: Phrase = Phrase::new("索引", "index");
 /// Windows that matched.
 const HITS: Phrase = Phrase::new("种子", "seeds");
+/// Setting label: the index only takes identical windows.
+const EXACT: Phrase = Phrase::new("严格", "exact");
+/// Setting label: a window may be one letter off.
+const TOLERANT: Phrase = Phrase::new("容错 1", "tol 1");
 /// Heading over the index list.
 const INDEX_TITLE: Phrase = Phrase::new("索引表", "index");
 /// Legend: what the underline means.
@@ -83,13 +87,17 @@ const HANDOUT_3: Phrase = Phrase::new(
     "The index only finds identical k-mers: one wrong letter and the lookup misses. Tolerance is not a rescan of the reference — every single-letter variant of the window is looked up instead.",
 );
 const HANDOUT_4: Phrase = Phrase::new(
-    "先猜：容错一位要付多少？k=4 时每窗查表 1 次变 13 次。种子更全，假阳性也更多——k 取大取小同样是这个交换。",
-    "Guess first: what does tolerating one mismatch cost? At k=4 the lookups per window go from one to thirteen. More seeds, more false ones — the same trade as choosing k.",
+    "先猜：容错一位要付多少？k=4 时每窗 1 次变 13 次。按 M 换四档，同一段读长查出 5、7、3、7 个种子。",
+    "Guess first: what does one mismatch cost? At k=4 a window goes from one lookup to thirteen. Press M to move one dial at a time: the same read seeds 5, 7, 3, 7 times.",
 );
 
-/// Seeding state: which example, its trace and layout.
+/// Seeding state: which example, which setting, and the trace they produce.
 pub struct State {
     index: usize,
+    params: Params,
+    /// `--k`: the window length the command line asked for. It stays in force
+    /// across example changes until `M` takes the dials over.
+    forced_k: Option<usize>,
     trace: KmerTrace,
     layout: KmerLayout,
     revision: u64,
@@ -97,8 +105,13 @@ pub struct State {
 
 impl State {
     /// Builds the first example for the command line.
-    pub fn new(_options: &Options) -> Self {
-        let trace = EXAMPLES[0].trace();
+    pub fn new(options: &Options) -> Self {
+        let forced_k = options.k;
+        let mut params = EXAMPLES[0].params();
+        if let Some(k) = forced_k {
+            params.k = k;
+        }
+        let trace = EXAMPLES[0].trace_with(params);
         let layout = KmerLayout::compute(
             Vec2::new(1600.0, 900.0),
             trace.target.len(),
@@ -106,6 +119,8 @@ impl State {
         );
         Self {
             index: 0,
+            params,
+            forced_k,
             trace,
             layout,
             revision: 0,
@@ -117,9 +132,12 @@ impl State {
         &EXAMPLES[self.index]
     }
 
-    /// Rebuilds the trace after the example changed.
+    /// Rebuilds the trace after the example or the setting changed.
     fn rebuild(&mut self) {
-        self.trace = self.example().trace();
+        if let Some(k) = self.forced_k {
+            self.params.k = k;
+        }
+        self.trace = self.example().trace_with(self.params);
         self.layout = KmerLayout::compute(
             Vec2::new(1600.0, 900.0),
             self.trace.target.len(),
@@ -144,8 +162,13 @@ impl Driver for State {
 
     fn stats(&self, tick: usize, lang: Lang) -> Vec<String> {
         let trace = &self.trace;
+        let setting = if trace.params().is_exact() {
+            EXACT
+        } else {
+            TOLERANT
+        };
         let mut rows = vec![
-            format!("k {}", trace.k),
+            format!("k {} · {}", trace.k, setting.get(lang)),
             format!(
                 "{} {}/{}",
                 INDEX.get(lang),
@@ -321,16 +344,25 @@ impl Driver for State {
 
     fn next_example(&mut self) {
         self.index = (self.index + 1) % EXAMPLES.len();
+        self.params = self.example().params();
         self.rebuild();
     }
 
-    fn toggle_parameter(&mut self) {}
+    /// `M` walks the four settings, one dial at a time.
+    fn toggle_parameter(&mut self) {
+        // The command line's `--k` was only a starting point; from here the key
+        // owns both dials.
+        self.forced_k = None;
+        self.params = self.params.next();
+        self.rebuild();
+    }
 
     fn select_example(&mut self, id: &str) -> bool {
         let Some(index) = EXAMPLES.iter().position(|entry| entry.id == id) else {
             return false;
         };
         self.index = index;
+        self.params = self.example().params();
         self.rebuild();
         true
     }
@@ -678,7 +710,7 @@ mod tests {
             ..Default::default()
         });
         let first = demo.stats(0, Lang::En);
-        assert_eq!(first[0], "k 4");
+        assert_eq!(first[0], "k 4 · exact");
         assert!(first[1].starts_with("index "), "{}", first[1]);
         assert!(first[3].ends_with("0/7"), "{}", first[3]);
         // Nothing probed yet, and the table it replaces is the whole grid.
@@ -724,6 +756,87 @@ mod tests {
         let strict_last = strict.stats(strict.timeline_len() - 1, Lang::En);
         assert_eq!(strict_last.len(), 5);
         assert_eq!(strict_last[4], "7 lookups / 210 cells");
+    }
+
+    /// `M` walks the four settings: tolerance first at the same `k`, then the
+    /// window length up and down, then home. Changing the example puts the
+    /// dials back where that example defines them.
+    #[test]
+    fn the_m_key_walks_four_settings_one_dial_at_a_time() {
+        let mut demo = Demo::new(&Options {
+            scene: Some("kmer".to_owned()),
+            ..Default::default()
+        });
+        let baseline = demo.timeline_len();
+        assert_eq!(demo.stats(0, Lang::En)[0], "k 4 · exact");
+        assert_eq!(demo.stats(0, Lang::Zh)[0], "k 4 · 严格");
+
+        // Same k, so the same windows; only the allowance moved.
+        demo.toggle_parameter();
+        assert_eq!(demo.stats(0, Lang::En)[0], "k 4 · tol 1");
+        assert_eq!(demo.timeline_len(), baseline);
+        let tolerant = demo.stats(demo.timeline_len() - 1, Lang::En);
+        assert_eq!(tolerant[3], "seeds 5+2/7");
+        assert_eq!(tolerant[4], "91 lookups / 210 cells");
+
+        // Longer window: fewer windows to walk.
+        demo.toggle_parameter();
+        assert_eq!(demo.stats(0, Lang::En)[0], "k 5 · exact");
+        assert!(demo.timeline_len() < baseline, "{}", demo.timeline_len());
+        let long = demo.stats(demo.timeline_len() - 1, Lang::En);
+        assert_eq!(long[3], "seeds 3/6");
+
+        // Shorter window: more of them, and more seeds.
+        demo.toggle_parameter();
+        assert_eq!(demo.stats(0, Lang::En)[0], "k 3 · exact");
+        assert!(demo.timeline_len() > baseline, "{}", demo.timeline_len());
+        let short = demo.stats(demo.timeline_len() - 1, Lang::En);
+        assert_eq!(short[3], "seeds 7/8");
+
+        // Fourth press comes home to the same table and the same trace.
+        demo.toggle_parameter();
+        assert_eq!(demo.stats(0, Lang::En)[0], "k 4 · exact");
+        assert_eq!(demo.timeline_len(), baseline);
+        assert_eq!(demo.current().revision(), 4);
+
+        // An example carries its own dials; picking one resets the override.
+        demo.toggle_parameter();
+        assert_eq!(demo.stats(0, Lang::En)[0], "k 4 · tol 1");
+        demo.next_example();
+        assert_eq!(
+            demo.stats(0, Lang::En)[0],
+            "k 4 · tol 1",
+            "sloppy is tolerant"
+        );
+        demo.next_example();
+        assert_eq!(demo.stats(0, Lang::En)[0], "k 3 · exact", "short uses k=3");
+    }
+
+    /// `--k` opens on a window length of its own, and the example still owns
+    /// the tolerance the command line did not name.
+    #[test]
+    fn the_command_line_can_open_on_a_longer_window() {
+        let long = Demo::new(&Options {
+            scene: Some("kmer".to_owned()),
+            k: Some(5),
+            ..Default::default()
+        });
+        assert_eq!(long.stats(0, Lang::En)[0], "k 5 · exact");
+        assert_eq!(long.stats(0, Lang::Zh)[0], "k 5 · 严格");
+
+        let mixed = Demo::new(&Options {
+            scene: Some("kmer".to_owned()),
+            example: Some("kmer-sloppy".to_owned()),
+            k: Some(3),
+            ..Default::default()
+        });
+        assert_eq!(mixed.stats(0, Lang::En)[0], "k 3 · tol 1");
+        // Once `M` is pressed the key owns both dials, so a stale `--k` cannot
+        // pin the window length for the rest of the run. `k 3` with tolerance
+        // is a setting the cycle does not hold, so the walk starts over.
+        let mut mixed = mixed;
+        mixed.toggle_parameter();
+        assert_eq!(mixed.stats(0, Lang::En)[0], "k 4 · exact");
     }
 
     #[test]

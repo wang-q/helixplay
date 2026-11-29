@@ -54,6 +54,10 @@ pub struct Options {
     /// pressed twice.
     #[arg(long)]
     pub energy: bool,
+    /// Window length for the k-mer screen (2 to 8). The tolerance still comes
+    /// from the example; `M` takes over from here.
+    #[arg(long, value_name = "K", value_parser = k_window)]
+    pub k: Option<usize>,
     /// Open the help card on start (useful for screenshots).
     #[arg(long)]
     pub help_card: bool,
@@ -92,6 +96,7 @@ impl Default for Options {
             linkage: None,
             affine: false,
             energy: false,
+            k: None,
             help_card: false,
             handout: false,
             no_hud: false,
@@ -114,6 +119,20 @@ impl Options {
     #[cfg(target_arch = "wasm32")]
     pub fn from_env() -> Self {
         Self::default()
+    }
+}
+
+/// Window length has to leave a few windows on both sides: below 2 a window is
+/// not a seed, above 8 the 10-letter read in the built-in examples runs out of
+/// them.
+fn k_window(value: &str) -> Result<usize, String> {
+    let k: usize = value
+        .parse()
+        .map_err(|_| format!("'{value}' is not a whole number"))?;
+    if (2..=8).contains(&k) {
+        Ok(k)
+    } else {
+        Err(format!("k must be between 2 and 8, got {k}"))
     }
 }
 
@@ -143,6 +162,16 @@ mod tests {
         assert!(png_path("shots/A.PNG").is_ok());
         assert!(png_path("shots/a.jpg").is_err());
         assert!(png_path("shots/a").is_err());
+    }
+
+    #[test]
+    fn the_k_window_keeps_a_few_windows_on_both_sides() {
+        assert_eq!(k_window("3"), Ok(3));
+        assert_eq!(k_window("8"), Ok(8));
+        assert!(k_window("1").is_err());
+        assert!(k_window("9").is_err());
+        assert!(k_window("four").is_err());
+        assert!(k_window("4").is_ok());
     }
 
     #[test]

@@ -40,7 +40,9 @@
   连出现位置做成一张表（右上那张索引），查询序列从左往右滑窗，每格查一次表，查到就在下方
   画出下划线——那些就是种子。右上角的统计面板并排报"查表 7 次 / 逐格 210"：筛子省下的就是
   这些格子。
-  `E` 换成 k=3 的样例：命中更多也更碎，这就是 k 的取舍。
+  `M` 换四档，一次只动一个旋钮：先在同一 `k` 上打开容错，再把 `k` 调大、调小。同一段读长
+  的种子数是 5、7、3、7——`k` 大则少而可靠，`k` 小则多而容易碰巧。`E` 换样例（严格 / 差
+  一位 / 短 k），`--k 5` 直接开到长窗口那一档。
 - **打分矩阵**：比对屏每格加的分从哪来？这张 21×21 的表（二十种残基加空位）就是答案。
   PAM250 的数是数出来的：R 换 K 两个都是碱性，`+3`；C 换 W 差得远，`-8`；同一种残基对
   自己最好看，所以对角线永远是这一行最大的数。右边一条比对逐列回表：字母按"同一个 / 同类 /
@@ -188,6 +190,7 @@ cargo run -p helixplay-app -- --scene tree --windowed    # 直接打开树场景
 | `--mode global\|prefix\|local` | 比对递推式（树场景忽略） |
 | `--affine` | 比对场景启动即用仿射空位（开 3 续 1），等同按 `A` |
 | `--energy` | RNA 场景启动即按能量计分，等同按两下 `M` |
+| `--k <K>` | k-mer 场景的窗口长度（2–8），容错仍取样例的；按 `M` 后由键接管 |
 | `--distance p\|jc` | 树的距离模型：p 距离或 Jukes–Cantor 修正（邻接法同样认） |
 | `--linkage average\|single\|complete` | 树的合并规则：平均（UPGMA）/ 单链 / 全链 |
 | `--lang zh\|en` | 界面语言 |
@@ -222,7 +225,7 @@ py -3 tools/shot_stats.py bands shots/review/msa.png                # 构图先�
 | R | 从头重播 |
 | G | 打开 / 关闭画廊（↑↓ 选择，Enter 打开） |
 | E | 换下一个样例；密码子场景里是下一个三联体 |
-| M | 切换参数：比对模式（全局 / 前缀 / 局部）、树的合并规则与距离模型（p / JC）、RNA 的计分表（数对 / 加上 G-U / 能量）、排序反转的贪心 / 最优、打分矩阵的价目表（PAM250 / 统一打分），或测序拼接的两条走法 |
+| M | 切换参数：比对模式（全局 / 前缀 / 局部）、树的合并规则与距离模型（p / JC）、RNA 的计分表（数对 / 加上 G-U / 能量）、k-mer 的窗口长度与容错（四档）、排序反转的贪心 / 最优、打分矩阵的价目表（PAM250 / 统一打分），或测序拼接的两条走法 |
 | A | 序列比对：空位按段计费（仿射，开 3 续 1）⇄ 按格计费（线性） |
 | I | 密码子卡片：平面结构式 ⇄ 三维模型 |
 | L | 中英切换 |
@@ -304,6 +307,7 @@ cargo run -p helixplay-core --example trace -- tree --example apes --linkage sin
 cargo run -p helixplay-core --example trace -- nj --example nj-rates        # Q 表 + 每次合并的两枝
 cargo run -p helixplay-core --example trace -- kmer --example kmer-read     # 索引 + 每个窗口的命中
 cargo run -p helixplay-core --example trace -- kmer --example kmer-sloppy   # 多一列差一位的命中
+cargo run -p helixplay-core --example trace -- kmer --k 5                   # 换窗口长度，看种子变少
 cargo run -p helixplay-core --example trace -- msa --example msa-reads      # 每次合并后的行
 cargo run -p helixplay-core --example trace -- motif --steps                # 64 种窗口搭配逐个打分
 cargo run -p helixplay-core --example trace -- matrix --example matrix-swaps --steps  # 每列查了哪一格

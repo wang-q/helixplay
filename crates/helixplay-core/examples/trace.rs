@@ -21,7 +21,7 @@ use helixplay_core::codon::{Codon, codon_count};
 use helixplay_core::digest::{DigestTrace, EXAMPLES as DIGEST_EXAMPLES, StepKind};
 use helixplay_core::dp::EXAMPLES as DP_EXAMPLES;
 use helixplay_core::edit::EXAMPLES as EDIT_EXAMPLES;
-use helixplay_core::kmer::{EXAMPLES as KMER_EXAMPLES, KmerTrace};
+use helixplay_core::kmer::{EXAMPLES as KMER_EXAMPLES, KmerTrace, Params as KmerParams};
 use helixplay_core::magic::{
     TRIPLETS, comma_free, cyclic_classes, is_comma_free, self_looping, upper_bound,
 };
@@ -142,6 +142,12 @@ enum Command {
         /// Example id (see `examples`).
         #[arg(long, default_value = "kmer-read")]
         example: String,
+        /// Window length to run instead of the example's own (as `M` can).
+        #[arg(long)]
+        k: Option<usize>,
+        /// Tolerate one substitution, as the second setting of `M` does.
+        #[arg(long)]
+        tolerant: bool,
     },
     /// Print the merged block, the merge order and the conserved columns.
     Msa {
@@ -320,12 +326,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .ok_or_else(|| format!("unknown example '{example}'"))?;
             print_nj(&entry.trace(parse_model(&model)));
         }
-        Command::Kmer { example } => {
+        Command::Kmer {
+            example,
+            k,
+            tolerant,
+        } => {
             let entry = KMER_EXAMPLES
                 .iter()
                 .find(|entry| entry.id == example)
                 .ok_or_else(|| format!("unknown example '{example}'"))?;
-            print_kmer(&entry.trace());
+            let mut params = entry.params();
+            if let Some(k) = k {
+                params.k = k;
+            }
+            if tolerant {
+                params.mismatches = 1;
+            }
+            print_kmer(&entry.trace_with(params));
         }
         Command::Msa { example } => {
             let entry = MSA_EXAMPLES
@@ -546,6 +563,20 @@ fn examples() {
             trace.k,
             trace.window_count(),
             trace.hits_until(trace.window_count())
+        );
+    }
+    println!("k-mer M cycle (on kmer-read)");
+    let entry = &KMER_EXAMPLES[0];
+    for params in KmerParams::ALL {
+        let trace = entry.trace_with(params);
+        println!(
+            "  k={} {:<5}  {} windows, {} hits, {} seeds, {} lookups",
+            params.k,
+            if params.is_exact() { "exact" } else { "tol 1" },
+            trace.window_count(),
+            trace.hits_until(trace.window_count()),
+            trace.seeds_until(trace.window_count()),
+            trace.lookups_until(trace.window_count())
         );
     }
     println!("multiple-alignment examples");
