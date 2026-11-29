@@ -1,10 +1,10 @@
 //! Multiple alignment: several sequences spliced into one block.
 //!
 //! The three scenes before this one fill a table for two sequences. Here the
-//! table has a row per sequence, and the work is the merge: every newcomer is
-//! aligned to the centre row, then spliced in — widening every existing row
-//! wherever it needs a gap. The last phase reads the finished block back one
-//! column at a time, because only columns where all rows agree can be compared.
+//! table has a row per sequence, and the work is the merge: the closest two
+//! blocks are aligned, and the result then counts as one block that is aligned
+//! against the next. The last phase reads the finished block back one column at
+//! a time, because only columns where all rows agree can be compared.
 
 use bevy::prelude::*;
 use helixplay_core::msa::{EXAMPLES, MsaTrace};
@@ -20,12 +20,12 @@ pub static META: Meta = Meta {
     scene: Scene::Msa,
     name: Phrase::new("多序列比对", "Multiple alignment"),
     subtitle: Phrase::new(
-        "多序列比对 · 逐条并入",
-        "Multiple alignment · one sequence at a time",
+        "多序列比对 · 一次并两块",
+        "Multiple alignment · two blocks at a time",
     ),
     tagline: Phrase::new(
-        "一条插空位，上面所有行都得跟着插",
-        "One gap widens every row above it",
+        "已并好的一块按整体参与下一次比对",
+        "A finished block is aligned as a whole, not row by row",
     ),
     category: crate::scene::Category::Multiple,
     aliases: &["msa", "multiple", "multi"],
@@ -34,8 +34,8 @@ pub static META: Meta = Meta {
 
 /// Row count label.
 const SEQUENCES: Phrase = Phrase::new("序列", "sequences");
-/// Which row the others were aligned against.
-const CENTRE: Phrase = Phrase::new("中心", "centre");
+/// How many merges are done.
+const MERGED: Phrase = Phrase::new("已并", "merged");
 /// Block width label.
 const COLUMNS: Phrase = Phrase::new("列数", "columns");
 /// Columns where every row agrees.
@@ -45,8 +45,8 @@ const MARKS: Phrase = Phrase::new("保守", "same");
 
 /// The question, asked before the first merge.
 const OPENING: Phrase = Phrase::new(
-    "问：几条序列怎么排成一张表？先挑最像所有其它序列的那条当中心",
-    "Q: how do several sequences become one table? Start from the one closest to all the rest",
+    "问：几条序列怎么排成一张表？先并最像的两块，再把已并好的块当一整块继续并",
+    "Q: how do several sequences become one table? Merge the closest pair, then align that block as one",
 );
 /// Closing sentence once every column has been read.
 const DONE: Phrase = Phrase::new(
@@ -59,8 +59,8 @@ const HANDOUT_1: Phrase = Phrase::new(
     "Two sequences need one table. Four or five need columns: when one sequence takes a gap, every other row has to take one too, or every column after it shifts.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "做法朴素：挑一条最像所有人的当中心，其余每条与它两两比对，再把结果并进来。并进来的空位会加宽整张表，所以表只会越拼越宽。",
-    "The method is plain: pick the sequence closest to all the others as the centre, align each of the rest against it, and splice the result in. Splicing adds columns, so the block only ever gets wider.",
+    "做法分两步：先用两两得分定一棵引导树，谁先并由它决定；再按树的顺序两两合并，已并好的一块按整体参与比对，不再往中间插行。",
+    "Two steps: pairwise scores give a guide tree that settles the merge order; then blocks merge in that order, and a finished block takes part as a whole instead of rows being spliced into it.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
     "先猜最后那行星号在数什么，再按 → 逐列读到头。它是每列一条：这一列所有行都相同才点亮。多序列比对的结论只在这些列上成立。",
@@ -138,11 +138,12 @@ impl Driver for State {
 
     fn stats(&self, tick: usize, lang: Lang) -> Vec<String> {
         let trace = &self.trace;
+        let merges = trace.merge_steps();
         let lit = trace.revealed_columns(tick);
         let conserved = trace.conserved[..lit].iter().filter(|same| **same).count();
         vec![
             format!("{} {}", SEQUENCES.get(lang), trace.names.len()),
-            format!("{} {}", CENTRE.get(lang), trace.names[trace.centre]),
+            format!("{} {}/{}", MERGED.get(lang), tick.min(merges), merges),
             format!("{} {}", COLUMNS.get(lang), self.width_at(tick)),
             format!("{} {}/{}", CONSERVED.get(lang), conserved, lit),
         ]
@@ -152,7 +153,7 @@ impl Driver for State {
         let trace = &self.trace;
         let merges = trace.merge_steps();
         if tick == 0 {
-            return format!("{}：{}", OPENING.get(lang), trace.names[trace.centre]);
+            return OPENING.get(lang).to_owned();
         }
         if tick <= merges {
             return merge_line(trace, tick - 1, lang);
@@ -210,21 +211,34 @@ impl Driver for State {
 /// Sentence for one merge.
 fn merge_line(trace: &MsaTrace, index: usize, lang: Lang) -> String {
     let step = &trace.steps[index];
+    let left = block_label(trace, &step.left, lang);
+    let right = block_label(trace, &step.right, lang);
     match lang {
         Lang::Zh => format!(
-            "把 {} 对齐到中心：{} 分，插 {} 列空位，表宽 {} 列",
-            trace.names[step.seq],
+            "并 {} 与 {}：SP 得分 {}，表宽 {} 列",
+            left,
+            right,
             step.score,
-            step.inserted,
             step.width()
         ),
         Lang::En => format!(
-            "align {} to the centre: {} points, {} column(s) inserted, block {} wide",
-            trace.names[step.seq],
+            "merge {} with {}: SP score {}, block {} wide",
+            left,
+            right,
             step.score,
-            step.inserted,
             step.width()
         ),
+    }
+}
+
+/// Names of a block: one sequence, a pair, or "first 等 n 条".
+fn block_label(trace: &MsaTrace, members: &[usize], lang: Lang) -> String {
+    let first = trace.names[members[0]].clone();
+    match (members.len(), lang) {
+        (1, _) => first,
+        (2, _) => format!("{} + {}", first, trace.names[members[1]]),
+        (count, Lang::Zh) => format!("{} 等 {} 条", first, count),
+        (count, Lang::En) => format!("{} +{}", first, count - 1),
     }
 }
 
@@ -457,11 +471,7 @@ pub fn sync(
     let merges = trace.merge_steps();
     let lit = trace.revealed_columns(tick);
     let merged = trace.merged_rows(tick);
-    let newest = if (1..=merges).contains(&tick) {
-        Some(trace.steps[tick - 1].seq)
-    } else {
-        None
-    };
+    let newest = (1..=merges).contains(&tick).then(|| &trace.steps[tick - 1]);
 
     for (cell, mut transform, mut visibility) in &mut cells {
         // Only rows the block has reached get a cell; an unmerged row still
@@ -509,7 +519,7 @@ pub fn sync(
                 if text.0 != wanted {
                     text.0 = wanted;
                 }
-                color.0 = if newest == Some(row) {
+                color.0 = if newest.is_some_and(|step| step.contains(row)) {
                     theme::WARM
                 } else if merged.get(row).copied().unwrap_or(false) {
                     theme::TEXT_SECONDARY
@@ -610,11 +620,12 @@ mod tests {
         });
         let first = demo.stats(0, Lang::En);
         assert_eq!(first[0], "sequences 4");
-        assert!(first[1].starts_with("centre "), "{}", first[1]);
+        assert_eq!(first[1], "merged 0/3");
         // Nothing is read before the block is complete.
         assert!(first[3].ends_with("0/0"), "{}", first[3]);
 
         let last = demo.stats(demo.timeline_len() - 1, Lang::En);
+        assert_eq!(last[1], "merged 3/3");
         assert!(last[3].starts_with("conserved "), "{}", last[3]);
         assert!(!last[3].ends_with("0/0"), "{}", last[3]);
     }
@@ -628,8 +639,9 @@ mod tests {
         let first = demo.narration(0, Lang::Zh);
         assert!(first.contains('？'), "{first}");
         let merged = demo.narration(1, Lang::Zh);
-        assert!(merged.contains("空位"), "{merged}");
+        assert!(merged.contains("并 "), "{merged}");
+        assert!(merged.contains("SP"), "{merged}");
         let reading = demo.narration(4, Lang::Zh);
-        assert!(reading.contains("列"), "{reading}");
+        assert!(reading.contains("第 1 列"), "{reading}");
     }
 }

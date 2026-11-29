@@ -10,6 +10,14 @@
 //! substitution hides a real seed. Tolerating one mismatch does not mean
 //! scanning the target again: it means looking up every single-substitution
 //! variant of the window as well, which costs `3k` extra lookups per window.
+//!
+//! That price only makes sense because a lookup is a hash probe into the index
+//! rather than a walk along the target: with a scan, tolerance would be
+//! quadratic again and the comparison in the statistics panel a lie. The trace
+//! counts what it pays — `lookups_until` against `cells` — so the claim on
+//! screen is measured, not asserted.
+
+use std::collections::HashMap;
 
 use crate::seq::Sequence;
 
@@ -77,6 +85,22 @@ impl KmerTrace {
     /// a substitution is tolerated.
     pub fn lookups_per_window(&self) -> usize {
         1 + if self.mismatches == 0 { 0 } else { self.k * 3 }
+    }
+
+    /// Index probes paid for up to and including `tick`.
+    ///
+    /// Every probe is one hash lookup of one k-mer; nothing here walks the
+    /// target, so the number the viewer reports is the work actually done.
+    pub fn lookups_until(&self, tick: usize) -> usize {
+        self.probes.len().min(tick) * self.lookups_per_window()
+    }
+
+    /// Cells a cell-by-cell comparison of the two sequences would fill.
+    ///
+    /// The seeding pass exists to avoid touching these, so the viewer prints
+    /// both numbers side by side.
+    pub fn cells(&self) -> usize {
+        self.target.len() * self.query.len()
     }
 
     /// Total ticks: the finished index, then one probe per window.
@@ -157,30 +181,65 @@ impl KmerTrace {
     }
 }
 
-/// Cuts `target` into its distinct k-mers, in first-occurrence order.
-pub fn index(target: &Sequence, k: usize) -> (Vec<String>, Vec<usize>) {
-    let mut kmers: Vec<&[u8]> = Vec::new();
-    let mut counts: Vec<usize> = Vec::new();
-    let residues = target.residues();
-    for start in 0..=residues.len().saturating_sub(k) {
-        if k == 0 || start + k > residues.len() {
-            break;
+/// The target's k-mers: display order, counts, and where each one starts.
+///
+/// Built in one pass over the target. `positions` is what makes a probe a hash
+/// lookup; `kmers` / `counts` exist so the viewer can list the index in the
+/// order the target produces it.
+struct Index {
+    /// Distinct k-mers, first occurrence first.
+    kmers: Vec<Vec<u8>>,
+    /// Occurrences per entry, parallel to `kmers`.
+    counts: Vec<usize>,
+    /// Start positions of every occurrence, ascending per k-mer.
+    positions: HashMap<Vec<u8>, Vec<usize>>,
+}
+
+impl Index {
+    /// Cuts `residues` into overlapping k-mers and records where each starts.
+    fn build(residues: &[u8], k: usize) -> Self {
+        let mut index = Self {
+            kmers: Vec::new(),
+            counts: Vec::new(),
+            positions: HashMap::new(),
+        };
+        if k == 0 || residues.len() < k {
+            return index;
         }
-        let window = &residues[start..start + k];
-        match kmers.iter().position(|entry| *entry == window) {
-            Some(slot) => counts[slot] += 1,
-            None => {
-                kmers.push(window);
-                counts.push(1);
+        for start in 0..=residues.len() - k {
+            let window = &residues[start..start + k];
+            match index.positions.get_mut(window) {
+                Some(found) => found.push(start),
+                None => {
+                    index.kmers.push(window.to_vec());
+                    index.positions.insert(window.to_vec(), vec![start]);
+                }
             }
         }
+        index.counts = index
+            .kmers
+            .iter()
+            .map(|kmer| index.positions[kmer].len())
+            .collect();
+        index
     }
+
+    /// Positions of `kmer`; empty when the target does not hold it.
+    fn at(&self, kmer: &[u8]) -> &[usize] {
+        self.positions.get(kmer).map_or(&[], Vec::as_slice)
+    }
+}
+
+/// Cuts `target` into its distinct k-mers, in first-occurrence order.
+pub fn index(target: &Sequence, k: usize) -> (Vec<String>, Vec<usize>) {
+    let built = Index::build(target.residues(), k);
     (
-        kmers
+        built
+            .kmers
             .iter()
             .map(|entry| String::from_utf8_lossy(entry).into_owned())
             .collect(),
-        counts,
+        built.counts,
     )
 }
 
@@ -204,22 +263,13 @@ pub fn trace_with(
 ) -> KmerTrace {
     assert!(k > 0, "a k-mer needs at least one residue");
     assert!(mismatches <= 1, "only one substitution is modelled");
-    let (index, counts) = index(target, k);
-    let target_residues = target.residues();
-    let positions_of = |kmer: &[u8]| -> Vec<usize> {
-        (0..=target_residues.len().saturating_sub(k))
-            .filter(|start| {
-                *start + k <= target_residues.len()
-                    && &target_residues[*start..*start + k] == kmer
-            })
-            .collect()
-    };
+    let built = Index::build(target.residues(), k);
     let residues = query.residues();
     let mut probes = Vec::new();
     if residues.len() >= k {
         for at in 0..=residues.len() - k {
             let kmer = &residues[at..at + k];
-            let hits = positions_of(kmer);
+            let hits = built.at(kmer).to_vec();
             let mut near: Vec<usize> = Vec::new();
             if mismatches > 0 {
                 let mut variant = kmer.to_vec();
@@ -230,9 +280,7 @@ pub fn trace_with(
                             continue;
                         }
                         variant[position] = base;
-                        if index.iter().any(|entry| entry.as_bytes() == variant) {
-                            near.extend(positions_of(&variant));
-                        }
+                        near.extend_from_slice(built.at(&variant));
                     }
                     variant[position] = original;
                 }
@@ -253,8 +301,12 @@ pub fn trace_with(
         query: query.clone(),
         k,
         mismatches,
-        index,
-        counts,
+        index: built
+            .kmers
+            .iter()
+            .map(|entry| String::from_utf8_lossy(entry).into_owned())
+            .collect(),
+        counts: built.counts,
         probes,
     }
 }
@@ -348,6 +400,35 @@ mod tests {
         assert_eq!(index, vec!["ACG", "CGT", "GTA", "TAC"]);
         assert_eq!(counts, vec![2, 1, 1, 1]);
         assert_eq!(counts.iter().sum::<usize>(), target.len() - 2);
+    }
+
+    /// The map has to hold every occurrence, repeats included: a probe returns
+    /// positions, not "the" position.
+    #[test]
+    fn a_repeated_target_reports_every_occurrence() {
+        let trace = trace(&seq("t", "AAAAAAAA"), &seq("q", "AAAA"), 4);
+        assert_eq!(trace.probes[0].hits, vec![0, 1, 2, 3, 4]);
+        assert_eq!(trace.index, vec!["AAAA"]);
+        assert_eq!(trace.counts, vec![5]);
+    }
+
+    /// The caption prints lookups against cells; both have to be the numbers
+    /// the run actually costs, or the comparison teaches the wrong thing.
+    #[test]
+    fn the_reported_cost_matches_the_work_done() {
+        let entry = example("kmer-read").unwrap();
+        let trace = entry.trace();
+        let windows = trace.window_count();
+        assert_eq!(trace.lookups_until(0), 0);
+        assert_eq!(trace.lookups_until(1), 1);
+        assert_eq!(trace.lookups_until(usize::MAX), windows);
+        assert_eq!(trace.cells(), trace.target.len() * trace.query.len());
+
+        let sloppy = example("kmer-sloppy").unwrap().trace();
+        assert_eq!(
+            sloppy.lookups_until(usize::MAX),
+            windows * sloppy.k * 3 + windows
+        );
     }
 
     #[test]

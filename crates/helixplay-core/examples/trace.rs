@@ -444,9 +444,11 @@ fn print_kmer(trace: &KmerTrace) {
         trace.index.len()
     );
     println!(
-        "tolerance {} substitution(s), {} lookups per window",
+        "tolerance {} substitution(s), {} lookups per window: {} lookups for {} cells",
         trace.mismatches,
-        trace.lookups_per_window()
+        trace.lookups_per_window(),
+        trace.lookups_until(trace.window_count()),
+        trace.cells()
     );
     println!("target  {}", trace.target.text());
     println!("query   {}", trace.query.text());
@@ -479,9 +481,9 @@ fn print_kmer(trace: &KmerTrace) {
 /// Prints the merged block, one merge per line, then the conserved columns.
 fn print_msa(trace: &MsaTrace) {
     println!(
-        "{} sequences, centre {}, {} columns, {} conserved",
+        "{} sequences, {} merges, {} columns, {} conserved",
         trace.names.len(),
-        trace.names[trace.centre],
+        trace.steps.len(),
         trace.columns,
         trace.conserved_count()
     );
@@ -502,12 +504,19 @@ fn print_msa(trace: &MsaTrace) {
         .collect();
     println!("{:<width$}{marks}", "same");
     for (index, step) in trace.steps.iter().enumerate() {
+        let block = |members: &[usize]| {
+            members
+                .iter()
+                .map(|seq| trace.names[*seq].as_str())
+                .collect::<Vec<_>>()
+                .join("+")
+        };
         println!(
-            "merge {}  {:<10} score {:>3}  +{} columns  width {}",
+            "merge {}  {} vs {}  score {:>3}  width {}",
             index + 1,
-            trace.names[step.seq],
+            block(&step.left),
+            block(&step.right),
             step.score,
-            step.inserted,
             step.width()
         );
     }

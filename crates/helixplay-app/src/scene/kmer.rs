@@ -2,8 +2,10 @@
 //!
 //! The screen is two strips of letters and an index beside them. Every tick
 //! slides the query's window one residue right and looks the k-mer up: a hit
-//! marks the target, a miss skips. After the last window the caption says how
-//! many of the windows were worth following up.
+//! marks the target, a miss skips. Behind the strips the panel puts the probes
+//! spent against the cells a full table would need — that comparison is the
+//! reason the index exists, and it only holds while a probe is a hash lookup
+//! rather than a walk along the target.
 
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
@@ -172,11 +174,21 @@ impl Driver for State {
                 seeds - exact,
                 trace.window_count()
             ));
-            rows.push(match lang {
-                Lang::Zh => format!("查表 {}/窗", trace.lookups_per_window()),
-                Lang::En => format!("lookups {}/window", trace.lookups_per_window()),
-            });
         }
+        // Lookups are hash probes, so they can be put next to the cells a full
+        // table would need: that comparison is the reason seeding exists.
+        rows.push(match lang {
+            Lang::Zh => format!(
+                "查表 {} 次 / 逐格 {}",
+                trace.lookups_until(tick),
+                trace.cells()
+            ),
+            Lang::En => format!(
+                "{} lookups / {} cells",
+                trace.lookups_until(tick),
+                trace.cells()
+            ),
+        });
         rows
     }
 
@@ -669,9 +681,12 @@ mod tests {
         assert_eq!(first[0], "k 4");
         assert!(first[1].starts_with("index "), "{}", first[1]);
         assert!(first[3].ends_with("0/7"), "{}", first[3]);
+        // Nothing probed yet, and the table it replaces is the whole grid.
+        assert_eq!(first[4], "0 lookups / 210 cells");
 
         let last = demo.stats(demo.timeline_len() - 1, Lang::En);
         assert!(!last[3].ends_with("0/7"), "{}", last[3]);
+        assert_eq!(last[4], "7 lookups / 210 cells");
     }
 
     #[test]
@@ -687,7 +702,7 @@ mod tests {
     }
 
     /// The tolerant example reports exact seeds, the ones tolerance added, and
-    /// what the extra lookups cost.
+    /// what the extra lookups cost against a full table.
     #[test]
     fn the_tolerant_panel_shows_both_kinds_of_seed_and_the_price() {
         let demo = Demo::new(&Options {
@@ -697,13 +712,18 @@ mod tests {
         });
         let last = demo.stats(demo.timeline_len() - 1, Lang::En);
         assert_eq!(last[3], "seeds 5+2/7");
-        assert_eq!(last[4], "lookups 13/window");
-        // The strict example keeps its single line and no price tag.
+        assert_eq!(last[4], "91 lookups / 210 cells");
+        // One window costs thirteen probes, not one: that is the price the
+        // handout asks the reader to guess.
+        assert_eq!(demo.stats(1, Lang::En)[4], "13 lookups / 210 cells");
+        // The strict example keeps the same five lines, a seventh of the probes.
         let strict = Demo::new(&Options {
             scene: Some("kmer".to_owned()),
             ..Default::default()
         });
-        assert_eq!(strict.stats(strict.timeline_len() - 1, Lang::En).len(), 4);
+        let strict_last = strict.stats(strict.timeline_len() - 1, Lang::En);
+        assert_eq!(strict_last.len(), 5);
+        assert_eq!(strict_last[4], "7 lookups / 210 cells");
     }
 
     #[test]
