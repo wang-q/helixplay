@@ -197,6 +197,15 @@ RNA 折叠也是"填表再回溯"，但 `fill_steps` 就是格数本身（没有
 两套都能满足同一条硬约束（填表末拍看到 0 个回溯格），RNA 这边不留空格子是因为它没有
 "第 0 个格子已知"这回事；代价是 `timeline_len()` 要给短到没有格子的序列兜底成 1。
 
+**没有表的两种场景**是第三、第四种形状，它们没有回溯阶段，但也不是"每拍推进一格"：
+
+- `digest`：`timeline_len = 动作数 + 1`，`tick 0` 是"量到整条链、只放了两个端点"。
+  之后每拍是一个动作——放置、砍枝、认下一组、撤销——**撤销也是动作**，占一拍。判据与
+  填表类相同：末拍必须能看到全部动作的结果，所以 `+1`。
+- `reversal`：`timeline_len = 翻转数 + 1`，`tick 0` 是原始基因组，第 `tick` 拍显示的是
+  "第 `tick` 次翻转**已经做完**"的排列，翻转括号画在这一拍上（它解释的是眼前这一行是怎么
+  来的）。翻到最后一拍时 `sorted_at(tick)` 必须为真，测试直接查这条。
+
 ## 4. 目录与模块
 
 ```text
@@ -216,6 +225,8 @@ crates/helixplay-core/src/
   change.rs     换零钱：一维 DP、每金额的候选硬币、贪心对照 + CHANGE_EXAMPLES
   tour.rs       曼哈顿游客：网格最长路、每路口的两个候选、路线 + TOUR_EXAMPLES
   rna.rs        RNA 折叠：Nussinov 的区间 DP、每格两个分支、最小环、回溯 + RNA_EXAMPLES
+  digest.rs     部分酶切图谱：最长片段先出场、逐点试放、砍枝与撤销、全部解 + DIGEST_EXAMPLES
+  reversal.rs   排序反转：贪心逐步固定、BFS 求最短、断点计数 + REVERSAL_EXAMPLES
   dp.rs         最小表格的预设（PairExample + 单位代价 trace）
   edit.rs       编辑距离的样例与单位代价预设
 
@@ -244,6 +255,8 @@ crates/helixplay-app/src/
     msa.rs      比对块：行名、逐列扫、保守列方框
     kmer.rs     k-mer 索引表、查询窗口、种子下划线
     rna.rs      碱基行、按长度递增的区间括号、候选虚线弧与选中实线弧、两个分支行
+    digest.rs   数轴、每个位点欠的括号、片段筹码（划掉而非消失）、缺一格的空槽
+    reversal.rs 方块行、断点红标与相邻绿线、翻转括号、断点计数行
   gallery.rs    G 键画廊：左侧玻璃抽屉、分类、键盘选择 + 鼠标悬停/点选
   hud.rs        标题块、统计面板、旁白行、进度条、帮助卡、讲义的排版
   figure.rs     20 种氨基酸的平面结构式与三维模型（PNG 内嵌、按 Style 取图）

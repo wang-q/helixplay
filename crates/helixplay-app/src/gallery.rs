@@ -742,6 +742,7 @@ mod tests {
             vec![
                 Row::Heading(Category::GeneticCode),
                 Row::Heading(Category::Basics),
+                Row::Heading(Category::Mapping),
                 Row::Heading(Category::Pairwise),
                 Row::Heading(Category::Phylogeny),
                 Row::Heading(Category::Multiple),
@@ -783,13 +784,18 @@ mod tests {
         let window = Vec2::new(1600.0, 900.0);
         let drawer = Drawer::fit(window);
         assert!(drawer.footer > FOOTER_SHORT);
-        // Hugging the content means the drawer is shorter than the band it
-        // may use, yet still tall enough to show every row without scrolling.
+        // The drawer hugs its content while the band can hold it, and stops at
+        // the band once it cannot; the list scrolls in that case, which is what
+        // `gallery_scroll` and the scroll-to-current row rely on.
+        let band = window.y - TOP - BOTTOM_RESERVE;
+        let content = HEADER_HEIGHT + content_height() + drawer.footer + 10.0;
+        let expected = content.min(band);
         assert!(
-            drawer.height < window.y - TOP - BOTTOM_RESERVE,
-            "the drawer hugs its content: {drawer:?}"
+            (drawer.height - expected).abs() < 0.5,
+            "the drawer took {} of {expected}: {drawer:?}",
+            drawer.height
         );
-        assert!(content_height() <= drawer.list, "no scrolling: {drawer:?}");
+        assert!(drawer.list > 0.0, "{drawer:?}");
     }
 
     /// `G` must open the drawer on the first press. Runs the real wiring —

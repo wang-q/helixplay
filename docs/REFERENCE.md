@@ -143,9 +143,9 @@ Edit Distance*。84 页幻灯片，一路从"换零钱"这种一维问题推到"
 | 4 | Introduction to Unix & Perl Programming 1 | 41 | 备查：与项目无关 |
 | 5 | Perl Programming 2 | 50 | 备查：同上 |
 | 6 | Perl Programming 3 | 32 | 备查：同上 |
-| 7 | Restriction Mapping | 36 | 备查：部分消化图的排列，和 `tour` 的网格只是长得像 |
+| 7 | Restriction Mapping | 36 | **已用**：部分酶切图谱做成了 `digest` 场景（§2.7）；双酶切没取 |
 | 8 | Finding Regulatory Motifs in DNA Sequences | 68 | 备查：motif 的搜索树，项目没做这题 |
-| 9 | Greedy Algorithms and Genome Rearrangements | 48 | 备查：`change` / `tour` 里贪心反例的正统讲法 |
+| 9 | Greedy Algorithms and Genome Rearrangements | 48 | **已用**：排序反转做成了 `reversal` 场景（§2.8），断点那一段正是 `change` 贪心反例的正统讲法 |
 | 10 | Dynamic Programming: Edit Distance | 84 | **已用**：§2.2 那四张表全部出自这里 |
 | 11 | Dynamic Programming: Variations | 51 | **可补**：带状比对、PAM / BLOSUM 打分矩阵、局部对齐——正是 `ARCHITECTURE.md` §8"没有替换矩阵"的上游，而且那里给的是能直接抄成一张表的做法 |
 | 12 | Divide and Conquer | 49 | 备查：Hirschberg 线性空间比对 |
@@ -180,9 +180,51 @@ Blackboard 上没公开；2010 年之后没再开。**公开能拿到的完整�
 - **`O(n³)` 时间 / `O(n²)` 空间**：按长度递增填的是那张上三角，讲的正是"为什么这个顺序
   能保证两半都已算好"。
 
-**没取的**：`e(i,j)` 的实际能量值与堆叠项（`BASICS.md` §12 记了这一条）；讲义的圆形图、
+**没取的**：`e(i,j)` 的实际能量值与堆叠项（`BASICS.md` §14 记了这一条）；讲义的圆形图、
 hairpin / bulge / interior / multi-loop 的术语表（画面上用弧线，不用那套名词）；后半段的
 threading + 分支限界——那是一棵搜索树，和 `tour` 的网格只是形似，屏幕上讲不清。
+
+---
+
+### 2.7 第 7 讲：部分酶切图谱取了什么
+
+`digest` 场景取的是 Skiena 那套递归 + 分支限界，从第 12 页左右的 `PartialDigest` 伪代码
+开始，到第 20 页的完整分支树为止：
+
+- **最长的片段是整条链**：所以 `width = max(ΔX)` 一确定，两个端点就都知道了，这条长度也从
+  多重集里划掉。剩下 `n − 2` 个位点要靠搜索放。
+- **每个候选只有两个位置**：剩下的最大长度 `y` 要么离左端 `y`，要么离右端 `width − y`。
+  讲义据此把分支树画成二叉，右子树其实是左子树的镜像。
+- **判定用 `delta(y, X) ⊆ ΔX`**：新位点到每个已知位点的距离都得还在池子里。缺一条就剪掉，
+  而且不必再往下——它下面所有放法都要用这条距离。屏幕上红色的那条括号就是它。
+- **放完要撤销**：把位点拿掉、把距离还回池子，再试另一个候选。讲义的分支树里能直接看到
+  这条"往回走"的边；我们的 `Undo` 也是单独一拍，不藏在 `Place` 里。
+- **解不唯一**：镜像永远是一组解；homometric 集合还会给出真正不同的第二组。讲义里
+  `{2,2,3,3,4,5,6,7,8,10}` 同时对应 `{0,2,4,7,10}` 与 `{0,3,6,8,10}`，我们的
+  `digest-twin` 用的就是这组数。
+
+**没取的**：完全酶切（只能定出两两间距的加法顺序，没有搜索）与双酶切——两套酶交叉切出
+二维的片段表，搜索空间和画法都要另起一屏；讲义末页的 `O(M^{n−2})` 复杂度推导（屏幕上的
+剪枝已经把上界打得没什么意义）。
+
+---
+
+### 2.8 第 9 讲：排序反转取了什么
+
+`reversal` 场景取第 20–30 页的贪心与断点两段：
+
+- **`SimpleReversalSort`**：从位置 1 开始，把该位置的数翻过来，一路做到 `n − 1`。讲义的
+  `6 1 2 3 4 5` 走五步，而两步就够（先整条翻，再翻前五格）——屏上那三个"一个断点也没消掉"
+  就是这个例子的原样。
+- **断点与 `0` / `n+1` 的补位**：讲义在第 36 页明说"补完两端会多出断点"。
+- **相邻的定义是"编号相邻"，不分正反**：递减的一段整个翻过来就成递增，所以 `6 5` 算相邻。
+  这一条决定了"每个反转最多消两个断点"，进而决定 `反转距离 ≥ b/2`。我们第一版把它写成了
+  `next == prev + 1`，单个反转就能消三个断点，`b/2` 直接失效——`LESSONS.md` 记了这一条。
+- **`ImprovedBreakpointReversalSort`** 与它的 4 倍保证只写进了 `BASICS.md` §12，没有实现。
+
+**没取的**：有符号排列（`+i` / `−i`）与它那套多项式精确算法；讲义后半的断点图
+（breakpoint graph）与 Hannenhalli–Pevzner 理论——那是另一门课的量，屏上讲不清；也没有做
+`ImprovedBreakpointReversalSort`，因为它的价值在"保证"，不在"看得见的每一步"。
 
 ---
 
@@ -331,6 +373,8 @@ Flash Player 在 2020 年底停止支持、Win11 已移除，原文件双击打�
 | `POP-CLUSTER` | `/data-clustering/hierarchical-clustering` | `crates/helixplay-core/src/tree.rs` |
 | `LOPRESTI-L10` | Lopresti 的 Lecture 10（见 §2） | `crates/helixplay-core/src/change.rs`、`src/tour.rs` |
 | `LOPRESTI-L18` | Lopresti 的 Lecture 18，RNA 折叠部分（见 §2.6） | `crates/helixplay-core/src/rna.rs`、`docs/BASICS.md` §10 |
+| `LOPRESTI-L7` | Lopresti 的 Lecture 7，部分酶切图谱（见 §2.7） | `crates/helixplay-core/src/digest.rs`、`docs/BASICS.md` §11 |
+| `LOPRESTI-L9` | Lopresti 的 Lecture 9，排序反转与断点（见 §2.8） | `crates/helixplay-core/src/reversal.rs`、`docs/BASICS.md` §12 |
 | `NHGRI-CODE` | NHGRI 的遗传密码轮（见 §3） | `crates/helixplay-core/src/codon.rs`、`app/scene/codon.rs` |
 | `FLASH-CODE` | Cavalcanti 的 Flash 课件（见 §4） | `docs/AMINO-ACIDS.md`、`docs/data/genetic-code.json` |
 | `MAYER-MULTIMEDIA` | Mayer 的多媒体学习原则（见 §5.4） | 各 `app/scene/<场景>.rs` 的 `HANDOUT_n` 与统计/旁白文案 |

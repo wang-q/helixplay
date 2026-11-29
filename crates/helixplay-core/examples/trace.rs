@@ -17,11 +17,13 @@ use helixplay_core::align::{
 };
 use helixplay_core::change::{CoinTrace, EXAMPLES as CHANGE_EXAMPLES};
 use helixplay_core::codon::{Codon, codon_count};
+use helixplay_core::digest::{DigestTrace, EXAMPLES as DIGEST_EXAMPLES, StepKind};
 use helixplay_core::dp::EXAMPLES as DP_EXAMPLES;
 use helixplay_core::edit::EXAMPLES as EDIT_EXAMPLES;
 use helixplay_core::kmer::{EXAMPLES as KMER_EXAMPLES, KmerTrace};
 use helixplay_core::msa::{EXAMPLES as MSA_EXAMPLES, MsaTrace};
 use helixplay_core::nj::{EXAMPLES as NJ_EXAMPLES, NjTrace};
+use helixplay_core::reversal::{EXAMPLES as REVERSAL_EXAMPLES, ReversalTrace, Strategy};
 use helixplay_core::rna::{
     EXAMPLES as RNA_EXAMPLES, PairRule, RnaMove, RnaTrace, TraceStep,
 };
@@ -143,6 +145,21 @@ enum Command {
         /// Print the two candidates of every vertex.
         #[arg(long)]
         steps: bool,
+    },
+    /// Print the reversal run: every flip, and the breakpoints it moved.
+    Reversal {
+        /// Example id (see `examples`).
+        #[arg(long, default_value = "reversal-lecture")]
+        example: String,
+        /// Flipping the shortest way instead of the greedy way.
+        #[arg(long)]
+        optimal: bool,
+    },
+    /// Print the partial-digest search: every placement, prune and undo.
+    Digest {
+        /// Example id (see `examples`).
+        #[arg(long, default_value = "digest-hand")]
+        example: String,
     },
     /// Print the filled triangle, the branches of every cell and the fold.
     Rna {
@@ -274,6 +291,25 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .find(|entry| entry.id == example)
                 .ok_or_else(|| format!("unknown example '{example}'"))?;
             print_tour(&entry.trace(), steps);
+        }
+        Command::Reversal { example, optimal } => {
+            let entry = REVERSAL_EXAMPLES
+                .iter()
+                .find(|entry| entry.id == example)
+                .ok_or_else(|| format!("unknown example '{example}'"))?;
+            let strategy = if optimal {
+                Strategy::Optimal
+            } else {
+                Strategy::Greedy
+            };
+            print_reversal(&entry.trace(strategy));
+        }
+        Command::Digest { example } => {
+            let entry = DIGEST_EXAMPLES
+                .iter()
+                .find(|entry| entry.id == example)
+                .ok_or_else(|| format!("unknown example '{example}'"))?;
+            print_digest(&entry.trace());
         }
         Command::Rna {
             example,
@@ -449,6 +485,105 @@ fn examples() {
                 trace.steps.len()
             );
         }
+    }
+    println!("reversal examples");
+    for entry in REVERSAL_EXAMPLES {
+        let greedy = entry.trace(Strategy::Greedy);
+        let optimal = entry.trace(Strategy::Optimal);
+        println!(
+            "  {:<16} {} / {:<34} {:?} -> greed {} flips, best {}",
+            entry.id,
+            entry.zh,
+            entry.en,
+            entry.blocks,
+            greedy.steps().len(),
+            optimal.steps().len()
+        );
+    }
+    println!("partial digest examples");
+    for entry in DIGEST_EXAMPLES {
+        let trace = entry.trace();
+        println!(
+            "  {:<13} {} / {:<32} {:?} -> {} sites, {} moves, {} answers",
+            entry.id,
+            entry.zh,
+            entry.en,
+            trace.fragments,
+            trace.site_count(),
+            trace.timeline_len() - 1,
+            trace.solutions().len()
+        );
+    }
+}
+
+/// Prints the run as it happened: each flip, and the breakpoint count on both
+/// sides of it.
+fn print_reversal(trace: &ReversalTrace) {
+    println!(
+        "{} blocks   {} flips by greed, {} by search",
+        trace.start.len(),
+        trace.steps().len(),
+        trace.optimal()
+    );
+    println!("start  {:?}", trace.start);
+    for (tick, step) in trace.steps().iter().enumerate() {
+        println!(
+            "  {:>2} rho({},{})  {:?} -> {:?}   b {} -> {}{}",
+            tick + 1,
+            step.from + 1,
+            step.to + 1,
+            step.before,
+            step.after,
+            step.breaks_before,
+            step.breaks_after,
+            if step.breaks_after == step.breaks_before {
+                "   (nothing removed)"
+            } else {
+                ""
+            }
+        );
+    }
+}
+
+/// Prints the search as it ran: each placement, each cut, each step back.
+fn print_digest(trace: &DigestTrace) {
+    println!(
+        "strand {}   {} fragments   {} sites",
+        trace.width,
+        trace.fragments.len(),
+        trace.site_count()
+    );
+    for (tick, step) in trace.steps().iter().enumerate() {
+        let action = match step.kind {
+            StepKind::Place => "place",
+            StepKind::Prune => "prune",
+            StepKind::Accept => "ACCEPT",
+            StepKind::Undo => "undo",
+        };
+        let at = step.at.map_or_else(|| "-".to_owned(), |at| at.to_string());
+        let unpaid = step.unpaid.map_or_else(String::new, |unpaid| {
+            format!(" (missing {})", unpaid.distance)
+        });
+        println!(
+            "  {:>2} {:<6} at {:<3} sites {:?} left {}{unpaid}",
+            tick + 1,
+            action,
+            at,
+            step.points,
+            step.remaining.len()
+        );
+    }
+    for solution in trace.solutions() {
+        println!("  answer {:?}   fragments {:?}", solution, {
+            let mut measured = Vec::new();
+            for (index, left) in solution.iter().enumerate() {
+                for right in &solution[index + 1..] {
+                    measured.push(right - left);
+                }
+            }
+            measured.sort_unstable();
+            measured
+        });
     }
 }
 

@@ -419,13 +419,13 @@ fn render(ctx: &mut BuildCtx, trace: &RnaTrace, layout: RnaLayout) {
         ViewMarker::Rna,
     ));
 
-    // The two branches of the recurrence, under the verdict. Mono font: these
-    // lines are all cell indices and counts.
+    // The two branches of the recurrence, under the verdict. Text font, not
+    // mono: these lines mix prose with indices, and mono carries no hanzi.
     for slot in 0..2 {
         ctx.commands.spawn((
             Text2d::new(""),
             TextFont {
-                font: ctx.mono.clone().into(),
+                font: ctx.font.clone().into(),
                 font_size: (layout.text * 0.46).clamp(11.0, 16.0).into(),
                 ..default()
             },

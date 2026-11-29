@@ -13,11 +13,13 @@
 pub mod align;
 pub mod change;
 pub mod codon;
+pub mod digest;
 pub mod dp;
 pub mod edit;
 pub mod kmer;
 pub mod msa;
 pub mod nj;
+pub mod reversal;
 pub mod rna;
 pub mod table;
 pub mod tour;
@@ -43,6 +45,10 @@ pub enum Scene {
     Change,
     /// Manhattan tourist: the longest path across a weighted grid.
     Tour,
+    /// Partial digest: the cut sites behind a pile of fragment lengths.
+    Digest,
+    /// Sorting by reversals: flipping a genome back into order.
+    Reversal,
     /// Dynamic programming on the smallest table.
     Dp,
     /// Unit-cost edit distance.
@@ -69,6 +75,8 @@ pub enum Category {
     GeneticCode,
     /// Warm-ups before the tables: making change and the tourist grid.
     Basics,
+    /// Searches over a genome rather than a table: the digest and reversals.
+    Mapping,
     /// Pairwise alignment: two sequences, one table at a time.
     Pairwise,
     /// Distance-based clustering.
@@ -85,6 +93,7 @@ impl Category {
         match self {
             Category::GeneticCode => crate::loc::Key::CategoryGeneticCode,
             Category::Basics => crate::loc::Key::CategoryBasics,
+            Category::Mapping => crate::loc::Key::CategoryMapping,
             Category::Pairwise => crate::loc::Key::CategoryPairwise,
             Category::Phylogeny => crate::loc::Key::CategoryPhylogeny,
             Category::Multiple => crate::loc::Key::CategoryMultiple,
@@ -104,6 +113,10 @@ pub enum Phase {
     Trace,
     /// Tree clusters being merged.
     Merge,
+    /// A search walking the candidates and backing out of dead branches.
+    Search,
+    /// Flipping spans until the genome is in order.
+    Sort,
     /// Reading a finished block back, one column at a time.
     Scan,
 }
@@ -135,10 +148,12 @@ impl Meta {
 }
 
 /// Every scene's metadata, in [`Scene::ALL`] order.
-pub static META: [&Meta; 11] = [
+pub static META: [&Meta; 13] = [
     &codon::META,
     &change::META,
     &tour::META,
+    &digest::META,
+    &reversal::META,
     &dp::META,
     &edit::META,
     &align::META,
@@ -151,10 +166,12 @@ pub static META: [&Meta; 11] = [
 
 impl Scene {
     /// Every scene, in the order the gallery lists them.
-    pub const ALL: [Scene; 11] = [
+    pub const ALL: [Scene; 13] = [
         Scene::Codon,
         Scene::Change,
         Scene::Tour,
+        Scene::Digest,
+        Scene::Reversal,
         Scene::Dp,
         Scene::Edit,
         Scene::Align,
@@ -294,7 +311,7 @@ pub trait Driver: Send + Sync {
 #[derive(Resource)]
 pub struct Demo {
     scene: Scene,
-    drivers: [Box<dyn Driver>; 11],
+    drivers: [Box<dyn Driver>; 13],
     /// Example id from the command line that matched nothing.
     pub unknown_example: Option<String>,
 }
@@ -311,6 +328,8 @@ impl Demo {
                 Box::new(codon::State::new(options)),
                 Box::new(change::State::new(options)),
                 Box::new(tour::State::new(options)),
+                Box::new(digest::State::new(options)),
+                Box::new(reversal::State::new(options)),
                 Box::new(dp::State::new(options)),
                 Box::new(edit::State::new(options)),
                 Box::new(align::State::new(options)),
@@ -447,6 +466,10 @@ pub enum ViewMarker {
     Msa,
     /// Entity belongs to the RNA fold.
     Rna,
+    /// Entity belongs to the partial-digest search.
+    Digest,
+    /// Entity belongs to the reversal row.
+    Reversal,
 }
 
 /// Embedded fonts: proportional for prose, monospaced for residues and numbers.
@@ -493,6 +516,8 @@ impl Plugin for ViewPlugin {
                 nj::sync.run_if(in_nj),
                 msa::sync.run_if(in_msa),
                 rna::sync.run_if(in_rna),
+                digest::sync.run_if(in_digest),
+                reversal::sync.run_if(in_reversal),
             )
                 .in_set(Frame::Paint),
         );
@@ -532,6 +557,16 @@ fn in_kmer(demo: Res<Demo>) -> bool {
 /// True while the multiple-alignment block is open.
 fn in_msa(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Msa
+}
+
+/// True while the partial-digest search is open.
+fn in_digest(demo: Res<Demo>) -> bool {
+    demo.scene() == Scene::Digest
+}
+
+/// True while the reversal row is open.
+fn in_reversal(demo: Res<Demo>) -> bool {
+    demo.scene() == Scene::Reversal
 }
 
 /// True while the tourist grid is open.
@@ -697,6 +732,8 @@ mod tests {
                 Category::GeneticCode,
                 Category::Basics,
                 Category::Basics,
+                Category::Mapping,
+                Category::Mapping,
                 Category::Pairwise,
                 Category::Pairwise,
                 Category::Pairwise,
