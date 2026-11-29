@@ -172,6 +172,12 @@ impl Driver for State {
         Scene::Align
     }
 
+    fn speed(&self) -> f32 {
+        // Same grid as `edit`, same tempo: the reader is watching the
+        // recurrence sweep the table, not reading one cell.
+        2.0
+    }
+
     fn timeline_len(&self) -> usize {
         self.table.timeline_len()
     }

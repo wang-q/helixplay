@@ -47,6 +47,7 @@ use helixplay_core::sbh::{EXAMPLES as SBH_EXAMPLES, SbhTrace};
 use helixplay_core::score::Scoring;
 use helixplay_core::seq::{Alphabet, Sequence};
 use helixplay_core::spectrum::{EXAMPLES as SPECTRUM_EXAMPLES, Guess, Spectrum, named};
+use helixplay_core::taxonomy::{EXAMPLES as TAX_EXAMPLES, Trace as TaxTrace};
 use helixplay_core::tour::{EXAMPLES as TOUR_EXAMPLES, TourFrom, TourTrace};
 use helixplay_core::tree::{
     DistanceModel, EXAMPLES as TREE_EXAMPLES, Linkage, TreeTrace,
@@ -274,6 +275,15 @@ enum Command {
         #[arg(long)]
         flat: bool,
         /// Print every lookup with the cell it read.
+        #[arg(long)]
+        steps: bool,
+    },
+    /// Print one lineage, the joins, the rank cuts and the collapsed chains.
+    Taxonomy {
+        /// Example id (see `examples`).
+        #[arg(long, default_value = "tax-familiar")]
+        example: String,
+        /// Print the state of every tick instead of the summary.
         #[arg(long)]
         steps: bool,
     },
@@ -534,6 +544,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .ok_or_else(|| format!("unknown example '{example}'"))?;
             print_cluster(&entry.trace(k));
         }
+        Command::Taxonomy { example, steps } => {
+            let entry = helixplay_core::taxonomy::example(&example)
+                .ok_or_else(|| format!("unknown example '{example}'"))?;
+            print_taxonomy(&TaxTrace::build(entry), steps);
+        }
     }
     Ok(())
 }
@@ -629,6 +644,20 @@ fn examples() {
             trace.peak(),
             trace.genome(Guess::Peak) / 1e6,
             trace.columns()
+        );
+    }
+    println!("taxonomy examples");
+    for entry in TAX_EXAMPLES {
+        let trace = TaxTrace::build(entry);
+        println!(
+            "  {:<12} {} / {:<24} {} leaves, {} kept, {} chain(s), {} ticks",
+            entry.id,
+            entry.zh,
+            entry.en,
+            trace.leaves().len(),
+            trace.kept_count(),
+            trace.chains().len(),
+            trace.timeline_len()
         );
     }
     println!("tree examples");
@@ -1205,6 +1234,73 @@ fn print_digest(trace: &DigestTrace) {
 }
 
 /// Prints the fold as a dot-bracket line, then optionally every cell's branches.
+fn print_taxonomy(trace: &TaxTrace, steps: bool) {
+    println!(
+        "nodes    {} kept, {} leaves, {} forks",
+        trace.kept_count(),
+        trace.leaves().len(),
+        trace.forks().len()
+    );
+    println!("climb    {} steps", trace.climb_len());
+    let climb: Vec<&str> = trace
+        .climb()
+        .iter()
+        .map(|id| trace.node(*id).name)
+        .collect();
+    println!("         {}", climb.join(" < "));
+    for (index, join) in trace.joins().iter().enumerate() {
+        println!(
+            "join {index}   {} meets at {} ({} nodes)",
+            trace.node(join.leaf).name,
+            trace.node(join.merge).name,
+            join.path.len()
+        );
+    }
+    for (index, chain) in trace.chains().iter().enumerate() {
+        let ranks: Vec<&str> = chain.iter().map(|id| trace.node(*id).rank).collect();
+        println!(
+            "chain {index}  {} nodes: {}",
+            chain.len(),
+            ranks.join(" > ")
+        );
+    }
+    for (index, rank) in helixplay_core::taxonomy::CUT_RANKS.iter().enumerate() {
+        let tick = trace.join_end() + index + 1;
+        match trace.cut_at(tick) {
+            Some((rank, nodes)) => {
+                let depths: Vec<String> =
+                    nodes.iter().map(|(_, depth)| depth.to_string()).collect();
+                println!(
+                    "cut {index}    {rank}: {} nodes at depths {}",
+                    nodes.len(),
+                    depths.join(", ")
+                );
+            }
+            None => println!("cut {index}    {rank}: no nodes"),
+        }
+    }
+    println!("timeline {} ticks", trace.timeline_len());
+    if !steps {
+        return;
+    }
+    for tick in 0..trace.timeline_len() {
+        let screen = trace.on_screen_at(tick);
+        let focus = trace
+            .focus_at(tick)
+            .map(|id| format!("{} ({})", trace.node(id).name, trace.node(id).rank))
+            .unwrap_or_else(|| "-".to_owned());
+        println!(
+            "{tick:>3}  {:>2} nodes  {}/{} paths  {}/{} pruned  depth {}  {focus}",
+            screen.count(),
+            trace.paths_at(tick),
+            trace.leaves().len(),
+            trace.pruned_at(tick),
+            trace.chains().len(),
+            screen.max_depth()
+        );
+    }
+}
+
 fn print_cluster(trace: &ClusterTrace) {
     println!(
         "k={}  {} points  {} ticks  {} assignments  {} iterations  error {:.2}  converged {}",

@@ -262,6 +262,12 @@ impl Driver for State {
         Scene::Motif
     }
 
+    fn speed(&self) -> f32 {
+        // One state is one more window scored against the profile: sixty-odd
+        // of them at half a second each is a scan, not a slideshow.
+        2.0
+    }
+
     fn timeline_len(&self) -> usize {
         self.trace.timeline_len()
     }

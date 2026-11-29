@@ -30,8 +30,10 @@ pub mod poa;
 pub mod reversal;
 pub mod rna;
 pub mod sbh;
+pub mod sketch;
 pub mod spectrum;
 pub mod table;
+pub mod taxonomy;
 pub mod tour;
 pub mod tree;
 
@@ -78,12 +80,16 @@ pub enum Scene {
     DotPlot,
     /// Substitution scores: what one aligned column is worth.
     Matrix,
+    /// Distances without an alignment: a sample of k-mers, counted.
+    Sketch,
     /// k-means: points with no labels, grouped by distance.
     Cluster,
     /// UPGMA dendrogram.
     Tree,
     /// Neighbour joining: a tree with branch lengths.
     Nj,
+    /// The taxonomy tree: one lineage, then the tree several names share.
+    Taxonomy,
     /// One short window per sequence, lined up by profile score.
     Motif,
     /// Several sequences spliced into one block.
@@ -109,8 +115,10 @@ pub enum Category {
     Mapping,
     /// Pairwise alignment: two sequences, one table at a time.
     Pairwise,
-    /// Distance-based clustering.
+    /// Distances first, then clustering: sketch, tree, NJ, k-means.
     Phylogeny,
+    /// The tree that already exists: lineages, common ancestors, pruning.
+    Taxonomy,
     /// Multiple alignment: one block, several rows.
     Multiple,
     /// What one sequence folds into on its own.
@@ -128,6 +136,7 @@ impl Category {
             Category::Mapping => crate::loc::Key::CategoryMapping,
             Category::Pairwise => crate::loc::Key::CategoryPairwise,
             Category::Phylogeny => crate::loc::Key::CategoryPhylogeny,
+            Category::Taxonomy => crate::loc::Key::CategoryTaxonomy,
             Category::Multiple => crate::loc::Key::CategoryMultiple,
             Category::Structure => crate::loc::Key::CategoryStructure,
             Category::Survey => crate::loc::Key::CategorySurvey,
@@ -168,6 +177,22 @@ pub enum Phase {
     Insert,
     /// Reading the heaviest path off the finished graph.
     Consensus,
+    /// Walking one lineage towards the root.
+    Climb,
+    /// Other lineages meeting the one already on screen.
+    Join,
+    /// Cutting across one rank to show its nodes at different depths.
+    Rank,
+    /// Dropping every node with a single child.
+    Prune,
+    /// Cutting a window of k bases out of a strand.
+    Cut,
+    /// Keeping one k-mer in `scale`, by hash.
+    Sample,
+    /// Turning a Jaccard index into a distance.
+    Convert,
+    /// Filling a distance matrix.
+    Table,
 }
 
 /// What every scene publishes about itself: the gallery needs this without
@@ -197,7 +222,7 @@ impl Meta {
 }
 
 /// Every scene's metadata, in [`Scene::ALL`] order.
-pub static META: [&Meta; 23] = [
+pub static META: [&Meta; 25] = [
     &codon::META,
     &frames::META,
     &magic::META,
@@ -212,9 +237,11 @@ pub static META: [&Meta; 23] = [
     &kmer::META,
     &dotplot::META,
     &matrix::META,
+    &sketch::META,
     &tree::META,
     &nj::META,
     &cluster::META,
+    &taxonomy::META,
     &motif::META,
     &msa::META,
     &poa::META,
@@ -225,7 +252,7 @@ pub static META: [&Meta; 23] = [
 
 impl Scene {
     /// Every scene, in the order the gallery lists them.
-    pub const ALL: [Scene; 23] = [
+    pub const ALL: [Scene; 25] = [
         Scene::Codon,
         Scene::Frames,
         Scene::Magic,
@@ -240,9 +267,11 @@ impl Scene {
         Scene::Kmer,
         Scene::DotPlot,
         Scene::Matrix,
+        Scene::Sketch,
         Scene::Tree,
         Scene::Nj,
         Scene::Cluster,
+        Scene::Taxonomy,
         Scene::Motif,
         Scene::Msa,
         Scene::Poa,
@@ -399,6 +428,17 @@ pub trait Driver: Send + Sync {
         self.timeline_len() > 1
     }
 
+    /// Steps per second this scene opens at.
+    ///
+    /// A state costs a different amount of reading on different screens. Most
+    /// spend one state on one thing and want a second each; the table scenes
+    /// spend one state on one cell of a grid that is already on screen, which
+    /// is worth a quarter of a second, so they open faster. Must be a notch
+    /// from `playback::SPEEDS`, otherwise the first arrow key press jumps.
+    fn speed(&self) -> f32 {
+        crate::playback::DEFAULT_SPEED
+    }
+
     /// Which phase `tick` belongs to.
     fn phase(&self, tick: usize) -> Phase;
 
@@ -469,7 +509,7 @@ pub trait Driver: Send + Sync {
 #[derive(Resource)]
 pub struct Demo {
     scene: Scene,
-    drivers: [Box<dyn Driver>; 23],
+    drivers: [Box<dyn Driver>; 25],
     /// Example id from the command line that matched nothing.
     pub unknown_example: Option<String>,
     /// `--param` name no scene took, reported once at startup.
@@ -499,9 +539,11 @@ impl Demo {
                 Box::new(kmer::State::new(options)),
                 Box::new(dotplot::State::new(options)),
                 Box::new(matrix::State::new(options)),
+                Box::new(sketch::State::new(options)),
                 Box::new(tree::State::new(options)),
                 Box::new(nj::State::new(options)),
                 Box::new(cluster::State::new(options)),
+                Box::new(taxonomy::State::new(options)),
                 Box::new(motif::State::new(options)),
                 Box::new(msa::State::new(options)),
                 Box::new(poa::State::new(options)),
@@ -588,6 +630,11 @@ impl Demo {
     /// Whether the open scene has anything to play.
     pub fn replayable(&self) -> bool {
         self.current().replayable()
+    }
+
+    /// Steps per second the open scene opens at.
+    pub fn speed(&self) -> f32 {
+        self.current().speed()
     }
 
     /// Which phase `tick` belongs to.
@@ -700,6 +747,10 @@ pub enum ViewMarker {
     Motif,
     /// Entity belongs to the k-mer spectrum.
     Spectrum,
+    /// Entity belongs to the taxonomy tree.
+    Taxonomy,
+    /// Entity belongs to the sketch-distance screen.
+    Sketch,
 }
 
 /// Embedded fonts: proportional for prose, monospaced for residues and numbers.
@@ -749,6 +800,8 @@ impl Plugin for ViewPlugin {
                 matrix::sync.run_if(in_matrix),
                 nj::sync.run_if(in_nj),
                 cluster::sync.run_if(in_cluster),
+                taxonomy::sync.run_if(in_taxonomy),
+                sketch::sync.run_if(in_sketch),
                 motif::sync.run_if(in_motif),
                 msa::sync.run_if(in_msa),
                 rna::sync.run_if(in_rna),
@@ -804,6 +857,16 @@ fn in_change(demo: Res<Demo>) -> bool {
 /// True while the neighbour-joining tree is open.
 fn in_nj(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Nj
+}
+
+/// True while the sketch-distance screen is open.
+fn in_sketch(demo: Res<Demo>) -> bool {
+    demo.scene() == Scene::Sketch
+}
+
+/// True while the taxonomy tree is open.
+fn in_taxonomy(demo: Res<Demo>) -> bool {
+    demo.scene() == Scene::Taxonomy
 }
 
 /// True while the k-means plot is open.
@@ -949,6 +1012,41 @@ fn rebuild(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The tempo decisions, spot-checked: a grid is swept, a lineage is
+    /// walked, and a tree that rearranges itself gets half speed. Most scenes
+    /// inherit [`playback::DEFAULT_SPEED`], so only the exceptions are named.
+    #[test]
+    fn scenes_open_at_their_own_tempo() {
+        let mut demo = Demo::new(&Options::default());
+        let mut tempo = |scene: Scene| {
+            demo.set_scene(scene);
+            demo.speed()
+        };
+        assert_eq!(tempo(Scene::Change), 1.0);
+        assert_eq!(tempo(Scene::Taxonomy), 1.0);
+        assert_eq!(tempo(Scene::Dp), 2.0);
+        assert_eq!(tempo(Scene::Poa), 4.0);
+        assert_eq!(tempo(Scene::Tree), 0.5);
+        assert_eq!(tempo(Scene::Magic), 0.5);
+    }
+
+    /// A scene opens on a notch of the speed ladder. A rate between two
+    /// notches would be looked up, missed, and jumped from on the first arrow
+    /// key press — the reader would see the speed change twice as fast.
+    #[test]
+    fn every_scene_opens_on_a_speed_notch() {
+        let mut demo = Demo::new(&Options::default());
+        for scene in Scene::ALL {
+            demo.set_scene(scene);
+            let speed = demo.speed();
+            assert!(
+                crate::playback::SPEEDS.contains(&speed),
+                "{} opens at {speed}, which is not a notch",
+                scene.meta().aliases[0]
+            );
+        }
+    }
 
     #[test]
     fn the_metadata_table_follows_the_gallery_order() {
@@ -1131,6 +1229,8 @@ mod tests {
                 Category::Phylogeny,
                 Category::Phylogeny,
                 Category::Phylogeny,
+                Category::Phylogeny,
+                Category::Taxonomy,
                 Category::Multiple,
                 Category::Multiple,
                 Category::Multiple,
@@ -1345,6 +1445,7 @@ mod handout_tests {
             Scene::Sbh,
             Scene::Magic,
             Scene::Motif,
+            Scene::Taxonomy,
         ] {
             let demo = Demo::new(&Options {
                 scene: Some(format!("{scene:?}").to_ascii_lowercase()),

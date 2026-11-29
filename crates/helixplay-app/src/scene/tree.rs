@@ -129,6 +129,12 @@ impl Driver for State {
         Scene::Tree
     }
 
+    fn speed(&self) -> f32 {
+        // Three merges, and each one rearranges the whole drawing: two seconds
+        // per merge, because the eye needs to find the branch that moved.
+        0.5
+    }
+
     fn timeline_len(&self) -> usize {
         self.trace.merge_count() + 1
     }

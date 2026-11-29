@@ -134,6 +134,12 @@ impl Driver for State {
         Scene::Nj
     }
 
+    fn speed(&self) -> f32 {
+        // Four merges and a distance matrix that is rewritten under them: two
+        // seconds each, or the matrix looks like it jumped.
+        0.5
+    }
+
     fn timeline_len(&self) -> usize {
         self.trace.timeline_len()
     }

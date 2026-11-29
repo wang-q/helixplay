@@ -646,7 +646,7 @@ pub fn gallery_input(
     }
     if keys.just_pressed(KeyCode::Enter) || keys.just_pressed(KeyCode::NumpadEnter) {
         demo.set_scene(Scene::ALL[gallery.selected]);
-        playback.restart();
+        playback.enter_scene(demo.speed());
         gallery.open = false;
     }
 }
@@ -679,7 +679,7 @@ fn click(
     }
     if let Some(index) = hovered_row(&parts) {
         demo.set_scene(Scene::ALL[index]);
-        playback.restart();
+        playback.enter_scene(demo.speed());
         gallery.open = false;
     }
 }
@@ -750,6 +750,7 @@ mod tests {
                 Row::Heading(Category::Mapping),
                 Row::Heading(Category::Pairwise),
                 Row::Heading(Category::Phylogeny),
+                Row::Heading(Category::Taxonomy),
                 Row::Heading(Category::Multiple),
                 Row::Heading(Category::Structure),
                 Row::Heading(Category::Survey),

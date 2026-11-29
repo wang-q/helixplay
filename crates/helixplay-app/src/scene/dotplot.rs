@@ -257,6 +257,11 @@ impl Driver for State {
         Scene::DotPlot
     }
 
+    fn speed(&self) -> f32 {
+        // One state is one diagonal being swept: half a second each is a scan.
+        2.0
+    }
+
     fn timeline_len(&self) -> usize {
         self.trace.timeline_len()
     }

@@ -4,10 +4,11 @@
 **"这个演示依据的是哪份材料、对应哪一章、我们改了什么"**。每份来源用同一模板：是什么 →
 它讲哪些内容 → 我们取用了什么、放弃什么 → 深入阅读指路。
 
-六份**内容来源**：一份主参考（讲义，算法正文的依据），一份副参考（另一门课把动态编程
+七份**内容来源**：一份主参考（讲义，算法正文的依据），一份副参考（另一门课把动态编程
 从一维讲到二维的讲法；那门课一共 19 讲，完整目录见 §2.5），一份图源（密码子轮的版式依据），
 一份数据源（氨基酸的理化数值与备选密码表），一份博客（把序列比到图上这条思路，§8），
-一份同作者的工程代码（k-mer 频谱与 GenomeScope，§9）。
+两份同作者的工程代码：k-mer 频谱与 GenomeScope（§9）、分类树的遍历与查询（§10）；
+另有一份同作者工具里的距离模块，补在 §11。
 另有三份**写法依据**（§5），只解释讲义卡为什么这样写，不提供算法内容。
 
 | 来源 | 许可 | 形式 | 给了我们什么 | 详见 |
@@ -18,6 +19,7 @@
 | *The Genetic Code*（A. R. O. Cavalcanti，2006，Flash 7 课件，用户个人收藏） | 未声明许可，按个人学习用途解析 | `Genetic_Code[0].swf`，44 帧、343 条文本 | 20 种氨基酸的分子量 / 等电点 / 极性 / 体积 / 组成 / 必需性，17 套 NCBI 密码表 | §4、`docs/AMINO-ACIDS.md` |
 | *Understanding Partial Order Alignment*（J. Simpson，Simpson Lab blog，2015-05-01） | 博客未声明许可，按个人学习用途引用 | 一篇带图与 Python 实现的博文 | 部分序图的三条性质、图上 DP 只有"斜/左"遍历前驱、先拓扑排序、写回时复用节点 | §8 |
 | `pgr`（Practical Genome Refiner，与 helixplay 同一位作者，MIT） | MIT | Rust CLI 工具箱，`src/libs/kmer/` 一块 | 直方图的桶语义、用峰位定覆盖度且先跳过错误堆、负二项混合的四段形状 | §9 |
+| `nwr`（NCBI 分类树命令行工具，与 helixplay 同一位作者） | 作者本人代码，未声明许可 | Rust CLI：单表存节点、递归 CTE 查 lineage、子树过滤与缩写 | 单父指针的树存法、lineage 与最近共同祖先的算法、名字回退（`sp.` / `cf.` / `nom. inval.`） | §10 |
 
 **本仓库不收录第三方全文。** 需要离线副本时放 `ref/`（`/ref` 已在 `.gitignore` 里，
 现有的一份见 §2.5），不要把 PDF / 抓取页面提交进来。
@@ -588,6 +590,8 @@ Flash Player 在 2020 年底停止支持、Win11 已移除，原文件双击打�
 | `DISTILL-IA` | Distill 的交互式文章综述（见 §5.4） | 讲义"动手试"段的"先猜"写法 |
 | `POA-POST` | Simpson Lab 的 POA 博文（见 §8） | `crates/helixplay-core/src/poa.rs`、`docs/BASICS.md` §18 |
 | `PGR-KMER` | 作者本人的 `pgr` 项目，k-mer 频谱与 GenomeScope（见 §9） | `crates/helixplay-core/src/spectrum.rs`、`docs/BASICS.md` §19–§20 |
+| `NWR` | 作者本人的 `nwr` 项目，分类树的遍历与查询（见 §10） | `crates/helixplay-core/src/taxonomy.rs`、`docs/BASICS.md` §21 |
+| `PGR-SKETCH` | 同一个 `pgr` 里的 `dist` 命令族，FracMinHash 与 Mash 距离（见 §11） | `crates/helixplay-core/src/sketch.rs`、`docs/BASICS.md` §22 |
 
 ---
 
@@ -727,3 +731,98 @@ GenomeScope 那套负二项混合拟合。
 - 相关模块：`src/libs/kmer/{hist,genomescope,nbinom,count,estimate}.rs`、`src/cmd_pgr/kmer/`。
 - 方法出处：Vurture et al., *GenomeScope: Fast reference-free genome profiling from short
   reads*, Bioinformatics 2017；FastK / Histex 的直方图约定。
+
+---
+
+## 10. 分类树（`NWR`）
+
+### 10.1 是什么
+
+`nwr`（与 helixplay、`pgr` 同一位作者）是一个围着 NCBI Taxonomy 转的命令行工具：`download`
+拉 dump，`txdb` 建 SQLite 表，`get lineage` 打印一个名字到根的一串节点，`common` 求几个名字的
+共同祖先，`member` / `restrict` 在一棵子树里筛序列，`abbr` 给每个名字一个全局唯一的缩写。
+它回答的正是这一屏要教的问题：**树不在你手里，你怎么在里面走**。
+
+### 10.2 我们取用的
+
+- **单父指针的存法**：`node(tax_id, parent_tax_id, rank, division_id, comment)`，一张表一棵树。
+  `core/taxonomy.rs` 的 `Taxon { name, rank, parent }` 就是这一行的三列，`NODES` 按"父在子前"
+  排，于是不用建 children 数组也不用递归。
+- **lineage**：从物种往上走 parent 到根。`trace.rs` 的第一幕逐格点亮的就是它；`nwr` 用递归
+  CTE 走同一件事。
+- **最近共同祖先**：`nwr` 把几条 lineage 建成一棵 phylotree、`compress()` 掉单孩子节点、
+  再 `to_newick()`，共同的根就是答案。屏上换了写法但用同一个判据——一片叶第一次**落到已经
+  上屏的爬升链**上的那个节点，就是它和主角的共同祖先。
+- **子树过滤**：`member` / `restrict` 取"某个节点以下的所有叶子"。屏上反过来用：先给定叶集，
+  只留它们的路径并集（`Trace::kept`，41 个节点留 38 个），这正是"一次查询"的形状。
+- **名字回退**：`get_tax_id` 在整名对不上时剥掉 ` sp.` / ` sp.` 与 `nom. inval.` 再试一次，
+  而 `cf.` / `aff.` 故意不剥——它们表示"疑似 / 亲近"，剥掉就把不确定说成了确定（`BASICS.md`
+  §21.5）。
+
+### 10.3 我们改的、没搬的
+
+- **数据手写，不接 dump**。屏上 41 个节点覆盖细菌一支、植物一支、后口动物两支，够画"三次
+  汇合"就停。真实库两百多万节点，搬进来只会变成一张看不动的图。
+- **SQL 换成内存**。`nwr` 的价值有一半在"这条查询在库里怎么写才不慢"（CTE、索引、批次），
+  这一点屏上没有对应物：没有数据库，也没有性能可看。搬的是**查询的形状**，不是实现。
+- **工程脚手架不搬**：`download` / `txdb` / `ardb` / `seqdb` / `template` / `kb` 这些子命令与
+  分类学教学无关，一屏也放不下。
+- **加了 nwr 没有的东西**：逐拍的回放（爬升、汇合、横切、剪枝四幕）、按 rank 横切的尺、以及
+  "收掉一段链"这个动作本身。`nwr` 的 `compress()` 是一步到位的，屏幕上把它拆成九拍，因为
+  "纸上那棵树被剪过"正是初学者最容易误解的地方。
+
+### 10.4 出处
+
+- 项目：`nwr`（作者本人的仓库，未声明许可，按个人参考引用）。
+- 相关模块：`src/libs/taxonomy.rs`（`get_lineage`、`get_tax_id` 与名字回退）、`src/libs/abbr.rs`、
+  `src/cmd_nwr/{common,member,restrict}.rs`（子树压缩与过滤）。
+- 数据形状：NCBI Taxonomy 的 `nodes.dmp`（`tax_id | parent tax id | rank | ...`）。
+
+---
+
+## 11. sketch 距离（`PGR-SKETCH`）
+
+### 11.1 是什么
+
+同一个 `pgr` 里的另一半：`dist` 命令族（`mash` / `frac` / `mini`）用 k-mer 集合估两条序列的
+距离，一次比对都不做。三套采样方式各有一个子命令——`frac` 是 FracMinHash（每个 k-mer 独立
+以 1/scale 的概率保留，无偏），`mini` 是 minimizer（每个窗口取哈希最小的那个，快但有偏），
+`mash` 是经典 Mash 的 bottom-sketch。三条命令输出同一个格式：距离、Jaccard、containment。
+
+这一屏搬的是 **FracMinHash 那一条**，因为它是三者里唯一能讲"为什么可比"的：阈值是哈希函数
+的性质，不是序列的性质，所以两条序列留下的子集来自同一把尺子。
+
+### 11.2 我们取用的
+
+- **距离公式**：`mash_distance(jaccard, k) = -ln(2j/(1+j)) / k`，与 `src/libs/hash.rs` 同一行
+  式子，连 `min(1.0)` 的截断也照抄——小 k、弱重叠时原式会越过 1，距离大于 1 没有意义。
+- **抽样语义**：`hash < u64::MAX / scale`，也就是"哈希分位小于 1/scale"。屏上的阈值线画的
+  就是这个分位，`SCALES` 是 32 / 16 / 8 / 4 / 1。
+- **canonical k-mer**：正链与反链取字典序小的那个再哈希，`pgr` 的 `--hasher mod` 就是这个
+  意思。屏上三条序列都是正链，但代码照样取 canonical，否则同一条链从两个方向读会算出两堆
+  不同的 k-mer。
+- **Jaccard 与 containment 的分工**：`SetDistances` 里两个都算了。屏上只用 Jaccard：
+  containment 回答的是"这一条被那一条包含多少"，在小片段上容易被长序列带偏。
+- **无偏与有偏的分界**：`mini` 的 `--help` 自己写着 "minimizer Jaccard estimates are biased
+  and inconsistent (Belbasi et al. 2022)"，建议只用来粗筛。这一句是 §22.3 整段的依据。
+
+### 11.3 我们改的、没搬的
+
+- **数据手写**：三条 300 bp 序列由固定种子生成，真值（0.9700 / 0.8800 / 0.8567）是造它们时
+  的替换数，不是量出来的。真实基因组几百万个 k-mer，屏上放不下也画不出。
+- **抽样率压了三十倍**：`pgr` 默认 `--scale 1000`，屏上用 32 到 1。300 bp 只切得出 289 个
+  k-mer，1/1000 会一个点都不剩；把 1/32 到 1 走一遍，同样的"抽得少就跳"照样看得见。
+- **哈希函数自己写**：`pgr` 用 `rapidhash` / `fxhash` / `murmur3` 三选一，`helixplay` 不能加
+  依赖，所以是 FNV-1a 加一段 splitmix64 终混（`sketch::hash`）。均匀性够用——阈值抽样只要求
+  哈希在 `[0, 1)` 上铺平，不要求密码学强度。
+- **没搬的**：`--ci` 的 95% 置信区间（`ani_ci_from_jaccard`，Hera et al. 2023）、`.msh` sketch
+  文件格式、按文件并行、`--merge` 的集合合并、蛋白质模式、`hv.rs` 的超向量近似。
+
+### 11.4 出处
+
+- 项目：`pgr`（作者本人的仓库，MIT）。
+- 相关模块：`src/libs/hash.rs`（`mash_distance` / `set_distances` / `ani_ci_from_jaccard`）、
+  `src/cmd_pgr/dist/{common,frac,mini}.rs`。
+- 方法出处：Ondov et al., *Mash: fast genome and metagenome distance estimation using
+  MinHash*, Genome Biology 2016；Irber et al., *lightweight FracMinHash sketching*, 2022；
+  Belbasi et al., 2022（minimizer 的偏）。

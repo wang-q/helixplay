@@ -272,6 +272,18 @@ fn subtitle(demo: &Demo, loc: &Loc) -> String {
     demo.subtitle(loc.lang)
 }
 
+/// Rate as printed next to the play state: `1×`, `0.5×`, `4×`.
+///
+/// The ladder only has whole and half steps, so two decimals were noise on a
+/// number the reader compares with the one they just left.
+fn rate_text(speed: f32) -> String {
+    if (speed - speed.round()).abs() < 1e-6 {
+        format!("{}", speed.round() as i32)
+    } else {
+        format!("{speed}")
+    }
+}
+
 /// Phase label with the step counter.
 fn phase_text(demo: &Demo, tick: usize, len: usize, loc: &Loc) -> String {
     let phase = match demo.phase(tick) {
@@ -290,6 +302,14 @@ fn phase_text(demo: &Demo, tick: usize, len: usize, loc: &Loc) -> String {
         Phase::Test => loc.text(Key::PhaseTest),
         Phase::Insert => loc.text(Key::PhaseInsert),
         Phase::Consensus => loc.text(Key::PhaseConsensus),
+        Phase::Climb => loc.text(Key::PhaseClimb),
+        Phase::Join => loc.text(Key::PhaseJoin),
+        Phase::Rank => loc.text(Key::PhaseRank),
+        Phase::Prune => loc.text(Key::PhasePrune),
+        Phase::Cut => loc.text(Key::PhaseCut),
+        Phase::Sample => loc.text(Key::PhaseSample),
+        Phase::Convert => loc.text(Key::PhaseConvert),
+        Phase::Table => loc.text(Key::PhaseTable),
     };
     format!("{phase} · {} {}/{}", loc.text(Key::Tick), tick + 1, len)
 }
@@ -740,7 +760,7 @@ fn update(
             Slot::Phase if still => String::new(),
             Slot::Phase => phase_text(&demo, tick, len, &loc),
             Slot::Speed if still => String::new(),
-            Slot::Speed => format!("{pause} · {:.2}×", playback.speed),
+            Slot::Speed => format!("{pause} · {}×", rate_text(playback.speed)),
             Slot::Hint => {
                 if toast_on {
                     loc.text(Key::ShotSaved).to_owned()
@@ -975,6 +995,15 @@ mod tests {
 
     fn loc(lang: Lang) -> Loc {
         Loc { lang }
+    }
+
+    /// The speed is a rate, not a measurement: `1×`, not `1.00×`.
+    #[test]
+    fn the_rate_prints_without_trailing_zeroes() {
+        assert_eq!(rate_text(0.5), "0.5");
+        assert_eq!(rate_text(1.0), "1");
+        assert_eq!(rate_text(2.0), "2");
+        assert_eq!(rate_text(8.0), "8");
     }
 
     /// The pill is only hidden when it would hold nothing at all: a still

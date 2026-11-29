@@ -172,6 +172,13 @@ impl Driver for State {
         Scene::Poa
     }
 
+    fn speed(&self) -> f32 {
+        // Nearly two hundred states, one per cell of the graph: this is the
+        // screen most in need of speed, but the consensus walk at the end
+        // still has to be readable, so not the top notch.
+        4.0
+    }
+
     fn timeline_len(&self) -> usize {
         self.trace.timeline_len()
     }

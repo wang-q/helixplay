@@ -68,7 +68,7 @@ fn main() {
         warn!("this scene has no dial called '{unknown}'; --param ignored");
     }
 
-    let mut playback = Playback::default();
+    let mut playback = Playback::opening(demo.speed());
     if let Some(tick) = options.tick {
         playback.jump_to(tick, demo.timeline_len());
         playback.playing = false;
@@ -562,9 +562,11 @@ mod tests {
         use crate::cli::Options;
 
         let options = Options::parse_from(["helixplay"]);
+        let demo = Demo::new(&options);
+        let playback = Playback::opening(demo.speed());
         let mut app = App::new();
-        app.insert_resource(Demo::new(&options))
-            .insert_resource(Playback::default())
+        app.insert_resource(demo)
+            .insert_resource(playback)
             .insert_resource(Loc::default())
             .insert_resource(HelpOpen::default())
             .insert_resource(HandoutOpen::default())
@@ -592,18 +594,20 @@ mod tests {
     #[test]
     fn the_arrow_keys_walk_the_speed_ladder() {
         let mut app = key_app();
-        assert_eq!(app.world().resource::<Playback>().speed, 2.0);
+        // The opening scene is coin change, which opens at one step a second:
+        // a state there is a cell being filled, not a grid being swept.
+        assert_eq!(app.world().resource::<Playback>().speed, 1.0);
 
         press(&mut app, KeyCode::ArrowUp);
-        assert_eq!(app.world().resource::<Playback>().speed, 4.0);
+        assert_eq!(app.world().resource::<Playback>().speed, 2.0);
         press(&mut app, KeyCode::ArrowDown);
         press(&mut app, KeyCode::ArrowDown);
-        assert_eq!(app.world().resource::<Playback>().speed, 1.0);
+        assert_eq!(app.world().resource::<Playback>().speed, 0.5);
 
         // The old pair is gone: `-` and `=` no longer touch the rate.
         press(&mut app, KeyCode::Minus);
         press(&mut app, KeyCode::Equal);
-        assert_eq!(app.world().resource::<Playback>().speed, 1.0);
+        assert_eq!(app.world().resource::<Playback>().speed, 0.5);
     }
 
     #[test]

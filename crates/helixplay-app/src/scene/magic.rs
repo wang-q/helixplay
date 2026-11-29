@@ -342,6 +342,12 @@ impl Driver for State {
         Scene::Magic
     }
 
+    fn speed(&self) -> f32 {
+        // One state is one more letter in a sentence, not one more cell: two
+        // seconds each, because the line arrives at the same time as the count.
+        0.5
+    }
+
     fn timeline_len(&self) -> usize {
         STEPS
     }

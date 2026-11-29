@@ -93,6 +93,12 @@ impl Driver for State {
         Scene::Edit
     }
 
+    fn speed(&self) -> f32 {
+        // A cell is worth half a second: the table is read as a sweep, and
+        // the traceback that follows gets the same tempo.
+        2.0
+    }
+
     fn timeline_len(&self) -> usize {
         self.table.timeline_len()
     }

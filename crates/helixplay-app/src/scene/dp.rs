@@ -99,6 +99,12 @@ impl Driver for State {
         Scene::Dp
     }
 
+    fn speed(&self) -> f32 {
+        // Twelve cells and a traceback: half a second per cell reads as a table
+        // filling rather than a table appearing.
+        2.0
+    }
+
     fn timeline_len(&self) -> usize {
         self.table.timeline_len()
     }

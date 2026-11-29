@@ -6,7 +6,19 @@
 use bevy::prelude::Resource;
 
 /// Steps per second offered by the speed keys.
-const SPEEDS: [f32; 5] = [0.5, 1.0, 2.0, 4.0, 8.0];
+///
+/// Every scene opens on one of these notches, never between two of them:
+/// [`Playback::cycle_speed`] looks the current rate up in this table, and a
+/// speed that is not here would jump to a default notch on the first press.
+pub const SPEEDS: [f32; 5] = [0.5, 1.0, 2.0, 4.0, 8.0];
+
+/// Opening rate for a scene that does not ask for its own.
+///
+/// One state per second: most screens spend a state on one thing — a cell, a
+/// merge, a read — and a state that lands before its line is read teaches
+/// nothing. The table scenes open faster, because their states are a grid
+/// being filled rather than a sentence being spoken; see `Driver::speed`.
+pub const DEFAULT_SPEED: f32 = 1.0;
 
 /// Where the viewer is in the current trace.
 #[derive(Resource, Clone, Copy, Debug)]
@@ -23,7 +35,7 @@ impl Default for Playback {
     fn default() -> Self {
         Self {
             pos: 0.0,
-            speed: 2.0,
+            speed: DEFAULT_SPEED,
             // Opening on the first state, paused: a reader who has never seen
             // the screen needs the question before the answer starts moving.
             playing: false,
@@ -32,6 +44,14 @@ impl Default for Playback {
 }
 
 impl Playback {
+    /// A clock on the first state, paused, at `speed` steps per second.
+    pub fn opening(speed: f32) -> Self {
+        Self {
+            speed,
+            ..Self::default()
+        }
+    }
+
     /// Integer state to replay.
     pub fn tick(&self) -> usize {
         self.pos.max(0.0).floor() as usize
@@ -70,6 +90,16 @@ impl Playback {
     pub fn restart(&mut self) {
         self.pos = 0.0;
         self.playing = true;
+    }
+
+    /// Enters a scene: rewinds to its first state, plays, at that scene's tempo.
+    ///
+    /// The rate is a property of the screen, so entering one adopts it. `R`
+    /// keeps whatever the reader has since chosen — a deliberate "again" and a
+    /// jump to another screen are not the same request.
+    pub fn enter_scene(&mut self, speed: f32) {
+        self.restart();
+        self.speed = speed;
     }
 
     /// Steps the speed one notch up or down, keeping the cursor in place.
