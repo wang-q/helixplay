@@ -44,6 +44,12 @@
   `M` 换四档，一次只动一个旋钮：先在同一 `k` 上打开容错，再把 `k` 调大、调小。同一段读长
   的种子数是 5、7、3、7——`k` 大则少而可靠，`k` 小则多而容易碰巧。`E` 换样例（严格 / 差
   一位 / 短 k），`--k 5` 直接开到长窗口那一档。
+- **点阵与种子延伸**：两条序列当两根轴，凡是 `k` 个字完全一样的地方打一个点——**对角线就是
+  相同片段**。`k = 1` 时 20×16 的格子有 80 个点，看着全是噪声；按对角线把它们读成"段"，54 段
+  里只有 3 段够长（≥ 4 格），其余都是碰巧撞上的单个碱基。留下的段再沿对角线往外走，允许 2 个
+  错配，几截就接回一整段（末拍那段 13 格：11 个一样、2 个不一样，`11 − 2 = 9` 分）。
+  `M` 把种子从 1 个字换到 3 个字：点从 80 掉到 13，答案一个没变——种子省的是查找，不是结论。
+  `E` 换样例，第二个样例的目标里有两份同一段，点阵上会出现两条平行的强斜线。
 - **打分矩阵**：比对屏每格加的分从哪来？这张 21×21 的表（二十种残基加空位）就是答案。
   PAM250 的数是数出来的：R 换 K 两个都是碱性，`+3`；C 换 W 差得远，`-8`；同一种残基对
   自己最好看，所以对角线永远是这一行最大的数。右边一条比对逐列回表：字母按"同一个 / 同类 /
@@ -140,6 +146,11 @@ k-mer 种子那屏：上面是 k-mer 索引，中间是查询窗口，命中的�
 
 ![k-mer：命中即种子](docs/img/kmer.jpg)
 
+点阵那屏把两条序列当坐标轴：点连成的斜线才是"像"的地方，够长的斜线延伸到两头，橙红格是
+延伸时容许的那两个错配：
+
+![点阵与种子：斜线延伸成一段](docs/img/dotplot.jpg)
+
 多序列比对把那几条序列拼成一块，逐列扫过去标出保守列：
 
 ![多序列比对](docs/img/msa.jpg)
@@ -159,14 +170,14 @@ k-mer 种子那屏：上面是 k-mer 索引，中间是查询窗口，命中的�
 先按哪个键才能看到最值得看的那一步。卡片只读，`Esc` 或 `T` 关掉，`G` 换场景，`L` 中英
 切换；换场景后内容是下一个场景的。启动时默认不弹，底部提示行一直写着 `T 讲义`。
 
-十八屏十八份，各写在自己那一屏的文件里（`crates/helixplay-app/src/scene/<场景>.rs` 的
+十九屏十九份，各写在自己那一屏的文件里（`crates/helixplay-app/src/scene/<场景>.rs` 的
 `HANDOUT_n` 常量，中英各一句），按场景排成 2–4 段：密码子两段；游客、最小表、k-mer、
-邻接法、多序列比对、RNA、打分矩阵、k 均值聚类、测序拼接、密码史、共同 motif 三段；换零钱、编辑距离、
+邻接法、多序列比对、RNA、打分矩阵、k 均值聚类、测序拼接、密码史、共同 motif、点阵与种子三段；换零钱、编辑距离、
 比对与建树四段。不设固定小节，
 简单的屏不必凑满四节，难的屏也不会被四个框压成四句。写法照展签与图注的规矩：一段一件
 事、先说要紧的、每个颜色和线型都有交代、末段先让你猜再看结果；依据见
 [`docs/REFERENCE.md`](docs/REFERENCE.md) §5。`cargo test` 会查段数、不重复、中英不缺，
-单段不超过 80 字（英文 240 字符），并确认十八屏不是同一个段数。
+单段不超过 80 字（英文 240 字符），并确认十九屏不是同一个段数。
 
 ![讲义卡：换零钱](docs/img/handout.jpg)
 
@@ -185,7 +196,7 @@ cargo run -p helixplay-app -- --scene tree --windowed    # 直接打开树场景
 
 | 参数 | 说明 |
 | --- | --- |
-| `--scene codon\|magic\|change\|tour\|digest\|reversal\|sbh\|dp\|edit\|align\|kmer\|matrix\|tree\|nj\|cluster\|motif\|msa\|rna` | 打开哪个场景 |
+| `--scene codon\|magic\|change\|tour\|digest\|reversal\|sbh\|dp\|edit\|align\|kmer\|dotplot\|matrix\|tree\|nj\|cluster\|motif\|msa\|rna` | 打开哪个场景 |
 | `--gallery` | 启动就打开画廊（截图用） |
 | `--example <id>` | 内置样例 id（见下）；`--example AUG` 或任何三联体直接读那个密码子 |
 | `--mode global\|prefix\|local` | 比对递推式（树场景忽略） |
@@ -207,7 +218,7 @@ cargo run -p helixplay-app -- --scene tree --windowed    # 直接打开树场景
 改界面或讲义文案后要重拍时，不要一屏一条命令手跑：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools/shoot.ps1            # 十八屏 + 讲义卡 + 画廊 → shots/review/
+powershell -ExecutionPolicy Bypass -File tools/shoot.ps1            # 十九屏 + 讲义卡 + 画廊 → shots/review/
 powershell -ExecutionPolicy Bypass -File tools/shoot.ps1 -Set docs  # 刷新本文配图 → docs/img/
 py -3 tools/shot_stats.py bands shots/review/msa.png                # 构图先看数字，省得读整图
 ```
@@ -226,7 +237,7 @@ py -3 tools/shot_stats.py bands shots/review/msa.png                # 构图先�
 | R | 从头重播 |
 | G | 打开 / 关闭画廊（↑↓ 选择，Enter 打开） |
 | E | 换下一个样例；密码子场景里是下一个三联体 |
-| M | 切换参数：比对模式（全局 / 前缀 / 局部）、树的合并规则与距离模型（p / JC）、RNA 的计分表（数对 / 加上 G-U / 能量）、k-mer 的窗口长度与容错（四档）、排序反转的贪心 / 最优、打分矩阵的价目表（PAM250 / 统一打分），或测序拼接的两条走法 |
+| M | 切换参数：比对模式（全局 / 前缀 / 局部）、树的合并规则与距离模型（p / JC）、RNA 的计分表（数对 / 加上 G-U / 能量）、k-mer 的窗口长度与容错（四档）、点阵的种子长度（1/2/3 个字）、排序反转的贪心 / 最优、打分矩阵的价目表（PAM250 / 统一打分），或测序拼接的两条走法 |
 | A | 序列比对：空位价目三档轮换——逐格 1 → 开 3 续 1 → 开 2 续 1 |
 | I | 密码子卡片：平面结构式 ⇄ 三维模型 |
 | L | 中英切换 |
@@ -309,6 +320,8 @@ cargo run -p helixplay-core --example trace -- nj --example nj-rates        # Q 
 cargo run -p helixplay-core --example trace -- kmer --example kmer-read     # 索引 + 每个窗口的命中
 cargo run -p helixplay-core --example trace -- kmer --example kmer-sloppy   # 多一列差一位的命中
 cargo run -p helixplay-core --example trace -- kmer --k 5                   # 换窗口长度，看种子变少
+cargo run -p helixplay-core --example trace -- dotplot --example seed-hsp    # 点阵 + 最好的那一段
+cargo run -p helixplay-core --example trace -- dotplot --k 2 --pairs         # 换种子长度，列出全部段
 cargo run -p helixplay-core --example trace -- msa --example msa-reads      # 每次合并后的行
 cargo run -p helixplay-core --example trace -- motif --steps                # 64 种窗口搭配逐个打分
 cargo run -p helixplay-core --example trace -- matrix --example matrix-swaps --steps  # 每列查了哪一格

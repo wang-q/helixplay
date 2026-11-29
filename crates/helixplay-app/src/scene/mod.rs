@@ -15,6 +15,7 @@ pub mod change;
 pub mod cluster;
 pub mod codon;
 pub mod digest;
+pub mod dotplot;
 pub mod dp;
 pub mod edit;
 pub mod kmer;
@@ -67,6 +68,8 @@ pub enum Scene {
     Align,
     /// k-mer seeding: the cheap pass that decides where to align.
     Kmer,
+    /// Dot matrix: seeds, diagonals, and the pairs worth aligning.
+    DotPlot,
     /// Substitution scores: what one aligned column is worth.
     Matrix,
     /// k-means: points with no labels, grouped by distance.
@@ -175,7 +178,7 @@ impl Meta {
 }
 
 /// Every scene's metadata, in [`Scene::ALL`] order.
-pub static META: [&Meta; 18] = [
+pub static META: [&Meta; 19] = [
     &codon::META,
     &magic::META,
     &change::META,
@@ -187,6 +190,7 @@ pub static META: [&Meta; 18] = [
     &edit::META,
     &align::META,
     &kmer::META,
+    &dotplot::META,
     &matrix::META,
     &tree::META,
     &nj::META,
@@ -198,7 +202,7 @@ pub static META: [&Meta; 18] = [
 
 impl Scene {
     /// Every scene, in the order the gallery lists them.
-    pub const ALL: [Scene; 18] = [
+    pub const ALL: [Scene; 19] = [
         Scene::Codon,
         Scene::Magic,
         Scene::Change,
@@ -210,6 +214,7 @@ impl Scene {
         Scene::Edit,
         Scene::Align,
         Scene::Kmer,
+        Scene::DotPlot,
         Scene::Matrix,
         Scene::Tree,
         Scene::Nj,
@@ -351,7 +356,7 @@ pub trait Driver: Send + Sync {
 #[derive(Resource)]
 pub struct Demo {
     scene: Scene,
-    drivers: [Box<dyn Driver>; 18],
+    drivers: [Box<dyn Driver>; 19],
     /// Example id from the command line that matched nothing.
     pub unknown_example: Option<String>,
 }
@@ -376,6 +381,7 @@ impl Demo {
                 Box::new(edit::State::new(options)),
                 Box::new(align::State::new(options)),
                 Box::new(kmer::State::new(options)),
+                Box::new(dotplot::State::new(options)),
                 Box::new(matrix::State::new(options)),
                 Box::new(tree::State::new(options)),
                 Box::new(nj::State::new(options)),
@@ -509,6 +515,8 @@ pub enum ViewMarker {
     Tour,
     /// Entity belongs to the k-mer strips.
     Kmer,
+    /// Entity belongs to the dot matrix.
+    DotPlot,
     /// Entity belongs to the neighbour-joining tree.
     Nj,
     /// Entity belongs to the multiple-alignment block.
@@ -571,6 +579,7 @@ impl Plugin for ViewPlugin {
                 change::sync.run_if(in_change),
                 tour::sync.run_if(in_tour),
                 kmer::sync.run_if(in_kmer),
+                dotplot::sync.run_if(in_dotplot),
                 matrix::sync.run_if(in_matrix),
                 nj::sync.run_if(in_nj),
                 cluster::sync.run_if(in_cluster),
@@ -624,6 +633,11 @@ fn in_cluster(demo: Res<Demo>) -> bool {
 /// True while the k-mer strips are open.
 fn in_kmer(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Kmer
+}
+
+/// True while the dot matrix is open.
+fn in_dotplot(demo: Res<Demo>) -> bool {
+    demo.scene() == Scene::DotPlot
 }
 
 /// True while the substitution matrix is open.
@@ -834,6 +848,7 @@ mod tests {
                 Category::Pairwise,
                 Category::Pairwise,
                 Category::Pairwise,
+                Category::Pairwise,
                 Category::Phylogeny,
                 Category::Phylogeny,
                 Category::Phylogeny,
@@ -939,6 +954,7 @@ mod handout_tests {
             Scene::Edit,
             Scene::Align,
             Scene::Kmer,
+            Scene::DotPlot,
             Scene::Msa,
             Scene::Rna,
             Scene::Sbh,

@@ -19,6 +19,9 @@ use helixplay_core::change::{CoinTrace, EXAMPLES as CHANGE_EXAMPLES};
 use helixplay_core::cluster::{Action, ClusterTrace, EXAMPLES as CLUSTER_EXAMPLES};
 use helixplay_core::codon::{Codon, codon_count};
 use helixplay_core::digest::{DigestTrace, EXAMPLES as DIGEST_EXAMPLES, StepKind};
+use helixplay_core::dotplot::{
+    DotTrace, EXAMPLES as DOT_EXAMPLES, Hsp, Params as DotParams,
+};
 use helixplay_core::dp::EXAMPLES as DP_EXAMPLES;
 use helixplay_core::edit::EXAMPLES as EDIT_EXAMPLES;
 use helixplay_core::kmer::{EXAMPLES as KMER_EXAMPLES, KmerTrace, Params as KmerParams};
@@ -187,6 +190,18 @@ enum Command {
         /// Which walk to replay, when the spectrum supports more than one.
         #[arg(long, default_value_t = 0)]
         path: usize,
+    },
+    /// Print the dot matrix, its diagonals and the pairs worth aligning.
+    Dotplot {
+        /// Example id (see `examples`).
+        #[arg(long, default_value = "seed-hsp")]
+        example: String,
+        /// Seed length in bases.
+        #[arg(long, default_value_t = 1)]
+        k: usize,
+        /// List every high-scoring pair instead of just the best.
+        #[arg(long)]
+        pairs: bool,
     },
     /// Print the twenty classes of cyclic shifts and one comma-free set.
     Magic,
@@ -392,6 +407,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let mut trace = entry.trace();
             trace.choose(path);
             print_sbh(&trace);
+        }
+        Command::Dotplot { example, k, pairs } => {
+            let entry = DOT_EXAMPLES
+                .iter()
+                .find(|entry| entry.id == example)
+                .ok_or_else(|| format!("unknown example '{example}'"))?;
+            print_dotplot(&entry.trace(DotParams { k }), pairs);
         }
         Command::Magic => print_magic(),
         Command::Motif { example, steps } => {
@@ -683,6 +705,20 @@ fn examples() {
             trace.string_at(trace.timeline_len() - 1).len()
         );
     }
+    println!("dotplot examples");
+    for entry in DOT_EXAMPLES {
+        let trace = entry.trace(DotParams::default());
+        println!(
+            "  {:<12} {} x {}  {} seeds, {} runs, {} pairs, best {}",
+            entry.id,
+            trace.query().len(),
+            trace.target().len(),
+            trace.seeds().len(),
+            trace.runs().len(),
+            trace.hsps().len(),
+            trace.best_score()
+        );
+    }
     println!("motif examples");
     for entry in MOTIF_EXAMPLES {
         let trace = entry.trace();
@@ -830,6 +866,77 @@ fn print_magic() {
 }
 
 /// Prints the walk over the combinations, then the table of the best one.
+fn print_dotplot(trace: &DotTrace, pairs: bool) {
+    println!(
+        "k={}  {} x {} = {} cells",
+        trace.k(),
+        trace.query().len(),
+        trace.target().len(),
+        trace.cells()
+    );
+    println!(
+        "{} seeds in {} runs, {} survive the {}-base floor, {} pairs",
+        trace.seeds().len(),
+        trace.runs().len(),
+        trace.kept().len(),
+        helixplay_core::dotplot::MIN_SPAN,
+        trace.hsps().len()
+    );
+    let line = |hsp: &Hsp| {
+        format!(
+            "diagonal {:+} rows {}-{}  {}/{} bases, {} mismatches, score {}",
+            hsp.diagonal,
+            hsp.from + 1,
+            hsp.to + 1,
+            hsp.matches,
+            hsp.len(),
+            hsp.mismatches,
+            hsp.score()
+        )
+    };
+    if pairs {
+        for (index, hsp) in trace.hsps().iter().enumerate() {
+            let mark = if index == trace.best() { "*" } else { " " };
+            println!(" {mark} {}", line(hsp));
+        }
+    } else {
+        println!("best  {}", line(&trace.hsps()[trace.best()]));
+    }
+    let mut header = String::from("     ");
+    for base in trace.target() {
+        header.push(' ');
+        header.push(*base as char);
+    }
+    println!("{header}");
+    for (row, base) in trace.query().iter().enumerate() {
+        let mut text = format!("  {}  ", *base as char);
+        for column in 0..trace.target().len() {
+            let pair = trace
+                .hsps()
+                .iter()
+                .enumerate()
+                .filter(|(index, _)| pairs || *index == trace.best())
+                .find_map(|(_, hsp)| match trace.hsp_cell(hsp, row) {
+                    Some((at, agree)) if at == column => Some(agree),
+                    _ => None,
+                });
+            let kept = trace.kept().iter().any(|index| {
+                let run = trace.runs()[*index];
+                run.rows(trace.k()).contains(&row) && run.column(row) == column as isize
+            });
+            text.push(' ');
+            text.push(match (pair, trace.is_seed(row, column)) {
+                (Some(true), _) => '+',
+                (Some(false), _) => 'x',
+                (None, true) if kept => '#',
+                (None, true) => '.',
+                (None, false) => ' ',
+            });
+        }
+        println!("{text}");
+    }
+}
+
 fn print_motif(trace: &MotifTrace, steps: bool) {
     let best = trace.best();
     let starts: Vec<String> = trace.starts(best).iter().map(usize::to_string).collect();

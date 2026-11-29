@@ -151,7 +151,7 @@ Edit Distance*。84 页幻灯片，一路从"换零钱"这种一维问题推到"
 | 12 | Divide and Conquer | 49 | 备查：Hirschberg 线性空间比对 |
 | 13 | Graph Algorithms in Bioinformatics | 68 | **已用**：测序拼接做成了 `sbh` 场景（§2.11）；SSP→TSP 那段只进讲义 |
 | 14 | Genetic Pattern Matching 1 | 43 | 备查：重复序列与后缀树，`kmer` 的上位 |
-| 15 | Genetic Pattern Matching 2 | 40 | 备查：FASTA / BLAST 的启发式，说清种子在真实工具里干什么 |
+| 15 | Genetic Pattern Matching 2 | 40 | **已用**：点阵、种子与延伸做成了 `dotplot` 场景（§2.14）；BLAST 的统计显著性、近似匹配的 Landau-Vishkin 没取 |
 | 16 | Clustering Techniques | 55 | **已用**：k-means 做成了 `cluster` 场景（§2.10）；层次聚类那一半早就在 `tree`（UPGMA = 平均距离的凝聚）；团图 / CAST 没取 |
 | 17 | Tools, Datasets, and Applications | 40 | 备查：ClustalW、BLAST 等实际工具，`msa` 的落点 |
 | 18 | RNA and Protein Structure Prediction | 45 | **已用**：Nussinov 区间 DP 与最小环规则做成了 `rna` 场景（§2.6）；蛋白质那半（threading、分支限界）没取用 |
@@ -184,7 +184,7 @@ Blackboard 上没公开；2010 年之后没再开。**公开能拿到的完整�
 - **`O(n³)` 时间 / `O(n²)` 空间**：按长度递增填的是那张上三角，讲的正是"为什么这个顺序
   能保证两半都已算好"。
 
-**没取的**：`e(i,j)` 的堆叠项与环惩罚（`BASICS.md` §18 记了这一条）；讲义的圆形图、
+**没取的**：`e(i,j)` 的堆叠项与环惩罚（`BASICS.md` §19 记了这一条）；讲义的圆形图、
 hairpin / bulge / interior / multi-loop 的术语表（画面上用弧线，不用那套名词）；后半段的
 threading + 分支限界——那是一棵搜索树，和 `tour` 的网格只是形似，屏幕上讲不清。
 
@@ -363,6 +363,28 @@ AAC AAG AAU CAC CAG CAU CUA CUC CUG GAC GAG GAU GCC GCG GUA GUC GUG UUA UUC UUG
   也是先讲 8 条 1000 nt 有多可怕，再回头教穷举）。
 
 ---
+
+### 2.14 第 15 讲：点阵与种子延伸取了什么
+
+`dotplot` 场景只取这一讲里"点阵 → 过滤 → 延伸"这条线，也就是 pp. 6–8 与 pp. 18–19，再加
+p. 22 那三行 BLAST 的算法描述：
+
+- **点阵**（p. 6）：两条序列当两轴，短串完全一致处打点。讲义那张 12×15 的图用的是**一个
+  碱基**的种子，并特意说明"in this case, one nucleotide"——不是为了省事，而是要让点密到
+  只有对角线能看出来。屏幕上 `k = 1` 那一档照抄这个选择，80 个点的噪声是这一屏的开场。
+- **对角线**（p. 7）：够长的对角线才表示一段真相似。`MIN_SPAN = 4` 是屏幕上的门槛，不是
+  讲义的常数——讲义的例子没有给阈值，它用"above threshold length"一笔带过。
+- **延伸**（p. 18）：把一段精确匹配往外扩，允许少量错配，直到扩不动。屏幕把"少量"写死成
+  `BUDGET = 2`，用错配计数代替 BLAST 的分数阈值，理由写在 `BASICS.md` §17.5。
+- **算法骨架**（p. 22）："keyword search of all words of length w … local alignment
+  extension for each found keyword … output all local alignments with score > threshold"。
+  `dotplot` 实现的就是这三句，只是把 `w` 摊成 `M` 的三档（1/2/3）、把"score above
+  threshold"换成"mismatches within budget"。
+
+**没取的**：Landau-Vishkin 的 O(kn) 近似匹配（p. 11）、FASTA 的 `ktup` 与 diag 打分
+（p. 12–17）、BLAST 的统计部分（Karlin-Altschul 的 E 值，pp. 26 之后），以及 p. 23 那张
+用 BLOSUM62 邻域词表做的种子示例——它需要一张 20×20 的打分表在屏幕上轮转，`matrix` 那屏
+已经用它讲别的了。
 
 ## 3. 遗传密码轮（`NHGRI-CODE`）
 
