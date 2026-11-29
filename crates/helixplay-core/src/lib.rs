@@ -7,6 +7,7 @@
 pub mod align;
 pub mod amino;
 pub mod change;
+pub mod cluster;
 pub mod codon;
 pub mod digest;
 pub mod dp;

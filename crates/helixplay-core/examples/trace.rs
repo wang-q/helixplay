@@ -16,6 +16,7 @@ use helixplay_core::align::{
     AlignMode, AlignTrace, EXAMPLES as ALIGN_EXAMPLES, GapCost, align_with,
 };
 use helixplay_core::change::{CoinTrace, EXAMPLES as CHANGE_EXAMPLES};
+use helixplay_core::cluster::{Action, ClusterTrace, EXAMPLES as CLUSTER_EXAMPLES};
 use helixplay_core::codon::{Codon, codon_count};
 use helixplay_core::digest::{DigestTrace, EXAMPLES as DIGEST_EXAMPLES, StepKind};
 use helixplay_core::dp::EXAMPLES as DP_EXAMPLES;
@@ -188,6 +189,15 @@ enum Command {
         #[arg(long)]
         steps: bool,
     },
+    /// Print a k-means replay: every assignment and every recentring.
+    Cluster {
+        /// Example id (see `examples`).
+        #[arg(long, default_value = "cluster-chain")]
+        example: String,
+        /// How many clusters.
+        #[arg(long, default_value_t = 3)]
+        k: usize,
+    },
 }
 
 /// One codon's reading, or the whole table in wheel order.
@@ -354,6 +364,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let table = if flat { &FLAT } else { &PAM250 };
             print_matrix(&entry.trace(table), table, steps);
         }
+        Command::Cluster { example, k } => {
+            let entry = CLUSTER_EXAMPLES
+                .iter()
+                .find(|entry| entry.id == example)
+                .ok_or_else(|| format!("unknown example '{example}'"))?;
+            print_cluster(&entry.trace(k));
+        }
     }
     Ok(())
 }
@@ -434,6 +451,19 @@ fn examples() {
             entry.en,
             entry.taxa.len(),
             trace.max_depth
+        );
+    }
+    println!("cluster examples");
+    for entry in CLUSTER_EXAMPLES {
+        let trace = entry.trace(3);
+        println!(
+            "  {:<14} {} / {:<26} {} points, {} ticks, error {:.2}",
+            entry.id,
+            entry.zh,
+            entry.en,
+            trace.points().len(),
+            trace.timeline_len(),
+            trace.state_at(usize::MAX).distortion
         );
     }
     println!("matrix examples");
@@ -628,6 +658,40 @@ fn print_digest(trace: &DigestTrace) {
 }
 
 /// Prints the fold as a dot-bracket line, then optionally every cell's branches.
+fn print_cluster(trace: &ClusterTrace) {
+    println!(
+        "k={}  {} points  {} ticks  {} assignments  {} iterations  error {:.2}  converged {}",
+        trace.k(),
+        trace.points().len(),
+        trace.timeline_len(),
+        trace.assignments(),
+        trace.iterations(),
+        trace.state_at(usize::MAX).distortion,
+        trace.converged()
+    );
+    for (tick, step) in trace.steps().iter().enumerate() {
+        let sizes: Vec<String> = step.sizes().iter().map(usize::to_string).collect();
+        let centers: Vec<String> = step
+            .centers
+            .iter()
+            .map(|point| format!("({:.2},{:.2})", point.x, point.y))
+            .collect();
+        println!(
+            "  {:>2}  {:<8}  moved {:>2}  error {:>6.2}  sizes {}  centres {}",
+            tick,
+            match step.action {
+                Action::Seed => "seed",
+                Action::Assign => "assign",
+                Action::Recenter => "recentre",
+            },
+            step.moved,
+            step.distortion,
+            sizes.join(":"),
+            centers.join(" ")
+        );
+    }
+}
+
 fn print_matrix(trace: &MatrixTrace, table: &Substitution, steps: bool) {
     let mut top = String::new();
     let mut bottom = String::new();

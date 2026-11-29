@@ -12,6 +12,7 @@
 
 pub mod align;
 pub mod change;
+pub mod cluster;
 pub mod codon;
 pub mod digest;
 pub mod dp;
@@ -61,6 +62,8 @@ pub enum Scene {
     Kmer,
     /// Substitution scores: what one aligned column is worth.
     Matrix,
+    /// k-means: points with no labels, grouped by distance.
+    Cluster,
     /// UPGMA dendrogram.
     Tree,
     /// Neighbour joining: a tree with branch lengths.
@@ -122,6 +125,12 @@ pub enum Phase {
     Sort,
     /// Reading a finished block back, one column at a time.
     Scan,
+    /// k-means: the centres are placed and nothing is assigned yet.
+    Seed,
+    /// k-means: every point joins its nearest centre.
+    Assign,
+    /// k-means: every centre moves to the mean of its members.
+    Recenter,
 }
 
 /// What every scene publishes about itself: the gallery needs this without
@@ -151,7 +160,7 @@ impl Meta {
 }
 
 /// Every scene's metadata, in [`Scene::ALL`] order.
-pub static META: [&Meta; 14] = [
+pub static META: [&Meta; 15] = [
     &codon::META,
     &change::META,
     &tour::META,
@@ -164,13 +173,14 @@ pub static META: [&Meta; 14] = [
     &matrix::META,
     &tree::META,
     &nj::META,
+    &cluster::META,
     &msa::META,
     &rna::META,
 ];
 
 impl Scene {
     /// Every scene, in the order the gallery lists them.
-    pub const ALL: [Scene; 14] = [
+    pub const ALL: [Scene; 15] = [
         Scene::Codon,
         Scene::Change,
         Scene::Tour,
@@ -183,6 +193,7 @@ impl Scene {
         Scene::Matrix,
         Scene::Tree,
         Scene::Nj,
+        Scene::Cluster,
         Scene::Msa,
         Scene::Rna,
     ];
@@ -316,7 +327,7 @@ pub trait Driver: Send + Sync {
 #[derive(Resource)]
 pub struct Demo {
     scene: Scene,
-    drivers: [Box<dyn Driver>; 14],
+    drivers: [Box<dyn Driver>; 15],
     /// Example id from the command line that matched nothing.
     pub unknown_example: Option<String>,
 }
@@ -342,6 +353,7 @@ impl Demo {
                 Box::new(matrix::State::new(options)),
                 Box::new(tree::State::new(options)),
                 Box::new(nj::State::new(options)),
+                Box::new(cluster::State::new(options)),
                 Box::new(msa::State::new(options)),
                 Box::new(rna::State::new(options)),
             ],
@@ -478,6 +490,8 @@ pub enum ViewMarker {
     Reversal,
     /// Entity belongs to the substitution matrix.
     Matrix,
+    /// Entity belongs to the k-means plot.
+    Cluster,
 }
 
 /// Embedded fonts: proportional for prose, monospaced for residues and numbers.
@@ -523,6 +537,7 @@ impl Plugin for ViewPlugin {
                 kmer::sync.run_if(in_kmer),
                 matrix::sync.run_if(in_matrix),
                 nj::sync.run_if(in_nj),
+                cluster::sync.run_if(in_cluster),
                 msa::sync.run_if(in_msa),
                 rna::sync.run_if(in_rna),
                 digest::sync.run_if(in_digest),
@@ -556,6 +571,11 @@ fn in_change(demo: Res<Demo>) -> bool {
 /// True while the neighbour-joining tree is open.
 fn in_nj(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Nj
+}
+
+/// True while the k-means plot is open.
+fn in_cluster(demo: Res<Demo>) -> bool {
+    demo.scene() == Scene::Cluster
 }
 
 /// True while the k-mer strips are open.
@@ -753,6 +773,7 @@ mod tests {
                 Category::Pairwise,
                 Category::Pairwise,
                 Category::Pairwise,
+                Category::Phylogeny,
                 Category::Phylogeny,
                 Category::Phylogeny,
                 Category::Multiple,

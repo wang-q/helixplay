@@ -50,6 +50,15 @@ pub const BASE_COLORS: [Color; 4] = [
     Color::srgb(0.95, 0.60, 0.30),
     Color::srgb(0.35, 0.80, 0.52),
 ];
+/// Cluster colours, one per centre: four hues far enough apart to read as
+/// separate groups at a dot's size, and none of them the warm tone the centre
+/// arrows use.
+pub const CLUSTER_COLORS: [Color; 4] = [
+    Color::srgb(0.45, 0.85, 1.0),
+    Color::srgb(0.42, 0.95, 0.68),
+    Color::srgb(0.95, 0.55, 0.85),
+    Color::srgb(0.98, 0.86, 0.38),
+];
 /// Hydrophobic side chain.
 pub const GROUP_NONPOLAR: Color = Color::srgb(0.90, 0.74, 0.36);
 /// Uncharged polar side chain.

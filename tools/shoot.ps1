@@ -31,7 +31,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $exe = Join-Path $root 'target/debug/helixplay.exe'
 $clock = [System.Diagnostics.Stopwatch]::StartNew()
 
-$scenes = @('codon', 'change', 'tour', 'digest', 'reversal', 'dp', 'edit', 'align', 'kmer', 'matrix', 'tree', 'nj', 'msa', 'rna')
+$scenes = @('codon', 'change', 'tour', 'digest', 'reversal', 'dp', 'edit', 'align', 'kmer', 'matrix', 'tree', 'nj', 'cluster', 'msa', 'rna')
 $end = '9999'
 
 # README images. The align entry stops at tick 48, the last step of the filling

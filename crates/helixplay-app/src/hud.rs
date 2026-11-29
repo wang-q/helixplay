@@ -250,6 +250,9 @@ fn phase_text(demo: &Demo, tick: usize, len: usize, loc: &Loc) -> String {
         Phase::Scan => loc.text(Key::PhaseScan),
         Phase::Search => loc.text(Key::PhaseSearch),
         Phase::Sort => loc.text(Key::PhaseSort),
+        Phase::Seed => loc.text(Key::PhaseSeed),
+        Phase::Assign => loc.text(Key::PhaseAssign),
+        Phase::Recenter => loc.text(Key::PhaseRecenter),
     };
     format!("{phase} · {} {}/{}", loc.text(Key::Tick), tick + 1, len)
 }

@@ -152,7 +152,7 @@ Edit Distance*。84 页幻灯片，一路从"换零钱"这种一维问题推到"
 | 13 | Graph Algorithms in Bioinformatics | 68 | 备查：测序拼接与最短超串 |
 | 14 | Genetic Pattern Matching 1 | 43 | 备查：重复序列与后缀树，`kmer` 的上位 |
 | 15 | Genetic Pattern Matching 2 | 40 | 备查：FASTA / BLAST 的启发式，说清种子在真实工具里干什么 |
-| 16 | Clustering Techniques | 55 | **可补**：层次聚类与 k-means 的原始讲法，对应 `tree` 场景 |
+| 16 | Clustering Techniques | 55 | **已用**：k-means 做成了 `cluster` 场景（§2.10）；层次聚类那一半早就在 `tree`（UPGMA = 平均距离的凝聚）；团图 / CAST 没取 |
 | 17 | Tools, Datasets, and Applications | 40 | 备查：ClustalW、BLAST 等实际工具，`msa` 的落点 |
 | 18 | RNA and Protein Structure Prediction | 45 | **已用**：Nussinov 区间 DP 与最小环规则做成了 `rna` 场景（§2.6）；蛋白质那半（threading、分支限界）没取用 |
 | 19 | History of the Genetic Code | 45 | **可补**：Gamow 的菱形码与重叠码，`codon` 讲义可以再补的一层历史 |
@@ -244,6 +244,26 @@ threading + 分支限界——那是一棵搜索树，和 `tour` 的网格只是
 够宽"（`c_match·(n−k−1) + c_indel·2(k+1)` 那个判据）。要做得先想清楚这两件事。
 BLOSUM 也没接：它和 PAM 的差别是"数出来的方式"，屏上多一张 20×20 的表只会让人对着两堵
 数字墙比较，得不偿失。
+
+### 2.10 第 16 讲：k 均值取了什么
+
+`cluster` 场景取第 22–44 页，也就是"微阵列数据 → 点 → 距离 → k 均值"这条主线：
+
+- **第 23–25 页的"强度矩阵 → 成对距离 → 三维点"**：屏上的点就是"一个基因在两个条件下的
+  表达值"，两轴写着"条件 1 / 条件 2"，刻度 0–5 与讲义那张示例图一致。
+- **第 26–28 页的同质性与分离性**：讲义先用一张"好聚类"和一张"坏聚类"对照。屏上没有做
+  对照图，而是让 `M` 换 k 时自己显形——三团给 k=2 必然合、给 k=4 必然拆。
+- **第 35 页的平方误差**（`d(V,X) = Σ d(v_i,X)² / n`）：屏上右侧那条阶梯画的是它的分子
+  （平方误差和 SSE），比均值好读，单调性也一样。
+- **第 40 页的 Lloyd 算法**：原样照做——任意摆 k 个中心、归最近、重算均值、重复。屏上把它
+  拆成"分配 / 重算"两种动作各占一拍，因为讲义那句"注意这只给出局部最优"要让人亲眼看见。
+- **第 45–46 页的 conservative / greedy k-means**：没做。它每轮只搬一个点、且只在总代价
+  下降时才搬，拍数由"能改进的移动"决定，和现在的固定两步不是同一条时间轴。
+
+**没取的**：第 47–55 页的团图、corrupted cliques 与 CAST。它们是"先把距离阈值变成一张图、
+再找团"的另一条路，屏幕要画的是图而不是散点；而且阈值 θ 本身没有好坏，讲清楚要另开一屏。
+层次聚类（第 29–34 页）也没有在这一屏做，但 `tree` 就是它——UPGMA 是 `d_avg`，`M` 里的
+单链 / 全链对应 `d_min` / `d_max`。
 
 ---
 
@@ -395,6 +415,7 @@ Flash Player 在 2020 年底停止支持、Win11 已移除，原文件双击打�
 | `LOPRESTI-L7` | Lopresti 的 Lecture 7，部分酶切图谱（见 §2.7） | `crates/helixplay-core/src/digest.rs`、`docs/BASICS.md` §11 |
 | `LOPRESTI-L9` | Lopresti 的 Lecture 9，排序反转与断点（见 §2.8） | `crates/helixplay-core/src/reversal.rs`、`docs/BASICS.md` §12 |
 | `LOPRESTI-L11` | Lopresti 的 Lecture 11，替换矩阵那张 PAM250 表（见 §2.9） | `crates/helixplay-core/src/matrix.rs`、`docs/BASICS.md` §5.2 |
+| `LOPRESTI-L16` | Lopresti 的 Lecture 16，Lloyd 的 k 均值与平方误差（见 §2.10） | `crates/helixplay-core/src/cluster.rs`、`docs/BASICS.md` §13 |
 | `NHGRI-CODE` | NHGRI 的遗传密码轮（见 §3） | `crates/helixplay-core/src/codon.rs`、`app/scene/codon.rs` |
 | `FLASH-CODE` | Cavalcanti 的 Flash 课件（见 §4） | `docs/AMINO-ACIDS.md`、`docs/data/genetic-code.json` |
 | `MAYER-MULTIMEDIA` | Mayer 的多媒体学习原则（见 §5.4） | 各 `app/scene/<场景>.rs` 的 `HANDOUT_n` 与统计/旁白文案 |
