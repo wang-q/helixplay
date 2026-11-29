@@ -139,11 +139,9 @@ impl State {
             _ => AlignMode::Global,
         };
         let scoring = Scoring::default();
-        let gaps = if options.affine {
-            GapCost::affine()
-        } else {
-            GapCost::Linear
-        };
+        // The price list starts at per-column and the bar's second button walks
+        // it; `--affine` used to seed this, now `--turn 1` presses that button.
+        let gaps = GapCost::Linear;
         Self {
             index: 0,
             table: Table::new(EXAMPLES[0].trace_with(mode, scoring, gaps)),

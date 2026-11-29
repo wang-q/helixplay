@@ -201,7 +201,7 @@
 cargo run -p helixplay-app                                  # 打开查看器
 cargo run -p helixplay-app -- --windowed --scene tree        # 树场景，窗口模式
 cargo run -p helixplay-app -- --screenshot shots/a.png --tick 45 --scene align
-cargo run -p helixplay-app -- --screenshot shots/b.png --tick 45 --scene align --affine --example dna-indel
+cargo run -p helixplay-app -- --screenshot shots/b.png --tick 45 --scene align --turn 1 --example dna-indel
 cargo run -p helixplay-app -- --scene dp --windowed             # 动态编程（最小表）
 cargo run -p helixplay-app -- --scene change --windowed          # 换零钱（一维 DP）
 cargo run -p helixplay-app -- --scene tour --windowed            # 曼哈顿游客（网格最长路）

@@ -451,6 +451,12 @@ impl Demo {
                 None => demo.unknown_example = Some(id.to_owned()),
             }
         }
+        // `--turn` goes through the same door as the click, so a scripted state
+        // cannot drift from the one the bar produces. It runs last: "opened on
+        // this example, then pressed twice".
+        for slot in &options.turn {
+            demo.turn(*slot);
+        }
         demo
     }
 
@@ -884,6 +890,85 @@ mod tests {
         });
         assert_eq!(demo.unknown_example.as_deref(), Some("nope"));
         assert_eq!(demo.scene(), Scene::Change);
+    }
+
+    /// `--turn` and the click share the door, so a scripted state cannot drift
+    /// from the one the bar shows.
+    #[test]
+    fn the_turn_flag_presses_the_same_button_the_bar_does() {
+        let base = Demo::new(&Options {
+            scene: Some("align".to_owned()),
+            ..Default::default()
+        });
+        let scripted = Demo::new(&Options {
+            scene: Some("align".to_owned()),
+            turn: vec![1],
+            ..Default::default()
+        });
+        let mut clicked = Demo::new(&Options {
+            scene: Some("align".to_owned()),
+            ..Default::default()
+        });
+        clicked.turn(1);
+        for lang in [Lang::Zh, Lang::En] {
+            assert_eq!(scripted.knobs(lang)[1].value, clicked.knobs(lang)[1].value);
+        }
+        assert_eq!(
+            scripted.narration(0, Lang::Zh),
+            clicked.narration(0, Lang::Zh)
+        );
+        assert_ne!(
+            scripted.knobs(Lang::Zh)[1].value,
+            base.knobs(Lang::Zh)[1].value,
+            "the flag pressed nothing"
+        );
+    }
+
+    #[test]
+    fn a_flag_can_be_repeated() {
+        let mut clicked = Demo::new(&Options {
+            scene: Some("align".to_owned()),
+            ..Default::default()
+        });
+        clicked.turn(1);
+        clicked.turn(1);
+        let scripted = Demo::new(&Options {
+            scene: Some("align".to_owned()),
+            turn: vec![1, 1],
+            ..Default::default()
+        });
+        assert_eq!(
+            scripted.knobs(Lang::Zh)[1].value,
+            clicked.knobs(Lang::Zh)[1].value
+        );
+    }
+
+    /// `--scene cluster` used to be stuck on three groups: the k had no flag
+    /// and the only way to photograph another was to edit `State::new`.
+    #[test]
+    fn the_turn_flag_reaches_the_k_that_had_no_flag() {
+        let two = Demo::new(&Options {
+            scene: Some("cluster".to_owned()),
+            turn: vec![0],
+            ..Default::default()
+        });
+        assert_eq!(two.knobs(Lang::Zh)[0].value, "2");
+        let four = Demo::new(&Options {
+            scene: Some("cluster".to_owned()),
+            turn: vec![0, 0],
+            ..Default::default()
+        });
+        assert_eq!(four.knobs(Lang::Zh)[0].value, "4");
+    }
+
+    #[test]
+    fn the_energy_goal_is_one_press_not_a_flag() {
+        let energy = Demo::new(&Options {
+            scene: Some("rna".to_owned()),
+            turn: vec![0],
+            ..Default::default()
+        });
+        assert_eq!(energy.stats(0, Lang::En)[0], "goal energy · kcal/mol");
     }
 
     #[test]

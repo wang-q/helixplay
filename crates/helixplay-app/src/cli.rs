@@ -8,6 +8,8 @@ use std::path::PathBuf;
 use bevy::prelude::Resource;
 use clap::Parser;
 
+use crate::knobs;
+
 /// Startup options for the viewer.
 #[derive(Parser, Clone, Debug, Resource)]
 #[command(
@@ -31,6 +33,11 @@ pub struct Options {
     /// Built-in example id, e.g. `dna-global` or `apes`.
     #[arg(long)]
     pub example: Option<String>,
+    /// Press a bar button before the first frame: the slot, once per
+    /// occurrence. `--turn 1` presses the second button once and
+    /// `--turn 1 --turn 1` presses it twice, exactly as two clicks would.
+    #[arg(long, value_name = "SLOT", value_parser = knob_slot)]
+    pub turn: Vec<usize>,
     /// Freeze the clock on this tick instead of playing.
     #[arg(long)]
     pub tick: Option<usize>,
@@ -46,14 +53,6 @@ pub struct Options {
     /// Linkage for the tree: `average`, `single` or `complete`.
     #[arg(long)]
     pub linkage: Option<String>,
-    /// Price alignment gaps by run (open `-3`, extend `-1`) instead of per
-    /// column.
-    #[arg(long)]
-    pub affine: bool,
-    /// Start the RNA screen on energy instead of pair count, as if the goal
-    /// button had been pressed twice.
-    #[arg(long)]
-    pub energy: bool,
     /// Window length for the k-mer screen (2 to 8). The tolerance still comes
     /// from the example; the bar's button takes over from here.
     #[arg(long, value_name = "K", value_parser = k_window)]
@@ -93,13 +92,12 @@ impl Default for Options {
             capture_at: 3.0,
             scene: None,
             example: None,
+            turn: Vec::new(),
             tick: None,
             lang: None,
             mode: None,
             distance: None,
             linkage: None,
-            affine: false,
-            energy: false,
             k: None,
             help_card: false,
             handout: false,
@@ -141,6 +139,23 @@ fn k_window(value: &str) -> Result<usize, String> {
     }
 }
 
+/// The bar has at most [`knobs::MAX`] buttons and they are numbered from zero,
+/// so a slot past that is a typo rather than a scene-specific state.
+fn knob_slot(value: &str) -> Result<usize, String> {
+    let slot: usize = value
+        .parse()
+        .map_err(|_| format!("'{value}' is not a whole number"))?;
+    if slot < knobs::MAX {
+        Ok(slot)
+    } else {
+        Err(format!(
+            "the bar has at most {} buttons, so the slot is 0..{}; got {slot}",
+            knobs::MAX,
+            knobs::MAX
+        ))
+    }
+}
+
 /// Only PNG is writable: asking for `.jpg` makes Bevy log
 /// "The image format Jpeg is not supported" and leave a 0-byte file behind.
 fn png_path(value: &str) -> Result<PathBuf, String> {
@@ -167,6 +182,17 @@ mod tests {
         assert!(png_path("shots/A.PNG").is_ok());
         assert!(png_path("shots/a.jpg").is_err());
         assert!(png_path("shots/a").is_err());
+    }
+
+    #[test]
+    fn the_turn_flag_repeats_and_rejects_a_slot_the_bar_lacks() {
+        let twice = Options::try_parse_from(["helixplay", "--turn", "1", "--turn", "1"])
+            .expect("two presses parse");
+        assert_eq!(twice.turn, vec![1, 1]);
+        let none = Options::try_parse_from(["helixplay"]).expect("defaults parse");
+        assert!(none.turn.is_empty(), "a scene opens on its own settings");
+        assert!(Options::try_parse_from(["helixplay", "--turn", "2"]).is_err());
+        assert!(Options::try_parse_from(["helixplay", "--turn", "x"]).is_err());
     }
 
     #[test]

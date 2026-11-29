@@ -212,14 +212,18 @@ cargo run -p helixplay-app -- --scene tree --windowed    # 直接打开树场景
 | `--scene codon\|frames\|magic\|change\|tour\|digest\|reversal\|sbh\|dp\|edit\|align\|kmer\|dotplot\|matrix\|tree\|nj\|cluster\|motif\|msa\|rna` | 打开哪个场景 |
 | `--gallery` | 启动就打开画廊（截图用） |
 | `--example <id>` | 内置样例 id（见下）；`--example AUG` 或任何三联体直接读那个密码子 |
+| `--turn <槽位>` | 启动时把控制条上的按钮按一下，可重复：`--turn 1 --turn 1` 按两次。槽位从 0 数，最多两格 |
 | `--mode global\|prefix\|local` | 比对递推式（树场景忽略） |
-| `--affine` | 比对场景启动即用仿射空位（开 3 续 1），等同把「空位价目」拨一格 |
-| `--energy` | RNA 场景启动即按能量计分，等同把「目标」拨两格 |
 | `--k <K>` | k-mer 场景的窗口长度（2–8），容错仍取样例的；点过控制条上的 k 后由按钮接管 |
 | `--distance p\|jc` | 树的距离模型：p 距离或 Jukes–Cantor 修正（邻接法同样认） |
 | `--linkage average\|single\|complete` | 树的合并规则：平均（UPGMA）/ 单链 / 全链 |
 | `--lang zh\|en` | 界面语言 |
 | `--tick N` | 冻结在第 N 个状态（用于截图；超过末尾会被夹到末态） |
+
+`--mode` / `--distance` / `--linkage` / `--k` / `--view` / `--figure` 是"命名状态"，读起来
+比"按几次"清楚，留着；**只有"按一下就换一档"的那种不再各占一个旗标**——仿射空位是
+`--turn 1`，RNA 的能量目标是 `--turn 0`，k 均值的 2 组 / 4 组是 `--turn 0` / `--turn 0 --turn 0`。
+拍非默认状态的图、或在脚本里复现某一档，都用这一条。
 | `--windowed` | 窗口模式 |
 | `--width / --height` | 窗口尺寸（逻辑像素），截图时有用 |
 | `--screenshot <path>` | 截一帧 PNG 后退出（窗口是隐藏的：不盖桌面、不抢焦点） |

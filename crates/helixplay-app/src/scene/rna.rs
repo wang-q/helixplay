@@ -128,18 +128,13 @@ pub struct State {
 }
 
 impl State {
-    /// Builds the first example for the command line.
-    pub fn new(options: &Options) -> Self {
-        let scoring = if options.energy {
-            Scoring {
-                rule: PairRule::Wobble,
-                objective: Objective::Energy,
-            }
-        } else {
-            Scoring {
-                rule: PairRule::Wobble,
-                objective: Objective::Pairs,
-            }
+    /// Builds the first example with the middle goal: pairs under the wobble
+    /// rule. The bar's goal button walks the three from there (`--turn 0`
+    /// reaches energy), which is why the goal is not a flag of its own.
+    pub fn new(_options: &Options) -> Self {
+        let scoring = Scoring {
+            rule: PairRule::Wobble,
+            objective: Objective::Pairs,
         };
         Self {
             index: 0,
