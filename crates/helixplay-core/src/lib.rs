@@ -15,6 +15,7 @@ pub mod edit;
 pub mod kmer;
 pub mod magic;
 pub mod matrix;
+pub mod motif;
 pub mod msa;
 pub mod nj;
 pub mod reversal;

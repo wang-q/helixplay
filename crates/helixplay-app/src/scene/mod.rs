@@ -20,6 +20,7 @@ pub mod edit;
 pub mod kmer;
 pub mod magic;
 pub mod matrix;
+pub mod motif;
 pub mod msa;
 pub mod nj;
 pub mod reversal;
@@ -74,6 +75,8 @@ pub enum Scene {
     Tree,
     /// Neighbour joining: a tree with branch lengths.
     Nj,
+    /// One short window per sequence, lined up by profile score.
+    Motif,
     /// Several sequences spliced into one block.
     Msa,
     /// RNA folding: the most base pairs one sequence can form.
@@ -172,7 +175,7 @@ impl Meta {
 }
 
 /// Every scene's metadata, in [`Scene::ALL`] order.
-pub static META: [&Meta; 17] = [
+pub static META: [&Meta; 18] = [
     &codon::META,
     &magic::META,
     &change::META,
@@ -188,13 +191,14 @@ pub static META: [&Meta; 17] = [
     &tree::META,
     &nj::META,
     &cluster::META,
+    &motif::META,
     &msa::META,
     &rna::META,
 ];
 
 impl Scene {
     /// Every scene, in the order the gallery lists them.
-    pub const ALL: [Scene; 17] = [
+    pub const ALL: [Scene; 18] = [
         Scene::Codon,
         Scene::Magic,
         Scene::Change,
@@ -210,6 +214,7 @@ impl Scene {
         Scene::Tree,
         Scene::Nj,
         Scene::Cluster,
+        Scene::Motif,
         Scene::Msa,
         Scene::Rna,
     ];
@@ -343,7 +348,7 @@ pub trait Driver: Send + Sync {
 #[derive(Resource)]
 pub struct Demo {
     scene: Scene,
-    drivers: [Box<dyn Driver>; 17],
+    drivers: [Box<dyn Driver>; 18],
     /// Example id from the command line that matched nothing.
     pub unknown_example: Option<String>,
 }
@@ -372,6 +377,7 @@ impl Demo {
                 Box::new(tree::State::new(options)),
                 Box::new(nj::State::new(options)),
                 Box::new(cluster::State::new(options)),
+                Box::new(motif::State::new(options)),
                 Box::new(msa::State::new(options)),
                 Box::new(rna::State::new(options)),
             ],
@@ -516,6 +522,8 @@ pub enum ViewMarker {
     Matrix,
     /// Entity belongs to the k-means plot.
     Cluster,
+    /// Entity belongs to the motif search.
+    Motif,
 }
 
 /// Embedded fonts: proportional for prose, monospaced for residues and numbers.
@@ -563,6 +571,7 @@ impl Plugin for ViewPlugin {
                 matrix::sync.run_if(in_matrix),
                 nj::sync.run_if(in_nj),
                 cluster::sync.run_if(in_cluster),
+                motif::sync.run_if(in_motif),
                 msa::sync.run_if(in_msa),
                 rna::sync.run_if(in_rna),
                 digest::sync.run_if(in_digest),
@@ -622,6 +631,11 @@ fn in_matrix(demo: Res<Demo>) -> bool {
 /// True while the multiple-alignment block is open.
 fn in_msa(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Msa
+}
+
+/// True while the shared-motif search is open.
+fn in_motif(demo: Res<Demo>) -> bool {
+    demo.scene() == Scene::Motif
 }
 
 /// True while the partial-digest search is open.
@@ -821,6 +835,7 @@ mod tests {
                 Category::Phylogeny,
                 Category::Phylogeny,
                 Category::Multiple,
+                Category::Multiple,
                 Category::Structure,
             ]
         );
@@ -912,6 +927,7 @@ mod handout_tests {
             Scene::Rna,
             Scene::Sbh,
             Scene::Magic,
+            Scene::Motif,
         ] {
             let demo = Demo::new(&Options {
                 scene: Some(format!("{scene:?}").to_ascii_lowercase()),

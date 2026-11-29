@@ -144,7 +144,7 @@ Edit Distance*。84 页幻灯片，一路从"换零钱"这种一维问题推到"
 | 5 | Perl Programming 2 | 50 | 备查：同上 |
 | 6 | Perl Programming 3 | 32 | 备查：同上 |
 | 7 | Restriction Mapping | 36 | **已用**：部分酶切图谱做成了 `digest` 场景（§2.7）；双酶切没取 |
-| 8 | Finding Regulatory Motifs in DNA Sequences | 68 | 备查：motif 的搜索树，项目没做这题 |
+| 8 | Finding Regulatory Motifs in DNA Sequences | 68 | **已用**：穷举 + profile 打分做成了 `motif` 场景（§2.13）；Gold Bug 类比、Median String 与搜索树遍历没取 |
 | 9 | Greedy Algorithms and Genome Rearrangements | 48 | **已用**：排序反转做成了 `reversal` 场景（§2.8），断点那一段正是 `change` 贪心反例的正统讲法 |
 | 10 | Dynamic Programming: Edit Distance | 84 | **已用**：§2.2 那四张表全部出自这里 |
 | 11 | Dynamic Programming: Variations | 51 | **部分已用**：PAM250 那张表做成了 `matrix` 场景（§2.9）；带状比对与 BLOSUM 没取，局部对齐早就在 `align` 的 `M` 里 |
@@ -180,7 +180,7 @@ Blackboard 上没公开；2010 年之后没再开。**公开能拿到的完整�
 - **`O(n³)` 时间 / `O(n²)` 空间**：按长度递增填的是那张上三角，讲的正是"为什么这个顺序
   能保证两半都已算好"。
 
-**没取的**：`e(i,j)` 的实际能量值与堆叠项（`BASICS.md` §17 记了这一条）；讲义的圆形图、
+**没取的**：`e(i,j)` 的实际能量值与堆叠项（`BASICS.md` §18 记了这一条）；讲义的圆形图、
 hairpin / bulge / interior / multi-loop 的术语表（画面上用弧线，不用那套名词）；后半段的
 threading + 分支限界——那是一棵搜索树，和 `tour` 的网格只是形似，屏幕上讲不清。
 
@@ -324,6 +324,39 @@ AAC AAG AAU CAC CAG CAU CUA CUC CUG GAC GAG GAU GCC GCG GUA GUC GUG UUA UUC UUG
 逐对校验过（`core/magic.rs` 的 `the_listed_set_is_comma_free`）。它**没有**简洁的封闭式
 规则——"首位最小""首位 < 次位""有序三元组"等五种写法都到不了 20，最好的一种只有 16 枚；
 能凑满的是"按类序贪心 + 换序重启"。所以屏上只说"存在这样一组"，不说"按某条规则必得"。
+
+### 2.13 第 8 讲：共同 motif 取了什么（`motif` 屏）
+
+这一讲先把问题摊开：不知道图案、也不知道位置（pp.18），于是只剩"把窗口的所有搭配都试一遍"
+一条路。屏上取的就是这条路的**穷举那一半**，而且只取到"能看见分数"这一步。
+
+- **p.36、p.41 的 profile 与 Score**：把 t 条序列按起点 `s = (s1, …, st)` 对齐、每列数四种
+  碱基各几个，`Score(s, DNA)` 是**每列最大计数之和**（p.41 那张 4 行 × 8 列的表就是这个
+  意思）。屏幕上的 4 行 × l 列表格、每列把最大的那个数点亮，照的是这两页。
+- **p.43–p.45 的 BruteForceMotifSearch**：起点从 `(1,…,1)` 走到 `(n−l+1,…,n−l+1)`，
+  组合数 `(n−l+1)^t`，每个组合算一次 `lt`，总复杂度 `O(l·t·n^t)`。**屏上的时间轴就是这段
+  伪代码的循环**：一拍一个组合，最后一拍报出最优起点。
+- **p.56 的进位写法**：`a = 1, c = 2, g = 3, t = 4`，"就像不写 0 的 4 进制数数"——屏幕上的
+  里程表进位（第一条序列变化最快）是同一件事。
+- **p.35、p.39 的记号**：`t` 条序列、`n` 每条长度、`l` 图案长度、`s` 起点数组，统计面板直接
+  用这四个量（序列 3 · 长度 7 · 窗口 4 · 组合 64）。
+
+**没取的**：
+
+- **pp.19–31 的 Gold Bug 类比**（爱伦·坡的密码、字母与 l-tuple 频次）。它是这一讲最漂亮的
+  开场，但那需要另一屏：一段密文 + 一张频次表 + 逐字映射，和 motif 的网格不是同一张画面。
+  讲义第一段只用一句话说"位置和图案都不知道"，没有借这个类比。
+- **pp.46–55 的 Median String 重述**（Hamming 距离 `dH`、`TotalDistance`、`Score +
+  TotalDistance = l·t`、`4^l` 比 `(n−l+1)^t` 小）。它是同一件事换个方向说，屏幕上再摆一份
+  只会让"到底在最大化还是最小化"变糊。`kmer` 的讲义里已经有一句"数错几个"的读法。
+- **pp.58–67 的搜索树与遍历**（`NextLeaf` / `AllLeaves` / `NextVertex` / DFS）。屏上走的是
+  `AllLeaves` 那样的顺序，但**没画树**：这棵树不剪任何东西，画出来只是把同一串组合换个顺序
+  走一遍，形状还会和 `digest` 那棵搜索树撞车。真正会剪枝的分支限界（optimistic score）不在
+  这一讲里，也就不在屏上。
+- **样例规模**：讲义的挑战题是 20 条 600 nt 的序列、`(15,4)` motif（p.12），组合数是
+  `586^20`。屏幕用 3 条 7 nt、`l = 4`，因为 `4³ = 64` 刚好能一拍一格走完，而且
+  `(n−l+1)^t` 这个数在旁白里一念就懂——讲义要的正是这种"能算清"的小例子（p.43 的文字版
+  也是先讲 8 条 1000 nt 有多可怕，再回头教穷举）。
 
 ---
 
@@ -476,6 +509,7 @@ Flash Player 在 2020 年底停止支持、Win11 已移除，原文件双击打�
 | `LOPRESTI-L9` | Lopresti 的 Lecture 9，排序反转与断点（见 §2.8） | `crates/helixplay-core/src/reversal.rs`、`docs/BASICS.md` §12 |
 | `LOPRESTI-L11` | Lopresti 的 Lecture 11，替换矩阵那张 PAM250 表（见 §2.9） | `crates/helixplay-core/src/matrix.rs`、`docs/BASICS.md` §5.2 |
 | `LOPRESTI-L16` | Lopresti 的 Lecture 16，Lloyd 的 k 均值与平方误差（见 §2.10） | `crates/helixplay-core/src/cluster.rs`、`docs/BASICS.md` §13 |
+| `LOPRESTI-L8` | Lopresti 的 Lecture 8，motif 的 profile、Score 与穷举（见 §2.13） | `crates/helixplay-core/src/motif.rs`、`docs/BASICS.md` §16 |
 | `NHGRI-CODE` | NHGRI 的遗传密码轮（见 §3） | `crates/helixplay-core/src/codon.rs`、`app/scene/codon.rs` |
 | `FLASH-CODE` | Cavalcanti 的 Flash 课件（见 §4） | `docs/AMINO-ACIDS.md`、`docs/data/genetic-code.json` |
 | `MAYER-MULTIMEDIA` | Mayer 的多媒体学习原则（见 §5.4） | 各 `app/scene/<场景>.rs` 的 `HANDOUT_n` 与统计/旁白文案 |

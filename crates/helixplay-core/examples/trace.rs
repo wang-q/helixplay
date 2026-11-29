@@ -28,6 +28,9 @@ use helixplay_core::magic::{
 use helixplay_core::matrix::{
     EXAMPLES as MATRIX_EXAMPLES, FLAT, MatrixTrace, PAM250, Substitution, Verdict,
 };
+use helixplay_core::motif::{
+    BASES as MOTIF_BASES, EXAMPLES as MOTIF_EXAMPLES, MotifTrace,
+};
 use helixplay_core::msa::{EXAMPLES as MSA_EXAMPLES, MsaTrace};
 use helixplay_core::nj::{EXAMPLES as NJ_EXAMPLES, NjTrace};
 use helixplay_core::reversal::{EXAMPLES as REVERSAL_EXAMPLES, ReversalTrace, Strategy};
@@ -180,6 +183,15 @@ enum Command {
     },
     /// Print the twenty classes of cyclic shifts and one comma-free set.
     Magic,
+    /// Print the profile search: every combination, then the winning table.
+    Motif {
+        /// Example id (see `examples`).
+        #[arg(long, default_value = "motif-clean")]
+        example: String,
+        /// Print every combination with its score.
+        #[arg(long)]
+        steps: bool,
+    },
     /// Print the filled triangle, the branches of every cell and the fold.
     Rna {
         /// Example id (see `examples`).
@@ -361,6 +373,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             print_sbh(&trace);
         }
         Command::Magic => print_magic(),
+        Command::Motif { example, steps } => {
+            let entry = MOTIF_EXAMPLES
+                .iter()
+                .find(|entry| entry.id == example)
+                .ok_or_else(|| format!("unknown example '{example}'"))?;
+            print_motif(&entry.trace(), steps);
+        }
         Command::Rna {
             example,
             wobble,
@@ -609,6 +628,27 @@ fn examples() {
             trace.string_at(trace.timeline_len() - 1).len()
         );
     }
+    println!("motif examples");
+    for entry in MOTIF_EXAMPLES {
+        let trace = entry.trace();
+        let starts: Vec<String> = trace
+            .starts(trace.best())
+            .iter()
+            .map(usize::to_string)
+            .collect();
+        println!(
+            "  {:<12} {} / {:<26} {} seqs of {}: l={}, {} combos, best {} at {}",
+            entry.id,
+            entry.zh,
+            entry.en,
+            trace.rows().len(),
+            trace.rows().first().map_or(0, Vec::len),
+            trace.length(),
+            trace.count(),
+            trace.best_score(),
+            starts.join(" ")
+        );
+    }
     println!("partial digest examples");
     for entry in DIGEST_EXAMPLES {
         let trace = entry.trace();
@@ -732,6 +772,63 @@ fn print_magic() {
             "COLLISION"
         }
     );
+}
+
+/// Prints the walk over the combinations, then the table of the best one.
+fn print_motif(trace: &MotifTrace, steps: bool) {
+    let best = trace.best();
+    let starts: Vec<String> = trace.starts(best).iter().map(usize::to_string).collect();
+    let consensus = String::from_utf8_lossy(&trace.consensus(best)).to_string();
+    println!(
+        "{} sequences   length {}   windows {}   combinations {}",
+        trace.rows().len(),
+        trace.length(),
+        trace.windows(),
+        trace.count()
+    );
+    for (row, sequence) in trace.rows().iter().enumerate() {
+        println!("  s{}  {}", row + 1, String::from_utf8_lossy(sequence));
+    }
+    println!(
+        "best   starts {}   score {}/{}   consensus {consensus}",
+        starts.join(" "),
+        trace.best_score(),
+        trace.rows().len() * trace.length()
+    );
+    let profile = trace.profile(best);
+    println!();
+    println!(
+        "  base  {}",
+        (1..=trace.length())
+            .map(|slot| format!("{slot:>4}"))
+            .collect::<String>()
+    );
+    for (slot, base) in MOTIF_BASES.iter().enumerate() {
+        let counts: String = profile
+            .iter()
+            .map(|column| format!("{:>4}", column[slot]))
+            .collect();
+        println!("  {}     {counts}", *base as char);
+    }
+    let maxima: String = profile
+        .iter()
+        .map(|column| format!("{:>4}", column.iter().copied().max().unwrap_or(0)))
+        .collect();
+    println!("  max   {maxima}   = {}", trace.best_score());
+    if steps {
+        println!();
+        println!("   #  starts        score  consensus");
+        for index in 0..trace.count() {
+            let starts: Vec<String> =
+                trace.starts(index).iter().map(usize::to_string).collect();
+            println!(
+                "  {index:>3}  {:<12} {:>5}  {}",
+                starts.join(" "),
+                trace.score(index),
+                String::from_utf8_lossy(&trace.consensus(index))
+            );
+        }
+    }
 }
 
 /// Prints the search as it ran: each placement, each cut, each step back.

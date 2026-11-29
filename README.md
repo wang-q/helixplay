@@ -62,6 +62,10 @@
 - **多序列比对**：渐进式。先用两两得分定一棵引导树，每轮把最像的两块并成一块；已经并好的
   那一块按整体参与下一次比对（profile），不再逐条插到中间去。合完之后逐列扫一遍，
   标出保守列（同一列全是同一个残基）。
+- **共同 motif**：这一屏两头都是空的——不知道图案长什么样，也不知道它在每条序列的第几位。
+  每条序列各取一段窗口，把窗口按列摞起来数四种碱基各几个；每列最多的那个数加起来就是这组
+  窗口的分，满分是"三条完全一样"。窗口像里程表一样从左往右进位，64 种搭配逐个走完，分数
+  爬到 12 就停住。末拍标出的三个起点不在同一个位置——这正是"位置也不知道"的后果。
 - **部分酶切图谱**：胶上只有一堆片段长度，切点在哪？最长的片段就是整条链，两端由此已知；
   此后每一步看剩下的最大长度 `y`，它要么离左端 `y`、要么离右端 `y`。放一个位点时，它欠的
   每个距离都得还在片段池里——缺一条，这一支立刻砍掉，然后往回撤。这是全项目唯一一条
@@ -134,6 +138,11 @@ k-mer 种子那屏：上面是 k-mer 索引，中间是查询窗口，命中的�
 
 ![多序列比对](docs/img/msa.jpg)
 
+共同 motif 那屏，上半是三条序列（高亮的是当前取的那一段），下半是这组窗口的计数表，每列
+最多的那个数点亮，加起来就是左下角那个分数：
+
+![共同 motif：一组窗口的计数表](docs/img/motif.jpg)
+
 测序拼接那屏读的是图：方框是 (l−1)-mer，弧线上是读串，绿的是走过的、橙的是这一步，
 向下绕回去的那条说明图不是一条直链（`M` 换另一条走法）：
 
@@ -144,13 +153,14 @@ k-mer 种子那屏：上面是 k-mer 索引，中间是查询窗口，命中的�
 先按哪个键才能看到最值得看的那一步。卡片只读，`Esc` 或 `T` 关掉，`G` 换场景，`L` 中英
 切换；换场景后内容是下一个场景的。启动时默认不弹，底部提示行一直写着 `T 讲义`。
 
-十七屏十七份，各写在自己那一屏的文件里（`crates/helixplay-app/src/scene/<场景>.rs` 的
+十八屏十八份，各写在自己那一屏的文件里（`crates/helixplay-app/src/scene/<场景>.rs` 的
 `HANDOUT_n` 常量，中英各一句），按场景排成 2–4 段：密码子两段；游客、最小表、k-mer、
-邻接法、多序列比对、RNA、打分矩阵、k 均值聚类、测序拼接、密码史三段；换零钱、编辑距离、比对与建树四段。不设固定小节，
+邻接法、多序列比对、RNA、打分矩阵、k 均值聚类、测序拼接、密码史、共同 motif 三段；换零钱、编辑距离、
+比对与建树四段。不设固定小节，
 简单的屏不必凑满四节，难的屏也不会被四个框压成四句。写法照展签与图注的规矩：一段一件
 事、先说要紧的、每个颜色和线型都有交代、末段先让你猜再看结果；依据见
 [`docs/REFERENCE.md`](docs/REFERENCE.md) §5。`cargo test` 会查段数、不重复、中英不缺，
-单段不超过 80 字（英文 240 字符），并确认十七屏不是同一个段数。
+单段不超过 80 字（英文 240 字符），并确认十八屏不是同一个段数。
 
 ![讲义卡：换零钱](docs/img/handout.jpg)
 
@@ -169,7 +179,7 @@ cargo run -p helixplay-app -- --scene tree --windowed    # 直接打开树场景
 
 | 参数 | 说明 |
 | --- | --- |
-| `--scene codon\|magic\|change\|tour\|digest\|reversal\|sbh\|dp\|edit\|align\|kmer\|matrix\|tree\|nj\|cluster\|msa\|rna` | 打开哪个场景 |
+| `--scene codon\|magic\|change\|tour\|digest\|reversal\|sbh\|dp\|edit\|align\|kmer\|matrix\|tree\|nj\|cluster\|motif\|msa\|rna` | 打开哪个场景 |
 | `--gallery` | 启动就打开画廊（截图用） |
 | `--example <id>` | 内置样例 id（见下）；`--example AUG` 或任何三联体直接读那个密码子 |
 | `--mode global\|prefix\|local` | 比对递推式（树场景忽略） |
@@ -189,7 +199,7 @@ cargo run -p helixplay-app -- --scene tree --windowed    # 直接打开树场景
 改界面或讲义文案后要重拍时，不要一屏一条命令手跑：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools/shoot.ps1            # 十七屏 + 讲义卡 + 画廊 → shots/review/
+powershell -ExecutionPolicy Bypass -File tools/shoot.ps1            # 十八屏 + 讲义卡 + 画廊 → shots/review/
 powershell -ExecutionPolicy Bypass -File tools/shoot.ps1 -Set docs  # 刷新本文配图 → docs/img/
 py -3 tools/shot_stats.py bands shots/review/msa.png                # 构图先看数字，省得读整图
 ```
@@ -249,6 +259,8 @@ py -3 tools/shot_stats.py bands shots/review/msa.png                # 构图先�
 | `nj-strains` | 邻接法 | 六个菌株，枝长全为正，深度分五档 |
 | `msa-reads` | 多序列比对 | 四条 read，中间有一段共同的 `ACGT` 核心 |
 | `msa-protein` | 多序列比对 | 三条短肽，末尾长短不一：短的两条要垫空位 |
+| `motif-clean` | 共同 motif | 三条 7 nt 序列，各取一段都是 `ATGC`：64 种搭配里唯一满分 12 |
+| `motif-noisy` | 共同 motif | 第三条差一个字母：最优 11/12，第三列只有两条一致 |
 | `rna-stem` | RNA 二级结构 | `GGGAAAUCCC`：三档茎 + 四碱基环，两条规则下折法相同 |
 | `rna-wobble` | RNA 二级结构 | `GGCAAAAGCCUUUU`：G-U 算不算决定折成哪一个（3 对 vs 4 对） |
 | `rna-split` | RNA 二级结构 | `GGGAAAACCCAAAAUU`：一个发夹，外加右边一段独立的茎 |
@@ -288,6 +300,7 @@ cargo run -p helixplay-core --example trace -- nj --example nj-rates        # Q 
 cargo run -p helixplay-core --example trace -- kmer --example kmer-read     # 索引 + 每个窗口的命中
 cargo run -p helixplay-core --example trace -- kmer --example kmer-sloppy   # 多一列差一位的命中
 cargo run -p helixplay-core --example trace -- msa --example msa-reads      # 每次合并后的行
+cargo run -p helixplay-core --example trace -- motif --steps                # 64 种窗口搭配逐个打分
 cargo run -p helixplay-core --example trace -- matrix --example matrix-swaps --steps  # 每列查了哪一格
 cargo run -p helixplay-core --example trace -- cluster --example cluster-trap          # 每拍的归属与误差
 cargo run -p helixplay-core --example trace -- rna --example rna-stem       # 点括号行 + 配对
@@ -351,7 +364,7 @@ tools/                   字体子集、网页打包脚本
 
 | 文件 | 内容 |
 | --- | --- |
-| [`docs/BASICS.md`](docs/BASICS.md) | 基础正文：密码子、换零钱、曼哈顿游客、编辑距离、动态编程、打分比对、替换矩阵、k-mer 种子、系统发生树与邻接法、多序列比对 |
+| [`docs/BASICS.md`](docs/BASICS.md) | 基础正文：密码子、换零钱、曼哈顿游客、编辑距离、动态编程、打分比对、替换矩阵、k-mer 种子、系统发生树与邻接法、多序列比对、聚类、测序拼接、密码史、共同 motif |
 | [`docs/REFERENCE.md`](docs/REFERENCE.md) | 参考文献清单：讲义站点、章节到场景的映射、引用键 |
 | [`docs/AMINO-ACIDS.md`](docs/AMINO-ACIDS.md) | 从 Flash 课件里解出来的 20 种氨基酸数值与 17 套密码表 |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | 架构决策、时间轴语义、扩展清单 |

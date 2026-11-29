@@ -1,0 +1,755 @@
+//! A shared motif: which window in each sequence lines up best.
+//!
+//! No recurrence and no pruning: the screen walks every combination of windows
+//! in odometer order, scores the profile each one forms, and keeps the best.
+//! The clock is that walk, one combination per step, because seeing the score
+//! climb and then stop is the lesson — brute force works here only because the
+//! numbers are tiny, and the number of combinations is what lecture 8 spends a
+//! tree pruning.
+
+use bevy::prelude::*;
+
+use helixplay_core::motif::{BASES, EXAMPLES, Example, MotifTrace};
+
+use crate::cli::Options;
+use crate::loc::{Lang, Phrase};
+use crate::playback::Playback;
+use crate::scene::{
+    BOTTOM_GUTTER, BuildCtx, Demo, Driver, Meta, Phase, Scene, TOP_GUTTER, ViewMarker,
+};
+use crate::theme;
+
+/// What the gallery and the subtitle call this scene.
+pub static META: Meta = Meta {
+    scene: Scene::Motif,
+    name: Phrase::new("共同 motif", "Shared motif"),
+    subtitle: Phrase::new(
+        "模式发现 · 模式与位置都不知道",
+        "Motif · neither pattern nor place",
+    ),
+    tagline: Phrase::new(
+        "每条序列各取一段窗口，比谁拼出来的表最整齐",
+        "One window per sequence: which combination fits best",
+    ),
+    category: crate::scene::Category::Multiple,
+    aliases: &["motif", "profile", "pattern"],
+    handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
+};
+
+const HANDOUT_1: Phrase = Phrase::new(
+    "这一屏找的是“藏在每条序列里的同一小段”。motif 长 l、每条序列取一个窗口，位置不知道、图案也不知道，所以只能把窗口的所有搭配都试一遍。",
+    "The screen hunts one short stretch that sits in every sequence. With motif length l and one window per sequence, both the place and the pattern are unknown, so every combination of windows gets tried.",
+);
+const HANDOUT_2: Phrase = Phrase::new(
+    "每一拍把当前这一组窗口叠成一张表：四行是碱基、四列是位置。每列最多的那个数加起来就是分数，所以“三条全一致”得 12，“差一个”只有 11。",
+    "Each step stacks the current windows into one table: four rows of bases, four columns of positions. The largest count in each column, summed, is the score - so three matching windows give 12 and one mismatch gives 11.",
+);
+const HANDOUT_3: Phrase = Phrase::new(
+    "窗口像里程表一样从左往右进位，64 种搭配逐个走完。先猜：三条序列里 motif 会不会落在同一个位置？再看末拍标出来的三个起点。",
+    "The windows carry like an odometer, left first, through all 64 combinations. Guess first: does the motif land in the same place in all three sequences? Then check the three starts marked at the end.",
+);
+
+const OPENING: Phrase = Phrase::new(
+    "每条序列各取一段，怎么搭最像同一个 motif？",
+    "One window per sequence: which combination looks most alike?",
+);
+const WALKING: Phrase = Phrase::new("起点", "starts");
+const SCORE: Phrase = Phrase::new("分", "score");
+const SO_FAR: Phrase = Phrase::new("目前最高", "best so far");
+const ANSWER: Phrase = Phrase::new("最优在起点", "the best starts at");
+const COLUMN_OFF: Phrase = Phrase::new(
+    "有一列只有两条一致，所以到不了满分",
+    "one column agrees on only two, so it falls short",
+);
+
+/// Sequence rows and their cells.
+const ROW_STEP: f32 = 76.0;
+/// Gap between two cells in a row.
+const GAP: f32 = 3.0;
+/// Space between the sequences and the profile table.
+const BLOCK_GAP: f32 = 38.0;
+/// Header row over the profile columns.
+const HEADER: f32 = 26.0;
+/// Profile cell height and row step.
+const PROF_H: f32 = 40.0;
+const PROF_STEP: f32 = 46.0;
+/// Space under the table for the score line.
+const SCORE_BAND: f32 = 44.0;
+
+/// Where everything sits for the current window.
+#[derive(Clone, Copy, Debug)]
+pub struct Layout {
+    /// Size of a sequence cell.
+    pub cell: Vec2,
+    /// Vertical step between sequence rows.
+    pub row: f32,
+    /// Centre of the first cell of the first row.
+    pub first: Vec2,
+    /// Centre of the profile's top-left cell.
+    pub profile: Vec2,
+    /// Size of one profile cell.
+    pub profile_cell: Vec2,
+    /// Horizontal step between profile columns.
+    pub profile_col: f32,
+    /// Vertical step between profile rows.
+    pub profile_row: f32,
+    /// Centre of the score line.
+    pub score: Vec2,
+    /// Font size of a sequence letter.
+    pub letter: f32,
+    /// Font size of a profile count.
+    pub digit: f32,
+}
+
+impl Default for Layout {
+    fn default() -> Self {
+        Self::compute(Vec2::new(1600.0, 900.0), 3, 7, 4)
+    }
+}
+
+impl Layout {
+    /// Fits `rows` sequences of `width` letters over a table `length` wide.
+    pub fn compute(window: Vec2, rows: usize, width: usize, length: usize) -> Self {
+        let span = (window.x - 280.0).max(240.0);
+        let seats = width.max(1) as f32;
+        let cell_w = ((span - (seats - 1.0) * GAP) / seats).clamp(26.0, 68.0);
+        let cell = Vec2::new(cell_w, cell_w * 0.92);
+        let block = rows as f32 * ROW_STEP
+            + BLOCK_GAP
+            + HEADER
+            + BASES.len() as f32 * PROF_STEP
+            + SCORE_BAND;
+        let top = (BOTTOM_GUTTER - TOP_GUTTER) * 0.5 + block * 0.5;
+        let run = width.max(1) as f32 * cell_w + (width.max(1) - 1) as f32 * GAP;
+        let first = Vec2::new(-run * 0.5 + cell_w * 0.5, top - cell.y * 0.5);
+        let table_top = top - rows as f32 * ROW_STEP - BLOCK_GAP - HEADER - PROF_H * 0.5;
+        let profile = Vec2::new(
+            -(length as f32 * PROF_STEP) * 0.5 + PROF_STEP * 0.5,
+            table_top,
+        );
+        Self {
+            cell,
+            row: ROW_STEP,
+            first,
+            profile,
+            profile_cell: Vec2::new(PROF_STEP - 6.0, PROF_H),
+            profile_col: PROF_STEP,
+            profile_row: PROF_STEP,
+            score: Vec2::new(0.0, table_top - BASES.len() as f32 * PROF_STEP),
+            letter: (cell_w * 0.38).clamp(13.0, 26.0),
+            digit: (PROF_STEP * 0.34).clamp(11.0, 19.0),
+        }
+    }
+
+    /// Centre of the cell at `slot` of sequence `row`.
+    pub fn base_cell(&self, row: usize, slot: usize) -> Vec2 {
+        self.first
+            + Vec2::new(slot as f32 * (self.cell.x + GAP), -(row as f32) * self.row)
+    }
+
+    /// Centre of the profile cell at `column` of base `base`.
+    pub fn profile_cell_at(&self, base: usize, column: usize) -> Vec2 {
+        self.profile
+            + Vec2::new(
+                column as f32 * self.profile_col,
+                -(base as f32) * self.profile_row,
+            )
+    }
+
+    /// Centre of the column header above `column`.
+    pub fn header_at(&self, column: usize) -> Vec2 {
+        self.profile
+            + Vec2::new(
+                column as f32 * self.profile_col,
+                self.profile_cell.y * 0.5 + HEADER * 0.6,
+            )
+    }
+
+    /// Where the row label of `base` sits, left of the table.
+    pub fn row_label_at(&self, base: usize) -> Vec2 {
+        let cell = self.profile_cell_at(base, 0);
+        Vec2::new(cell.x - self.profile_cell.x * 0.5 - 18.0, cell.y)
+    }
+}
+
+/// A filled rectangle: a sequence cell or a profile count.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Plate {
+    /// Cell at `slot` of sequence `row`.
+    Sequence {
+        /// Sequence index.
+        row: usize,
+        /// Position in the sequence.
+        slot: usize,
+    },
+    /// Count of `base` in `column`.
+    Profile {
+        /// Base index, in [`BASES`] order.
+        base: usize,
+        /// Position inside the window.
+        column: usize,
+    },
+}
+
+/// A text line belonging to a plate, or to the frame around it.
+#[derive(Component)]
+pub enum Part {
+    /// The letter inside a sequence cell.
+    Base {
+        /// Sequence index.
+        row: usize,
+        /// Position in the sequence.
+        slot: usize,
+    },
+    /// The count inside a profile cell.
+    Count {
+        /// Base index.
+        base: usize,
+        /// Position inside the window.
+        column: usize,
+    },
+    /// Position number above the table.
+    Header {
+        /// Column index.
+        column: usize,
+    },
+    /// Base letter left of the table.
+    RowLabel {
+        /// Base index.
+        base: usize,
+    },
+    /// The score line under the table.
+    Score,
+    /// The name of each sequence, left of its row.
+    RowName {
+        /// Sequence index.
+        row: usize,
+    },
+}
+
+/// One example being searched, plus where it is drawn.
+pub struct State {
+    trace: MotifTrace,
+    example: Example,
+    layout: Layout,
+    revision: u64,
+}
+
+impl State {
+    /// Opens the example asked for on the command line, else the first.
+    pub fn new(options: &Options) -> Self {
+        let example = options
+            .example
+            .as_deref()
+            .and_then(|id| EXAMPLES.iter().find(|entry| entry.id == id).copied())
+            .unwrap_or(EXAMPLES[0]);
+        Self {
+            trace: Example::trace(&example),
+            example,
+            layout: Layout::default(),
+            revision: 0,
+        }
+    }
+
+    /// Clamps a tick to the trace.
+    fn clamp(&self, tick: usize) -> usize {
+        tick.min(self.trace.timeline_len() - 1)
+    }
+}
+
+impl Driver for State {
+    fn scene(&self) -> Scene {
+        Scene::Motif
+    }
+
+    fn timeline_len(&self) -> usize {
+        self.trace.timeline_len()
+    }
+
+    fn phase(&self, _tick: usize) -> Phase {
+        Phase::Search
+    }
+
+    fn stats(&self, tick: usize, lang: Lang) -> Vec<String> {
+        let trace = &self.trace;
+        let tick = self.clamp(tick);
+        let dash = "—";
+        let running = match trace.best_by(tick) {
+            Some(index) => trace.score(index).to_string(),
+            None => dash.to_owned(),
+        };
+        let current = match trace.index_at(tick) {
+            Some(index) => trace.score(index).to_string(),
+            None => dash.to_owned(),
+        };
+        vec![
+            format!(
+                "{} {} · {} {}",
+                COUNT_ROWS.get(lang),
+                trace.rows().len(),
+                COUNT_LEN.get(lang),
+                trace.rows().first().map_or(0, Vec::len)
+            ),
+            format!(
+                "{} {} · {} {}",
+                COUNT_WINDOWS.get(lang),
+                trace.windows(),
+                COUNT_COMBOS.get(lang),
+                trace.count()
+            ),
+            format!("{} {current}", SCORE_HERE.get(lang)),
+            format!("{} {running}", SCORE_BEST.get(lang)),
+        ]
+    }
+
+    fn narration(&self, tick: usize, lang: Lang) -> String {
+        let trace = &self.trace;
+        let tick = self.clamp(tick);
+        if tick == 0 {
+            let combos = format!(
+                "{} {}^{} = {}",
+                COUNT_COMBOS.get(lang),
+                trace.windows(),
+                trace.rows().len(),
+                trace.count()
+            );
+            return format!("{}\n{combos}", OPENING.get(lang));
+        }
+        let Some(index) = trace.index_at(tick) else {
+            return OPENING.get(lang).to_owned();
+        };
+        let starts: Vec<String> =
+            trace.starts(index).iter().map(usize::to_string).collect();
+        let score = trace.score(index);
+        if trace.is_final(tick) {
+            let full = trace.rows().len() * trace.length();
+            let tail = if score < full {
+                COLUMN_OFF.get(lang)
+            } else {
+                ""
+            };
+            return format!(
+                "{} ({}) · {} {score}/{full}  {tail}",
+                ANSWER.get(lang),
+                starts.join(" "),
+                SCORE.get(lang)
+            );
+        }
+        let running = trace.best_by(tick).map_or(0, |best| trace.score(best));
+        format!(
+            "{} ({}) · {} {score} · {} {running}",
+            WALKING.get(lang),
+            starts.join(" "),
+            SCORE.get(lang),
+            SO_FAR.get(lang)
+        )
+    }
+
+    fn example_name(&self, lang: Lang) -> String {
+        match lang {
+            Lang::Zh => self.example.zh.to_owned(),
+            Lang::En => self.example.en.to_owned(),
+        }
+    }
+
+    fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    fn next_example(&mut self) {
+        let index = EXAMPLES
+            .iter()
+            .position(|entry| entry.id == self.example.id)
+            .unwrap_or(0);
+        self.set_example(EXAMPLES[(index + 1) % EXAMPLES.len()]);
+    }
+
+    fn toggle_parameter(&mut self) {}
+
+    fn select_example(&mut self, id: &str) -> bool {
+        let Some(example) = EXAMPLES.iter().find(|entry| entry.id == id).copied() else {
+            return false;
+        };
+        self.set_example(example);
+        true
+    }
+
+    fn build(&mut self, ctx: &mut BuildCtx) {
+        self.layout = Layout::compute(
+            ctx.window,
+            self.trace.rows().len(),
+            self.trace.rows().first().map_or(0, Vec::len),
+            self.trace.length(),
+        );
+        render(ctx, self.layout, &self.trace);
+        self.revision += 1;
+    }
+
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
+impl State {
+    /// Switches examples, rebuilding the search.
+    fn set_example(&mut self, example: Example) {
+        if example.id == self.example.id {
+            return;
+        }
+        self.example = example;
+        self.trace = Example::trace(&example);
+        self.revision += 1;
+    }
+}
+
+/// Stats labels kept next to the code that prints them.
+const COUNT_ROWS: Phrase = Phrase::new("序列", "sequences");
+const COUNT_LEN: Phrase = Phrase::new("长度", "length");
+const COUNT_WINDOWS: Phrase = Phrase::new("窗口", "windows");
+const COUNT_COMBOS: Phrase = Phrase::new("组合", "combinations");
+const SCORE_HERE: Phrase = Phrase::new("当前", "now");
+const SCORE_BEST: Phrase = Phrase::new("最优", "best");
+
+/// Spawns the plates, the letters and the table frame.
+fn render(ctx: &mut BuildCtx, layout: Layout, trace: &MotifTrace) {
+    let mono = ctx.mono.clone();
+    for row in 0..trace.rows().len() {
+        ctx.commands.spawn((
+            Text2d::new(format!("s{}", row + 1)),
+            TextFont {
+                font: mono.clone().into(),
+                font_size: 14.0.into(),
+                ..default()
+            },
+            TextColor(theme::TEXT_DIM),
+            Transform::from_xyz(0.0, 0.0, 2.0),
+            Part::RowName { row },
+            ViewMarker::Motif,
+        ));
+        for slot in 0..trace.rows()[row].len() {
+            let at = layout.base_cell(row, slot);
+            ctx.commands.spawn((
+                Sprite::from_color(theme::NEUTRAL, layout.cell),
+                Transform::from_xyz(at.x, at.y, 0.0),
+                Plate::Sequence { row, slot },
+                ViewMarker::Motif,
+            ));
+            ctx.commands.spawn((
+                Text2d::new(String::from(trace.rows()[row][slot] as char)),
+                TextFont {
+                    font: mono.clone().into(),
+                    font_size: layout.letter.into(),
+                    ..default()
+                },
+                TextColor(theme::TEXT),
+                Transform::from_xyz(at.x, at.y, 2.0),
+                Part::Base { row, slot },
+                ViewMarker::Motif,
+            ));
+        }
+    }
+    for column in 0..trace.length() {
+        let at = layout.header_at(column);
+        ctx.commands.spawn((
+            Text2d::new((column + 1).to_string()),
+            TextFont {
+                font: mono.clone().into(),
+                font_size: 13.0.into(),
+                ..default()
+            },
+            TextColor(theme::TEXT_DIM),
+            Transform::from_xyz(at.x, at.y, 2.0),
+            Part::Header { column },
+            ViewMarker::Motif,
+        ));
+    }
+    for (base, letter) in BASES.iter().enumerate() {
+        let at = layout.row_label_at(base);
+        ctx.commands.spawn((
+            Text2d::new(String::from(*letter as char)),
+            TextFont {
+                font: mono.clone().into(),
+                font_size: layout.digit.into(),
+                ..default()
+            },
+            TextColor(theme::TEXT_SECONDARY),
+            Transform::from_xyz(at.x, at.y, 2.0),
+            Part::RowLabel { base },
+            ViewMarker::Motif,
+        ));
+        for column in 0..trace.length() {
+            let at = layout.profile_cell_at(base, column);
+            ctx.commands.spawn((
+                Sprite::from_color(theme::NEUTRAL, layout.profile_cell),
+                Transform::from_xyz(at.x, at.y, 0.0),
+                Plate::Profile { base, column },
+                ViewMarker::Motif,
+            ));
+            ctx.commands.spawn((
+                Text2d::new("0"),
+                TextFont {
+                    font: mono.clone().into(),
+                    font_size: layout.digit.into(),
+                    ..default()
+                },
+                TextColor(theme::TEXT_DIM),
+                Transform::from_xyz(at.x, at.y, 2.0),
+                Part::Count { base, column },
+                ViewMarker::Motif,
+            ));
+        }
+    }
+    ctx.commands.spawn((
+        Text2d::new(""),
+        TextFont {
+            font: ctx.font.clone().into(),
+            font_size: 22.0.into(),
+            ..default()
+        },
+        TextColor(theme::TEXT),
+        Transform::from_xyz(0.0, 0.0, 2.0),
+        Part::Score,
+        ViewMarker::Motif,
+    ));
+}
+
+/// Repaints the window highlight, the table and the score line.
+pub fn sync(
+    demo: Res<Demo>,
+    playback: Res<Playback>,
+    loc: Res<crate::loc::Loc>,
+    mut plates: Query<(&Plate, &mut Sprite)>,
+    mut parts: Query<(&Part, &mut Text2d, &mut TextColor, &mut Transform)>,
+    mut frame: Local<Option<(usize, u64, Lang)>>,
+) {
+    let Some(state) = demo.driver::<State>() else {
+        return;
+    };
+    let tick = state.clamp(playback.tick());
+    let key = (tick, state.revision, loc.lang);
+    if *frame == Some(key) {
+        return;
+    }
+    *frame = Some(key);
+
+    let trace = &state.trace;
+    let layout = state.layout;
+    let index = trace.index_at(tick);
+    let starts = index.map(|index| trace.starts(index)).unwrap_or_default();
+    let profile = index.map(|index| trace.profile(index)).unwrap_or_default();
+    let best = trace.best_by(tick);
+    let settled = trace.is_final(tick);
+
+    for (plate, mut sprite) in &mut plates {
+        sprite.color = match plate {
+            Plate::Sequence { row, slot } => {
+                let inside = starts.get(*row).is_some_and(|start| {
+                    *slot >= *start && *slot < *start + trace.length()
+                });
+                let champion = settled
+                    && starts.get(*row).is_some_and(|start| {
+                        *slot >= *start && *slot < *start + trace.length()
+                    });
+                if champion {
+                    theme::mix(theme::BG, theme::MATCH, 0.34)
+                } else if inside {
+                    theme::mix(theme::BG, theme::WARM, 0.26)
+                } else {
+                    theme::mix(theme::BG, theme::NEUTRAL, 0.75)
+                }
+            }
+            Plate::Profile { base, column } => {
+                let count = profile
+                    .get(*column)
+                    .and_then(|row| row.get(*base))
+                    .copied()
+                    .unwrap_or(0);
+                let top = profile.get(*column).is_some_and(|row| {
+                    row.iter().copied().max() == Some(count) && count > 0
+                });
+                if top {
+                    theme::mix(theme::BG, theme::WARM, 0.30)
+                } else if count > 0 {
+                    theme::mix(theme::BG, theme::NEUTRAL, 0.9)
+                } else {
+                    theme::mix(theme::BG, theme::NEUTRAL, 0.45)
+                }
+            }
+        };
+    }
+
+    for (part, mut text, mut color, mut transform) in &mut parts {
+        match part {
+            Part::Base { row, slot } => {
+                transform.translation.x = layout.base_cell(*row, *slot).x;
+                transform.translation.y = layout.base_cell(*row, *slot).y;
+                *color = TextColor(theme::TEXT);
+            }
+            Part::RowName { row } => {
+                let at = layout.base_cell(*row, 0);
+                transform.translation.x = at.x - layout.cell.x * 0.5 - 20.0;
+                transform.translation.y = at.y;
+            }
+            Part::Header { column } => {
+                let at = layout.header_at(*column);
+                transform.translation.x = at.x;
+                transform.translation.y = at.y;
+            }
+            Part::RowLabel { base } => {
+                let at = layout.row_label_at(*base);
+                transform.translation.x = at.x;
+                transform.translation.y = at.y;
+            }
+            Part::Count { base, column } => {
+                let at = layout.profile_cell_at(*base, *column);
+                transform.translation.x = at.x;
+                transform.translation.y = at.y;
+                let count = profile
+                    .get(*column)
+                    .and_then(|row| row.get(*base))
+                    .copied()
+                    .unwrap_or(0);
+                let label = count.to_string();
+                if text.0 != label {
+                    text.0 = label;
+                }
+                let top = profile.get(*column).is_some_and(|row| {
+                    row.iter().copied().max() == Some(count) && count > 0
+                });
+                *color = TextColor(if top {
+                    theme::TEXT
+                } else if count > 0 {
+                    theme::TEXT_SECONDARY
+                } else {
+                    theme::TEXT_DIM
+                });
+            }
+            Part::Score => {
+                transform.translation.x = layout.score.x;
+                transform.translation.y = layout.score.y;
+                let label = match index {
+                    Some(index) => {
+                        let score = trace.score(index);
+                        match loc.lang {
+                            Lang::Zh => format!("{score} {}", SCORE.get(loc.lang)),
+                            Lang::En => format!("{} {score}", SCORE.get(loc.lang)),
+                        }
+                    }
+                    None => String::new(),
+                };
+                if text.0 != label {
+                    text.0 = label;
+                }
+                *color = TextColor(if settled && best == index {
+                    theme::MATCH
+                } else {
+                    theme::TEXT
+                });
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use helixplay_core::motif::base_index;
+
+    fn layout() -> Layout {
+        Layout::compute(Vec2::new(1600.0, 900.0), 3, 7, 4)
+    }
+
+    #[test]
+    fn sequence_cells_do_not_overlap() {
+        let layout = layout();
+        let mut seen = Vec::new();
+        for row in 0..3 {
+            for slot in 0..7 {
+                seen.push(layout.base_cell(row, slot));
+            }
+        }
+        assert_eq!(seen.len(), 21);
+        for (index, point) in seen.iter().enumerate() {
+            assert!(
+                !seen[index + 1..].contains(point),
+                "two cells share {point:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_table_sits_under_the_sequences() {
+        let layout = layout();
+        let lowest = layout.base_cell(2, 0).y - layout.cell.y * 0.5;
+        let highest = layout.header_at(0).y;
+        assert!(
+            highest < lowest,
+            "table {highest} is not below the rows {lowest}"
+        );
+        assert!(layout.score.y < layout.profile_cell_at(3, 0).y);
+        assert!(layout.score.y > -450.0 + BOTTOM_GUTTER - 1.0);
+    }
+
+    #[test]
+    fn the_table_is_centred_on_the_sequences() {
+        let layout = layout();
+        let left = layout.base_cell(0, 0).x - layout.cell.x * 0.5;
+        let right = layout.base_cell(0, 6).x + layout.cell.x * 0.5;
+        assert!((left + right).abs() < 0.01);
+        let table_left =
+            layout.profile_cell_at(0, 0).x - layout.profile_cell.x * 0.5 - 30.0;
+        let table_right = layout.profile_cell_at(0, 3).x + layout.profile_cell.x * 0.5;
+        assert!((table_left + table_right).abs() < 40.0);
+    }
+
+    #[test]
+    fn the_grid_fits_the_window() {
+        let layout = layout();
+        let left = layout.base_cell(0, 0).x - layout.cell.x * 0.5;
+        let right = layout.base_cell(0, 6).x + layout.cell.x * 0.5;
+        assert!(left > -800.0 && right < 800.0);
+        let top = layout.base_cell(0, 0).y + layout.cell.y * 0.5;
+        assert!(top < 450.0 - TOP_GUTTER + 1.0);
+    }
+
+    #[test]
+    fn the_steps_run_from_question_to_answer() {
+        let state = State::new(&Options::default());
+        let trace = &state.trace;
+        assert_eq!(state.timeline_len(), trace.count() + 2);
+        for tick in 0..state.timeline_len() {
+            assert!(!state.narration(tick, Lang::Zh).is_empty());
+            assert!(!state.narration(tick, Lang::En).is_empty());
+            assert_eq!(state.stats(tick, Lang::Zh).len(), 4);
+        }
+    }
+
+    #[test]
+    fn both_examples_are_selectable() {
+        let mut state = State::new(&Options::default());
+        assert_eq!(state.example.id, "motif-clean");
+        assert!(state.select_example("motif-noisy"));
+        assert_eq!(state.trace.best_score(), 11);
+        assert!(!state.select_example("nope"));
+        state.next_example();
+        assert_eq!(state.example.id, "motif-clean");
+    }
+
+    #[test]
+    fn the_answer_marks_three_different_windows() {
+        let state = State::new(&Options::default());
+        let last = state.timeline_len() - 1;
+        assert!(state.trace.is_final(last));
+        let starts = state.trace.starts(state.trace.index_at(last).unwrap());
+        assert_eq!(starts, vec![0, 1, 2]);
+    }
+
+    #[test]
+    fn a_letter_is_read_off_the_sequence_it_belongs_to() {
+        let state = State::new(&Options::default());
+        let rows = state.trace.rows();
+        assert_eq!(rows.len(), 3);
+        assert_eq!(base_index(rows[0][0]), Some(0), "A");
+        assert_eq!(base_index(rows[0][1]), Some(3), "T");
+    }
+}
