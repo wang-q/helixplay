@@ -62,6 +62,33 @@ impl GapCost {
         }
     }
 
+    /// Price lists the alignment scene cycles with `A`: every column the same,
+    /// the demo's steep opening, then an opening cheap enough that two short
+    /// runs beat one long one. The third entry exists to show that the numbers,
+    /// not the word "affine", decide whether runs merge.
+    pub const PRESETS: [Self; 3] = [
+        Self::Linear,
+        Self::Affine {
+            open: -3,
+            extend: -1,
+        },
+        Self::Affine {
+            open: -2,
+            extend: -1,
+        },
+    ];
+
+    /// Next price list in [`GapCost::PRESETS`], wrapping back to the first.
+    ///
+    /// Prices outside the table start the cycle from the beginning rather than
+    /// from whichever entry happens to be nearest.
+    pub fn next(self) -> Self {
+        match Self::PRESETS.iter().position(|preset| *preset == self) {
+            Some(index) => Self::PRESETS[(index + 1) % Self::PRESETS.len()],
+            None => Self::PRESETS[0],
+        }
+    }
+
     /// True when runs are priced by `open`/`extend` rather than per column.
     pub fn is_affine(self) -> bool {
         matches!(self, Self::Affine { .. })
@@ -1239,5 +1266,39 @@ mod tests {
         assert_eq!(trace.best_score, 0);
         assert!(trace.path.is_empty());
         assert!(trace.columns.is_empty());
+    }
+
+    #[test]
+    fn the_price_cycle_walks_all_presets_and_comes_back() {
+        let mut gaps = GapCost::PRESETS[0];
+        for _ in 0..GapCost::PRESETS.len() {
+            gaps = gaps.next();
+        }
+        assert_eq!(gaps, GapCost::PRESETS[0]);
+        // The demo setting is the middle entry: `--affine` starts there.
+        assert_eq!(GapCost::affine(), GapCost::PRESETS[1]);
+        // A price pair the scene never produces starts the cycle over instead of
+        // landing somewhere in the middle.
+        let custom = GapCost::Affine {
+            open: -7,
+            extend: -2,
+        };
+        assert_eq!(custom.next(), GapCost::PRESETS[0]);
+    }
+
+    #[test]
+    fn the_price_list_decides_whether_the_two_deletions_merge() {
+        let scoring = Scoring::default();
+        let entry = example("dna-indel").expect("built-in example");
+        // Linear splits, the steep opening merges, the cheap opening splits
+        // again: the merge is the prices' doing, not the model's name.
+        let runs: Vec<(usize, i32)> = GapCost::PRESETS
+            .iter()
+            .map(|gaps| {
+                let trace = entry.trace_with(AlignMode::Global, scoring, *gaps);
+                (trace.stats.gap_runs, trace.best_score)
+            })
+            .collect();
+        assert_eq!(runs, vec![(2, 4), (1, 0), (2, 2)]);
     }
 }

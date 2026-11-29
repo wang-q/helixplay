@@ -34,8 +34,9 @@
 - **序列比对**：Needleman–Wunsch（全局）、前缀比对（两端可不用完）与 Smith–Waterman
   （局部），按 `M` 依次切换。每一格显示得分，当前格的三个候选来源（对角 / 上 / 左）用箭头
   标出，右上角实时显示当前最高分、一致度、匹配 / 错配 / 空位。回溯阶段逐格揭示路径与最终
-  对齐结果。`A` 把空位换成仿射计费：一段先付 3、之后每格只付 1，所以两段各一格（6）比一段
-  两格（4）贵；旁白逐格报出 M / X / Y 三张表的值与谁赢，统计里多一行空位段数。
+  对齐结果。`A` 轮换三档空位价目：逐格 1、开 3 续 1、开 2 续 1。仿射档里一段先付开段钱、之后
+  每格只付 1，旁白逐格报出 M / X / Y 三张表的值与谁赢，统计里多一行空位段数；`dna-indel` 那
+  一例开 3 把两处缺失并成一段，退到开 2 又拆回两段——并还是拆由价钱决定。
 - **k-mer 种子**：整条序列比一遍太慢，先找"几乎一定对得上"的短串。目标序列的每个 k-mer
   连出现位置做成一张表（右上那张索引），查询序列从左往右滑窗，每格查一次表，查到就在下方
   画出下划线——那些就是种子。右上角的统计面板并排报"查表 7 次 / 逐格 210"：筛子省下的就是
@@ -188,7 +189,7 @@ cargo run -p helixplay-app -- --scene tree --windowed    # 直接打开树场景
 | `--gallery` | 启动就打开画廊（截图用） |
 | `--example <id>` | 内置样例 id（见下）；`--example AUG` 或任何三联体直接读那个密码子 |
 | `--mode global\|prefix\|local` | 比对递推式（树场景忽略） |
-| `--affine` | 比对场景启动即用仿射空位（开 3 续 1），等同按 `A` |
+| `--affine` | 比对场景启动即用仿射空位（开 3 续 1），等同按一次 `A` |
 | `--energy` | RNA 场景启动即按能量计分，等同按两下 `M` |
 | `--k <K>` | k-mer 场景的窗口长度（2–8），容错仍取样例的；按 `M` 后由键接管 |
 | `--distance p\|jc` | 树的距离模型：p 距离或 Jukes–Cantor 修正（邻接法同样认） |
@@ -226,7 +227,7 @@ py -3 tools/shot_stats.py bands shots/review/msa.png                # 构图先�
 | G | 打开 / 关闭画廊（↑↓ 选择，Enter 打开） |
 | E | 换下一个样例；密码子场景里是下一个三联体 |
 | M | 切换参数：比对模式（全局 / 前缀 / 局部）、树的合并规则与距离模型（p / JC）、RNA 的计分表（数对 / 加上 G-U / 能量）、k-mer 的窗口长度与容错（四档）、排序反转的贪心 / 最优、打分矩阵的价目表（PAM250 / 统一打分），或测序拼接的两条走法 |
-| A | 序列比对：空位按段计费（仿射，开 3 续 1）⇄ 按格计费（线性） |
+| A | 序列比对：空位价目三档轮换——逐格 1 → 开 3 续 1 → 开 2 续 1 |
 | I | 密码子卡片：平面结构式 ⇄ 三维模型 |
 | L | 中英切换 |
 | T | 打开 / 关闭这一屏的讲义（两到四段，按场景复杂度） |
@@ -252,7 +253,7 @@ py -3 tools/shot_stats.py bands shots/review/msa.png                # 构图先�
 | `edit-words` | 编辑距离 | `kitten` vs `sitting`，两次替换 + 一次插入，距离 3 |
 | `dna-global` | 比对 | `GATTACA` vs `GCATGCA`，经典短例 |
 | `dna-local` | 比对 | 两条 read 共享一段 `ACGT` 核心 |
-| `dna-indel` | 比对 | 两处缺失：线性拆成两段空位，仿射并成一段（`A` 切换看差别） |
+| `dna-indel` | 比对 | 两处缺失：逐格拆成两段，开 3 并成一段，开 2 又拆开（`A` 轮换看差别） |
 | `protein` | 比对 | `HEAGAWGHEE` vs `PAWHEAE`（Durbin 书里的例子） |
 | `dna-long` | 比对 | 21×20，用来看密集表格下的可读性 |
 | `kmer-read` | k-mer | k=4，两条 read 共享一段核心，命中有间隔 |
@@ -299,7 +300,7 @@ cargo run -p helixplay-core --example trace -- change --example change-coins --s
 cargo run -p helixplay-core --example trace -- tour --example tour-lecture --steps
 cargo run -p helixplay-core --example trace -- align --example dna-global
 cargo run -p helixplay-core --example trace -- align --example dna-local --mode local --steps
-cargo run -p helixplay-core --example trace -- align --example dna-indel --affine  # 两段空位并成一段
+cargo run -p helixplay-core --example trace -- align --example dna-indel --affine  # 开 3：两段空位并成一段
 cargo run -p helixplay-core --example trace -- edit --example edit-words   # 代价表 + 操作计数
 cargo run -p helixplay-core --example trace -- pair GATTACA GCATGCA        # 临时比对两条序列
 cargo run -p helixplay-core --example trace -- tree --example apes          # 距离矩阵 + 合并顺序

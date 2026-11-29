@@ -3,9 +3,9 @@
 //! Same grid as the edit-distance scene, with a match earning and a mismatch
 //! or gap paying. The recurrence is the parameter the reader can flip: global
 //! Needleman-Wunsch, or local Smith-Waterman, which may restart from zero
-//! anywhere and whose answer is the best cell anywhere in the table. `A` swaps
-//! the price list to affine gaps, where a run pays once and then per extra
-//! column.
+//! anywhere and whose answer is the best cell anywhere in the table. `A` walks
+//! the price lists: per column, a steep opening, then a cheaper one, which is
+//! where two short gaps start to beat one long gap again.
 
 use bevy::prelude::*;
 use helixplay_core::align::{AlignMode, AlignTrace, EXAMPLES, GapCost, StepFrom};
@@ -56,10 +56,12 @@ const OPENING: Phrase = Phrase::new(
     "问：同一张表换个读法——相同 +1、错配和空位 −1，怎么排最好？",
     "Q: the same table read as a score — +1 a match, −1 a mismatch or gap. Which arrangement is best?",
 );
-/// The same question once runs are priced instead of columns.
+/// The same question once runs are priced instead of columns. The price itself
+/// is deliberately not in the sentence: `A` walks three price lists and the
+/// panel's last row carries the numbers.
 const OPENING_AFFINE: Phrase = Phrase::new(
-    "问：开一段空位先付 3、每延长一格付 1，两段各一格还划得来吗？",
-    "Q: opening a gap costs 3 and each extra column 1 — are two short gaps still worth it?",
+    "问：开一段空位先付一笔，每延长一格再付一笔——两段各一格还划得来吗？",
+    "Q: a gap run pays once to open and again per extra column — are two short gaps still worth it?",
 );
 /// Winning-table phrases for the fill phase.
 const PICK_M: Phrase = Phrase::new("取 M，配对", "M wins: residues pair up");
@@ -102,8 +104,8 @@ const HANDOUT_3: Phrase = Phrase::new(
     "Global pays the end gaps; prefix keeps the opening penalty and only lets the tails go unused; local zeroes the first row and column and takes the best cell, often not the corner. The traceback draws one path; others can tie.",
 );
 const HANDOUT_4: Phrase = Phrase::new(
-    "按 A 换成仿射空位：一段只付一次开启 3，再按格延伸 1；两段各一格比一段两格贵，比对宁可并成一段。格子青绿是正分，暗红是负分。",
-    "A swaps in affine gaps: a run pays 3 once, then 1 per column, so two short gaps cost more than one long gap. Teal cells score positive, dark red negative.",
+    "按 A 换三档价目：一律 1、开 3 续 1、开 2 续 1，只在比对里生效。两处缺失那例，开 3 并成一段，开 2 又拆回。格子青绿是正分，暗红是负分。",
+    "A walks three price lists: 1 a column, open 3 / extend 1, open 2 / extend 1, and only here. On the two-deletion pair open 3 merges, open 2 splits again. Teal cells score positive, dark red negative.",
 );
 
 /// Alignment state: which example, its table, and the two parameters.
@@ -281,13 +283,10 @@ impl Driver for State {
         self.rebuild();
     }
 
-    fn toggle_gaps(&mut self) {
-        self.gaps = if self.gaps.is_affine() {
-            GapCost::Linear
-        } else {
-            GapCost::affine()
-        };
+    fn cycle_gaps(&mut self) -> bool {
+        self.gaps = self.gaps.next();
         self.rebuild();
+        true
     }
 
     fn select_example(&mut self, id: &str) -> bool {
@@ -419,25 +418,29 @@ mod tests {
     }
 
     #[test]
-    fn the_gap_key_walks_between_the_two_price_lists() {
+    fn the_gap_key_walks_the_three_price_lists() {
         let mut demo = demo();
         let linear = demo.stats(demo.timeline_len() - 1, Lang::Zh);
         assert_eq!(linear.len(), 4);
         assert!(!linear[0].contains("仿射"));
-        demo.toggle_gaps();
-        let affine = demo.stats(demo.timeline_len() - 1, Lang::Zh);
-        assert!(affine[0].contains("仿射"), "{affine:?}");
-        assert_eq!(affine.len(), 5);
-        assert!(affine[4].contains('段'), "{affine:?}");
-        assert!(affine[4].contains('开'), "{affine:?}");
-        demo.toggle_gaps();
+        demo.cycle_gaps();
+        let steep = demo.stats(demo.timeline_len() - 1, Lang::Zh);
+        assert!(steep[0].contains("仿射"), "{steep:?}");
+        assert_eq!(steep.len(), 5);
+        assert!(steep[4].contains('段'), "{steep:?}");
+        assert!(steep[4].contains("开 3 续 1"), "{steep:?}");
+        demo.cycle_gaps();
+        let cheap = demo.stats(demo.timeline_len() - 1, Lang::Zh);
+        assert!(cheap[0].contains("仿射"), "{cheap:?}");
+        assert!(cheap[4].contains("开 2 续 1"), "{cheap:?}");
+        demo.cycle_gaps();
         assert!(!demo.stats(0, Lang::Zh)[0].contains("仿射"));
     }
 
     #[test]
     fn the_affine_narration_names_the_three_tables() {
         let mut demo = demo();
-        demo.toggle_gaps();
+        demo.cycle_gaps();
         // Step 9 is the first interior cell of the default example: the border
         // steps carry no table values.
         let line = demo.narration(9, Lang::Zh);
@@ -447,16 +450,22 @@ mod tests {
     }
 
     #[test]
-    fn the_affine_example_merges_the_two_deletions() {
+    fn the_affine_example_merges_the_two_deletions_then_splits_them_again() {
         let mut demo = Demo::new(&Options {
             scene: Some("align".to_owned()),
             example: Some("dna-indel".to_owned()),
             ..Default::default()
         });
         assert_eq!(demo.table().unwrap().trace.stats.gap_runs, 2);
-        demo.toggle_gaps();
+        demo.cycle_gaps();
         let last = demo.timeline_len() - 1;
         assert_eq!(demo.table().unwrap().trace.stats.gap_runs, 1);
         assert!(demo.stats(last, Lang::Zh)[4].contains("空位 1"));
+        // The cheaper opening makes the same pair split again: the merge was
+        // the price's doing.
+        demo.cycle_gaps();
+        let last = demo.timeline_len() - 1;
+        assert_eq!(demo.table().unwrap().trace.stats.gap_runs, 2);
+        assert!(demo.stats(last, Lang::Zh)[4].contains("空位 2"));
     }
 }

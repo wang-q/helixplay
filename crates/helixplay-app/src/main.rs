@@ -264,8 +264,7 @@ fn handle_keys(
         demo.toggle_parameter();
         playback.restart();
     }
-    if keys.just_pressed(KeyCode::KeyA) {
-        demo.toggle_gaps();
+    if keys.just_pressed(KeyCode::KeyA) && demo.cycle_gaps() {
         playback.restart();
     }
     if keys.just_pressed(KeyCode::KeyI) {

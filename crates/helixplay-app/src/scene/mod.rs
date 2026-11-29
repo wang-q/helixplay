@@ -318,9 +318,12 @@ pub trait Driver: Send + Sync {
     /// Flips the scene's parameter, if it has one.
     fn toggle_parameter(&mut self);
 
-    /// Switches the gap model where the scene offers one; does nothing
-    /// elsewhere.
-    fn toggle_gaps(&mut self) {}
+    /// Walks the gap price lists; true when this scene owns any. The caller
+    /// restarts the replay only on `true`, so pressing the key on a scene
+    /// without gap prices leaves the picture where it was.
+    fn cycle_gaps(&mut self) -> bool {
+        false
+    }
 
     /// Looks up an `--example` id; returns true when this scene owns it.
     fn select_example(&mut self, _id: &str) -> bool {
@@ -468,9 +471,9 @@ impl Demo {
         self.current_mut().toggle_parameter();
     }
 
-    /// Switches the open scene's gap model.
-    pub fn toggle_gaps(&mut self) {
-        self.current_mut().toggle_gaps();
+    /// Steps the open scene's gap price list; false when it has none.
+    pub fn cycle_gaps(&mut self) -> bool {
+        self.current_mut().cycle_gaps()
     }
 
     /// The open table, if the scene draws one.
@@ -846,6 +849,19 @@ mod tests {
         assert_eq!(Scene::from_option(Some("sw")), Some(Scene::Align));
         assert_eq!(Scene::from_option(Some("coins")), Some(Scene::Change));
         assert_eq!(Scene::from_option(Some("nope")), None);
+    }
+
+    /// Only the alignment scene prices gaps, so only it asks the caller to
+    /// restart the replay: pressing `A` elsewhere must not rewind the picture.
+    #[test]
+    fn only_the_alignment_scene_owns_the_gap_prices() {
+        let mut demo = Demo::new(&Options {
+            scene: Some("change".to_owned()),
+            ..Default::default()
+        });
+        assert!(!demo.cycle_gaps());
+        demo.set_scene(Scene::Align);
+        assert!(demo.cycle_gaps());
     }
 }
 
