@@ -8,7 +8,10 @@
 
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
-use helixplay_core::rna::{self, MIN_LOOP, PairRule, RnaMove, RnaTrace};
+use helixplay_core::rna::{
+    self, MIN_LOOP, Objective, PairRule, RnaCandidate, RnaMove, RnaTrace, Scoring,
+    energy,
+};
 
 use crate::cli::Options;
 use crate::loc::{Lang, Phrase};
@@ -25,34 +28,45 @@ pub static META: Meta = Meta {
         "RNA folding · no crossing arcs",
     ),
     tagline: Phrase::new(
-        "一条序列自己配自己，最多能配几对",
-        "The most base pairs one sequence can form with itself",
+        "一条序列自己配自己：最多几对，或者最省多少能量",
+        "The most pairs one sequence can form with itself, or the lowest energy",
     ),
     category: crate::scene::Category::Structure,
-    aliases: &["rna", "fold", "folding", "nussinov", "structure"],
-    handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
+    aliases: &["rna", "fold", "folding", "nussinov", "structure", "energy"],
+    handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3, HANDOUT_4],
 };
 
-/// Rule label.
-const RULE: Phrase = Phrase::new("配对规则", "rule");
+/// What the recurrence is optimizing.
+const GOAL: Phrase = Phrase::new("目标", "goal");
+/// The two objectives, as the statistics panel names them.
+const GOAL_PAIRS: Phrase = Phrase::new("数对", "pairs");
+const GOAL_ENERGY: Phrase = Phrase::new("能量", "energy");
 /// Loop rule reminder.
 const LOOP: Phrase = Phrase::new("最小环", "min loop");
-/// Pair count label.
-const PAIRS: Phrase = Phrase::new("对数", "pairs");
 /// Cell counter.
 const FILLED: Phrase = Phrase::new("已填", "filled");
 /// Bases the traceback has decided.
 const SETTLED: Phrase = Phrase::new("已定碱基", "settled");
 
-/// The question, asked before any motion.
-const OPENING: Phrase = Phrase::new(
+/// The question, asked before any motion: counting.
+const OPENING_PAIRS: Phrase = Phrase::new(
     "问：这条 RNA 自己会折成什么样？答案是最多能配成几对，而且弧线不许相交",
     "Q: what does this RNA fold into? The answer is the most pairs it can form, with no arcs crossing",
 );
-/// The whole sequence is solved.
-const TOTAL: Phrase = Phrase::new(
+/// The question again, this time with a price on every pair.
+const OPENING_ENERGY: Phrase = Phrase::new(
+    "问：同一个问题，但每对都有价——GC -3、AU -2、GU -1，取总能量最低",
+    "Q: the same question with a price on every pair - GC -3, AU -2, GU -1 - so the lowest total wins",
+);
+/// The whole sequence is solved by counting.
+const TOTAL_PAIRS: Phrase = Phrase::new(
     "整条序列最多这么多对；右下角之外没有别的格子，E(0,n-1) 就是答案",
     "That is the most pairs the whole sequence allows; E(0, n-1) is the answer",
+);
+/// The whole sequence is solved by pricing.
+const TOTAL_ENERGY: Phrase = Phrase::new(
+    "整条序列最低就是这个能量，越负越稳；E(0,n-1) 就是答案",
+    "That is the lowest energy the sequence allows, and lower is steadier; E(0, n-1) is the answer",
 );
 /// `j` stays unpaired.
 const SKIP_WINS: Phrase = Phrase::new(
@@ -87,11 +101,27 @@ const HANDOUT_3: Phrase = Phrase::new(
     "按 → 一格：虚线是这次考虑过的每个 k，实线是选中的那个；方框表示 j 干脆不配。环里至少留四个碱基，所以 GGGAAAUCCC 只能配三档，不是四档。",
     "Press → once: dashed arcs are every k considered, the solid arc is the winner, and a box means j stays unpaired. A hairpin keeps four bases in its loop, so GGGAAAUCCC gets three rungs, not four.",
 );
+const HANDOUT_4: Phrase = Phrase::new(
+    "按 M 换计分：数对只看几对，能量按 GC -3、AU -2、GU -1 求和取最低。同一条序列，数对取 4 对，按价只取 3 对：-9 比 -6 更省。",
+    "Press M to change what is being scored: counting asks how many pairs, pricing gives each pair a value (GC -3, AU -2, GU -1) and takes the lowest total. The recurrence does not change, only +1 becomes +e and max becomes min.",
+);
 
-/// Folding state: which example, which rule, and the trace they produce.
+/// The scoring table, as the statistics panel names it.
+fn goal_label(scoring: Scoring, lang: Lang) -> String {
+    match scoring.objective {
+        Objective::Pairs => {
+            format!("{} · {}", GOAL_PAIRS.get(lang), scoring.rule.label())
+        }
+        // The three numbers are spelled out in the branch lines, where a pair
+        // is actually weighed; the panel only has to name the unit.
+        Objective::Energy => format!("{} · kcal/mol", GOAL_ENERGY.get(lang)),
+    }
+}
+
+/// Folding state: which example, which scoring table, and the trace they make.
 pub struct State {
     index: usize,
-    rule: PairRule,
+    scoring: Scoring,
     trace: RnaTrace,
     layout: RnaLayout,
     revision: u64,
@@ -99,12 +129,22 @@ pub struct State {
 
 impl State {
     /// Builds the first example for the command line.
-    pub fn new(_options: &Options) -> Self {
-        let rule = PairRule::Wobble;
+    pub fn new(options: &Options) -> Self {
+        let scoring = if options.energy {
+            Scoring {
+                rule: PairRule::Wobble,
+                objective: Objective::Energy,
+            }
+        } else {
+            Scoring {
+                rule: PairRule::Wobble,
+                objective: Objective::Pairs,
+            }
+        };
         Self {
             index: 0,
-            rule,
-            trace: rna::EXAMPLES[0].trace(rule),
+            scoring,
+            trace: rna::EXAMPLES[0].trace(scoring),
             layout: RnaLayout::default(),
             revision: 0,
         }
@@ -115,9 +155,9 @@ impl State {
         &rna::EXAMPLES[self.index]
     }
 
-    /// Re-folds after the example or the rule changed.
+    /// Re-folds after the example or the scoring table changed.
     fn refold(&mut self) {
-        self.trace = self.example().trace(self.rule);
+        self.trace = self.example().trace(self.scoring);
         self.revision += 1;
     }
 
@@ -150,10 +190,16 @@ impl Driver for State {
         let step = self.trace.step_at(tick);
         let cell = match step {
             Some(step) => format!("E({},{}) = {}", step.i, step.j, step.best),
-            None => format!("{} {}", PAIRS.get(lang), self.trace.total_pairs()),
+            // Traceback: the root cell already holds the answer, whether that
+            // answer is a pair count or an energy.
+            None => format!(
+                "E(0,{}) = {}",
+                self.trace.len().saturating_sub(1),
+                self.trace.total()
+            ),
         };
         [
-            format!("{} {}", RULE.get(lang), self.rule.label()),
+            format!("{} {}", GOAL.get(lang), goal_label(self.scoring, lang)),
             cell,
             format!("{} {}", LOOP.get(lang), MIN_LOOP),
             format!(
@@ -171,13 +217,14 @@ impl Driver for State {
         let fill = self.trace.fill_steps();
         let last_fill = fill.saturating_sub(1);
         let finished = fill > 0 && tick == last_fill;
+        let pricing = self.scoring.objective == Objective::Energy;
         let body = if finished {
             // The whole sequence is solved: the answer is the widest stretch.
             format!(
                 "E({},{}) = {}",
                 0,
                 self.trace.len().saturating_sub(1),
-                self.trace.total_pairs()
+                self.trace.total()
             )
         } else if let Some(step) = self.trace.step_at(tick) {
             let tail = match step.chosen {
@@ -209,9 +256,17 @@ impl Driver for State {
             }
         };
         let lead = if tick == 0 {
-            OPENING.get(lang)
+            if pricing {
+                OPENING_ENERGY.get(lang)
+            } else {
+                OPENING_PAIRS.get(lang)
+            }
         } else if finished {
-            TOTAL.get(lang)
+            if pricing {
+                TOTAL_ENERGY.get(lang)
+            } else {
+                TOTAL_PAIRS.get(lang)
+            }
         } else {
             ""
         };
@@ -239,7 +294,7 @@ impl Driver for State {
     }
 
     fn toggle_parameter(&mut self) {
-        self.rule = self.rule.toggled();
+        self.scoring = self.scoring.next();
         self.refold();
     }
 
@@ -488,6 +543,7 @@ pub fn sync(
         return;
     };
     let trace = &state.trace;
+    let scoring = trace.scoring;
     let layout = state.layout;
     let lang = loc.lang;
     let tick = state.clamp(playback.tick());
@@ -551,14 +607,19 @@ pub fn sync(
         let skip = step
             .candidates
             .first()
-            .map_or(0, |candidate| candidate.count);
+            .map_or(0, |candidate| candidate.value);
         branches[0] = format!("j 不配：E({},{}) = {skip}", step.i, step.j - 1);
-        match step
+        // The best pair branch under the current table, which is the largest
+        // value when counting and the smallest when pricing.
+        let best_pair = step
             .candidates
             .iter()
             .filter(|candidate| matches!(candidate.choice, RnaMove::Pair(_)))
-            .max_by_key(|candidate| candidate.count)
-        {
+            .fold(None, |best: Option<&RnaCandidate>, candidate| match best {
+                Some(best) if !scoring.beats(candidate.value, best.value) => Some(best),
+                _ => Some(candidate),
+            });
+        match best_pair {
             Some(candidate) => {
                 let RnaMove::Pair(k) = candidate.choice else {
                     unreachable!("filtered to pair branches")
@@ -576,11 +637,19 @@ pub fn sync(
                 } else {
                     "0".to_owned()
                 };
+                // `+ 1` when counting, the pair's own price when pricing. A
+                // negative price is bracketed so the line still reads as a sum.
+                let term = match scoring.objective {
+                    Objective::Pairs => "+ 1".to_owned(),
+                    Objective::Energy => {
+                        format!("+ ({})", energy(trace.bases[k], trace.bases[step.j]))
+                    }
+                };
                 branches[1] = format!(
-                    "k={k} 配给 j：{left_term} + 1 + E({},{}) = {left} + 1 + {right} = {}",
+                    "k={k} 配给 j：{left_term} {term} + E({},{}) = {left} {term} {right} = {}",
                     k + 1,
                     step.j - 1,
-                    candidate.count
+                    candidate.value
                 );
             }
             None => branches[1] = format!("没有 k 能配给 j={}", step.j),
@@ -620,19 +689,38 @@ pub fn sync(
     }
 
     if caption.is_empty() {
-        // Traceback: the verdict is the progress, the two lines name the pair
-        // the newest step produced and how many bases are settled.
-        caption = format!(
-            "{} {}/{}",
-            PAIRS.get(lang),
-            pairs.len(),
-            trace.total_pairs()
-        );
+        // Traceback: the verdict is the running total against the answer, the
+        // two lines name the pair the newest step produced and how many bases
+        // are settled. Under pricing the running total is what the arcs so far
+        // are worth, which is why it climbs towards zero.
+        let folded = trace
+            .trace
+            .iter()
+            .filter(|step| matches!(step, rna::TraceStep::Paired(_, _)))
+            .count();
+        caption = format!("{} {}/{folded}", GOAL_PAIRS.get(lang), pairs.len());
+        if scoring.objective == Objective::Energy {
+            // The pairs are the progress; the running price is what they are
+            // worth so far, and it only ever grows towards the answer.
+            let running: i32 = pairs
+                .iter()
+                .map(|(left, right)| energy(trace.bases[*left], trace.bases[*right]))
+                .sum();
+            caption.push_str(&format!(" · {} {running}", GOAL_ENERGY.get(lang)));
+        }
         branches[0] = match current {
-            Some((left, right)) => format!(
-                "({left}, {right})  {} - {}",
-                trace.bases[left], trace.bases[right]
-            ),
+            Some((left, right)) => {
+                let price = match scoring.objective {
+                    Objective::Pairs => String::new(),
+                    Objective::Energy => {
+                        format!("  ({})", energy(trace.bases[left], trace.bases[right]))
+                    }
+                };
+                format!(
+                    "({left}, {right})  {} - {}{price}",
+                    trace.bases[left], trace.bases[right]
+                )
+            }
             None => String::new(),
         };
         branches[1] = format!(
@@ -746,7 +834,7 @@ mod tests {
             ..Default::default()
         });
         let first = demo.stats(0, Lang::En);
-        assert_eq!(first[0], "rule AU GC GU");
+        assert_eq!(first[0], "goal pairs · AU GC GU");
         assert_eq!(first[1], "E(0,5) = 0");
         assert_eq!(first[2], "min loop 4");
         assert_eq!(first[3], "filled 1/15");
@@ -774,18 +862,31 @@ mod tests {
     }
 
     #[test]
-    fn flipping_the_rule_changes_the_answer_and_rebuilds() {
+    fn the_m_key_cycles_three_tables_and_comes_home() {
         let mut demo = Demo::new(&Options {
             scene: Some("rna".to_owned()),
             example: Some("rna-wobble".to_owned()),
             ..Default::default()
         });
-        let loose = demo.timeline_len();
+        let counted = demo.stats(demo.timeline_len() - 1, Lang::En)[1].clone();
         let revision = demo.current().revision();
+
         demo.toggle_parameter();
-        assert!(demo.current().revision() > revision);
-        assert_ne!(demo.timeline_len(), loose);
-        assert_eq!(demo.stats(0, Lang::En)[0], "rule AU GC");
+        assert!(demo.current().revision() > revision, "no refold on M");
+        assert_eq!(demo.stats(0, Lang::En)[0], "goal energy · kcal/mol");
+        let priced = demo.stats(demo.timeline_len() - 1, Lang::En)[1].clone();
+        assert_ne!(counted, priced, "pricing did not change the answer");
+
+        // Two more presses: back through the strict table and home.
+        demo.toggle_parameter();
+        assert_eq!(demo.stats(0, Lang::En)[0], "goal pairs · AU GC");
+        demo.toggle_parameter();
+        assert_eq!(demo.stats(0, Lang::En)[0], "goal pairs · AU GC GU");
+        assert_eq!(
+            demo.stats(demo.timeline_len() - 1, Lang::En)[1],
+            counted,
+            "the cycle does not close on the same answer"
+        );
     }
 
     #[test]

@@ -83,7 +83,10 @@
   `E(i,j)` 问的是"从 i 到 j 最多几对"，按**长度从小到大**填——这是全项目唯一一张不按行、
   不按列读的表。每一格只有两个分支：`j` 不配（画成方框），或某个 `k` 配给 `j`（画成弧线）；
   候选都是虚线，选中的那条是实线。环里至少留四个碱基，所以 `GGGAAAUCCC` 只能配三档。
-  `M` 切换 G-U 摇摆对算不算：同一个 `GGCAAAAGCCUUUU` 在两条规则下折成两个不同的形状。
+  `M` 在三档计分表之间切：只认 A-U 与 G-C、加上 G-U、或者给每对标价（GC -3、AU -2、
+  GU -1）求总能量最低。递推只差一个字——`+1` 变 `+e`，`max` 变 `min`。同一个
+  `GGCAAAAGCCUUUU`，数对取 4 对（合起来 -6），按价只取 3 对（三条 GC，-9）：**能量宁可少配
+  一对**，屏幕上那第四档弧线会消失。
 
 双序列比对那一组从这张最小的表起步，讲义里逐格填的就是它（`ABBA → ACA`）：右下角的 `2`
 是距离，回溯出来的编辑序列是 `A - C A`：
@@ -184,6 +187,7 @@ cargo run -p helixplay-app -- --scene tree --windowed    # 直接打开树场景
 | `--example <id>` | 内置样例 id（见下）；`--example AUG` 或任何三联体直接读那个密码子 |
 | `--mode global\|prefix\|local` | 比对递推式（树场景忽略） |
 | `--affine` | 比对场景启动即用仿射空位（开 3 续 1），等同按 `A` |
+| `--energy` | RNA 场景启动即按能量计分，等同按两下 `M` |
 | `--distance p\|jc` | 树的距离模型：p 距离或 Jukes–Cantor 修正（邻接法同样认） |
 | `--linkage average\|single\|complete` | 树的合并规则：平均（UPGMA）/ 单链 / 全链 |
 | `--lang zh\|en` | 界面语言 |
@@ -218,7 +222,7 @@ py -3 tools/shot_stats.py bands shots/review/msa.png                # 构图先�
 | R | 从头重播 |
 | G | 打开 / 关闭画廊（↑↓ 选择，Enter 打开） |
 | E | 换下一个样例；密码子场景里是下一个三联体 |
-| M | 切换参数：比对模式（全局 / 前缀 / 局部）、树的合并规则与距离模型（p / JC）、RNA 的 G-U 摇摆对、排序反转的贪心 / 最优、打分矩阵的价目表（PAM250 / 统一打分），或测序拼接的两条走法 |
+| M | 切换参数：比对模式（全局 / 前缀 / 局部）、树的合并规则与距离模型（p / JC）、RNA 的计分表（数对 / 加上 G-U / 能量）、排序反转的贪心 / 最优、打分矩阵的价目表（PAM250 / 统一打分），或测序拼接的两条走法 |
 | A | 序列比对：空位按段计费（仿射，开 3 续 1）⇄ 按格计费（线性） |
 | I | 密码子卡片：平面结构式 ⇄ 三维模型 |
 | L | 中英切换 |
@@ -264,6 +268,7 @@ py -3 tools/shot_stats.py bands shots/review/msa.png                # 构图先�
 | `rna-stem` | RNA 二级结构 | `GGGAAAUCCC`：三档茎 + 四碱基环，两条规则下折法相同 |
 | `rna-wobble` | RNA 二级结构 | `GGCAAAAGCCUUUU`：G-U 算不算决定折成哪一个（3 对 vs 4 对） |
 | `rna-split` | RNA 二级结构 | `GGGAAAACCCAAAAUU`：一个发夹，外加右边一段独立的茎 |
+| `rna-price` | RNA 二级结构 | `GAAAAAU`：数对只有 1 对（G-U），按价换成 A-U，-2 比 -1 稳 |
 | `digest-hand` | 部分酶切图谱 | 四点六片段，手算得出来 |
 | `digest-twin` | 部分酶切图谱 | 一组长度，两个互不为镜像的答案（homometric） |
 | `digest-prune` | 部分酶切图谱 | 六点十五片段，多数分支被砍 |
@@ -305,6 +310,7 @@ cargo run -p helixplay-core --example trace -- matrix --example matrix-swaps --s
 cargo run -p helixplay-core --example trace -- cluster --example cluster-trap          # 每拍的归属与误差
 cargo run -p helixplay-core --example trace -- rna --example rna-stem       # 点括号行 + 配对
 cargo run -p helixplay-core --example trace -- rna --example rna-wobble --wobble --steps
+cargo run -p helixplay-core --example trace -- rna --example rna-wobble --energy  # 按价折法会少一对
 cargo run -p helixplay-core --example trace -- digest --example digest-twin     # 每一次放置 / 砍枝 / 撤销
 cargo run -p helixplay-core --example trace -- sbh --example sbh-two --path 1   # 图 + 每条边的拼串
 cargo run -p helixplay-core --example trace -- reversal --example reversal-lecture --optimal

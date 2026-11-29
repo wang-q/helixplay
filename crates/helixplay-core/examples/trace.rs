@@ -35,7 +35,8 @@ use helixplay_core::msa::{EXAMPLES as MSA_EXAMPLES, MsaTrace};
 use helixplay_core::nj::{EXAMPLES as NJ_EXAMPLES, NjTrace};
 use helixplay_core::reversal::{EXAMPLES as REVERSAL_EXAMPLES, ReversalTrace, Strategy};
 use helixplay_core::rna::{
-    EXAMPLES as RNA_EXAMPLES, PairRule, RnaMove, RnaTrace, TraceStep,
+    EXAMPLES as RNA_EXAMPLES, Objective, PairRule, RnaMove, RnaTrace,
+    Scoring as RnaScoring, TraceStep,
 };
 use helixplay_core::sbh::{EXAMPLES as SBH_EXAMPLES, SbhTrace};
 use helixplay_core::score::Scoring;
@@ -200,6 +201,9 @@ enum Command {
         /// Admit the G-U wobble pair.
         #[arg(long)]
         wobble: bool,
+        /// Price each pair (GC -3, AU -2, GU -1) and minimise the total.
+        #[arg(long)]
+        energy: bool,
         /// Print the two branches of every cell.
         #[arg(long)]
         steps: bool,
@@ -383,18 +387,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Command::Rna {
             example,
             wobble,
+            energy,
             steps,
         } => {
             let entry = RNA_EXAMPLES
                 .iter()
                 .find(|entry| entry.id == example)
                 .ok_or_else(|| format!("unknown example '{example}'"))?;
-            let rule = if wobble {
-                PairRule::Wobble
-            } else {
-                PairRule::WatsonCrick
+            let scoring = RnaScoring {
+                rule: if wobble || energy {
+                    PairRule::Wobble
+                } else {
+                    PairRule::WatsonCrick
+                },
+                objective: if energy {
+                    Objective::Energy
+                } else {
+                    Objective::Pairs
+                },
             };
-            print_rna(&entry.trace(rule), steps);
+            print_rna(&entry.trace(scoring), steps);
         }
         Command::Matrix {
             example,
@@ -586,19 +598,31 @@ fn examples() {
     }
     println!("rna folding examples");
     for entry in RNA_EXAMPLES {
-        for rule in [PairRule::WatsonCrick, PairRule::Wobble] {
-            let trace = entry.trace(rule);
-            println!(
-                "  {:<11} {} / {:<32} {:<17} {:<9} {} pairs, {} cells",
-                entry.id,
-                entry.zh,
-                entry.en,
-                entry.sequence,
-                rule.label(),
-                trace.total_pairs(),
-                trace.steps.len()
-            );
-        }
+        let scores: Vec<String> = RnaScoring::ALL
+            .iter()
+            .map(|scoring| {
+                let trace = entry.trace(*scoring);
+                format!(
+                    "{} {}={}",
+                    scoring.objective.label(),
+                    scoring.rule.label(),
+                    trace.total()
+                )
+            })
+            .collect();
+        let priced = entry.trace(RnaScoring {
+            rule: PairRule::Wobble,
+            objective: Objective::Energy,
+        });
+        println!(
+            "  {:<11} {} / {:<30} {:<17} {} cells   {}",
+            entry.id,
+            entry.zh,
+            entry.en,
+            entry.sequence,
+            priced.steps.len(),
+            scores.join("  ")
+        );
     }
     println!("reversal examples");
     for entry in REVERSAL_EXAMPLES {
@@ -955,10 +979,11 @@ fn print_matrix(trace: &MatrixTrace, table: &Substitution, steps: bool) {
 
 fn print_rna(trace: &RnaTrace, steps: bool) {
     println!(
-        "{} bases   rule {}   {} pairs   {} cells + {} traceback steps",
+        "{} bases   {} / {}   total {}   {} cells + {} traceback steps",
         trace.len(),
-        trace.rule.label(),
-        trace.total_pairs(),
+        trace.scoring.objective.label(),
+        trace.scoring.rule.label(),
+        trace.total(),
         trace.steps.len(),
         trace.trace.len()
     );
@@ -990,8 +1015,8 @@ fn print_rna(trace: &RnaTrace, steps: bool) {
                 .candidates
                 .iter()
                 .map(|candidate| match candidate.choice {
-                    RnaMove::Skip => format!("skip={}", candidate.count),
-                    RnaMove::Pair(k) => format!("k{k}={}", candidate.count),
+                    RnaMove::Skip => format!("skip={}", candidate.value),
+                    RnaMove::Pair(k) => format!("k{k}={}", candidate.value),
                 })
                 .collect::<Vec<_>>()
                 .join("  ");

@@ -50,6 +50,10 @@ pub struct Options {
     /// column.
     #[arg(long)]
     pub affine: bool,
+    /// Start the RNA screen on energy instead of pair count, as if `M` had been
+    /// pressed twice.
+    #[arg(long)]
+    pub energy: bool,
     /// Open the help card on start (useful for screenshots).
     #[arg(long)]
     pub help_card: bool,
@@ -87,6 +91,7 @@ impl Default for Options {
             distance: None,
             linkage: None,
             affine: false,
+            energy: false,
             help_card: false,
             handout: false,
             no_hud: false,

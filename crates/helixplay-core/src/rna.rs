@@ -1,11 +1,24 @@
-//! RNA secondary structure: the largest set of base pairs that do not cross.
+//! RNA secondary structure: the base pairs one sequence forms with itself.
 //!
-//! Reference: `LOPRESTI-L18`. `E(i, j)` is the most base pairs the stretch
-//! `i..=j` can form. A cell has only two kinds of answer — either base `j`
-//! stays unpaired, or some `k` pairs with it and the rest splits into `i..k-1`
-//! and `k+1..j-1`. Filling by increasing span is what makes both halves
-//! already known, which is the whole point of the screen: the table is read in
-//! a different order from every other table in this viewer.
+//! Reference: `LOPRESTI-L18`. The lecture puts two objectives side by side
+//! (p.7): count the pairs and ignore the loops, which is "a bit simplistic, but
+//! leads to a nice algorithm", or give every pair an energy and minimise the
+//! sum, which is "more realistic, but also more complex". The recurrence is the
+//! same either way — only `+ 1` turns into `+ e(k, j)` and `max` into `min`.
+//! Both are here, behind [`Objective`], because that one-line difference is the
+//! best thing the screen has to say.
+//!
+//! `E(i, j)` is the best the stretch `i..=j` can do. A cell has only two kinds
+//! of answer — either base `j` stays unpaired, or some `k` pairs with it and the
+//! rest splits into `i..k-1` and `k+1..j-1`. Filling by increasing span is what
+//! makes both halves already known, which is the whole point of the screen: the
+//! table is read in a different order from every other table in this viewer.
+//!
+//! The energies are the lecture's own assumption (p.8): each pair is worth a
+//! number that does not depend on its neighbours or on the loop it sits in. That
+//! is what buys the dynamic programming, and it is also why the numbers are only
+//! an approximation — in a real stack almost none of the energy is in the pair
+//! itself.
 //!
 //! Two bases closer than [`MIN_LOOP`] may not pair, so a hairpin always keeps a
 //! loop of at least four bases. That single rule is what makes the recurrence
@@ -63,6 +76,103 @@ impl PairRule {
     }
 }
 
+/// What one base pair is worth, in kcal/mol.
+///
+/// Lecture 18's assumption in miniature: the energy of a pair depends on
+/// nothing but which two bases it is, so three numbers cover every legal pair
+/// and everything else is zero. A real fold takes its energy from the stack of
+/// two neighbouring pairs instead, so these keep the order (G-C steadiest, then
+/// A-U, then G-U) and only roughly the size.
+pub fn energy(left: char, right: char) -> i32 {
+    let (left, right) = (left.to_ascii_uppercase(), right.to_ascii_uppercase());
+    match (left, right) {
+        ('G', 'C') | ('C', 'G') => -3,
+        ('A', 'U') | ('U', 'A') => -2,
+        ('G', 'U') | ('U', 'G') => -1,
+        _ => 0,
+    }
+}
+
+/// What the recurrence is optimizing.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Objective {
+    /// One point per pair, and the most points wins. Ignores loops entirely.
+    #[default]
+    Pairs,
+    /// Each pair costs its [`energy`], and the least negative total wins.
+    Energy,
+}
+
+impl Objective {
+    /// Language-free label, for the CLI tools.
+    pub fn label(self) -> &'static str {
+        match self {
+            Objective::Pairs => "pairs",
+            Objective::Energy => "energy",
+        }
+    }
+}
+
+/// Which pairs are legal and what they are worth: the two knobs the `M` key
+/// cycles on screen.
+///
+/// They stay separate because they answer different questions — the rule says
+/// whether a G-U pair may be drawn at all, the objective says what a drawn pair
+/// scores once it is there.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Scoring {
+    /// Pairs the fold may use.
+    pub rule: PairRule,
+    /// What a pair is worth.
+    pub objective: Objective,
+}
+
+impl Scoring {
+    /// The three the screen cycles through, in the order `M` visits them.
+    pub const ALL: [Scoring; 3] = [
+        Scoring {
+            rule: PairRule::WatsonCrick,
+            objective: Objective::Pairs,
+        },
+        Scoring {
+            rule: PairRule::Wobble,
+            objective: Objective::Pairs,
+        },
+        Scoring {
+            rule: PairRule::Wobble,
+            objective: Objective::Energy,
+        },
+    ];
+
+    /// The next scoring table, wrapping back to the first.
+    pub fn next(self) -> Self {
+        let index = Self::ALL.iter().position(|entry| *entry == self);
+        match index {
+            Some(index) => Self::ALL[(index + 1) % Self::ALL.len()],
+            // A combination the key cannot reach (energy without the wobble
+            // pair) still has a defined next: back to the top of the cycle.
+            None => Self::ALL[0],
+        }
+    }
+
+    /// What a legal pair scores. Only called after [`PairRule::can_pair`].
+    pub fn value(self, left: char, right: char) -> i32 {
+        match self.objective {
+            Objective::Pairs => 1,
+            Objective::Energy => energy(left, right),
+        }
+    }
+
+    /// True when `candidate` beats `current`. Ties never do, which is what
+    /// keeps the earliest branch (and, with it, "do not pair for nothing").
+    pub fn beats(self, candidate: i32, current: i32) -> bool {
+        match self.objective {
+            Objective::Pairs => candidate > current,
+            Objective::Energy => candidate < current,
+        }
+    }
+}
+
 /// What the recurrence did in one cell.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RnaMove {
@@ -72,13 +182,13 @@ pub enum RnaMove {
     Pair(usize),
 }
 
-/// One branch the recurrence weighed, with the pair count it would produce.
+/// One branch the recurrence weighed, with the value it would produce.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RnaCandidate {
     /// What the branch does.
     pub choice: RnaMove,
-    /// Pairs that follow from taking it.
-    pub count: u32,
+    /// Pairs that follow from taking it, or the energy they sum to.
+    pub value: i32,
 }
 
 /// One subproblem, in fill order.
@@ -88,8 +198,8 @@ pub struct RnaStep {
     pub i: usize,
     /// Right end, inclusive.
     pub j: usize,
-    /// Most pairs `i..=j` can form.
-    pub best: u32,
+    /// Best value `i..=j` can reach.
+    pub best: i32,
     /// Every branch weighed, skip first and then the pairs in `k` order.
     pub candidates: Vec<RnaCandidate>,
     /// The branch that won; ties keep the earliest, which is always `Skip`.
@@ -110,29 +220,30 @@ pub enum TraceStep {
 pub struct RnaTrace {
     /// Input sequence, uppercase, one base per position.
     pub bases: Vec<char>,
-    /// Rule the fold was allowed to use.
-    pub rule: PairRule,
-    /// `n × n` best-pair counts; only cells with `j - i > MIN_LOOP` are filled.
-    best: Vec<u32>,
+    /// Which pairs were legal and what they were worth.
+    pub scoring: Scoring,
+    /// `n × n` best values; only cells with `j - i > MIN_LOOP` are filled.
+    best: Vec<i32>,
     /// Filled cells, in fill order.
     pub steps: Vec<RnaStep>,
     /// Traceback decisions, outermost pair first.
     pub trace: Vec<TraceStep>,
 }
 
-/// Folds `sequence` into its largest non-crossing set of base pairs.
+/// Folds `sequence` into its best non-crossing set of base pairs.
 ///
+/// "Best" is whatever `scoring` says: the most pairs, or the lowest energy.
 /// Non-letters are skipped first, so `"GGG AAA AUC CC"` folds the same as the
 /// squashed string. Returns an empty trace for a sequence short enough to have
 /// no pairable stretch at all.
-pub fn fold(sequence: &str, rule: PairRule) -> RnaTrace {
+pub fn fold(sequence: &str, scoring: Scoring) -> RnaTrace {
     let bases: Vec<char> = sequence
         .chars()
         .filter(|c| c.is_ascii_alphabetic())
         .map(|c| c.to_ascii_uppercase())
         .collect();
     let n = bases.len();
-    let mut best = vec![0u32; n * n];
+    let mut best = vec![0i32; n * n];
     let mut choice = vec![None; n * n];
     let mut steps = Vec::new();
 
@@ -143,35 +254,35 @@ pub fn fold(sequence: &str, rule: PairRule) -> RnaTrace {
             let mut candidates = Vec::with_capacity(span);
             candidates.push(RnaCandidate {
                 choice: RnaMove::Skip,
-                count: peek(&best, n, i, j - 1),
+                value: peek(&best, n, i, j - 1),
             });
             // `j - k > MIN_LOOP` keeps the hairpin open; `k` walks outwards so
             // the shortest possible stem is the last branch listed.
             for k in i..=(j - MIN_LOOP - 1) {
-                if !rule.can_pair(bases[k], bases[j]) {
+                if !scoring.rule.can_pair(bases[k], bases[j]) {
                     continue;
                 }
                 let left = if k > i { peek(&best, n, i, k - 1) } else { 0 };
                 let right = peek(&best, n, k + 1, j - 1);
                 candidates.push(RnaCandidate {
                     choice: RnaMove::Pair(k),
-                    count: left + 1 + right,
+                    value: left + scoring.value(bases[k], bases[j]) + right,
                 });
             }
-            // Strict `>` keeps the first branch on a tie, and skip is first, so
-            // a sequence never grows a pair it does not need.
+            // Ties keep the first branch, and skip is first, so a sequence never
+            // grows a pair it does not need.
             let mut winner = candidates[0];
             for candidate in &candidates[1..] {
-                if candidate.count > winner.count {
+                if scoring.beats(candidate.value, winner.value) {
                     winner = *candidate;
                 }
             }
-            best[i * n + j] = winner.count;
+            best[i * n + j] = winner.value;
             choice[i * n + j] = Some(winner.choice);
             steps.push(RnaStep {
                 i,
                 j,
-                best: winner.count,
+                best: winner.value,
                 candidates,
                 chosen: winner.choice,
             });
@@ -185,7 +296,7 @@ pub fn fold(sequence: &str, rule: PairRule) -> RnaTrace {
 
     RnaTrace {
         bases,
-        rule,
+        scoring,
         best,
         steps,
         trace,
@@ -193,7 +304,7 @@ pub fn fold(sequence: &str, rule: PairRule) -> RnaTrace {
 }
 
 /// Reads a cell that may lie outside the filled triangle, where the answer is 0.
-fn peek(best: &[u32], n: usize, i: usize, j: usize) -> u32 {
+fn peek(best: &[i32], n: usize, i: usize, j: usize) -> i32 {
     if i > j || j >= n || j - i <= MIN_LOOP {
         0
     } else {
@@ -270,16 +381,16 @@ impl RnaTrace {
             .min(self.trace.len())
     }
 
-    /// Best pair count of a stretch; `0` when the stretch is too short.
-    pub fn best_of(&self, i: usize, j: usize) -> u32 {
+    /// Best value of a stretch; `0` when the stretch is too short.
+    pub fn best_of(&self, i: usize, j: usize) -> i32 {
         if self.bases.is_empty() {
             return 0;
         }
         peek(&self.best, self.bases.len(), i, j)
     }
 
-    /// Most pairs the whole sequence can form.
-    pub fn total_pairs(&self) -> u32 {
+    /// What the whole sequence reaches: a pair count, or an energy.
+    pub fn total(&self) -> i32 {
         if self.bases.is_empty() {
             0
         } else {
@@ -328,15 +439,15 @@ pub struct RnaExample {
 }
 
 impl RnaExample {
-    /// Folds this example.
-    pub fn trace(&self, rule: PairRule) -> RnaTrace {
-        fold(self.sequence, rule)
+    /// Folds this example under one scoring table.
+    pub fn trace(&self, scoring: Scoring) -> RnaTrace {
+        fold(self.sequence, scoring)
     }
 }
 
-/// Folding examples. The first is the plain stem-loop; the other two each make
-/// one branch of the recurrence decide the answer, so the reader sees the skip
-/// and the split do work the greedy eye would miss.
+/// Folding examples. The first is the plain stem-loop; the second makes the
+/// wobble rule decide the shape, and the third makes the objective decide it:
+/// counting cannot tell its two answers apart, pricing can.
 pub static EXAMPLES: &[RnaExample] = &[
     RnaExample {
         id: "rna-stem",
@@ -356,6 +467,12 @@ pub static EXAMPLES: &[RnaExample] = &[
         en: "One hairpin plus a loose stem",
         sequence: "GGGAAAACCCAAAAUU",
     },
+    RnaExample {
+        id: "rna-price",
+        zh: "都是 1 对，价钱不同",
+        en: "One pair either way, different price",
+        sequence: "GAAAAAU",
+    },
 ];
 
 /// Looks up a folding example by identifier.
@@ -366,6 +483,33 @@ pub fn example(id: &str) -> Option<&'static RnaExample> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The two counting tables and the one energy table, named for reading.
+    const STRICT: Scoring = Scoring {
+        rule: PairRule::WatsonCrick,
+        objective: Objective::Pairs,
+    };
+    const LOOSE: Scoring = Scoring {
+        rule: PairRule::Wobble,
+        objective: Objective::Pairs,
+    };
+    const PRICE: Scoring = Scoring {
+        rule: PairRule::Wobble,
+        objective: Objective::Energy,
+    };
+
+    /// The value the winning branch should have, worked out independently.
+    fn best_of_candidates(step: &RnaStep, scoring: Scoring) -> i32 {
+        step.candidates[1..]
+            .iter()
+            .fold(step.candidates[0].value, |best, candidate| {
+                if scoring.beats(candidate.value, best) {
+                    candidate.value
+                } else {
+                    best
+                }
+            })
+    }
 
     #[test]
     fn watson_crick_pairs_are_symmetric_and_reject_mismatches() {
@@ -389,9 +533,49 @@ mod tests {
     }
 
     #[test]
+    fn a_pair_is_worth_three_two_or_one_by_which_two_bases() {
+        for (left, right, value) in [
+            ('G', 'C', -3),
+            ('c', 'g', -3),
+            ('A', 'U', -2),
+            ('u', 'a', -2),
+            ('G', 'U', -1),
+            ('u', 'g', -1),
+            ('A', 'G', 0),
+            ('C', 'C', 0),
+        ] {
+            assert_eq!(energy(left, right), value, "{left}{right}");
+        }
+        // Pricing a G-U pair does not make it legal: the rule still decides
+        // whether the arc may be drawn at all.
+        assert!(!STRICT.rule.can_pair('G', 'U'));
+        assert!(LOOSE.rule.can_pair('G', 'U'));
+        assert_eq!(LOOSE.value('G', 'U'), 1);
+        assert_eq!(PRICE.value('G', 'U'), -1);
+        assert_eq!(PRICE.value('G', 'C'), -3);
+    }
+
+    #[test]
+    fn the_key_cycles_through_the_three_tables_and_wraps() {
+        assert_eq!(Scoring::ALL[0].next(), Scoring::ALL[1]);
+        assert_eq!(Scoring::ALL[1].next(), Scoring::ALL[2]);
+        assert_eq!(Scoring::ALL[2].next(), Scoring::ALL[0]);
+        // Three presses come home, and no table is visited twice on the way.
+        let mut seen = Vec::new();
+        let mut scoring = Scoring::default();
+        for _ in 0..Scoring::ALL.len() {
+            assert!(!seen.contains(&scoring), "{scoring:?} repeats");
+            seen.push(scoring);
+            scoring = scoring.next();
+        }
+        assert_eq!(scoring, Scoring::default(), "the cycle does not close");
+    }
+
+    #[test]
     fn a_stem_loop_fills_one_cell_per_stretch() {
-        let trace = fold("GGGAAAUCCC", PairRule::WatsonCrick);
+        let trace = fold("GGGAAAUCCC", LOOSE);
         assert_eq!(trace.len(), 10);
+        assert_eq!(trace.scoring, LOOSE);
         // Spans 5..=9 over ten bases: 5 + 4 + 3 + 2 + 1 cells.
         assert_eq!(trace.steps.len(), 15);
         assert_eq!(trace.fill_steps(), 15);
@@ -400,18 +584,19 @@ mod tests {
     }
 
     #[test]
-    fn every_cell_is_the_maximum_of_the_branches_it_lists() {
-        for entry in EXAMPLES {
-            for rule in [PairRule::WatsonCrick, PairRule::Wobble] {
-                let trace = entry.trace(rule);
+    fn every_cell_is_the_best_of_the_branches_it_lists() {
+        for scoring in Scoring::ALL {
+            for entry in EXAMPLES {
+                let trace = entry.trace(scoring);
                 for step in &trace.steps {
-                    let top = step
-                        .candidates
-                        .iter()
-                        .map(|candidate| candidate.count)
-                        .max()
-                        .unwrap();
-                    assert_eq!(step.best, top, "{} {rule:?}", entry.id);
+                    assert_eq!(
+                        step.best,
+                        best_of_candidates(step, scoring),
+                        "{} {scoring:?} at ({},{})",
+                        entry.id,
+                        step.i,
+                        step.j
+                    );
                     assert!(
                         step.candidates
                             .iter()
@@ -423,12 +608,11 @@ mod tests {
     }
 
     #[test]
-    fn the_traceback_never_crosses_and_ends_on_the_total() {
-        for entry in EXAMPLES {
-            for rule in [PairRule::Wobble] {
-                let trace = entry.trace(rule);
+    fn the_traceback_never_crosses() {
+        for scoring in Scoring::ALL {
+            for entry in EXAMPLES {
+                let trace = entry.trace(scoring);
                 let pairs = trace.revealed_pairs(trace.timeline_len() - 1);
-                assert_eq!(pairs.len() as u32, trace.total_pairs(), "{}", entry.id);
                 for (index, left) in pairs.iter().enumerate() {
                     for right in &pairs[index + 1..] {
                         // Two pairs may nest either way round, or sit end to
@@ -438,7 +622,7 @@ mod tests {
                         let disjoint = left.1 < right.0 || right.1 < left.0;
                         assert!(
                             nested || swapped || disjoint,
-                            "{} crosses: {left:?} {right:?} in {pairs:?}",
+                            "{} {scoring:?} crosses: {left:?} {right:?} in {pairs:?}",
                             entry.id
                         );
                     }
@@ -446,7 +630,9 @@ mod tests {
                 for (left, right) in &pairs {
                     assert!(right - left > MIN_LOOP, "{} loop too tight", entry.id);
                     assert!(
-                        rule.can_pair(trace.bases[*left], trace.bases[*right]),
+                        scoring
+                            .rule
+                            .can_pair(trace.bases[*left], trace.bases[*right]),
                         "{} pairs unpairable bases",
                         entry.id
                     );
@@ -456,30 +642,71 @@ mod tests {
     }
 
     #[test]
+    fn the_answer_is_what_the_winning_pairs_add_up_to() {
+        for entry in EXAMPLES {
+            for scoring in [STRICT, LOOSE] {
+                let trace = entry.trace(scoring);
+                let pairs = trace.revealed_pairs(trace.timeline_len() - 1);
+                assert_eq!(pairs.len() as i32, trace.total(), "{}", entry.id);
+            }
+            // Under pricing the total is the sum of the energies of the pairs
+            // the traceback settled on, and it can never be positive: leaving a
+            // stretch empty is always worth 0.
+            let priced = entry.trace(PRICE);
+            let pairs = priced.revealed_pairs(priced.timeline_len() - 1);
+            let sum: i32 = pairs
+                .iter()
+                .map(|(left, right)| energy(priced.bases[*left], priced.bases[*right]))
+                .sum();
+            assert_eq!(sum, priced.total(), "{}", entry.id);
+            assert!(priced.total() <= 0, "{}", entry.id);
+        }
+    }
+
+    #[test]
+    fn no_cell_can_ever_be_positive_under_pricing() {
+        for entry in EXAMPLES {
+            let trace = entry.trace(PRICE);
+            for step in &trace.steps {
+                assert!(step.best <= 0, "{} at ({},{})", entry.id, step.i, step.j);
+                for candidate in &step.candidates {
+                    assert!(
+                        candidate.value <= 0,
+                        "{} at ({},{})",
+                        entry.id,
+                        step.i,
+                        step.j
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn a_short_sequence_has_no_states_and_no_pairs() {
-        let trace = fold("GCGC", PairRule::Wobble);
-        assert_eq!(trace.total_pairs(), 0);
+        let trace = fold("GCGC", LOOSE);
+        assert_eq!(trace.total(), 0);
         assert!(trace.steps.is_empty());
         assert!(trace.trace.is_empty());
         assert_eq!(trace.timeline_len(), 1);
         assert_eq!(trace.revealed_cells(0), 0);
         assert_eq!(trace.revealed_steps(0), 0);
-        assert_eq!(fold("", PairRule::Wobble).timeline_len(), 1);
+        assert_eq!(fold("", LOOSE).timeline_len(), 1);
     }
 
     #[test]
     fn the_hairpin_loop_rule_blocks_the_innermost_rung() {
         // GGGAAAUCCC wants a fourth rung at (3, 6); that leaves a two-base
         // loop, so the fold has to stop one rung early.
-        let trace = fold("GGGAAAUCCC", PairRule::Wobble);
-        assert_eq!(trace.total_pairs(), 3);
+        let trace = fold("GGGAAAUCCC", LOOSE);
+        assert_eq!(trace.total(), 3);
         let pairs = trace.revealed_pairs(trace.timeline_len() - 1);
         assert_eq!(pairs, vec![(0, 9), (1, 8), (2, 7)]);
     }
 
     #[test]
     fn the_examples_fold_into_the_shapes_the_handout_claims() {
-        let stem = example("rna-stem").unwrap().trace(PairRule::Wobble);
+        let stem = example("rna-stem").unwrap().trace(LOOSE);
         assert_eq!(
             stem.revealed_pairs(stem.timeline_len() - 1),
             vec![(0, 9), (1, 8), (2, 7)]
@@ -488,10 +715,10 @@ mod tests {
         // The same sequence under the two rules is two different structures,
         // not one structure with an extra rung.
         let wobble = example("rna-wobble").unwrap();
-        let strict = wobble.trace(PairRule::WatsonCrick);
-        let loose = wobble.trace(PairRule::Wobble);
-        assert_eq!(strict.total_pairs(), 3);
-        assert_eq!(loose.total_pairs(), 4);
+        let strict = wobble.trace(STRICT);
+        let loose = wobble.trace(LOOSE);
+        assert_eq!(strict.total(), 3);
+        assert_eq!(loose.total(), 4);
         assert_eq!(
             strict.revealed_pairs(strict.timeline_len() - 1),
             vec![(0, 9), (1, 8), (2, 7)]
@@ -502,31 +729,45 @@ mod tests {
         );
 
         // A hairpin, then a stem that sits outside it: the split branch.
-        let split = example("rna-split").unwrap().trace(PairRule::Wobble);
+        let split = example("rna-split").unwrap().trace(LOOSE);
         assert_eq!(
             split.revealed_pairs(split.timeline_len() - 1),
             vec![(10, 15), (0, 9), (1, 8), (2, 7)]
         );
+
+        // GAAAAAU is the example built for the objective: counting sees one
+        // pair either way and keeps the first, so it takes the G-U; pricing
+        // sees -2 against -1 and moves the arc one base to the right.
+        let price = example("rna-price").unwrap();
+        let counted = price.trace(LOOSE);
+        let priced = price.trace(PRICE);
+        assert_eq!(
+            counted.revealed_pairs(counted.timeline_len() - 1),
+            vec![(0, 6)]
+        );
+        assert_eq!(
+            priced.revealed_pairs(priced.timeline_len() - 1),
+            vec![(1, 6)]
+        );
+        assert_eq!(counted.total(), 1);
+        assert_eq!(priced.total(), -2);
     }
 
     #[test]
     fn the_wobble_rule_only_ever_adds_pairs() {
         for entry in EXAMPLES {
-            let strict = entry.trace(PairRule::WatsonCrick).total_pairs();
-            let loose = entry.trace(PairRule::Wobble).total_pairs();
+            let strict = entry.trace(STRICT).total();
+            let loose = entry.trace(LOOSE).total();
             assert!(loose >= strict, "{}", entry.id);
         }
         // The wobble example is the one built to show the difference.
         let entry = example("rna-wobble").unwrap();
-        assert!(
-            entry.trace(PairRule::Wobble).total_pairs()
-                > entry.trace(PairRule::WatsonCrick).total_pairs()
-        );
+        assert!(entry.trace(LOOSE).total() > entry.trace(STRICT).total());
     }
 
     #[test]
     fn the_last_fill_tick_reveals_no_pair_yet() {
-        let trace = fold("GGGAAAUCCC", PairRule::Wobble);
+        let trace = fold("GGGAAAUCCC", LOOSE);
         let fill = trace.fill_steps();
         assert_eq!(trace.steps.len(), fill, "the fill has no spare tick");
         assert_eq!(trace.revealed_steps(fill - 1), 0);
@@ -546,11 +787,14 @@ mod tests {
         ids.dedup();
         assert_eq!(ids.len(), unique);
         for entry in EXAMPLES {
-            let trace = entry.trace(PairRule::Wobble);
-            assert!(trace.timeline_len() > 1, "{}", entry.id);
-            assert!(!trace.is_empty(), "{}", entry.id);
+            for scoring in Scoring::ALL {
+                let trace = entry.trace(scoring);
+                assert!(trace.timeline_len() > 1, "{}", entry.id);
+                assert!(!trace.is_empty(), "{}", entry.id);
+            }
         }
         assert!(example("rna-stem").is_some());
+        assert!(example("rna-price").is_some());
         assert!(example("nope").is_none());
     }
 }
