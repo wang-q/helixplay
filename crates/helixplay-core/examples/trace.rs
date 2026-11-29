@@ -22,6 +22,9 @@ use helixplay_core::digest::{DigestTrace, EXAMPLES as DIGEST_EXAMPLES, StepKind}
 use helixplay_core::dp::EXAMPLES as DP_EXAMPLES;
 use helixplay_core::edit::EXAMPLES as EDIT_EXAMPLES;
 use helixplay_core::kmer::{EXAMPLES as KMER_EXAMPLES, KmerTrace};
+use helixplay_core::magic::{
+    TRIPLETS, comma_free, cyclic_classes, is_comma_free, self_looping, upper_bound,
+};
 use helixplay_core::matrix::{
     EXAMPLES as MATRIX_EXAMPLES, FLAT, MatrixTrace, PAM250, Substitution, Verdict,
 };
@@ -175,6 +178,8 @@ enum Command {
         #[arg(long, default_value_t = 0)]
         path: usize,
     },
+    /// Print the twenty classes of cyclic shifts and one comma-free set.
+    Magic,
     /// Print the filled triangle, the branches of every cell and the fold.
     Rna {
         /// Example id (see `examples`).
@@ -355,6 +360,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             trace.choose(path);
             print_sbh(&trace);
         }
+        Command::Magic => print_magic(),
         Command::Rna {
             example,
             wobble,
@@ -680,6 +686,52 @@ fn print_sbh(trace: &SbhTrace) {
             trace.string_of(path)
         );
     }
+}
+
+/// Prints the classes, the four that repeat, and one comma-free set.
+fn print_magic() {
+    let classes = cyclic_classes();
+    println!(
+        "{} triplets   {} classes of 3 shifts   {} self-looping   bound {}",
+        TRIPLETS,
+        classes.len(),
+        self_looping().len(),
+        upper_bound()
+    );
+    let loners: Vec<String> = self_looping().iter().map(|codon| codon.rna()).collect();
+    println!("self-looping  {}", loners.join(" "));
+    println!();
+    println!("   #  shifts              reads as");
+    for (index, class) in classes.iter().enumerate() {
+        let words: Vec<String> = class.iter().map(|codon| codon.rna()).collect();
+        let acids: Vec<&str> =
+            class.iter().map(|codon| codon.amino().triplet()).collect();
+        println!(
+            "  {:>2}   {:<18}  {}",
+            index + 1,
+            words.join(" "),
+            acids.join(" ")
+        );
+    }
+    let set = comma_free();
+    println!();
+    println!(
+        "comma-free set   {} codons   {} of them sense",
+        set.len(),
+        set.iter().filter(|codon| !codon.amino().is_stop()).count()
+    );
+    for chunk in set.chunks(10) {
+        let words: Vec<String> = chunk.iter().map(|codon| codon.rna()).collect();
+        println!("  {}", words.join(" "));
+    }
+    println!(
+        "  verified: {}",
+        if is_comma_free(&set) {
+            "no pair spells a third across the seam"
+        } else {
+            "COLLISION"
+        }
+    );
 }
 
 /// Prints the search as it ran: each placement, each cut, each step back.

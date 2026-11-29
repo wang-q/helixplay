@@ -13,6 +13,7 @@ pub mod digest;
 pub mod dp;
 pub mod edit;
 pub mod kmer;
+pub mod magic;
 pub mod matrix;
 pub mod msa;
 pub mod nj;

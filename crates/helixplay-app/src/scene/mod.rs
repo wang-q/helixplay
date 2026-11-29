@@ -18,6 +18,7 @@ pub mod digest;
 pub mod dp;
 pub mod edit;
 pub mod kmer;
+pub mod magic;
 pub mod matrix;
 pub mod msa;
 pub mod nj;
@@ -44,6 +45,8 @@ use crate::{Frame, Startup};
 pub enum Scene {
     /// The genetic code wheel: what a triplet codes for.
     Codon,
+    /// Why the code is three bases and twenty amino acids.
+    Magic,
     /// Coin change: the one-dimensional warm-up for dynamic programming.
     Change,
     /// Manhattan tourist: the longest path across a weighted grid.
@@ -136,6 +139,10 @@ pub enum Phase {
     Recenter,
     /// Crossing edges of a graph, one read at a time.
     Walk,
+    /// Counting the ways to twenty.
+    Count,
+    /// What the bench said about the count.
+    Test,
 }
 
 /// What every scene publishes about itself: the gallery needs this without
@@ -165,8 +172,9 @@ impl Meta {
 }
 
 /// Every scene's metadata, in [`Scene::ALL`] order.
-pub static META: [&Meta; 16] = [
+pub static META: [&Meta; 17] = [
     &codon::META,
+    &magic::META,
     &change::META,
     &tour::META,
     &digest::META,
@@ -186,8 +194,9 @@ pub static META: [&Meta; 16] = [
 
 impl Scene {
     /// Every scene, in the order the gallery lists them.
-    pub const ALL: [Scene; 16] = [
+    pub const ALL: [Scene; 17] = [
         Scene::Codon,
+        Scene::Magic,
         Scene::Change,
         Scene::Tour,
         Scene::Digest,
@@ -334,7 +343,7 @@ pub trait Driver: Send + Sync {
 #[derive(Resource)]
 pub struct Demo {
     scene: Scene,
-    drivers: [Box<dyn Driver>; 16],
+    drivers: [Box<dyn Driver>; 17],
     /// Example id from the command line that matched nothing.
     pub unknown_example: Option<String>,
 }
@@ -349,6 +358,7 @@ impl Demo {
             scene: Scene::from_option(options.scene.as_deref()).unwrap_or(Scene::Change),
             drivers: [
                 Box::new(codon::State::new(options)),
+                Box::new(magic::State::new(options)),
                 Box::new(change::State::new(options)),
                 Box::new(tour::State::new(options)),
                 Box::new(digest::State::new(options)),
@@ -433,11 +443,13 @@ impl Demo {
 
     /// `场景名 · 样例名`, the line above the drawing.
     pub fn subtitle(&self, lang: Lang) -> String {
-        format!(
-            "{} · {}",
-            self.scene.meta().subtitle.get(lang),
-            self.current().example_name(lang)
-        )
+        let head = self.scene.meta().subtitle.get(lang);
+        let example = self.current().example_name(lang);
+        if example.is_empty() {
+            head.to_owned()
+        } else {
+            format!("{head} · {example}")
+        }
     }
 
     /// Advances to the next example of the open scene.
@@ -480,6 +492,8 @@ pub enum ViewMarker {
     Tree,
     /// Entity belongs to the genetic-code wheel.
     Codon,
+    /// Entity belongs to the "why twenty" grid.
+    Magic,
     /// Entity belongs to the coin-change line.
     Change,
     /// Entity belongs to the tourist grid.
@@ -542,6 +556,7 @@ impl Plugin for ViewPlugin {
                 table::sync.run_if(in_table),
                 tree::sync.run_if(in_tree),
                 codon::sync.run_if(in_codon),
+                magic::sync.run_if(in_magic),
                 change::sync.run_if(in_change),
                 tour::sync.run_if(in_tour),
                 kmer::sync.run_if(in_kmer),
@@ -572,6 +587,11 @@ fn in_tree(demo: Res<Demo>) -> bool {
 /// True while the codon wheel is open.
 fn in_codon(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Codon
+}
+
+/// True while the "why twenty" grid is open.
+fn in_magic(demo: Res<Demo>) -> bool {
+    demo.scene() == Scene::Magic
 }
 
 /// True while the coin-change line is open.
@@ -786,6 +806,7 @@ mod tests {
             sections,
             vec![
                 Category::GeneticCode,
+                Category::GeneticCode,
                 Category::Basics,
                 Category::Basics,
                 Category::Mapping,
@@ -890,6 +911,7 @@ mod handout_tests {
             Scene::Msa,
             Scene::Rna,
             Scene::Sbh,
+            Scene::Magic,
         ] {
             let demo = Demo::new(&Options {
                 scene: Some(format!("{scene:?}").to_ascii_lowercase()),

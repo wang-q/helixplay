@@ -1,0 +1,631 @@
+//! Why the code has three bases and twenty amino acids.
+//!
+//! Nothing is computed here: the screen walks the argument that, between 1953
+//! and 1961, kept arriving at twenty, and then lets one experiment end it. The
+//! clock is the step of that argument rather than an algorithm's state, so the
+//! timeline is a fixed count of steps. The drawing is one grid whose cells
+//! change meaning as the argument turns: candidates, classes, survivors, and
+//! finally the real code's own redundancy.
+
+use bevy::prelude::*;
+
+use helixplay_core::codon::Codon;
+use helixplay_core::magic::{
+    TRIPLETS, comma_free, cyclic_classes, self_looping, sense_codons, upper_bound, words,
+};
+
+use crate::cli::Options;
+use crate::loc::{Lang, Phrase};
+use crate::playback::Playback;
+use crate::scene::{
+    BOTTOM_GUTTER, BuildCtx, Demo, Driver, Meta, Phase, Scene, TOP_GUTTER, ViewMarker,
+};
+use crate::theme;
+
+/// What the gallery and the subtitle call this scene.
+pub static META: Meta = Meta {
+    scene: Scene::Magic,
+    name: Phrase::new("为什么是二十", "Why twenty"),
+    subtitle: Phrase::new("密码史 · 三次二十，一次实验", "Three twenties, one test"),
+    tagline: Phrase::new(
+        "64 个三联体、20 个氨基酸，中间那八年全是理论",
+        "Eight years of theory between 64 codons and 20 acids",
+    ),
+    category: crate::scene::Category::GeneticCode,
+    aliases: &["magic", "twenty", "history"],
+    handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
+};
+
+/// Steps of the argument, in playback order.
+pub const STEPS: usize = 7;
+/// First step that belongs to the experiment rather than the counting.
+pub const FIRST_TEST: usize = 5;
+/// First step that shows the real code's own grouping.
+pub const FIRST_TABLE: usize = 6;
+
+/// How many classes of cyclic shifts the screen lays out.
+pub const CLASSES: usize = 20;
+/// Codons per class.
+pub const SHIFTS: usize = 3;
+
+const HANDOUT_1: Phrase = Phrase::new(
+    "1953 年只确定了两头：DNA 四个字母，蛋白二十个。中间怎么映射是空白。一个碱基 4 种、两个 16 种，都不够 20；三个 64 种才够。",
+    "In 1953 only the ends were known: DNA over four letters, protein over twenty. One base gives 4, two give 16, neither reaches 20; three give 64.",
+);
+const HANDOUT_2: Phrase = Phrase::new(
+    "码字要么“逗号自由”：任意两个接起来，跨界三联体不能还是码字。AAA/CCC/GGG/UUU 自己接自己就废，剩下 60 个按移位分成 20 组，每组只留一个。",
+    "Make the codons comma-free: glue any two and the triplets across the seam must not be codons. AAA/CCC/GGG/UUU fail on their own; the other 60 fall into 20 classes of shifts, one each at most.",
+);
+const HANDOUT_3: Phrase = Phrase::new(
+    "三次构造都得到 20，看着不像巧合。可 poly-U 一测就是苯丙氨酸，而理论刚把 UUU 扔掉。真实密码几乎用满 64 格：靠同义密码子换容错。",
+    "Three constructions all reached 20, which looked like more than luck. Then poly-U came out as phenylalanine, and the theory had just dropped UUU. The real code fills nearly all 64, buying tolerance with synonyms.",
+);
+
+/// Codon count at this many bases.
+const CANDIDATES: Phrase = Phrase::new("候选", "codons");
+/// How many codons cannot be used at all.
+const DROPPED: Phrase = Phrase::new("剔除", "dropped");
+/// Classes of cyclic shifts.
+const GROUPS: Phrase = Phrase::new("移位组", "classes");
+/// Most codons a comma-free code can hold.
+const BOUND: Phrase = Phrase::new("上限", "bound");
+/// Sense codons plus the three that stop.
+const REAL: Phrase = Phrase::new("实际", "real");
+/// Shown before the count that row reports has been reached.
+const DASH: &str = "—";
+
+const OPENING: Phrase = Phrase::new(
+    "1953：DNA 四个字母，蛋白二十个，中间怎么映射？",
+    "1953: DNA has four letters, proteins twenty; how do they map?",
+);
+const THREE_BASES: Phrase = Phrase::new(
+    "至少三个碱基：两个只有 16 种，三个有 64 种。",
+    "Three bases at least: two give 16, three give 64.",
+);
+const SELF_LOOP: Phrase = Phrase::new(
+    "AAA、CCC、GGG、UUU 自己拼自己，读不出边界，先扔掉。",
+    "AAA, CCC, GGG and UUU repeat themselves, so they go first.",
+);
+const SHIFT_GROUPS: Phrase = Phrase::new(
+    "剩下 60 个，每三个互为移位，同一次读法里只能用一个。",
+    "The other 60 pair into classes of three shifts; one per class.",
+);
+const ONE_EACH: Phrase = Phrase::new(
+    "20 组各留一个，上限就是 20 —— Golomb 证明能取满。",
+    "One per class, so 20 at most - and Golomb showed 20 is reached.",
+);
+const POLY_U: Phrase = Phrase::new(
+    "poly-U 做出来是苯丙氨酸，可 UUU 刚被扔掉。理论出局。",
+    "poly-U reads as phenylalanine, and UUU was just dropped.",
+);
+const LONER_NOTE: Phrase = Phrase::new(
+    "周期 1：移位还是它自己，读不出边界",
+    "Period one: every shift is itself, so no boundary",
+);
+const SETTLED: Phrase = Phrase::new(
+    "真实密码几乎用满 64 格：不是密度，是容错。",
+    "The real code fills nearly all 64: tolerance, not density.",
+);
+
+/// The loner that the experiment says is phenylalanine: `UUU`.
+const PHE_LONER: usize = 3;
+
+/// Where the grid sits for the current window.
+#[derive(Clone, Copy, Debug)]
+pub struct Layout {
+    /// Size of one cell.
+    pub cell: Vec2,
+    /// Horizontal step between columns.
+    pub col: f32,
+    /// Vertical step between rows.
+    pub row: f32,
+    /// Centre of class 0, shift 0.
+    pub origin: Vec2,
+    /// Centre of the first of the four loner cells.
+    pub loner: Vec2,
+    /// Font size of a codon.
+    pub word: f32,
+    /// Font size of the residue line under it.
+    pub residue: f32,
+}
+
+impl Default for Layout {
+    fn default() -> Self {
+        Self::compute(Vec2::new(1600.0, 900.0))
+    }
+}
+
+/// Room kept clear at the left and right edges.
+const SIDE: f32 = 80.0;
+/// Widest one column gets; twenty of them never stretch past this.
+const COL_MAX: f32 = 70.0;
+/// Vertical step between rows.
+const ROW_STEP: f32 = 100.0;
+/// Gap between a cell's edge and its neighbours.
+const GAP: f32 = 7.0;
+/// Height kept under the loner row for its caption.
+const CAPTION: f32 = 30.0;
+/// Space between the last row and the loner row.
+const LONER_GAP: f32 = 36.0;
+
+impl Layout {
+    /// Fits the grid into what the title block and the transport bar leave.
+    pub fn compute(window: Vec2) -> Self {
+        let width = (window.x - 2.0 * SIDE).max(400.0);
+        let col = (width / CLASSES as f32).min(COL_MAX);
+        let cell = Vec2::new(col - GAP, ROW_STEP - 12.0);
+        let block = SHIFTS as f32 * ROW_STEP + LONER_GAP + cell.y + CAPTION;
+        // Centre of the band the title block and the transport bar leave; the
+        // window height cancels out of the two gutters.
+        let top = (BOTTOM_GUTTER - TOP_GUTTER) * 0.5 + block * 0.5;
+        let origin = Vec2::new(
+            -(CLASSES as f32 * col) * 0.5 + col * 0.5,
+            top - cell.y * 0.5,
+        );
+        let loner = Vec2::new(
+            -(3.0 * col) * 0.5,
+            top - SHIFTS as f32 * ROW_STEP - LONER_GAP - cell.y * 0.5,
+        );
+        Self {
+            cell,
+            col,
+            row: ROW_STEP,
+            origin,
+            loner,
+            word: (cell.x * 0.29).clamp(13.0, 20.0),
+            residue: (cell.x * 0.21).clamp(9.0, 14.0),
+        }
+    }
+
+    /// Centre of a cell's codon line: centred while the cell is alone, lifted
+    /// once the residue line joins it.
+    pub fn word_offset(&self, settled: bool) -> f32 {
+        if settled { self.cell.y * 0.14 } else { 0.0 }
+    }
+
+    /// Centre of one cell.
+    pub fn at(&self, cell: Cell) -> Vec2 {
+        match cell {
+            Cell::Group { class, shift } => {
+                self.origin - Vec2::new(0.0, shift as f32 * self.row)
+                    + Vec2::X * (class as f32 * self.col)
+            }
+            Cell::Loner { index } => self.loner + Vec2::X * (index as f32 * self.col),
+        }
+    }
+
+    /// Where the caption under the loner row sits.
+    pub fn caption_y(&self) -> f32 {
+        self.loner.y - self.cell.y * 0.5 - 18.0
+    }
+
+    /// Box that holds one whole class, drawn as a brace around its three cells.
+    pub fn class_box(&self, class: usize) -> (Vec2, Vec2) {
+        let top = self.origin.y + self.cell.y * 0.5;
+        let bottom =
+            self.origin.y - (SHIFTS as f32 - 1.0) * self.row - self.cell.y * 0.5;
+        let center = Vec2::new(
+            self.origin.x + class as f32 * self.col,
+            (top + bottom) * 0.5,
+        );
+        (center, Vec2::new(self.cell.x + 6.0, top - bottom + 6.0))
+    }
+}
+
+/// Which cell of the grid a label belongs to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cell {
+    /// Codon `shift` of cyclic class `class`.
+    Group {
+        /// Class index, in [`cyclic_classes`] order.
+        class: usize,
+        /// Reading frame: `0` is the class's own codon.
+        shift: usize,
+    },
+    /// One of the four codons that spell themselves again.
+    Loner {
+        /// Index into the four.
+        index: usize,
+    },
+}
+
+/// The filled rectangle behind a codon.
+#[derive(Component)]
+pub struct Plate {
+    /// Cell this plate belongs to.
+    pub cell: Cell,
+}
+
+/// A text line inside a cell.
+#[derive(Component)]
+pub enum Part {
+    /// The codon itself.
+    Word {
+        /// Cell it sits in.
+        cell: Cell,
+    },
+    /// The residue it really codes for, shown once the code is settled.
+    Residue {
+        /// Cell it sits in.
+        cell: Cell,
+    },
+}
+
+/// Everything the scene needs to draw and to colour.
+pub struct State {
+    classes: Vec<[Codon; 3]>,
+    loners: [Codon; 4],
+    chosen: Vec<Codon>,
+    layout: Layout,
+    revision: u64,
+}
+
+impl State {
+    /// Builds the grid data once; the argument itself is fixed.
+    pub fn new(_options: &Options) -> Self {
+        Self {
+            classes: cyclic_classes(),
+            loners: self_looping(),
+            chosen: comma_free(),
+            layout: Layout::default(),
+            revision: 0,
+        }
+    }
+
+    /// The codon a cell holds.
+    pub fn codon(&self, cell: Cell) -> Codon {
+        match cell {
+            Cell::Group { class, shift } => self.classes[class][shift],
+            Cell::Loner { index } => self.loners[index],
+        }
+    }
+
+    /// True when `codon` is one of the twenty survivors.
+    fn chosen(&self, codon: Codon) -> bool {
+        self.chosen.contains(&codon)
+    }
+
+    /// Fill behind a cell at `tick`.
+    fn fill(&self, cell: Cell, tick: usize) -> Color {
+        let lift = |to: Color, share: f32| theme::mix(theme::BG, to, share);
+        if tick >= FIRST_TABLE {
+            let acid = self.codon(cell).amino();
+            return lift(theme::group_color(acid.group(), acid.index()), 0.45);
+        }
+        match cell {
+            Cell::Loner { index } => {
+                if tick == FIRST_TEST && index == PHE_LONER {
+                    return lift(theme::MISS, 0.55);
+                }
+                if tick == 0 {
+                    lift(theme::NEUTRAL, 0.55)
+                } else {
+                    lift(theme::MISS, 0.12)
+                }
+            }
+            Cell::Group { .. } => {
+                if tick == 0 {
+                    return lift(theme::NEUTRAL, 0.55);
+                }
+                if tick >= 4 {
+                    return if self.chosen(self.codon(cell)) {
+                        lift(theme::ACCENT, 0.42)
+                    } else {
+                        lift(theme::MISS, 0.10)
+                    };
+                }
+                lift(theme::TEXT_DIM, 0.28)
+            }
+        }
+    }
+
+    /// Colour of a cell's text at `tick`; dim once the cell is out of play.
+    fn ink(&self, cell: Cell, tick: usize) -> Color {
+        if tick == 0 {
+            return theme::TEXT_DIM;
+        }
+        if tick >= FIRST_TABLE {
+            return theme::TEXT;
+        }
+        let out = match cell {
+            Cell::Loner { index } => {
+                tick >= 2 && !(tick == FIRST_TEST && index == PHE_LONER)
+            }
+            Cell::Group { .. } => tick >= 4 && !self.chosen(self.codon(cell)),
+        };
+        if out { theme::TEXT_DIM } else { theme::TEXT }
+    }
+}
+
+impl Driver for State {
+    fn scene(&self) -> Scene {
+        Scene::Magic
+    }
+
+    fn timeline_len(&self) -> usize {
+        STEPS
+    }
+
+    fn phase(&self, tick: usize) -> Phase {
+        if tick >= FIRST_TEST {
+            Phase::Test
+        } else {
+            Phase::Count
+        }
+    }
+
+    fn stats(&self, tick: usize, lang: Lang) -> Vec<String> {
+        let row = |phrase: Phrase, reached: bool, value: usize| {
+            if reached {
+                format!("{} {}", phrase.get(lang), value)
+            } else {
+                format!("{} {DASH}", phrase.get(lang))
+            }
+        };
+        let sense = sense_codons();
+        let settled = if tick >= FIRST_TABLE {
+            format!("{} {} + {}", REAL.get(lang), sense, TRIPLETS - sense)
+        } else {
+            format!("{} {DASH}", REAL.get(lang))
+        };
+        vec![
+            row(CANDIDATES, tick >= 1, words(3)),
+            row(DROPPED, tick >= 2, self.loners.len()),
+            row(GROUPS, tick >= 3, self.classes.len()),
+            row(BOUND, tick >= 4, upper_bound()),
+            settled,
+        ]
+    }
+
+    fn narration(&self, tick: usize, lang: Lang) -> String {
+        let line = match tick {
+            0 => OPENING,
+            1 => THREE_BASES,
+            2 => SELF_LOOP,
+            3 => SHIFT_GROUPS,
+            4 => ONE_EACH,
+            FIRST_TEST => POLY_U,
+            _ => SETTLED,
+        };
+        line.get(lang).to_owned()
+    }
+
+    fn example_name(&self, _lang: Lang) -> String {
+        String::new()
+    }
+
+    fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    fn next_example(&mut self) {}
+
+    fn toggle_parameter(&mut self) {}
+
+    fn build(&mut self, ctx: &mut BuildCtx) {
+        self.layout = Layout::compute(ctx.window);
+        render(ctx, self.layout, &self.classes, &self.loners);
+        self.revision += 1;
+    }
+
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
+/// Spawns the plates, their two text lines and the caption under the loner row.
+fn render(
+    ctx: &mut BuildCtx,
+    layout: Layout,
+    classes: &[[Codon; 3]],
+    loners: &[Codon; 4],
+) {
+    for (class, group) in classes.iter().enumerate() {
+        for (shift, codon) in group.iter().enumerate() {
+            spawn(ctx, layout, Cell::Group { class, shift }, &codon.rna());
+        }
+    }
+    for (index, codon) in loners.iter().enumerate() {
+        spawn(ctx, layout, Cell::Loner { index }, &codon.rna());
+    }
+    ctx.commands.spawn((
+        Text2d::new(LONER_NOTE.get(ctx.lang).to_owned()),
+        TextFont {
+            font: ctx.font.clone().into(),
+            font_size: 14.0.into(),
+            ..default()
+        },
+        TextColor(theme::TEXT_DIM),
+        Transform::from_xyz(0.0, layout.caption_y(), 2.0),
+        ViewMarker::Magic,
+    ));
+}
+
+/// One plate, its codon and its empty residue line.
+fn spawn(ctx: &mut BuildCtx, layout: Layout, cell: Cell, label: &str) {
+    let at = layout.at(cell);
+    ctx.commands.spawn((
+        Sprite::from_color(theme::NEUTRAL, layout.cell),
+        Transform::from_xyz(at.x, at.y, 0.0),
+        Plate { cell },
+        ViewMarker::Magic,
+    ));
+    ctx.commands.spawn((
+        Text2d::new(label.to_owned()),
+        TextFont {
+            font: ctx.mono.clone().into(),
+            font_size: layout.word.into(),
+            ..default()
+        },
+        TextColor(theme::TEXT),
+        Transform::from_xyz(at.x, at.y + layout.cell.y * 0.14, 2.0),
+        Part::Word { cell },
+        ViewMarker::Magic,
+    ));
+    ctx.commands.spawn((
+        Text2d::new(""),
+        TextFont {
+            font: ctx.mono.clone().into(),
+            font_size: layout.residue.into(),
+            ..default()
+        },
+        TextColor(theme::TEXT_SECONDARY),
+        Transform::from_xyz(at.x, at.y - layout.cell.y * 0.20, 2.0),
+        Part::Residue { cell },
+        ViewMarker::Magic,
+    ));
+}
+
+/// Repaints the grid and braces the classes.
+pub fn sync(
+    demo: Res<Demo>,
+    playback: Res<Playback>,
+    mut gizmos: Gizmos,
+    mut plates: Query<(&Plate, &mut Sprite)>,
+    mut parts: Query<(&Part, &mut Text2d, &mut TextColor, &mut Transform)>,
+) {
+    let Some(state) = demo.driver::<State>() else {
+        return;
+    };
+    let tick = playback.tick().min(STEPS - 1);
+
+    for (plate, mut sprite) in &mut plates {
+        sprite.color = state.fill(plate.cell, tick);
+    }
+    for (part, mut text, mut color, mut transform) in &mut parts {
+        let (cell, settled) = match part {
+            Part::Word { cell } => (*cell, false),
+            Part::Residue { cell } => (*cell, true),
+        };
+        if !settled {
+            // Alone in the cell the codon sits centred; with a residue line
+            // under it the pair splits the height.
+            transform.translation.y =
+                state.layout.at(cell).y + state.layout.word_offset(tick >= FIRST_TABLE);
+        }
+        if settled {
+            let label = if tick >= FIRST_TABLE {
+                state.codon(cell).amino().triplet().to_owned()
+            } else {
+                String::new()
+            };
+            if text.0 != label {
+                text.0 = label;
+            }
+        }
+        *color = TextColor(state.ink(cell, tick));
+    }
+
+    // The braces appear with the classes and stay: "one per class" is the
+    // argument, and the argument does not stop once the count is reached.
+    if tick >= 3 {
+        for class in 0..state.classes.len() {
+            let (center, size) = state.layout.class_box(class);
+            gizmos.rect_2d(center, size, theme::mix(theme::BG, theme::ACCENT, 0.78));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn layout() -> Layout {
+        Layout::compute(Vec2::new(1600.0, 900.0))
+    }
+
+    #[test]
+    fn every_cell_gets_its_own_place() {
+        let layout = layout();
+        let mut seen = Vec::new();
+        for class in 0..CLASSES {
+            for shift in 0..SHIFTS {
+                seen.push(layout.at(Cell::Group { class, shift }));
+            }
+        }
+        for index in 0..4 {
+            seen.push(layout.at(Cell::Loner { index }));
+        }
+        assert_eq!(seen.len(), 64);
+        for (index, point) in seen.iter().enumerate() {
+            assert!(
+                !seen[index + 1..].contains(point),
+                "two cells share {point:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_grid_stays_inside_the_window() {
+        let layout = layout();
+        let half = layout.cell * 0.5;
+        let left = layout.at(Cell::Group { class: 0, shift: 0 }).x - half.x;
+        let right = layout
+            .at(Cell::Group {
+                class: CLASSES - 1,
+                shift: 0,
+            })
+            .x
+            + half.x;
+        let top = layout.at(Cell::Group { class: 0, shift: 0 }).y + half.y;
+        let bottom = layout.at(Cell::Loner { index: 0 }).y - half.y;
+        assert!(left > -800.0 && right < 800.0);
+        assert!(top < 450.0 - TOP_GUTTER + 1.0);
+        assert!(bottom > -450.0 + BOTTOM_GUTTER - 1.0);
+    }
+
+    #[test]
+    fn a_class_box_holds_exactly_its_three_cells() {
+        let layout = layout();
+        let (center, size) = layout.class_box(7);
+        for shift in 0..SHIFTS {
+            let at = layout.at(Cell::Group { class: 7, shift });
+            assert!((at.x - center.x).abs() < 0.01);
+            assert!(at.y <= center.y + size.y * 0.5);
+            assert!(at.y >= center.y - size.y * 0.5);
+        }
+        // A neighbouring class is outside it.
+        let other = layout.at(Cell::Group { class: 8, shift: 0 });
+        assert!((other.x - center.x).abs() > size.x * 0.5);
+    }
+
+    #[test]
+    fn the_steps_are_ordered_and_the_phases_split_them() {
+        let state = State::new(&Options::default());
+        assert_eq!(state.timeline_len(), STEPS);
+        for tick in 0..STEPS {
+            let phase = state.phase(tick);
+            assert_eq!(phase == Phase::Test, tick >= FIRST_TEST);
+            assert!(!state.narration(tick, Lang::Zh).is_empty());
+            assert!(!state.narration(tick, Lang::En).is_empty());
+        }
+    }
+
+    #[test]
+    fn the_loner_row_is_the_four_that_repeat() {
+        let state = State::new(&Options::default());
+        for index in 0..4 {
+            let codon = state.codon(Cell::Loner { index });
+            assert_eq!(codon.first, codon.second);
+            assert_eq!(codon.second, codon.third);
+        }
+        assert_eq!(state.codon(Cell::Loner { index: PHE_LONER }).rna(), "UUU");
+    }
+
+    #[test]
+    fn the_survivors_are_drawn_from_every_class() {
+        let state = State::new(&Options::default());
+        assert_eq!(state.chosen.len(), CLASSES);
+        for class in 0..CLASSES {
+            let members = (0..SHIFTS)
+                .filter(|shift| {
+                    state.chosen(state.codon(Cell::Group {
+                        class,
+                        shift: *shift,
+                    }))
+                })
+                .count();
+            assert_eq!(members, 1, "class {class}");
+        }
+    }
+}

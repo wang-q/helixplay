@@ -758,8 +758,14 @@ mod tests {
     #[test]
     fn offsets_count_the_headings() {
         assert_eq!(offset_of(0), HEADING_HEIGHT);
-        // Change opens the second section, so one heading plus the first row.
-        assert_eq!(offset_of(1), 2.0 * HEADING_HEIGHT + ROW_HEIGHT);
+        // The second genetic-code scene shares the first heading.
+        assert_eq!(offset_of(1), HEADING_HEIGHT + ROW_HEIGHT);
+        // Change opens the second section: two headings and two rows above it.
+        let change = Scene::Change.index();
+        assert_eq!(
+            offset_of(change),
+            2.0 * HEADING_HEIGHT + change as f32 * ROW_HEIGHT
+        );
         assert!(content_height() > offset_of(Scene::ALL.len() - 1));
     }
 

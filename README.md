@@ -5,7 +5,7 @@
 比序列是生物学的日常：新测到一条 DNA，第一件事是去数据库里找最像的已知序列——像，往往
 意味着功能也像。下面这些表，就是把「像」算成一个数。
 
-按 `G` 打开画廊选场景，`T` 看这一屏的讲义。画廊分七段：**遗传密码子**（生物学起点）、
+按 `G` 打开画廊选场景，`T` 看这一屏的讲义。画廊分七段：**遗传密码子**（生物学起点：怎么读，和为什么是二十）、
 **基础**（两个网格热身）、**图谱与重排**（不用表格，靠搜索、翻转和走图）、**双序列比对**（同一张表，
 从最小表走到打分、价目表，再加一屏种子索引）、**聚类**（UPGMA、邻接法与 k 均值）、**多序列比对**（几条序列
 拼成一块）、**结构预测**（一条序列自己跟自己配）：
@@ -14,6 +14,12 @@
   氨基酸——同一个氨基酸的相邻密码子合成一块，所以 `Leu`、`Ser`、`Arg`、`Stop` 各出现两次；
   播放键就是读码顺序，一圈一圈点亮。点任意扇区可以直接换密码子，右上角摊开整张氨基酸卡片：
   三字母与中文名、化学性质、侧链类别、分子式、分子量、等电点、极性指数、体积、组成比、必需性。
+- **为什么是二十**：上一屏只教怎么读，这一屏问它为什么长这样。1953 年只知道两头——DNA 四个
+  字母、蛋白二十个字母，中间怎么映射是空白。屏幕把能分组的 60 个三联体排成 20 列，每列三个
+  互为循环移位的码字；AAA/CCC/GGG/UUU 自己拼自己读不出边界，先单独扔在下面。一组只能留一个，
+  上限正好 20——Gamow 的菱形码、组成码、Crick 的逗号自由码，三条路都走到这里，Golomb 还证明了
+  这个上界取得到。最后两拍是实验：poly-U 测出来是苯丙氨酸，可理论刚把 UUU 扔掉；真实密码几乎
+  用满 64 格，靠同义密码子换容错。同一张表，前五拍是"理论"，后两拍是"实验"。
 - **换零钱**：一维的动态编程，也是全项目最好懂的第一个场景。金额 0…目标排成一行，每个金额
   只算一次：`f(n) = min(f(n-c)+1)`。线下的横线表示"这个金额由哪个更小的金额凑出来"：填表时
   几个候选一起画、选中的那枚变成箭头，回溯时同一个位置逐枚揭出硬币，落到下面的托盘里。
@@ -96,6 +102,12 @@
 
 ![遗传密码：AUG 读作甲硫氨酸](docs/img/codon-wheel.png)
 
+读完之后自然会问：为什么恰好三个碱基、恰好二十个氨基酸？这一屏把能分组的 60 个三联体排成
+20 列，每列三个互为循环移位的码字，一组只能留一个；末拍换成真实密码，同一列里三格往往
+编码不同的氨基酸——它根本不是逗号自由的：
+
+![为什么是二十：一组一个，末拍换成真实密码](docs/img/magic.jpg)
+
 按 `G` 打开左侧画廊抽屉：分类、场景一行一条，选中行左侧有青色竖条，底部预览
 "正在播放 / 名称 / 一句说明"。↑↓ 选择、Enter 打开，鼠标悬停即选中、点击直接进：
 
@@ -132,13 +144,13 @@ k-mer 种子那屏：上面是 k-mer 索引，中间是查询窗口，命中的�
 先按哪个键才能看到最值得看的那一步。卡片只读，`Esc` 或 `T` 关掉，`G` 换场景，`L` 中英
 切换；换场景后内容是下一个场景的。启动时默认不弹，底部提示行一直写着 `T 讲义`。
 
-十六屏十六份，各写在自己那一屏的文件里（`crates/helixplay-app/src/scene/<场景>.rs` 的
+十七屏十七份，各写在自己那一屏的文件里（`crates/helixplay-app/src/scene/<场景>.rs` 的
 `HANDOUT_n` 常量，中英各一句），按场景排成 2–4 段：密码子两段；游客、最小表、k-mer、
-邻接法、多序列比对、RNA、打分矩阵、k 均值聚类、测序拼接三段；换零钱、编辑距离、比对与建树四段。不设固定小节，
+邻接法、多序列比对、RNA、打分矩阵、k 均值聚类、测序拼接、密码史三段；换零钱、编辑距离、比对与建树四段。不设固定小节，
 简单的屏不必凑满四节，难的屏也不会被四个框压成四句。写法照展签与图注的规矩：一段一件
 事、先说要紧的、每个颜色和线型都有交代、末段先让你猜再看结果；依据见
 [`docs/REFERENCE.md`](docs/REFERENCE.md) §5。`cargo test` 会查段数、不重复、中英不缺，
-单段不超过 80 字（英文 240 字符），并确认十六屏不是同一个段数。
+单段不超过 80 字（英文 240 字符），并确认十七屏不是同一个段数。
 
 ![讲义卡：换零钱](docs/img/handout.jpg)
 
@@ -157,7 +169,7 @@ cargo run -p helixplay-app -- --scene tree --windowed    # 直接打开树场景
 
 | 参数 | 说明 |
 | --- | --- |
-| `--scene codon\|change\|tour\|digest\|reversal\|sbh\|dp\|edit\|align\|kmer\|matrix\|tree\|nj\|cluster\|msa\|rna` | 打开哪个场景 |
+| `--scene codon\|magic\|change\|tour\|digest\|reversal\|sbh\|dp\|edit\|align\|kmer\|matrix\|tree\|nj\|cluster\|msa\|rna` | 打开哪个场景 |
 | `--gallery` | 启动就打开画廊（截图用） |
 | `--example <id>` | 内置样例 id（见下）；`--example AUG` 或任何三联体直接读那个密码子 |
 | `--mode global\|prefix\|local` | 比对递推式（树场景忽略） |
@@ -177,7 +189,7 @@ cargo run -p helixplay-app -- --scene tree --windowed    # 直接打开树场景
 改界面或讲义文案后要重拍时，不要一屏一条命令手跑：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools/shoot.ps1            # 十六屏 + 讲义卡 + 画廊 → shots/review/
+powershell -ExecutionPolicy Bypass -File tools/shoot.ps1            # 十七屏 + 讲义卡 + 画廊 → shots/review/
 powershell -ExecutionPolicy Bypass -File tools/shoot.ps1 -Set docs  # 刷新本文配图 → docs/img/
 py -3 tools/shot_stats.py bands shots/review/msa.png                # 构图先看数字，省得读整图
 ```
@@ -262,6 +274,7 @@ py -3 tools/shot_stats.py bands shots/review/msa.png                # 构图先�
 cargo run -p helixplay-core --example trace -- examples       # 列出样例
 cargo run -p helixplay-core --example trace -- codon AUG      # 一个密码子的读法
 cargo run -p helixplay-core --example trace -- codon --all    # 64 个，按轮盘顺序
+cargo run -p helixplay-core --example trace -- magic          # 20 组移位 + 一组逗号自由码
 cargo run -p helixplay-core --example trace -- change --example change-coins --steps
 cargo run -p helixplay-core --example trace -- tour --example tour-lecture --steps
 cargo run -p helixplay-core --example trace -- align --example dna-global
