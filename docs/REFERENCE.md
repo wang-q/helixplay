@@ -53,7 +53,7 @@ Mihai Pop（`pop-lab.org`）在 UMD 讲授本科与研究生生物信息学课�
 | [Introduction to multiple sequence alignment](https://mpop.gitbook.io/bioinformatics-lecture-notes/multiple-sequence-alignment/introduction-to-multiple-sequence-alignment)、[Scoring systems for multiple alignments](https://mpop.gitbook.io/bioinformatics-lecture-notes/multiple-sequence-alignment/scoring-systems-for-multiple-alignments) | 场景 `msa`、`BASICS.md` §8 | 为什么不能填高维表、sum-of-pairs 的代价、启发式做法 |
 | [Introduction to exact string matching](https://mpop.gitbook.io/bioinformatics-lecture-notes/exact-string-matching/introduction-to-exact-string-matching) | 场景 `kmer`、`BASICS.md` §9 | 逐字匹配的用途；我们只取了最简单的"建索引 + 滑窗查"，KMP / Z / Boyer-Moore 没做。容错一位用"枚举单碱基变体再查表"，不是近似匹配算法 |
 
-讲义里还有后缀结构、组装、profile HMM、motif 发现等部分，与当前十个场景无关，只登记不取用。
+讲义里还有后缀结构、组装、profile HMM、motif 发现等部分，与当前十一个场景无关，只登记不取用。
 
 ### 1.3 我们与讲义不同的地方
 
@@ -68,7 +68,8 @@ Mihai Pop（`pop-lab.org`）在 UMD 讲授本科与研究生生物信息学课�
 4. **仿射空位只画最大值那张表。** 讲义写三张表 `E/I/D`（我们叫 `M/X/Y`），屏幕只显示它们
    的最大值——三张并排在 1600×900 下每格只有四十来像素，数字读不清。三张表的数由旁白逐格
    报出；`X` 只能从 `M` 开或从 `X` 续，这一点靠旁白和讲义讲，不靠画面。
-5. **UPGMA 与两种距离。** p 距离与 Jukes-Cantor 修正，没有邻接法（NJ）、没有最大似然。
+5. **建树只有距离法。** p 距离与 Jukes-Cantor 修正，UPGMA（平均 / 单链 / 全链）与邻接法
+   两屏；没有最大似然、没有自举支持度。
 
 ### 1.4 许可与引用
 
@@ -153,7 +154,7 @@ Edit Distance*。84 页幻灯片，一路从"换零钱"这种一维问题推到"
 | 15 | Genetic Pattern Matching 2 | 40 | 备查：FASTA / BLAST 的启发式，说清种子在真实工具里干什么 |
 | 16 | Clustering Techniques | 55 | **可补**：层次聚类与 k-means 的原始讲法，对应 `tree` 场景 |
 | 17 | Tools, Datasets, and Applications | 40 | 备查：ClustalW、BLAST 等实际工具，`msa` 的落点 |
-| 18 | RNA and Protein Structure Prediction | 45 | 备查：结构预测，偏出本项目范围 |
+| 18 | RNA and Protein Structure Prediction | 45 | **已用**：Nussinov 区间 DP 与最小环规则做成了 `rna` 场景（§2.6）；蛋白质那半（threading、分支限界）没取用 |
 | 19 | History of the Genetic Code | 45 | **可补**：Gamow 的菱形码与重叠码，`codon` 讲义可以再补的一层历史 |
 
 第 15、18 讲的页眉写的是 *Spring 2007*，是上学期留下来复用的，内容仍然对得上。
@@ -163,6 +164,25 @@ Blackboard 上没公开；2010 年之后没再开。**公开能拿到的完整�
 离线副本在 `ref/lopresti-cse308-408/`，命名 `lecture-NN-<slug>.pdf`，另有一份
 `syllabus.pdf`（课程大纲与阅读进度）。这个目录被 `.gitignore` 的 `/ref` 排除，不进仓库；
 上面的地址才是可信来源，副本只是省去每次重抓。
+
+### 2.6 第 18 讲：RNA 折叠取了什么
+
+`rna` 场景只取这一讲的前半段（pp. 1–20 左右），后半段的蛋白质结构预测整段跳过：
+
+- **不许交叉**：二级结构是序列上的一组配对，任意两对不能交错，否则叫假结
+  （pseudoknot）。这条约束是 Nussinov 递推成立的全部理由——有了它，一对 `(k, j)` 才能把
+  序列干净地切成 `i..k-1` 与 `k+1..j-1` 两段。
+- **`j - i > 4`**：环里至少留四个碱基，否则每个序列都会从两头一路配死。我们的
+  `MIN_LOOP = 4` 就是这一条，屏幕上叫"最小环"。
+- **递推**：讲义写 `E(i,j) = min{ E(i+1,j-1) + e(i,j), min_k{ E(i,k-1) + e(k,j) + E(k+1,j-1) } }`，
+  最小化能量。我们把 `e` 取成"配上记 −1、空着记 0"，于是同一件事变成"最大化对数"，
+  屏幕上是 `max`。少了能量那一层，算术才能跟得上。
+- **`O(n³)` 时间 / `O(n²)` 空间**：按长度递增填的是那张上三角，讲的正是"为什么这个顺序
+  能保证两半都已算好"。
+
+**没取的**：`e(i,j)` 的实际能量值与堆叠项（`BASICS.md` §12 记了这一条）；讲义的圆形图、
+hairpin / bulge / interior / multi-loop 的术语表（画面上用弧线，不用那套名词）；后半段的
+threading + 分支限界——那是一棵搜索树，和 `tour` 的网格只是形似，屏幕上讲不清。
 
 ---
 
@@ -235,7 +255,7 @@ Flash Player 在 2020 年底停止支持、Win11 已移除，原文件双击打�
 - **PDB 侧链结构图**：原课件是位图化的矢量原子标注（`O` / `N` / `H2` 逐个摆位），
   重画成本高于收益，暂不做。
 - 备选密码表的**动画**（改动格子飞入箭头）与颜色渐变。
-- 原文的 aaRS 分类页：与当前十个场景无衔接。
+- 原文的 aaRS 分类页：与当前十一个场景无衔接。
 
 ### 4.4 许可
 
@@ -310,6 +330,7 @@ Flash Player 在 2020 年底停止支持、Win11 已移除，原文件双击打�
 | `POP-SCORE` | `/inexact-alignment/from-edit-distance-to-alignment-scores` | `crates/helixplay-core/src/score.rs` |
 | `POP-CLUSTER` | `/data-clustering/hierarchical-clustering` | `crates/helixplay-core/src/tree.rs` |
 | `LOPRESTI-L10` | Lopresti 的 Lecture 10（见 §2） | `crates/helixplay-core/src/change.rs`、`src/tour.rs` |
+| `LOPRESTI-L18` | Lopresti 的 Lecture 18，RNA 折叠部分（见 §2.6） | `crates/helixplay-core/src/rna.rs`、`docs/BASICS.md` §10 |
 | `NHGRI-CODE` | NHGRI 的遗传密码轮（见 §3） | `crates/helixplay-core/src/codon.rs`、`app/scene/codon.rs` |
 | `FLASH-CODE` | Cavalcanti 的 Flash 课件（见 §4） | `docs/AMINO-ACIDS.md`、`docs/data/genetic-code.json` |
 | `MAYER-MULTIMEDIA` | Mayer 的多媒体学习原则（见 §5.4） | 各 `app/scene/<场景>.rs` 的 `HANDOUT_n` 与统计/旁白文案 |

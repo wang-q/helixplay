@@ -22,6 +22,9 @@ use helixplay_core::edit::EXAMPLES as EDIT_EXAMPLES;
 use helixplay_core::kmer::{EXAMPLES as KMER_EXAMPLES, KmerTrace};
 use helixplay_core::msa::{EXAMPLES as MSA_EXAMPLES, MsaTrace};
 use helixplay_core::nj::{EXAMPLES as NJ_EXAMPLES, NjTrace};
+use helixplay_core::rna::{
+    EXAMPLES as RNA_EXAMPLES, PairRule, RnaMove, RnaTrace, TraceStep,
+};
 use helixplay_core::score::Scoring;
 use helixplay_core::seq::{Alphabet, Sequence};
 use helixplay_core::tour::{EXAMPLES as TOUR_EXAMPLES, TourFrom, TourTrace};
@@ -138,6 +141,18 @@ enum Command {
         #[arg(long, default_value = "tour-lecture")]
         example: String,
         /// Print the two candidates of every vertex.
+        #[arg(long)]
+        steps: bool,
+    },
+    /// Print the filled triangle, the branches of every cell and the fold.
+    Rna {
+        /// Example id (see `examples`).
+        #[arg(long, default_value = "rna-stem")]
+        example: String,
+        /// Admit the G-U wobble pair.
+        #[arg(long)]
+        wobble: bool,
+        /// Print the two branches of every cell.
         #[arg(long)]
         steps: bool,
     },
@@ -259,6 +274,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .find(|entry| entry.id == example)
                 .ok_or_else(|| format!("unknown example '{example}'"))?;
             print_tour(&entry.trace(), steps);
+        }
+        Command::Rna {
+            example,
+            wobble,
+            steps,
+        } => {
+            let entry = RNA_EXAMPLES
+                .iter()
+                .find(|entry| entry.id == example)
+                .ok_or_else(|| format!("unknown example '{example}'"))?;
+            let rule = if wobble {
+                PairRule::Wobble
+            } else {
+                PairRule::WatsonCrick
+            };
+            print_rna(&entry.trace(rule), steps);
         }
     }
     Ok(())
@@ -402,6 +433,81 @@ fn examples() {
             trace.best_score,
             trace.greedy_score
         );
+    }
+    println!("rna folding examples");
+    for entry in RNA_EXAMPLES {
+        for rule in [PairRule::WatsonCrick, PairRule::Wobble] {
+            let trace = entry.trace(rule);
+            println!(
+                "  {:<11} {} / {:<32} {:<17} {:<9} {} pairs, {} cells",
+                entry.id,
+                entry.zh,
+                entry.en,
+                entry.sequence,
+                rule.label(),
+                trace.total_pairs(),
+                trace.steps.len()
+            );
+        }
+    }
+}
+
+/// Prints the fold as a dot-bracket line, then optionally every cell's branches.
+fn print_rna(trace: &RnaTrace, steps: bool) {
+    println!(
+        "{} bases   rule {}   {} pairs   {} cells + {} traceback steps",
+        trace.len(),
+        trace.rule.label(),
+        trace.total_pairs(),
+        trace.steps.len(),
+        trace.trace.len()
+    );
+    println!("sequence  {}", trace.bases.iter().collect::<String>());
+    let pairs = trace.revealed_pairs(trace.timeline_len() - 1);
+    let bracket: String = (0..trace.len())
+        .map(|position| {
+            if pairs.iter().any(|(left, _)| *left == position) {
+                '('
+            } else if pairs.iter().any(|(_, right)| *right == position) {
+                ')'
+            } else {
+                '.'
+            }
+        })
+        .collect();
+    println!("fold      {bracket}");
+    println!(
+        "pairs     {}",
+        pairs
+            .iter()
+            .map(|(left, right)| format!("{left}-{right}"))
+            .collect::<Vec<_>>()
+            .join(" ")
+    );
+    if steps {
+        for step in &trace.steps {
+            let branches = step
+                .candidates
+                .iter()
+                .map(|candidate| match candidate.choice {
+                    RnaMove::Skip => format!("skip={}", candidate.count),
+                    RnaMove::Pair(k) => format!("k{k}={}", candidate.count),
+                })
+                .collect::<Vec<_>>()
+                .join("  ");
+            println!("  E({},{}) = {:<2}  {branches}", step.i, step.j, step.best);
+        }
+    }
+    for step in &trace.trace {
+        match *step {
+            TraceStep::Paired(left, right) => println!(
+                "  pair {} ({}) - {} ({})",
+                left, trace.bases[left], right, trace.bases[right]
+            ),
+            TraceStep::Unpaired(index) => {
+                println!("  free {} ({})", index, trace.bases[index]);
+            }
+        }
     }
 }
 

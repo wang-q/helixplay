@@ -5,9 +5,10 @@
 比序列是生物学的日常：新测到一条 DNA，第一件事是去数据库里找最像的已知序列——像，往往
 意味着功能也像。下面这些表，就是把「像」算成一个数。
 
-按 `G` 打开画廊选场景，`T` 看这一屏的讲义。画廊分五段：**遗传密码子**（生物学起点）、
+按 `G` 打开画廊选场景，`T` 看这一屏的讲义。画廊分六段：**遗传密码子**（生物学起点）、
 **基础**（两个网格热身）、**双序列比对**（同一张表，从最小表走到打分，再加一屏种子索引）、
-**聚类**（UPGMA 与邻接法）、**多序列比对**（几条序列拼成一块）：
+**聚类**（UPGMA 与邻接法）、**多序列比对**（几条序列拼成一块）、**结构预测**（一条序列
+自己跟自己配）：
 
 - **遗传密码**：NHGRI 那张密码子轮。四层同心环依次读第一、第二、第三个碱基，最外圈落到
   氨基酸——同一个氨基酸的相邻密码子合成一块，所以 `Leu`、`Ser`、`Arg`、`Stop` 各出现两次；
@@ -45,6 +46,11 @@
 - **多序列比对**：渐进式。先用两两得分定一棵引导树，每轮把最像的两块并成一块；已经并好的
   那一块按整体参与下一次比对（profile），不再逐条插到中间去。合完之后逐列扫一遍，
   标出保守列（同一列全是同一个残基）。
+- **RNA 二级结构**：一条序列自己跟自己配，配上的碱基画成弧线，弧线不许相交。
+  `E(i,j)` 问的是"从 i 到 j 最多几对"，按**长度从小到大**填——这是全项目唯一一张不按行、
+  不按列读的表。每一格只有两个分支：`j` 不配（画成方框），或某个 `k` 配给 `j`（画成弧线）；
+  候选都是虚线，选中的那条是实线。环里至少留四个碱基，所以 `GGGAAAUCCC` 只能配三档。
+  `M` 切换 G-U 摇摆对算不算：同一个 `GGCAAAAGCCUUUU` 在两条规则下折成两个不同的形状。
 
 双序列比对那一组从这张最小的表起步，讲义里逐格填的就是它（`ABBA → ACA`）：右下角的 `2`
 是距离，回溯出来的编辑序列是 `A - C A`：
@@ -98,13 +104,13 @@ k-mer 种子那屏：上面是 k-mer 索引，中间是查询窗口，命中的�
 先按哪个键才能看到最值得看的那一步。卡片只读，`Esc` 或 `T` 关掉，`G` 换场景，`L` 中英
 切换；换场景后内容是下一个场景的。启动时默认不弹，底部提示行一直写着 `T 讲义`。
 
-十屏十份，各写在自己那一屏的文件里（`crates/helixplay-app/src/scene/<场景>.rs` 的
+十一屏十一份，各写在自己那一屏的文件里（`crates/helixplay-app/src/scene/<场景>.rs` 的
 `HANDOUT_n` 常量，中英各一句），按场景排成 2–4 段：密码子两段；游客、最小表、k-mer、
-邻接法、多序列比对三段；换零钱、编辑距离、比对与建树四段。不设固定小节，
+邻接法、多序列比对、RNA 三段；换零钱、编辑距离、比对与建树四段。不设固定小节，
 简单的屏不必凑满四节，难的屏也不会被四个框压成四句。写法照展签与图注的规矩：一段一件
 事、先说要紧的、每个颜色和线型都有交代、末段先让你猜再看结果；依据见
 [`docs/REFERENCE.md`](docs/REFERENCE.md) §5。`cargo test` 会查段数、不重复、中英不缺，
-单段不超过 80 字（英文 240 字符），并确认十屏不是同一个段数。
+单段不超过 80 字（英文 240 字符），并确认十一屏不是同一个段数。
 
 ![讲义卡：换零钱](docs/img/handout.jpg)
 
@@ -123,7 +129,7 @@ cargo run -p helixplay-app -- --scene tree --windowed    # 直接打开树场景
 
 | 参数 | 说明 |
 | --- | --- |
-| `--scene codon\|change\|tour\|dp\|edit\|align\|kmer\|tree\|nj\|msa` | 打开哪个场景 |
+| `--scene codon\|change\|tour\|dp\|edit\|align\|kmer\|tree\|nj\|msa\|rna` | 打开哪个场景 |
 | `--gallery` | 启动就打开画廊（截图用） |
 | `--example <id>` | 内置样例 id（见下）；`--example AUG` 或任何三联体直接读那个密码子 |
 | `--mode global\|prefix\|local` | 比对递推式（树场景忽略） |
@@ -143,7 +149,7 @@ cargo run -p helixplay-app -- --scene tree --windowed    # 直接打开树场景
 改界面或讲义文案后要重拍时，不要一屏一条命令手跑：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools/shoot.ps1            # 十屏 + 讲义卡 + 画廊 → shots/review/
+powershell -ExecutionPolicy Bypass -File tools/shoot.ps1            # 十一屏 + 讲义卡 + 画廊 → shots/review/
 powershell -ExecutionPolicy Bypass -File tools/shoot.ps1 -Set docs  # 刷新本文配图 → docs/img/
 py -3 tools/shot_stats.py bands shots/review/msa.png                # 构图先看数字，省得读整图
 ```
@@ -162,7 +168,7 @@ py -3 tools/shot_stats.py bands shots/review/msa.png                # 构图先�
 | R | 从头重播 |
 | G | 打开 / 关闭画廊（↑↓ 选择，Enter 打开） |
 | E | 换下一个样例；密码子场景里是下一个三联体 |
-| M | 切换比对模式（全局 / 前缀 / 局部），或树的合并规则与距离模型（p / JC） |
+| M | 切换比对模式（全局 / 前缀 / 局部），或树的合并规则与距离模型（p / JC），或 RNA 的 G-U 摇摆对 |
 | A | 序列比对：空位按段计费（仿射，开 3 续 1）⇄ 按格计费（线性） |
 | I | 密码子卡片：平面结构式 ⇄ 三维模型 |
 | L | 中英切换 |
@@ -201,6 +207,9 @@ py -3 tools/shot_stats.py bands shots/review/msa.png                # 构图先�
 | `nj-strains` | 邻接法 | 六个菌株，枝长全为正，深度分五档 |
 | `msa-reads` | 多序列比对 | 四条 read，中间有一段共同的 `ACGT` 核心 |
 | `msa-protein` | 多序列比对 | 三条短肽，末尾长短不一：短的两条要垫空位 |
+| `rna-stem` | RNA 二级结构 | `GGGAAAUCCC`：三档茎 + 四碱基环，两条规则下折法相同 |
+| `rna-wobble` | RNA 二级结构 | `GGCAAAAGCCUUUU`：G-U 算不算决定折成哪一个（3 对 vs 4 对） |
+| `rna-split` | RNA 二级结构 | `GGGAAAACCCAAAAUU`：一个发夹，外加右边一段独立的茎 |
 
 ## 离线工具
 
@@ -224,6 +233,8 @@ cargo run -p helixplay-core --example trace -- nj --example nj-rates        # Q 
 cargo run -p helixplay-core --example trace -- kmer --example kmer-read     # 索引 + 每个窗口的命中
 cargo run -p helixplay-core --example trace -- kmer --example kmer-sloppy   # 多一列差一位的命中
 cargo run -p helixplay-core --example trace -- msa --example msa-reads      # 每次合并后的行
+cargo run -p helixplay-core --example trace -- rna --example rna-stem       # 点括号行 + 配对
+cargo run -p helixplay-core --example trace -- rna --example rna-wobble --wobble --steps
 ```
 
 `--` 后面才是工具自己的参数（前面的 `--` 属于 cargo）。`--steps` 会按填充顺序列出每一格：

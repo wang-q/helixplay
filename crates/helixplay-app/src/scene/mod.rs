@@ -18,6 +18,7 @@ pub mod edit;
 pub mod kmer;
 pub mod msa;
 pub mod nj;
+pub mod rna;
 pub mod table;
 pub mod tour;
 pub mod tree;
@@ -57,6 +58,8 @@ pub enum Scene {
     Nj,
     /// Several sequences spliced into one block.
     Msa,
+    /// RNA folding: the most base pairs one sequence can form.
+    Rna,
 }
 
 /// Gallery section.
@@ -72,6 +75,8 @@ pub enum Category {
     Phylogeny,
     /// Multiple alignment: one block, several rows.
     Multiple,
+    /// What one sequence folds into on its own.
+    Structure,
 }
 
 impl Category {
@@ -83,6 +88,7 @@ impl Category {
             Category::Pairwise => crate::loc::Key::CategoryPairwise,
             Category::Phylogeny => crate::loc::Key::CategoryPhylogeny,
             Category::Multiple => crate::loc::Key::CategoryMultiple,
+            Category::Structure => crate::loc::Key::CategoryStructure,
         }
     }
 }
@@ -129,7 +135,7 @@ impl Meta {
 }
 
 /// Every scene's metadata, in [`Scene::ALL`] order.
-pub static META: [&Meta; 10] = [
+pub static META: [&Meta; 11] = [
     &codon::META,
     &change::META,
     &tour::META,
@@ -140,11 +146,12 @@ pub static META: [&Meta; 10] = [
     &tree::META,
     &nj::META,
     &msa::META,
+    &rna::META,
 ];
 
 impl Scene {
     /// Every scene, in the order the gallery lists them.
-    pub const ALL: [Scene; 10] = [
+    pub const ALL: [Scene; 11] = [
         Scene::Codon,
         Scene::Change,
         Scene::Tour,
@@ -155,6 +162,7 @@ impl Scene {
         Scene::Tree,
         Scene::Nj,
         Scene::Msa,
+        Scene::Rna,
     ];
 
     /// Position in [`Scene::ALL`], which is also the driver index.
@@ -282,11 +290,11 @@ pub trait Driver: Send + Sync {
     fn as_any(&self) -> &dyn Any;
 }
 
-/// The open scene and the seven drivers behind it.
+/// The open scene and the eleven drivers behind it.
 #[derive(Resource)]
 pub struct Demo {
     scene: Scene,
-    drivers: [Box<dyn Driver>; 10],
+    drivers: [Box<dyn Driver>; 11],
     /// Example id from the command line that matched nothing.
     pub unknown_example: Option<String>,
 }
@@ -310,6 +318,7 @@ impl Demo {
                 Box::new(tree::State::new(options)),
                 Box::new(nj::State::new(options)),
                 Box::new(msa::State::new(options)),
+                Box::new(rna::State::new(options)),
             ],
             unknown_example: None,
         };
@@ -436,6 +445,8 @@ pub enum ViewMarker {
     Nj,
     /// Entity belongs to the multiple-alignment block.
     Msa,
+    /// Entity belongs to the RNA fold.
+    Rna,
 }
 
 /// Embedded fonts: proportional for prose, monospaced for residues and numbers.
@@ -481,6 +492,7 @@ impl Plugin for ViewPlugin {
                 kmer::sync.run_if(in_kmer),
                 nj::sync.run_if(in_nj),
                 msa::sync.run_if(in_msa),
+                rna::sync.run_if(in_rna),
             )
                 .in_set(Frame::Paint),
         );
@@ -525,6 +537,11 @@ fn in_msa(demo: Res<Demo>) -> bool {
 /// True while the tourist grid is open.
 fn in_tour(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Tour
+}
+
+/// True while the RNA fold is open.
+fn in_rna(demo: Res<Demo>) -> bool {
+    demo.scene() == Scene::Rna
 }
 
 /// Loads the embedded subset font once.
@@ -687,6 +704,7 @@ mod tests {
                 Category::Phylogeny,
                 Category::Phylogeny,
                 Category::Multiple,
+                Category::Structure,
             ]
         );
     }
@@ -774,6 +792,7 @@ mod handout_tests {
             Scene::Align,
             Scene::Kmer,
             Scene::Msa,
+            Scene::Rna,
         ] {
             let demo = Demo::new(&Options {
                 scene: Some(format!("{scene:?}").to_ascii_lowercase()),

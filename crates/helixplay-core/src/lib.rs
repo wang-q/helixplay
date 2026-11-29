@@ -13,6 +13,7 @@ pub mod edit;
 pub mod kmer;
 pub mod msa;
 pub mod nj;
+pub mod rna;
 pub mod score;
 pub mod seq;
 pub mod tour;
