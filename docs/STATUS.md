@@ -72,7 +72,8 @@ cargo test --workspace          # 137 项：core 52 + app 85
   这是 wasm-bindgen 之后、没过 wasm-opt 的体积——`strip = "symbols"` 让 wasm-bindgen 丢掉
   `target_features` 段，Trunk 跳过 wasm-opt。线稿与三维图共 548 KB，占不到零头。
 - **线稿缩小会略毛**：结构式按 `min(240/宽, 160/高, 1.0)` 缩，采样器是默认线性、没有 mipmap。
-  想更锐就得给这几张图开 mipmap 或改成按整数倍缩放。
+  当初想的是开 mipmap 或改成整数倍缩放；**2026-11-29 结论是两条都不做**（1.75 DPI 下实际是
+  放大，且 Bevy 0.20 不给运行时解码的 PNG 建 mip 链），理由见 `HANDOFF.md` §1.3。
 - **卡片图是位图**：三维模型在原课件里就不是真 3D，是预渲染的空间填充图（`354×235` 固定框），
   所以做不了旋转。想旋转得自己造模型，不在这一波范围。
 - **键位不可配置**，`--figure` 只决定起始状态，运行期靠 `I` 切。
