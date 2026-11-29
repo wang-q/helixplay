@@ -149,13 +149,13 @@ Edit Distance*。84 页幻灯片，一路从"换零钱"这种一维问题推到"
 | 10 | Dynamic Programming: Edit Distance | 84 | **已用**：§2.2 那四张表全部出自这里 |
 | 11 | Dynamic Programming: Variations | 51 | **部分已用**：PAM250 那张表做成了 `matrix` 场景（§2.9）；带状比对与 BLOSUM 没取，局部对齐早就在 `align` 的 `M` 里 |
 | 12 | Divide and Conquer | 49 | 备查：Hirschberg 线性空间比对 |
-| 13 | Graph Algorithms in Bioinformatics | 68 | 备查：测序拼接与最短超串 |
+| 13 | Graph Algorithms in Bioinformatics | 68 | **已用**：测序拼接做成了 `sbh` 场景（§2.11）；SSP→TSP 那段只进讲义 |
 | 14 | Genetic Pattern Matching 1 | 43 | 备查：重复序列与后缀树，`kmer` 的上位 |
 | 15 | Genetic Pattern Matching 2 | 40 | 备查：FASTA / BLAST 的启发式，说清种子在真实工具里干什么 |
 | 16 | Clustering Techniques | 55 | **已用**：k-means 做成了 `cluster` 场景（§2.10）；层次聚类那一半早就在 `tree`（UPGMA = 平均距离的凝聚）；团图 / CAST 没取 |
 | 17 | Tools, Datasets, and Applications | 40 | 备查：ClustalW、BLAST 等实际工具，`msa` 的落点 |
 | 18 | RNA and Protein Structure Prediction | 45 | **已用**：Nussinov 区间 DP 与最小环规则做成了 `rna` 场景（§2.6）；蛋白质那半（threading、分支限界）没取用 |
-| 19 | History of the Genetic Code | 45 | **可补**：Gamow 的菱形码与重叠码，`codon` 讲义可以再补的一层历史 |
+| 19 | History of the Genetic Code | 45 | **可补**：Gamow 的菱形码与重叠码，`codon` 讲义可以再补的一层历史；可回放的那一半弱（§2.12） |
 
 第 15、18 讲的页眉写的是 *Spring 2007*，是上学期留下来复用的，内容仍然对得上。
 2008-09 与 2009-10 两年也开过这门课，但课程目录里只有 flyer 与 syllabus，讲义放在
@@ -180,7 +180,7 @@ Blackboard 上没公开；2010 年之后没再开。**公开能拿到的完整�
 - **`O(n³)` 时间 / `O(n²)` 空间**：按长度递增填的是那张上三角，讲的正是"为什么这个顺序
   能保证两半都已算好"。
 
-**没取的**：`e(i,j)` 的实际能量值与堆叠项（`BASICS.md` §14 记了这一条）；讲义的圆形图、
+**没取的**：`e(i,j)` 的实际能量值与堆叠项（`BASICS.md` §16 记了这一条）；讲义的圆形图、
 hairpin / bulge / interior / multi-loop 的术语表（画面上用弧线，不用那套名词）；后半段的
 threading + 分支限界——那是一棵搜索树，和 `tour` 的网格只是形似，屏幕上讲不清。
 
@@ -264,6 +264,51 @@ BLOSUM 也没接：它和 PAM 的差别是"数出来的方式"，屏上多一张
 再找团"的另一条路，屏幕要画的是图而不是散点；而且阈值 θ 本身没有好坏，讲清楚要另开一屏。
 层次聚类（第 29–34 页）也没有在这一屏做，但 `tree` 就是它——UPGMA 是 `d_avg`，`M` 里的
 单链 / 全链对应 `d_min` / `d_max`。
+
+---
+
+### 2.11 第 13 讲：测序拼接取了什么
+
+`sbh` 场景取第 17–33 页这条线：先把"拼回基因组"摊成最短超串（NP-complete），再把点换成
+(l−1)-mer、把读串换成边，问题于是变成线性可解的欧拉路径。
+
+- **第 17 页的最短超串**：给定一堆串，求最短的、把它们全包进去的串；幻灯片自己标了
+  NP-complete。这是屏幕上"为什么不能直接拼"的全部依据，也写进了讲义第一段。
+- **第 19–22 页的 SSP → TSP**：把每条读串当点、按重叠长度连边，找"每点只过一遭"的最长路，
+  也就是哈密尔顿路/TSP，同样 NP-complete。**屏幕上没有画这张图**：和下一张图并排，读者会
+  以为有两张要读的图；它只在讲义第二段当一句话出现。
+- **第 29–31 页的哈密尔顿做法**：`{ATG AGG TGC TCC GTC GGT GCA CAG}` 拼成 `ATGCAGGTCC`；
+  `{ATG TGG TGC GTG GGC GCA GCG CGT}` 有两条路，`ATGGCGTGCA` 与 `ATGCGTGGCA`。后一组是
+  `sbh-two` 的原样数据，两个答案在测试里钉死。
+- **第 32–33 页的欧拉做法**：点 = (l−1)-mer（`{AT, TG, GC, GG, GT, CA, CG}`），边 = l-mer，
+  要求每条边走一次。同一张图的两条欧拉路径正好对上上面两个答案——屏上按 `M` 换一条走，
+  底下的串跟着换。这就是"重复序列让拼装不唯一"的可见证据。
+- **第 22 页的 `{ATC, CCA, CAG, TCC, AGT} → ATCCAGT`** 是第一组样例：六点五边的一条直链，
+  手算得出来，先让人看清"读串 = 边"。
+
+**没取的**：第 15–16 页的 Sanger 法与打碎基因组的流程（讲义第一段一句带过）；第 23–25 页的
+芯片历史与杂交原理（属于设备，不是算法）；第 18 页的近似算法（屏幕上没有"近似"这一维）；
+第 28 页"不同序列可以有同一个 spectrum"那句只落在 `sbh-two` 的数据里，没有单独一屏。
+测序错误（第 17 页末尾 "does not take into account sequencing errors"）也没进界面：容错要
+另一套定义，和 `kmer` 的容错不是一回事。
+
+### 2.12 第 19 讲：为什么还不动（先把结论记下）
+
+第 19 讲把"为什么三格、为什么二十"讲了三遍：`4³ = 64 ≥ 20`（p.12）；重叠码与组合码各凑出
+20（pp.16–20）；逗号自由码也凑出 20（pp.25–31）。p.32 一句 "`UUU` 编码 Phe" 把三条全推翻——
+自然码优化的不是密度，是容错（pp.37–39），这一层正好接住轮盘上 `Leu/Ser/Arg` 各两格。
+
+做成场景的困难只在"可回放的那一半"。前两层是算术；逗号自由码那一层要真给出一组码字。
+我把约束跑了一遍：64 个码字按循环移位分成 20 个非平凡类，20 码字的逗号自由码**确实存在**，
+
+```
+CAA CAC CAG CAT CGC CTC CTG GAA GAC GAG GAT GGC GTC GTG TAA TAC TAG TAT TTC TTG
+```
+
+任意两枚拼接处的两个移位三联体都不在集合里（逐对校验过）。但它**没有简洁的封闭式规则**：
+"首位最小""首位 < 次位""有序三元组"等五种写法都不是 comma-free，最好的一种只有 16 枚；
+能凑到 20 的是"按类序贪心 + 换序重启"。所以屏上只能讲"存在这样一组"，讲义也得这么写。
+要做就照 `codon` 屏的先例，用"tick = 论证第几步"（4–5 拍、`timeline_len` 固定），不编假 trace。
 
 ---
 

@@ -18,6 +18,7 @@ pub mod msa;
 pub mod nj;
 pub mod reversal;
 pub mod rna;
+pub mod sbh;
 pub mod score;
 pub mod seq;
 pub mod tour;

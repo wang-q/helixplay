@@ -31,6 +31,7 @@ use helixplay_core::reversal::{EXAMPLES as REVERSAL_EXAMPLES, ReversalTrace, Str
 use helixplay_core::rna::{
     EXAMPLES as RNA_EXAMPLES, PairRule, RnaMove, RnaTrace, TraceStep,
 };
+use helixplay_core::sbh::{EXAMPLES as SBH_EXAMPLES, SbhTrace};
 use helixplay_core::score::Scoring;
 use helixplay_core::seq::{Alphabet, Sequence};
 use helixplay_core::tour::{EXAMPLES as TOUR_EXAMPLES, TourFrom, TourTrace};
@@ -164,6 +165,15 @@ enum Command {
         /// Example id (see `examples`).
         #[arg(long, default_value = "digest-hand")]
         example: String,
+    },
+    /// Print the assembly graph and the walk over it.
+    Sbh {
+        /// Example id (see `examples`).
+        #[arg(long, default_value = "sbh-unique")]
+        example: String,
+        /// Which walk to replay, when the spectrum supports more than one.
+        #[arg(long, default_value_t = 0)]
+        path: usize,
     },
     /// Print the filled triangle, the branches of every cell and the fold.
     Rna {
@@ -335,6 +345,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .find(|entry| entry.id == example)
                 .ok_or_else(|| format!("unknown example '{example}'"))?;
             print_digest(&entry.trace());
+        }
+        Command::Sbh { example, path } => {
+            let entry = SBH_EXAMPLES
+                .iter()
+                .find(|entry| entry.id == example)
+                .ok_or_else(|| format!("unknown example '{example}'"))?;
+            let mut trace = entry.trace();
+            trace.choose(path);
+            print_sbh(&trace);
         }
         Command::Rna {
             example,
@@ -570,6 +589,20 @@ fn examples() {
             optimal.steps().len()
         );
     }
+    println!("assembly examples");
+    for entry in SBH_EXAMPLES {
+        let trace = entry.trace();
+        println!(
+            "  {:<12} {} / {:<28} {} reads, {} nodes, {} walk(s), {} bases",
+            entry.id,
+            entry.zh,
+            entry.en,
+            trace.reads().len(),
+            trace.nodes().len(),
+            trace.paths().len(),
+            trace.string_at(trace.timeline_len() - 1).len()
+        );
+    }
     println!("partial digest examples");
     for entry in DIGEST_EXAMPLES {
         let trace = entry.trace();
@@ -611,6 +644,40 @@ fn print_reversal(trace: &ReversalTrace) {
             } else {
                 ""
             }
+        );
+    }
+}
+
+/// Prints the graph and the walk: every read, the node it leaves and the base
+/// it appends.
+fn print_sbh(trace: &SbhTrace) {
+    println!(
+        "{} reads   stride {}   {} nodes   {} edges   {} walk(s)",
+        trace.reads().len(),
+        trace.stride(),
+        trace.nodes().len(),
+        trace.edges().len(),
+        trace.paths().len()
+    );
+    for (tick, edge) in trace.walk().iter().enumerate() {
+        let edge = &trace.edges()[*edge];
+        println!(
+            "  {:>2} {:<4} {} -> {}   {:<12} next {}",
+            tick + 1,
+            trace.read(edge.read),
+            trace.node(edge.from),
+            trace.node(edge.to),
+            trace.string_at(tick + 1),
+            trace
+                .node_at(tick + 2)
+                .map_or_else(|| "-".to_owned(), |node| trace.node(node).to_owned())
+        );
+    }
+    for (index, path) in trace.paths().iter().enumerate() {
+        println!(
+            "  walk {index}   {} edges   {}",
+            path.len(),
+            trace.string_of(path)
         );
     }
 }

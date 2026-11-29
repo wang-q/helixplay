@@ -23,6 +23,7 @@ pub mod msa;
 pub mod nj;
 pub mod reversal;
 pub mod rna;
+pub mod sbh;
 pub mod table;
 pub mod tour;
 pub mod tree;
@@ -51,6 +52,8 @@ pub enum Scene {
     Digest,
     /// Sorting by reversals: flipping a genome back into order.
     Reversal,
+    /// Shotgun assembly: reads walked back into one strand.
+    Sbh,
     /// Dynamic programming on the smallest table.
     Dp,
     /// Unit-cost edit distance.
@@ -131,6 +134,8 @@ pub enum Phase {
     Assign,
     /// k-means: every centre moves to the mean of its members.
     Recenter,
+    /// Crossing edges of a graph, one read at a time.
+    Walk,
 }
 
 /// What every scene publishes about itself: the gallery needs this without
@@ -160,12 +165,13 @@ impl Meta {
 }
 
 /// Every scene's metadata, in [`Scene::ALL`] order.
-pub static META: [&Meta; 15] = [
+pub static META: [&Meta; 16] = [
     &codon::META,
     &change::META,
     &tour::META,
     &digest::META,
     &reversal::META,
+    &sbh::META,
     &dp::META,
     &edit::META,
     &align::META,
@@ -180,12 +186,13 @@ pub static META: [&Meta; 15] = [
 
 impl Scene {
     /// Every scene, in the order the gallery lists them.
-    pub const ALL: [Scene; 15] = [
+    pub const ALL: [Scene; 16] = [
         Scene::Codon,
         Scene::Change,
         Scene::Tour,
         Scene::Digest,
         Scene::Reversal,
+        Scene::Sbh,
         Scene::Dp,
         Scene::Edit,
         Scene::Align,
@@ -327,7 +334,7 @@ pub trait Driver: Send + Sync {
 #[derive(Resource)]
 pub struct Demo {
     scene: Scene,
-    drivers: [Box<dyn Driver>; 15],
+    drivers: [Box<dyn Driver>; 16],
     /// Example id from the command line that matched nothing.
     pub unknown_example: Option<String>,
 }
@@ -346,6 +353,7 @@ impl Demo {
                 Box::new(tour::State::new(options)),
                 Box::new(digest::State::new(options)),
                 Box::new(reversal::State::new(options)),
+                Box::new(sbh::State::new(options)),
                 Box::new(dp::State::new(options)),
                 Box::new(edit::State::new(options)),
                 Box::new(align::State::new(options)),
@@ -488,6 +496,8 @@ pub enum ViewMarker {
     Digest,
     /// Entity belongs to the reversal row.
     Reversal,
+    /// Entity belongs to the assembly graph.
+    Sbh,
     /// Entity belongs to the substitution matrix.
     Matrix,
     /// Entity belongs to the k-means plot.
@@ -542,6 +552,7 @@ impl Plugin for ViewPlugin {
                 rna::sync.run_if(in_rna),
                 digest::sync.run_if(in_digest),
                 reversal::sync.run_if(in_reversal),
+                sbh::sync.run_if(in_sbh),
             )
                 .in_set(Frame::Paint),
         );
@@ -601,6 +612,11 @@ fn in_digest(demo: Res<Demo>) -> bool {
 /// True while the reversal row is open.
 fn in_reversal(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Reversal
+}
+
+/// True while the assembly graph is open.
+fn in_sbh(demo: Res<Demo>) -> bool {
+    demo.scene() == Scene::Sbh
 }
 
 /// True while the tourist grid is open.
@@ -742,6 +758,12 @@ mod tests {
             ..Default::default()
         });
         assert_eq!(tour.scene(), Scene::Tour);
+
+        let sbh = Demo::new(&Options {
+            example: Some("sbh-two".to_owned()),
+            ..Default::default()
+        });
+        assert_eq!(sbh.scene(), Scene::Sbh);
     }
 
     #[test]
@@ -766,6 +788,7 @@ mod tests {
                 Category::GeneticCode,
                 Category::Basics,
                 Category::Basics,
+                Category::Mapping,
                 Category::Mapping,
                 Category::Mapping,
                 Category::Pairwise,
@@ -866,6 +889,7 @@ mod handout_tests {
             Scene::Kmer,
             Scene::Msa,
             Scene::Rna,
+            Scene::Sbh,
         ] {
             let demo = Demo::new(&Options {
                 scene: Some(format!("{scene:?}").to_ascii_lowercase()),

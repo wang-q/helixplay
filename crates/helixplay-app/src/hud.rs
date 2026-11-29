@@ -253,6 +253,7 @@ fn phase_text(demo: &Demo, tick: usize, len: usize, loc: &Loc) -> String {
         Phase::Seed => loc.text(Key::PhaseSeed),
         Phase::Assign => loc.text(Key::PhaseAssign),
         Phase::Recenter => loc.text(Key::PhaseRecenter),
+        Phase::Walk => loc.text(Key::PhaseWalk),
     };
     format!("{phase} · {} {}/{}", loc.text(Key::Tick), tick + 1, len)
 }
