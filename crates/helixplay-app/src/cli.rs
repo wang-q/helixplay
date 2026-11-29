@@ -50,12 +50,12 @@ pub struct Options {
     /// column.
     #[arg(long)]
     pub affine: bool,
-    /// Start the RNA screen on energy instead of pair count, as if `M` had been
-    /// pressed twice.
+    /// Start the RNA screen on energy instead of pair count, as if the goal
+    /// button had been pressed twice.
     #[arg(long)]
     pub energy: bool,
     /// Window length for the k-mer screen (2 to 8). The tolerance still comes
-    /// from the example; `M` takes over from here.
+    /// from the example; the bar's button takes over from here.
     #[arg(long, value_name = "K", value_parser = k_window)]
     pub k: Option<usize>,
     /// Open the help card on start (useful for screenshots).

@@ -14,7 +14,9 @@ use helixplay_core::sbh::{self, SbhTrace};
 use crate::cli::Options;
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
-use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
+use crate::scene::{
+    BuildCtx, Category, Demo, Driver, Knob, Meta, Phase, Scene, ViewMarker,
+};
 use crate::theme;
 
 /// What the gallery and the subtitle call this scene.
@@ -53,8 +55,8 @@ const DONE_ONE: Phrase = Phrase::new(
 );
 /// Every edge used, another walk exists.
 const DONE_MANY: Phrase = Phrase::new(
-    "每条边走过一次，得到这条串；同一堆读串还有别的走法，按 M 换一条",
-    "every edge crossed once, giving this string; the same reads support another walk, press M",
+    "每条边走过一次，得到这条串；同一堆读串还有别的走法，用控制条上的「走法」换一条",
+    "every edge crossed once, giving this string; the same reads support another walk - switch it in the bar",
 );
 
 /// Reads on the table.
@@ -67,6 +69,8 @@ const WALKED: Phrase = Phrase::new("走边", "walked");
 const BASES: Phrase = Phrase::new("拼出", "bases");
 /// Walks this spectrum supports, and which one is on screen.
 const WALKS: Phrase = Phrase::new("走法", "walks");
+/// Only walk this spectrum supports.
+const ONLY: Phrase = Phrase::new("唯一", "only");
 /// Caption over the assembled string.
 const ASSEMBLED: Phrase = Phrase::new("拼出的串", "assembled");
 
@@ -79,7 +83,7 @@ const HANDOUT_2: Phrase = Phrase::new(
     "The obvious wrong move makes each read a vertex and looks for a path visiting every vertex once: that is Hamiltonian, just as hard. Make reads the edges and overlaps the vertices, and it is an Euler path.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "按 → 每条读走一步：箭头亮起，底下的串长一个碱基。第三组有两条欧拉路径，两个答案都成立——重复序列让拼装不唯一，按 M 换一条。",
+    "按 → 每条读走一步：箭头亮起，底下的串长一个碱基。第三组有两条欧拉路径，两个答案都成立——重复序列让拼装不唯一，换控制条上的「走法」看另一条。",
     "Press → once per read: an arrow lights up and the string gains one base. The third set has two Euler paths, so both genomes are valid — repeats make assembly ambiguous. Press M for the other.",
 );
 
@@ -234,15 +238,29 @@ impl Driver for State {
         self.reload();
     }
 
-    fn toggle_parameter(&mut self) {
-        // `M` walks the same graph the other way round. A spectrum with one
-        // Euler path simply stays on it.
-        if self.trace.paths().len() > 1 {
-            let next = self.trace.chosen() + 1;
-            self.trace.choose(next);
-            self.slots = visit_order(&self.trace);
-            self.revision += 1;
+    fn knobs(&self, lang: Lang) -> Vec<Knob> {
+        let paths = self.trace.paths().len();
+        if paths <= 1 {
+            // Nothing to switch to: the button reads grey rather than doing
+            // the same thing twice.
+            return vec![Knob::stuck(WALKS, ONLY.get(lang))];
         }
+        let value = match lang {
+            Lang::Zh => format!("{} / {}", self.trace.chosen() + 1, paths),
+            Lang::En => format!("{} of {}", self.trace.chosen() + 1, paths),
+        };
+        vec![Knob::new(WALKS, value)]
+    }
+
+    /// Walks the same graph the other way round.
+    fn turn(&mut self, index: usize) {
+        if index != 0 || self.trace.paths().len() <= 1 {
+            return;
+        }
+        let next = self.trace.chosen() + 1;
+        self.trace.choose(next);
+        self.slots = visit_order(&self.trace);
+        self.revision += 1;
     }
 
     fn select_example(&mut self, id: &str) -> bool {
@@ -701,20 +719,22 @@ mod tests {
     fn the_ambiguous_example_offers_the_other_walk() {
         let demo = demo("sbh", "sbh-two");
         let last = demo.timeline_len() - 1;
-        assert!(demo.narration(last, Lang::Zh).contains('M'));
-        assert!(demo.narration(last, Lang::En).contains('M'));
+        assert!(demo.narration(last, Lang::Zh).contains("走法"));
+        assert!(demo.narration(last, Lang::En).contains("bar"));
+        let walk = demo.knobs(Lang::En).remove(0).value;
+        assert_eq!(walk, "1 of 2", "the button has to say there is another");
     }
 
     #[test]
-    fn m_swaps_the_walk_and_keeps_the_same_ticks() {
+    fn the_walk_button_swaps_the_walk_and_keeps_the_same_ticks() {
         let mut demo = demo("sbh", "sbh-two");
         let len = demo.timeline_len();
         let first = demo.narration(len - 1, Lang::Zh);
-        demo.toggle_parameter();
+        demo.turn(0);
         assert_eq!(demo.timeline_len(), len);
         let second = demo.narration(len - 1, Lang::Zh);
-        assert_ne!(first, second, "M changed nothing");
-        demo.toggle_parameter();
+        assert_ne!(first, second, "the button changed nothing");
+        demo.turn(0);
         assert_eq!(demo.narration(len - 1, Lang::Zh), first);
     }
 

@@ -818,7 +818,6 @@ mod tests {
         use clap::Parser;
 
         use crate::cli::Options;
-        use crate::figure::FigureStyle;
         use crate::hud::{HandoutOpen, HelpOpen, HudHidden, ShotToast};
         use crate::loc::Loc;
         use crate::playback::Playback;
@@ -841,9 +840,6 @@ mod tests {
             .insert_resource(GalleryState::opened(false, Scene::Align))
             .insert_resource(Demo::new(&options))
             .insert_resource(Playback::default())
-            // The transport reads the drawing style; `FigurePlugin` is not part
-            // of this app, so the resource has to be there by hand.
-            .insert_resource(FigureStyle::default())
             // The global keys read these two; the HUD plugin is not part of
             // this app either.
             .insert_resource(HudHidden::default())

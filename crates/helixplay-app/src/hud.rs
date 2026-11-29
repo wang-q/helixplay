@@ -1,8 +1,9 @@
 //! HUD: title block, live statistics, transport bar and the help overlay.
 
-use crate::figure::{FigureStyle, Figures, Style};
+use crate::figure::{Figures, Style};
 use crate::gallery::GalleryState;
 use crate::keymap;
+use crate::knobs;
 use crate::loc::{Key, Loc, Phrase};
 use crate::playback::Playback;
 use crate::render::GlassSurface;
@@ -176,9 +177,17 @@ impl Plugin for HudPlugin {
             .add_systems(Startup, setup.in_set(Startup::Nodes))
             .add_systems(
                 Update,
-                (update, paint_figure, paint_hud, paint_handout, tick_toast)
+                (
+                    update,
+                    paint_figure,
+                    paint_hud,
+                    paint_handout,
+                    tick_toast,
+                    knobs::sync,
+                )
                     .in_set(Frame::Hud),
-            );
+            )
+            .add_systems(Update, knobs::input.in_set(Frame::Input));
     }
 }
 
@@ -408,6 +417,10 @@ fn setup(mut commands: Commands, font: Res<UiFont>) {
                         ));
                     });
                     bar.spawn(label(Slot::Speed, &text, 13.0, theme::TEXT_DIM));
+                    // The open scene's own dials, if it has any. They sit to
+                    // the right of the speed because they belong to the scene,
+                    // not to the transport: the same pill, a different job.
+                    knobs::spawn(bar, &text);
                 });
             });
 
@@ -772,15 +785,16 @@ fn tick_toast(time: Res<Time>, mut toast: ResMut<ShotToast>) {
 fn paint_figure(
     demo: Res<Demo>,
     figures: Option<Res<Figures>>,
-    style: Res<FigureStyle>,
     mut plate: FigurePlates,
     mut drawing: FigureDrawings,
 ) {
-    let acid = demo
-        .driver::<codon::State>()
-        .map(|state| state.codon().amino());
+    let state = demo.driver::<codon::State>();
+    let acid = state.map(|state| state.codon().amino());
+    // The drawing is the codon scene's dial, so the scene owns the answer;
+    // asking it here keeps `--figure` and the bar button on one path.
+    let style = state.map_or(Style::default(), codon::State::style);
     let picture = match (&figures, demo.scene(), acid) {
-        (Some(figures), Scene::Codon, Some(acid)) => figures.picture(acid, style.0),
+        (Some(figures), Scene::Codon, Some(acid)) => figures.picture(acid, style),
         _ => None,
     };
     let shown = if picture.is_some() {
@@ -790,7 +804,7 @@ fn paint_figure(
     };
     // The model is drawn on black and reads on the glass; the ink formula is
     // black on transparent and needs the paper under it.
-    let paper = match (picture.is_some(), style.0) {
+    let paper = match (picture.is_some(), style) {
         (true, Style::Skeletal) => theme::PAPER,
         _ => Color::NONE,
     };

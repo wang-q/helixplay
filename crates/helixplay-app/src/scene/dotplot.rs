@@ -14,7 +14,8 @@ use crate::cli::Options;
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
 use crate::scene::{
-    BOTTOM_GUTTER, BuildCtx, Demo, Driver, Meta, Phase, Scene, TOP_GUTTER, ViewMarker,
+    BOTTOM_GUTTER, BuildCtx, Demo, Driver, Knob, Meta, Phase, Scene, TOP_GUTTER,
+    ViewMarker,
 };
 use crate::theme;
 
@@ -44,9 +45,12 @@ const HANDOUT_2: Phrase = Phrase::new(
     "The obvious wrong way trusts only exact matches: one wrong letter breaks them. So a diagonal arrives in pieces, only long pieces survive, and extending them past a few mismatches joins them back into one stretch.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "按 M 把种子从 1 个字换到 3 个：点从八十掉到十几个，答案没变。短的吵、长的省，太长却会漏掉短相似。BLAST 用 11 个字，这里用 1 才看得见点。",
-    "M lengthens the seed from one letter to three: dots fall from eighty to a dozen, the answer holds. Short seeds are noisy, long ones cheap but blind to short matches. Real BLAST uses 11; one is the length whose dots you can see.",
+    "控制条上的「种子」从 1 个字换到 3 个：点从八十掉到十几个，答案没变。短的吵、长的省，太长会漏掉短相似。BLAST 用 11 个字，这里用 1 才看得见点。",
+    "The seed button goes from one letter to three: dots fall from eighty to a dozen, the answer holds. Short seeds are noisy, long ones cheap but blind to short matches. Real BLAST uses 11; one is the length whose dots you can see.",
 );
+
+/// Bar knob: the seed length.
+const SEED_LABEL: Phrase = Phrase::new("种子", "seed");
 
 const OPENING: Phrase = Phrase::new(
     "二十乘十六的表可以排满，几十亿条不行——点阵能替它吗？",
@@ -381,7 +385,15 @@ impl Driver for State {
         self.set_example(EXAMPLES[(index + 1) % EXAMPLES.len()]);
     }
 
-    fn toggle_parameter(&mut self) {
+    fn knobs(&self, _lang: Lang) -> Vec<Knob> {
+        vec![Knob::new(SEED_LABEL, self.params.k.to_string())]
+    }
+
+    /// Longer seeds: fewer dots, and only the long diagonals survive.
+    fn turn(&mut self, index: usize) {
+        if index != 0 {
+            return;
+        }
         self.params = self.params.next();
         self.trace = self.example.trace(self.params);
         self.revision += 1;
@@ -686,12 +698,12 @@ mod tests {
         let mut state = State::new(&Options::default());
         assert_eq!(state.trace.k(), 1);
         assert_eq!(state.trace.seeds().len(), 80);
-        state.toggle_parameter();
+        state.turn(0);
         assert_eq!(state.trace.k(), 2);
         assert_eq!(state.trace.best_score(), 9);
-        state.toggle_parameter();
+        state.turn(0);
         assert_eq!(state.trace.k(), 3);
-        state.toggle_parameter();
+        state.turn(0);
         assert_eq!(state.trace.k(), 1);
         assert!(state.timeline_len() > 1);
     }

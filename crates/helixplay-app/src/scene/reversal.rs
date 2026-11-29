@@ -13,7 +13,9 @@ use helixplay_core::reversal::{self, ReversalTrace, Strategy};
 use crate::cli::Options;
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
-use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
+use crate::scene::{
+    BuildCtx, Category, Demo, Driver, Knob, Meta, Phase, Scene, ViewMarker,
+};
 use crate::theme;
 
 /// What the gallery and the subtitle call this scene.
@@ -58,6 +60,10 @@ const DONE_SHORT: Phrase = Phrase::new("排好了", "sorted");
 
 /// Strategy label.
 const MODE: Phrase = Phrase::new("翻法", "strategy");
+/// Fix one block at a time.
+const GREEDY: Phrase = Phrase::new("贪心", "greedy");
+/// The fewest moves, found by search.
+const OPTIMAL: Phrase = Phrase::new("最优", "shortest");
 /// Moves taken.
 const MOVES: Phrase = Phrase::new("步数", "moves");
 /// Shortest possible.
@@ -217,7 +223,18 @@ impl Driver for State {
         self.resort();
     }
 
-    fn toggle_parameter(&mut self) {
+    fn knobs(&self, lang: Lang) -> Vec<Knob> {
+        let value = match self.strategy {
+            Strategy::Greedy => GREEDY.get(lang),
+            Strategy::Optimal => OPTIMAL.get(lang),
+        };
+        vec![Knob::new(MODE, value)]
+    }
+
+    fn turn(&mut self, index: usize) {
+        if index != 0 {
+            return;
+        }
         self.strategy = self.strategy.toggled();
         self.resort();
     }
@@ -631,7 +648,7 @@ mod tests {
         let mut demo = demo();
         let mut previous = demo.timeline_len();
         for _ in 0..4 {
-            demo.toggle_parameter();
+            demo.turn(0);
             let now = demo.timeline_len();
             assert!(now > 0);
             // Switching strategy re-runs the sort, so the number of states may

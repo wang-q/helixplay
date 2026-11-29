@@ -43,15 +43,15 @@ Mihai Pop（`pop-lab.org`）在 UMD 讲授本科与研究生生物信息学课�
 | [Modeling alignment as a graph](https://mpop.gitbook.io/bioinformatics-lecture-notes/inexact-alignment/modeling-alignment-as-a-graph) | `BASICS.md` §4.5 | "表里的每个格子是图上一个点，最优比对是最短路径"这个视角 |
 | [Backtracking through the DP table](https://mpop.gitbook.io/bioinformatics-lecture-notes/inexact-alignment/backtracking-through-the-dynamic-programming-table) | 回溯阶段、`BASICS.md` §4.6 | "当前格最优则每一步都最优"；多解时任意一条都是合法最短路 |
 | [From edit distance to alignment scores](https://mpop.gitbook.io/bioinformatics-lecture-notes/inexact-alignment/from-edit-distance-to-alignment-scores) | 场景 `align`（NW/SW）、`BASICS.md` §5 | 用打分函数 `f(a,b)` 取代单位代价；改 `min` 为 `max`；转位操作会让问题变 NP-hard |
-| [Local alignment](https://mpop.gitbook.io/bioinformatics-lecture-notes/inexact-alignment/local-alignment) | 场景 `align` 的前缀 / 局部模式（`M` 切三档）、`BASICS.md` §5 | 负分归零的重启规则；前缀比对只从"最高分格"起回溯，边界罚分照付 |
-| [Gap penalties](https://mpop.gitbook.io/bioinformatics-lecture-notes/advanced-inexact-alignment/gap-penalties) | 场景 `align` 的 `A` 键、`BASICS.md` §5.1 | 仿射空位：一段只开一次价，再按格延伸；三张表互相不能串 |
+| [Local alignment](https://mpop.gitbook.io/bioinformatics-lecture-notes/inexact-alignment/local-alignment) | 场景 `align` 的前缀 / 局部模式（控制条上的「模式」切三档）、`BASICS.md` §5 | 负分归零的重启规则；前缀比对只从"最高分格"起回溯，边界罚分照付 |
+| [Gap penalties](https://mpop.gitbook.io/bioinformatics-lecture-notes/advanced-inexact-alignment/gap-penalties) | 场景 `align` 的「空位价目」按钮、`BASICS.md` §5.1 | 仿射空位：一段只开一次价，再按格延伸；三张表互相不能串 |
 | [Introduction to biology (for computer scientists)](https://mpop.gitbook.io/bioinformatics-lecture-notes/introduction-to-biology-for-computer-scientists) | `BASICS.md` §0、场景 `codon` 讲义 | 为什么是三个碱基（4² = 16 不够 20，4³ = 64 够）；简并性；起始/终止密码子与读框 |
 | [Introduction to phylogenetic inference](https://mpop.gitbook.io/bioinformatics-lecture-notes/phylogenetic-analysis/introduction-to-phylogenetic-inference) | 场景 `tree` 讲义、`BASICS.md` §6.4 | 叶子是现存样本、内部节点是共同祖先、二叉、枝长是进化量；树本身不给簇，要按高度切 |
-| [Models of evolution](https://mpop.gitbook.io/bioinformatics-lecture-notes/phylogenetic-analysis/models-of-evolution) | 场景 `tree` 的 `M`（p 距离 / JC 修正）、`BASICS.md` §6.1 | 观察到的差异会饱和到 75%，JC 用同一替换率反推距离 |
+| [Models of evolution](https://mpop.gitbook.io/bioinformatics-lecture-notes/phylogenetic-analysis/models-of-evolution) | 场景 `tree` 的「规则」按钮（p 距离 / JC 修正）、`BASICS.md` §6.1 | 观察到的差异会饱和到 75%，JC 用同一替换率反推距离 |
 | [Hierarchical clustering](https://mpop.gitbook.io/bioinformatics-lecture-notes/data-clustering/hierarchical-clustering)、[Distance-based phylogenetic analysis](https://mpop.gitbook.io/bioinformatics-lecture-notes/phylogenetic-analysis/distance-based-phylogenetic-analysis) | 场景 `tree`、`BASICS.md` §6.2 / §6.3 | 距离矩阵、逐次合并、按簇大小加权平均、树高与聚类顺序 |
 | [Distance-based phylogenetic analysis](https://mpop.gitbook.io/bioinformatics-lecture-notes/phylogenetic-analysis/distance-based-phylogenetic-analysis)（同页后半） | 场景 `nj`、`BASICS.md` §7 | 邻接法的 Q 判据、两根枝各算各的、叶深不齐 |
 | [Introduction to multiple sequence alignment](https://mpop.gitbook.io/bioinformatics-lecture-notes/multiple-sequence-alignment/introduction-to-multiple-sequence-alignment)、[Scoring systems for multiple alignments](https://mpop.gitbook.io/bioinformatics-lecture-notes/multiple-sequence-alignment/scoring-systems-for-multiple-alignments) | 场景 `msa`、`BASICS.md` §8 | 为什么不能填高维表、sum-of-pairs 的代价、启发式做法 |
-| [Introduction to exact string matching](https://mpop.gitbook.io/bioinformatics-lecture-notes/exact-string-matching/introduction-to-exact-string-matching) | 场景 `kmer`、`BASICS.md` §9 | 逐字匹配的用途；我们只取了最简单的"建索引 + 滑窗查"，KMP / Z / Boyer-Moore 没做。容错一位用"枚举单碱基变体再查表"，不是近似匹配算法。屏上 `M` 的四档（`k` 与容错）是照这个取舍排的，不是原书的讲解顺序 |
+| [Introduction to exact string matching](https://mpop.gitbook.io/bioinformatics-lecture-notes/exact-string-matching/introduction-to-exact-string-matching) | 场景 `kmer`、`BASICS.md` §9 | 逐字匹配的用途；我们只取了最简单的"建索引 + 滑窗查"，KMP / Z / Boyer-Moore 没做。容错一位用"枚举单碱基变体再查表"，不是近似匹配算法。屏上那四档（`k` 与容错）是照这个取舍排的，不是原书的讲解顺序 |
 
 讲义里还有后缀结构、组装、profile HMM、motif 发现等部分，与当前十一个场景无关，只登记不取用。
 
@@ -147,7 +147,7 @@ Edit Distance*。84 页幻灯片，一路从"换零钱"这种一维问题推到"
 | 8 | Finding Regulatory Motifs in DNA Sequences | 68 | **已用**：穷举 + profile 打分做成了 `motif` 场景（§2.13）；Gold Bug 类比、Median String 与搜索树遍历没取 |
 | 9 | Greedy Algorithms and Genome Rearrangements | 48 | **已用**：排序反转做成了 `reversal` 场景（§2.8），断点那一段正是 `change` 贪心反例的正统讲法 |
 | 10 | Dynamic Programming: Edit Distance | 84 | **已用**：§2.2 那四张表全部出自这里 |
-| 11 | Dynamic Programming: Variations | 51 | **部分已用**：PAM250 那张表做成了 `matrix` 场景（§2.9）；带状比对与 BLOSUM 没取，局部对齐早就在 `align` 的 `M` 里 |
+| 11 | Dynamic Programming: Variations | 51 | **部分已用**：PAM250 那张表做成了 `matrix` 场景（§2.9）；带状比对与 BLOSUM 没取，局部对齐早就在 `align` 的「模式」里 |
 | 12 | Divide and Conquer | 49 | 备查：Hirschberg 线性空间比对 |
 | 13 | Graph Algorithms in Bioinformatics | 68 | **已用**：测序拼接做成了 `sbh` 场景（§2.11）；SSP→TSP 那段只进讲义 |
 | 14 | Genetic Pattern Matching 1 | 43 | 备查：重复序列与后缀树，`kmer` 的上位 |
@@ -176,7 +176,7 @@ Blackboard 上没公开；2010 年之后没再开。**公开能拿到的完整�
   `MIN_LOOP = 4` 就是这一条，屏幕上叫"最小环"。
 - **递推**：讲义写 `E(i,j) = min{ E(i+1,j-1) + e(i,j), min_k{ E(i,k-1) + e(k,j) + E(k+1,j-1) } }`。
   屏上两条路都在：数对（`e` 记 1、求 `max`）与能量（`e` 按 GC −3 / AU −2 / GU −1、求 `min`），
-  `M` 在两者之间切，因为 p.7 自己就把这两条并列摆着——"忽略环、最大化对数，简单但能出算法"
+  控制条上的「目标」在两者之间切，因为 p.7 自己就把这两条并列摆着——"忽略环、最大化对数，简单但能出算法"
   与"用每对的能量，更真实但更复杂"。
 - **`e` 不依赖堆叠与环**：这是 p.8 的原话（"energy of each base pair is independent of all
   other base pairs and of loop structure"），也是屏上那几个整数的来历。真实值主要来自相邻
@@ -256,7 +256,7 @@ BLOSUM 也没接：它和 PAM 的差别是"数出来的方式"，屏上多一张
 - **第 23–25 页的"强度矩阵 → 成对距离 → 三维点"**：屏上的点就是"一个基因在两个条件下的
   表达值"，两轴写着"条件 1 / 条件 2"，刻度 0–5 与讲义那张示例图一致。
 - **第 26–28 页的同质性与分离性**：讲义先用一张"好聚类"和一张"坏聚类"对照。屏上没有做
-  对照图，而是让 `M` 换 k 时自己显形——三团给 k=2 必然合、给 k=4 必然拆。
+  对照图，而是让换 k 时自己显形——三团给 k=2 必然合、给 k=4 必然拆。
 - **第 35 页的平方误差**（`d(V,X) = Σ d(v_i,X)² / n`）：屏上右侧那条阶梯画的是它的分子
   （平方误差和 SSE），比均值好读，单调性也一样。
 - **第 40 页的 Lloyd 算法**：原样照做——任意摆 k 个中心、归最近、重算均值、重复。屏上把它
@@ -266,7 +266,7 @@ BLOSUM 也没接：它和 PAM 的差别是"数出来的方式"，屏上多一张
 
 **没取的**：第 47–55 页的团图、corrupted cliques 与 CAST。它们是"先把距离阈值变成一张图、
 再找团"的另一条路，屏幕要画的是图而不是散点；而且阈值 θ 本身没有好坏，讲清楚要另开一屏。
-层次聚类（第 29–34 页）也没有在这一屏做，但 `tree` 就是它——UPGMA 是 `d_avg`，`M` 里的
+层次聚类（第 29–34 页）也没有在这一屏做，但 `tree` 就是它——UPGMA 是 `d_avg`，「规则」按钮里的
 单链 / 全链对应 `d_min` / `d_max`。
 
 ---
@@ -285,7 +285,7 @@ BLOSUM 也没接：它和 PAM 的差别是"数出来的方式"，屏上多一张
   `{ATG TGG TGC GTG GGC GCA GCG CGT}` 有两条路，`ATGGCGTGCA` 与 `ATGCGTGGCA`。后一组是
   `sbh-two` 的原样数据，两个答案在测试里钉死。
 - **第 32–33 页的欧拉做法**：点 = (l−1)-mer（`{AT, TG, GC, GG, GT, CA, CG}`），边 = l-mer，
-  要求每条边走一次。同一张图的两条欧拉路径正好对上上面两个答案——屏上按 `M` 换一条走，
+  要求每条边走一次。同一张图的两条欧拉路径正好对上上面两个答案——屏上换「走法」按钮走另一条，
   底下的串跟着换。这就是"重复序列让拼装不唯一"的可见证据。
 - **第 22 页的 `{ATC, CCA, CAG, TCC, AGT} → ATCCAGT`** 是第一组样例：六点五边的一条直链，
   手算得出来，先让人看清"读串 = 边"。
@@ -378,7 +378,7 @@ p. 22 那三行 BLAST 的算法描述：
   `BUDGET = 2`，用错配计数代替 BLAST 的分数阈值，理由写在 `BASICS.md` §17.5。
 - **算法骨架**（p. 22）："keyword search of all words of length w … local alignment
   extension for each found keyword … output all local alignments with score > threshold"。
-  `dotplot` 实现的就是这三句，只是把 `w` 摊成 `M` 的三档（1/2/3）、把"score above
+  `dotplot` 实现的就是这三句，只是把 `w` 摊成「种子」的三档（1/2/3）、把"score above
   threshold"换成"mismatches within budget"。
 
 **没取的**：Landau-Vishkin 的 O(kn) 近似匹配（p. 11）、FASTA 的 `ktup` 与 diag 打分

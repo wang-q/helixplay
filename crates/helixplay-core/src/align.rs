@@ -62,7 +62,7 @@ impl GapCost {
         }
     }
 
-    /// Price lists the alignment scene cycles with `A`: every column the same,
+    /// Price lists the alignment screen's second button walks: every column the same,
     /// the demo's steep opening, then an opening cheap enough that two short
     /// runs beat one long one. The third entry exists to show that the numbers,
     /// not the word "affine", decide whether runs merge.

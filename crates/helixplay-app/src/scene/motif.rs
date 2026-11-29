@@ -364,8 +364,6 @@ impl Driver for State {
         self.set_example(EXAMPLES[(index + 1) % EXAMPLES.len()]);
     }
 
-    fn toggle_parameter(&mut self) {}
-
     fn select_example(&mut self, id: &str) -> bool {
         let Some(example) = EXAMPLES.iter().find(|entry| entry.id == id).copied() else {
             return false;

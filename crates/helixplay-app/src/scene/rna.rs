@@ -16,7 +16,7 @@ use helixplay_core::rna::{
 use crate::cli::Options;
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
-use crate::scene::{BuildCtx, Demo, Driver, Meta, Phase, Scene, ViewMarker};
+use crate::scene::{BuildCtx, Demo, Driver, Knob, Meta, Phase, Scene, ViewMarker};
 use crate::theme;
 
 /// What the gallery and the subtitle call this scene.
@@ -102,7 +102,7 @@ const HANDOUT_3: Phrase = Phrase::new(
     "Press → once: dashed arcs are every k considered, the solid arc is the winner, and a box means j stays unpaired. A hairpin keeps four bases in its loop, so GGGAAAUCCC gets three rungs, not four.",
 );
 const HANDOUT_4: Phrase = Phrase::new(
-    "按 M 换计分：数对只看几对，能量按 GC -3、AU -2、GU -1 求和取最低。同一条序列，数对取 4 对，按价只取 3 对：-9 比 -6 更省。",
+    "控制条上的「目标」换计分：数对只看几对，能量按 GC -3、AU -2、GU -1 求和取最低。同一条序列：数对 4 对，按价 3 对，-9 比 -6 省。",
     "Press M to change what is being scored: counting asks how many pairs, pricing gives each pair a value (GC -3, AU -2, GU -1) and takes the lowest total. The recurrence does not change, only +1 becomes +e and max becomes min.",
 );
 
@@ -162,7 +162,7 @@ impl State {
     }
 
     /// Tick clamped to the current trace, so a shorter fold cannot leave the
-    /// replay past its end after `M` refolds the example.
+    /// replay past its end after the button refolds the example.
     fn clamp(&self, tick: usize) -> usize {
         tick.min(self.trace.timeline_len().saturating_sub(1))
     }
@@ -293,7 +293,14 @@ impl Driver for State {
         self.refold();
     }
 
-    fn toggle_parameter(&mut self) {
+    fn knobs(&self, lang: Lang) -> Vec<Knob> {
+        vec![Knob::new(GOAL, goal_label(self.scoring, lang))]
+    }
+
+    fn turn(&mut self, index: usize) {
+        if index != 0 {
+            return;
+        }
         self.scoring = self.scoring.next();
         self.refold();
     }
@@ -871,16 +878,16 @@ mod tests {
         let counted = demo.stats(demo.timeline_len() - 1, Lang::En)[1].clone();
         let revision = demo.current().revision();
 
-        demo.toggle_parameter();
+        demo.turn(0);
         assert!(demo.current().revision() > revision, "no refold on M");
         assert_eq!(demo.stats(0, Lang::En)[0], "goal energy · kcal/mol");
         let priced = demo.stats(demo.timeline_len() - 1, Lang::En)[1].clone();
         assert_ne!(counted, priced, "pricing did not change the answer");
 
         // Two more presses: back through the strict table and home.
-        demo.toggle_parameter();
+        demo.turn(0);
         assert_eq!(demo.stats(0, Lang::En)[0], "goal pairs · AU GC");
-        demo.toggle_parameter();
+        demo.turn(0);
         assert_eq!(demo.stats(0, Lang::En)[0], "goal pairs · AU GC GU");
         assert_eq!(
             demo.stats(demo.timeline_len() - 1, Lang::En)[1],

@@ -173,8 +173,6 @@ impl Driver for State {
         self.rebuild();
     }
 
-    fn toggle_parameter(&mut self) {}
-
     fn select_example(&mut self, id: &str) -> bool {
         let Some(index) = EXAMPLES.iter().position(|entry| entry.id == id) else {
             return false;

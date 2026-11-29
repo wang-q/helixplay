@@ -12,6 +12,7 @@ mod figure;
 mod gallery;
 mod hud;
 mod keymap;
+mod knobs;
 mod loc;
 mod playback;
 mod render;
@@ -19,7 +20,7 @@ mod scene;
 mod theme;
 
 use cli::Options;
-use figure::{FigurePlugin, FigureStyle, Style};
+use figure::FigurePlugin;
 use gallery::{GalleryPlugin, GalleryState};
 use hud::{HandoutOpen, HelpOpen, HudHidden, HudPlugin, SHOT_TOAST_SECS, ShotToast};
 use keymap::Action;
@@ -87,7 +88,6 @@ fn main() {
     .insert_resource(HelpOpen(options.help_card))
     .insert_resource(HandoutOpen(options.handout))
     .insert_resource(HudHidden(options.no_hud))
-    .insert_resource(figure_style(&options))
     .add_plugins((
         ViewPlugin,
         HudPlugin,
@@ -145,19 +145,6 @@ pub(crate) fn add_input_systems(app: &mut App) {
     );
 }
 
-/// Which drawing the codon card starts on.
-fn figure_style(options: &Options) -> FigureStyle {
-    let style = match options.figure.as_deref() {
-        Some("3d") => Style::Model,
-        Some("2d") | None => Style::Skeletal,
-        Some(other) => {
-            warn!("unknown figure '{other}'; drawing the skeletal formula");
-            Style::Skeletal
-        }
-    };
-    FigureStyle(style)
-}
-
 /// Window settings, honouring the screenshot mode.
 fn window(options: &Options) -> Window {
     let windowed = options.windowed || options.screenshot.is_some();
@@ -203,7 +190,6 @@ fn handle_keys(
     mut loc: ResMut<Loc>,
     mut help: ResMut<HelpOpen>,
     mut handout: ResMut<HandoutOpen>,
-    mut figure: ResMut<FigureStyle>,
     gallery: Res<GalleryState>,
 ) {
     // The gallery owns the keyboard while it is open.
@@ -264,16 +250,6 @@ fn handle_keys(
     if keymap::pressed(&keys, Action::Example) {
         demo.next_example();
         playback.restart();
-    }
-    if keymap::pressed(&keys, Action::Mode) {
-        demo.toggle_parameter();
-        playback.restart();
-    }
-    if keymap::pressed(&keys, Action::Gaps) && demo.cycle_gaps() {
-        playback.restart();
-    }
-    if keymap::pressed(&keys, Action::Figure) {
-        figure.0 = figure.0.other();
     }
 }
 
@@ -350,15 +326,20 @@ fn advance(time: Res<Time>, demo: Res<Demo>, mut playback: ResMut<Playback>) {
 }
 
 /// Clicking a wedge on the wheel points it at that codon and shows the answer.
+///
+/// The bar's buttons are drawn over the bottom of the window and the wheel is
+/// centred, so a click on a knob would otherwise also land on whatever slice of
+/// the wheel sits behind it.
 fn codon_click(
     buttons: Res<ButtonInput<MouseButton>>,
     windows: Query<&Window, With<PrimaryWindow>>,
     cameras: Query<(&Camera, &GlobalTransform)>,
     gallery: Res<GalleryState>,
+    slots: knobs::Slots,
     mut demo: ResMut<Demo>,
     mut playback: ResMut<Playback>,
 ) {
-    if demo.scene() != Scene::Codon || gallery.open {
+    if demo.scene() != Scene::Codon || gallery.open || knobs::over_button(&slots) {
         return;
     }
     if !buttons.just_pressed(MouseButton::Left) {
@@ -588,7 +569,6 @@ mod tests {
             .insert_resource(HandoutOpen::default())
             .insert_resource(HudHidden::default())
             .insert_resource(GalleryState::default())
-            .insert_resource(figure_style(&options))
             .init_resource::<ButtonInput<KeyCode>>()
             .add_systems(Update, (handle_keys, handle_escape, handle_hud_key));
         app

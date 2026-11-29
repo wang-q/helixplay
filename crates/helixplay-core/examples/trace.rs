@@ -145,10 +145,10 @@ enum Command {
         /// Example id (see `examples`).
         #[arg(long, default_value = "kmer-read")]
         example: String,
-        /// Window length to run instead of the example's own (as `M` can).
+        /// Window length to run instead of the example's own (as the bar can).
         #[arg(long)]
         k: Option<usize>,
-        /// Tolerate one substitution, as the second setting of `M` does.
+        /// Tolerate one substitution, as the second setting in the bar does.
         #[arg(long)]
         tolerant: bool,
     },

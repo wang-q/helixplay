@@ -290,6 +290,42 @@ pub struct BuildCtx<'a, 'w, 's> {
     pub materials: &'a mut Assets<ColorMaterial>,
 }
 
+/// One button a scene puts in the transport bar.
+///
+/// The scene names the button and says where the dial stands now; the bar only
+/// lays the buttons out and forwards the click to [`Driver::turn`]. Keeping the
+/// label and the action in the same scene file is the point: a parameter that
+/// can be changed but not seen was the reason the old per-scene keys existed.
+pub struct Knob {
+    /// What the button sets, e.g. "空位价目".
+    pub label: Phrase,
+    /// Current value, already written in the active language.
+    pub value: String,
+    /// False when pressing would change nothing, e.g. a graph with one walk.
+    /// The bar greys such a button out instead of pretending it works.
+    pub live: bool,
+}
+
+impl Knob {
+    /// A button that does something when pressed.
+    pub fn new(label: Phrase, value: impl Into<String>) -> Self {
+        Self {
+            label,
+            value: value.into(),
+            live: true,
+        }
+    }
+
+    /// A button that has nothing to change: shown, greyed, inert.
+    pub fn stuck(label: Phrase, value: impl Into<String>) -> Self {
+        Self {
+            label,
+            value: value.into(),
+            live: false,
+        }
+    }
+}
+
 /// Everything the viewer asks of the open scene.
 ///
 /// Implemented once per scene, in that scene's file. `Demo` is only the
@@ -320,15 +356,18 @@ pub trait Driver: Send + Sync {
     /// Moves to the next example of this scene.
     fn next_example(&mut self);
 
-    /// Flips the scene's parameter, if it has one.
-    fn toggle_parameter(&mut self);
-
-    /// Walks the gap price lists; true when this scene owns any. The caller
-    /// restarts the replay only on `true`, so pressing the key on a scene
-    /// without gap prices leaves the picture where it was.
-    fn cycle_gaps(&mut self) -> bool {
-        false
+    /// Buttons this scene puts in the transport bar, in order.
+    ///
+    /// A scene with nothing to adjust returns nothing and the bar keeps its
+    /// usual three parts. The labels are the scene's own copy, like its
+    /// statistics rows, so the bar never has to know what a knob means.
+    fn knobs(&self, _lang: Lang) -> Vec<Knob> {
+        Vec::new()
     }
+
+    /// Presses the knob at `index`. The caller rewinds the replay afterwards,
+    /// so a scene only changes its state and rebuilds.
+    fn turn(&mut self, _index: usize) {}
 
     /// Looks up an `--example` id; returns true when this scene owns it.
     fn select_example(&mut self, _id: &str) -> bool {
@@ -472,14 +511,14 @@ impl Demo {
         self.current_mut().next_example();
     }
 
-    /// Flips the open scene's parameter.
-    pub fn toggle_parameter(&mut self) {
-        self.current_mut().toggle_parameter();
+    /// Buttons the open scene puts in the transport bar.
+    pub fn knobs(&self, lang: Lang) -> Vec<Knob> {
+        self.current().knobs(lang)
     }
 
-    /// Steps the open scene's gap price list; false when it has none.
-    pub fn cycle_gaps(&mut self) -> bool {
-        self.current_mut().cycle_gaps()
+    /// Presses the open scene's knob at `index`.
+    pub fn turn(&mut self, index: usize) {
+        self.current_mut().turn(index);
     }
 
     /// The open table, if the scene draws one.
@@ -866,17 +905,78 @@ mod tests {
         assert_eq!(Scene::from_option(Some("nope")), None);
     }
 
-    /// Only the alignment scene prices gaps, so only it asks the caller to
-    /// restart the replay: pressing `A` elsewhere must not rewind the picture.
+    /// Only the alignment scene prices gaps, so only it shows a second button.
+    /// Before the bar existed this was a key that every screen answered and
+    /// sixteen of them ignored.
     #[test]
-    fn only_the_alignment_scene_owns_the_gap_prices() {
+    fn only_the_alignment_scene_offers_the_gap_prices() {
         let mut demo = Demo::new(&Options {
             scene: Some("change".to_owned()),
             ..Default::default()
         });
-        assert!(!demo.cycle_gaps());
+        assert!(demo.knobs(Lang::Zh).is_empty());
+        demo.turn(1);
+        assert!(demo.knobs(Lang::Zh).is_empty(), "nothing to press");
+
         demo.set_scene(Scene::Align);
-        assert!(demo.cycle_gaps());
+        assert_eq!(demo.knobs(Lang::Zh).len(), 2);
+    }
+
+    /// Every button fits the bar, names itself in both languages, and — the
+    /// part that matters — actually moves a live one. A greyed button is
+    /// allowed to do nothing; a bright one that does nothing is the failure
+    /// this whole bar replaced.
+    #[test]
+    fn every_knob_fits_the_bar_and_moves() {
+        for scene in Scene::ALL {
+            let mut demo = Demo::new(&Options {
+                scene: Some(format!("{scene:?}").to_ascii_lowercase()),
+                ..Default::default()
+            });
+            let knobs = demo.knobs(Lang::Zh);
+            assert!(
+                knobs.len() <= crate::knobs::MAX,
+                "{scene:?} declares {} knobs",
+                knobs.len()
+            );
+            for (index, knob) in knobs.iter().enumerate() {
+                assert!(!knob.label.zh.is_empty() && !knob.label.en.is_empty());
+                assert!(
+                    !knob.value.is_empty(),
+                    "{scene:?} knob {index} has no value"
+                );
+                if !knob.live {
+                    continue;
+                }
+                demo.turn(index);
+                let after = demo.knobs(Lang::Zh);
+                assert_ne!(
+                    after[index].value, knob.value,
+                    "{scene:?} knob {index} did nothing"
+                );
+            }
+        }
+    }
+
+    /// The bar is the only way to change a dial now, so both languages have to
+    /// come out of it whole: an empty label would leave an unlabelled button.
+    /// The label may be the same word twice — `k` is `k`.
+    #[test]
+    fn the_knobs_are_written_in_both_languages() {
+        for scene in Scene::ALL {
+            let demo = Demo::new(&Options {
+                scene: Some(format!("{scene:?}").to_ascii_lowercase()),
+                ..Default::default()
+            });
+            let zh = demo.knobs(Lang::Zh);
+            let en = demo.knobs(Lang::En);
+            assert_eq!(zh.len(), en.len(), "{scene:?}");
+            for (zh, en) in zh.iter().zip(&en) {
+                assert!(!zh.label.zh.is_empty() && !zh.label.en.is_empty());
+                assert!(!en.value.is_empty(), "{scene:?} value missing in English");
+                assert!(!zh.value.is_empty(), "{scene:?} value missing in Chinese");
+            }
+        }
     }
 }
 

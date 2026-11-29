@@ -13,7 +13,7 @@ use helixplay_core::tree::DistanceModel;
 use crate::cli::Options;
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
-use crate::scene::{BuildCtx, Demo, Driver, Meta, Phase, Scene, ViewMarker};
+use crate::scene::{BuildCtx, Demo, Driver, Knob, Meta, Phase, Scene, ViewMarker};
 use crate::theme;
 
 /// What the gallery and the subtitle call this scene.
@@ -45,6 +45,8 @@ const DEEPEST: Phrase = Phrase::new("最深", "deepest");
 const DISTANCE_P: Phrase = Phrase::new("p 距离", "p-distance");
 /// Jukes-Cantor correction.
 const DISTANCE_JC: Phrase = Phrase::new("JC 修正", "JC corrected");
+/// Bar knob: which distance the matrix holds.
+const MODEL: Phrase = Phrase::new("距离", "distance");
 /// Header over the distance columns.
 const HEAD_D: Phrase = Phrase::new("距离", "d");
 /// Header over the row sums.
@@ -222,7 +224,18 @@ impl Driver for State {
         self.rebuild();
     }
 
-    fn toggle_parameter(&mut self) {
+    fn knobs(&self, lang: Lang) -> Vec<Knob> {
+        let value = match self.distance {
+            DistanceModel::P => DISTANCE_P.get(lang),
+            DistanceModel::JukesCantor => DISTANCE_JC.get(lang),
+        };
+        vec![Knob::new(MODEL, value)]
+    }
+
+    fn turn(&mut self, index: usize) {
+        if index != 0 {
+            return;
+        }
         self.distance = match self.distance {
             DistanceModel::P => DistanceModel::JukesCantor,
             DistanceModel::JukesCantor => DistanceModel::P,

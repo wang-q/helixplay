@@ -5,7 +5,7 @@
 //! table has as many cells as it has, a tree merges a known number of times.
 //! This one runs until *nothing moves*, which is why it is the only screen
 //! where the last frame is the interesting one — the picture that stopped
-//! changing. `M` changes `k`, `E` changes the points, and the third point set
+//! changing. The bar's button changes `k`, `E` changes the points, and the third point set
 //! is there to show a run that stops in the wrong place.
 
 use bevy::prelude::*;
@@ -17,8 +17,8 @@ use crate::cli::Options;
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
 use crate::scene::{
-    BOTTOM_GUTTER, BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, TOP_GUTTER,
-    ViewMarker,
+    BOTTOM_GUTTER, BuildCtx, Category, Demo, Driver, Knob, Meta, Phase, Scene,
+    TOP_GUTTER, ViewMarker,
 };
 use crate::theme;
 
@@ -94,7 +94,7 @@ const HANDOUT_2: Phrase = Phrase::new(
     "k-means is three steps: place k centres, send every point to its nearest, move each centre to the mean of its members. Then again, and again. The squared error never rises, so it always stops — when no point changes sides.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "颜色是族，圈出的是中心，细线是「它归谁」。按 M 改 k：三组分得开、两组被迫合并、四组拆开一团。再看第三个样例——它明明有三团，为什么顶上那团一直没有中心？",
+    "颜色是族，圈出的是中心，细线是归属。用控制条上的 k 改组数：三组分得开、两组被迫合并、四组拆开一团。第三个样例明明有三团，为什么顶上那团没有中心？",
     "Colour is the cluster, rings are the centres, thin lines are the assignment. Press M: three groups separate, two get forced together, four split one. Now the third set — it has three blobs, so why does the top one never get a centre?",
 );
 
@@ -247,7 +247,15 @@ impl Driver for State {
         self.recluster();
     }
 
-    fn toggle_parameter(&mut self) {
+    fn knobs(&self, _lang: Lang) -> Vec<Knob> {
+        vec![Knob::new(K_LABEL, self.k.to_string())]
+    }
+
+    /// Walks `cluster::KS`: three centres, then two, then four.
+    fn turn(&mut self, index: usize) {
+        if index != 0 {
+            return;
+        }
         let at = cluster::KS.iter().position(|k| *k == self.k).unwrap_or(0);
         self.k = cluster::KS[(at + 1) % cluster::KS.len()];
         self.recluster();
@@ -930,7 +938,7 @@ mod tests {
                 let expected = if tick == 0 { 0 } else { total };
                 assert_eq!(sum, expected, "{sizes} at tick {tick}");
             }
-            demo.toggle_parameter();
+            demo.turn(0);
         }
     }
 
@@ -939,7 +947,7 @@ mod tests {
         let mut demo = demo();
         let mut seen = vec![demo.stats(0, Lang::Zh)[0].clone()];
         for _ in 1..cluster::KS.len() {
-            demo.toggle_parameter();
+            demo.turn(0);
             seen.push(demo.stats(0, Lang::Zh)[0].clone());
         }
         seen.sort();

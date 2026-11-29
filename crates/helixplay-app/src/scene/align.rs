@@ -3,9 +3,9 @@
 //! Same grid as the edit-distance scene, with a match earning and a mismatch
 //! or gap paying. The recurrence is the parameter the reader can flip: global
 //! Needleman-Wunsch, or local Smith-Waterman, which may restart from zero
-//! anywhere and whose answer is the best cell anywhere in the table. `A` walks
-//! the price lists: per column, a steep opening, then a cheaper one, which is
-//! where two short gaps start to beat one long gap again.
+//! anywhere and whose answer is the best cell anywhere in the table. The bar's
+//! second button walks the price lists: per column, a steep opening, then a
+//! cheaper one, which is where two short gaps start to beat one long gap again.
 
 use bevy::prelude::*;
 use helixplay_core::align::{AlignMode, AlignTrace, EXAMPLES, GapCost, StepFrom};
@@ -14,7 +14,7 @@ use helixplay_core::score::Scoring;
 use crate::cli::Options;
 use crate::loc::{Lang, Phrase};
 use crate::scene::table::{self, Table};
-use crate::scene::{BuildCtx, Driver, Meta, Phase, Scene};
+use crate::scene::{BuildCtx, Driver, Knob, Meta, Phase, Scene};
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -37,6 +37,12 @@ const GLOBAL: Phrase = Phrase::new("全局比对", "global");
 const PREFIX: Phrase = Phrase::new("前缀比对", "prefix");
 /// Local alignment.
 const LOCAL: Phrase = Phrase::new("局部比对", "local");
+/// Bar knob: how much of the two ends the alignment has to use.
+const MODE_LABEL: Phrase = Phrase::new("模式", "mode");
+/// Bar knob: what one gap costs.
+const GAPS_LABEL: Phrase = Phrase::new("空位价目", "gap prices");
+/// Every gap column priced on its own.
+const PER_COLUMN: Phrase = Phrase::new("逐格", "per column");
 /// Suffix on the mode line when runs are priced instead of columns.
 const AFFINE: Phrase = Phrase::new("仿射", "affine");
 /// Unit after the run count.
@@ -57,8 +63,8 @@ const OPENING: Phrase = Phrase::new(
     "Q: the same table read as a score — +1 a match, −1 a mismatch or gap. Which arrangement is best?",
 );
 /// The same question once runs are priced instead of columns. The price itself
-/// is deliberately not in the sentence: `A` walks three price lists and the
-/// panel's last row carries the numbers.
+/// is deliberately not in the sentence: the bar walks three price lists and
+/// the panel's last row carries the numbers.
 const OPENING_AFFINE: Phrase = Phrase::new(
     "问：开一段空位先付一笔，每延长一格再付一笔——两段各一格还划得来吗？",
     "Q: a gap run pays once to open and again per extra column — are two short gaps still worth it?",
@@ -104,7 +110,7 @@ const HANDOUT_3: Phrase = Phrase::new(
     "Global pays the end gaps; prefix keeps the opening penalty and only lets the tails go unused; local zeroes the first row and column and takes the best cell, often not the corner. The traceback draws one path; others can tie.",
 );
 const HANDOUT_4: Phrase = Phrase::new(
-    "按 A 换三档价目：一律 1、开 3 续 1、开 2 续 1，只在比对里生效。两处缺失那例，开 3 并成一段，开 2 又拆回。格子青绿是正分，暗红是负分。",
+    "控制条上的「空位价目」换三档：一律 1、开 3 续 1、开 2 续 1。两处缺失那例，开 3 并成一段，开 2 又拆回。格子青绿是正分，暗红是负分。",
     "A walks three price lists: 1 a column, open 3 / extend 1, open 2 / extend 1, and only here. On the two-deletion pair open 3 merges, open 2 splits again. Teal cells score positive, dark red negative.",
 );
 
@@ -272,21 +278,41 @@ impl Driver for State {
         self.rebuild();
     }
 
-    fn toggle_parameter(&mut self) {
-        // Loosen the requirement one step at a time: global, then prefix (the
-        // ends may go unused), then local (the starts may go unused too).
-        self.mode = match self.mode {
-            AlignMode::Global => AlignMode::Prefix,
-            AlignMode::Prefix => AlignMode::Local,
-            AlignMode::Local => AlignMode::Global,
+    fn knobs(&self, lang: Lang) -> Vec<Knob> {
+        let mode = match self.mode {
+            AlignMode::Global => GLOBAL.get(lang),
+            AlignMode::Prefix => PREFIX.get(lang),
+            AlignMode::Local => LOCAL.get(lang),
         };
-        self.rebuild();
+        let gaps = match self.gaps {
+            GapCost::Linear => PER_COLUMN.get(lang).to_owned(),
+            GapCost::Affine { open, extend } => format!(
+                "{} {} {} {}",
+                OPEN.get(lang),
+                -open,
+                EXTEND.get(lang),
+                -extend
+            ),
+        };
+        vec![Knob::new(MODE_LABEL, mode), Knob::new(GAPS_LABEL, gaps)]
     }
 
-    fn cycle_gaps(&mut self) -> bool {
-        self.gaps = self.gaps.next();
+    /// Loosen the requirement one step at a time — global, then prefix (the
+    /// ends may go unused), then local (the starts may go unused too) — or walk
+    /// the three price lists.
+    fn turn(&mut self, index: usize) {
+        match index {
+            0 => {
+                self.mode = match self.mode {
+                    AlignMode::Global => AlignMode::Prefix,
+                    AlignMode::Prefix => AlignMode::Local,
+                    AlignMode::Local => AlignMode::Global,
+                };
+            }
+            1 => self.gaps = self.gaps.next(),
+            _ => return,
+        }
         self.rebuild();
-        true
     }
 
     fn select_example(&mut self, id: &str) -> bool {
@@ -407,40 +433,40 @@ mod tests {
     }
 
     #[test]
-    fn the_mode_key_walks_from_global_to_local() {
+    fn the_mode_button_walks_from_global_to_local() {
         let mut demo = demo();
-        demo.toggle_parameter();
+        demo.turn(0);
         assert!(demo.stats(0, Lang::Zh)[0].contains("前缀"));
-        demo.toggle_parameter();
+        demo.turn(0);
         assert!(demo.stats(0, Lang::Zh)[0].contains("局部"));
-        demo.toggle_parameter();
+        demo.turn(0);
         assert!(demo.stats(0, Lang::Zh)[0].contains("全局"));
     }
 
     #[test]
-    fn the_gap_key_walks_the_three_price_lists() {
+    fn the_gap_button_walks_the_three_price_lists() {
         let mut demo = demo();
         let linear = demo.stats(demo.timeline_len() - 1, Lang::Zh);
         assert_eq!(linear.len(), 4);
         assert!(!linear[0].contains("仿射"));
-        demo.cycle_gaps();
+        demo.turn(1);
         let steep = demo.stats(demo.timeline_len() - 1, Lang::Zh);
         assert!(steep[0].contains("仿射"), "{steep:?}");
         assert_eq!(steep.len(), 5);
         assert!(steep[4].contains('段'), "{steep:?}");
         assert!(steep[4].contains("开 3 续 1"), "{steep:?}");
-        demo.cycle_gaps();
+        demo.turn(1);
         let cheap = demo.stats(demo.timeline_len() - 1, Lang::Zh);
         assert!(cheap[0].contains("仿射"), "{cheap:?}");
         assert!(cheap[4].contains("开 2 续 1"), "{cheap:?}");
-        demo.cycle_gaps();
+        demo.turn(1);
         assert!(!demo.stats(0, Lang::Zh)[0].contains("仿射"));
     }
 
     #[test]
     fn the_affine_narration_names_the_three_tables() {
         let mut demo = demo();
-        demo.cycle_gaps();
+        demo.turn(1);
         // Step 9 is the first interior cell of the default example: the border
         // steps carry no table values.
         let line = demo.narration(9, Lang::Zh);
@@ -457,13 +483,13 @@ mod tests {
             ..Default::default()
         });
         assert_eq!(demo.table().unwrap().trace.stats.gap_runs, 2);
-        demo.cycle_gaps();
+        demo.turn(1);
         let last = demo.timeline_len() - 1;
         assert_eq!(demo.table().unwrap().trace.stats.gap_runs, 1);
         assert!(demo.stats(last, Lang::Zh)[4].contains("空位 1"));
         // The cheaper opening makes the same pair split again: the merge was
         // the price's doing.
-        demo.cycle_gaps();
+        demo.turn(1);
         let last = demo.timeline_len() - 1;
         assert_eq!(demo.table().unwrap().trace.stats.gap_runs, 2);
         assert!(demo.stats(last, Lang::Zh)[4].contains("空位 2"));

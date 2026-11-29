@@ -15,10 +15,12 @@ use helixplay_core::amino::SideChain;
 use helixplay_core::codon::{Base, Codon, Group, codon_count, spans};
 
 use crate::cli::Options;
+use crate::figure::Style;
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
 use crate::scene::{
-    BOTTOM_GUTTER, BuildCtx, Demo, Driver, Meta, Phase, Scene, TOP_GUTTER, ViewMarker,
+    BOTTOM_GUTTER, BuildCtx, Demo, Driver, Knob, Meta, Phase, Scene, TOP_GUTTER,
+    ViewMarker,
 };
 use crate::theme;
 
@@ -35,6 +37,13 @@ pub static META: Meta = Meta {
     aliases: &["codon", "genetic-code", "code"],
     handout: &[HANDOUT_1, HANDOUT_2],
 };
+
+/// Bar knob: which structure drawing the card carries.
+const FIGURE: Phrase = Phrase::new("结构图", "drawing");
+/// The skeletal formula.
+const SKELETAL: Phrase = Phrase::new("平面", "skeletal");
+/// The space-filling model.
+const MODEL: Phrase = Phrase::new("三维", "3D");
 
 /// Reading step 1.
 const ORD_FIRST: Phrase = Phrase::new("第 1 个碱基", "1st base");
@@ -116,15 +125,28 @@ const HANDOUT_2: Phrase = Phrase::new(
 pub struct State {
     codon: Codon,
     wheel: Wheel,
+    /// Which structure drawing the card carries. `--figure` sets the first one
+    /// and the bar's button flips it; the HUD reads the value here rather than
+    /// keeping a copy of its own.
+    style: Style,
     revision: u64,
 }
 
 impl State {
     /// Starts on AUG, or on the triplet given with `--example`.
-    pub fn new(_options: &Options) -> Self {
+    pub fn new(options: &Options) -> Self {
+        let style = match options.figure.as_deref() {
+            Some("3d") => Style::Model,
+            Some("2d") | None => Style::Skeletal,
+            Some(other) => {
+                warn!("unknown figure '{other}'; drawing the skeletal formula");
+                Style::Skeletal
+            }
+        };
         Self {
             codon: Codon::parse("AUG").expect("AUG is a codon"),
             wheel: Wheel::default(),
+            style,
             revision: 0,
         }
     }
@@ -141,6 +163,11 @@ impl State {
     /// The triplet the wheel is reading.
     pub fn codon(&self) -> Codon {
         self.codon
+    }
+
+    /// Which structure drawing the card carries.
+    pub fn style(&self) -> Style {
+        self.style
     }
 }
 
@@ -295,7 +322,19 @@ impl Driver for State {
         self.set_codon(next);
     }
 
-    fn toggle_parameter(&mut self) {}
+    fn knobs(&self, lang: Lang) -> Vec<Knob> {
+        let value = match self.style {
+            Style::Skeletal => SKELETAL.get(lang),
+            Style::Model => MODEL.get(lang),
+        };
+        vec![Knob::new(FIGURE, value)]
+    }
+
+    fn turn(&mut self, index: usize) {
+        if index == 0 {
+            self.style = self.style.other();
+        }
+    }
 
     fn select_example(&mut self, id: &str) -> bool {
         let Some(codon) = Codon::parse(id) else {

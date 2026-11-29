@@ -13,7 +13,7 @@ use helixplay_core::tree::{DistanceModel, EXAMPLES, Linkage, TreeTrace};
 use crate::cli::Options;
 use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
-use crate::scene::{BuildCtx, Demo, Driver, Meta, Phase, Scene, ViewMarker};
+use crate::scene::{BuildCtx, Demo, Driver, Knob, Meta, Phase, Scene, ViewMarker};
 use crate::theme;
 
 /// What the gallery and the subtitle call this scene.
@@ -40,6 +40,8 @@ const LINKAGE_AVERAGE: Phrase = Phrase::new("平均链", "average");
 const LINKAGE_SINGLE: Phrase = Phrase::new("单链", "single");
 /// Complete linkage.
 const LINKAGE_COMPLETE: Phrase = Phrase::new("全链", "complete");
+/// Bar knob: distance model and linkage rule, the two dials that shape the tree.
+const RULE: Phrase = Phrase::new("规则", "rule");
 /// Merge counter.
 const MERGE: Phrase = Phrase::new("合并", "merge");
 /// Merge distance.
@@ -64,8 +66,8 @@ const HANDOUT_3: Phrase = Phrase::new(
     "Three rules set a new cluster's distance: average linkage takes the size-weighted mean, single takes the smaller of the two rows, complete the larger. Every node's height is half that distance.",
 );
 const HANDOUT_4: Phrase = Phrase::new(
-    "要合并的那对标成暖色。先猜哪两个最近，再按 → 核对。M 依次换：JC 修正（差异过 75% 就分不出远近）、单链、全链——单链爱串成一条，全链把簇压紧。",
-    "The pair about to merge is tinted. Guess which two are closest, then press → to check. M cycles: JC correction (past 75% difference nothing is far), single linkage, complete linkage — single chains, complete packs.",
+    "待合并的一对是暖色。先猜哪两个最近，按 → 核对。控制条「规则」依次换：JC 修正（差异过 75% 就分不出远近）、单链、全链——单链爱串成一条，全链把簇压紧。",
+    "The pair about to merge is tinted. Guess which two are closest, press → to check. The bar's rule button cycles: JC correction (past 75% nothing is far), single linkage, complete linkage - single chains, complete packs.",
 );
 
 /// Tree state: which example, its trace, the model, and where it is drawn.
@@ -186,9 +188,25 @@ impl Driver for State {
         self.rebuild();
     }
 
-    /// One key, four named combinations: the corrected distance first, then the
-    /// two linkage rules that trade chaining against compactness.
-    fn toggle_parameter(&mut self) {
+    /// One button, four named combinations: the corrected distance first, then
+    /// the two linkage rules that trade chaining against compactness.
+    fn knobs(&self, lang: Lang) -> Vec<Knob> {
+        let distance = match self.distance {
+            DistanceModel::P => DISTANCE_P.get(lang),
+            DistanceModel::JukesCantor => DISTANCE_JC.get(lang),
+        };
+        let linkage = match self.linkage {
+            Linkage::Average => LINKAGE_AVERAGE.get(lang),
+            Linkage::Single => LINKAGE_SINGLE.get(lang),
+            Linkage::Complete => LINKAGE_COMPLETE.get(lang),
+        };
+        vec![Knob::new(RULE, format!("{distance} · {linkage}"))]
+    }
+
+    fn turn(&mut self, index: usize) {
+        if index != 0 {
+            return;
+        }
         (self.distance, self.linkage) = match (self.distance, self.linkage) {
             (DistanceModel::P, _) => (DistanceModel::JukesCantor, Linkage::Average),
             (DistanceModel::JukesCantor, Linkage::Average) => {
@@ -729,7 +747,7 @@ mod tests {
         let mut seen = Vec::new();
         for _ in 0..4 {
             seen.push(demo.stats(0, Lang::En)[0].clone());
-            demo.toggle_parameter();
+            demo.turn(0);
         }
         assert_eq!(
             seen,

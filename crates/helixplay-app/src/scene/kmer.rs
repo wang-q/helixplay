@@ -14,7 +14,7 @@ use helixplay_core::kmer::{EXAMPLES, KmerTrace, Params};
 use crate::cli::Options;
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
-use crate::scene::{BuildCtx, Demo, Driver, Meta, Phase, Scene, ViewMarker};
+use crate::scene::{BuildCtx, Demo, Driver, Knob, Meta, Phase, Scene, ViewMarker};
 use crate::theme;
 
 /// What the gallery and the subtitle call this scene.
@@ -41,6 +41,9 @@ const HITS: Phrase = Phrase::new("种子", "seeds");
 const EXACT: Phrase = Phrase::new("严格", "exact");
 /// Setting label: a window may be one letter off.
 const TOLERANT: Phrase = Phrase::new("容错 1", "tol 1");
+/// Bar knob: window length, with the tolerance when there is one.
+const K_LABEL: Phrase = Phrase::new("k", "k");
+
 /// Heading over the index list.
 const INDEX_TITLE: Phrase = Phrase::new("索引表", "index");
 /// Legend: what the underline means.
@@ -87,7 +90,7 @@ const HANDOUT_3: Phrase = Phrase::new(
     "The index only finds identical k-mers: one wrong letter and the lookup misses. Tolerance is not a rescan of the reference — every single-letter variant of the window is looked up instead.",
 );
 const HANDOUT_4: Phrase = Phrase::new(
-    "先猜：容错一位要付多少？k=4 时每窗 1 次变 13 次。按 M 换四档，同一段读长查出 5、7、3、7 个种子。",
+    "先猜：容错一位要付多少？k=4 时每窗 1 次变 13 次。用控制条上的 k 换四档，同一段读长查出 5、7、3、7 个种子。",
     "Guess first: what does one mismatch cost? At k=4 a window goes from one lookup to thirteen. Press M to move one dial at a time: the same read seeds 5, 7, 3, 7 times.",
 );
 
@@ -96,7 +99,7 @@ pub struct State {
     index: usize,
     params: Params,
     /// `--k`: the window length the command line asked for. It stays in force
-    /// across example changes until `M` takes the dials over.
+    /// across example changes until the bar's button takes the dials over.
     forced_k: Option<usize>,
     trace: KmerTrace,
     layout: KmerLayout,
@@ -348,10 +351,23 @@ impl Driver for State {
         self.rebuild();
     }
 
-    /// `M` walks the four settings, one dial at a time.
-    fn toggle_parameter(&mut self) {
-        // The command line's `--k` was only a starting point; from here the key
-        // owns both dials.
+    /// The bar's button walks the four settings, one dial at a time.
+    fn knobs(&self, lang: Lang) -> Vec<Knob> {
+        let k = self.params.k;
+        let value = if self.params.mismatches == 0 {
+            k.to_string()
+        } else {
+            format!("{k} {}", TOLERANT.get(lang))
+        };
+        vec![Knob::new(K_LABEL, value)]
+    }
+
+    /// The command line's `--k` was only a starting point; the button owns
+    /// both dials from here.
+    fn turn(&mut self, index: usize) {
+        if index != 0 {
+            return;
+        }
         self.forced_k = None;
         self.params = self.params.next();
         self.rebuild();
@@ -758,7 +774,7 @@ mod tests {
         assert_eq!(strict_last[4], "7 lookups / 210 cells");
     }
 
-    /// `M` walks the four settings: tolerance first at the same `k`, then the
+    /// The button walks the four settings: tolerance first at the same `k`, then the
     /// window length up and down, then home. Changing the example puts the
     /// dials back where that example defines them.
     #[test]
@@ -772,7 +788,7 @@ mod tests {
         assert_eq!(demo.stats(0, Lang::Zh)[0], "k 4 · 严格");
 
         // Same k, so the same windows; only the allowance moved.
-        demo.toggle_parameter();
+        demo.turn(0);
         assert_eq!(demo.stats(0, Lang::En)[0], "k 4 · tol 1");
         assert_eq!(demo.timeline_len(), baseline);
         let tolerant = demo.stats(demo.timeline_len() - 1, Lang::En);
@@ -780,27 +796,27 @@ mod tests {
         assert_eq!(tolerant[4], "91 lookups / 210 cells");
 
         // Longer window: fewer windows to walk.
-        demo.toggle_parameter();
+        demo.turn(0);
         assert_eq!(demo.stats(0, Lang::En)[0], "k 5 · exact");
         assert!(demo.timeline_len() < baseline, "{}", demo.timeline_len());
         let long = demo.stats(demo.timeline_len() - 1, Lang::En);
         assert_eq!(long[3], "seeds 3/6");
 
         // Shorter window: more of them, and more seeds.
-        demo.toggle_parameter();
+        demo.turn(0);
         assert_eq!(demo.stats(0, Lang::En)[0], "k 3 · exact");
         assert!(demo.timeline_len() > baseline, "{}", demo.timeline_len());
         let short = demo.stats(demo.timeline_len() - 1, Lang::En);
         assert_eq!(short[3], "seeds 7/8");
 
         // Fourth press comes home to the same table and the same trace.
-        demo.toggle_parameter();
+        demo.turn(0);
         assert_eq!(demo.stats(0, Lang::En)[0], "k 4 · exact");
         assert_eq!(demo.timeline_len(), baseline);
         assert_eq!(demo.current().revision(), 4);
 
         // An example carries its own dials; picking one resets the override.
-        demo.toggle_parameter();
+        demo.turn(0);
         assert_eq!(demo.stats(0, Lang::En)[0], "k 4 · tol 1");
         demo.next_example();
         assert_eq!(
@@ -831,11 +847,11 @@ mod tests {
             ..Default::default()
         });
         assert_eq!(mixed.stats(0, Lang::En)[0], "k 3 · tol 1");
-        // Once `M` is pressed the key owns both dials, so a stale `--k` cannot
+        // Once the button is pressed it owns both dials, so a stale `--k` cannot
         // pin the window length for the rest of the run. `k 3` with tolerance
         // is a setting the cycle does not hold, so the walk starts over.
         let mut mixed = mixed;
-        mixed.toggle_parameter();
+        mixed.turn(0);
         assert_eq!(mixed.stats(0, Lang::En)[0], "k 4 · exact");
     }
 

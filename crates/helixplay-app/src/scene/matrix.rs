@@ -17,8 +17,8 @@ use crate::cli::Options;
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
 use crate::scene::{
-    BOTTOM_GUTTER, BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, TOP_GUTTER,
-    ViewMarker,
+    BOTTOM_GUTTER, BuildCtx, Category, Demo, Driver, Knob, Meta, Phase, Scene,
+    TOP_GUTTER, ViewMarker,
 };
 use crate::theme;
 
@@ -249,9 +249,21 @@ impl Driver for State {
         self.reread();
     }
 
-    fn toggle_parameter(&mut self) {
-        // The flat rule is not the absence of a table: it is the table that
-        // throws every chemical difference away.
+    fn knobs(&self, lang: Lang) -> Vec<Knob> {
+        let value = if std::ptr::eq(self.table, &PAM250) {
+            "PAM250".to_owned()
+        } else {
+            FLAT.get(lang).to_owned()
+        };
+        vec![Knob::new(TABLE, value)]
+    }
+
+    /// The flat rule is not the absence of a table: it is the table that throws
+    /// every chemical difference away.
+    fn turn(&mut self, index: usize) {
+        if index != 0 {
+            return;
+        }
         self.table = if std::ptr::eq(self.table, &PAM250) {
             &matrix::FLAT
         } else {
@@ -913,7 +925,7 @@ mod tests {
         assert_eq!(state.table.name.0, "PAM250");
         let pam = state.trace.total;
         let revision = demo.current().revision();
-        demo.toggle_parameter();
+        demo.turn(0);
         let Some(state) = demo.driver::<State>() else {
             panic!("the matrix scene is not loaded");
         };

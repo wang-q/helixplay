@@ -5,10 +5,15 @@
 //! [`Row::caps`] derives from the very same codes, so a rebound key cannot leave
 //! the card describing the old one.
 //!
-//! Two things stay outside the table on purpose: the pointer gesture (it has no
-//! key) is a row with `keys` empty, and the gallery's own navigation (`↑`/`↓`
-//! select, `Enter` opens) is drawer-local: the drawer prints its own hint, and
-//! those codes mean something else while the drawer is shut.
+//! Two kinds of input stay outside the table on purpose. The bar's button has
+//! no key, so it is a row with `keys` empty that prints a gesture name instead.
+//! The gallery's own navigation (`↑`/`↓` select, `Enter` opens) is drawer-local:
+//! the drawer prints its own hint, and those codes mean something else while
+//! the drawer is shut.
+//!
+//! The codon wheel's click is not here either. It only exists on that one
+//! screen, so the screen's own handout teaches it — a card row that is dead on
+//! eighteen screens reads as a promise the app breaks.
 
 use bevy::prelude::*;
 
@@ -33,12 +38,6 @@ pub enum Action {
     Gallery,
     /// Next example of the open scene.
     Example,
-    /// Flip the scene's parameter.
-    Mode,
-    /// Walk the gap price lists.
-    Gaps,
-    /// Skeletal drawing or 3D model.
-    Figure,
     /// Chinese or English.
     Lang,
     /// Open or close the handout.
@@ -82,13 +81,13 @@ impl Row {
     }
 }
 
-/// The card, in display order: pointer first, then transport, then the
-/// toggles, and the two function keys plus `Esc` last.
+/// The card, in display order: the bar's button first, then transport, then
+/// the toggles, and the two function keys plus `Esc` last.
 pub const ROWS: &[Row] = &[
     Row {
         keys: &[],
-        gesture: Some(Key::HelpClickName),
-        help: Key::HelpClick,
+        gesture: Some(Key::HelpKnobName),
+        help: Key::HelpKnob,
     },
     Row {
         keys: &[(KeyCode::Space, Action::Play)],
@@ -127,21 +126,6 @@ pub const ROWS: &[Row] = &[
         keys: &[(KeyCode::KeyE, Action::Example)],
         gesture: None,
         help: Key::HelpExample,
-    },
-    Row {
-        keys: &[(KeyCode::KeyM, Action::Mode)],
-        gesture: None,
-        help: Key::HelpMode,
-    },
-    Row {
-        keys: &[(KeyCode::KeyA, Action::Gaps)],
-        gesture: None,
-        help: Key::HelpGaps,
-    },
-    Row {
-        keys: &[(KeyCode::KeyI, Action::Figure)],
-        gesture: None,
-        help: Key::HelpFigure,
     },
     Row {
         keys: &[(KeyCode::KeyL, Action::Lang)],
@@ -202,13 +186,10 @@ fn cap(code: KeyCode) -> Option<&'static str> {
         KeyCode::ArrowDown => Some("↓"),
         KeyCode::F11 => Some("F11"),
         KeyCode::F12 => Some("F12"),
-        KeyCode::KeyA => Some("A"),
         KeyCode::KeyE => Some("E"),
         KeyCode::KeyG => Some("G"),
         KeyCode::KeyH => Some("H"),
-        KeyCode::KeyI => Some("I"),
         KeyCode::KeyL => Some("L"),
-        KeyCode::KeyM => Some("M"),
         KeyCode::KeyR => Some("R"),
         KeyCode::KeyT => Some("T"),
         _ => None,
@@ -266,9 +247,6 @@ mod tests {
             Action::Restart,
             Action::Gallery,
             Action::Example,
-            Action::Mode,
-            Action::Gaps,
-            Action::Figure,
             Action::Lang,
             Action::Handout,
             Action::Help,
@@ -306,13 +284,22 @@ mod tests {
         }
     }
 
-    /// Order is the reading order of the card: gesture, play, step, speed,
-    /// restart, then the toggles, with the system keys at the end.
+    /// Order is the reading order of the card: the bar's button, play, step,
+    /// speed, restart, then the toggles, with the system keys at the end.
     #[test]
     fn the_rows_keep_the_card_order() {
-        assert!(ROWS[0].gesture.is_some(), "the click row comes first");
+        assert!(ROWS[0].gesture.is_some(), "the bar's button comes first");
         assert_eq!(ROWS[1].caps(&loc()), "Space");
         assert_eq!(ROWS[2].caps(&loc()), "← / →");
         assert_eq!(ROWS[ROWS.len() - 1].caps(&loc()), "Esc");
+    }
+
+    /// One gesture row, and it is the bar's: the card is read on every screen,
+    /// so a gesture that only one screen answers to would lie on the other
+    /// eighteen. The wheel's click is taught by the codon handout instead.
+    #[test]
+    fn the_only_gesture_row_is_the_bars_button() {
+        let gestures: Vec<_> = ROWS.iter().filter_map(|row| row.gesture).collect();
+        assert_eq!(gestures, [Key::HelpKnobName]);
     }
 }

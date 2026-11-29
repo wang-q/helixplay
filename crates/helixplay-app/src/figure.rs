@@ -27,8 +27,11 @@ pub enum Style {
     Model,
 }
 
+/// The choice belongs to the scene that shows the drawing, so it lives on the
+/// codon state rather than in a resource of its own: `--figure` and the bar's
+/// button write the same field.
 impl Style {
-    /// The other drawing, for the key that swaps them.
+    /// The other drawing, for the bar's button.
     pub fn other(self) -> Style {
         match self {
             Style::Skeletal => Style::Model,
@@ -36,10 +39,6 @@ impl Style {
         }
     }
 }
-
-/// Which drawing the card is showing.
-#[derive(Resource, Default)]
-pub struct FigureStyle(pub Style);
 
 /// A decoded drawing and the pixel size it was drawn at, so the HUD can keep
 /// the aspect ratio without waiting a frame for Bevy to measure the texture.
@@ -76,8 +75,7 @@ pub struct FigurePlugin;
 
 impl Plugin for FigurePlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<FigureStyle>()
-            .add_systems(Startup, load.in_set(Startup::Assets));
+        app.add_systems(Startup, load.in_set(Startup::Assets));
     }
 }
 

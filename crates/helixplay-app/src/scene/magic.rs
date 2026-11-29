@@ -400,8 +400,6 @@ impl Driver for State {
 
     fn next_example(&mut self) {}
 
-    fn toggle_parameter(&mut self) {}
-
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.layout = Layout::compute(ctx.window);
         render(ctx, self.layout, &self.classes, &self.loners);
