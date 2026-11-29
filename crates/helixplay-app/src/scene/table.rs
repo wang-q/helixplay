@@ -104,7 +104,7 @@ const DONE_ALIGN: Phrase = Phrase::new(
 
 /// Builds a table and draws it.
 pub fn render(ctx: &mut BuildCtx, table: &Table) {
-    draw(ctx.commands, &table.trace, ctx.font, table.layout);
+    draw(ctx.commands, &table.trace, ctx.mono, table.layout);
 }
 
 /// One line of commentary for the table at `tick`; empty when there is none.
@@ -376,10 +376,13 @@ fn spans(trace: &AlignTrace) -> (i32, i32) {
 }
 
 /// Spawns every entity of the table.
+///
+/// The whole table is monospaced: a `-1` next to a `0` has to read as one
+/// column, and a gap has to occupy the same cell as a residue.
 fn draw(
     commands: &mut Commands,
     trace: &AlignTrace,
-    font: &Handle<Font>,
+    mono: &Handle<Font>,
     layout: AlignLayout,
 ) {
     let size = Vec2::splat(layout.cell * INSET);
@@ -396,7 +399,7 @@ fn draw(
             commands.spawn((
                 Text2d::new(""),
                 TextFont {
-                    font: font.clone().into(),
+                    font: mono.clone().into(),
                     font_size: layout.text.into(),
                     ..default()
                 },
@@ -414,7 +417,7 @@ fn draw(
     commands.spawn((
         Text2d::new("-"),
         TextFont {
-            font: font.clone().into(),
+            font: mono.clone().into(),
             font_size: (layout.text * 1.05).into(),
             ..default()
         },
@@ -429,7 +432,7 @@ fn draw(
         commands.spawn((
             Text2d::new((trace.b.residue(col - 1) as char).to_string()),
             TextFont {
-                font: font.clone().into(),
+                font: mono.clone().into(),
                 font_size: (layout.text * 1.05).into(),
                 ..default()
             },
@@ -447,7 +450,7 @@ fn draw(
         commands.spawn((
             Text2d::new((trace.a.residue(row - 1) as char).to_string()),
             TextFont {
-                font: font.clone().into(),
+                font: mono.clone().into(),
                 font_size: (layout.text * 1.05).into(),
                 ..default()
             },
@@ -475,7 +478,7 @@ fn draw(
             commands.spawn((
                 Text2d::new(""),
                 TextFont {
-                    font: font.clone().into(),
+                    font: mono.clone().into(),
                     font_size: (layout.text * 1.15).into(),
                     ..default()
                 },
@@ -491,7 +494,7 @@ fn draw(
         commands.spawn((
             Text2d::new("|"),
             TextFont {
-                font: font.clone().into(),
+                font: mono.clone().into(),
                 font_size: (layout.text * 0.55).into(),
                 ..default()
             },
@@ -509,7 +512,7 @@ fn draw(
         commands.spawn((
             Text2d::new(if line == 0 { "A" } else { "B" }),
             TextFont {
-                font: font.clone().into(),
+                font: mono.clone().into(),
                 font_size: (layout.text * 0.85).into(),
                 ..default()
             },

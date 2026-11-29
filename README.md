@@ -270,7 +270,7 @@ crates/helixplay-core/   纯算法：序列、打分、比对、距离、聚类�
   examples/trace.rs      离线工具：轨迹转文本（cargo run -p helixplay-core --example trace）
 crates/helixplay-app/    Bevy 2D 视图、HUD、输入、回放
 web/                     Trunk 的网页壳（canvas、引导、静态服务器）
-assets/fonts/            内嵌的 Noto Sans SC 子集
+assets/fonts/            内嵌的 Noto Sans SC 子集（等宽的 Fira Mono 来自 Bevy，无单独文件）
 assets/amino-acids/      20 种氨基酸的平面结构式与三维模型（编译时内嵌）
 docs/                    架构、状态、教学正文与文档图
 tools/                   字体子集、网页打包脚本
@@ -291,4 +291,4 @@ tools/                   字体子集、网页打包脚本
 
 ## 许可
 
-MIT。字体为 Noto Sans SC 子集（SIL OFL 1.1）。
+MIT。字体为 Noto Sans SC 子集与 Bevy 内置的 Fira Mono 子集（均为 SIL OFL 1.1）。

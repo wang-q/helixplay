@@ -406,7 +406,7 @@ fn render(ctx: &mut BuildCtx, trace: &NjTrace, layout: NjLayout) {
         for col in 0..row {
             let pos = layout.matrix_cell(row, col);
             ctx.commands.spawn((
-                empty_text(ctx.font, layout.text, theme::TEXT_SECONDARY),
+                empty_text(ctx.mono, layout.text, theme::TEXT_SECONDARY),
                 Transform::from_xyz(pos.x, pos.y, 1.0),
                 Part::Distance { row, col },
                 ViewMarker::Nj,
@@ -421,7 +421,7 @@ fn render(ctx: &mut BuildCtx, trace: &NjTrace, layout: NjLayout) {
         ));
         let sum = layout.row_sum(row);
         ctx.commands.spawn((
-            empty_text(ctx.font, layout.text * 0.9, theme::TEXT_DIM),
+            empty_text(ctx.mono, layout.text * 0.9, theme::TEXT_DIM),
             Transform::from_xyz(sum.x, sum.y, 1.0),
             Part::Sum { row },
             ViewMarker::Nj,

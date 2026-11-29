@@ -217,7 +217,14 @@ impl Driver for State {
         let leaves = self.trace.leaves.len();
         let max_height = self.trace.max_height();
         self.layout = TreeLayout::compute(ctx.window, leaves, max_height);
-        render(ctx.commands, &self.trace, ctx.font, self.layout, ctx.lang);
+        render(
+            ctx.commands,
+            &self.trace,
+            ctx.font,
+            ctx.mono,
+            self.layout,
+            ctx.lang,
+        );
     }
 
     fn as_any(&self) -> &dyn std::any::Any {
@@ -376,6 +383,7 @@ fn render(
     commands: &mut Commands,
     trace: &TreeTrace,
     font: &Handle<Font>,
+    mono: &Handle<Font>,
     layout: TreeLayout,
     lang: Lang,
 ) {
@@ -395,7 +403,7 @@ fn render(
             commands.spawn((
                 Text2d::new(""),
                 TextFont {
-                    font: font.clone().into(),
+                    font: mono.clone().into(),
                     font_size: (layout.cell * 0.30).clamp(9.0, 14.0).into(),
                     ..default()
                 },

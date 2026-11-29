@@ -238,7 +238,7 @@ impl Driver for State {
 
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.layout = TourLayout::compute(ctx.window, self.trace.rows, self.trace.cols);
-        render(ctx.commands, &self.trace, ctx.font, self.layout);
+        render(ctx.commands, &self.trace, ctx.mono, self.layout);
     }
 
     fn as_any(&self) -> &dyn std::any::Any {
@@ -345,7 +345,7 @@ const STREET: Color = Color::srgba(0.50, 0.55, 0.65, 0.28);
 fn render(
     commands: &mut Commands,
     trace: &TourTrace,
-    font: &Handle<Font>,
+    mono: &Handle<Font>,
     layout: TourLayout,
 ) {
     let box_size = layout.vertex_size();
@@ -364,7 +364,7 @@ fn render(
             commands.spawn((
                 Text2d::new(trace.east[row * (trace.cols - 1) + col].to_string()),
                 TextFont {
-                    font: font.clone().into(),
+                    font: mono.clone().into(),
                     font_size: label_font.into(),
                     ..default()
                 },
@@ -387,7 +387,7 @@ fn render(
             commands.spawn((
                 Text2d::new(trace.south[row * trace.cols + col].to_string()),
                 TextFont {
-                    font: font.clone().into(),
+                    font: mono.clone().into(),
                     font_size: label_font.into(),
                     ..default()
                 },
@@ -411,7 +411,7 @@ fn render(
             commands.spawn((
                 Text2d::new(""),
                 TextFont {
-                    font: font.clone().into(),
+                    font: mono.clone().into(),
                     font_size: score_font.into(),
                     ..default()
                 },

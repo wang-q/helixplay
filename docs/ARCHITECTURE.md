@@ -289,6 +289,10 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
   两边都有测试兜底（`both_languages_are_complete`、`every_scene_names_itself_in_both_languages`）。
 - 字体内嵌 Noto Sans SC 子集，字符集来自 Rust 源码本身：
   `python tools/make_font_subset.py`。加文案后忘记重跑就会缺字。
+- 第二套字体是等宽的，用于"一个字一个格"的内容：残基、分数、距离、k-mer 索引行。
+  它是 Bevy 自带的 Fira Mono 子集（ASCII 全宽 600，`-` 与 `A` 同宽），靠 `default_font`
+  特性注册在默认 asset id 上，`UiFont::mono` 就是那个 handle，仓库里没有第二份字体文件。
+  它**没有汉字**：中文、混排文案、名字、旁白仍走 `UiFont::text`。
 - 统计行由各场景的 `Driver::stats` 生成（`hud::stat_lines` 只是转发），纯函数，有单测，
   不依赖窗口。它返回 `Vec<String>`：
   表格与树场景 4 行，换零钱与游客 5 行（最优与贪心并排），密码子场景 12 行（整张氨基酸

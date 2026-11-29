@@ -17,6 +17,10 @@ bevy = { version = "0.20.1", default-features = false, features = [
     # Decodes the amino-acid structure PNGs in `assets/amino-acids` at startup.
     # The decoder comes from `image`, which is already in the lock file.
     "png",
+    # Registers the Fira Mono subset Bevy ships as `Handle::default()`, so
+    # residues and numbers can be set in a monospaced face without adding a
+    # font of our own.
+    "default_font",
 ] }
 clap = { version = "4.6", features = ["derive"] }
 helixplay-core = { path = "crates/helixplay-core" }

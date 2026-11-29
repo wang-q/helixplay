@@ -394,7 +394,7 @@ fn render(ctx: &mut BuildCtx, layout: MsaLayout) {
             ctx.commands.spawn((
                 Text2d::new(""),
                 TextFont {
-                    font: ctx.font.clone().into(),
+                    font: ctx.mono.clone().into(),
                     font_size: layout.text.into(),
                     ..default()
                 },
@@ -408,7 +408,7 @@ fn render(ctx: &mut BuildCtx, layout: MsaLayout) {
         ctx.commands.spawn((
             Text2d::new(""),
             TextFont {
-                font: ctx.font.clone().into(),
+                font: ctx.mono.clone().into(),
                 font_size: (layout.text * 0.85).into(),
                 ..default()
             },
@@ -424,7 +424,7 @@ fn render(ctx: &mut BuildCtx, layout: MsaLayout) {
         ctx.commands.spawn((
             Text2d::new(""),
             TextFont {
-                font: ctx.font.clone().into(),
+                font: ctx.mono.clone().into(),
                 font_size: (layout.text * 0.9).into(),
                 ..default()
             },

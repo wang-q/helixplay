@@ -812,6 +812,7 @@ mod tests {
         app.add_plugins(MinimalPlugins)
             .insert_resource(UiFont {
                 text: Handle::default(),
+                mono: Handle::default(),
             })
             .insert_resource(Loc::from_option(None))
             .insert_resource(HelpOpen(false))

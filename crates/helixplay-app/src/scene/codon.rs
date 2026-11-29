@@ -310,7 +310,7 @@ impl Driver for State {
         render(
             ctx.commands,
             self.wheel,
-            ctx.font,
+            ctx.mono,
             ctx.meshes,
             ctx.materials,
         );
@@ -696,13 +696,13 @@ pub fn wedges() -> Vec<(usize, usize, usize)> {
 fn render(
     commands: &mut Commands,
     wheel: Wheel,
-    font: &Handle<Font>,
+    mono: &Handle<Font>,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<ColorMaterial>,
 ) {
     let mut painter = Painter {
         wheel,
-        font,
+        mono,
         meshes,
         materials,
     };
@@ -715,7 +715,7 @@ fn render(
 /// per-block routine stays a plain `(ring, slot, len)` call.
 struct Painter<'a> {
     wheel: Wheel,
-    font: &'a Handle<Font>,
+    mono: &'a Handle<Font>,
     meshes: &'a mut Assets<Mesh>,
     materials: &'a mut Assets<ColorMaterial>,
 }
@@ -746,7 +746,7 @@ impl Painter<'_> {
         commands.spawn((
             Text2d::new(label_text(ring, slot)),
             TextFont {
-                font: self.font.clone().into(),
+                font: self.mono.clone().into(),
                 font_size: self.wheel.label_size(ring).into(),
                 ..default()
             },

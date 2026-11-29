@@ -211,6 +211,8 @@ pub struct BuildCtx<'a, 'w, 's> {
     pub commands: &'a mut Commands<'w, 's>,
     /// Embedded UI font.
     pub font: &'a Handle<Font>,
+    /// Embedded monospaced font, for residues and numbers only.
+    pub mono: &'a Handle<Font>,
     /// Logical window size.
     pub window: Vec2,
     /// Language the labels are built in; a language toggle rebuilds the scene.
@@ -436,11 +438,16 @@ pub enum ViewMarker {
     Msa,
 }
 
-/// Embedded UI font, shared by the HUD and every scene label.
+/// Embedded fonts: proportional for prose, monospaced for residues and numbers.
 #[derive(Resource, Clone)]
 pub struct UiFont {
     /// Handle to the subset font built by `tools/make_font_subset.py`.
     pub text: Handle<Font>,
+    /// Bevy's built-in Fira Mono subset, the default handle. Every printable
+    /// ASCII character is 600 units wide, so letters in a column line up and a
+    /// `-` occupies as much room as an `A`. Only for pure-ASCII content: it has
+    /// no CJK glyphs.
+    pub mono: Handle<Font>,
 }
 
 /// What the scene entities were last built for.
@@ -525,7 +532,12 @@ fn load_font(mut commands: Commands, mut fonts: ResMut<Assets<Font>>) {
     let text = fonts.add(Font::from_bytes(
         include_bytes!("../../../../assets/fonts/NotoSansSC-subset.ttf").to_vec(),
     ));
-    commands.insert_resource(UiFont { text });
+    // The `default_font` feature inserts Fira Mono at the default asset id, so
+    // the default handle already points at it; nothing to add here.
+    commands.insert_resource(UiFont {
+        text,
+        mono: Handle::default(),
+    });
 }
 
 /// Thickens gizmo lines: the default hairline vanishes on a 4K screen.
@@ -572,6 +584,7 @@ fn rebuild(
     let mut ctx = BuildCtx {
         commands: &mut commands,
         font: &font.text,
+        mono: &font.mono,
         window: window_size,
         lang: loc.lang,
         meshes: &mut meshes,

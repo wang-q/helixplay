@@ -245,7 +245,14 @@ impl Driver for State {
     fn build(&mut self, ctx: &mut BuildCtx) {
         let count = self.trace.target as usize + 1;
         self.layout = ChangeLayout::compute(ctx.window, count);
-        render(ctx.commands, &self.trace, ctx.font, self.layout, ctx.lang);
+        render(
+            ctx.commands,
+            &self.trace,
+            ctx.font,
+            ctx.mono,
+            self.layout,
+            ctx.lang,
+        );
     }
 
     fn as_any(&self) -> &dyn std::any::Any {
@@ -385,6 +392,7 @@ fn render(
     commands: &mut Commands,
     trace: &CoinTrace,
     font: &Handle<Font>,
+    mono: &Handle<Font>,
     layout: ChangeLayout,
     lang: Lang,
 ) {
@@ -416,7 +424,7 @@ fn render(
         commands.spawn((
             Text2d::new(index.to_string()),
             TextFont {
-                font: font.clone().into(),
+                font: mono.clone().into(),
                 font_size: amount_font.into(),
                 ..default()
             },
@@ -428,7 +436,7 @@ fn render(
         commands.spawn((
             Text2d::new(""),
             TextFont {
-                font: font.clone().into(),
+                font: mono.clone().into(),
                 font_size: best_font.into(),
                 ..default()
             },
@@ -441,7 +449,7 @@ fn render(
         commands.spawn((
             Text2d::new(""),
             TextFont {
-                font: font.clone().into(),
+                font: mono.clone().into(),
                 font_size: badge_font.into(),
                 ..default()
             },
@@ -457,7 +465,7 @@ fn render(
         commands.spawn((
             Text2d::new(""),
             TextFont {
-                font: font.clone().into(),
+                font: mono.clone().into(),
                 font_size: badge_font.into(),
                 ..default()
             },

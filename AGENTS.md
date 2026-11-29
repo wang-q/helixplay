@@ -164,6 +164,12 @@
   `Phrase`，`Phrase::new` 在编译期就拒绝空的一半。两种都有测试兜底。
 - 字体内嵌 Noto Sans SC 子集，由 `python tools/make_font_subset.py` 从源码字符集生成。
   **改了界面文案（新增汉字/符号）后要重新生成**，否则缺字。
+- 两套字体，按内容分：纯 ASCII 的残基、分数、距离走 `UiFont::mono`（Bevy 自带 Fira Mono
+  子集，靠 `bevy/default_font` 特性注册在 `Handle::default()`，没有自带字体文件）；中文与
+  混排文案走 `UiFont::text`。**mono 没有汉字**，给中文用它等于画空。等宽的意义只在"一个字
+  一个格"的地方：`table.rs` 整张表、`kmer.rs` 的碱基与索引行、`msa.rs` 的块与标记行、
+  `tour.rs`/`change.rs`/`nj.rs`/`tree.rs` 的数字、`codon.rs` 的轮盘标签。名字、旁白、
+  HUD、讲义一律不动。
 - 不新增图标字体；HUD 只用文字。
 
 ## 测试
