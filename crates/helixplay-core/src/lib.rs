@@ -27,6 +27,7 @@ pub mod msa;
 pub mod net;
 pub mod nj;
 pub mod poa;
+pub mod quant;
 pub mod reversal;
 pub mod rna;
 pub mod sbh;

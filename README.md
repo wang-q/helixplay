@@ -10,7 +10,7 @@
 **图谱与重排**（网格装不下的问题：靠搜索树、翻转和走图）、**距离与聚类**（不用比对的 sketch 距离、UPGMA、邻接法、字符法建树与 k 均值）、**分类学**（真树上怎么走、
 怎么读、怎么剪）、**多序列比对**（几条序列
 拼成一块）、**结构预测**（一条序列自己跟自己配）、**基因组调查**（不打表，数一遍测序结果就知道基因组多大：先一条细菌，再一条真核）、
-**概率模型**（不是新算法，是两个关于数字的问题：看不见的状态只能反推，分数值不值得信要看库多大）：
+**概率模型**（不是新算法，是三个关于数字的问题：看不见的状态只能反推，分数值不值得信要看库多大，每个剪接体各占多少只能轮流猜）：
 
 - **遗传密码**：NHGRI 那张密码子轮。四层同心环依次读第一、第二、第三个碱基，最外圈落到
   氨基酸——同一个氨基酸的相邻密码子合成一块，所以 `Leu`、`Ser`、`Arg`、`Stop` 各出现两次；
@@ -195,6 +195,15 @@
   整排柱子按同一个倍数上移，交界一路右移，门槛从 20 分爬到 30 分——24 分先过线、后出局。
   `E` 换成 20 bp 全对那段：identity 100%，却只有 20 分，期望命中 0.8 次，比 60 bp 里错了
   九处的那段还差两百多倍。这一屏同样不播放：它是一个可以拖的论证，不是一次可以看的计算。
+- **转录本定量**：测序给的是十二条短 read，不给"这条来自哪个剪接体"。同一个基因拼出三条
+  mRNA（`A = E1 E2 E3`、`B = E1 E3`、`C = E2 E3 E4`），read 落在外显子中间，凡是含这个外显子
+  的剪接体都解释得通；只有跨拼接点的那几条（`E1|E2`、`E1|E3`、`E3|E4`）能认人。想知道每个
+  占多少，就得先知道 read 归谁；想知道 read 归谁，又得先知道各占多少。屏上把两件事轮流当
+  已知：按当前丰度把每条 read 分下去（左边一格一个小数），再按分到的条数重算（右边一根条），
+  七轮过去 `A 0.42 → 0.53`、`B 0.25 → 0.16`。第一轮的结果**正是**"把共享 read 平分"，底部那行
+  `平均分` 单独摆着作对照：它看着合理，却不会回头修正。一帧能自己验算——格子里的比例乘条数，
+  三列加起来就是合计行，也就是右边三根条的长度。`E` 换成每条 read 都能认人的例子，那时第
+  一轮就是数数，EM 没有可挪的东西。
 
 双序列比对那一组从这张最小的表起步，讲义里逐格填的就是它（`ABBA → ACA`）：右下角的 `2`
 是距离，回溯出来的编辑序列是 `A - C A`：
@@ -319,20 +328,26 @@ Q30 下 315 万种），右边那座钟形是全深峰；三根竖线标出半�
 
 ![比对显著性：一张分布、两根线](docs/img/evalue.jpg)
 
+最后这一屏把 read 分回它们的来处。左边每条 read 一行：位置、条数、能解释它的剪接体，以及
+分给每个剪接体的比例；右边三根条是按外显子拼出来的剪接体与它们的丰度，条尾的数字就是丰度。
+底下一行"平均分"是第 1 轮的答案，留在这里当对照：
+
+![转录本定量：左边分 read，右边数丰度](docs/img/quant.jpg)
+
 ## 每一屏都有一张讲义
 
 按 `T` 打开**讲义卡**：这一屏在算什么、递推式长什么样、画面上的颜色和线分别读作什么、
 先按哪个键才能看到最值得看的那一步。卡片只读，`Esc` 或 `T` 关掉，`G` 换场景，`L` 中英
 切换；换场景后内容是下一个场景的。启动时默认不弹，底部提示行一直写着 `T 讲义`。
 
-三十三屏三十三份，各写在自己那一屏的文件里（`crates/helixplay-app/src/scene/<场景>.rs` 的
+三十四屏三十四份，各写在自己那一屏的文件里（`crates/helixplay-app/src/scene/<场景>.rs` 的
 `HANDOUT_n` 常量，中英各一句），按场景排成 2–4 段：密码子两段；游客、最小表、动态编程、排序反转、
-部分酶切、测序拼接、六种读框、打分矩阵、k 均值聚类、邻接法、小简约、共同 motif、多序列比对、隐马氏、剪接联配三段；换零钱、
+部分酶切、测序拼接、六种读框、打分矩阵、k 均值聚类、邻接法、小简约、共同 motif、多序列比对、隐马氏、剪接联配、转录本定量三段；换零钱、
 编辑距离、比对、k-mer 种子、细菌的频谱、k-mer 频谱、点阵与种子、链化、波前、建树、RNA、部分序比对、分类树、sketch 距离、比对显著性四段。不设固定小节，
 简单的屏不必凑满四节，难的屏也不会被四个框压成四句。写法照展签与图注的规矩：一段一件
 事、先说要紧的、每个颜色和线型都有交代、末段先让你猜再看结果；依据见
 [`docs/REFERENCE.md`](docs/REFERENCE.md) §5。`cargo test` 会查段数、不重复、中英不缺，
-单段不超过 80 字（英文 240 字符），并确认三十三屏不是同一个段数。
+单段不超过 80 字（英文 240 字符），并确认三十四屏不是同一个段数。
 
 ![讲义卡：换零钱](docs/img/handout.jpg)
 
@@ -353,7 +368,7 @@ cargo run -p helixplay-app -- --scene tree --windowed    # 直接打开树场景
 
 | 参数 | 说明 |
 | --- | --- |
-| `--scene codon\|frames\|magic\|change\|tour\|digest\|reversal\|sbh\|dp\|edit\|align\|splice\|kmer\|bwt\|dotplot\|chain\|net\|wave\|matrix\|sketch\|tree\|nj\|fitch\|cluster\|taxonomy\|motif\|msa\|poa\|rna\|microbe\|spectrum\|hmm\|evalue` | 打开哪个场景 |
+| `--scene codon\|frames\|magic\|change\|tour\|digest\|reversal\|sbh\|dp\|edit\|align\|splice\|kmer\|bwt\|dotplot\|chain\|net\|wave\|matrix\|sketch\|tree\|nj\|fitch\|cluster\|taxonomy\|motif\|msa\|poa\|rna\|microbe\|spectrum\|hmm\|evalue\|quant` | 打开哪个场景 |
 | `--gallery` | 启动就打开画廊（截图用） |
 | `--example <id>` | 内置样例 id（见下）；`--example AUG` 或任何三联体直接读那个密码子 |
 | `--turn <槽位>` | 启动时把控制条上的按钮按一下，可重复：`--turn 1 --turn 1` 按两次。槽位从 0 数，最多三格 |
@@ -381,7 +396,7 @@ cargo run -p helixplay-app -- --scene tree --windowed    # 直接打开树场景
 改界面或讲义文案后要重拍时，不要一屏一条命令手跑：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools/shoot.ps1            # 三十三屏 + 讲义卡 + 画廊 → shots/review/
+powershell -ExecutionPolicy Bypass -File tools/shoot.ps1            # 三十四屏 + 讲义卡 + 画廊 → shots/review/
 powershell -ExecutionPolicy Bypass -File tools/shoot.ps1 -Set docs  # 刷新本文配图 → docs/img/
 py -3 tools/shot_stats.py bands shots/review/msa.png                # 构图先看数字，省得读整图
 ```
@@ -512,6 +527,8 @@ py -3 tools/shot_stats.py bands shots/review/msa.png                # 构图先�
 | `hmm-cpg` | 隐马氏 | 23 bp 的启动子段：第 9–18 列判成岛，两侧是背景 |
 | `patch-60` | 比对显著性 | 60 bp、85% 一致（九处错）得 24 分，在 3 Gb 库里的期望命中 0.0034 次 |
 | `perfect-20` | 比对显著性 | 20 bp 全对得 20 分，同一个库里期望 0.81 次——identity 更好，证据更弱 |
+| `quant-shared` | 转录本定量 | 三条剪接体、十二条 read（六类）：七轮后 `A 0.53 / B 0.16 / C 0.30`，平均分给的是 `0.42 / 0.25 / 0.33` |
+| `quant-clean` | 转录本定量 | 每条 read 只认一个剪接体：第一轮就是数数，第二轮数字不动，`A 0.50 / B 0.17 / C 0.33` |
 
 ## 离线工具
 

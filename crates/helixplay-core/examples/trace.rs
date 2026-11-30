@@ -53,6 +53,7 @@ use helixplay_core::msa::{EXAMPLES as MSA_EXAMPLES, MsaTrace};
 use helixplay_core::net::{EXAMPLES as NET_EXAMPLES, trace as net_trace};
 use helixplay_core::nj::{EXAMPLES as NJ_EXAMPLES, NjTrace};
 use helixplay_core::poa::{self as poa, EXAMPLES as POA_EXAMPLES, PoaTrace};
+use helixplay_core::quant::{EXAMPLES as QUANT_EXAMPLES, trace as quant_trace};
 use helixplay_core::reversal::{EXAMPLES as REVERSAL_EXAMPLES, ReversalTrace, Strategy};
 use helixplay_core::rna::{
     EXAMPLES as RNA_EXAMPLES, Objective, PairRule, RnaMove, RnaTrace,
@@ -138,6 +139,15 @@ enum Command {
         #[arg(long, default_value = "net-three-levels")]
         example: String,
         /// Print every attempt instead of the finished tree.
+        #[arg(long)]
+        steps: bool,
+    },
+    /// Print the EM rounds: shares, then abundances, until they stop moving.
+    Quant {
+        /// Example id (see `examples`).
+        #[arg(long, default_value = "quant-shared")]
+        example: String,
+        /// Print every round instead of the summary.
         #[arg(long)]
         steps: bool,
     },
@@ -473,6 +483,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .find(|entry| entry.id == example)
                 .ok_or_else(|| format!("unknown example '{example}'"))?;
             print_net(entry, steps);
+        }
+        Command::Quant { example, steps } => {
+            let entry = QUANT_EXAMPLES
+                .iter()
+                .find(|entry| entry.id == example)
+                .ok_or_else(|| format!("unknown example '{example}'"))?;
+            print_quant(entry, steps);
         }
         Command::Codon { triplet, all } => print_codon(&triplet, all)?,
         Command::Frames { example } => {
@@ -2763,6 +2780,97 @@ fn print_net(entry: &'static helixplay_core::net::Example, steps: bool) {
         trace.placed_at(trace.steps().len()),
         trace.rejects_at(trace.steps().len())
     );
+}
+
+/// Prints the reads, then every round: the split handed out and the abundances
+/// it turned into.
+fn print_quant(entry: &'static helixplay_core::quant::Example, steps: bool) {
+    let trace = quant_trace(entry);
+    println!("example   {}  {}", entry.id, entry.en);
+    println!("question  {}", entry.question);
+    println!(
+        "reads     {} in {} classes",
+        trace.total(),
+        trace.readings().len()
+    );
+    println!();
+    println!("isoforms");
+    for isoform in entry.isoforms {
+        let path: Vec<&str> = isoform
+            .exons
+            .iter()
+            .map(|&exon| entry.exons[exon].label)
+            .collect();
+        println!("  {:<2} {}", isoform.id, path.join(" "));
+    }
+    println!();
+    println!("reads");
+    for read in trace.readings() {
+        let fits: Vec<&str> = read
+            .fits
+            .iter()
+            .map(|&isoform| entry.isoforms[isoform].id)
+            .collect();
+        println!(
+            "  {:<6} {:>12}  x{}  fits {}",
+            read.label,
+            read.seq,
+            read.count,
+            fits.join("")
+        );
+    }
+    println!();
+    println!("rounds");
+    for round in 0..trace.timeline_len() {
+        let state = trace.round(round);
+        let theta: Vec<String> = state
+            .theta
+            .iter()
+            .map(|value| format!("{value:.3}"))
+            .collect();
+        if round == 0 {
+            println!("  0  start            {}", theta.join("  "));
+            continue;
+        }
+        println!(
+            "  {round}  delta {:.3}     {}",
+            state.delta,
+            theta.join("  ")
+        );
+        if steps {
+            for (read, shares) in trace.readings().iter().zip(&state.share) {
+                let parts: Vec<String> = read
+                    .fits
+                    .iter()
+                    .map(|&isoform| {
+                        format!("{} {:.3}", entry.isoforms[isoform].id, shares[isoform])
+                    })
+                    .collect();
+                println!(
+                    "       {:<6} x{}  {}",
+                    read.label,
+                    read.count,
+                    parts.join("  ")
+                );
+            }
+        }
+    }
+    println!();
+    let naive: Vec<String> = trace
+        .naive()
+        .iter()
+        .map(|value| format!("{value:.3}"))
+        .collect();
+    let last = trace.timeline_len() - 1;
+    let final_theta: Vec<String> = trace
+        .round(last)
+        .theta
+        .iter()
+        .map(|value| format!("{value:.3}"))
+        .collect();
+    println!("even split {}", naive.join("  "));
+    println!("converged  {}", final_theta.join("  "));
+    println!("settled at round {}", trace.settled_at());
 }
 
 /// `12..15`, or `-` when there is no space there.

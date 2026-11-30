@@ -607,6 +607,8 @@ Flash Player 在 2020 年底停止支持、Win11 已移除，原文件双击打�
 | `BWA` | Li & Durbin (2009)：BWT 索引在测序里的实际用法，`kmer` 与 BWT 的分界（见 §18.4） | 未搬；判断依据 |
 | `UCSC-NET` | Schwartz et al. (2003)、Kent et al. (2003)：chain/net 两级结构（见 §19） | `crates/helixplay-core/src/net.rs`、`docs/BASICS.md` §30 |
 | `NET-FORMAT` | UCSC "Net Format"：`fill` / `gap` 的字段与缩进规则（见 §19.4） | 缩进树由 `trace net --steps` 打印 |
+| `RSEM` | Li & Dewey (2011)：RSEM、EM 与 θ/τ 的换算（见 §20） | `crates/helixplay-core/src/quant.rs`、`docs/BASICS.md` §31 |
+| `EM-1977` | Dempster, Laird & Rubin (1977)：EM 算法本身（见 §20.4） | `crates/helixplay-core/src/quant.rs` 顶部注释 |
 
 ---
 
@@ -1241,3 +1243,55 @@ Ferragina 与 Manzini 2000 年把这件事做成了索引（FM-index）：最后
   `fill` 与 `gap` 的每一列都在这里。
 - 本地实现：`pgr/src/libs/chain/net/`（`builder.rs` 的 `find_spaces` / `fill_space`、
   `types.rs` 的 `Gap` / `Fill`、`writer.rs` 的缩进输出）。讲义没有这一课。
+
+---
+
+## 20. 转录本定量（`RSEM`）
+
+### 20.1 是什么
+
+RNA-seq 测的是一管片段，短 read 落在剪接体的某个外显子上。同一个基因的几个剪接体共享外显子，
+一条 read 因此能对上好几个剪接体；"每个剪接体各占多少"这个问题没有直接答案，因为：
+不知道丰度就分不了 read，不知道 read 归谁就算不出丰度。
+
+EM 的解法是把两件事轮流当已知：先给一组丰度，按比例把每条 read 分下去（E 步）；再按分到的
+条数重算丰度（M 步）；反复到丰度不再变。它求的是极大似然——让这批 read 出现概率最大的那组
+丰度。真实工具在这个循环外面还挂着有效长度、片段长度分布与测序错误模型。
+
+### 20.2 我们取用的
+
+- **兼容集来自序列本身**：一个剪接体把它的外显子按顺序拼起来，read 的碱基是它的子串就算能
+  解释。跨拼接点的 read 因此只认带着那个拼接点的剪接体——屏上 `E1|E2`、`E1|E3`、`E3|E4`
+  三条就是这么定的。
+- **E 步按 θ 比例分配**：一条 read 分给某个剪接体的份额是 `θ_i / Σ θ_j`（分母只数能解释它的
+  那几个）。所有兼容位置等权，没有比对质量。
+- **M 步按条数重算**：`θ_i = 分到 i 的条数 / 总条数`。
+- **从均分出发**。第一轮的结果正好是"把共享 read 平分"，屏上把它单独列成"平均分"作对照——
+  这是这一屏的教学点：那个答案看着合理，但它不会回头修正。
+- **收敛判据**是每轮最大的丰度变化小于 `0.005`；样例 7 轮停下（`A 0.53`、`B 0.16`、`C 0.30`）。
+- **对数似然只升不降**由单测盯着，这是"这确实是 EM"的最小证据。
+
+### 20.3 我们改的、没搬的
+
+- **没有有效长度**。真实模型里丰度 `θ` 是"片段来自转录本 i"的概率，报告的是
+  `τ_i = θ_i / ℓ_i`（`ℓ_i` 是有效长度），因为长转录本在同样丰度下给出更多片段。屏上不分
+  θ 与 τ：样例的三条剪接体长度接近，分了只会多一层换算。
+- **没有片段长度分布、链特异性、质量分数、测序错误模型**。read 是"能"与"不能"，不是"多像"。
+- **没有比对**。真实流程先用 Bowtie / kallisto 之类把 read 放上去（多映射会带权重），再对
+  "每条 read 的候选集合"跑 EM；屏上直接从读串的包含关系得到候选集，跳过了上游。
+- **没有先验与区间**。RSEM 另有 Gibbs 采样给出的后验均值与 95% 可信区间；屏上只有点估计。
+- **只有两个样例、十二条 read**：一个共享外显子、一个每条 read 都能认人。真实数据动辄上千万
+  条 read、几万个转录本，但循环的形状一样。
+
+### 20.4 出处
+
+- Li, B. & Dewey, C.N., "RSEM: accurate transcript quantification from RNA-Seq data with or
+  without a reference genome", *BMC Bioinformatics* 12:323 (2011),
+  doi:10.1186/1471-2105-12-323。§"Expectation-Maximization" 给了 θ、τ 与停止条件
+  （相对变化小于 `10^-3`），§"Results" 讲多映射 read 的处理。
+- Dempster, A.P., Laird, N.M. & Rubin, D.B., "Maximum likelihood from incomplete data via the
+  EM algorithm", *Journal of the Royal Statistical Society B* 39(1), 1–38 (1977)：EM 的出处。
+- （另一条路，未搬）Bray, N.L. et al., "Near-optimal probabilistic RNA-seq quantification",
+  *Nature Biotechnology* 34, 525–527 (2016)：kallisto 用伪比对跳过逐条比对，EM 只跑在
+  k-mer 兼容集上。屏上没讲伪比对。
+- 本地没有实现，讲义也没有这一课；教学用的样例是本仓库自己设计的（四个外显子拼三个剪接体）。

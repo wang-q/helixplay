@@ -33,6 +33,7 @@ pub mod msa;
 pub mod net;
 pub mod nj;
 pub mod poa;
+pub mod quant;
 pub mod reversal;
 pub mod rna;
 pub mod sbh;
@@ -125,6 +126,8 @@ pub enum Scene {
     Hmm,
     /// What a score is worth, once the library it survived is named.
     Evalue,
+    /// How many reads came from each isoform: split, count, repeat.
+    Quant,
 }
 
 /// Gallery section.
@@ -233,6 +236,8 @@ pub enum Phase {
     Narrow,
     /// Netting: one chain landing in a space a better chain left free.
     Nest,
+    /// Quantification: one round of splitting reads, then counting them back.
+    Estimate,
 }
 
 /// What every scene publishes about itself: the gallery needs this without
@@ -262,7 +267,7 @@ impl Meta {
 }
 
 /// Every scene's metadata, in [`Scene::ALL`] order.
-pub static META: [&Meta; 33] = [
+pub static META: [&Meta; 34] = [
     &codon::META,
     &frames::META,
     &magic::META,
@@ -296,11 +301,12 @@ pub static META: [&Meta; 33] = [
     &spectrum::META,
     &hmm::META,
     &evalue::META,
+    &quant::META,
 ];
 
 impl Scene {
     /// Every scene, in the order the gallery lists them.
-    pub const ALL: [Scene; 33] = [
+    pub const ALL: [Scene; 34] = [
         Scene::Codon,
         Scene::Frames,
         Scene::Magic,
@@ -334,6 +340,7 @@ impl Scene {
         Scene::Spectrum,
         Scene::Hmm,
         Scene::Evalue,
+        Scene::Quant,
     ];
 
     /// Position in [`Scene::ALL`], which is also the driver index.
@@ -582,7 +589,7 @@ pub trait Driver: Send + Sync {
 #[derive(Resource)]
 pub struct Demo {
     scene: Scene,
-    drivers: [Box<dyn Driver>; 33],
+    drivers: [Box<dyn Driver>; 34],
     /// Example id from the command line that matched nothing.
     pub unknown_example: Option<String>,
     /// `--param` name no scene took, reported once at startup.
@@ -631,6 +638,7 @@ impl Demo {
                 Box::new(spectrum::State::new(options)),
                 Box::new(hmm::State::new(options)),
                 Box::new(evalue::State::new(options)),
+                Box::new(quant::State::new(options)),
             ],
             unknown_example: None,
             unknown_param: None,
@@ -855,6 +863,8 @@ pub enum ViewMarker {
     Hmm,
     /// Entity belongs to the significance plot.
     Evalue,
+    /// Entity belongs to the quantification table and bars.
+    Quant,
 }
 
 /// Embedded fonts: proportional for prose, monospaced for residues and numbers.
@@ -937,6 +947,7 @@ impl Plugin for ViewPlugin {
                 net::sync.run_if(in_net),
                 hmm::sync.run_if(in_hmm),
                 evalue::sync.run_if(in_evalue),
+                quant::sync.run_if(in_quant),
             )
                 .in_set(Frame::Paint),
         );
@@ -1040,6 +1051,11 @@ fn in_hmm(demo: Res<Demo>) -> bool {
 /// True while the significance plot is open.
 fn in_evalue(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Evalue
+}
+
+/// True while the quantification screen is open.
+fn in_quant(demo: Res<Demo>) -> bool {
+    demo.scene() == Scene::Quant
 }
 
 /// True while the substitution matrix is open.
@@ -1401,6 +1417,7 @@ mod tests {
                 Category::Structure,
                 Category::Survey,
                 Category::Survey,
+                Category::Probability,
                 Category::Probability,
                 Category::Probability,
             ]
