@@ -418,8 +418,10 @@ const KEY_SWATCH: f32 = 14.0;
 const KEY_ROW: f32 = 27.0;
 /// Gap between a swatch and its label.
 const KEY_GAP: f32 = 10.0;
-/// Width the key reserves, used to keep it clear of the wheel.
-const KEY_WIDTH: f32 = 150.0;
+/// Width the key reserves, used to keep it clear of the wheel. Wide enough for
+/// the longest English label at 15 px, so the key hugs the wheel instead of
+/// drifting to the window edge.
+const KEY_WIDTH: f32 = 110.0;
 /// Clearance between the key and the wheel's left edge.
 const KEY_CLEAR: f32 = 30.0;
 /// How far a swatch is mixed towards the background.
