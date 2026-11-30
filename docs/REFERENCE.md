@@ -594,6 +594,7 @@ Flash Player 在 2020 年底停止支持、Win11 已移除，原文件双击打�
 | `PGR-SKETCH` | 同一个 `pgr` 里的 `dist` 命令族，FracMinHash 与 Mash 距离（见 §11） | `crates/helixplay-core/src/sketch.rs`、`docs/BASICS.md` §22 |
 | `PGR-CHAIN` | 同一个 `pgr` 里的 `chain` 命令族，把命中块串成链（见 §12） | `crates/helixplay-core/src/chain.rs`、`docs/BASICS.md` §23 |
 | `PGR-WAVE` | 同一个 `pgr` 里的波前模块（`libs/pgi/wave.rs`），按编辑次数推进的比对（见 §13） | `crates/helixplay-core/src/wave.rs`、`docs/BASICS.md` §24 |
+| `JONES-FITCH` | Jones & Pevzner 第 10 章的小简约（最大简约、Fitch 两遍），见 §15 | `crates/helixplay-core/src/fitch.rs`、`docs/BASICS.md` §26 |
 | `JONES-HMM` | Jones & Pevzner 第 11 章，隐马氏、公平赌场与 CpG 岛（见 §14） | `crates/helixplay-core/src/hmm.rs`、`docs/BASICS.md` §25 |
 | `DURBIN-HMM` | Durbin et al. 的赌场例子，HMM 的通行讲法（见 §14.4） | `docs/BASICS.md` §25 |
 | `CPG-1987` | Gardiner-Garden & Frommer 的 CpG 岛判据（见 §14.4） | `crates/helixplay-core/src/hmm.rs` 的发射概率 |
@@ -990,3 +991,38 @@ Jones & Pevzner 第 11 章用两个例子讲同一件事。先是"公平赌场"�
   Cambridge 1998, §3.2。
 - CpG 岛的定义：Gardiner-Garden & Frommer, *J. Mol. Biol.* 196, 261–282 (1987)。
 - 解码：Viterbi, *IEEE Trans. Inf. Theory* 13, 260–269 (1967)。
+
+## 15. 小简约（`JONES-FITCH`）
+
+### 15.1 是什么
+
+Jones & Pevzner 第 10 章把系统发育拆成两半：一半从距离建树（UPGMA、邻接法，已经在 `tree`
+与 `nj` 两屏），另一半是**最大简约**——不压缩成距离，直接问"哪棵树需要的替换次数最少"。
+Fitch 的贡献是把这件事变成一次向上、一次向下的两遍扫描：向上每个节点留一个"可能的字母
+集合"，交集空就取并集并记一次替换；向下按父节点的字母挑一个，挑不到就是这条边上的替换。
+
+### 15.2 我们取用的
+
+- **固定拓扑**：四个叶子的平衡树（（1,2）,（3,4）），节点 0–3 是叶、4–5 是内节点、6 是根。
+  不搜拓扑——教材的完整问题要评估所有候选树，一屏讲不完。
+- **Fitch 的两遍**：向上取交集 / 并集并计费，向下从集合里挑字母（父的字母在集合里就挑它，
+  否则挑集合里最小的）。
+- **成本的两个定义都要对得上**：向上"付"的次数，与向下所有边（含叶边）上的替换数。这两者
+  相等才是算法对了；测试里逐列断言，另有一条把三个内节点的字母组合穷举一遍。
+
+### 15.3 我们改的、没搬的
+
+- **序列是挑出来的**：`fitch-apes` 的六列按"全同 / 单突变 / 夹心 / 单突变 / 根上分裂 /
+  夹心"排，让两种算法在夹心列上分手（树 7 次、数种类 5 次）。不是某个基因的真实片段。
+- **第二个样例是反例**：`fitch-four` 第一列 `A C G T` 四个字母全不同，数种类法恰好算对
+  （3 次）——用来表明"数种类不是永远错，它错在特定的列"。
+- **没搬的**：Sankoff（加权替换，要动态规划而不是交集）、拓扑搜索、自举支持度、氨基酸与
+  空位、Dollo 简约。
+- **没有多序列比对**：输入是手工对齐的六列，不是比对算出来的。
+
+### 15.4 出处
+
+- 教材：Jones & Pevzner, *An Introduction to Bioinformatics Algorithms*, MIT Press 2004，
+  第 10 章（中译本《生物信息学算法导论》第 10 章）；小简约在 §10.9–10.11。
+- Fitch 原文：Fitch, *Systematic Zoology* 20, 406–416 (1971)。
+- 加权版本（Sankoff）：Sankoff, *SIAM J. Appl. Math.* 28, 35–46 (1975)。

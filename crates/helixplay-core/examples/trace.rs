@@ -27,6 +27,10 @@ use helixplay_core::dotplot::{
 };
 use helixplay_core::dp::EXAMPLES as DP_EXAMPLES;
 use helixplay_core::edit::EXAMPLES as EDIT_EXAMPLES;
+use helixplay_core::fitch::{
+    EXAMPLES as FITCH_EXAMPLES, Example as FitchExample, LEAVES as FITCH_LEAVES,
+    NODES as FITCH_NODES, ROOT as FITCH_ROOT, trace as fitch_trace,
+};
 use helixplay_core::frames::{self, EXAMPLES as FRAME_EXAMPLES, FramesTrace};
 use helixplay_core::hmm::{
     EXAMPLES as HMM_EXAMPLES, Example as HmmExample, trace as hmm_trace,
@@ -276,6 +280,15 @@ enum Command {
         #[arg(long)]
         steps: bool,
     },
+    /// Print both passes of one parsimony column and the two totals.
+    Fitch {
+        /// Example id (see `examples`).
+        #[arg(long, default_value = "fitch-apes")]
+        example: String,
+        /// Print every column's sets and letters, not just the totals.
+        #[arg(long)]
+        steps: bool,
+    },
     /// Print the twenty classes of cyclic shifts and one comma-free set.
     Magic,
     /// Print the profile search: every combination, then the winning table.
@@ -518,6 +531,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .ok_or_else(|| format!("unknown example '{example}'"))?;
             print_wave(&entry.trace(), steps);
         }
+        Command::Fitch { example, steps } => {
+            let entry = FITCH_EXAMPLES
+                .iter()
+                .find(|entry| entry.id == example)
+                .ok_or_else(|| format!("no fitch example '{example}'"))?;
+            print_fitch(entry, steps);
+        }
         Command::Hmm { example, steps } => {
             let entry = HMM_EXAMPLES
                 .iter()
@@ -676,6 +696,19 @@ fn examples() {
             trace.settled,
             trace.query.len(),
             trace.optimal
+        );
+    }
+    println!("parsimony examples");
+    for entry in FITCH_EXAMPLES {
+        let trace = fitch_trace(entry);
+        println!(
+            "  {:<12} {} / {:<24} {} columns, cost {} vs {} counted",
+            entry.id,
+            entry.zh,
+            entry.en,
+            trace.columns(),
+            trace.total(),
+            trace.naive_total()
         );
     }
     println!("hidden-state examples");
@@ -1233,6 +1266,51 @@ fn print_dotplot(trace: &DotTrace, pairs: bool) {
 }
 
 /// Prints the waves, the heads they end on, and the path they imply.
+fn print_fitch(example: &'static FitchExample, steps: bool) {
+    let trace = fitch_trace(example);
+    println!("example   {}  {}", example.id, example.en);
+    println!("question  {}", example.question);
+    println!("columns   {}", trace.columns());
+    let set = |letters: &[u8]| -> String {
+        let body: Vec<String> = letters
+            .iter()
+            .map(|byte| (*byte as char).to_string())
+            .collect();
+        format!("{{{}}}", body.join(","))
+    };
+    if steps {
+        for index in 0..trace.columns() {
+            let symbols = trace.symbols(index);
+            let row: String = symbols.iter().map(|byte| *byte as char).collect();
+            let column = trace.column(index);
+            let node = |slot: usize| -> String {
+                if slot < FITCH_LEAVES {
+                    (symbols[slot] as char).to_string()
+                } else {
+                    set(&column.sets[slot])
+                }
+            };
+            println!(
+                "  {:>2} {row}  left {:<9} right {:<9} root {:<9} cost {}",
+                index + 1,
+                node(4),
+                node(5),
+                node(FITCH_ROOT),
+                column.cost
+            );
+            let letters: Vec<String> = (0..FITCH_NODES)
+                .map(|slot| match column.fixed[slot] {
+                    Some(letter) => (letter as char).to_string(),
+                    None => "?".to_owned(),
+                })
+                .collect();
+            println!("     picked {}", letters.join(" "));
+        }
+    }
+    println!("cost      {}", trace.total());
+    println!("counting  {}", trace.naive_total());
+}
+
 fn print_hmm(example: &'static HmmExample, steps: bool) {
     let trace = hmm_trace(example);
     println!("example   {}  {}", example.id, example.en);

@@ -19,6 +19,7 @@ pub mod digest;
 pub mod dotplot;
 pub mod dp;
 pub mod edit;
+pub mod fitch;
 pub mod frames;
 pub mod hmm;
 pub mod kmer;
@@ -94,6 +95,8 @@ pub enum Scene {
     Tree,
     /// Neighbour joining: a tree with branch lengths.
     Nj,
+    /// Small parsimony: a given tree, scored column by column.
+    Fitch,
     /// The taxonomy tree: one lineage, then the tree several names share.
     Taxonomy,
     /// One short window per sequence, lined up by profile score.
@@ -210,6 +213,10 @@ pub enum Phase {
     Best,
     /// Edit distance reached in waves instead of rows.
     Wave,
+    /// Parsimony: letters going up the tree as sets.
+    Rise,
+    /// Parsimony: letters coming back down as single letters.
+    Fall,
 }
 
 /// What every scene publishes about itself: the gallery needs this without
@@ -239,7 +246,7 @@ impl Meta {
 }
 
 /// Every scene's metadata, in [`Scene::ALL`] order.
-pub static META: [&Meta; 28] = [
+pub static META: [&Meta; 29] = [
     &codon::META,
     &frames::META,
     &magic::META,
@@ -259,6 +266,7 @@ pub static META: [&Meta; 28] = [
     &sketch::META,
     &tree::META,
     &nj::META,
+    &fitch::META,
     &cluster::META,
     &taxonomy::META,
     &motif::META,
@@ -272,7 +280,7 @@ pub static META: [&Meta; 28] = [
 
 impl Scene {
     /// Every scene, in the order the gallery lists them.
-    pub const ALL: [Scene; 28] = [
+    pub const ALL: [Scene; 29] = [
         Scene::Codon,
         Scene::Frames,
         Scene::Magic,
@@ -292,6 +300,7 @@ impl Scene {
         Scene::Sketch,
         Scene::Tree,
         Scene::Nj,
+        Scene::Fitch,
         Scene::Cluster,
         Scene::Taxonomy,
         Scene::Motif,
@@ -549,7 +558,7 @@ pub trait Driver: Send + Sync {
 #[derive(Resource)]
 pub struct Demo {
     scene: Scene,
-    drivers: [Box<dyn Driver>; 28],
+    drivers: [Box<dyn Driver>; 29],
     /// Example id from the command line that matched nothing.
     pub unknown_example: Option<String>,
     /// `--param` name no scene took, reported once at startup.
@@ -584,6 +593,7 @@ impl Demo {
                 Box::new(sketch::State::new(options)),
                 Box::new(tree::State::new(options)),
                 Box::new(nj::State::new(options)),
+                Box::new(fitch::State::new(options)),
                 Box::new(cluster::State::new(options)),
                 Box::new(taxonomy::State::new(options)),
                 Box::new(motif::State::new(options)),
@@ -781,6 +791,8 @@ pub enum ViewMarker {
     Wave,
     /// Entity belongs to the neighbour-joining tree.
     Nj,
+    /// Entity belongs to the parsimony tree.
+    Fitch,
     /// Entity belongs to the multiple-alignment block.
     Msa,
     /// Entity belongs to the partial order graph.
@@ -855,6 +867,7 @@ impl Plugin for ViewPlugin {
                 dotplot::sync.run_if(in_dotplot),
                 matrix::sync.run_if(in_matrix),
                 nj::sync.run_if(in_nj),
+                fitch::sync.run_if(in_fitch),
                 cluster::sync.run_if(in_cluster),
                 taxonomy::sync.run_if(in_taxonomy),
                 sketch::sync.run_if(in_sketch),
@@ -862,8 +875,16 @@ impl Plugin for ViewPlugin {
                 msa::sync.run_if(in_msa),
                 rna::sync.run_if(in_rna),
                 digest::sync.run_if(in_digest),
+            )
+                .in_set(Frame::Paint),
+        )
+        // Bevy's tuple limit is twenty systems, so the tail gets its own block.
+        .add_systems(
+            Update,
+            (
                 reversal::sync.run_if(in_reversal),
                 sbh::sync.run_if(in_sbh),
+                fitch::sync.run_if(in_fitch),
             )
                 .in_set(Frame::Paint),
         )
@@ -917,6 +938,10 @@ fn in_change(demo: Res<Demo>) -> bool {
 }
 
 /// True while the neighbour-joining tree is open.
+fn in_fitch(demo: Res<Demo>) -> bool {
+    demo.scene() == Scene::Fitch
+}
+
 fn in_nj(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Nj
 }
@@ -1305,6 +1330,7 @@ mod tests {
                 Category::Mapping,
                 Category::Mapping,
                 Category::Mapping,
+                Category::Phylogeny,
                 Category::Phylogeny,
                 Category::Phylogeny,
                 Category::Phylogeny,
