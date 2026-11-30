@@ -14,6 +14,7 @@ pub mod cluster;
 pub mod codon;
 pub mod cover;
 pub mod digest;
+pub mod dnds;
 pub mod dotplot;
 pub mod dp;
 pub mod edit;

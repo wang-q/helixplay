@@ -30,6 +30,9 @@ use helixplay_core::cover::{
     EXAMPLES as COVER_EXAMPLES, Stage as CoverStage, trace as cover_trace,
 };
 use helixplay_core::digest::{DigestTrace, EXAMPLES as DIGEST_EXAMPLES, StepKind};
+use helixplay_core::dnds::{
+    EXAMPLES as DNDS_EXAMPLES, Stage as DndsStage, trace as dnds_trace,
+};
 use helixplay_core::dotplot::{
     DotTrace, EXAMPLES as DOT_EXAMPLES, Hsp, Params as DotParams,
 };
@@ -201,6 +204,15 @@ enum Command {
         #[arg(long, default_value = "fdr-panel")]
         example: String,
         /// Print every rank instead of the three lists.
+        #[arg(long)]
+        steps: bool,
+    },
+    /// Print one gene against another: sites, changes and the ratio.
+    Dnds {
+        /// Example id (see `examples`).
+        #[arg(long, default_value = "dnds-purifying")]
+        example: String,
+        /// Print every codon instead of the totals.
         #[arg(long)]
         steps: bool,
     },
@@ -583,6 +595,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .find(|entry| entry.id == example)
                 .ok_or_else(|| format!("unknown example '{example}'"))?;
             print_cover(entry, steps);
+        }
+        Command::Dnds { example, steps } => {
+            let entry = DNDS_EXAMPLES
+                .iter()
+                .copied()
+                .find(|entry| entry.id == example)
+                .ok_or_else(|| format!("unknown example '{example}'"))?;
+            print_dnds(entry, steps);
         }
         Command::Codon { triplet, all } => print_codon(&triplet, all)?,
         Command::Frames { example } => {
@@ -1293,6 +1313,26 @@ fn examples() {
             trace.verdict(FdrRule::Benjamini).kept,
             helixplay_core::fdr::show_p(trace.cutoff_at(1))
         );
+    }
+    println!("dnds examples");
+    for entry in DNDS_EXAMPLES {
+        let trace = dnds_trace(entry);
+        let omega = trace.omega();
+        println!(
+            "  {:<16} {} / {:<15} {} codons, S {:.2}, naive {}",
+            entry.id,
+            entry.zh,
+            entry.en,
+            entry.codons(),
+            trace.tally().syn_sites,
+            match trace.naive.ratio() {
+                Some(ratio) => format!("{ratio:.2}"),
+                None => "-".to_owned(),
+            }
+        );
+        if let Some(omega) = omega {
+            println!("  {:<16} omega {:.2} ({:?})", "", omega, trace.verdict());
+        }
     }
     println!();
     println!("coverage examples");
@@ -3376,7 +3416,8 @@ fn print_fdr(entry: &'static helixplay_core::fdr::Example, steps: bool) {
     }
 }
 
-/// Prints one sequencing run: where the reads landed, what each one added, and/// which bases were never seen.
+/// Prints one sequencing run: where the reads landed, what each one added,
+/// and which bases were never seen.
 fn print_cover(entry: &'static helixplay_core::cover::Example, steps: bool) {
     let trace = cover_trace(entry);
     let last = trace.step(trace.timeline_len() - 1);
@@ -3453,4 +3494,102 @@ fn print_cover(entry: &'static helixplay_core::cover::Example, steps: bool) {
         .map(|(start, len)| format!("{start}..{} ({len})", start + len))
         .collect();
     println!("gaps      {}", gaps.join(", "));
+}
+
+/// Prints one gene against another: what each codon contributes, and the two
+/// ratios that come out of the totals.
+fn print_dnds(entry: &'static helixplay_core::dnds::Example, steps: bool) {
+    let trace = dnds_trace(entry);
+    println!("example   {}  {}", entry.id, entry.en);
+    println!("question  {}", entry.question);
+    println!("          {}", entry.question_en);
+    println!();
+    println!("reference {}", entry.reference.join(" "));
+    println!("variant   {}", entry.variant.join(" "));
+    println!();
+    println!("codons");
+    for tick in 1..=entry.codons() {
+        let codon = trace
+            .step(tick)
+            .codon
+            .as_ref()
+            .expect("a codon per walk tick");
+        println!(
+            "  {:>2}  {} -> {}   {} -> {}   sites {:.3}   syn {:.2}   non {:.2}",
+            tick,
+            codon.reference.rna(),
+            codon.variant.rna(),
+            codon.reference.amino().code(),
+            codon.variant.amino().code(),
+            codon.sites,
+            codon.split.synonymous,
+            codon.split.nonsynonymous
+        );
+    }
+
+    if steps {
+        println!();
+        println!("ticks");
+        for tick in 0..trace.timeline_len() {
+            let step = trace.step(tick);
+            let stage = match trace.stage(tick) {
+                DndsStage::Ask => "ask",
+                DndsStage::Walk => "walk",
+                DndsStage::Divide => "divide",
+                DndsStage::Correct => "correct",
+                DndsStage::Report => "report",
+            };
+            println!(
+                "  {tick:<3} {stage:<8} {:>2}/{} codons   S {:.2}  N {:.2}  Sd {:.2}  Nd {:.2}",
+                step.walked,
+                entry.codons(),
+                step.tally.syn_sites,
+                step.tally.non_sites,
+                step.tally.syn_changes,
+                step.tally.non_changes
+            );
+        }
+    }
+
+    let tally = trace.tally();
+    let proportion = trace.proportion();
+    println!();
+    println!(
+        "sites     S {:.2}  N {:.2}   (sum {:.2} of {} bases)",
+        tally.syn_sites,
+        tally.non_sites,
+        tally.sites(),
+        entry.bases()
+    );
+    println!(
+        "changes   Sd {:.2}  Nd {:.2}   ({} of them)",
+        tally.syn_changes,
+        tally.non_changes,
+        tally.changes()
+    );
+    println!(
+        "p         pS {:.4}  pN {:.4}",
+        proportion.synonymous, proportion.nonsynonymous
+    );
+    match trace.corrected() {
+        Some(corrected) => println!(
+            "d         dS {:.4}  dN {:.4}",
+            corrected.synonymous, corrected.nonsynonymous
+        ),
+        None => println!("d         no answer: a proportion is past three quarters"),
+    }
+    match trace.omega() {
+        Some(omega) => println!("omega     {:.4}  ({:?})", omega, trace.verdict()),
+        None => println!("omega     undefined  ({:?})", trace.verdict()),
+    }
+    match trace.naive.ratio() {
+        Some(ratio) => println!(
+            "naive     {} non / {} syn codons = {:.2}",
+            trace.naive.nonsynonymous, trace.naive.synonymous, ratio
+        ),
+        None => println!(
+            "naive     {} non / {} syn codons = -",
+            trace.naive.nonsynonymous, trace.naive.synonymous
+        ),
+    }
 }

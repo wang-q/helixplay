@@ -19,6 +19,7 @@ pub mod cluster;
 pub mod codon;
 pub mod cover;
 pub mod digest;
+pub mod dnds;
 pub mod dotplot;
 pub mod dp;
 pub mod edit;
@@ -143,6 +144,8 @@ pub enum Scene {
     Phred,
     /// Which copy of the chromosome each heterozygous allele came from.
     Phase,
+    /// What changed between two versions of one gene, and how much was allowed.
+    Dnds,
 }
 
 /// Gallery section.
@@ -170,6 +173,8 @@ pub enum Category {
     Probability,
     /// One individual, two copies: the data is diploid, not a single strand.
     Variation,
+    /// Two species, one gene: what changed, and how much of it was allowed.
+    Evolution,
 }
 
 impl Category {
@@ -187,6 +192,7 @@ impl Category {
             Category::Survey => crate::loc::Key::CategorySurvey,
             Category::Probability => crate::loc::Key::CategoryProbability,
             Category::Variation => crate::loc::Key::CategoryVariation,
+            Category::Evolution => crate::loc::Key::CategoryEvolution,
         }
     }
 }
@@ -270,6 +276,10 @@ pub enum Phase {
     Seen,
     /// Putting a batch of tests in order, then walking the list.
     Order,
+    /// Sorting one codon's changes into synonymous and nonsynonymous.
+    Classify,
+    /// Correcting a proportion for the changes a site can hide.
+    Correct,
 }
 
 /// What every scene publishes about itself: the gallery needs this without
@@ -299,7 +309,7 @@ impl Meta {
 }
 
 /// Every scene's metadata, in [`Scene::ALL`] order.
-pub static META: [&Meta; 39] = [
+pub static META: [&Meta; 40] = [
     &codon::META,
     &frames::META,
     &magic::META,
@@ -339,11 +349,12 @@ pub static META: [&Meta; 39] = [
     &quant::META,
     &phred::META,
     &phase::META,
+    &dnds::META,
 ];
 
 impl Scene {
     /// Every scene, in the order the gallery lists them.
-    pub const ALL: [Scene; 39] = [
+    pub const ALL: [Scene; 40] = [
         Scene::Codon,
         Scene::Frames,
         Scene::Magic,
@@ -383,6 +394,7 @@ impl Scene {
         Scene::Quant,
         Scene::Phred,
         Scene::Phase,
+        Scene::Dnds,
     ];
 
     /// Position in [`Scene::ALL`], which is also the driver index.
@@ -631,7 +643,7 @@ pub trait Driver: Send + Sync {
 #[derive(Resource)]
 pub struct Demo {
     scene: Scene,
-    drivers: [Box<dyn Driver>; 39],
+    drivers: [Box<dyn Driver>; 40],
     /// Example id from the command line that matched nothing.
     pub unknown_example: Option<String>,
     /// `--param` name no scene took, reported once at startup.
@@ -686,6 +698,7 @@ impl Demo {
                 Box::new(quant::State::new(options)),
                 Box::new(phred::State::new(options)),
                 Box::new(phase::State::new(options)),
+                Box::new(dnds::State::new(options)),
             ],
             unknown_example: None,
             unknown_param: None,
@@ -922,6 +935,8 @@ pub enum ViewMarker {
     Phred,
     /// Entity belongs to the two haplotype rows and their read lines.
     Phase,
+    /// Entity belongs to the codon card and its ledger.
+    Dnds,
 }
 
 /// Embedded fonts: proportional for prose, monospaced for residues and numbers.
@@ -1010,6 +1025,7 @@ impl Plugin for ViewPlugin {
                 blosum::sync.run_if(in_blosum),
                 cover::sync.run_if(in_cover),
                 fdr::sync.run_if(in_fdr),
+                dnds::sync.run_if(in_dnds),
             )
                 .in_set(Frame::Paint),
         );
@@ -1193,6 +1209,11 @@ fn in_cover(demo: Res<Demo>) -> bool {
 /// True while the multiple-testing list is open.
 fn in_fdr(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Fdr
+}
+
+/// True while the two-species card and ledger are open.
+fn in_dnds(demo: Res<Demo>) -> bool {
+    demo.scene() == Scene::Dnds
 }
 
 /// Loads the embedded subset font once.
@@ -1531,6 +1552,7 @@ mod tests {
                 Category::Probability,
                 Category::Variation,
                 Category::Variation,
+                Category::Evolution,
             ]
         );
     }

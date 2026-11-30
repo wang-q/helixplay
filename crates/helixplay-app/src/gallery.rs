@@ -765,6 +765,7 @@ mod tests {
                 Row::Heading(Category::Survey),
                 Row::Heading(Category::Probability),
                 Row::Heading(Category::Variation),
+                Row::Heading(Category::Evolution),
             ]
         );
         // One heading per section: a category split in two would list twice.
