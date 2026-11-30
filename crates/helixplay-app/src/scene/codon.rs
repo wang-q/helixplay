@@ -112,8 +112,8 @@ const START_NOTE: Phrase = Phrase::new("同时是起始密码子", "also the sta
 const STOP_NOTE: Phrase = Phrase::new("翻译在这里结束", "translation ends here");
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "这一屏不计算，只查表：三个碱基有 64 种，61 个编码氨基酸、3 个终止；两个只有 16 种，不够用。颜色按侧链分，左边那排色标就是图例。",
-    "Nothing is computed here, only looked up. Two bases give 16 combinations, not the 20 amino acids; three give 64 - 61 name one, 3 are stop. Colour is the side-chain class — the swatches on the left are the key.",
+    "这一屏不计算，只查表：三个碱基有 64 种，61 个编码氨基酸、3 个终止；两个只有 16 种，不够用。颜色按性质分，左边那排色标就是图例。",
+    "Nothing is computed here, only looked up. Two bases give 16 combinations, not the 20 amino acids; three give 64 - 61 name one, 3 are stop. Colour is the chemical family — the swatches on the left are the key.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
     "暖色扇区是当前密码子。多数氨基酸有好几个密码子，第三位变了往往还是它：AUU 换成 AUC 仍是 Ile；但 AUG 换成 AUA 就不是了。点那一圈试试。",
