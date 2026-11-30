@@ -34,6 +34,7 @@ pub mod nj;
 pub mod phase;
 pub mod phred;
 pub mod poa;
+pub mod profile;
 pub mod quant;
 pub mod reversal;
 pub mod rna;

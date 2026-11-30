@@ -73,6 +73,10 @@ use helixplay_core::phred::{
     BASES as PHRED_BASES, EXAMPLES as PHRED_EXAMPLES, trace as phred_trace,
 };
 use helixplay_core::poa::{self as poa, EXAMPLES as POA_EXAMPLES, PoaTrace};
+use helixplay_core::profile::{
+    EXAMPLES as PROFILE_EXAMPLES, Stage as ProfileStage, prices as profile_prices,
+    trace as profile_trace,
+};
 use helixplay_core::quant::{EXAMPLES as QUANT_EXAMPLES, trace as quant_trace};
 use helixplay_core::reversal::{EXAMPLES as REVERSAL_EXAMPLES, ReversalTrace, Strategy};
 use helixplay_core::rna::{
@@ -189,6 +193,15 @@ enum Command {
         #[arg(long, default_value = "blosum-core")]
         example: String,
         /// Print every column instead of the totals.
+        #[arg(long)]
+        steps: bool,
+    },
+    /// Print a block, the table its columns build, and two queries scored by it.
+    Profile {
+        /// Example id (see `examples`).
+        #[arg(long, default_value = "profile-globin")]
+        example: String,
+        /// Print every column of the model and of both queries.
         #[arg(long)]
         steps: bool,
     },
@@ -591,6 +604,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .find(|entry| entry.id == example)
                 .ok_or_else(|| format!("unknown example '{example}'"))?;
             print_blosum(entry, steps);
+        }
+        Command::Profile { example, steps } => {
+            let entry = PROFILE_EXAMPLES
+                .iter()
+                .copied()
+                .find(|entry| entry.id == example)
+                .ok_or_else(|| format!("unknown example '{example}'"))?;
+            print_profile(entry, steps);
         }
         Command::Fdr { example, steps } => {
             let Some(entry) = FDR_EXAMPLES.iter().find(|entry| entry.id == example)
@@ -1419,6 +1440,21 @@ fn examples() {
             } else {
                 ""
             }
+        );
+    }
+    println!("profile examples");
+    for entry in PROFILE_EXAMPLES {
+        let trace = profile_trace(entry);
+        let last = trace.step(trace.timeline_len() - 1);
+        println!(
+            "  {:<14} {} / {:<30} {} rows, {} columns, totals {} and {}",
+            entry.id,
+            entry.zh,
+            entry.en,
+            entry.rows.len(),
+            entry.columns(),
+            price_as_bits(last.totals[0]),
+            price_as_bits(last.totals[1])
         );
     }
 }
@@ -3384,6 +3420,96 @@ fn print_blosum(entry: &'static helixplay_core::blosum::Example, steps: bool) {
             None => "-inf".to_owned(),
         }
     );
+}
+
+/// Prints one aligned block, the per-column table its votes build, and the two
+/// queries scored against that table.
+fn print_profile(entry: &'static helixplay_core::profile::Example, steps: bool) {
+    let trace = profile_trace(entry);
+    let last = trace.step(trace.timeline_len() - 1);
+    println!("example   {}  {}", entry.id, entry.en);
+    println!("question  {}", entry.question);
+    println!("          {}", entry.question_en);
+    println!();
+    println!(
+        "block     {} rows, {} columns",
+        entry.rows.len(),
+        entry.columns()
+    );
+    for (row, name) in entry.rows.iter().zip(entry.names) {
+        println!("  {name:<5} {row}");
+    }
+    println!();
+    let ladder: Vec<String> = profile_prices()
+        .iter()
+        .enumerate()
+        .map(|(votes, price)| format!("{votes} {}", price_as_bits(*price)))
+        .collect();
+    println!("prices    {}", ladder.join("  "));
+    println!(
+        "reference {} for the first row, unchanged",
+        price_as_bits(entry.reference_total())
+    );
+
+    if steps {
+        println!();
+        println!("columns");
+        for column in 0..entry.columns() {
+            let letters: String = (0..entry.rows.len())
+                .map(|row| entry.letter(row, column))
+                .collect();
+            let mut takes = Vec::new();
+            for (index, query) in entry.queries.iter().enumerate() {
+                let letter = entry.query_letter(index, column);
+                takes.push(format!(
+                    "{} {letter} x{} {}",
+                    query.tag,
+                    entry.votes(column, letter),
+                    price_as_bits(entry.column_score(index, column))
+                ));
+            }
+            println!("  {:>2}  {letters}  {}", column + 1, takes.join("   "));
+        }
+    }
+
+    println!();
+    println!("ticks");
+    for tick in 0..trace.timeline_len() {
+        let step = trace.step(tick);
+        let stage = match step.stage {
+            ProfileStage::Ask => "ask",
+            ProfileStage::Build => "build",
+            ProfileStage::Score => "score",
+            ProfileStage::Report => "report",
+        };
+        println!(
+            "  {tick:<3} {stage:<7} built {}/{}, scored {}/{}, totals {} {}",
+            step.built,
+            entry.columns(),
+            step.scored,
+            entry.columns(),
+            price_as_bits(step.totals[0]),
+            price_as_bits(step.totals[1])
+        );
+    }
+
+    println!();
+    println!("queries");
+    for (index, query) in entry.queries.iter().enumerate() {
+        println!(
+            "  {:<14} {}/{} unchanged  total {}  (loses {})",
+            query.tag,
+            entry.unchanged(index),
+            entry.columns(),
+            price_as_bits(last.totals[index]),
+            price_as_bits(entry.reference_total() - last.totals[index])
+        );
+    }
+}
+
+/// Hundredths of a bit as a printed score, sign and all.
+fn price_as_bits(hundredths: i32) -> String {
+    format!("{:+.2}", f64::from(hundredths) / 100.0)
 }
 
 /// Prints one batch of tests: the nineteen other screens each look at one

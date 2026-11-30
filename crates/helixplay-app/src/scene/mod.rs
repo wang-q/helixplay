@@ -40,6 +40,7 @@ pub mod nj;
 pub mod phase;
 pub mod phred;
 pub mod poa;
+pub mod profile;
 pub mod quant;
 pub mod reversal;
 pub mod rna;
@@ -85,6 +86,8 @@ pub enum Scene {
     Matrix,
     /// Where those scores come from: count the pairs, then log the ratio.
     Blosum,
+    /// One price table per aligned column instead of one for all of them.
+    Profile,
     /// Scoring-based sequence alignment.
     Align,
     /// cDNA against the genome it was spliced from: a jump between GT and AG.
@@ -310,7 +313,7 @@ impl Meta {
 }
 
 /// Every scene's metadata, in [`Scene::ALL`] order.
-pub static META: [&Meta; 41] = [
+pub static META: [&Meta; 42] = [
     &codon::META,
     &frames::META,
     &magic::META,
@@ -320,6 +323,7 @@ pub static META: [&Meta; 41] = [
     &edit::META,
     &matrix::META,
     &blosum::META,
+    &profile::META,
     &align::META,
     &splice::META,
     &kmer::META,
@@ -356,7 +360,7 @@ pub static META: [&Meta; 41] = [
 
 impl Scene {
     /// Every scene, in the order the gallery lists them.
-    pub const ALL: [Scene; 41] = [
+    pub const ALL: [Scene; 42] = [
         Scene::Codon,
         Scene::Frames,
         Scene::Magic,
@@ -366,6 +370,7 @@ impl Scene {
         Scene::Edit,
         Scene::Matrix,
         Scene::Blosum,
+        Scene::Profile,
         Scene::Align,
         Scene::Splice,
         Scene::Kmer,
@@ -646,7 +651,7 @@ pub trait Driver: Send + Sync {
 #[derive(Resource)]
 pub struct Demo {
     scene: Scene,
-    drivers: [Box<dyn Driver>; 41],
+    drivers: [Box<dyn Driver>; 42],
     /// Example id from the command line that matched nothing.
     pub unknown_example: Option<String>,
     /// `--param` name no scene took, reported once at startup.
@@ -671,6 +676,7 @@ impl Demo {
                 Box::new(edit::State::new(options)),
                 Box::new(matrix::State::new(options)),
                 Box::new(blosum::State::new(options)),
+                Box::new(profile::State::new(options)),
                 Box::new(align::State::new(options)),
                 Box::new(splice::State::new(options)),
                 Box::new(kmer::State::new(options)),
@@ -911,6 +917,8 @@ pub enum ViewMarker {
     Matrix,
     /// Entity belongs to the counted table.
     Blosum,
+    /// Entity belongs to the per-column table and its two query rows.
+    Profile,
     /// Entity belongs to the coverage screen.
     Cover,
     /// Entity belongs to the k-means plot.
@@ -1029,6 +1037,7 @@ impl Plugin for ViewPlugin {
                 phred::sync.run_if(in_phred),
                 phase::sync.run_if(in_phase),
                 blosum::sync.run_if(in_blosum),
+                profile::sync.run_if(in_profile),
                 cover::sync.run_if(in_cover),
                 fdr::sync.run_if(in_fdr),
                 dnds::sync.run_if(in_dnds),
@@ -1156,6 +1165,11 @@ fn in_phase(demo: Res<Demo>) -> bool {
 /// True while the counted table is open.
 fn in_blosum(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Blosum
+}
+
+/// True while the per-column table is open.
+fn in_profile(demo: Res<Demo>) -> bool {
+    demo.scene() == Scene::Profile
 }
 
 fn in_matrix(demo: Res<Demo>) -> bool {
@@ -1530,6 +1544,7 @@ mod tests {
                 Category::GeneticCode,
                 Category::Basics,
                 Category::Basics,
+                Category::Pairwise,
                 Category::Pairwise,
                 Category::Pairwise,
                 Category::Pairwise,

@@ -52,6 +52,11 @@
   只多一对，一个是 `+0.2`、一个是 `-2.1`——分数是比随机多多少，不是数了多少。第二个样例把
   同样的三条各数两遍：对角被灌满、`I–E` 一次也没数到，正好说明真实的 BLOSUM 为什么要先按
   62% 相似度聚类。
+- **每列一张表**：前几屏的价目表都是全局的——同一个替换，落在哪里都同价。这一屏把表拆成十八张：
+  四条球蛋白（人 α、人 β、鲸肌红、七鳃鳗）排成十八列，每一列自己数四个残基、自己出一张表。
+  价目只看这一列里这个字母有几票：四票 `+2.06`、一票没有 `-0.26`。两条 query 都只改一个字母、
+  都留下 17/18：`P13→A` 改在四条全同的列上，罚 2.32 落到 19.86；`W14→A` 改在本来就有一票 `A`
+  的列上，一分不掉，还是 22.18。把这块压成一条共识串、再数相同字母，两条会得到同一张账单。
 - **序列比对**：Needleman–Wunsch（全局）、前缀比对（两端可不用完）与 Smith–Waterman
   （局部），控制条上的「模式」依次切换。每一格显示得分，当前格的三个候选来源（对角 / 上 / 左）用箭头
   标出，右上角实时显示当前最高分、一致度、匹配 / 错配 / 空位。回溯阶段逐格揭示路径与最终
@@ -290,6 +295,8 @@
 
 ![对数优势：数得最多的一对不是最高分](docs/img/blosum.jpg)
 
+![每列一张表：同一个替换，两列两个价](docs/img/profile.jpg)
+
 ![序列比对：填表阶段](docs/img/align.jpg)
 
 填满之后逐格回溯，把路径重新走一遍，并在表格下方拼出对齐结果：
@@ -415,14 +422,14 @@ Q30 下 315 万种），右边那座钟形是全深峰；三根竖线标出半�
 先按哪个键才能看到最值得看的那一步。卡片只读，`Esc` 或 `T` 关掉，`G` 换场景，`L` 中英
 切换；换场景后内容是下一个场景的。启动时默认不弹，底部提示行一直写着 `T 讲义`。
 
-四十一屏四十一份，各写在自己那一屏的文件里（`crates/helixplay-app/src/scene/<场景>.rs` 的
+四十二屏四十二份，各写在自己那一屏的文件里（`crates/helixplay-app/src/scene/<场景>.rs` 的
 `HANDOUT_n` 常量，中英各一句），按场景排成 2–4 段：密码子两段；游客、最小表、动态编程、排序反转、
-部分酶切、测序拼接、测序覆盖、六种读框、打分矩阵、对数优势、k 均值聚类、邻接法、小简约、共同 motif、多序列比对、隐马氏、多重检验、剪接联配、转录本定量、碱基质量、单倍型定相三段；换零钱、
+部分酶切、测序拼接、测序覆盖、六种读框、打分矩阵、对数优势、每列一张表、k 均值聚类、邻接法、小简约、共同 motif、多序列比对、隐马氏、多重检验、剪接联配、转录本定量、碱基质量、单倍型定相三段；换零钱、
 编辑距离、比对、k-mer 种子、细菌的频谱、k-mer 频谱、点阵与种子、链化、波前、建树、RNA、部分序比对、分类树、sketch 距离、比对显著性四段。不设固定小节，
 简单的屏不必凑满四节，难的屏也不会被四个框压成四句。写法照展签与图注的规矩：一段一件
 事、先说要紧的、每个颜色和线型都有交代、末段先让你猜再看结果；依据见
 [`docs/REFERENCE.md`](docs/REFERENCE.md) §5。`cargo test` 会查段数、不重复、中英不缺，
-单段不超过 80 字（英文 240 字符），并确认四十一屏不是同一个段数。
+单段不超过 80 字（英文 240 字符），并确认四十二屏不是同一个段数。
 
 ![讲义卡：换零钱](docs/img/handout.jpg)
 
@@ -435,15 +442,15 @@ cargo run -p helixplay-app -- --scene tree --windowed    # 直接打开树场景
 ```
 
 启动停在第一帧、不自动播放：按空格开始，或按 → 一格一格看。默认进**换零钱**（最好懂的那屏），
-底部提示行第一项 `T 讲义` 是这一屏的读法。六屏是例外——它们不播放，第一帧就是整张图，
-第一项改成 `拖动右端的滑块`（两张频谱）或 `点右端的按钮`（密码子轮、k-mer 种子、打分矩阵）；
-六框那屏没有任何控件，提示行直接从 `T 讲义` 起。后半句里 `E 样例` 一直在，换例子不用去翻帮助卡。
+底部提示行第一项 `T 讲义` 是这一屏的读法。七屏是例外——它们不播放，第一帧就是整张图，
+第一项改成 `拖动右端的滑块`（三张直方图：两张频谱与比对显著性）或 `点右端的按钮`（密码子轮、
+k-mer 种子、打分矩阵）；六框那屏没有任何控件，提示行直接从 `T 讲义` 起。后半句里 `E 样例` 一直在，换例子不用去翻帮助卡。
 
 命令行参数：
 
 | 参数 | 说明 |
 | --- | --- |
-| `--scene codon\|frames\|magic\|change\|tour\|dp\|edit\|matrix\|blosum\|align\|splice\|kmer\|bwt\|dotplot\|chain\|net\|wave\|digest\|reversal\|sbh\|sketch\|tree\|nj\|fitch\|cluster\|taxonomy\|motif\|msa\|poa\|rna\|cover\|microbe\|spectrum\|hmm\|evalue\|fdr\|dnds\|fst\|quant\|phred\|phase` | 打开哪个场景 |
+| `--scene codon\|frames\|magic\|change\|tour\|dp\|edit\|matrix\|blosum\|profile\|align\|splice\|kmer\|bwt\|dotplot\|chain\|net\|wave\|digest\|reversal\|sbh\|sketch\|tree\|nj\|fitch\|cluster\|taxonomy\|motif\|msa\|poa\|rna\|cover\|microbe\|spectrum\|hmm\|evalue\|fdr\|dnds\|fst\|quant\|phred\|phase` | 打开哪个场景 |
 | `--gallery` | 启动就打开画廊（截图用） |
 | `--example <id>` | 内置样例 id（见下）；`--example AUG` 或任何三联体直接读那个密码子 |
 | `--turn <槽位>` | 启动时把控制条上的按钮按一下，可重复：`--turn 1 --turn 1` 按两次。槽位从 0 数，最多三格 |
@@ -471,7 +478,7 @@ cargo run -p helixplay-app -- --scene tree --windowed    # 直接打开树场景
 改界面或讲义文案后要重拍时，不要一屏一条命令手跑：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools/shoot.ps1            # 四十一屏 + 讲义卡 + 画廊 → shots/review/
+powershell -ExecutionPolicy Bypass -File tools/shoot.ps1            # 四十二屏 + 讲义卡 + 画廊 → shots/review/
 powershell -ExecutionPolicy Bypass -File tools/shoot.ps1 -Set docs  # 刷新本文配图 → docs/img/
 py -3 tools/shot_stats.py bands shots/review/msa.png                # 构图先看数字，省得读整图
 ```
@@ -498,7 +505,7 @@ py -3 tools/shot_stats.py bands shots/review/msa.png                # 构图先�
 | F12 | 截图，存成工作目录下的 `helixplay-screenshot.png` |
 | Esc | 先关面板（讲义卡、帮助卡、画廊）；都没开时退出程序 |
 
-前五行（空格、←→、↑↓、R）只对**会播放的屏**有效。那六屏是一张静止的图，没有"下一帧"可走，
+前五行（空格、←→、↑↓、R）只对**会播放的屏**有效。那七屏是一张静止的图，没有"下一帧"可走，
 所以控制条上没有阶段、没有进度、没有倍速，帮助卡里也不列这五行——按了不会出错，只是没有东西可动。
 判据只有一句：下一帧要不要读上一帧留下的东西（`docs/ARCHITECTURE.md` §3.7 有逐屏对照表）。
 
@@ -565,6 +572,8 @@ py -3 tools/shot_stats.py bands shots/review/msa.png                # 构图先�
 | `matrix-gap` | 打分矩阵 | `ACDEFGHIK` vs `ACDFGHIK`：少一个残基，表的最后一行要读一次空位 |
 | `blosum-core` | 对数优势 | 六条各不相同的序列：`L–I` 30 对 `+1.4`、`L–E` 9 对 `-2.1`，四种字母各占四分之一 |
 | `blosum-copies` | 对数优势 | 同样的三条各数两遍：对角被灌满，`I–E` 一次也没数到（`-inf`） |
+| `profile-globin` | 每列一张表 | 两条 query 各改一个字母：`P13→A` 罚 2.32 落到 19.86，`W14→A` 不罚，仍是 22.18 |
+| `profile-flat` | 每列一张表 | 各改两个字母：四票全同的两列掉 4.64（17.54），四票各异的两列只掉 2.00（20.18） |
 | `apes` | 树 | 四种人科序列，12 个位点 |
 | `strains` | 树 | 六个菌株，16 个位点 |
 | `nj-rates` | 邻接法 | 四条序列，速率不同：叶子落在三个不同深度 |

@@ -32,7 +32,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $exe = Join-Path $root 'target/debug/helixplay.exe'
 $clock = [System.Diagnostics.Stopwatch]::StartNew()
 
-$scenes = @('codon', 'frames', 'magic', 'change', 'tour', 'dp', 'edit', 'matrix', 'blosum', 'align', 'splice', 'kmer', 'bwt', 'dotplot', 'chain', 'net', 'wave', 'digest', 'reversal', 'sbh', 'sketch', 'tree', 'nj', 'fitch', 'cluster', 'taxonomy', 'motif', 'msa', 'poa', 'rna', 'cover', 'microbe', 'spectrum', 'hmm', 'evalue', 'quant', 'fdr', 'dnds', 'fst', 'phred', 'phase')
+$scenes = @('codon', 'frames', 'magic', 'change', 'tour', 'dp', 'edit', 'matrix', 'blosum', 'profile', 'align', 'splice', 'kmer', 'bwt', 'dotplot', 'chain', 'net', 'wave', 'digest', 'reversal', 'sbh', 'sketch', 'tree', 'nj', 'fitch', 'cluster', 'taxonomy', 'motif', 'msa', 'poa', 'rna', 'cover', 'microbe', 'spectrum', 'hmm', 'evalue', 'quant', 'fdr', 'dnds', 'fst', 'phred', 'phase')
 $end = '9999'
 
 # README images. The align entry stops at tick 48, the last step of the filling
@@ -64,6 +64,7 @@ $docs = @(
     @{ File = 'quant.jpg'; Scene = 'quant'; Tick = $end }
     @{ File = 'phred.jpg'; Scene = 'phred'; Tick = $end }
     @{ File = 'blosum.jpg'; Scene = 'blosum'; Tick = $end }
+    @{ File = 'profile.jpg'; Scene = 'profile'; Tick = $end }
     @{ File = 'cover.jpg'; Scene = 'cover'; Tick = $end }
     @{ File = 'fdr.jpg'; Scene = 'fdr'; Tick = $end }
     @{ File = 'dnds.jpg'; Scene = 'dnds'; Tick = $end }

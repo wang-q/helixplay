@@ -32,7 +32,7 @@ pub static META: Meta = Meta {
         "One window per sequence: which combination fits best",
     ),
     category: crate::scene::Category::Multiple,
-    aliases: &["motif", "profile", "pattern"],
+    aliases: &["motif", "pattern", "pwm"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
 };
 
