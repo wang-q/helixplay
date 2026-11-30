@@ -12,6 +12,7 @@ use std::f32::consts::TAU;
 use bevy::asset::RenderAssetUsages;
 use bevy::mesh::{Indices, Mesh, Mesh2d, PrimitiveTopology};
 use bevy::prelude::*;
+use bevy::sprite::Anchor;
 use bevy::sprite_render::{ColorMaterial, MeshMaterial2d};
 use helixplay_core::amino::SideChain;
 use helixplay_core::codon::{Base, Codon, Group, codon_count, spans};
@@ -111,8 +112,8 @@ const START_NOTE: Phrase = Phrase::new("同时是起始密码子", "also the sta
 const STOP_NOTE: Phrase = Phrase::new("翻译在这里结束", "translation ends here");
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "这一屏不计算，只查表：三个碱基有 64 种，61 个编码氨基酸、3 个终止；两个只有 16 种，不够用。颜色：金黄非极性、青极性、红酸性、蓝紫碱性、亮红终止。",
-    "Nothing is computed here, only looked up. Two bases give 16 combinations, not the 20 amino acids; three give 64 - 61 name one, 3 are stop. Colour is the side chain: gold nonpolar, teal polar, red acidic, violet basic, salmon stop.",
+    "这一屏不计算，只查表：三个碱基有 64 种，61 个编码氨基酸、3 个终止；两个只有 16 种，不够用。颜色按侧链分，左边那排色标就是图例。",
+    "Nothing is computed here, only looked up. Two bases give 16 combinations, not the 20 amino acids; three give 64 - 61 name one, 3 are stop. Colour is the side-chain class — the swatches on the left are the key.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
     "暖色扇区是当前密码子。多数氨基酸有好几个密码子，第三位变了往往还是它：AUU 换成 AUC 仍是 Ile；但 AUG 换成 AUA 就不是了。点那一圈试试。",
@@ -340,6 +341,12 @@ impl Driver for State {
             ctx.meshes,
             ctx.materials,
         );
+        render_key(
+            ctx.commands,
+            Key::compute(ctx.window, &self.wheel),
+            ctx.font,
+            ctx.lang,
+        );
         // The paint system caches on this revision, and a rebuild replaces the
         // entities it would otherwise skip.
         self.revision += 1;
@@ -394,6 +401,33 @@ const ARC_STEP: f32 = 0.06;
 
 /// Horizontal room kept for the amino-acid card beside the wheel.
 const SIDE_GUTTER: f32 = 260.0;
+
+/// Side-chain classes, in the order the colour key lists them. The labels are
+/// the ones the amino-acid card uses, so a swatch can be read off the figure.
+const LEGEND: [(Group, Phrase); 5] = [
+    (Group::Nonpolar, FAMILY_NONPOLAR),
+    (Group::Polar, FAMILY_POLAR),
+    (Group::Acidic, FAMILY_ACIDIC),
+    (Group::Basic, FAMILY_BASIC),
+    (Group::Stop, FAMILY_STOP),
+];
+
+/// Edge of one key swatch, in world units.
+const KEY_SWATCH: f32 = 14.0;
+/// Distance from one key row to the next, heading included.
+const KEY_ROW: f32 = 27.0;
+/// Gap between a swatch and its label.
+const KEY_GAP: f32 = 10.0;
+/// Width the key reserves, used to keep it clear of the wheel.
+const KEY_WIDTH: f32 = 150.0;
+/// Clearance between the key and the wheel's left edge.
+const KEY_CLEAR: f32 = 30.0;
+/// How far a swatch is mixed towards the background.
+///
+/// Lighter than [`UNLIT`]: acidic and stop differ only in lightness, so shading
+/// a swatch as far down as an unread wedge would make the two reds one red. The
+/// key has to stay readable as a key; the wheel keeps its darker fill.
+const KEY_SHADE: f32 = 0.35;
 
 /// Geometry of the wheel for the current window.
 #[derive(Clone, Copy, Debug)]
@@ -524,6 +558,51 @@ impl Wheel {
     }
 }
 
+/// Where the side-chain colour key sits.
+///
+/// The key fills the band the wheel already reserves on its left, so it costs
+/// no width: the layout only has to keep it off the circle.
+#[derive(Clone, Copy, Debug)]
+pub struct Key {
+    /// Left edge of the swatch column.
+    pub left: f32,
+    /// Centre line of the heading row.
+    pub top: f32,
+}
+
+impl Key {
+    /// Places the key left of the wheel, inside the window.
+    pub fn compute(window: Vec2, wheel: &Wheel) -> Self {
+        let edge = wheel.center.x - wheel.radius - KEY_CLEAR;
+        let left = (edge - KEY_WIDTH).max(-window.x * 0.5 + 16.0);
+        let rows = (LEGEND.len() + 1) as f32;
+        Self {
+            left,
+            top: wheel.center.y + KEY_ROW * rows * 0.5,
+        }
+    }
+
+    /// Centre of the swatch for entry `index`.
+    pub fn swatch(&self, index: usize) -> Vec2 {
+        Vec2::new(self.left + KEY_SWATCH * 0.5, self.row(index))
+    }
+
+    /// Left end of the label for entry `index`.
+    pub fn label(&self, index: usize) -> Vec2 {
+        Vec2::new(self.left + KEY_SWATCH + KEY_GAP, self.row(index))
+    }
+
+    /// Centre line of the heading above the entries.
+    pub fn heading(&self) -> Vec2 {
+        Vec2::new(self.left, self.top)
+    }
+
+    /// Centre line of the swatch and label of entry `index`.
+    fn row(&self, index: usize) -> f32 {
+        self.top - KEY_ROW * (index as f32 + 1.0)
+    }
+}
+
 /// A ring edge pair, ready to be triangulated into a strip.
 #[derive(Clone, Debug)]
 pub struct Wedge {
@@ -548,6 +627,40 @@ mod wheel_tests {
 
     fn wheel() -> Wheel {
         Wheel::compute(Vec2::new(1600.0, 900.0))
+    }
+
+    #[test]
+    fn the_key_names_every_side_chain_class_once() {
+        for group in [
+            Group::Nonpolar,
+            Group::Polar,
+            Group::Acidic,
+            Group::Basic,
+            Group::Stop,
+        ] {
+            let listed = LEGEND.iter().filter(|(row, _)| *row == group).count();
+            assert_eq!(listed, 1, "{group:?}");
+        }
+        assert_eq!(LEGEND.len(), 5, "one row per class, no extras");
+    }
+
+    #[test]
+    fn the_key_sits_left_of_the_wheel_inside_the_window() {
+        for size in [Vec2::new(1600.0, 900.0), Vec2::new(1000.0, 620.0)] {
+            let wheel = Wheel::compute(size);
+            let key = Key::compute(size, &wheel);
+            assert!(key.left >= -size.x * 0.5, "{size:?}: off the left edge");
+            assert!(
+                key.left + KEY_WIDTH <= wheel.center.x - wheel.radius,
+                "{size:?}: reaches into the wheel"
+            );
+            let last = key.swatch(LEGEND.len() - 1);
+            assert!(
+                key.heading().y < wheel.center.y + wheel.radius
+                    && last.y > wheel.center.y - wheel.radius,
+                "{size:?}: runs past the wheel's height"
+            );
+        }
     }
 
     #[test]
@@ -712,6 +825,47 @@ pub fn wedges() -> Vec<(usize, usize, usize)> {
         }
     }
     out
+}
+
+/// Spawns the colour key: one swatch and one label per side-chain class.
+fn render_key(commands: &mut Commands, key: Key, font: &Handle<Font>, lang: Lang) {
+    commands.spawn((
+        Text2d::new(FAMILY.get(lang).to_owned()),
+        TextFont {
+            font: font.clone().into(),
+            font_size: 13.0.into(),
+            ..default()
+        },
+        TextColor(theme::TEXT_DIM),
+        Anchor::CENTER_LEFT,
+        Transform::from_xyz(key.heading().x, key.heading().y, 10.0),
+        ViewMarker::Codon,
+    ));
+    for (index, (group, label)) in LEGEND.iter().enumerate() {
+        let swatch = key.swatch(index);
+        let hue = theme::group_color(*group, 0);
+        commands.spawn((
+            Sprite::from_color(
+                theme::mix(hue, theme::BG, KEY_SHADE),
+                Vec2::splat(KEY_SWATCH),
+            ),
+            Transform::from_xyz(swatch.x, swatch.y, 10.0),
+            ViewMarker::Codon,
+        ));
+        let at = key.label(index);
+        commands.spawn((
+            Text2d::new(label.get(lang).to_owned()),
+            TextFont {
+                font: font.clone().into(),
+                font_size: 15.0.into(),
+                ..default()
+            },
+            TextColor(theme::TEXT_SECONDARY),
+            Anchor::CENTER_LEFT,
+            Transform::from_xyz(at.x, at.y, 10.0),
+            ViewMarker::Codon,
+        ));
+    }
 }
 
 /// Spawns the wheel: one mesh and one label per wedge.
