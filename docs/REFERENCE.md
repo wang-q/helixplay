@@ -156,7 +156,7 @@ Edit Distance*。84 页幻灯片，一路从"换零钱"这种一维问题推到"
 | 12 | Divide and Conquer | 49 | 备查：Hirschberg 线性空间比对 |
 | 13 | Graph Algorithms in Bioinformatics | 68 | **已用**：测序拼接做成了 `sbh` 场景（§2.11）；SSP→TSP 的对照是那屏的第二个按钮（§2.15） |
 | 14 | Genetic Pattern Matching 1 | 43 | 备查：重复序列与后缀树，`kmer` 的上位 |
-| 15 | Genetic Pattern Matching 2 | 40 | **已用**：点阵、种子与延伸做成了 `dotplot` 场景（§2.14）；BLAST 的统计显著性、近似匹配的 Landau-Vishkin 没取 |
+| 15 | Genetic Pattern Matching 2 | 40 | **已用**：点阵、种子与延伸做成了 `dotplot` 场景（§2.14），它的 BLAST 统计显著性单独做成了 `evalue`（§16）；近似匹配的 Landau-Vishkin 没取 |
 | 16 | Clustering Techniques | 55 | **已用**：k-means 做成了 `cluster` 场景（§2.10）；层次聚类那一半早就在 `tree`（UPGMA = 平均距离的凝聚）；团图 / CAST 没取 |
 | 17 | Tools, Datasets, and Applications | 40 | 备查：ClustalW、BLAST 等实际工具，`msa` 的落点 |
 | 18 | RNA and Protein Structure Prediction | 45 | **已用**：Nussinov 区间 DP 与最小环规则做成了 `rna` 场景（§2.6）；蛋白质那半（threading、分支限界）没取用 |
@@ -598,6 +598,7 @@ Flash Player 在 2020 年底停止支持、Win11 已移除，原文件双击打�
 | `JONES-HMM` | Jones & Pevzner 第 11 章，隐马氏、公平赌场与 CpG 岛（见 §14） | `crates/helixplay-core/src/hmm.rs`、`docs/BASICS.md` §25 |
 | `DURBIN-HMM` | Durbin et al. 的赌场例子，HMM 的通行讲法（见 §14.4） | `docs/BASICS.md` §25 |
 | `CPG-1987` | Gardiner-Garden & Frommer 的 CpG 岛判据（见 §14.4） | `crates/helixplay-core/src/hmm.rs` 的发射概率 |
+| `KARLIN-BLAST` | Karlin & Altschul (1990) 与 Altschul et al. (1990)：E 值与 BLAST（见 §16） | `crates/helixplay-core/src/evalue.rs`、`docs/BASICS.md` §27 |
 
 ---
 
@@ -1026,3 +1027,55 @@ Fitch 的贡献是把这件事变成一次向上、一次向下的两遍扫描�
   第 10 章（中译本《生物信息学算法导论》第 10 章）；小简约在 §10.9–10.11。
 - Fitch 原文：Fitch, *Systematic Zoology* 20, 406–416 (1971)。
 - 加权版本（Sankoff）：Sankoff, *SIAM J. Appl. Math.* 28, 35–46 (1975)。
+
+## 16. 比对显著性（`KARLIN`）
+
+### 16.1 是什么
+
+一个局部比对的原始分是 `m·n` 个起点里挑出来的最大值，所以它的分布不是正态，而是极值
+分布：Karlin 与 Altschul 证明，在无空位、打分期望为负的条件下，最高分的尾部近似
+Gumbel，于是"至少到这个分数"的期望命中数有一个闭式：
+
+```
+E(S) = K · m · n · e^(−λ S)
+```
+
+`λ` 是方程 `Σ p_i p_j e^(λ s_ij) = 1` 的正根，`K` 与打分系统的细节有关。两个常数一旦
+打分系统选定就是常数，BLAST 把它们打表存起来。
+
+### 16.2 我们取用的
+
+- **闭式，不模拟**：屏上二十根柱子是这条公式在每档分数上的取值，不是随机打乱后统计出来的
+  直方图。拖库大小时整排柱子按同一个倍数平移，正是 `E ∝ n` 的意思。
+- **只动 `n`**：查询长度固定 300 bp，打分固定 BLASTN 默认（`+1/−3`、空位 `5/2`，
+  `λ = 1.37`、`K = 0.711`），所以滑块只改一个变量，读数就能一一对上。
+- **分数由比对算出来**：样例给的是"60 bp、85% 一致"，匹配数与错配数由它推出（51 与 9），
+  分数再由 `+1/−3` 推出（24）。屏上没有手写的 24。
+- **门槛分**：`E ≤ 1e-3` 的最小整分，靠两遍收敛确定边界，不用 `ceil` 猜。
+
+### 16.3 我们改的、没搬的
+
+- **不算 bit score**：BLAST 报 `S′ = (λS − ln K) / ln 2`，屏上用原始分，好处是它和柱子的
+  横轴是同一个数；换算写进了 `BASICS.md` §27.6。
+- **不做长度校正**：真实 BLAST 用有效搜索空间（扣掉序列自身可重叠的部分），要解一个方程；
+  300 bp 对 3 Gb 时差得不多，屏上省略。
+- **不做成分校正、不做 gapped λ**：带空位的打分系统 `λ`、`K` 要数值估，无空位那套参数
+  在带空位时偏乐观。
+- **没有多次检验**：一次搜索报五百条命中，每条仍按单次搜索算 E。
+- **没有真实库**：库大小是滑块上的一个数（1 Mb–1 Tb），不连任何数据库。
+
+### 16.4 出处
+
+- Karlin, S. & Altschul, S. F., "Methods for assessing the statistical significance of
+  molecular sequence features by using general scoring schemes", *PNAS* 87, 2264–2268
+  (1990)：`E = K·m·n·e^(−λS)` 与两个常数的估计。
+- Altschul, S. F., Gish, W., Miller, W., Myers, E. W. & Lipman, D. J., "Basic Local
+  Alignment Search Tool", *J. Mol. Biol.* 215, 403–410 (1990)：BLAST 本身，E 值的报告
+  方式出自这里（引用键 `KARLIN-BLAST`）。
+- Altschul, S. F. & Gish, W., "Local alignment statistics", *Methods in Enzymology* 266,
+  460–480 (1996)：有效搜索空间、长度校正与"为什么短查询要扣分"。
+- 参数表：NCBI BLAST 的默认打分与对应常数（`+1/−3`、空位 `5/2` → `λ = 1.37`、
+  `K = 0.711`）。
+- **讲义没有这一课**：Lopresti 第 15 讲讲到 BLAST 的种子与延伸就结束了（`ref/text/l15.txt`
+  p.20–22），没有极值分布。`PLAN.md` 里记的 "Jones §9.8" 是当时随手记的位置，`ref/` 里
+  没有可核对的副本，所以这一屏以论文为准。

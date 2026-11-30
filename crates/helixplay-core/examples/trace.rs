@@ -27,6 +27,9 @@ use helixplay_core::dotplot::{
 };
 use helixplay_core::dp::EXAMPLES as DP_EXAMPLES;
 use helixplay_core::edit::EXAMPLES as EDIT_EXAMPLES;
+use helixplay_core::evalue::{
+    EXAMPLES as EVALUE_EXAMPLES, SIGNIFICANT, Tail, score_at as evalue_score_at,
+};
 use helixplay_core::fitch::{
     EXAMPLES as FITCH_EXAMPLES, Example as FitchExample, LEAVES as FITCH_LEAVES,
     NODES as FITCH_NODES, ROOT as FITCH_ROOT, trace as fitch_trace,
@@ -289,6 +292,18 @@ enum Command {
         #[arg(long)]
         steps: bool,
     },
+    /// Print the chance hits per score column, then the E-value of the match.
+    Evalue {
+        /// Example id (see `examples`).
+        #[arg(long, default_value = "patch-60")]
+        example: String,
+        /// Library size in bases, overriding the example's own.
+        #[arg(long)]
+        database: Option<f64>,
+        /// Print every column's expectation, not just the extremes.
+        #[arg(long)]
+        steps: bool,
+    },
     /// Print the twenty classes of cyclic shifts and one comma-free set.
     Magic,
     /// Print the profile search: every combination, then the winning table.
@@ -545,6 +560,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .ok_or_else(|| format!("no hmm example '{example}'"))?;
             print_hmm(entry, steps);
         }
+        Command::Evalue {
+            example,
+            database,
+            steps,
+        } => {
+            let entry = EVALUE_EXAMPLES
+                .iter()
+                .find(|entry| entry.id == example)
+                .ok_or_else(|| format!("no evalue example '{example}'"))?;
+            let mut params = entry.params;
+            if let Some(database) = database {
+                params.database = database;
+            }
+            print_evalue(&Tail::build(params), steps);
+        }
         Command::Magic => print_magic(),
         Command::Motif { example, steps } => {
             let entry = MOTIF_EXAMPLES
@@ -721,6 +751,19 @@ fn examples() {
             entry.en,
             trace.columns(),
             trace.score()
+        );
+    }
+    println!("significance examples");
+    for entry in EVALUE_EXAMPLES {
+        let tail = Tail::build(entry.params);
+        println!(
+            "  {:<12} {} / {:<26} score {:.0}, E {:.2e}, needs {}",
+            entry.id,
+            entry.zh,
+            entry.en,
+            tail.score(),
+            tail.observed(),
+            tail.needed()
         );
     }
     println!("k-mer spectrum examples");
@@ -1336,6 +1379,43 @@ fn print_hmm(example: &'static HmmExample, steps: bool) {
         .collect();
     println!("decoded   {decoded}");
     println!("score     {:.3}", trace.score());
+}
+
+/// Prints the tail of the score distribution and the E-value of the match.
+fn print_evalue(tail: &Tail, steps: bool) {
+    let params = tail.params();
+    let (matches, mismatches) = params.tally();
+    println!(
+        "search    query {} bp x library {:.2e} bp = {:.2e}",
+        params.query,
+        params.database,
+        params.search_space()
+    );
+    println!(
+        "aligned   {} bp, {matches} match {mismatches} mismatch, score {:.0}",
+        params.aligned,
+        tail.score()
+    );
+    println!(
+        "scores    lambda {:.3}  K {:.3}  cut {:.0e}",
+        params.scores.lambda, params.scores.kappa, SIGNIFICANT
+    );
+    if steps {
+        for column in 0..tail.columns() {
+            println!(
+                "  {:>2} score {:>2.0}  E {:.3e}",
+                column + 1,
+                evalue_score_at(column),
+                tail.hits()[column]
+            );
+        }
+    }
+    println!("E(score)  {:.3e}", tail.observed());
+    println!(
+        "needed    {}  ({})",
+        tail.needed(),
+        if tail.passes() { "clears" } else { "short" }
+    );
 }
 
 fn print_wave(trace: &WaveTrace, steps: bool) {

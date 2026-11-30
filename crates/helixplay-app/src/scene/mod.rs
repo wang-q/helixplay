@@ -19,6 +19,7 @@ pub mod digest;
 pub mod dotplot;
 pub mod dp;
 pub mod edit;
+pub mod evalue;
 pub mod fitch;
 pub mod frames;
 pub mod hmm;
@@ -113,6 +114,8 @@ pub enum Scene {
     Spectrum,
     /// Hidden states: a die swap or a CpG island, inferred from symbols.
     Hmm,
+    /// What a score is worth, once the library it survived is named.
+    Evalue,
 }
 
 /// Gallery section.
@@ -246,7 +249,7 @@ impl Meta {
 }
 
 /// Every scene's metadata, in [`Scene::ALL`] order.
-pub static META: [&Meta; 29] = [
+pub static META: [&Meta; 30] = [
     &codon::META,
     &frames::META,
     &magic::META,
@@ -276,11 +279,12 @@ pub static META: [&Meta; 29] = [
     &microbe::META,
     &spectrum::META,
     &hmm::META,
+    &evalue::META,
 ];
 
 impl Scene {
     /// Every scene, in the order the gallery lists them.
-    pub const ALL: [Scene; 29] = [
+    pub const ALL: [Scene; 30] = [
         Scene::Codon,
         Scene::Frames,
         Scene::Magic,
@@ -310,6 +314,7 @@ impl Scene {
         Scene::Microbe,
         Scene::Spectrum,
         Scene::Hmm,
+        Scene::Evalue,
     ];
 
     /// Position in [`Scene::ALL`], which is also the driver index.
@@ -558,7 +563,7 @@ pub trait Driver: Send + Sync {
 #[derive(Resource)]
 pub struct Demo {
     scene: Scene,
-    drivers: [Box<dyn Driver>; 29],
+    drivers: [Box<dyn Driver>; 30],
     /// Example id from the command line that matched nothing.
     pub unknown_example: Option<String>,
     /// `--param` name no scene took, reported once at startup.
@@ -603,6 +608,7 @@ impl Demo {
                 Box::new(spectrum::State::new(options)),
                 Box::new(spectrum::State::new(options)),
                 Box::new(hmm::State::new(options)),
+                Box::new(evalue::State::new(options)),
             ],
             unknown_example: None,
             unknown_param: None,
@@ -819,6 +825,8 @@ pub enum ViewMarker {
     Sketch,
     /// Entity belongs to the hidden-state grid.
     Hmm,
+    /// Entity belongs to the significance plot.
+    Evalue,
 }
 
 /// Embedded fonts: proportional for prose, monospaced for residues and numbers.
@@ -881,11 +889,7 @@ impl Plugin for ViewPlugin {
         // Bevy's tuple limit is twenty systems, so the tail gets its own block.
         .add_systems(
             Update,
-            (
-                reversal::sync.run_if(in_reversal),
-                sbh::sync.run_if(in_sbh),
-                fitch::sync.run_if(in_fitch),
-            )
+            (reversal::sync.run_if(in_reversal), sbh::sync.run_if(in_sbh))
                 .in_set(Frame::Paint),
         )
         .add_systems(
@@ -901,6 +905,7 @@ impl Plugin for ViewPlugin {
                 chain::sync.run_if(in_chain),
                 wave::sync.run_if(in_wave),
                 hmm::sync.run_if(in_hmm),
+                evalue::sync.run_if(in_evalue),
             )
                 .in_set(Frame::Paint),
         );
@@ -984,6 +989,11 @@ fn in_wave(demo: Res<Demo>) -> bool {
 /// True while the hidden-state grid is open.
 fn in_hmm(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Hmm
+}
+
+/// True while the significance plot is open.
+fn in_evalue(demo: Res<Demo>) -> bool {
+    demo.scene() == Scene::Evalue
 }
 
 /// True while the substitution matrix is open.
@@ -1342,6 +1352,7 @@ mod tests {
                 Category::Structure,
                 Category::Survey,
                 Category::Survey,
+                Category::Probability,
                 Category::Probability,
             ]
         );

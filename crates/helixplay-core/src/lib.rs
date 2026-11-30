@@ -14,6 +14,7 @@ pub mod digest;
 pub mod dotplot;
 pub mod dp;
 pub mod edit;
+pub mod evalue;
 pub mod fitch;
 pub mod frames;
 pub mod hmm;

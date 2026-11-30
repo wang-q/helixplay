@@ -32,7 +32,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $exe = Join-Path $root 'target/debug/helixplay.exe'
 $clock = [System.Diagnostics.Stopwatch]::StartNew()
 
-$scenes = @('codon', 'frames', 'magic', 'change', 'tour', 'dp', 'edit', 'matrix', 'align', 'kmer', 'dotplot', 'chain', 'wave', 'digest', 'reversal', 'sbh', 'sketch', 'tree', 'nj', 'fitch', 'cluster', 'taxonomy', 'motif', 'msa', 'poa', 'rna', 'microbe', 'spectrum', 'hmm')
+$scenes = @('codon', 'frames', 'magic', 'change', 'tour', 'dp', 'edit', 'matrix', 'align', 'kmer', 'dotplot', 'chain', 'wave', 'digest', 'reversal', 'sbh', 'sketch', 'tree', 'nj', 'fitch', 'cluster', 'taxonomy', 'motif', 'msa', 'poa', 'rna', 'microbe', 'spectrum', 'hmm', 'evalue')
 $end = '9999'
 
 # README images. The align entry stops at tick 48, the last step of the filling
@@ -57,6 +57,7 @@ $docs = @(
     @{ File = 'microbe.jpg'; Scene = 'microbe'; Tick = $end }
     @{ File = 'spectrum.jpg'; Scene = 'spectrum'; Tick = $end }
     @{ File = 'hmm.jpg'; Scene = 'hmm'; Tick = $end }
+    @{ File = 'evalue.jpg'; Scene = 'evalue'; Tick = $end }
     @{ File = 'motif.jpg'; Scene = 'motif'; Tick = $end }
     @{ File = 'sbh.jpg'; Scene = 'sbh'; Example = 'sbh-two'; Tick = $end }
     @{ File = 'edit.jpg'; Scene = 'edit'; Tick = $end }
