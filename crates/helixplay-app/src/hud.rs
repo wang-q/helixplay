@@ -327,6 +327,7 @@ fn phase_text(demo: &Demo, tick: usize, len: usize, loc: &Loc) -> String {
         Phase::Order => loc.text(Key::PhaseOrder),
         Phase::Classify => loc.text(Key::PhaseClassify),
         Phase::Correct => loc.text(Key::PhaseCorrect),
+        Phase::Ratio => loc.text(Key::PhaseRatio),
     };
     format!("{phase} · {} {}/{}", loc.text(Key::Tick), tick + 1, len)
 }

@@ -49,6 +49,9 @@ use helixplay_core::fitch::{
     NODES as FITCH_NODES, ROOT as FITCH_ROOT, trace as fitch_trace,
 };
 use helixplay_core::frames::{self, EXAMPLES as FRAME_EXAMPLES, FramesTrace};
+use helixplay_core::fst::{
+    EXAMPLES as FST_EXAMPLES, Stage as FstStage, trace as fst_trace,
+};
 use helixplay_core::hmm::{
     EXAMPLES as HMM_EXAMPLES, Example as HmmExample, trace as hmm_trace,
 };
@@ -213,6 +216,15 @@ enum Command {
         #[arg(long, default_value = "dnds-purifying")]
         example: String,
         /// Print every codon instead of the totals.
+        #[arg(long)]
+        steps: bool,
+    },
+    /// Print two samples of one species: diversity inside, and between.
+    Fst {
+        /// Example id (see `examples`).
+        #[arg(long, default_value = "fst-gene-flow")]
+        example: String,
+        /// Print every locus instead of the totals.
         #[arg(long)]
         steps: bool,
     },
@@ -603,6 +615,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .find(|entry| entry.id == example)
                 .ok_or_else(|| format!("unknown example '{example}'"))?;
             print_dnds(entry, steps);
+        }
+        Command::Fst { example, steps } => {
+            let entry = FST_EXAMPLES
+                .iter()
+                .copied()
+                .find(|entry| entry.id == example)
+                .ok_or_else(|| format!("unknown example '{example}'"))?;
+            print_fst(entry, steps);
         }
         Command::Codon { triplet, all } => print_codon(&triplet, all)?,
         Command::Frames { example } => {
@@ -1333,6 +1353,23 @@ fn examples() {
         if let Some(omega) = omega {
             println!("  {:<16} omega {:.2} ({:?})", "", omega, trace.verdict());
         }
+    }
+    println!("fst examples");
+    for entry in FST_EXAMPLES {
+        let trace = fst_trace(entry);
+        let summary = trace.summary();
+        println!(
+            "  {:<14} {} / {:<22} {} loci, gap {:.2}, fst {:.2}, ceiling {:.2} ({:.0}%) {:?}",
+            entry.id,
+            entry.zh,
+            entry.en,
+            entry.len(),
+            summary.gap,
+            summary.fst(),
+            summary.ceiling(),
+            100.0 * summary.share(),
+            summary.verdict()
+        );
     }
     println!();
     println!("coverage examples");
@@ -3592,4 +3629,81 @@ fn print_dnds(entry: &'static helixplay_core::dnds::Example, steps: bool) {
             trace.naive.nonsynonymous, trace.naive.synonymous
         ),
     }
+}
+/// Prints one pair of samples: the per-locus diversity, then the totals the
+/// ceiling is measured against.
+fn print_fst(entry: &'static helixplay_core::fst::Example, steps: bool) {
+    let trace = fst_trace(entry);
+    println!("example   {}  {}", entry.id, entry.en);
+    println!("question  {}", entry.question);
+    println!("          {}", entry.question_en);
+    println!();
+    println!(
+        "loci      {} of {} alleles each side",
+        entry.len(),
+        helixplay_core::fst::SAMPLE
+    );
+    for (index, locus) in entry.loci.iter().enumerate() {
+        println!(
+            "  {:>2}  {:>2}/{:<2}  {:>2}/{:<2}   p {:.1} {:.1}   Hs {:.3}  Ht {:.3}  Ht-Hs {:.3}  {}",
+            index + 1,
+            locus.first,
+            helixplay_core::fst::SAMPLE,
+            locus.second,
+            helixplay_core::fst::SAMPLE,
+            locus.p1(),
+            locus.p2(),
+            locus.within(),
+            locus.pooled(),
+            locus.between(),
+            match locus.ratio() {
+                Some(ratio) => format!("local {ratio:.3}"),
+                None => "local -".to_owned(),
+            }
+        );
+    }
+
+    if steps {
+        println!();
+        println!("ticks");
+        for tick in 0..trace.timeline_len() {
+            let step = trace.step(tick);
+            let stage = match trace.stage(tick) {
+                FstStage::Ask => "ask",
+                FstStage::Walk => "walk",
+                FstStage::Sum => "sum",
+                FstStage::Report => "report",
+            };
+            println!(
+                "  {tick:<3} {stage:<7} {:>2}/{} loci   Ht-Hs {:.3}  Ht {:.3}  Hs {:.3}",
+                step.walked,
+                trace.count(),
+                step.between,
+                step.pooled,
+                step.within
+            );
+        }
+    }
+
+    let summary = trace.summary();
+    println!();
+    println!(
+        "sum       Ht-Hs {:.2}  Ht {:.2}",
+        summary.between, summary.pooled
+    );
+    println!(
+        "mean      Hs {:.3}  |p1-p2| {:.2}",
+        summary.within, summary.gap
+    );
+    println!(
+        "gst       {:.4}  ({:.0}% of the {:.4} its Hs allows)  {:?}",
+        summary.fst(),
+        100.0 * summary.share(),
+        summary.ceiling(),
+        summary.verdict()
+    );
+    println!(
+        "naive     mean |p1-p2| {:.2} - the frequency gap, not the split",
+        summary.gap
+    );
 }

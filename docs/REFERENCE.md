@@ -618,6 +618,13 @@ Flash Player 在 2020 年底停止支持、Win11 已移除，原文件双击打�
 | `LANDER-1988` | Lander & Waterman (1988)：随机克隆的覆盖度与 `e^-c`（见 §24.4） | `crates/helixplay-core/src/cover.rs` 顶部注释、`docs/BASICS.md` §35 |
 | `BENJAMINI-1995` | Benjamini & Hochberg (1995)：FDR 与升线程序 `k·α/m`（见 §25.4） | `crates/helixplay-core/src/fdr.rs` 顶部注释、`docs/BASICS.md` §36 |
 | `NEI-1986` | Nei & Gojobori (1986)：同义位点数法、路径平均、`dN/dS`（见 §26.4） | `crates/helixplay-core/src/dnds.rs` 顶部注释、`docs/BASICS.md` §37 |
+| `NEI-1973` | Nei (1973)：`Ht` / `Hs` 与 `Gst = (Ht − Hs) / Ht`（见 §27.4） | `crates/helixplay-core/src/fst.rs` 顶部注释、`docs/BASICS.md` §38 |
+| `WRIGHT-1949` | Wright (1949)：`Fst` 的方差定义（见 §27.4） | 未落地：屏上算的是 Nei 的 `Gst`，两点群体双等位时两者同值 |
+| `WRIGHT-1978` | Wright (1978)：0–0.05 很小 / 0.05–0.15 中等 / 0.15–0.25 很大 / 0.25 以上极大（见 §27.4） | 只在 `fst.rs` 注释里点了一句，屏上不引这套档 |
+| `HEDRICK-2005` | Hedrick (2005)：`Fst` 的上限 `(K−1)(1−Hs)/(K−1+Hs)`（见 §27.4） | `fst.rs` 的 `Summary::ceiling()` |
+| `JOST-2008` | Jost (2008)：`Gst` 随 `Hs` 变小、不衡量分化（见 §27.4） | 讲义与屏下那句 note，未搬成屏上的数 |
+| `MEIRMANS-2011` | Meirmans & Hedrick (2011)：`Fst` / `F'st` / `D` 的综述（见 §27.4） | 同上，只在文档里引 |
+| `WEIR-1984` | Weir & Cockerham (1984)：修样本量的 `θ`（见 §27.4） | 不做，理由写在 §27.3 |
 
 ---
 
@@ -1608,3 +1615,62 @@ P(某处至少 1 条) = 1 - e^-c
   Metabolism* III, 21–132 (1969)：`d = -3/4·ln(1 - 4p/3)`，多命中的校正。
 - 没有讲义可依：`ref/` 的十九讲与 `pgr` 里都没有分子进化这一课（§2.5 那张表的结论），这是
   「去读论文另找一屏」走通的第七次。
+
+## 27. 群体分化（`Fst` / `Gst` / `NEI-1973`）
+
+### 27.1 是什么
+
+一个物种分成若干亚群，总体的遗传多样性可以拆成「群内」与「群间」两部分。Nei 1973 用期望杂合度
+来拆：`Ht` 是把各亚群合并之后的期望杂合度，`Hs` 是各亚群期望杂合度的平均，`Gst = (Ht − Hs)/Ht`
+就是被「分成两群」解释掉的那一份。Wright 更早的方差定义（`var(p) / p̄(1 − p̄)`）在双等位位点上
+与它等价。这个数有几个众所周知的毛病：上限不是 1、会随群内多样性一起变小、多个位点怎么平均
+没有唯一答案——这三条恰好是这一屏要讲的东西。
+
+### 27.2 我们取用的
+
+- **两个样本、每点十条染色体**：`p` 只能是 0.1 的整数倍，屏上那两条横条的右端就是 `p`，读者
+  能一眼对上「十条里几条」。
+- **`Ht` 与 `Hs` 都用 `2p(1 − p)`**（两点群体、双等位）：一个位点的分子是 `Ht − Hs`，账本把
+  分子与分母**各自累加**再相除，这是 Nei 的 `Gst`，不是「逐位点比值再平均」。
+- **上限 `(1 − Hs)/(1 + Hs)`**：Hedrick 2005 的 `Fst_max` 在 `K = 2` 时的样子（`K − 1` 约掉）。
+  屏上用来说明 0.14 已经走到 0.43 的三成四。Wright 1978 那四档（0.05–0.15 中等、0.15–0.25 很大）
+  是拿 1 当满格写的，而两个样本的满格只有 0.43——刻度与顶不是一回事，这是这一屏唯一一句劝读者
+  别照档读的话。
+- **时间轴是「设问 + 一个位点一拍 + 除法 + 报账」**（`timeline_len` = 位点数 + 3）：一拍加的是
+  两个杂合度，不是计数；除法与报账各占一拍，因为「除出来是多少」和「这个数怎么读」是两件事。
+
+### 27.3 我们改的、没搬的
+
+- **十二个位点、每群十条**：真实数据是上万个 SNP、几十个个体，还要报取样方差与置信区间。
+  屏上只保留「分子分母各自累加」这一条，量级靠文字交代。
+- **只做两点群体、双等位**：多等位、多群体的 `Gst` 是同一公式的求和形式，画在屏上不添新意。
+- **不算 Weir & Cockerham 1984 的 `θ`**：它修的是样本量与不等取样，属于估计量问题；屏上的
+  频率是「真频率」，没有抽样误差可修。
+- **不做 Jost 2008 的 `D`**：那句批评（`Gst` 不衡量分化）放进了讲义与屏下那句 note，没有做成
+  屏上并列的第二个数——两个统计量并排，读数就变成两难，这一屏要的是一个数怎么读。
+- **单点 `Fst` 的方差、离群位点筛选**（`BayeScan` 那一类）不做：那需要几百上千个位点才谈得上。
+
+### 27.4 出处
+
+- Nei, M., "Analysis of gene diversity in subdivided populations", *PNAS* 70(12), 3321–3323
+  (1973)：`Ht` / `Hs` 的定义与 `Gst = (Ht − Hs)/Ht`。
+- Wright, S., "The genetical structure of populations", *Annals of Eugenics* 15(1), 323–354
+  (1949)：`Fst = var(p) / p̄(1 − p̄)`。**年份是 1949**，DOI `10.1111/j.1469-1809.1949.tb02451.x`
+  与 PMID 24540312 都记在 1949 年 1 月；文献里常见的「Wright 1951」是误引（这一卷跨年装订，
+  容易记错）。
+- Wright, S., *Evolution and the Genetics of Populations*, Vol. 4（University of Chicago Press,
+  1978）：`Fst` 的四档口语刻度——0–0.05「很小」、0.05–0.15「中等」、0.15–0.25「很大」、0.25
+  以上「极大」。这一屏的错办法就是照着它读；它的问题不是这四档写错了，而是它拿 1 当满格，
+  而两群内部的多样性一高，满格就不是 1。常被转引作 p. 85。
+- Hedrick, P. W., "A standardized genetic differentiation measure", *Evolution* 59(8), 1633–1638
+  (2005)：`Fst_max = [(K − 1)(1 − Hs)] / (K − 1 + Hs)`，`Summary::ceiling()` 就是它的 `K = 2`。
+- Jost, L., "GST and its relatives do not measure differentiation", *Molecular Ecology* 17(18),
+  4015–4026 (2008)：`Gst` 必然随 `Hs` 趋零，所以它不单调、不能当分化读。
+- Meirmans, P. G. & Hedrick, P. W., "Assessing population structure: FST and related measures",
+  *Molecular Ecology Resources* 11(1), 5–18 (2011)：上面几条的综述，也是「换个 `Hs` 就是另一个
+  意思」这句的出处。
+- Weir, B. S. & Cockerham, C. C., "Estimating F-statistics for the analysis of population
+  structure", *Evolution* 38(6), 1358–1370 (1984)：修样本量与不等取样的 `θ`，§27.3 说明为什么
+  这一屏不算它。
+- 没有讲义可依：`ref/` 的十九讲与 `pgr` 里都没有群体遗传这一课（§2.5 那张表的结论），这是
+  「去读论文另找一屏」走通的第八次。

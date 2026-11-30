@@ -40,7 +40,7 @@ pub static META: Meta = Meta {
         "数密码子会把净化看成正选择",
         "counting codons reads purifying selection as positive",
     ),
-    category: Category::Evolution,
+    category: Category::Population,
     aliases: &[
         "dnds",
         "dn-ds",

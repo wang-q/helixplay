@@ -27,7 +27,7 @@ pub static META: Meta = Meta {
         "树先在那里：往上走，再让它长出来",
         "The tree comes first: climb it, then let it grow",
     ),
-    category: Category::Taxonomy,
+    category: Category::Phylogeny,
     aliases: &["taxonomy", "taxon", "lineage", "lca"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3, HANDOUT_4],
 };

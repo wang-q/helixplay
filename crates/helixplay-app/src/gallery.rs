@@ -759,13 +759,11 @@ mod tests {
                 Row::Heading(Category::Pairwise),
                 Row::Heading(Category::Mapping),
                 Row::Heading(Category::Phylogeny),
-                Row::Heading(Category::Taxonomy),
                 Row::Heading(Category::Multiple),
-                Row::Heading(Category::Structure),
                 Row::Heading(Category::Survey),
                 Row::Heading(Category::Probability),
                 Row::Heading(Category::Variation),
-                Row::Heading(Category::Evolution),
+                Row::Heading(Category::Population),
             ]
         );
         // One heading per section: a category split in two would list twice.

@@ -22,6 +22,7 @@ pub mod evalue;
 pub mod fdr;
 pub mod fitch;
 pub mod frames;
+pub mod fst;
 pub mod hmm;
 pub mod kmer;
 pub mod magic;

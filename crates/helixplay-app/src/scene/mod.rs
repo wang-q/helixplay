@@ -27,6 +27,7 @@ pub mod evalue;
 pub mod fdr;
 pub mod fitch;
 pub mod frames;
+pub mod fst;
 pub mod hmm;
 pub mod kmer;
 pub mod magic;
@@ -146,6 +147,8 @@ pub enum Scene {
     Phase,
     /// What changed between two versions of one gene, and how much was allowed.
     Dnds,
+    /// Two samples of one species: the diversity their split accounts for.
+    Fst,
 }
 
 /// Gallery section.
@@ -159,22 +162,20 @@ pub enum Category {
     Mapping,
     /// Pairwise alignment: two sequences, one table at a time.
     Pairwise,
-    /// Distances first, then clustering: sketch, tree, NJ, k-means.
+    /// Distances first, then clustering: sketch, tree, NJ, k-means — and the
+    /// tree that already exists, which one screen walks and prunes.
     Phylogeny,
-    /// The tree that already exists: lineages, common ancestors, pruning.
-    Taxonomy,
-    /// Multiple alignment: one block, several rows.
+    /// One block, several rows; and the structure one sequence folds into.
     Multiple,
-    /// What one sequence folds into on its own.
-    Structure,
     /// Counting a sequencing run instead of aligning two sequences.
     Survey,
     /// A state the data does not show: probability, not a table of costs.
     Probability,
     /// One individual, two copies: the data is diploid, not a single strand.
     Variation,
-    /// Two species, one gene: what changed, and how much of it was allowed.
-    Evolution,
+    /// Two scales of one question: substitutions between species, and the
+    /// diversity between two samples of one species.
+    Population,
 }
 
 impl Category {
@@ -186,13 +187,11 @@ impl Category {
             Category::Mapping => crate::loc::Key::CategoryMapping,
             Category::Pairwise => crate::loc::Key::CategoryPairwise,
             Category::Phylogeny => crate::loc::Key::CategoryPhylogeny,
-            Category::Taxonomy => crate::loc::Key::CategoryTaxonomy,
             Category::Multiple => crate::loc::Key::CategoryMultiple,
-            Category::Structure => crate::loc::Key::CategoryStructure,
             Category::Survey => crate::loc::Key::CategorySurvey,
             Category::Probability => crate::loc::Key::CategoryProbability,
             Category::Variation => crate::loc::Key::CategoryVariation,
-            Category::Evolution => crate::loc::Key::CategoryEvolution,
+            Category::Population => crate::loc::Key::CategoryPopulation,
         }
     }
 }
@@ -280,6 +279,8 @@ pub enum Phase {
     Classify,
     /// Correcting a proportion for the changes a site can hide.
     Correct,
+    /// Dividing two running totals into the number the screen is about.
+    Ratio,
 }
 
 /// What every scene publishes about itself: the gallery needs this without
@@ -309,7 +310,7 @@ impl Meta {
 }
 
 /// Every scene's metadata, in [`Scene::ALL`] order.
-pub static META: [&Meta; 40] = [
+pub static META: [&Meta; 41] = [
     &codon::META,
     &frames::META,
     &magic::META,
@@ -350,11 +351,12 @@ pub static META: [&Meta; 40] = [
     &phred::META,
     &phase::META,
     &dnds::META,
+    &fst::META,
 ];
 
 impl Scene {
     /// Every scene, in the order the gallery lists them.
-    pub const ALL: [Scene; 40] = [
+    pub const ALL: [Scene; 41] = [
         Scene::Codon,
         Scene::Frames,
         Scene::Magic,
@@ -395,6 +397,7 @@ impl Scene {
         Scene::Phred,
         Scene::Phase,
         Scene::Dnds,
+        Scene::Fst,
     ];
 
     /// Position in [`Scene::ALL`], which is also the driver index.
@@ -643,7 +646,7 @@ pub trait Driver: Send + Sync {
 #[derive(Resource)]
 pub struct Demo {
     scene: Scene,
-    drivers: [Box<dyn Driver>; 40],
+    drivers: [Box<dyn Driver>; 41],
     /// Example id from the command line that matched nothing.
     pub unknown_example: Option<String>,
     /// `--param` name no scene took, reported once at startup.
@@ -699,6 +702,7 @@ impl Demo {
                 Box::new(phred::State::new(options)),
                 Box::new(phase::State::new(options)),
                 Box::new(dnds::State::new(options)),
+                Box::new(fst::State::new(options)),
             ],
             unknown_example: None,
             unknown_param: None,
@@ -937,6 +941,8 @@ pub enum ViewMarker {
     Phase,
     /// Entity belongs to the codon card and its ledger.
     Dnds,
+    /// Entity belongs to the frequency bars, the card and the ledger.
+    Fst,
 }
 
 /// Embedded fonts: proportional for prose, monospaced for residues and numbers.
@@ -1026,6 +1032,7 @@ impl Plugin for ViewPlugin {
                 cover::sync.run_if(in_cover),
                 fdr::sync.run_if(in_fdr),
                 dnds::sync.run_if(in_dnds),
+                fst::sync.run_if(in_fst),
             )
                 .in_set(Frame::Paint),
         );
@@ -1214,6 +1221,11 @@ fn in_fdr(demo: Res<Demo>) -> bool {
 /// True while the two-species card and ledger are open.
 fn in_dnds(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Dnds
+}
+
+/// True while the frequency bars and the differentiation card are open.
+fn in_fst(demo: Res<Demo>) -> bool {
+    demo.scene() == Scene::Fst
 }
 
 /// Loads the embedded subset font once.
@@ -1538,11 +1550,11 @@ mod tests {
                 Category::Phylogeny,
                 Category::Phylogeny,
                 Category::Phylogeny,
-                Category::Taxonomy,
+                Category::Phylogeny,
                 Category::Multiple,
                 Category::Multiple,
                 Category::Multiple,
-                Category::Structure,
+                Category::Multiple,
                 Category::Survey,
                 Category::Survey,
                 Category::Survey,
@@ -1552,7 +1564,8 @@ mod tests {
                 Category::Probability,
                 Category::Variation,
                 Category::Variation,
-                Category::Evolution,
+                Category::Population,
+                Category::Population,
             ]
         );
     }

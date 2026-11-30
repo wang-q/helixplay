@@ -31,7 +31,7 @@ pub static META: Meta = Meta {
         "一条序列自己配自己：最多几对，或者最省多少能量",
         "The most pairs one sequence can form with itself, or the lowest energy",
     ),
-    category: crate::scene::Category::Structure,
+    category: crate::scene::Category::Multiple,
     aliases: &["rna", "fold", "folding", "nussinov", "structure", "energy"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3, HANDOUT_4],
 };
