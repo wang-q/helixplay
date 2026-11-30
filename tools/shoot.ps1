@@ -32,7 +32,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $exe = Join-Path $root 'target/debug/helixplay.exe'
 $clock = [System.Diagnostics.Stopwatch]::StartNew()
 
-$scenes = @('codon', 'frames', 'magic', 'change', 'tour', 'dp', 'edit', 'matrix', 'align', 'kmer', 'dotplot', 'chain', 'wave', 'digest', 'reversal', 'sbh', 'sketch', 'tree', 'nj', 'fitch', 'cluster', 'taxonomy', 'motif', 'msa', 'poa', 'rna', 'microbe', 'spectrum', 'hmm', 'evalue')
+$scenes = @('codon', 'frames', 'magic', 'change', 'tour', 'dp', 'edit', 'matrix', 'align', 'splice', 'kmer', 'dotplot', 'chain', 'wave', 'digest', 'reversal', 'sbh', 'sketch', 'tree', 'nj', 'fitch', 'cluster', 'taxonomy', 'motif', 'msa', 'poa', 'rna', 'microbe', 'spectrum', 'hmm', 'evalue')
 $end = '9999'
 
 # README images. The align entry stops at tick 48, the last step of the filling
@@ -47,6 +47,7 @@ $docs = @(
     @{ File = 'frames.jpg'; Scene = 'frames'; Tick = $end }
     @{ File = 'align.jpg'; Scene = 'align'; Tick = '48' }
     @{ File = 'align-done.jpg'; Scene = 'align'; Tick = $end }
+    @{ File = 'splice.jpg'; Scene = 'splice'; Tick = $end; Turn = 0 }
     @{ File = 'tree.jpg'; Scene = 'tree'; Tick = $end }
     @{ File = 'nj.jpg'; Scene = 'nj'; Tick = '3' }
     @{ File = 'fitch.jpg'; Scene = 'fitch'; Tick = $end }
@@ -153,6 +154,9 @@ if ($Set -in @('docs', 'all')) {
         } else {
             $cli = @('--scene', $doc.Scene, '--tick', $doc.Tick)
             if ($doc.Example) { $cli += @('--example', $doc.Example) }
+            # A scene whose payoff sits behind one press of a bar knob: `Turn`
+            # is the slot number, passed through as `--turn`.
+            if ($null -ne $doc.Turn) { $cli += @('--turn', "$($doc.Turn)") }
             if ($doc.Handout) { $cli += '--handout' }
         }
         Invoke-Shot $png $cli $doc.File

@@ -60,6 +60,10 @@ use helixplay_core::sbh::{EXAMPLES as SBH_EXAMPLES, SbhTrace};
 use helixplay_core::score::Scoring;
 use helixplay_core::seq::{Alphabet, Sequence};
 use helixplay_core::spectrum::{EXAMPLES as SPECTRUM_EXAMPLES, Guess, Spectrum, named};
+use helixplay_core::splice::{
+    EXAMPLES as SPLICE_EXAMPLES, Model as SpliceModel, Move as SpliceMove,
+    trace as splice_trace,
+};
 use helixplay_core::taxonomy::{EXAMPLES as TAX_EXAMPLES, Trace as TaxTrace};
 use helixplay_core::tour::{EXAMPLES as TOUR_EXAMPLES, TourFrom, TourTrace};
 use helixplay_core::tree::{
@@ -105,6 +109,15 @@ enum Command {
         #[arg(long, default_value = "edit-dna")]
         example: String,
         /// Print the fill order cell by cell.
+        #[arg(long)]
+        steps: bool,
+    },
+    /// Print both models over one cDNA and its gene.
+    Splice {
+        /// Example id (see `examples`).
+        #[arg(long, default_value = "splice-two-exons")]
+        example: String,
+        /// Print the fill order cell by cell, model by model.
         #[arg(long)]
         steps: bool,
     },
@@ -420,6 +433,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let trace = entry.trace(AlignMode::Global, Scoring::edit());
             print_alignment(&trace, steps, true);
         }
+        Command::Splice { example, steps } => {
+            let entry = SPLICE_EXAMPLES
+                .iter()
+                .find(|entry| entry.id == example)
+                .ok_or_else(|| format!("unknown example '{example}'"))?;
+            print_splice(entry, steps);
+        }
         Command::Codon { triplet, all } => print_codon(&triplet, all)?,
         Command::Frames { example } => {
             let entry = FRAME_EXAMPLES
@@ -701,6 +721,19 @@ fn examples() {
             a.len(),
             entry.b.0,
             b.len()
+        );
+    }
+    println!("spliced alignment examples");
+    for entry in SPLICE_EXAMPLES {
+        let trace = splice_trace(entry, SpliceModel::Splice);
+        println!(
+            "  {:<18} {} / {:<12} {} cdna, {} genome, {} site",
+            entry.id,
+            entry.zh,
+            entry.en,
+            trace.cdna.len(),
+            trace.genome.len(),
+            trace.sites.len()
         );
     }
     println!("edit-distance examples");
@@ -2165,6 +2198,71 @@ fn route_text(route: &[(usize, usize)]) -> String {
         .map(|(row, col)| format!("({row},{col})"))
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+/// Both models over one cDNA and its gene: the contrast is the lesson.
+fn print_splice(entry: &'static helixplay_core::splice::Example, steps: bool) {
+    println!("example   {}  {}", entry.id, entry.en);
+    println!("question  {}", entry.question);
+    for site in &splice_trace(entry, SpliceModel::Splice).sites {
+        println!(
+            "site      GT at {}  AG at {}  span {}  skipped {}",
+            site.start,
+            site.end,
+            site.span(),
+            site.skipped()
+        );
+    }
+    for model in [SpliceModel::Plain, SpliceModel::Splice] {
+        let trace = splice_trace(entry, model);
+        println!(
+            "{:<7} score {}  matches {}  covered {}/{}  jumps {}  skipped {}",
+            model.tag(),
+            trace.best_score,
+            trace.stats.matches,
+            trace.stats.covered,
+            trace.cdna.len(),
+            trace.stats.jumps,
+            trace.stats.skipped
+        );
+        let row = |line: usize| -> String {
+            trace
+                .columns
+                .iter()
+                .map(|column| {
+                    if column.is_jump() {
+                        '~'
+                    } else if line == 0 {
+                        column.cdna_char()
+                    } else {
+                        column.genome_char()
+                    }
+                })
+                .collect()
+        };
+        println!("  cdna    {}", row(0));
+        println!("  genome  {}", row(1));
+        if steps {
+            for step in &trace.steps {
+                let from = match step.from {
+                    SpliceMove::Border => "border".to_owned(),
+                    SpliceMove::Zero => "zero".to_owned(),
+                    SpliceMove::Diag => "diag".to_owned(),
+                    SpliceMove::Up => "up".to_owned(),
+                    SpliceMove::Left => "left".to_owned(),
+                    SpliceMove::Jump(start) => format!("jump@{start}"),
+                };
+                let jump = match step.jump {
+                    Some((start, value)) => format!("  jump {start}->{value}"),
+                    None => String::new(),
+                };
+                println!(
+                    "  D[{:>2}][{:>2}] = {:>3}  {:<8} diag {:>3} up {:>3} left {:>3}{jump}",
+                    step.row, step.col, step.value, from, step.diag, step.up, step.left
+                );
+            }
+        }
+    }
 }
 
 fn print_alignment(trace: &AlignTrace, steps: bool, cost: bool) {

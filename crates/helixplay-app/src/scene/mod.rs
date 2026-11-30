@@ -36,6 +36,7 @@ pub mod rna;
 pub mod sbh;
 pub mod sketch;
 pub mod spectrum;
+pub mod splice;
 pub mod table;
 pub mod taxonomy;
 pub mod tour;
@@ -74,6 +75,8 @@ pub enum Scene {
     Matrix,
     /// Scoring-based sequence alignment.
     Align,
+    /// cDNA against the genome it was spliced from: a jump between GT and AG.
+    Splice,
     /// k-mer seeding: the cheap pass that decides where to align.
     Kmer,
     /// Dot matrix: seeds, diagonals, and the pairs worth aligning.
@@ -249,7 +252,7 @@ impl Meta {
 }
 
 /// Every scene's metadata, in [`Scene::ALL`] order.
-pub static META: [&Meta; 30] = [
+pub static META: [&Meta; 31] = [
     &codon::META,
     &frames::META,
     &magic::META,
@@ -259,6 +262,7 @@ pub static META: [&Meta; 30] = [
     &edit::META,
     &matrix::META,
     &align::META,
+    &splice::META,
     &kmer::META,
     &dotplot::META,
     &chain::META,
@@ -284,7 +288,7 @@ pub static META: [&Meta; 30] = [
 
 impl Scene {
     /// Every scene, in the order the gallery lists them.
-    pub const ALL: [Scene; 30] = [
+    pub const ALL: [Scene; 31] = [
         Scene::Codon,
         Scene::Frames,
         Scene::Magic,
@@ -294,6 +298,7 @@ impl Scene {
         Scene::Edit,
         Scene::Matrix,
         Scene::Align,
+        Scene::Splice,
         Scene::Kmer,
         Scene::DotPlot,
         Scene::Chain,
@@ -559,11 +564,11 @@ pub trait Driver: Send + Sync {
     fn as_any(&self) -> &dyn Any;
 }
 
-/// The open scene and the eleven drivers behind it.
+/// The open scene and the drivers behind it.
 #[derive(Resource)]
 pub struct Demo {
     scene: Scene,
-    drivers: [Box<dyn Driver>; 30],
+    drivers: [Box<dyn Driver>; 31],
     /// Example id from the command line that matched nothing.
     pub unknown_example: Option<String>,
     /// `--param` name no scene took, reported once at startup.
@@ -588,6 +593,7 @@ impl Demo {
                 Box::new(edit::State::new(options)),
                 Box::new(matrix::State::new(options)),
                 Box::new(align::State::new(options)),
+                Box::new(splice::State::new(options)),
                 Box::new(kmer::State::new(options)),
                 Box::new(dotplot::State::new(options)),
                 Box::new(chain::State::new(options)),
@@ -823,6 +829,8 @@ pub enum ViewMarker {
     Taxonomy,
     /// Entity belongs to the sketch-distance screen.
     Sketch,
+    /// Entity belongs to the spliced-alignment table.
+    Splice,
     /// Entity belongs to the hidden-state grid.
     Hmm,
     /// Entity belongs to the significance plot.
@@ -904,6 +912,7 @@ impl Plugin for ViewPlugin {
                 spectrum::sync.run_if(in_spectrum),
                 chain::sync.run_if(in_chain),
                 wave::sync.run_if(in_wave),
+                splice::sync.run_if(in_splice),
                 hmm::sync.run_if(in_hmm),
                 evalue::sync.run_if(in_evalue),
             )
@@ -984,6 +993,11 @@ fn in_chain(demo: Res<Demo>) -> bool {
 /// True while the wavefront screen is open.
 fn in_wave(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Wave
+}
+
+/// True while the spliced-alignment table is open.
+fn in_splice(demo: Res<Demo>) -> bool {
+    demo.scene() == Scene::Splice
 }
 
 /// True while the hidden-state grid is open.
@@ -1329,6 +1343,7 @@ mod tests {
                 Category::GeneticCode,
                 Category::Basics,
                 Category::Basics,
+                Category::Pairwise,
                 Category::Pairwise,
                 Category::Pairwise,
                 Category::Pairwise,

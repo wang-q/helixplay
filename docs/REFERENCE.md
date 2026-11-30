@@ -599,6 +599,9 @@ Flash Player 在 2020 年底停止支持、Win11 已移除，原文件双击打�
 | `DURBIN-HMM` | Durbin et al. 的赌场例子，HMM 的通行讲法（见 §14.4） | `docs/BASICS.md` §25 |
 | `CPG-1987` | Gardiner-Garden & Frommer 的 CpG 岛判据（见 §14.4） | `crates/helixplay-core/src/hmm.rs` 的发射概率 |
 | `KARLIN-BLAST` | Karlin & Altschul (1990) 与 Altschul et al. (1990)：E 值与 BLAST（见 §16） | `crates/helixplay-core/src/evalue.rs`、`docs/BASICS.md` §27 |
+| `GELFAND-SPLICE` | Gelfand, Mironov & Pevzner (1996)：带剪接约束的比对（见 §17） | `crates/helixplay-core/src/splice.rs`、`docs/BASICS.md` §28 |
+| `BREATHNACH-1981` | Breathnach & Chambon (1981)：`GT`…`AG` 规则（见 §17.4） | `crates/helixplay-core/src/splice.rs` 的 `sites()` |
+| `GENEWISE` | Birney & Durbin (1997)、Birney et al. (2004)：GeneWise 与它的 DP 编译器（见 §17.4） | 同上，未搬 |
 
 ---
 
@@ -1079,3 +1082,60 @@ E(S) = K · m · n · e^(−λ S)
 - **讲义没有这一课**：Lopresti 第 15 讲讲到 BLAST 的种子与延伸就结束了（`ref/text/l15.txt`
   p.20–22），没有极值分布。`PLAN.md` 里记的 "Jones §9.8" 是当时随手记的位置，`ref/` 里
   没有可核对的副本，所以这一屏以论文为准。
+
+---
+
+## 17. 剪接联配（`GELFAND-SPLICE`）
+
+### 17.1 是什么
+
+真核基因的外显子在基因组里被内含子隔开，cDNA（拼好的 mRNA）里它们是挨着的。把 cDNA
+对回基因组，等于找出"这条 cDNA 由哪几段基因组拼成"——每一段是一个外显子，段与段的
+边界就是剪接位点。
+
+Gelfand、Mironov 与 Pevzner 1996 年把这件事写成一个**带约束的比对问题**：允许的动作
+除了配对与空位，还有"从供体位点跳到受体位点"，跳这一步付固定代价、与内含子长度无关。
+他们用动态规划在多项式时间里解它，并给出正确性证明（论文的核心是证明"最优剪接比对
+一定由最优子结构拼成"，因此可以直接 DP）。
+
+约束的那四个字母来自实验：Breathnach 与 Chambon 1981 汇总了当时所有已知的内含子边界，
+指出 5′ 端几乎总是 `GT`、3′ 端几乎总是 `AG`（"GT-AG 规则"）。
+
+### 17.2 我们取用的
+
+- **动作集合**：对角（配对）、上（cDNA 多一个字母）、左（基因组多一个字母）、
+  剪接（`GT` 跳到 `AG`）。前三种按列收 −2，剪接收固定的 −1。
+- **约束在字母上**：只有 `genome[j-2..j] == "AG"` 且起跳点是 `GT` 时才有剪接候选；
+  内含子最短 `MIN_INTRON = 8`（`GT` + 4 + `AG`）——比真实下限短得多，是为了让表放得下。
+- **两幕对照**：同一对序列跑两组动作。普通比对（没有剪接）是"显而易见的错办法"，
+  剪接是正确答案；数字与两幕的读法写在 `BASICS.md` §28。
+- **局部比对**：两幕都是局部。理由是真实做法（BLAST 一路）就是局部的，而且全局比对里
+  空位的总数由长度差定死，"按列收费"根本改不了路径——这条弯路记在 `LESSONS.md` §40。
+
+### 17.3 我们改的、没搬的
+
+- **不是基因预测器**。论文的后续（以及 GeneWise）还要判"这一段是不是编码的"，靠开放读框、
+  密码子偏好、同源蛋白；屏上只演"动作换了，答案就变了"。
+- **不认其他剪接信号**。`GC-AG`、`AT-AC` 与大量变体都没做，`GT-AG` 一处也不放宽。
+- **不收紧内含子下限**。真实下限是几十到上百个字母（否则剪接体分不清真假位点），
+  屏上 8 只是为了"表里看得见"。
+- **不按位点概率加权**。真实的剪接位点打分（如 MaxEntScan）会把 `GT` 前后几个字母也算进去；
+  屏上只认两个字母，因为它要讲的是"约束 vs 价钱"，不是位点预测的精度。
+
+### 17.4 出处
+
+- Gelfand, M. S., Mironov, A. A. & Pevzner, P. A., "Gene recognition via spliced sequence
+  alignment", *PNAS* 93(17), 9061–9066 (1996)：剪接比对的问题定义、动作集合与 DP 解。
+  会议版是 CPM'96（LNCS 1075, 37–48），结论与期刊版一致。
+- Breathnach, R. & Chambon, P., "Organization and expression of eucaryotic split genes
+  coding for proteins", *Annu. Rev. Biochem.* 50, 349–383 (1981)：`GT`…`AG` 规则的出处。
+- Birney, E. & Durbin, R., "Dynamite: a flexible code generating language for dynamic
+  programming methods used in sequence comparison", *ISMB* 1997, 56–64：把剪接模型写成
+  递推的那套工具，GeneWise 就建在它上面。
+- Birney, E., Clamp, M. & Durbin, R., "GeneWise and Genomewise", *Genome Research* 14,
+  988–995 (2004)：工具本身的做法与用法（`HANDOFF.md` 里原先记的"Birney & Durbin 1997"
+  指的是 Dynamite 那篇，正式描述是这一篇）。
+- **讲义没有这一课**：`ref/text` 的十九讲里 `l17`／`l18` 只顺带提 exon，没有剪接比对；
+  `pgr` 里也没有对应模块。这一屏与 `evalue` 一样，素材全是论文。
+
+---
