@@ -16,10 +16,9 @@
 （`-Release`，编得过，双击 `dist-web/serve.cmd` 即可）；浏览器里用户已手工看过几屏，不逐屏
 验收——场景还在完善，网页验收排在场景之后（§1.2 第一条）。
 
-**`fst` 那一屏已经提交**（`d4d3b0f Add the population-differentiation screen`，含引文修正与
-十三类并成十类），仓库没有 remote，只到本地。提交之后加了 `profile` 一屏（core、视图、
-`trace` 子命令、讲义、文案、`docs/img/profile.jpg`）与随之改动的六份文档，**这些都还没提交**，
-开工前先看一眼 `git status`。
+**两屏都已提交，工作区干净**：`d4d3b0f Add the population-differentiation screen`（含引文修正
+与十三类并成十类）与 `dbf0fca Add the per-column price table screen`（`profile` 一屏 + 六份
+文档 + 三处过时计数）。仓库没有 remote，只到本地，没有推送这一步。
 
 **最近十屏都是"补一类"，不是"把旧课讲第二遍"**，所以每条都有一句现成的理由。`hmm`
 （隐马氏）补的是格子里装概率而不是代价：素材既不在 `ref/` 也不在 `pgr`，是 Jones & Pevzner
