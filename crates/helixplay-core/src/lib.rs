@@ -6,6 +6,7 @@
 
 pub mod align;
 pub mod amino;
+pub mod bwt;
 pub mod chain;
 pub mod change;
 pub mod cluster;

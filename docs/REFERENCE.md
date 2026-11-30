@@ -602,6 +602,9 @@ Flash Player 在 2020 年底停止支持、Win11 已移除，原文件双击打�
 | `GELFAND-SPLICE` | Gelfand, Mironov & Pevzner (1996)：带剪接约束的比对（见 §17） | `crates/helixplay-core/src/splice.rs`、`docs/BASICS.md` §28 |
 | `BREATHNACH-1981` | Breathnach & Chambon (1981)：`GT`…`AG` 规则（见 §17.4） | `crates/helixplay-core/src/splice.rs` 的 `sites()` |
 | `GENEWISE` | Birney & Durbin (1997)、Birney et al. (2004)：GeneWise 与它的 DP 编译器（见 §17.4） | 同上，未搬 |
+| `BURROWS-WHEELER` | Burrows & Wheeler (1994)：块排序变换与反变换（见 §18） | `crates/helixplay-core/src/bwt.rs`、`docs/BASICS.md` §29 |
+| `FERRAGINA-MANZINI` | Ferragina & Manzini (2000, 2005)：FM-index、`Occ` + `C` 的后向搜索（见 §18.4） | `Index::search()` 与屏上的两个计数 |
+| `BWA` | Li & Durbin (2009)：BWT 索引在测序里的实际用法，`kmer` 与 BWT 的分界（见 §18.4） | 未搬；判断依据 |
 
 ---
 
@@ -1139,3 +1142,51 @@ Gelfand、Mironov 与 Pevzner 1996 年把这件事写成一个**带约束的比�
   `pgr` 里也没有对应模块。这一屏与 `evalue` 一样，素材全是论文。
 
 ---
+
+## 18. Burrows–Wheeler 与区间（`BURROWS-WHEELER`）
+
+### 18.1 是什么
+
+把一条序列的**每一种轮转**写出来、按字典序排好，只保留最后一列——这一列就是
+Burrows–Wheeler 变换（BWT）。排序把"同一个前缀"的行聚成连续的一段，于是"这个模式出现
+几次"变成"这段有多宽"；模式从右往左读，每读一个字母就在最后一列里数两次，把这段切窄。
+
+Ferragina 与 Manzini 2000 年把这件事做成了索引（FM-index）：最后一列配上 `Occ` 与 `C`
+两张表，任意长的模式都能在"与序列长度无关、只与模式长度有关"的时间里定位，而且
+**不需要读原文**。原文本身也能从最后一列走回来（LF 跳转），所以压缩与索引是同一份数据。
+
+### 18.2 我们取用的
+
+- **排序轮转 + 哨兵**：样例末尾补 `$`（比任何字母都小），使"轮转排序"等价于"后缀排序"，
+  每一行都能唯一地对应原文的一个起点。
+- **最后一列 + `Occ` / `C`**：屏上的两个计数就是在最后一列上数的 `Occ(c, top)` 与
+  `Occ(c, bottom)`；`C(c)` 是比 `c` 小的字母总数。没有别的数据结构。
+- **倒着读模式**：后向搜索，一次一个字母。这是 BWT 唯一反直觉的地方，也是最该逐拍看的地方。
+- **反推原文**：`Index::reconstruct()` 只用最后一列走一圈。屏上不画这一步（放不下了），
+  但离线工具会打印它，测试也钉住"最后一列能重建原文"。
+- **两个样例**：`GATTACAGATTA` 里找 `GATTA`（两处：0 与 7）、`ATGCATGCATG` 里找 `ATG`
+  （三处：0、4、8）。
+
+### 18.3 我们改的、没搬的
+
+- **只有精确匹配**。后向搜索允许错配的那一套（backtracking / 双向索引）没做：这一屏要立的是
+  "区间怎么缩"，近似匹配是它的工程后果。
+- **没有压缩表示**。真实索引的 `Occ` 是**采样 + 小波树**，`L` 还会走 run-length 与熵编码；
+  屏上 13 行，直接数。BWT 的压缩能力只在长序列上看得出来，13 个字母上硬讲就是讲空话。
+- **没有多序列 / 基因组级索引**。真实工具（BWA、Bowtie）用双向索引加后缀数组的混合结构，
+  还要处理重复序列与多条染色体；屏上一条序列、一个方阵。
+- **没画 LF 箭头**。最后一列既能反推原文、又能跳一步，这件事只用文字与工具输出交代，
+  屏上留给区间收缩。
+
+### 18.4 出处
+
+- Burrows, M. & Wheeler, D. J., "A block-sorting lossless data compression algorithm",
+  Technical Report 124, Digital Equipment Corporation (1994)：变换本身与反变换。
+- Ferragina, P. & Manzini, G., "Opportunistic data structures with applications",
+  *FOCS* 2000, 390–398：FM-index，`Occ` + `C` 的后向搜索。
+- Ferragina, P. & Manzini, G., "Indexing compressed text", *J. ACM* 52(4), 552–581 (2005)：
+  期刊版，含复杂度与空间界的完整证明。
+- Li, H. & Durbin, R., "Fast and accurate short read alignment with Burrows–Wheeler
+  transform", *Bioinformatics* 25(14), 1754–1760 (2009)：BWA，这套索引在测序里真正被用起来
+  的样子（`HANDOFF.md` 里"与 `kmer` 是否重叠"那个判断，对着这一篇读最清楚：
+  BWA 的种子也是 k-mer，但它查的是 BWT 上的区间，不是另一张 k-mer 表）。

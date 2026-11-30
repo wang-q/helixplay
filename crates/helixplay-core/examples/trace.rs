@@ -15,6 +15,7 @@ use clap::{Parser, Subcommand};
 use helixplay_core::align::{
     AlignMode, AlignTrace, EXAMPLES as ALIGN_EXAMPLES, GapCost, align_with,
 };
+use helixplay_core::bwt::{EXAMPLES as BWT_EXAMPLES, Index as BwtIndex};
 use helixplay_core::chain::{
     EXAMPLES as CHAIN_EXAMPLES, GRID as CHAIN_GRID, Trace as ChainTrace,
 };
@@ -118,6 +119,15 @@ enum Command {
         #[arg(long, default_value = "splice-two-exons")]
         example: String,
         /// Print the fill order cell by cell, model by model.
+        #[arg(long)]
+        steps: bool,
+    },
+    /// Print the sorted rotations, the last column and one backward search.
+    Bwt {
+        /// Example id (see `examples`).
+        #[arg(long, default_value = "bwt-gattaca")]
+        example: String,
+        /// Print every narrowing step instead of the summary.
         #[arg(long)]
         steps: bool,
     },
@@ -440,6 +450,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .ok_or_else(|| format!("unknown example '{example}'"))?;
             print_splice(entry, steps);
         }
+        Command::Bwt { example, steps } => {
+            let entry = BWT_EXAMPLES
+                .iter()
+                .find(|entry| entry.id == example)
+                .ok_or_else(|| format!("unknown example '{example}'"))?;
+            print_bwt(entry, steps);
+        }
         Command::Codon { triplet, all } => print_codon(&triplet, all)?,
         Command::Frames { example } => {
             let entry = FRAME_EXAMPLES
@@ -734,6 +751,20 @@ fn examples() {
             trace.cdna.len(),
             trace.genome.len(),
             trace.sites.len()
+        );
+    }
+    println!("burrows-wheeler examples");
+    for entry in BWT_EXAMPLES {
+        let index = BwtIndex::build(entry.text);
+        let search = index.search(entry.pattern);
+        println!(
+            "  {:<14} {} / {:<14} {} rows, pattern {} x{}",
+            entry.id,
+            entry.zh,
+            entry.en,
+            index.len(),
+            entry.pattern,
+            search.count()
         );
     }
     println!("edit-distance examples");
@@ -2567,4 +2598,52 @@ fn print_spectrum(trace: &Spectrum, columns: bool) {
     }
     println!("  double depth peak: {}", trace.has_double_depth());
     println!("  axis {} columns wide", trace.columns());
+}
+
+/// The sorted square, the last column, then one search read right to left.
+fn print_bwt(entry: &'static helixplay_core::bwt::Example, steps: bool) {
+    let index = BwtIndex::build(entry.text);
+    let search = index.search(entry.pattern);
+    println!("example   {}  {}", entry.id, entry.en);
+    println!("question  {}", entry.question);
+    println!("rows      {}  (text plus the sentinel)", index.len());
+    println!();
+    for row in 0..index.len() {
+        let line: String = (0..index.len())
+            .map(|col| index.cell(row, col) as char)
+            .collect();
+        println!("  {row:>2}  {line}   {}", index.last()[row] as char);
+    }
+    println!();
+    let rebuilt: String = index.reconstruct().iter().map(|&b| b as char).collect();
+    println!("last      {}", String::from_utf8_lossy(index.last()));
+    println!("rebuilt   {rebuilt}  (the column alone)");
+    println!(
+        "pattern   {}  ({} letters, read right to left)",
+        entry.pattern,
+        entry.pattern.len()
+    );
+    if steps {
+        for (turn, step) in search.steps().iter().enumerate() {
+            println!(
+                "  {}. {}  band [{}, {}) -> [{}, {})  Occ {}..{}  C {}",
+                turn + 1,
+                step.ch as char,
+                step.from.0,
+                step.from.1,
+                step.to.0,
+                step.to.1,
+                step.lo,
+                step.hi,
+                step.below
+            );
+        }
+    }
+    println!("hits      {:?}  ({} times)", search.hits(), search.count());
+    let mut marks = vec![b' '; entry.text.len()];
+    for &hit in search.hits() {
+        marks[hit] = b'^';
+    }
+    println!("          {}", entry.text);
+    println!("          {}", String::from_utf8_lossy(&marks));
 }

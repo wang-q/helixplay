@@ -1966,7 +1966,69 @@ D[i][j] = max( 0,
 
 ---
 
-## 29. 屏幕上看到的对应关系
+## 29. Burrows–Wheeler：索引就是原文自己
+
+### 29.1 两个屏问的不是同一个问题
+
+`kmer` 那一屏问的是"这条 read 的每个 k-mer 各自落在哪"。它的答案是查表命中，而那张表是
+按 k-mer **另建的**：一格一个 k-mer，能查的长度被 k 定死，表本身就是第二份数据。
+
+这一屏问的是"这个模式出现几次、都在哪"。答案是一段**连续的区间**，模式多长都行，
+而且整个过程不拿模式的字母去和原文比。两件事都在"用索引换速度"，但索引是什么、答案长什么样，
+完全不同——所以两屏可以并排站着，不是上下集。
+
+### 29.2 排一次序，前缀就变成了段
+
+把原文的每一种轮转都写出来（末尾补一个哨兵 `$`，它比任何字母都小），按字典序排好：
+
+```
+ 0  $ G A T T A C A G A T T A
+ 1  A $ G A T T A C A G A T T
+ 2  A C A G A T T A $ G A T T
+ 3  A G A T T A $ G A T T A C
+ 4  A T T A $ G A T T A C A G
+ …
+ 7  G A T T A $ G A T T A C A
+ 8  G A T T A C A G A T T A $
+```
+
+排好以后，**以同一个前缀开头的行永远挨在一起**——这就是全部机制。于是"这个模式出现几次"
+变成"这段有多宽"：第 7、8 两行都以 `GATTA` 开头，宽度 2，答案就是 2。
+
+行号不是位置。左栏那两列数字是两个不同的东西：左边是"这一行从原文第几个字母开始"
+（第 7 行从 7 开始、第 8 行从 0 开始），右边才是行号。
+
+### 29.3 最后一列：既是索引，也是原文
+
+只留最后一列，叫它 `L`。这一列不需要原文就能读出来：`L` 的第 i 个字母，就是第 i 行那个轮转的
+**最后一个**字母。
+
+它还自带回家的路。`L` 里第 i 个字母是 `c` 时，跳到 `C(c) + Occ(c, i)` 行——`C(c)` 是比 `c` 小的
+字母总数，`Occ(c, i)` 是 `L` 前 i 个字母里有几个 `c`。这一步正好落到"起点往前一格"的那一行，
+从哨兵那行走一圈，原文就一个字一个字地回来了。
+
+所以**压缩与索引在这里是同一份数据**：想压，压它；想查，也查它。这是 `kmer` 那张另建的表
+讲不到的另一半。
+
+### 29.4 模式从右往左读
+
+后向搜索一次读一个字母，从模式的**最后一个**开始。每读一个 `c`，区间 `[top, bottom)` 变成
+
+```
+[C(c) + Occ(c, top),  C(c) + Occ(c, bottom))
+```
+
+两个数都只在 `L` 上数：到 `top` 行以上有几个 `c`、到 `bottom` 行以上有几个 `c`。屏上 `GATTA`
+一共五拍，区间从 `[0, 13)` 一路缩到 `[7, 9)`，最后宽度 2，位置 0 和 7。全程没有和原文比过
+一个字母——这也是"索引"这个词在这一屏唯一的意思。
+
+### 29.5 没做的
+
+只做了精确匹配。近似匹配（允许错配的后向搜索）、双向索引、`Occ` 的压缩表示
+（采样 + 小波树）都没画：这一屏要立的是"区间怎么缩"，那些是它的工程后果。
+`LF` 跳转的箭头也没画，只画了区间——一屏放不下两张图。
+
+## 30. 屏幕上看到的对应关系
 
 | 画面 | 数据 | 代码 |
 | --- | --- | --- |
@@ -1985,6 +2047,13 @@ D[i][j] = max( 0,
 | 沿着行下沿的跳线 | `Move::Jump(start)`，长跳只画一条 | `jump_points()` |
 | 结果行的 `..` | `Column::jump`，即这一次跳过了多少字母 | `revealed_columns()` |
 | 右栏 `cDNA 覆盖 16 / 16` | 结果列里 cDNA 非空的那几列 | `trace()` 里的 `Stats` |
+| BWT 方格里的字母 | `Index::cell(row, col)`（第 row 行轮转的第 col 个字母） | `core/src/bwt.rs` 的 `build()` |
+| 左栏两列数字 | 起点 `Index::row(row)` 与行号 | `scene/bwt.rs` 的 `start_label` |
+| 染蓝的最后一列 | `Index::last()` | `build()` |
+| 染色的候选区间 | `Search::band(tick)` 的两端 | `band()` |
+| 右栏两个计数 | `Narrow::lo` / `hi`，都是在 `L` 上数的 `Occ` | `search()` |
+| 右栏的 `→ [11, 13)` | `Narrow::to` | 同上 |
+| 末拍的 `位置 0、7` | `Search::hits()`（行号换成起点后排序） | 同上 |
 | 换零钱的金额行 | `CoinTrace::best` / `choice` | `core/src/change.rs` |
 | 硬币托盘 | `CoinTrace::path`，按 tick 逐枚显示 | `revealed_count()` |
 | 路口分数 | `TourTrace::value` / `from_of` | `core/src/tour.rs` |
@@ -2124,7 +2193,7 @@ D[i][j] = max( 0,
 
 ---
 
-## 30. 我们没做的
+## 31. 我们没做的
 
 - **任意填的仿射价格**：按钮只轮换 `GapCost::PRESETS` 里的三档（逐格 1、开 3 续 1、开 2 续 1），
   键盘上不能把开段、延伸各拨到任意整数；凹形罚分（两个仿射段）也没做。
@@ -2166,7 +2235,7 @@ D[i][j] = max( 0,
 
 ---
 
-## 31. 深入阅读
+## 32. 深入阅读
 
 - 编辑距离与三种操作：[Introduction to inexact alignment](https://mpop.gitbook.io/bioinformatics-lecture-notes/inexact-alignment/introduction-to-inexact-alignment)
 - 递推式与边界：[Inexact alignment calculation with DP](https://mpop.gitbook.io/bioinformatics-lecture-notes/inexact-alignment/inexact-alignment-calculation-with-dynamic-programming)

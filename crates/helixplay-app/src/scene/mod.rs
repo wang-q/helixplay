@@ -11,6 +11,7 @@
 //! learn the new scene's name.
 
 pub mod align;
+pub mod bwt;
 pub mod chain;
 pub mod change;
 pub mod cluster;
@@ -79,6 +80,8 @@ pub enum Scene {
     Splice,
     /// k-mer seeding: the cheap pass that decides where to align.
     Kmer,
+    /// Burrows-Wheeler: counting a pattern by narrowing a band of rows.
+    Bwt,
     /// Dot matrix: seeds, diagonals, and the pairs worth aligning.
     DotPlot,
     /// Chaining: stitching those pairs into one ordered chain.
@@ -223,6 +226,8 @@ pub enum Phase {
     Rise,
     /// Parsimony: letters coming back down as single letters.
     Fall,
+    /// Burrows-Wheeler: one pattern letter cutting the band of candidate rows.
+    Narrow,
 }
 
 /// What every scene publishes about itself: the gallery needs this without
@@ -252,7 +257,7 @@ impl Meta {
 }
 
 /// Every scene's metadata, in [`Scene::ALL`] order.
-pub static META: [&Meta; 31] = [
+pub static META: [&Meta; 32] = [
     &codon::META,
     &frames::META,
     &magic::META,
@@ -264,6 +269,7 @@ pub static META: [&Meta; 31] = [
     &align::META,
     &splice::META,
     &kmer::META,
+    &bwt::META,
     &dotplot::META,
     &chain::META,
     &wave::META,
@@ -288,7 +294,7 @@ pub static META: [&Meta; 31] = [
 
 impl Scene {
     /// Every scene, in the order the gallery lists them.
-    pub const ALL: [Scene; 31] = [
+    pub const ALL: [Scene; 32] = [
         Scene::Codon,
         Scene::Frames,
         Scene::Magic,
@@ -300,6 +306,7 @@ impl Scene {
         Scene::Align,
         Scene::Splice,
         Scene::Kmer,
+        Scene::Bwt,
         Scene::DotPlot,
         Scene::Chain,
         Scene::Wave,
@@ -568,7 +575,7 @@ pub trait Driver: Send + Sync {
 #[derive(Resource)]
 pub struct Demo {
     scene: Scene,
-    drivers: [Box<dyn Driver>; 31],
+    drivers: [Box<dyn Driver>; 32],
     /// Example id from the command line that matched nothing.
     pub unknown_example: Option<String>,
     /// `--param` name no scene took, reported once at startup.
@@ -595,6 +602,7 @@ impl Demo {
                 Box::new(align::State::new(options)),
                 Box::new(splice::State::new(options)),
                 Box::new(kmer::State::new(options)),
+                Box::new(bwt::State::new(options)),
                 Box::new(dotplot::State::new(options)),
                 Box::new(chain::State::new(options)),
                 Box::new(wave::State::new(options)),
@@ -831,6 +839,8 @@ pub enum ViewMarker {
     Sketch,
     /// Entity belongs to the spliced-alignment table.
     Splice,
+    /// Entity belongs to the Burrows-Wheeler square.
+    Bwt,
     /// Entity belongs to the hidden-state grid.
     Hmm,
     /// Entity belongs to the significance plot.
@@ -913,6 +923,7 @@ impl Plugin for ViewPlugin {
                 chain::sync.run_if(in_chain),
                 wave::sync.run_if(in_wave),
                 splice::sync.run_if(in_splice),
+                bwt::sync.run_if(in_bwt),
                 hmm::sync.run_if(in_hmm),
                 evalue::sync.run_if(in_evalue),
             )
@@ -998,6 +1009,11 @@ fn in_wave(demo: Res<Demo>) -> bool {
 /// True while the spliced-alignment table is open.
 fn in_splice(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Splice
+}
+
+/// True while the Burrows-Wheeler square is open.
+fn in_bwt(demo: Res<Demo>) -> bool {
+    demo.scene() == Scene::Bwt
 }
 
 /// True while the hidden-state grid is open.
@@ -1343,6 +1359,7 @@ mod tests {
                 Category::GeneticCode,
                 Category::Basics,
                 Category::Basics,
+                Category::Pairwise,
                 Category::Pairwise,
                 Category::Pairwise,
                 Category::Pairwise,

@@ -6,7 +6,7 @@
 意味着功能也像。下面这些表，就是把「像」算成一个数。
 
 按 `G` 打开画廊选场景，`T` 看这一屏的讲义。画廊分十段：**遗传密码子**（生物学起点：怎么读、从哪读起，和为什么是二十）、
-**基础**（两个网格热身）、**双序列比对**（同一张表，从最小表走到编辑距离、价目表和打分，再加一屏剪接联配、一屏种子索引、一屏链化与一屏波前）、
+**基础**（两个网格热身）、**双序列比对**（同一张表，从最小表走到编辑距离、价目表和打分，再加一屏剪接联配、一屏种子索引与它的 BWT 对照、一屏链化与一屏波前）、
 **图谱与重排**（网格装不下的问题：靠搜索树、翻转和走图）、**距离与聚类**（不用比对的 sketch 距离、UPGMA、邻接法、字符法建树与 k 均值）、**分类学**（真树上怎么走、
 怎么读、怎么剪）、**多序列比对**（几条序列
 拼成一块）、**结构预测**（一条序列自己跟自己配）、**基因组调查**（不打表，数一遍测序结果就知道基因组多大：先一条细菌，再一条真核）、
@@ -58,6 +58,13 @@
   控制条上的 k 换四档，一次只动一个旋钮：先在同一 `k` 上打开容错，再把 `k` 调大、调小。同一段读长
   的种子数是 5、7、3、7——`k` 大则少而可靠，`k` 小则多而容易碰巧。`E` 换样例（严格 / 差
   一位 / 短 k），`--k 5` 直接开到长窗口那一档。
+- **BWT 与区间**：上一屏用一张另建的表回答"每个 k-mer 落在哪"，这一屏换一种索引，
+  回答的是另一个问题——"这个模式出现几次、都在哪"。左边那张方阵是原文的每一种轮转排好序，
+  只留最后一列（染蓝的那列）；排过序的行按前缀成段，所以数出现次数就是量一段的宽度。
+  模式从右往左读，每一拍把一个字母放进区间：在最后一列里数"到上界有几个它、到下界有几个它"，
+  两个数就是新区间的两端。`GATTA` 五拍把 `[0, 13)` 缩到 `[7, 9)`，宽度 2，位置 0 和 7——
+  全程没和原文比过一个字母。左栏两列数字刻意并排：左边是这一行从原文第几个字母开始，
+  右边是行号，**行号不是位置**。
 - **点阵与种子延伸**：两条序列当两根轴，凡是 `k` 个字完全一样的地方打一个点——**对角线就是
   相同片段**。`k = 1` 时 20×16 的格子有 80 个点，看着全是噪声；按对角线把它们读成"段"，54 段
   里只有 3 段够长（≥ 4 格），其余都是碰巧撞上的单个碱基。留下的段再沿对角线往外走，允许 2 个
@@ -245,6 +252,11 @@ k-mer 种子那屏：上面是 k-mer 索引，中间是查询窗口，命中的�
 
 ![k-mer：命中即种子](docs/img/kmer.jpg)
 
+接着那一屏的 BWT 版：左边是排好序的轮转方阵，最后一列就是索引；右边两个计数把候选缩成一段，
+末拍读出现次数与位置：
+
+![BWT：排序方阵、最后一列与区间](docs/img/bwt.jpg)
+
 点阵那屏把两条序列当坐标轴：点连成的斜线才是"像"的地方，够长的斜线延伸到两头，橙红格是
 延伸时容许的那两个错配：
 
@@ -299,14 +311,14 @@ Q30 下 315 万种），右边那座钟形是全深峰；三根竖线标出半�
 先按哪个键才能看到最值得看的那一步。卡片只读，`Esc` 或 `T` 关掉，`G` 换场景，`L` 中英
 切换；换场景后内容是下一个场景的。启动时默认不弹，底部提示行一直写着 `T 讲义`。
 
-三十一屏三十一份，各写在自己那一屏的文件里（`crates/helixplay-app/src/scene/<场景>.rs` 的
+三十二屏三十二份，各写在自己那一屏的文件里（`crates/helixplay-app/src/scene/<场景>.rs` 的
 `HANDOUT_n` 常量，中英各一句），按场景排成 2–4 段：密码子两段；游客、最小表、动态编程、排序反转、
 部分酶切、测序拼接、六种读框、打分矩阵、k 均值聚类、邻接法、小简约、共同 motif、多序列比对、隐马氏、剪接联配三段；换零钱、
 编辑距离、比对、k-mer 种子、细菌的频谱、k-mer 频谱、点阵与种子、链化、波前、建树、RNA、部分序比对、分类树、sketch 距离、比对显著性四段。不设固定小节，
 简单的屏不必凑满四节，难的屏也不会被四个框压成四句。写法照展签与图注的规矩：一段一件
 事、先说要紧的、每个颜色和线型都有交代、末段先让你猜再看结果；依据见
 [`docs/REFERENCE.md`](docs/REFERENCE.md) §5。`cargo test` 会查段数、不重复、中英不缺，
-单段不超过 80 字（英文 240 字符），并确认三十一屏不是同一个段数。
+单段不超过 80 字（英文 240 字符），并确认三十二屏不是同一个段数。
 
 ![讲义卡：换零钱](docs/img/handout.jpg)
 
@@ -327,7 +339,7 @@ cargo run -p helixplay-app -- --scene tree --windowed    # 直接打开树场景
 
 | 参数 | 说明 |
 | --- | --- |
-| `--scene codon\|frames\|magic\|change\|tour\|digest\|reversal\|sbh\|dp\|edit\|align\|kmer\|dotplot\|chain\|wave\|matrix\|sketch\|tree\|nj\|fitch\|cluster\|taxonomy\|motif\|msa\|poa\|rna\|microbe\|spectrum\|hmm\|evalue` | 打开哪个场景 |
+| `--scene codon\|frames\|magic\|change\|tour\|digest\|reversal\|sbh\|dp\|edit\|align\|splice\|kmer\|bwt\|dotplot\|chain\|wave\|matrix\|sketch\|tree\|nj\|fitch\|cluster\|taxonomy\|motif\|msa\|poa\|rna\|microbe\|spectrum\|hmm\|evalue` | 打开哪个场景 |
 | `--gallery` | 启动就打开画廊（截图用） |
 | `--example <id>` | 内置样例 id（见下）；`--example AUG` 或任何三联体直接读那个密码子 |
 | `--turn <槽位>` | 启动时把控制条上的按钮按一下，可重复：`--turn 1 --turn 1` 按两次。槽位从 0 数，最多三格 |
@@ -355,7 +367,7 @@ cargo run -p helixplay-app -- --scene tree --windowed    # 直接打开树场景
 改界面或讲义文案后要重拍时，不要一屏一条命令手跑：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools/shoot.ps1            # 三十一屏 + 讲义卡 + 画廊 → shots/review/
+powershell -ExecutionPolicy Bypass -File tools/shoot.ps1            # 三十二屏 + 讲义卡 + 画廊 → shots/review/
 powershell -ExecutionPolicy Bypass -File tools/shoot.ps1 -Set docs  # 刷新本文配图 → docs/img/
 py -3 tools/shot_stats.py bands shots/review/msa.png                # 构图先看数字，省得读整图
 ```
@@ -441,6 +453,8 @@ py -3 tools/shot_stats.py bands shots/review/msa.png                # 构图先�
 | `kmer-read` | k-mer | k=4，两条 read 共享一段核心，命中有间隔 |
 | `kmer-sloppy` | k-mer | 同一对序列，允许差一位：7 个窗口全成种子（5 个精确 + 2 个容错） |
 | `kmer-short` | k-mer | k=3，命中更多也更碎 |
+| `bwt-gattaca` | BWT | `GATTACAGATTA` 里找 `GATTA`：两段外显子式的重复，位置 0 与 7 |
+| `bwt-three-atg` | BWT | `ATGCATGCATG` 里找 `ATG`：三处分散的出现，区间缩到 3 行 |
 | `chain-repeat` | 链化 | 七个块：主对角线 4 块（`A B C D`，净 46）加一条重复带 2 块（`E F`，净 29），外加一个孤块 |
 | `wave-five` | 波前 | 16 与 17 个碱基、差 5 个编辑：两段 5 格匹配、一次两碱基插入、两处替换、一次删除 |
 | `matrix-swaps` | 打分矩阵 | `RKLAC` vs `KRDVC`：两处同类替换、一处跨类，表里 14 分，统一打分只有 -3 |
@@ -507,6 +521,7 @@ cargo run -p helixplay-core --example trace -- nj --example nj-rates        # Q 
 cargo run -p helixplay-core --example trace -- kmer --example kmer-read     # 索引 + 每个窗口的命中
 cargo run -p helixplay-core --example trace -- kmer --example kmer-sloppy   # 多一列差一位的命中
 cargo run -p helixplay-core --example trace -- kmer --k 5                   # 换窗口长度，看种子变少
+cargo run -p helixplay-core --example trace -- bwt --steps                    # 方阵、末列与逐字母缩窄
 cargo run -p helixplay-core --example trace -- dotplot --example seed-hsp    # 点阵 + 最好的那一段
 cargo run -p helixplay-core --example trace -- dotplot --k 2 --pairs         # 换种子长度，列出全部段
 cargo run -p helixplay-core --example trace -- chain --example chain-repeat --steps  # 两遍 + 每块的候选前驱

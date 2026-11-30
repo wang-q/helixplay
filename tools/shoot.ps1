@@ -32,7 +32,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $exe = Join-Path $root 'target/debug/helixplay.exe'
 $clock = [System.Diagnostics.Stopwatch]::StartNew()
 
-$scenes = @('codon', 'frames', 'magic', 'change', 'tour', 'dp', 'edit', 'matrix', 'align', 'splice', 'kmer', 'dotplot', 'chain', 'wave', 'digest', 'reversal', 'sbh', 'sketch', 'tree', 'nj', 'fitch', 'cluster', 'taxonomy', 'motif', 'msa', 'poa', 'rna', 'microbe', 'spectrum', 'hmm', 'evalue')
+$scenes = @('codon', 'frames', 'magic', 'change', 'tour', 'dp', 'edit', 'matrix', 'align', 'splice', 'kmer', 'bwt', 'dotplot', 'chain', 'wave', 'digest', 'reversal', 'sbh', 'sketch', 'tree', 'nj', 'fitch', 'cluster', 'taxonomy', 'motif', 'msa', 'poa', 'rna', 'microbe', 'spectrum', 'hmm', 'evalue')
 $end = '9999'
 
 # README images. The align entry stops at tick 48, the last step of the filling
@@ -52,6 +52,7 @@ $docs = @(
     @{ File = 'nj.jpg'; Scene = 'nj'; Tick = '3' }
     @{ File = 'fitch.jpg'; Scene = 'fitch'; Tick = $end }
     @{ File = 'kmer.jpg'; Scene = 'kmer'; Tick = $end }
+    @{ File = 'bwt.jpg'; Scene = 'bwt'; Tick = $end }
     @{ File = 'dotplot.jpg'; Scene = 'dotplot'; Tick = $end }
     @{ File = 'msa.jpg'; Scene = 'msa'; Tick = $end }
     @{ File = 'poa.jpg'; Scene = 'poa'; Tick = $end }
