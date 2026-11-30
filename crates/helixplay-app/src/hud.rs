@@ -320,6 +320,8 @@ fn phase_text(demo: &Demo, tick: usize, len: usize, loc: &Loc) -> String {
         Phase::Estimate => loc.text(Key::PhaseEstimate),
         Phase::Link => loc.text(Key::PhaseLink),
         Phase::Weigh => loc.text(Key::PhaseWeigh),
+        Phase::Tally => loc.text(Key::PhaseTally),
+        Phase::Score => loc.text(Key::PhaseScore),
     };
     format!("{phase} · {} {}/{}", loc.text(Key::Tick), tick + 1, len)
 }

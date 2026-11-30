@@ -11,6 +11,7 @@
 //! learn the new scene's name.
 
 pub mod align;
+pub mod blosum;
 pub mod bwt;
 pub mod chain;
 pub mod change;
@@ -78,6 +79,8 @@ pub enum Scene {
     Edit,
     /// Substitution scores: what one aligned column is worth.
     Matrix,
+    /// Where those scores come from: count the pairs, then log the ratio.
+    Blosum,
     /// Scoring-based sequence alignment.
     Align,
     /// cDNA against the genome it was spliced from: a jump between GT and AG.
@@ -251,6 +254,10 @@ pub enum Phase {
     Weigh,
     /// Phasing: one read tying two sites, or failing to.
     Link,
+    /// Counting pairs into a table, one aligned column per tick.
+    Tally,
+    /// Turning those counts into scores: the share, then the log.
+    Score,
 }
 
 /// What every scene publishes about itself: the gallery needs this without
@@ -280,7 +287,7 @@ impl Meta {
 }
 
 /// Every scene's metadata, in [`Scene::ALL`] order.
-pub static META: [&Meta; 36] = [
+pub static META: [&Meta; 37] = [
     &codon::META,
     &frames::META,
     &magic::META,
@@ -289,6 +296,7 @@ pub static META: [&Meta; 36] = [
     &dp::META,
     &edit::META,
     &matrix::META,
+    &blosum::META,
     &align::META,
     &splice::META,
     &kmer::META,
@@ -321,7 +329,7 @@ pub static META: [&Meta; 36] = [
 
 impl Scene {
     /// Every scene, in the order the gallery lists them.
-    pub const ALL: [Scene; 36] = [
+    pub const ALL: [Scene; 37] = [
         Scene::Codon,
         Scene::Frames,
         Scene::Magic,
@@ -330,6 +338,7 @@ impl Scene {
         Scene::Dp,
         Scene::Edit,
         Scene::Matrix,
+        Scene::Blosum,
         Scene::Align,
         Scene::Splice,
         Scene::Kmer,
@@ -606,7 +615,7 @@ pub trait Driver: Send + Sync {
 #[derive(Resource)]
 pub struct Demo {
     scene: Scene,
-    drivers: [Box<dyn Driver>; 36],
+    drivers: [Box<dyn Driver>; 37],
     /// Example id from the command line that matched nothing.
     pub unknown_example: Option<String>,
     /// `--param` name no scene took, reported once at startup.
@@ -630,6 +639,7 @@ impl Demo {
                 Box::new(dp::State::new(options)),
                 Box::new(edit::State::new(options)),
                 Box::new(matrix::State::new(options)),
+                Box::new(blosum::State::new(options)),
                 Box::new(align::State::new(options)),
                 Box::new(splice::State::new(options)),
                 Box::new(kmer::State::new(options)),
@@ -864,6 +874,8 @@ pub enum ViewMarker {
     Sbh,
     /// Entity belongs to the substitution matrix.
     Matrix,
+    /// Entity belongs to the counted table.
+    Blosum,
     /// Entity belongs to the k-means plot.
     Cluster,
     /// Entity belongs to the motif search.
@@ -935,6 +947,7 @@ impl Plugin for ViewPlugin {
                 kmer::sync.run_if(in_kmer),
                 dotplot::sync.run_if(in_dotplot),
                 matrix::sync.run_if(in_matrix),
+                blosum::sync.run_if(in_blosum),
                 nj::sync.run_if(in_nj),
                 fitch::sync.run_if(in_fitch),
                 cluster::sync.run_if(in_cluster),
@@ -973,6 +986,7 @@ impl Plugin for ViewPlugin {
                 quant::sync.run_if(in_quant),
                 phred::sync.run_if(in_phred),
                 phase::sync.run_if(in_phase),
+                blosum::sync.run_if(in_blosum),
             )
                 .in_set(Frame::Paint),
         );
@@ -1093,7 +1107,11 @@ fn in_phase(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Phase
 }
 
-/// True while the substitution matrix is open.
+/// True while the counted table is open.
+fn in_blosum(demo: Res<Demo>) -> bool {
+    demo.scene() == Scene::Blosum
+}
+
 fn in_matrix(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Matrix
 }
@@ -1426,6 +1444,7 @@ mod tests {
                 Category::GeneticCode,
                 Category::Basics,
                 Category::Basics,
+                Category::Pairwise,
                 Category::Pairwise,
                 Category::Pairwise,
                 Category::Pairwise,

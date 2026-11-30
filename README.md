@@ -46,6 +46,11 @@
   自己最好看，所以对角线永远是这一行最大的数。右边一条比对逐列回表：字母按"同一个 / 同类 /
   跨类"上色，用到的格子同时被框住，每列的分数并排写着，加起来就是这条比对的 14 分。控制条上的「价目表」换成统一打分那张表——对角线
   `+1`、其余全 `-1`，同一屏就能看出它把化学差别全丢了。
+- **对数优势**：上一屏那张表的数是从哪来的？六条序列排成十列，每列六个字母配成十五对，
+  一百五十对落进 4×4 的格子；然后每一格除以「随机该出现多少次」，再取对数。`E–E` 比 `L–E`
+  只多一对，一个是 `+0.2`、一个是 `-2.1`——分数是比随机多多少，不是数了多少。第二个样例把
+  同样的三条各数两遍：对角被灌满、`I–E` 一次也没数到，正好说明真实的 BLOSUM 为什么要先按
+  62% 相似度聚类。
 - **序列比对**：Needleman–Wunsch（全局）、前缀比对（两端可不用完）与 Smith–Waterman
   （局部），控制条上的「模式」依次切换。每一格显示得分，当前格的三个候选来源（对角 / 上 / 左）用箭头
   标出，右上角实时显示当前最高分、一致度、匹配 / 错配 / 空位。回溯阶段逐格揭示路径与最终
@@ -258,6 +263,8 @@
 
 ![画廊](docs/img/gallery.jpg)
 
+![对数优势：数得最多的一对不是最高分](docs/img/blosum.jpg)
+
 ![序列比对：填表阶段](docs/img/align.jpg)
 
 填满之后逐格回溯，把路径重新走一遍，并在表格下方拼出对齐结果：
@@ -360,14 +367,14 @@ Q30 下 315 万种），右边那座钟形是全深峰；三根竖线标出半�
 先按哪个键才能看到最值得看的那一步。卡片只读，`Esc` 或 `T` 关掉，`G` 换场景，`L` 中英
 切换；换场景后内容是下一个场景的。启动时默认不弹，底部提示行一直写着 `T 讲义`。
 
-三十六屏三十六份，各写在自己那一屏的文件里（`crates/helixplay-app/src/scene/<场景>.rs` 的
+三十七屏三十七份，各写在自己那一屏的文件里（`crates/helixplay-app/src/scene/<场景>.rs` 的
 `HANDOUT_n` 常量，中英各一句），按场景排成 2–4 段：密码子两段；游客、最小表、动态编程、排序反转、
-部分酶切、测序拼接、六种读框、打分矩阵、k 均值聚类、邻接法、小简约、共同 motif、多序列比对、隐马氏、剪接联配、转录本定量、碱基质量、单倍型定相三段；换零钱、
+部分酶切、测序拼接、六种读框、打分矩阵、对数优势、k 均值聚类、邻接法、小简约、共同 motif、多序列比对、隐马氏、剪接联配、转录本定量、碱基质量、单倍型定相三段；换零钱、
 编辑距离、比对、k-mer 种子、细菌的频谱、k-mer 频谱、点阵与种子、链化、波前、建树、RNA、部分序比对、分类树、sketch 距离、比对显著性四段。不设固定小节，
 简单的屏不必凑满四节，难的屏也不会被四个框压成四句。写法照展签与图注的规矩：一段一件
 事、先说要紧的、每个颜色和线型都有交代、末段先让你猜再看结果；依据见
 [`docs/REFERENCE.md`](docs/REFERENCE.md) §5。`cargo test` 会查段数、不重复、中英不缺，
-单段不超过 80 字（英文 240 字符），并确认三十六屏不是同一个段数。
+单段不超过 80 字（英文 240 字符），并确认三十七屏不是同一个段数。
 
 ![讲义卡：换零钱](docs/img/handout.jpg)
 
@@ -388,7 +395,7 @@ cargo run -p helixplay-app -- --scene tree --windowed    # 直接打开树场景
 
 | 参数 | 说明 |
 | --- | --- |
-| `--scene codon\|frames\|magic\|change\|tour\|digest\|reversal\|sbh\|dp\|edit\|align\|splice\|kmer\|bwt\|dotplot\|chain\|net\|wave\|matrix\|sketch\|tree\|nj\|fitch\|cluster\|taxonomy\|motif\|msa\|poa\|rna\|microbe\|spectrum\|hmm\|evalue\|quant\|phred\|phase` | 打开哪个场景 |
+| `--scene codon\|frames\|magic\|change\|tour\|dp\|edit\|matrix\|blosum\|align\|splice\|kmer\|bwt\|dotplot\|chain\|net\|wave\|digest\|reversal\|sbh\|sketch\|tree\|nj\|fitch\|cluster\|taxonomy\|motif\|msa\|poa\|rna\|microbe\|spectrum\|hmm\|evalue\|quant\|phred\|phase` | 打开哪个场景 |
 | `--gallery` | 启动就打开画廊（截图用） |
 | `--example <id>` | 内置样例 id（见下）；`--example AUG` 或任何三联体直接读那个密码子 |
 | `--turn <槽位>` | 启动时把控制条上的按钮按一下，可重复：`--turn 1 --turn 1` 按两次。槽位从 0 数，最多三格 |
@@ -416,7 +423,7 @@ cargo run -p helixplay-app -- --scene tree --windowed    # 直接打开树场景
 改界面或讲义文案后要重拍时，不要一屏一条命令手跑：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools/shoot.ps1            # 三十六屏 + 讲义卡 + 画廊 → shots/review/
+powershell -ExecutionPolicy Bypass -File tools/shoot.ps1            # 三十七屏 + 讲义卡 + 画廊 → shots/review/
 powershell -ExecutionPolicy Bypass -File tools/shoot.ps1 -Set docs  # 刷新本文配图 → docs/img/
 py -3 tools/shot_stats.py bands shots/review/msa.png                # 构图先看数字，省得读整图
 ```
@@ -508,6 +515,8 @@ py -3 tools/shot_stats.py bands shots/review/msa.png                # 构图先�
 | `wave-five` | 波前 | 16 与 17 个碱基、差 5 个编辑：两段 5 格匹配、一次两碱基插入、两处替换、一次删除 |
 | `matrix-swaps` | 打分矩阵 | `RKLAC` vs `KRDVC`：两处同类替换、一处跨类，表里 14 分，统一打分只有 -3 |
 | `matrix-gap` | 打分矩阵 | `ACDEFGHIK` vs `ACDFGHIK`：少一个残基，表的最后一行要读一次空位 |
+| `blosum-core` | 对数优势 | 六条各不相同的序列：`L–I` 30 对 `+1.4`、`L–E` 9 对 `-2.1`，四种字母各占四分之一 |
+| `blosum-copies` | 对数优势 | 同样的三条各数两遍：对角被灌满，`I–E` 一次也没数到（`-inf`） |
 | `apes` | 树 | 四种人科序列，12 个位点 |
 | `strains` | 树 | 六个菌株，16 个位点 |
 | `nj-rates` | 邻接法 | 四条序列，速率不同：叶子落在三个不同深度 |

@@ -15,6 +15,10 @@ use clap::{Parser, Subcommand};
 use helixplay_core::align::{
     AlignMode, AlignTrace, EXAMPLES as ALIGN_EXAMPLES, GapCost, align_with,
 };
+use helixplay_core::blosum::{
+    EXAMPLES as BLOSUM_EXAMPLES, LETTERS as BLOSUM_LETTERS, Stage as BlosumStage,
+    index_of as blosum_index, trace as blosum_trace,
+};
 use helixplay_core::bwt::{EXAMPLES as BWT_EXAMPLES, Index as BwtIndex};
 use helixplay_core::chain::{
     EXAMPLES as CHAIN_EXAMPLES, GRID as CHAIN_GRID, Trace as ChainTrace,
@@ -166,6 +170,15 @@ enum Command {
         /// Example id (see `examples`).
         #[arg(long, default_value = "phred-poll")]
         example: String,
+    },
+    /// Print a block, the pairs counted in it, and the scores they give.
+    Blosum {
+        /// Example id (see `examples`).
+        #[arg(long, default_value = "blosum-core")]
+        example: String,
+        /// Print every column instead of the totals.
+        #[arg(long)]
+        steps: bool,
     },
     /// Align two sequences given on the command line.
     Pair {
@@ -522,6 +535,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .find(|entry| entry.id == example)
                 .ok_or_else(|| format!("unknown example '{example}'"))?;
             print_phred(entry);
+        }
+        Command::Blosum { example, steps } => {
+            let entry = BLOSUM_EXAMPLES
+                .iter()
+                .copied()
+                .find(|entry| entry.id == example)
+                .ok_or_else(|| format!("unknown example '{example}'"))?;
+            print_blosum(entry, steps);
         }
         Command::Codon { triplet, all } => print_codon(&triplet, all)?,
         Command::Frames { example } => {
@@ -1231,6 +1252,25 @@ fn examples() {
             entry.sites.len(),
             entry.reads.len(),
             last.depth(entry.focal)
+        );
+    }
+    println!("substitution table examples");
+    for entry in BLOSUM_EXAMPLES {
+        let trace = blosum_trace(entry);
+        let last = trace.step(trace.timeline_len() - 1);
+        println!(
+            "  {:<14} {} / {:<28} {} rows, {} columns, {} pairs{}",
+            entry.id,
+            entry.zh,
+            entry.en,
+            entry.rows.len(),
+            entry.columns(),
+            last.counts.total,
+            if last.counts.score(1, 3).is_none() {
+                ", I/E never counted"
+            } else {
+                ""
+            }
         );
     }
 }
@@ -3084,5 +3124,116 @@ fn print_phred(entry: &'static helixplay_core::phred::Example) {
         last.error(),
         last.q(),
         if last.disagrees() { "DISAGREE" } else { "" }
+    );
+}
+
+/// Prints one block, the pairs counted column by column, and the table those
+/// counts turn into.
+fn print_blosum(entry: &'static helixplay_core::blosum::Example, steps: bool) {
+    let trace = blosum_trace(entry);
+    let last = trace.step(trace.timeline_len() - 1);
+    let counts = last.counts;
+    println!("example   {}  {}", entry.id, entry.en);
+    println!("question  {}", entry.question);
+    println!("          {}", entry.question_en);
+    println!();
+    println!(
+        "block     {} rows, {} columns",
+        entry.rows.len(),
+        entry.columns()
+    );
+    for row in entry.rows {
+        println!("  {row}");
+    }
+    println!();
+    println!("pairs     {} per column, {} in all", 15, counts.total);
+
+    if steps {
+        println!();
+        println!("columns");
+        for column in 0..entry.columns() {
+            let step = trace.step(column + 1);
+            let added = step.added.expect("a counted column");
+            let mut moved = Vec::new();
+            for (x, first) in BLOSUM_LETTERS.iter().enumerate() {
+                for (y, second) in BLOSUM_LETTERS.iter().enumerate().skip(x) {
+                    if added.cells[x][y] > 0 {
+                        moved.push(format!("{first}{second}+{}", added.cells[x][y]));
+                    }
+                }
+            }
+            let letters: String = (0..entry.rows.len())
+                .map(|row| entry.letter(row, column))
+                .collect();
+            println!("  {:>2}  {letters}  {}", column + 1, moved.join(" "));
+        }
+    }
+
+    println!();
+    println!("ticks");
+    for tick in 0..trace.timeline_len() {
+        let step = trace.step(tick);
+        let stage = match step.stage {
+            BlosumStage::Ask => "ask",
+            BlosumStage::Count => "count",
+            BlosumStage::Share => "share",
+            BlosumStage::Log => "log",
+            BlosumStage::Report => "report",
+        };
+        println!(
+            "  {tick:<3} {stage:<7} {}/{} columns  {} pairs",
+            step.counted,
+            entry.columns(),
+            step.counts.total
+        );
+    }
+
+    println!();
+    println!("table (pairs / expected / ratio / score)");
+    print!("  {:<3}", "");
+    for letter in BLOSUM_LETTERS {
+        print!(" {letter:>14}");
+    }
+    println!();
+    for (x, letter) in BLOSUM_LETTERS.iter().enumerate() {
+        print!("  {letter:<3}");
+        for (y, pairs) in counts.cells[x].iter().enumerate() {
+            let score = match counts.score(x, y) {
+                Some(score) => format!("{score:+.1}"),
+                None => "-inf".to_owned(),
+            };
+            print!(
+                " {:>3}/{:<5.2}/{:>4}/{:<3}",
+                pairs,
+                counts.expected(x, y),
+                match counts.ratio(x, y) {
+                    Some(ratio) => format!("{ratio:.2}"),
+                    None => "-".to_owned(),
+                },
+                score
+            );
+        }
+        println!();
+    }
+    println!();
+    let q: Vec<String> = BLOSUM_LETTERS
+        .iter()
+        .zip(counts.q())
+        .map(|(letter, share)| format!("{letter} {share:.3}"))
+        .collect();
+    println!("letters   {}", q.join("  "));
+
+    let (a, b) = entry.focal;
+    let x = blosum_index(a).expect("letter");
+    let y = blosum_index(b).expect("letter");
+    println!(
+        "focal     {a}/{b} {} pairs, {:.2} expected, {:.3} times chance, {} score",
+        counts.cells[x][y],
+        counts.expected(x, y),
+        counts.ratio(x, y).unwrap_or(0.0),
+        match counts.score(x, y) {
+            Some(score) => format!("{score:+.1}"),
+            None => "-inf".to_owned(),
+        }
     );
 }
