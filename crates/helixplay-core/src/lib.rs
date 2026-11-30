@@ -24,6 +24,7 @@ pub mod magic;
 pub mod matrix;
 pub mod motif;
 pub mod msa;
+pub mod net;
 pub mod nj;
 pub mod poa;
 pub mod reversal;

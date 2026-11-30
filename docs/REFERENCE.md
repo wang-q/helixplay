@@ -605,6 +605,8 @@ Flash Player 在 2020 年底停止支持、Win11 已移除，原文件双击打�
 | `BURROWS-WHEELER` | Burrows & Wheeler (1994)：块排序变换与反变换（见 §18） | `crates/helixplay-core/src/bwt.rs`、`docs/BASICS.md` §29 |
 | `FERRAGINA-MANZINI` | Ferragina & Manzini (2000, 2005)：FM-index、`Occ` + `C` 的后向搜索（见 §18.4） | `Index::search()` 与屏上的两个计数 |
 | `BWA` | Li & Durbin (2009)：BWT 索引在测序里的实际用法，`kmer` 与 BWT 的分界（见 §18.4） | 未搬；判断依据 |
+| `UCSC-NET` | Schwartz et al. (2003)、Kent et al. (2003)：chain/net 两级结构（见 §19） | `crates/helixplay-core/src/net.rs`、`docs/BASICS.md` §30 |
+| `NET-FORMAT` | UCSC "Net Format"：`fill` / `gap` 的字段与缩进规则（见 §19.4） | 缩进树由 `trace net --steps` 打印 |
 
 ---
 
@@ -1190,3 +1192,52 @@ Ferragina 与 Manzini 2000 年把这件事做成了索引（FM-index）：最后
   transform", *Bioinformatics* 25(14), 1754–1760 (2009)：BWA，这套索引在测序里真正被用起来
   的样子（`HANDOFF.md` 里"与 `kmer` 是否重叠"那个判断，对着这一篇读最清楚：
   BWA 的种子也是 k-mer，但它查的是 BWT 上的区间，不是另一张 k-mer 表）。
+
+## 19. net 层级（`UCSC-NET`）
+
+### 19.1 是什么
+
+两条基因组的比对跑完，得到的不是"一张对齐"，而是成千上万条链（chain）。这些链在参考序列上
+互相重叠，同一段可能被十条链分别主张。UCSC 的 net 就是把它们**组织成一棵树**：按分数从高到低
+把链插进参考序列的空位里，先插的占住一段，剩下的空位——它两边的、以及它自己两块之间的——
+留给后面的链，落一次深一层。最后留下的是"这一段由谁解释、下一层又是谁"的层级记录。
+
+格式就是这段说明本身：`net` 一行给染色体与长度，下面 `fill` 与 `gap` 交替缩进，**缩进几格就是
+第几层**。一条 `fill` 带查询侧的染色体、起点、链号、分数、对齐碱基数与一串注释（`type`、
+`qDup`、`qFar`、`tN`、`qR`……），`gap` 说明它跳过的范围。
+
+### 19.2 我们取用的
+
+- **按分数降序逐个插入**（`pgr` 的 `ChainNet::add_chain` → `add_chain_core` → `fill_space`）：
+  每一步只做一件事——找出现在哪些空位还覆盖着这条链，把它放进去，再把腾出来的部分登记成新空位。
+- **空位的三种来源**：链左边剩下的、右边剩下的（与父空位同层），以及链**自己两块之间**的缝
+  （深一层）。屏上的三层就是这么来的。
+- **装不下就拒**。这是 net 与 chain 最不一样的地方：`chain` 的产物里每条块都被用上，net 的
+  产物里必然有链被丢掉。
+- **两个样例**：`net-three-levels`（五条进网、三层、一条被拒）、`net-one-level`（一条占满全段，
+  其余全被拒，层数停在 1）。
+
+### 19.3 我们改的、没搬的
+
+- **只做参考一侧**。真实 net 有 target net 与 query net 两份（`add_chain` 与 `add_chain_as_q`），
+  屏上只画参考那一侧；查询侧的坐标、方向、反号处理全部拿掉了。
+- **一条链不跨空位**。真实构建器对一条落在多个空位上的链按边界切开，逐段填；这里整条拒掉。
+  样例保证不会出现这种情况。
+- **一个块 = 一个连续对齐段**。真实链的块之间还带 `dt` / `dq` 的间隔记录，屏上只用参考侧的
+  间隔，查询侧不管。
+- **没有分数重算、没有过滤**。真实工具按 subchain 重新打分（`finalize.rs`）、按 `minSpace` /
+  `minFill` / `minScore` 剪枝（`filter.rs`）、按 `qDup` 分同源层级（`syntenic.rs`）；屏上分数
+  进队时是什么就是什么，只有一个最小空位长度（2）。
+- **没画 UCSC 文本格式**。屏上是条形图，`trace net --steps` 打的才是缩进树——两者一一对应，
+  但一屏放不下两份。
+
+### 19.4 出处
+
+- Schwartz, S. et al., "Human–mouse alignments with BLASTZ", *Genome Research* 13(1), 103–107
+  (2003)：`axtChain` 与 `axtNet` 的出处，chain/net 两级结构的工业来源。
+- Kent, W.J. et al., "The Human Genome Browser at UCSC", *Genome Research* 13(6), 996–1006
+  (2003)：net 作为浏览器里的比对层级表示。
+- UCSC, "Net Format"（`genome.ucsc.edu/goldenPath/help/net.html`）：字段定义与缩进规则，
+  `fill` 与 `gap` 的每一列都在这里。
+- 本地实现：`pgr/src/libs/chain/net/`（`builder.rs` 的 `find_spaces` / `fill_space`、
+  `types.rs` 的 `Gap` / `Fill`、`writer.rs` 的缩进输出）。讲义没有这一课。

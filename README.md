@@ -6,7 +6,7 @@
 意味着功能也像。下面这些表，就是把「像」算成一个数。
 
 按 `G` 打开画廊选场景，`T` 看这一屏的讲义。画廊分十段：**遗传密码子**（生物学起点：怎么读、从哪读起，和为什么是二十）、
-**基础**（两个网格热身）、**双序列比对**（同一张表，从最小表走到编辑距离、价目表和打分，再加一屏剪接联配、一屏种子索引与它的 BWT 对照、一屏链化与一屏波前）、
+**基础**（两个网格热身）、**双序列比对**（同一张表，从最小表走到编辑距离、价目表和打分，再加一屏剪接联配、一屏种子索引与它的 BWT 对照、一屏链化、一屏 net 层级与一屏波前）、
 **图谱与重排**（网格装不下的问题：靠搜索树、翻转和走图）、**距离与聚类**（不用比对的 sketch 距离、UPGMA、邻接法、字符法建树与 k 均值）、**分类学**（真树上怎么走、
 怎么读、怎么剪）、**多序列比对**（几条序列
 拼成一块）、**结构预测**（一条序列自己跟自己配）、**基因组调查**（不打表，数一遍测序结果就知道基因组多大：先一条细菌，再一条真核）、
@@ -81,6 +81,15 @@
   前驱总分 − 间隙，主对角线四块连成 `A B C D`，`70 − 24 =` **+46**，两遍差 51 分。
   重复带自己那条链（`E F`，净 29）会作为第二条链留着——把 `E` 让出去才换来 46，不亏。
   控制条上没有旋钮：这一屏只有一个样例，价目写在讲义里（一碱基一分、空一格一分）。
+- **net 层级**：上一屏给出一条链，可库里一节染色体就能出几十条，它们互相重叠、抢同一段参考。
+  这一屏的答案不是一个赢家，是一棵**树**：参考轴 60 格，六条链按分数排队，最高分那条先占住
+  `0..28`（它自己两块之间留下 `12..15`），后面每条只许落进还空着的地方——落在左右剩下的，
+  还是同一层；落在某条链两块之间的，就深一层。所以 `B1` 进 `28..60`、`C1` 进 `B1` 的缝、
+  `E1` 进 `A1` 的缝、`D1` 进 `C1` 的缝，五条链压了三层，覆盖 55 / 60。
+  第六条 `F1` 要 `12..15`，可 `13..15` 已被占去、剩下的一个位置不够塞——它进屏底那行
+  「没进 net」。**被拒不是算错**，net 记录的就是"什么被放进了哪里"。第二个样例把这件事推到
+  极端：一条链占满整段，其余全被拒，层数停在 1——层由空位决定，不由链数决定。
+  控制条上没有旋钮：这一屏只有一个顺序（分数从高到低），一个最小空位（2 个位置）。
 - **波前**：链化之前那张编辑距离表，换个轴再走一遍。不按行填，按"已经付了几次编辑"分层：
   第 d 波只碰付得起 d 次编辑的格子，每条对角线只留走得最远的那一个（匹配段免费滑过去）。
   所以第 d 波正好 `2d + 1` 格，走到第 d 波时一共 `(d+1)²` 格——这一屏 `d = 5`，36 格，
@@ -257,6 +266,11 @@ k-mer 种子那屏：上面是 k-mer 索引，中间是查询窗口，命中的�
 
 ![BWT：排序方阵、最后一列与区间](docs/img/bwt.jpg)
 
+net 那一屏把参考串成一条轴，比对结果一层一层往下码：同一段参考可以被三层不同来源解释，
+条中间的深色缝就是它留给下一层的空位：
+
+![net：三层条带与一条被拒的链](docs/img/net.jpg)
+
 点阵那屏把两条序列当坐标轴：点连成的斜线才是"像"的地方，够长的斜线延伸到两头，橙红格是
 延伸时容许的那两个错配：
 
@@ -311,14 +325,14 @@ Q30 下 315 万种），右边那座钟形是全深峰；三根竖线标出半�
 先按哪个键才能看到最值得看的那一步。卡片只读，`Esc` 或 `T` 关掉，`G` 换场景，`L` 中英
 切换；换场景后内容是下一个场景的。启动时默认不弹，底部提示行一直写着 `T 讲义`。
 
-三十二屏三十二份，各写在自己那一屏的文件里（`crates/helixplay-app/src/scene/<场景>.rs` 的
+三十三屏三十三份，各写在自己那一屏的文件里（`crates/helixplay-app/src/scene/<场景>.rs` 的
 `HANDOUT_n` 常量，中英各一句），按场景排成 2–4 段：密码子两段；游客、最小表、动态编程、排序反转、
 部分酶切、测序拼接、六种读框、打分矩阵、k 均值聚类、邻接法、小简约、共同 motif、多序列比对、隐马氏、剪接联配三段；换零钱、
 编辑距离、比对、k-mer 种子、细菌的频谱、k-mer 频谱、点阵与种子、链化、波前、建树、RNA、部分序比对、分类树、sketch 距离、比对显著性四段。不设固定小节，
 简单的屏不必凑满四节，难的屏也不会被四个框压成四句。写法照展签与图注的规矩：一段一件
 事、先说要紧的、每个颜色和线型都有交代、末段先让你猜再看结果；依据见
 [`docs/REFERENCE.md`](docs/REFERENCE.md) §5。`cargo test` 会查段数、不重复、中英不缺，
-单段不超过 80 字（英文 240 字符），并确认三十二屏不是同一个段数。
+单段不超过 80 字（英文 240 字符），并确认三十三屏不是同一个段数。
 
 ![讲义卡：换零钱](docs/img/handout.jpg)
 
@@ -339,7 +353,7 @@ cargo run -p helixplay-app -- --scene tree --windowed    # 直接打开树场景
 
 | 参数 | 说明 |
 | --- | --- |
-| `--scene codon\|frames\|magic\|change\|tour\|digest\|reversal\|sbh\|dp\|edit\|align\|splice\|kmer\|bwt\|dotplot\|chain\|wave\|matrix\|sketch\|tree\|nj\|fitch\|cluster\|taxonomy\|motif\|msa\|poa\|rna\|microbe\|spectrum\|hmm\|evalue` | 打开哪个场景 |
+| `--scene codon\|frames\|magic\|change\|tour\|digest\|reversal\|sbh\|dp\|edit\|align\|splice\|kmer\|bwt\|dotplot\|chain\|net\|wave\|matrix\|sketch\|tree\|nj\|fitch\|cluster\|taxonomy\|motif\|msa\|poa\|rna\|microbe\|spectrum\|hmm\|evalue` | 打开哪个场景 |
 | `--gallery` | 启动就打开画廊（截图用） |
 | `--example <id>` | 内置样例 id（见下）；`--example AUG` 或任何三联体直接读那个密码子 |
 | `--turn <槽位>` | 启动时把控制条上的按钮按一下，可重复：`--turn 1 --turn 1` 按两次。槽位从 0 数，最多三格 |
@@ -367,7 +381,7 @@ cargo run -p helixplay-app -- --scene tree --windowed    # 直接打开树场景
 改界面或讲义文案后要重拍时，不要一屏一条命令手跑：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools/shoot.ps1            # 三十二屏 + 讲义卡 + 画廊 → shots/review/
+powershell -ExecutionPolicy Bypass -File tools/shoot.ps1            # 三十三屏 + 讲义卡 + 画廊 → shots/review/
 powershell -ExecutionPolicy Bypass -File tools/shoot.ps1 -Set docs  # 刷新本文配图 → docs/img/
 py -3 tools/shot_stats.py bands shots/review/msa.png                # 构图先看数字，省得读整图
 ```
@@ -484,6 +498,8 @@ py -3 tools/shot_stats.py bands shots/review/msa.png                # 构图先�
 | `sbh-five` | 测序拼接 | `{ATC CCA CAG TCC AGT}`：六点五边的一条直链，拼回 `ATCCAGT` |
 | `sbh-unique` | 测序拼接 | `{ATG AGG TGC TCC GTC GGT GCA CAG}`：八条读串，答案唯一（`ATGCAGGTCC`） |
 | `sbh-two` | 测序拼接 | 同一堆八条读串有两条欧拉路径：`ATGGCGTGCA` 与 `ATGCGTGGCA` |
+| `net-three-levels` | net | 六条链压三层：五条进网、一条被拒（`12..15` 只剩 1 个位置） |
+| `net-one-level` | net | 一条链占满 `0..54`，其余一条全占的、一条挤不进来的都被拒，层数停在 1 |
 | `cluster-chain` | k 均值聚类 | 15 个点排成一条斜带：没有显然的分法，循环要走四轮才停 |
 | `cluster-blobs` | k 均值聚类 | 三团分得开：一分配就对，重算一次就停（k=3 时误差 4.69） |
 | `cluster-trap` | k 均值聚类 | 同样三团，初始两个中心落进左边那团：顶上那团始终没中心，误差 31.64 |
@@ -525,6 +541,7 @@ cargo run -p helixplay-core --example trace -- bwt --steps                    # 
 cargo run -p helixplay-core --example trace -- dotplot --example seed-hsp    # 点阵 + 最好的那一段
 cargo run -p helixplay-core --example trace -- dotplot --k 2 --pairs         # 换种子长度，列出全部段
 cargo run -p helixplay-core --example trace -- chain --example chain-repeat --steps  # 两遍 + 每块的候选前驱
+cargo run -p helixplay-core --example trace -- net --steps                     # 队列、每次尝试与缩进树
 cargo run -p helixplay-core --example trace -- wave --steps                # 每一波的全部 head + 最优路径
 cargo run -p helixplay-core --example trace -- msa --example msa-reads      # 每次合并后的行
 cargo run -p helixplay-core --example trace -- motif --steps                # 64 种窗口搭配逐个打分

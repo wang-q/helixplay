@@ -30,6 +30,7 @@ pub mod matrix;
 pub mod microbe;
 pub mod motif;
 pub mod msa;
+pub mod net;
 pub mod nj;
 pub mod poa;
 pub mod reversal;
@@ -86,6 +87,8 @@ pub enum Scene {
     DotPlot,
     /// Chaining: stitching those pairs into one ordered chain.
     Chain,
+    /// Netting: which chain explains which stretch, level by level.
+    Net,
     /// Wavefront: the same table walked by edit count.
     Wave,
     /// Partial digest: the cut sites behind a pile of fragment lengths.
@@ -228,6 +231,8 @@ pub enum Phase {
     Fall,
     /// Burrows-Wheeler: one pattern letter cutting the band of candidate rows.
     Narrow,
+    /// Netting: one chain landing in a space a better chain left free.
+    Nest,
 }
 
 /// What every scene publishes about itself: the gallery needs this without
@@ -257,7 +262,7 @@ impl Meta {
 }
 
 /// Every scene's metadata, in [`Scene::ALL`] order.
-pub static META: [&Meta; 32] = [
+pub static META: [&Meta; 33] = [
     &codon::META,
     &frames::META,
     &magic::META,
@@ -272,6 +277,7 @@ pub static META: [&Meta; 32] = [
     &bwt::META,
     &dotplot::META,
     &chain::META,
+    &net::META,
     &wave::META,
     &digest::META,
     &reversal::META,
@@ -294,7 +300,7 @@ pub static META: [&Meta; 32] = [
 
 impl Scene {
     /// Every scene, in the order the gallery lists them.
-    pub const ALL: [Scene; 32] = [
+    pub const ALL: [Scene; 33] = [
         Scene::Codon,
         Scene::Frames,
         Scene::Magic,
@@ -309,6 +315,7 @@ impl Scene {
         Scene::Bwt,
         Scene::DotPlot,
         Scene::Chain,
+        Scene::Net,
         Scene::Wave,
         Scene::Digest,
         Scene::Reversal,
@@ -575,7 +582,7 @@ pub trait Driver: Send + Sync {
 #[derive(Resource)]
 pub struct Demo {
     scene: Scene,
-    drivers: [Box<dyn Driver>; 32],
+    drivers: [Box<dyn Driver>; 33],
     /// Example id from the command line that matched nothing.
     pub unknown_example: Option<String>,
     /// `--param` name no scene took, reported once at startup.
@@ -605,6 +612,7 @@ impl Demo {
                 Box::new(bwt::State::new(options)),
                 Box::new(dotplot::State::new(options)),
                 Box::new(chain::State::new(options)),
+                Box::new(net::State::new(options)),
                 Box::new(wave::State::new(options)),
                 Box::new(digest::State::new(options)),
                 Box::new(reversal::State::new(options)),
@@ -807,6 +815,8 @@ pub enum ViewMarker {
     DotPlot,
     /// Entity belongs to the chain of hits.
     Chain,
+    /// Entity belongs to the net of fills.
+    Net,
     /// Entity belongs to the wavefront grid.
     Wave,
     /// Entity belongs to the neighbour-joining tree.
@@ -924,6 +934,7 @@ impl Plugin for ViewPlugin {
                 wave::sync.run_if(in_wave),
                 splice::sync.run_if(in_splice),
                 bwt::sync.run_if(in_bwt),
+                net::sync.run_if(in_net),
                 hmm::sync.run_if(in_hmm),
                 evalue::sync.run_if(in_evalue),
             )
@@ -999,6 +1010,11 @@ fn in_dotplot(demo: Res<Demo>) -> bool {
 /// True while the chain-of-hits screen is open.
 fn in_chain(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Chain
+}
+
+/// True while the net of fills is open.
+fn in_net(demo: Res<Demo>) -> bool {
+    demo.scene() == Scene::Net
 }
 
 /// True while the wavefront screen is open.
@@ -1359,6 +1375,7 @@ mod tests {
                 Category::GeneticCode,
                 Category::Basics,
                 Category::Basics,
+                Category::Pairwise,
                 Category::Pairwise,
                 Category::Pairwise,
                 Category::Pairwise,

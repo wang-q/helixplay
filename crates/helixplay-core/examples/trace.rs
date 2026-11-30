@@ -50,6 +50,7 @@ use helixplay_core::motif::{
     BASES as MOTIF_BASES, EXAMPLES as MOTIF_EXAMPLES, MotifTrace,
 };
 use helixplay_core::msa::{EXAMPLES as MSA_EXAMPLES, MsaTrace};
+use helixplay_core::net::{EXAMPLES as NET_EXAMPLES, trace as net_trace};
 use helixplay_core::nj::{EXAMPLES as NJ_EXAMPLES, NjTrace};
 use helixplay_core::poa::{self as poa, EXAMPLES as POA_EXAMPLES, PoaTrace};
 use helixplay_core::reversal::{EXAMPLES as REVERSAL_EXAMPLES, ReversalTrace, Strategy};
@@ -128,6 +129,15 @@ enum Command {
         #[arg(long, default_value = "bwt-gattaca")]
         example: String,
         /// Print every narrowing step instead of the summary.
+        #[arg(long)]
+        steps: bool,
+    },
+    /// Print the net: which chain takes which stretch, level by level.
+    Net {
+        /// Example id (see `examples`).
+        #[arg(long, default_value = "net-three-levels")]
+        example: String,
+        /// Print every attempt instead of the finished tree.
         #[arg(long)]
         steps: bool,
     },
@@ -457,6 +467,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .ok_or_else(|| format!("unknown example '{example}'"))?;
             print_bwt(entry, steps);
         }
+        Command::Net { example, steps } => {
+            let entry = NET_EXAMPLES
+                .iter()
+                .find(|entry| entry.id == example)
+                .ok_or_else(|| format!("unknown example '{example}'"))?;
+            print_net(entry, steps);
+        }
         Command::Codon { triplet, all } => print_codon(&triplet, all)?,
         Command::Frames { example } => {
             let entry = FRAME_EXAMPLES
@@ -765,6 +782,19 @@ fn examples() {
             index.len(),
             entry.pattern,
             search.count()
+        );
+    }
+    println!("net examples");
+    for entry in NET_EXAMPLES {
+        let trace = net_trace(&entry);
+        println!(
+            "  {:<16} {} / {:<22} {} chains, {} placed, {} levels",
+            entry.id,
+            entry.zh,
+            entry.en,
+            trace.chains().len(),
+            trace.placed_at(trace.steps().len()),
+            trace.levels_at(trace.steps().len())
         );
     }
     println!("edit-distance examples");
@@ -2646,4 +2676,99 @@ fn print_bwt(entry: &'static helixplay_core::bwt::Example, steps: bool) {
     }
     println!("          {}", entry.text);
     println!("          {}", String::from_utf8_lossy(&marks));
+}
+
+/// The queue, every attempt, then the bars that made it, level by level.
+fn print_net(entry: &'static helixplay_core::net::Example, steps: bool) {
+    let trace = net_trace(entry);
+    println!("example   {}  {}", entry.id, entry.en);
+    println!("question  {}", entry.question);
+    println!("reference {} bases", helixplay_core::net::REF);
+    println!();
+    println!("queue");
+    for (at, chain) in trace.chains().iter().enumerate() {
+        println!(
+            "  {}. {:<3} {}  score {:>4}  span {}..{}  {} aligned",
+            at + 1,
+            chain.id,
+            chain.group,
+            chain.score,
+            chain.t0,
+            chain.t1,
+            chain.aligned()
+        );
+    }
+    if steps {
+        println!();
+        println!("attempts");
+        for (at, step) in trace.steps().iter().enumerate() {
+            let chain = trace.chain(step.chain);
+            match &step.fill {
+                Some(fill) => println!(
+                    "  {}. {:<3} level {} of space {}  left {}  right {}  inner {}",
+                    at + 1,
+                    chain.id,
+                    fill.level,
+                    span_of(step.space),
+                    span_of(step.left),
+                    span_of(step.right),
+                    if step.inner.is_empty() {
+                        "-".to_string()
+                    } else {
+                        step.inner
+                            .iter()
+                            .map(|space| format!("{}..{}", space.t0, space.t1))
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    }
+                ),
+                None => println!(
+                    "  {}. {:<3} turned away: no single free space holds {}..{}",
+                    at + 1,
+                    chain.id,
+                    chain.t0,
+                    chain.t1
+                ),
+            }
+        }
+    }
+    println!();
+    println!("net");
+    let mut fills = trace.fills_at(trace.steps().len());
+    fills.sort_by_key(|fill| (fill.level, fill.t0));
+    for fill in fills {
+        let chain = trace.chain(fill.chain);
+        let blocks: Vec<String> = fill
+            .blocks
+            .iter()
+            .map(|block| format!("{}..{}", block.t0, block.t1))
+            .collect();
+        println!(
+            "{}fill {:>2}..{:<2} {:<3} {} score {:<3}  {}",
+            "  ".repeat(fill.level - 1),
+            fill.t0,
+            fill.t1,
+            chain.id,
+            chain.group,
+            chain.score,
+            blocks.join(" + ")
+        );
+    }
+    println!();
+    println!(
+        "coverage  {} / {} bases   levels {}   placed {}   turned away {}",
+        trace.covered_at(trace.steps().len()),
+        helixplay_core::net::REF,
+        trace.levels_at(trace.steps().len()),
+        trace.placed_at(trace.steps().len()),
+        trace.rejects_at(trace.steps().len())
+    );
+}
+
+/// `12..15`, or `-` when there is no space there.
+fn span_of(space: Option<helixplay_core::net::Space>) -> String {
+    match space {
+        Some(space) => format!("{}..{}", space.t0, space.t1),
+        None => "-".to_string(),
+    }
 }
