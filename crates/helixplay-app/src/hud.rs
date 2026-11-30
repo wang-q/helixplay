@@ -289,6 +289,7 @@ fn phase_text(demo: &Demo, tick: usize, len: usize, loc: &Loc) -> String {
     let phase = match demo.phase(tick) {
         Phase::Read => loc.text(Key::PhaseRead),
         Phase::Fill => loc.text(Key::PhaseFill),
+        Phase::Build => loc.text(Key::PhaseBuild),
         Phase::Trace => loc.text(Key::PhaseTrace),
         Phase::Merge => loc.text(Key::PhaseMerge),
         Phase::Scan => loc.text(Key::PhaseScan),

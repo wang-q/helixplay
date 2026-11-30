@@ -15,6 +15,9 @@ use clap::{Parser, Subcommand};
 use helixplay_core::align::{
     AlignMode, AlignTrace, EXAMPLES as ALIGN_EXAMPLES, GapCost, align_with,
 };
+use helixplay_core::automaton::{
+    EXAMPLES as AUTOMATON_EXAMPLES, Stage as AutomatonStage, trace as automaton_trace,
+};
 use helixplay_core::blosum::{
     EXAMPLES as BLOSUM_EXAMPLES, LETTERS as BLOSUM_LETTERS, Stage as BlosumStage,
     index_of as blosum_index, trace as blosum_trace,
@@ -25,6 +28,10 @@ use helixplay_core::chain::{
 };
 use helixplay_core::change::{CoinTrace, EXAMPLES as CHANGE_EXAMPLES};
 use helixplay_core::cluster::{Action, ClusterTrace, EXAMPLES as CLUSTER_EXAMPLES};
+use helixplay_core::coalescent::{
+    EXAMPLES as COALESCENT_EXAMPLES, Example as CoalescentExample,
+    Stage as CoalescentStage, trace as coalescent_trace, turns as coalescent_turns,
+};
 use helixplay_core::codon::{Codon, codon_count};
 use helixplay_core::cover::{
     EXAMPLES as COVER_EXAMPLES, Stage as CoverStage, trace as cover_trace,
@@ -56,6 +63,10 @@ use helixplay_core::hmm::{
     EXAMPLES as HMM_EXAMPLES, Example as HmmExample, trace as hmm_trace,
 };
 use helixplay_core::kmer::{EXAMPLES as KMER_EXAMPLES, KmerTrace, Params as KmerParams};
+use helixplay_core::likelihood::{
+    EXAMPLES as LIKELIHOOD_EXAMPLES, Stage as LikelihoodStage, TAXA as LIKELIHOOD_TAXA,
+    TOPOLOGIES as LIKELIHOOD_TREES, nats as likelihood_nats, trace as likelihood_trace,
+};
 use helixplay_core::magic::{
     TRIPLETS, comma_free, cyclic_classes, is_comma_free, self_looping, upper_bound,
 };
@@ -202,6 +213,33 @@ enum Command {
         #[arg(long, default_value = "profile-globin")]
         example: String,
         /// Print every column of the model and of both queries.
+        #[arg(long)]
+        steps: bool,
+    },
+    /// Print the trie, the failure links and every hit.
+    Automaton {
+        /// Example id (see `examples`).
+        #[arg(long, default_value = "automaton-gattaca")]
+        example: String,
+        /// Print one line per tick.
+        #[arg(long)]
+        steps: bool,
+    },
+    /// Print a genealogy walked backwards: every merge and its wait.
+    Coalescent {
+        /// Example id (see `examples`).
+        #[arg(long, default_value = "coalescent-eight")]
+        example: String,
+        /// Print one line per tick.
+        #[arg(long)]
+        steps: bool,
+    },
+    /// Print two pairings scored site by site, and the two verdicts.
+    Likelihood {
+        /// Example id (see `examples`).
+        #[arg(long, default_value = "likelihood-long")]
+        example: String,
+        /// Print one line per tick.
         #[arg(long)]
         steps: bool,
     },
@@ -612,6 +650,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .find(|entry| entry.id == example)
                 .ok_or_else(|| format!("unknown example '{example}'"))?;
             print_profile(entry, steps);
+        }
+        Command::Automaton { example, steps } => {
+            let entry = AUTOMATON_EXAMPLES
+                .iter()
+                .find(|entry| entry.id == example)
+                .ok_or_else(|| format!("unknown example '{example}'"))?;
+            print_automaton(entry, steps);
+        }
+        Command::Coalescent { example, steps } => {
+            let entry = COALESCENT_EXAMPLES
+                .iter()
+                .find(|entry| entry.id == example)
+                .ok_or_else(|| format!("unknown example '{example}'"))?;
+            print_coalescent(entry, steps);
+        }
+        Command::Likelihood { example, steps } => {
+            let entry = LIKELIHOOD_EXAMPLES
+                .iter()
+                .find(|entry| entry.id == example)
+                .ok_or_else(|| format!("unknown example '{example}'"))?;
+            print_likelihood(entry, steps);
         }
         Command::Fdr { example, steps } => {
             let Some(entry) = FDR_EXAMPLES.iter().find(|entry| entry.id == example)
@@ -1455,6 +1514,49 @@ fn examples() {
             entry.columns(),
             price_as_bits(last.totals[0]),
             price_as_bits(last.totals[1])
+        );
+    }
+    println!("automaton examples");
+    for entry in AUTOMATON_EXAMPLES {
+        let trace = automaton_trace(entry);
+        println!(
+            "  {:<18} {} / {:<24} {} bases, {} patterns, {} hits, {} nodes",
+            entry.id,
+            entry.zh,
+            entry.en,
+            trace.text().len(),
+            entry.patterns.len(),
+            trace.hits().len(),
+            trace.nodes().len()
+        );
+    }
+    println!("coalescent examples");
+    for entry in COALESCENT_EXAMPLES {
+        let trace = coalescent_trace(entry);
+        let last = trace.step(trace.timeline_len() - 1);
+        println!(
+            "  {:<18} {} / {:<28} {} samples, {} merges, depth {}, {} histories",
+            entry.id,
+            entry.zh,
+            entry.en,
+            entry.sample,
+            entry.merges.len(),
+            coalescent_turns(last.depth),
+            trace.histories()
+        );
+    }
+    println!("likelihood examples");
+    for entry in LIKELIHOOD_EXAMPLES {
+        let trace = likelihood_trace(entry);
+        println!(
+            "  {:<18} {} / {:<28} {} sites, {} changes, {} nats, gap {}",
+            entry.id,
+            entry.zh,
+            entry.en,
+            trace.sites(),
+            trace.changes(0),
+            likelihood_nats(trace.total(0)),
+            trace.gap_text()
         );
     }
 }
@@ -3424,6 +3526,103 @@ fn print_blosum(entry: &'static helixplay_core::blosum::Example, steps: bool) {
 
 /// Prints one aligned block, the per-column table its votes build, and the two
 /// queries scored against that table.
+fn print_automaton(entry: &'static helixplay_core::automaton::Example, steps: bool) {
+    let trace = automaton_trace(entry);
+    let last = trace.timeline_len() - 1;
+    println!("example   {}  {}", entry.id, entry.en);
+    println!("question  {}", entry.question);
+    println!("          {}", entry.question_en);
+    println!();
+    println!("text      {} bases  {}", trace.text().len(), entry.text);
+    println!("patterns  {}", entry.patterns.len());
+    for (index, pattern) in entry.patterns.iter().enumerate() {
+        println!(
+            "  {index}  {:<8} x{}",
+            pattern,
+            trace.count_until(index, last)
+        );
+    }
+    println!();
+    println!(
+        "trie      {} nodes, {} edges, {} failure links",
+        trace.nodes().len(),
+        trace.step(last).edges,
+        trace.step(last).linked
+    );
+    for (index, node) in trace.nodes().iter().enumerate() {
+        let label = if index == 0 {
+            "(root)".to_owned()
+        } else {
+            trace.path(index)
+        };
+        let fail = node
+            .fail
+            .map_or_else(|| "-".to_owned(), |node| node.to_string());
+        let out = if node.outputs.is_empty() {
+            "-".to_owned()
+        } else {
+            node.outputs
+                .iter()
+                .map(|pattern| entry.patterns[*pattern])
+                .collect::<Vec<_>>()
+                .join(",")
+        };
+        println!(
+            "  {index:>2}  {label:<6} depth {}  fail {fail:<3} out {out}",
+            node.depth
+        );
+    }
+    println!();
+    println!(
+        "cost      naive {} comparisons; machine {} letters + {} hops = {}",
+        trace.naive_comparisons(),
+        trace.text().len(),
+        trace.follows(),
+        trace.machine_steps()
+    );
+    println!();
+    println!("hits      {}", trace.hits().len());
+    for hit in trace.hits() {
+        println!(
+            "  base {:>2}  {:<6} tick {}",
+            hit.end + 1,
+            entry.patterns[hit.pattern],
+            hit.tick
+        );
+    }
+    if steps {
+        println!();
+        println!("ticks");
+        for tick in 0..trace.timeline_len() {
+            let step = trace.step(tick);
+            let stage = match step.stage {
+                AutomatonStage::Ask => "ask",
+                AutomatonStage::Build => "build",
+                AutomatonStage::Link => "link",
+                AutomatonStage::Scan => "scan",
+                AutomatonStage::Report => "report",
+            };
+            let here: Vec<&str> = trace
+                .hits_until(tick)
+                .filter(|hit| hit.tick == tick)
+                .map(|hit| entry.patterns[hit.pattern])
+                .collect();
+            println!(
+                "  {tick:<3} {stage:<6} edges {:>2} links {:>2} read {:>2} state {:>2}{}",
+                step.edges,
+                step.linked,
+                step.scanned,
+                step.state,
+                if here.is_empty() {
+                    String::new()
+                } else {
+                    format!("  +{}", here.join(" +"))
+                }
+            );
+        }
+    }
+}
+
 fn print_profile(entry: &'static helixplay_core::profile::Example, steps: bool) {
     let trace = profile_trace(entry);
     let last = trace.step(trace.timeline_len() - 1);
@@ -3832,4 +4031,161 @@ fn print_fst(entry: &'static helixplay_core::fst::Example, steps: bool) {
         "naive     mean |p1-p2| {:.2} - the frequency gap, not the split",
         summary.gap
     );
+}
+
+/// Prints the genealogy: every merge, what it waited, and the two bills.
+fn print_coalescent(entry: &'static CoalescentExample, steps: bool) {
+    let trace = coalescent_trace(entry);
+    let name = |node: usize| -> String {
+        if node < entry.sample {
+            format!("S{}", node + 1)
+        } else {
+            format!("M{}", node - entry.sample + 1)
+        }
+    };
+    println!("example   {}  {}", entry.id, entry.en);
+    println!("question  {}", entry.question);
+    println!("          {}", entry.question_en);
+    println!(
+        "sample    {} lineages, {} pairs to start, {} labelled histories",
+        entry.sample,
+        CoalescentExample::pairs(entry.sample),
+        trace.histories()
+    );
+    println!();
+    println!("merges");
+    for (index, merge) in entry.merges.iter().enumerate() {
+        let pairs = CoalescentExample::pairs(entry.sample - index);
+        println!(
+            "  {}  waits {:>6}   {} + {}   {} {} could have merged",
+            name(merge.node),
+            coalescent_turns(merge.wait),
+            name(merge.left),
+            name(merge.right),
+            pairs,
+            if pairs == 1 { "pair" } else { "pairs" }
+        );
+    }
+    let last = trace.step(trace.timeline_len() - 1);
+    println!();
+    println!(
+        "depth     {} back, for a sample of {}",
+        coalescent_turns(last.depth),
+        entry.sample
+    );
+    println!(
+        "branch    total {}  expected depth {}  expected total {}",
+        coalescent_turns(trace.total()),
+        coalescent_turns(trace.expected_depth()),
+        coalescent_turns(trace.expected_total())
+    );
+    println!(
+        "naive     depth grows with the sample, so four times the sample is 4N - it is {}",
+        coalescent_turns(trace.expected_depth())
+    );
+    if steps {
+        println!();
+        println!("ticks");
+        for tick in 0..trace.timeline_len() {
+            let step = trace.step(tick);
+            let stage = match step.stage {
+                CoalescentStage::Ask => "ask",
+                CoalescentStage::Merge => "merge",
+                CoalescentStage::Report => "report",
+            };
+            println!(
+                "  {tick:<3} {stage:<6} merged {} left {} depth {}",
+                step.merged,
+                step.lineages,
+                coalescent_turns(step.depth)
+            );
+        }
+    }
+}
+
+/// Prints every site on both pairings, then the two verdicts.
+fn print_likelihood(entry: &'static helixplay_core::likelihood::Example, steps: bool) {
+    let trace = likelihood_trace(entry);
+    let long: Vec<&str> = entry
+        .long
+        .iter()
+        .enumerate()
+        .filter(|(_, flag)| **flag)
+        .map(|(taxon, _)| LIKELIHOOD_TAXA[taxon])
+        .collect();
+    println!("example   {}  {}", entry.id, entry.en);
+    println!("question  {}", entry.question);
+    println!("          {}", entry.question_en);
+    println!(
+        "tree      long branches: {}; {} sites",
+        if long.is_empty() {
+            "none".to_owned()
+        } else {
+            long.join(" ")
+        },
+        trace.sites()
+    );
+    println!();
+    println!("sites");
+    for site in 0..trace.sites() {
+        let states: String = trace
+            .states(site)
+            .iter()
+            .map(|state| char::from(b'0' + state))
+            .collect();
+        for (topology, tree) in LIKELIHOOD_TREES.iter().enumerate() {
+            println!(
+                "{:>5}  {:<4}  {:<12}  chg {}  logL {}",
+                if topology == 0 {
+                    format!("{}", site + 1)
+                } else {
+                    String::new()
+                },
+                if topology == 0 {
+                    states.clone()
+                } else {
+                    String::new()
+                },
+                tree.zh,
+                trace.score(site, topology).parsimony,
+                likelihood_nats(trace.site_log(site, topology))
+            );
+        }
+    }
+    println!();
+    println!("changes   {} : {}", trace.changes(0), trace.changes(1));
+    println!(
+        "logL      {} : {}   gap {}",
+        likelihood_nats(trace.total(0)),
+        likelihood_nats(trace.total(1)),
+        trace.gap_text()
+    );
+    let verdict = |choice: Option<usize>| -> String {
+        match choice {
+            Some(index) => LIKELIHOOD_TREES[index].zh.to_owned(),
+            None => "level - it cannot separate them".to_owned(),
+        }
+    };
+    println!("counting  {}", verdict(trace.parsimony_verdict()));
+    println!("likelihood {}", verdict(trace.likelihood_verdict()));
+    if steps {
+        println!();
+        println!("ticks");
+        for tick in 0..trace.timeline_len() {
+            let step = trace.step(tick);
+            let stage = match step.stage {
+                LikelihoodStage::Ask => "ask",
+                LikelihoodStage::Score => "score",
+                LikelihoodStage::Report => "report",
+            };
+            println!(
+                "  {tick:<3} {stage:<6} pairing {} site {:<2} running {} {}",
+                step.topology
+                    .map_or("-", |topology| LIKELIHOOD_TREES[topology].id),
+                step.site,
+                likelihood_nats(step.running[0]),
+                likelihood_nats(step.running[1])
+            );
+        }
+    }
 }

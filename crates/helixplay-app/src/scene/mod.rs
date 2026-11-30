@@ -11,11 +11,13 @@
 //! learn the new scene's name.
 
 pub mod align;
+pub mod automaton;
 pub mod blosum;
 pub mod bwt;
 pub mod chain;
 pub mod change;
 pub mod cluster;
+pub mod coalescent;
 pub mod codon;
 pub mod cover;
 pub mod digest;
@@ -30,6 +32,7 @@ pub mod frames;
 pub mod fst;
 pub mod hmm;
 pub mod kmer;
+pub mod likelihood;
 pub mod magic;
 pub mod matrix;
 pub mod microbe;
@@ -96,6 +99,8 @@ pub enum Scene {
     Kmer,
     /// Burrows-Wheeler: counting a pattern by narrowing a band of rows.
     Bwt,
+    /// Many patterns at once: a trie with failure links, one pass over the text.
+    Automaton,
     /// Dot matrix: seeds, diagonals, and the pairs worth aligning.
     DotPlot,
     /// Chaining: stitching those pairs into one ordered chain.
@@ -152,6 +157,10 @@ pub enum Scene {
     Dnds,
     /// Two samples of one species: the diversity their split accounts for.
     Fst,
+    /// Where a sample's tree comes from: lineages merging backwards in time.
+    Coalescent,
+    /// How well a given tree explains the data, once branch lengths count.
+    Likelihood,
 }
 
 /// Gallery section.
@@ -206,6 +215,8 @@ pub enum Phase {
     Read,
     /// Alignment table being filled.
     Fill,
+    /// A trie growing one character at a time.
+    Build,
     /// Traceback walking the chosen cells.
     Trace,
     /// Tree clusters being merged.
@@ -254,7 +265,7 @@ pub enum Phase {
     Best,
     /// Edit distance reached in waves instead of rows.
     Wave,
-    /// Parsimony: letters going up the tree as sets.
+    /// Character methods: parsimony sets, or likelihood partials, climbing.
     Rise,
     /// Parsimony: letters coming back down as single letters.
     Fall,
@@ -313,7 +324,7 @@ impl Meta {
 }
 
 /// Every scene's metadata, in [`Scene::ALL`] order.
-pub static META: [&Meta; 42] = [
+pub static META: [&Meta; 45] = [
     &codon::META,
     &frames::META,
     &magic::META,
@@ -328,6 +339,7 @@ pub static META: [&Meta; 42] = [
     &splice::META,
     &kmer::META,
     &bwt::META,
+    &automaton::META,
     &dotplot::META,
     &chain::META,
     &net::META,
@@ -339,6 +351,7 @@ pub static META: [&Meta; 42] = [
     &tree::META,
     &nj::META,
     &fitch::META,
+    &likelihood::META,
     &cluster::META,
     &taxonomy::META,
     &motif::META,
@@ -356,11 +369,12 @@ pub static META: [&Meta; 42] = [
     &phase::META,
     &dnds::META,
     &fst::META,
+    &coalescent::META,
 ];
 
 impl Scene {
     /// Every scene, in the order the gallery lists them.
-    pub const ALL: [Scene; 42] = [
+    pub const ALL: [Scene; 45] = [
         Scene::Codon,
         Scene::Frames,
         Scene::Magic,
@@ -375,6 +389,7 @@ impl Scene {
         Scene::Splice,
         Scene::Kmer,
         Scene::Bwt,
+        Scene::Automaton,
         Scene::DotPlot,
         Scene::Chain,
         Scene::Net,
@@ -386,6 +401,7 @@ impl Scene {
         Scene::Tree,
         Scene::Nj,
         Scene::Fitch,
+        Scene::Likelihood,
         Scene::Cluster,
         Scene::Taxonomy,
         Scene::Motif,
@@ -403,6 +419,7 @@ impl Scene {
         Scene::Phase,
         Scene::Dnds,
         Scene::Fst,
+        Scene::Coalescent,
     ];
 
     /// Position in [`Scene::ALL`], which is also the driver index.
@@ -651,7 +668,7 @@ pub trait Driver: Send + Sync {
 #[derive(Resource)]
 pub struct Demo {
     scene: Scene,
-    drivers: [Box<dyn Driver>; 42],
+    drivers: [Box<dyn Driver>; 45],
     /// Example id from the command line that matched nothing.
     pub unknown_example: Option<String>,
     /// `--param` name no scene took, reported once at startup.
@@ -681,6 +698,7 @@ impl Demo {
                 Box::new(splice::State::new(options)),
                 Box::new(kmer::State::new(options)),
                 Box::new(bwt::State::new(options)),
+                Box::new(automaton::State::new(options)),
                 Box::new(dotplot::State::new(options)),
                 Box::new(chain::State::new(options)),
                 Box::new(net::State::new(options)),
@@ -692,6 +710,7 @@ impl Demo {
                 Box::new(tree::State::new(options)),
                 Box::new(nj::State::new(options)),
                 Box::new(fitch::State::new(options)),
+                Box::new(likelihood::State::new(options)),
                 Box::new(cluster::State::new(options)),
                 Box::new(taxonomy::State::new(options)),
                 Box::new(motif::State::new(options)),
@@ -709,6 +728,7 @@ impl Demo {
                 Box::new(phase::State::new(options)),
                 Box::new(dnds::State::new(options)),
                 Box::new(fst::State::new(options)),
+                Box::new(coalescent::State::new(options)),
             ],
             unknown_example: None,
             unknown_param: None,
@@ -935,6 +955,8 @@ pub enum ViewMarker {
     Splice,
     /// Entity belongs to the Burrows-Wheeler square.
     Bwt,
+    /// Entity belongs to the pattern trie and its failure links.
+    Automaton,
     /// Entity belongs to the hidden-state grid.
     Hmm,
     /// Entity belongs to the significance plot.
@@ -951,6 +973,10 @@ pub enum ViewMarker {
     Dnds,
     /// Entity belongs to the frequency bars, the card and the ledger.
     Fst,
+    /// Entity belongs to the genealogy walked backwards in time.
+    Coalescent,
+    /// Entity belongs to the tree being scored and its ledger.
+    Likelihood,
 }
 
 /// Embedded fonts: proportional for prose, monospaced for residues and numbers.
@@ -1030,6 +1056,7 @@ impl Plugin for ViewPlugin {
                 wave::sync.run_if(in_wave),
                 splice::sync.run_if(in_splice),
                 bwt::sync.run_if(in_bwt),
+                automaton::sync.run_if(in_automaton),
                 net::sync.run_if(in_net),
                 hmm::sync.run_if(in_hmm),
                 evalue::sync.run_if(in_evalue),
@@ -1042,6 +1069,8 @@ impl Plugin for ViewPlugin {
                 fdr::sync.run_if(in_fdr),
                 dnds::sync.run_if(in_dnds),
                 fst::sync.run_if(in_fst),
+                coalescent::sync.run_if(in_coalescent),
+                likelihood::sync.run_if(in_likelihood),
             )
                 .in_set(Frame::Paint),
         );
@@ -1135,6 +1164,11 @@ fn in_splice(demo: Res<Demo>) -> bool {
 /// True while the Burrows-Wheeler square is open.
 fn in_bwt(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Bwt
+}
+
+/// True while the pattern trie is open.
+fn in_automaton(demo: Res<Demo>) -> bool {
+    demo.scene() == Scene::Automaton
 }
 
 /// True while the hidden-state grid is open.
@@ -1240,6 +1274,16 @@ fn in_dnds(demo: Res<Demo>) -> bool {
 /// True while the frequency bars and the differentiation card are open.
 fn in_fst(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Fst
+}
+
+/// True while the genealogy is open.
+fn in_coalescent(demo: Res<Demo>) -> bool {
+    demo.scene() == Scene::Coalescent
+}
+
+/// True while a tree is being scored.
+fn in_likelihood(demo: Res<Demo>) -> bool {
+    demo.scene() == Scene::Likelihood
 }
 
 /// Loads the embedded subset font once.
@@ -1557,9 +1601,11 @@ mod tests {
                 Category::Pairwise,
                 Category::Pairwise,
                 Category::Pairwise,
+                Category::Pairwise,
                 Category::Mapping,
                 Category::Mapping,
                 Category::Mapping,
+                Category::Phylogeny,
                 Category::Phylogeny,
                 Category::Phylogeny,
                 Category::Phylogeny,
@@ -1579,6 +1625,7 @@ mod tests {
                 Category::Probability,
                 Category::Variation,
                 Category::Variation,
+                Category::Population,
                 Category::Population,
                 Category::Population,
             ]

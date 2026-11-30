@@ -6,11 +6,13 @@
 
 pub mod align;
 pub mod amino;
+pub mod automaton;
 pub mod blosum;
 pub mod bwt;
 pub mod chain;
 pub mod change;
 pub mod cluster;
+pub mod coalescent;
 pub mod codon;
 pub mod cover;
 pub mod digest;
@@ -25,6 +27,7 @@ pub mod frames;
 pub mod fst;
 pub mod hmm;
 pub mod kmer;
+pub mod likelihood;
 pub mod magic;
 pub mod matrix;
 pub mod motif;

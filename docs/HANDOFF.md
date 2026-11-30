@@ -9,16 +9,18 @@
 
 ## 0. 一句话状态
 
-四十二屏、十类、每屏一张讲义卡；`fmt` / `clippy -D warnings` / 全量测试三条闸门全绿，
-屏上的数字与讲义里的事实按 `trace` 逐条对过一遍（2026-12-01，`profile` 落地那一轮；
-这一屏拍了开场、判罚、终态三张图）。**讲义这一轴走完了**：十九讲读完，四个教学点全部落地（`REFERENCE.md` §2.15）；
-`pgr` 与 `nwr` 里能搬的都搬完了（清单在 §1.1 末段）。网页包在 `profile` 落地后重编过一次
-（`-Release`，编得过，双击 `dist-web/serve.cmd` 即可）；浏览器里用户已手工看过几屏，不逐屏
-验收——场景还在完善，网页验收排在场景之后（§1.2 第一条）。
+四十五屏、十类、每屏一张讲义卡；`fmt` / `clippy -D warnings` / 全量测试三条闸门全绿，
+屏上的数字与讲义里的事实按 `trace` 逐条对过一遍（2026-12-01，`automaton` / `likelihood` /
+`coalescent` 落地那一轮）。**讲义这一轴走完了**：十九讲读完，四个教学点全部落地（`REFERENCE.md` §2.15）；
+`pgr` 与 `nwr` 里能搬的都搬完了（清单在 §1.1 末段）。网页包在这一轮之后重编过一次
+（`tools/build_wasm.ps1 -Release`，2026-12-01，编得过，含三屏，双击 `dist-web/serve.cmd`
+即可）。浏览器里用户已手工看过几屏，不逐屏验收——场景还在完善，网页验收排在场景之后
+（§1.2 第一条）。
 
-**两屏都已提交，工作区干净**：`d4d3b0f Add the population-differentiation screen`（含引文修正
-与十三类并成十类）与 `dbf0fca Add the per-column price table screen`（`profile` 一屏 + 六份
-文档 + 三处过时计数）。仓库没有 remote，只到本地，没有推送这一步。
+**三屏都在工作区，等用户说"提交"再提交**：`automaton`（一次扫完）、`likelihood`（给树打分）、
+`coalescent`（树的来历），连同这轮改的八份文档。此前两屏已入库：`d4d3b0f Add the
+population-differentiation screen`（含引文修正与十三类并成十类）与 `dbf0fca Add the per-column
+price table screen`。仓库没有 remote，只到本地，没有推送这一步。
 
 **最近十屏都是"补一类"，不是"把旧课讲第二遍"**，所以每条都有一句现成的理由。`hmm`
 （隐马氏）补的是格子里装概率而不是代价：素材既不在 `ref/` 也不在 `pgr`，是 Jones & Pevzner
@@ -77,6 +79,16 @@ Hochberg 1995（`REFERENCE.md` §25），教案 `BASICS.md` §36。
 0.43（`(1 − Hs)/(1 + Hs)`，`Hs` 0.40），所以 0.14 是三成四——不是「只走了个零头」。素材是 Nei 1973
 与 Hedrick 2005（`REFERENCE.md` §27），教案 `BASICS.md` §38。
 
+这一轮三屏各补一个洞，而且互相咬合。`automaton`（多模式匹配）补的是**查几个**：`kmer` 建一张
+索引查一个串、`bwt` 一次查一个模式返回一段区间，这两屏都把"模式只有一个"当成了前提；它把六个
+模式并成一棵树，读一遍文本就全报出来，`kmer` 那 161 次字符比较在这里变成 19 个碱基加 9 次跳转。
+`likelihood`（树上的似然）补的是**凭什么信这棵树**：`tree` / `nj` 把距离变成树、`fitch` 逐列
+数最少变更，两屏都把每次变更标成同一个价；它按枝长开价，于是"数变更打平（都是 12 处）、似然
+差 0.676 纳特"这种话才有地方说。`coalescent`（溯祖）补的是**树是哪来的**：前面四屏的树都是
+答案，这一屏把树放到底下，八条谱系往回追、两两合流，深度 1.19N 而期望 1.75N——样本翻四倍，
+深度只涨七成五。素材分别是 Aho & Corasick 1975 / Felsenstein 1978、1981 / Kingman 1982
+（`REFERENCE.md` §29–§31），教案 `BASICS.md` §40–§42。
+
 **场景设置只有一处。** 控制条右端的控件（`knobs.rs` + `Driver::knobs/turn/slide`），
 命令行用 `--turn <槽位>`（按几次就把旗标写几遍）复现步进档、`--param 名=值` 复现滑块——
 两个走的都是控件本来的入口（`turn` / `slide`），所以脚本里的状态不可能和画面上的状态分家。
@@ -87,7 +99,7 @@ Hochberg 1995（`REFERENCE.md` §25），教案 `BASICS.md` §36。
 不依赖 Bevy 就测"为界。唯一一处破例是 `microbe` 与 `spectrum`：同一个模型、同一套绘制，
 `microbe.rs` 只有 META 与讲义，`Reading::{Haploid, Diploid}` 决定标哪一处、说哪一句。
 
-时间轴的**十九种形状**（格数 + 1 / 合并次数 + 1 / 格数本身 / 动作数 + 1 /
+时间轴的**二十二种形状**（格数 + 1 / 合并次数 + 1 / 格数本身 / 动作数 + 1 /
 扫行 + 段 + 3 / 四段拼接（`poa`、`taxonomy`、`sketch`）/ 两遍各扫一遍（`chain`）/ 波次 + 1
 （`wave`）/ 列数 + 1 + 列数（`hmm`）/ 列数 × 6 + 2（`fitch`）/ 模式长度 + 2（`bwt`）/
 链数 + 2（`net`）/ 轮数 + 1（`quant`）/ read 数 + 2（`phase` 逐条连边、`phred` 逐条更新
@@ -95,7 +107,10 @@ Hochberg 1995（`REFERENCE.md` §25），教案 `BASICS.md` §36。
 与"取对数"分成两拍）/ 检验数 + 3（`fdr`
 先排序、再逐名次与升线比）/ 密码子数 + 4（`dnds` 与 `blosum` 同公式异语义：
 数完两笔账再除法、校正、报账）/ 位点数 + 3（`fst` 一拍加分子与分母两个数）/
-列数 × 2 + 2（`profile` 先建后打：一列一拍建表，再一列一拍打分，表要从第一列重走一遍））
+列数 × 2 + 2（`profile` 先建后打：一列一拍建表，再一列一拍打分，表要从第一列重走一遍）/
+边数 + 节点数 − 1 + 文本长 + 2（`automaton` 建树、连失败指针、扫一遍）/
+位点数 × 2 + 2（`likelihood` 一组配对走一遍、换一组再走一遍）/
+合并次数 + 2（`coalescent` 一次合并一拍，倒着走））
 写在 `ARCHITECTURE.md` §3.7——改
 `tick` 语义前先读那一节，"填表最后一格与回溯第一格共用一个 tick"是这一层最容易出的错。
 **七屏没有时间轴**（`timeline_len = 1`，`replayable()` 为假）：两张频谱、密码子轮盘、
@@ -104,14 +119,14 @@ Hochberg 1995（`REFERENCE.md` §25），教案 `BASICS.md` §36。
 没有、整块不画；显著性那屏只有库大小一格）。
 对照表（原来逐拍给什么 → 静止后靠什么说话）在 `ARCHITECTURE.md` §3.7，别在这里重抄一遍。
 
-**十类四十二屏**：遗传密码子（密码子轮、六种读框、为什么是二十）、基础（换零钱、曼哈顿游客）、
-双序列比对（动态编程、编辑距离、打分矩阵、对数优势、每列一张表、序列比对、剪接联配、k-mer 种子、点阵与种子延伸、
-链化、net 层级、波前）、图谱与重排（部分酶切、
+**十类四十五屏**：遗传密码子（密码子轮、六种读框、为什么是二十）、基础（换零钱、曼哈顿游客）、
+双序列比对（动态编程、编辑距离、打分矩阵、对数优势、每列一张表、序列比对、剪接联配、k-mer 种子、
+一次扫完、点阵与种子延伸、链化、net 层级、波前）、图谱与重排（部分酶切、
 排序反转、测序拼接）、
-距离、树与聚类（sketch 距离、系统发生树、邻接法、小简约、k 均值、分类树）、多序列与结构（渐进式合并、共同 motif、部分序比对、RNA 二级结构）、
+距离、树与聚类（sketch 距离、系统发生树、邻接法、小简约、给树打分、k 均值、分类树）、多序列与结构（渐进式合并、共同 motif、部分序比对、RNA 二级结构）、
 基因组调查（细菌的频谱、k-mer 频谱）、概率模型（隐马氏、比对显著性、多重检验、
 转录本定量）、变异与个体（碱基质量、单倍型定相）、
-进化与群体（同义与非同义、群体分化）。
+进化与群体（同义与非同义、群体分化、树的来历）。
 每屏在教什么、为什么这么切，看 `README.md` 的场景条目与 `BASICS.md` 的对应小节；从 Lopresti
 那套幻灯片里挑出来的几屏，选题依据与"取了哪几页、没取什么"在 `REFERENCE.md` §2.6–§2.14。
 以上各有专篇，本文不再复述。
@@ -120,20 +135,29 @@ Hochberg 1995（`REFERENCE.md` §25），教案 `BASICS.md` §36。
 
 ### 1.1 明确的空白
 
-**`profile`（每列一张表）已经落地，候选池又空了。** 素材是 HMMER 官方教程的 `globins4.sto`
-（4 条球蛋白、171 列，屏上取第 36–53 列共 18 列；副本在 `ref/hmmer-globins/`，出处与重抓命令
-在 `REFERENCE.md` §28），驳论与手算的账在 `PLAN.md` §5，教案在 `BASICS.md` §39，依据是
-Durbin–Eddy–Krogh–Mitchison 1998 第 5 章与 HMMER 手册。它补的是"每列一张价目表"，正是
-`BASICS.md` §41 留的那条空白。
+**这一轮的三屏都落地了，候选池又空了。** 它们的驳论在 `PLAN.md` §5、素材在
+`REFERENCE.md` §29–§31、教案在 `BASICS.md` §40–§42：
+
+- `automaton`（一次扫完）：Aho & Corasick 1975。补"查几个"——`kmer` 与 `bwt` 都把"模式只有
+  一个"当前提。
+- `likelihood`（给树打分）：Felsenstein 1978 / 1981。补"凭什么信这棵树"——`tree` / `nj` 建树、
+  `fitch` 数变更，三屏都没算过概率。**注意它印的数是"数变更打平、似然不平"，不是"简约法选错了
+  树"**：二态加固定枝长时两种方法的排序总是一致，真要做 1978 的那条结论得换四态 + 每棵树
+  重拟合枝长（`REFERENCE.md` §31.3 写了为什么没搬）。
+- `coalescent`（树的来历）：Kingman 1982。补"树是哪来的"——前四屏的树都是答案。
+
+上一屏 `profile` 的技巧仍在：HMMER 的 `globins4.sto` 取 18 列，驳论在 `PLAN.md` §5，
+依据是 Durbin–Eddy–Krogh–Mitchison 1998 第 5 章，它补的是 `BASICS.md` §44 留的那条空白。
 
 **别名撞车这一次真踩到了。** `motif` 原来占着 `profile`，而 `Scene::from_option` 取第一个
 命中、撞车不报错——`every_scene_answers_its_own_example_list`（"场景名小写必须是自己的别名"）
 把它挑了出来。`profile` 因此归这一屏，`motif` 改用 `pattern` / `pwm`。
 
-2026-11-30 到 12-01 这一轮把十二个候选落成了屏
+2026-11-30 到 12-01 这一轮把十五个候选落成了屏
 （`splice` / `bwt` / `net` / `quant` / `phase` / `phred` / `blosum` / `cover` / `fdr` /
-`dnds` / `fst` / `profile`），每条都先写驳论再开工，记录都在 `PLAN.md` §5；屏上教什么、为什么这么切，
-看 `README.md` 的条目与 `BASICS.md` 的对应小节，这里不复述。另外三条仍然卡着：
+`dnds` / `fst` / `profile` / `automaton` / `likelihood` / `coalescent`），每条都先写驳论再开工，
+记录都在 `PLAN.md` §5；屏上教什么、为什么这么切，看 `README.md` 的条目与 `BASICS.md` 的对应
+小节，这里不复述。另外三条仍然卡着：
 
 - **质谱肽段：用户 2026-12-01 明确不要了。** 它是唯一完全没有的一类数据（谱），视觉也独特，
   但 b/y 离子的化学解释对初学者是一道额外的墙，素材也没有——`pgr/src/libs/ms` 目录名像质谱，
@@ -147,9 +171,10 @@ Durbin–Eddy–Krogh–Mitchison 1998 第 5 章与 HMMER 手册。它补的是"
   不够远，不是控制条。
 
 **再往下仍然只能去读没读过的论文。** `quant`、`phase`、`phred`、`blosum`、`cover`、`fdr`、
-`dnds`、`fst`、`profile` 这九屏走的就是这条路（RSEM / EM、WhatsHap / MEC、Phred / samtools
-位点模型、Henikoff / Dayhoff、Lander & Waterman、Benjamini & Hochberg、Nei & Gojobori、
-Nei 1973 与 Hedrick 2005、Durbin 第 5 章与 HMMER），素材都不在 `pgr` 也不在 `ref/`。所以开工顺序是固定的：先在论文里找到"比现有
+`dnds`、`fst`、`profile`、`automaton`、`likelihood`、`coalescent` 这十二屏走的就是这条路
+（RSEM / EM、WhatsHap / MEC、Phred / samtools 位点模型、Henikoff / Dayhoff、
+Lander & Waterman、Benjamini & Hochberg、Nei & Gojobori、Nei 1973 与 Hedrick 2005、
+Durbin 第 5 章与 HMMER、Aho & Corasick、Felsenstein、Kingman），素材都不在 `pgr` 也不在 `ref/`。所以开工顺序是固定的：先在论文里找到"比现有
 屏多讲一件事"的题目 → 在 `PLAN.md` §5 写驳论（它会与哪一屏撞、为什么不是换件衣服）→ 再动
 代码。**不要再拿旧课换件衣服开新屏**：同一个算法换张图画，读者只会不知道看哪个
 （`LESSONS.md` §33 那次"上一屏"指错，根子也是同一条）。
@@ -195,10 +220,10 @@ Nei 1973 与 Hedrick 2005、Durbin 第 5 章与 HMMER），素材都不在 `pgr`
 
 ### 1.2 可选，优先级低
 
-- **浏览器里看一眼（已经重编过，不用再跑）。** 场景还在完善，**别把 WebGPU 验收排在场景前面**
+- **浏览器里看一眼（不用再跑）。** 场景还在完善，**别把 WebGPU 验收排在场景前面**
   （用户 2026-11-30 明确）。`dist-web/` 是最新一份（`tools/build_wasm.ps1 -Release`，2026-12-01
-  在 `fst` 与三轮归类之后编的，39.6 MB / 12.8 MB gzip），双击 `dist-web/serve.cmd` 就能开；下次动过画布、字体或
-  新场景再跑一次同样的命令。浏览器里用户已经手工看过几屏，不逐屏验收。真要一看，值得留意的是
+  在 `automaton` / `likelihood` / `coalescent` 落地之后编的，39.6 MB / 13.1 MB gzip），双击
+  `dist-web/serve.cmd` 就能开；下次动过画布、字体或新场景再跑一次同样的命令。浏览器里用户已经手工看过几屏，不逐屏验收。真要一看，值得留意的是
   WebGPU 上的文字渲染与按钮命中区（`frames` 那条收起的控制条、静止屏只剩自己的旋钮），
   与桌面不一致就记进 §3，别急着改布局。
 - **给 `scene/codon.rs` 加东西之前先问一句**：这是这一屏独有的吗？是就留，不是就下沉到
@@ -273,7 +298,7 @@ Nei 1973 与 Hedrick 2005、Durbin 第 5 章与 HMMER），素材都不在 `pgr`
    `cargo test --workspace` 三条全绿再动手。
 3. 画面核对是先看数字、再看图。要看画面就一次拍全，别一屏一条命令手跑（不是每轮必做）：
    ```powershell
-   powershell -ExecutionPolicy Bypass -File tools/shoot.ps1            # 四十二屏终态 + 每屏讲义卡 + 画廊 → shots/review/
+   powershell -ExecutionPolicy Bypass -File tools/shoot.ps1            # 四十五屏终态 + 每屏讲义卡 + 画廊 → shots/review/
    powershell -ExecutionPolicy Bypass -File tools/shoot.ps1 -Set docs  # 刷新 docs/img/ 里 README 的配图
    powershell -ExecutionPolicy Bypass -File tools/shoot.ps1 -Set docs -Scene frames,kmer   # 只重拍变了的
    powershell -ExecutionPolicy Bypass -File tools/shoot.ps1 -Scene align,tree -En -NoBuild
@@ -503,10 +528,10 @@ Nei 1973 与 Hedrick 2005、Durbin 第 5 章与 HMMER），素材都不在 `pgr`
   画面停在开场的 30 倍，统计面板却报 45 倍（第一版 45 倍截图里那座"双峰"就是这么来的）。
   现在先试 `current()` 再全表找，`the_view_finds_the_state_the_bar_edits` 钉住它。凡是"同一
   类型出现两次"的注册表，都要用这条路径取。
-- **画廊在 900 高度下要滚动**：四十二屏加十个分类标题已经超过抽屉的列表高度（`content_height`
+- **画廊在 900 高度下要滚动**：四十五屏加十个分类标题已经超过抽屉的列表高度（`content_height`
   > `drawer.list`），`Drawer::fit` 于是贴着可用带封顶，列表靠滚轮与"打开时滚到当前行"来够
   最后一屏。`gallery` 的测试现在允许这两种情形（内容装得下就贴着内容长，装不下就封顶），
-  别再改回"必须不滚动"。行高与标题高是 starwhirl 那套（34 / 34），不要为了塞下四十二屏去调。
+  别再改回"必须不滚动"。行高与标题高是 starwhirl 那套（34 / 34），不要为了塞下四十五屏去调。
 - **断点的"相邻"不分正反**：`reversal::gap_is_break` 用 `abs_diff != 1`。写成 `next == prev
   + 1` 会让递减的一段整段算断点，"距离 ≥ b/2"当场失效。测试已钉住，别在"简化"时改回去；
   来龙去脉见 `LESSONS.md` §16。

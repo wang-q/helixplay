@@ -321,6 +321,13 @@
 
 ![小简约：一列两遍](docs/img/fitch.jpg)
 
+给树打分那屏换了个问题：不是"最少要变几次"，而是"在这条枝这么长的前提下，这份数据有多可能"。
+枝越粗表示这条谱系走得越快（保持原状只有 3/4），内部节点旁两个数是"祖先取 0 / 取 1 时下面两条
+叶子有多像"，根上算出这一位点的概率。右栏两列账并排放着两种分组：**数变更都是 12 处，似然差
+0.676 纳特**，把枝长抹平则差正好 0——差额整份来自枝长：
+
+![给树打分：数变更打平，似然不平](docs/img/likelihood.jpg)
+
 k-mer 种子那屏：上面是 k-mer 索引，中间是查询窗口，命中的位置在下面画下划线：
 
 ![k-mer：命中即种子](docs/img/kmer.jpg)
@@ -329,6 +336,13 @@ k-mer 种子那屏：上面是 k-mer 索引，中间是查询窗口，命中的�
 末拍读出现次数与位置：
 
 ![BWT：排序方阵、最后一列与区间](docs/img/bwt.jpg)
+
+一次扫完那屏是索引的另一头：BWT 一次查一个模式，这里六个模式并成一棵树一起查。橙色斜箭头是
+**失败指针**——落到"还是某个模式前缀的最长后缀"，不回根重来；输出顺着失败链继承，所以读第 3 个
+碱基时 `GAT` 与 `AT` 一起报。读一遍文本：161 次字符比较变成 19 个碱基加 9 次跳转，16 次出现
+一次不漏：
+
+![一次扫完：六个模式、一遍文本](docs/img/automaton.jpg)
 
 net 那一屏把参考串成一条轴，比对结果一层一层往下码：同一段参考可以被三层不同来源解释，
 条中间的深色缝就是它留给下一层的空位：
@@ -406,6 +420,12 @@ Q30 下 315 万种），右边那座钟形是全深峰；三根竖线标出半�
 
 ![群体分化：两列频率与一条斜线](docs/img/fst.jpg)
 
+树的来历那屏把树放到底下：八条序列从"现在"往回追，两两合流，纵轴是往回的时间，所以图要从下往
+上看。**越早合并越快**——八条谱系有 28 对可选，最后只剩 1 对，于是前四次挤在 0.4 个 `N` 之内，
+末一步要等 0.42 个 `N`；整棵树 1.19N，而期望是 1.75N。样本从 2 条加到 8 条，深度只涨七成五：
+
+![树的来历：八条谱系往回追](docs/img/coalescent.jpg)
+
 最后这一屏把 read 分回它们的来处。左边每条 read 一行：位置、条数、能解释它的剪接体，以及
 分给每个剪接体的比例；右边三根条是按外显子拼出来的剪接体与它们的丰度，条尾的数字就是丰度。
 底下一行"平均分"是第 1 轮的答案，留在这里当对照：
@@ -422,14 +442,14 @@ Q30 下 315 万种），右边那座钟形是全深峰；三根竖线标出半�
 先按哪个键才能看到最值得看的那一步。卡片只读，`Esc` 或 `T` 关掉，`G` 换场景，`L` 中英
 切换；换场景后内容是下一个场景的。启动时默认不弹，底部提示行一直写着 `T 讲义`。
 
-四十二屏四十二份，各写在自己那一屏的文件里（`crates/helixplay-app/src/scene/<场景>.rs` 的
+四十五屏四十五份，各写在自己那一屏的文件里（`crates/helixplay-app/src/scene/<场景>.rs` 的
 `HANDOUT_n` 常量，中英各一句），按场景排成 2–4 段：密码子两段；游客、最小表、动态编程、排序反转、
 部分酶切、测序拼接、测序覆盖、六种读框、打分矩阵、对数优势、每列一张表、k 均值聚类、邻接法、小简约、共同 motif、多序列比对、隐马氏、多重检验、剪接联配、转录本定量、碱基质量、单倍型定相三段；换零钱、
 编辑距离、比对、k-mer 种子、细菌的频谱、k-mer 频谱、点阵与种子、链化、波前、建树、RNA、部分序比对、分类树、sketch 距离、比对显著性四段。不设固定小节，
 简单的屏不必凑满四节，难的屏也不会被四个框压成四句。写法照展签与图注的规矩：一段一件
 事、先说要紧的、每个颜色和线型都有交代、末段先让你猜再看结果；依据见
 [`docs/REFERENCE.md`](docs/REFERENCE.md) §5。`cargo test` 会查段数、不重复、中英不缺，
-单段不超过 80 字（英文 240 字符），并确认四十二屏不是同一个段数。
+单段不超过 80 字（英文 240 字符），并确认四十五屏不是同一个段数。
 
 ![讲义卡：换零钱](docs/img/handout.jpg)
 
@@ -450,7 +470,7 @@ k-mer 种子、打分矩阵）；六框那屏没有任何控件，提示行直�
 
 | 参数 | 说明 |
 | --- | --- |
-| `--scene codon\|frames\|magic\|change\|tour\|dp\|edit\|matrix\|blosum\|profile\|align\|splice\|kmer\|bwt\|dotplot\|chain\|net\|wave\|digest\|reversal\|sbh\|sketch\|tree\|nj\|fitch\|cluster\|taxonomy\|motif\|msa\|poa\|rna\|cover\|microbe\|spectrum\|hmm\|evalue\|fdr\|dnds\|fst\|quant\|phred\|phase` | 打开哪个场景 |
+| `--scene codon\|frames\|magic\|change\|tour\|dp\|edit\|matrix\|blosum\|profile\|align\|splice\|kmer\|bwt\|automaton\|dotplot\|chain\|net\|wave\|digest\|reversal\|sbh\|sketch\|tree\|nj\|fitch\|likelihood\|cluster\|taxonomy\|motif\|msa\|poa\|rna\|cover\|microbe\|spectrum\|hmm\|evalue\|fdr\|dnds\|fst\|quant\|phred\|phase\|coalescent` | 打开哪个场景 |
 | `--gallery` | 启动就打开画廊（截图用） |
 | `--example <id>` | 内置样例 id（见下）；`--example AUG` 或任何三联体直接读那个密码子 |
 | `--turn <槽位>` | 启动时把控制条上的按钮按一下，可重复：`--turn 1 --turn 1` 按两次。槽位从 0 数，最多三格 |
@@ -478,7 +498,7 @@ k-mer 种子、打分矩阵）；六框那屏没有任何控件，提示行直�
 改界面或讲义文案后要重拍时，不要一屏一条命令手跑：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools/shoot.ps1            # 四十二屏 + 讲义卡 + 画廊 → shots/review/
+powershell -ExecutionPolicy Bypass -File tools/shoot.ps1            # 四十五屏 + 讲义卡 + 画廊 → shots/review/
 powershell -ExecutionPolicy Bypass -File tools/shoot.ps1 -Set docs  # 刷新本文配图 → docs/img/
 py -3 tools/shot_stats.py bands shots/review/msa.png                # 构图先看数字，省得读整图
 ```
@@ -566,6 +586,8 @@ py -3 tools/shot_stats.py bands shots/review/msa.png                # 构图先�
 | `kmer-short` | k-mer | k=3，命中更多也更碎 |
 | `bwt-gattaca` | BWT | `GATTACAGATTA` 里找 `GATTA`：两段外显子式的重复，位置 0 与 7 |
 | `bwt-three-atg` | BWT | `ATGCATGCATG` 里找 `ATG`：三处分散的出现，区间缩到 3 行 |
+| `automaton-gattaca` | 一次扫完 | 六个模式扫一遍 `GATTACAGATTACAGATTA`：15 个节点、16 次命中，朴素法 161 次比较换成 28 步 |
+| `automaton-tandem` | 一次扫完 | `ATATATATC` 里查 `ATAT` / `TAT` / `AT`：互相重叠的出现一个不漏（10 次），7 个节点就够 |
 | `chain-repeat` | 链化 | 七个块：主对角线 4 块（`A B C D`，净 46）加一条重复带 2 块（`E F`，净 29），外加一个孤块 |
 | `wave-five` | 波前 | 16 与 17 个碱基、差 5 个编辑：两段 5 格匹配、一次两碱基插入、两处替换、一次删除 |
 | `matrix-swaps` | 打分矩阵 | `RKLAC` vs `KRDVC`：两处同类替换、一处跨类，表里 14 分，统一打分只有 -3 |
@@ -580,6 +602,8 @@ py -3 tools/shot_stats.py bands shots/review/msa.png                # 构图先�
 | `nj-strains` | 邻接法 | 六个菌株，枝长全为正，深度分五档 |
 | `fitch-apes` | 小简约 | 四种灵长类六列：树要 7 次，数种类只要 5 次，差在两列夹心上 |
 | `fitch-four` | 小简约 | 六列的字母都聚在一侧：两种算法都算 5 次，数种类法在这种数据上恰好对 |
+| `likelihood-long` | 给树打分 | 八个位点分两半：两种分组都数出 12 处变更，似然 −25.548 对 −26.224（差 0.676） |
+| `likelihood-even` | 给树打分 | 同样的八个位点，枝长全抹平：两条账都是 −28.148，差正好 0 |
 | `msa-reads` | 多序列比对 | 四条 read，中间有一段共同的 `ACGT` 核心 |
 | `msa-protein` | 多序列比对 | 三条短肽，末尾长短不一：短的两条要垫空位 |
 | `motif-clean` | 共同 motif | 三条 7 nt 序列，各取一段都是 `ATGC`：64 种搭配里唯一满分 12 |
@@ -621,6 +645,8 @@ py -3 tools/shot_stats.py bands shots/review/msa.png                # 构图先�
 | `dnds-neutral` | 同义与非同义 | 同一条参考、另一个物种：数密码子 4.00，`dN/dS` 0.93（几乎中性） |
 | `fst-gene-flow` | 群体分化 | 十二个位点、平均差 0.35：`Gst` 0.14，是上限 0.43 的 34% |
 | `fst-isolated` | 群体分化 | 每点两群各自固定：`Gst` 1.00，上限也是 1.00 |
+| `coalescent-eight` | 树的来历 | 八条序列七个合并：深度 1.19N（期望 1.75N）、总枝长 4.47N，是 1,587,600 种历史之一 |
+| `coalescent-four` | 树的来历 | 四条序列三个合并：只有 18 种历史，深度反而 1.92N——样本越少，树越深 |
 | `quant-shared` | 转录本定量 | 三条剪接体、十二条 read（六类）：七轮后 `A 0.53 / B 0.16 / C 0.30`，平均分给的是 `0.42 / 0.25 / 0.33` |
 | `quant-clean` | 转录本定量 | 每条 read 只认一个剪接体：第一轮就是数数，第二轮数字不动，`A 0.50 / B 0.17 / C 0.33` |
 | `phred-poll` | 碱基质量 | 五个位点、六条 read，争议列两条 `Q10` 的 `A` 对一条 `Q30` 的 `G`：数票选 `A`，证据判 `G`（`0.80`），结论只有 `Q7` |
