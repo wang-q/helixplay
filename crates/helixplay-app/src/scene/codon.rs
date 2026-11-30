@@ -412,8 +412,8 @@ const LEGEND: [(Group, Phrase); 5] = [
     (Group::Stop, FAMILY_STOP),
 ];
 
-/// Edge of one key swatch, in world units.
-const KEY_SWATCH: f32 = 14.0;
+/// Edge of one key swatch, in world units. Big enough to hold the class mark.
+const KEY_SWATCH: f32 = 16.0;
 /// Distance from one key row to the next, heading included.
 const KEY_ROW: f32 = 27.0;
 /// Gap between a swatch and its label.
@@ -647,6 +647,19 @@ mod wheel_tests {
     }
 
     #[test]
+    fn every_swatch_carries_a_distinct_ascii_mark() {
+        let marks: Vec<char> =
+            LEGEND.iter().map(|(group, _)| class_mark(*group)).collect();
+        for (index, mark) in marks.iter().enumerate() {
+            assert!(mark.is_ascii_alphabetic(), "{mark} is not ASCII");
+            assert!(!marks[index + 1..].contains(mark), "{mark} is used twice");
+        }
+        // The mono face has no other glyphs, and the mark is the only channel
+        // left once the two reds collapse under deuteranopia.
+        assert_eq!(marks.len(), Group::ALL.len());
+    }
+
+    #[test]
     fn the_key_sits_left_of_the_wheel_inside_the_window() {
         for size in [Vec2::new(1600.0, 900.0), Vec2::new(1000.0, 620.0)] {
             let wheel = Wheel::compute(size);
@@ -829,6 +842,22 @@ pub fn wedges() -> Vec<(usize, usize, usize)> {
     out
 }
 
+/// One ASCII letter per class, printed inside its swatch.
+///
+/// Colour alone is not enough: under deuteranopia the gold, acidic and stop
+/// swatches all collapse into one olive, which is exactly the pair the lighter
+/// [`KEY_SHADE`] was meant to separate. The letter is the second channel, and
+/// it has to be ASCII — the mono face has nothing else.
+fn class_mark(group: Group) -> char {
+    match group {
+        Group::Nonpolar => 'N',
+        Group::Polar => 'P',
+        Group::Acidic => 'A',
+        Group::Basic => 'B',
+        Group::Stop => 'X',
+    }
+}
+
 /// Spawns the colour key: one swatch and one label per side-chain class.
 fn render_key(commands: &mut Commands, key: Key, font: &Handle<Font>, lang: Lang) {
     commands.spawn((
@@ -852,6 +881,20 @@ fn render_key(commands: &mut Commands, key: Key, font: &Handle<Font>, lang: Lang
                 Vec2::splat(KEY_SWATCH),
             ),
             Transform::from_xyz(swatch.x, swatch.y, 10.0),
+            ViewMarker::Codon,
+        ));
+        // The mark sits on the swatch, not beside it, so the two channels
+        // (colour and letter) are read as one symbol.
+        commands.spawn((
+            Text2d::new(class_mark(*group).to_string()),
+            TextFont {
+                font: font.clone().into(),
+                font_size: 10.0.into(),
+                ..default()
+            },
+            TextColor(theme::BG),
+            Anchor::CENTER,
+            Transform::from_xyz(swatch.x, swatch.y, 11.0),
             ViewMarker::Codon,
         ));
         let at = key.label(index);

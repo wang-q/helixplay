@@ -65,8 +65,8 @@ const STRANDS: Phrase = Phrase::new("两条序列", "strands");
 const QUERY_AXIS: Phrase = Phrase::new("query", "query");
 const TARGET_AXIS: Phrase = Phrase::new("target", "target");
 const WATCH: Phrase = Phrase::new(
-    "亮格 = 这一波，暗格 = 走过",
-    "bright = this wave, dim = earlier",
+    "亮格 = 这一波，暗格 = 走过，越早越暗",
+    "bright = this wave, dim = earlier, dimmer = older",
 );
 const SOURCES: Phrase = Phrase::new(
     "三个来源：换一格、删一格、插一格",
@@ -518,6 +518,18 @@ fn spawn_base(ctx: &mut BuildCtx, base: u8, at: Vec2) {
     ));
 }
 
+/// Opacity of a wave that the walk has already left, `age` waves back.
+///
+/// The trail fades with distance instead of sitting at one alpha: a flat tint
+/// turns every touched cell into a single slab, and the slab no longer says
+/// which way the band is growing. WFA's own figure colours cells by score for
+/// the same reason — the gradient is the direction.
+fn trail_alpha(age: usize) -> f32 {
+    // 0.30 at the leading edge, about 0.09 five waves back: enough to keep the
+    // trail visible, dim enough that the current wave still owns the eye.
+    0.30 * 0.74_f32.powi(age as i32) + 0.03
+}
+
 /// Colour of one base, matching the wheel and the dot screens.
 fn base_colour(base: u8) -> Color {
     match base {
@@ -565,7 +577,7 @@ pub fn sync(
         } else if current {
             theme::WARM.with_alpha(0.72)
         } else if cell.wave < shown {
-            theme::ACCENT.with_alpha(0.22)
+            theme::ACCENT.with_alpha(trail_alpha(shown - cell.wave))
         } else {
             Color::NONE
         };
@@ -728,6 +740,19 @@ mod tests {
 
     fn state() -> State {
         State::new(&Options::default())
+    }
+
+    #[test]
+    fn the_trail_dims_with_age() {
+        let mut previous = trail_alpha(1);
+        for age in 2..8 {
+            let alpha = trail_alpha(age);
+            assert!(alpha < previous, "age {age} is not dimmer");
+            previous = alpha;
+        }
+        // The current wave is drawn warm and opaque; the trail never competes.
+        assert!(trail_alpha(1) < 0.72);
+        assert!(trail_alpha(7) > 0.05, "the trail must stay visible");
     }
 
     #[test]

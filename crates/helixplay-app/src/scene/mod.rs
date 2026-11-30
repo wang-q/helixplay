@@ -20,6 +20,7 @@ pub mod dotplot;
 pub mod dp;
 pub mod edit;
 pub mod frames;
+pub mod hmm;
 pub mod kmer;
 pub mod magic;
 pub mod matrix;
@@ -107,6 +108,8 @@ pub enum Scene {
     Microbe,
     /// k-mer spectrum: the genome size read off one histogram.
     Spectrum,
+    /// Hidden states: a die swap or a CpG island, inferred from symbols.
+    Hmm,
 }
 
 /// Gallery section.
@@ -130,6 +133,8 @@ pub enum Category {
     Structure,
     /// Counting a sequencing run instead of aligning two sequences.
     Survey,
+    /// A state the data does not show: probability, not a table of costs.
+    Probability,
 }
 
 impl Category {
@@ -145,6 +150,7 @@ impl Category {
             Category::Multiple => crate::loc::Key::CategoryMultiple,
             Category::Structure => crate::loc::Key::CategoryStructure,
             Category::Survey => crate::loc::Key::CategorySurvey,
+            Category::Probability => crate::loc::Key::CategoryProbability,
         }
     }
 }
@@ -233,7 +239,7 @@ impl Meta {
 }
 
 /// Every scene's metadata, in [`Scene::ALL`] order.
-pub static META: [&Meta; 27] = [
+pub static META: [&Meta; 28] = [
     &codon::META,
     &frames::META,
     &magic::META,
@@ -261,11 +267,12 @@ pub static META: [&Meta; 27] = [
     &rna::META,
     &microbe::META,
     &spectrum::META,
+    &hmm::META,
 ];
 
 impl Scene {
     /// Every scene, in the order the gallery lists them.
-    pub const ALL: [Scene; 27] = [
+    pub const ALL: [Scene; 28] = [
         Scene::Codon,
         Scene::Frames,
         Scene::Magic,
@@ -293,6 +300,7 @@ impl Scene {
         Scene::Rna,
         Scene::Microbe,
         Scene::Spectrum,
+        Scene::Hmm,
     ];
 
     /// Position in [`Scene::ALL`], which is also the driver index.
@@ -541,7 +549,7 @@ pub trait Driver: Send + Sync {
 #[derive(Resource)]
 pub struct Demo {
     scene: Scene,
-    drivers: [Box<dyn Driver>; 27],
+    drivers: [Box<dyn Driver>; 28],
     /// Example id from the command line that matched nothing.
     pub unknown_example: Option<String>,
     /// `--param` name no scene took, reported once at startup.
@@ -584,6 +592,7 @@ impl Demo {
                 Box::new(rna::State::new(options)),
                 Box::new(spectrum::State::new(options)),
                 Box::new(spectrum::State::new(options)),
+                Box::new(hmm::State::new(options)),
             ],
             unknown_example: None,
             unknown_param: None,
@@ -796,6 +805,8 @@ pub enum ViewMarker {
     Taxonomy,
     /// Entity belongs to the sketch-distance screen.
     Sketch,
+    /// Entity belongs to the hidden-state grid.
+    Hmm,
 }
 
 /// Embedded fonts: proportional for prose, monospaced for residues and numbers.
@@ -868,6 +879,7 @@ impl Plugin for ViewPlugin {
                 spectrum::sync.run_if(in_spectrum),
                 chain::sync.run_if(in_chain),
                 wave::sync.run_if(in_wave),
+                hmm::sync.run_if(in_hmm),
             )
                 .in_set(Frame::Paint),
         );
@@ -942,6 +954,11 @@ fn in_chain(demo: Res<Demo>) -> bool {
 /// True while the wavefront screen is open.
 fn in_wave(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Wave
+}
+
+/// True while the hidden-state grid is open.
+fn in_hmm(demo: Res<Demo>) -> bool {
+    demo.scene() == Scene::Hmm
 }
 
 /// True while the substitution matrix is open.
@@ -1299,6 +1316,7 @@ mod tests {
                 Category::Structure,
                 Category::Survey,
                 Category::Survey,
+                Category::Probability,
             ]
         );
     }

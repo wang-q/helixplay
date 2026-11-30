@@ -28,6 +28,9 @@ use helixplay_core::dotplot::{
 use helixplay_core::dp::EXAMPLES as DP_EXAMPLES;
 use helixplay_core::edit::EXAMPLES as EDIT_EXAMPLES;
 use helixplay_core::frames::{self, EXAMPLES as FRAME_EXAMPLES, FramesTrace};
+use helixplay_core::hmm::{
+    EXAMPLES as HMM_EXAMPLES, Example as HmmExample, trace as hmm_trace,
+};
 use helixplay_core::kmer::{EXAMPLES as KMER_EXAMPLES, KmerTrace, Params as KmerParams};
 use helixplay_core::magic::{
     TRIPLETS, comma_free, cyclic_classes, is_comma_free, self_looping, upper_bound,
@@ -261,6 +264,15 @@ enum Command {
         #[arg(long, default_value = "wave-five")]
         example: String,
         /// Print every head of every wave, not just the last one.
+        #[arg(long)]
+        steps: bool,
+    },
+    /// Print the two state rows, then the decoding read back off them.
+    Hmm {
+        /// Example id (see `examples`).
+        #[arg(long, default_value = "hmm-casino")]
+        example: String,
+        /// Print every column's two scores, not just the decoding.
         #[arg(long)]
         steps: bool,
     },
@@ -506,6 +518,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .ok_or_else(|| format!("unknown example '{example}'"))?;
             print_wave(&entry.trace(), steps);
         }
+        Command::Hmm { example, steps } => {
+            let entry = HMM_EXAMPLES
+                .iter()
+                .find(|entry| entry.id == example)
+                .ok_or_else(|| format!("no hmm example '{example}'"))?;
+            print_hmm(entry, steps);
+        }
         Command::Magic => print_magic(),
         Command::Motif { example, steps } => {
             let entry = MOTIF_EXAMPLES
@@ -657,6 +676,18 @@ fn examples() {
             trace.settled,
             trace.query.len(),
             trace.optimal
+        );
+    }
+    println!("hidden-state examples");
+    for entry in HMM_EXAMPLES {
+        let trace = hmm_trace(entry);
+        println!(
+            "  {:<12} {} / {:<28} {} columns, score {:.2}",
+            entry.id,
+            entry.zh,
+            entry.en,
+            trace.columns(),
+            trace.score()
         );
     }
     println!("k-mer spectrum examples");
@@ -1202,6 +1233,33 @@ fn print_dotplot(trace: &DotTrace, pairs: bool) {
 }
 
 /// Prints the waves, the heads they end on, and the path they imply.
+fn print_hmm(example: &'static HmmExample, steps: bool) {
+    let trace = hmm_trace(example);
+    println!("example   {}  {}", example.id, example.en);
+    println!("question  {}", example.question);
+    println!("columns   {}", trace.columns());
+    if steps {
+        for column in 0..trace.columns() {
+            let symbol = example.symbols[column] as char;
+            println!(
+                "  {:>2} {symbol}  {:>7.3} {:>7.3}  -> {:<6} from {}",
+                column + 1,
+                trace.delta(column, 0).unwrap(),
+                trace.delta(column, 1).unwrap(),
+                example.names[trace.best(column)],
+                example.names[trace.from(column, trace.best(column))]
+            );
+        }
+    }
+    let decoded: String = trace
+        .path()
+        .iter()
+        .map(|state| example.names[*state].chars().next().unwrap())
+        .collect();
+    println!("decoded   {decoded}");
+    println!("score     {:.3}", trace.score());
+}
+
 fn print_wave(trace: &WaveTrace, steps: bool) {
     let (m, n) = (trace.query().len() as u32, trace.target().len() as u32);
     println!(

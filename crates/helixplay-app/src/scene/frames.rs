@@ -10,6 +10,7 @@
 
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
+use helixplay_core::codon::{Base, Codon};
 use helixplay_core::frames::{self, FRAMES, Frame, FramesTrace};
 
 use crate::cli::Options;
@@ -446,6 +447,29 @@ fn render(ctx: &mut BuildCtx, trace: &FramesTrace, layout: Layout) {
 // Drawing
 // ---------------------------------------------------------------------------
 
+/// What a codon's box says about the reading frame: a protein could start
+/// here, it ends here, or neither.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Mark {
+    /// `ATG`, where translation could begin.
+    Start,
+    /// One of the three stops, where it ends.
+    Stop,
+}
+
+/// Borrowed from ORFfinder's six-frame view, which hangs a green tick over
+/// every start and a red one under every stop. The ticks live on the box's own
+/// edges here: the amino acid row occupies the space below, where ORFfinder
+/// puts its lower tick.
+fn mark_of(codon: &Codon) -> Option<Mark> {
+    if codon.amino().is_stop() {
+        return Some(Mark::Stop);
+    }
+    let start =
+        codon.first == Base::A && codon.second == Base::U && codon.third == Base::G;
+    start.then_some(Mark::Start)
+}
+
 /// Repaints the letters, the boxes and the winning stretch.
 pub fn sync(
     demo: Res<Demo>,
@@ -470,10 +494,24 @@ pub fn sync(
             theme::GLASS_BORDER
         };
         for codon in 0..frame.codons.len() {
-            gizmos.linestrip_2d(
-                layout.codon_box(row, layout.codon_left(frame.offset, codon)),
-                colour,
-            );
+            let left = layout.codon_left(frame.offset, codon);
+            gizmos.linestrip_2d(layout.codon_box(row, left), colour);
+            // A rail along the box's top edge says "a reading could start
+            // here"; along the bottom edge, "this is where it ends". Both are
+            // inside the box, so they read at any row height and never touch
+            // the amino acid letters underneath.
+            if let Some(mark) = mark_of(&frame.codons[codon]) {
+                let half = layout.box_height * 0.5;
+                let (y, tone) = match mark {
+                    Mark::Start => (row + half - 3.0, theme::MATCH),
+                    Mark::Stop => (row - half + 3.0, theme::MISS),
+                };
+                gizmos.line_2d(
+                    Vec2::new(left + 2.0, y),
+                    Vec2::new(left + 3.0 * layout.cell - 2.0, y),
+                    tone,
+                );
+            }
         }
     }
 
@@ -582,6 +620,35 @@ mod tests {
             example: Some(example.to_owned()),
             ..Default::default()
         })
+    }
+
+    #[test]
+    fn a_codon_is_marked_by_where_it_starts_and_stops() {
+        assert_eq!(mark_of(&Codon::parse("ATG").unwrap()), Some(Mark::Start));
+        for stop in ["TAA", "TAG", "TGA"] {
+            assert_eq!(
+                mark_of(&Codon::parse(stop).unwrap()),
+                Some(Mark::Stop),
+                "{stop}"
+            );
+        }
+        assert_eq!(mark_of(&Codon::parse("AAA").unwrap()), None);
+        // ATG also codes methionine, so an internal Met is not a start; only
+        // the codon itself is marked.
+        assert_eq!(mark_of(&Codon::parse("CTG").unwrap()), None);
+    }
+
+    #[test]
+    fn the_winning_frame_opens_on_a_marked_start() {
+        let demo = demo("frames", "frames-gene");
+        let state = demo.driver::<State>().expect("frames driver");
+        let (index, orf) = state.trace.longest().expect("a gene");
+        let codon = state.trace.frame(index).codons[orf.first];
+        assert_eq!(mark_of(&codon), Some(Mark::Start), "{codon}");
+        if let Some(stop) = orf.stop {
+            let codon = state.trace.frame(index).codons[stop];
+            assert_eq!(mark_of(&codon), Some(Mark::Stop), "{codon}");
+        }
     }
 
     #[test]

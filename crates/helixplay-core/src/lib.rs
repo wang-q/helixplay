@@ -15,6 +15,7 @@ pub mod dotplot;
 pub mod dp;
 pub mod edit;
 pub mod frames;
+pub mod hmm;
 pub mod kmer;
 pub mod magic;
 pub mod matrix;

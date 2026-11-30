@@ -75,6 +75,16 @@ const PROF_H: f32 = 40.0;
 const PROF_STEP: f32 = 46.0;
 /// Space under the table for the score line.
 const SCORE_BAND: f32 = 44.0;
+/// Band between the table and the score line: one bar per column, height is
+/// that column's contribution to the score. Wide enough that the bars read as
+/// a chart under the table rather than as one more row of cells.
+const BAR_BAND: f32 = 46.0;
+/// Tallest a column bar can stand.
+const BAR_MAX: f32 = 26.0;
+/// Clearance between the score line and the foot of the bars.
+const BAR_FLOOR: f32 = 18.0;
+/// Fraction of a profile column the bar takes up.
+const BAR_SHARE: f32 = 0.5;
 
 /// Where everything sits for the current window.
 #[derive(Clone, Copy, Debug)]
@@ -95,6 +105,10 @@ pub struct Layout {
     pub profile_row: f32,
     /// Centre of the score line.
     pub score: Vec2,
+    /// Width of one column bar.
+    pub bar_width: f32,
+    /// Y the bars stand on.
+    pub bar_base: f32,
     /// Font size of a sequence letter.
     pub letter: f32,
     /// Font size of a profile count.
@@ -118,6 +132,7 @@ impl Layout {
             + BLOCK_GAP
             + HEADER
             + BASES.len() as f32 * PROF_STEP
+            + BAR_BAND
             + SCORE_BAND;
         let top = (BOTTOM_GUTTER - TOP_GUTTER) * 0.5 + block * 0.5;
         let run = width.max(1) as f32 * cell_w + (width.max(1) - 1) as f32 * GAP;
@@ -127,6 +142,8 @@ impl Layout {
             -(length as f32 * PROF_STEP) * 0.5 + PROF_STEP * 0.5,
             table_top,
         );
+        let score =
+            Vec2::new(0.0, table_top - BASES.len() as f32 * PROF_STEP - BAR_BAND);
         Self {
             cell,
             row: ROW_STEP,
@@ -135,10 +152,17 @@ impl Layout {
             profile_cell: Vec2::new(PROF_STEP - 6.0, PROF_H),
             profile_col: PROF_STEP,
             profile_row: PROF_STEP,
-            score: Vec2::new(0.0, table_top - BASES.len() as f32 * PROF_STEP),
+            score,
+            bar_width: (PROF_STEP - 6.0) * BAR_SHARE,
+            bar_base: score.y + BAR_FLOOR,
             letter: (cell_w * 0.38).clamp(13.0, 26.0),
             digit: (PROF_STEP * 0.34).clamp(11.0, 19.0),
         }
+    }
+
+    /// Foot of the bar under `column`, in the strip between table and score.
+    pub fn bar_at(&self, column: usize) -> Vec2 {
+        Vec2::new(self.profile_cell_at(0, column).x, self.bar_base)
     }
 
     /// Centre of the cell at `slot` of sequence `row`.
@@ -186,6 +210,11 @@ pub enum Plate {
     Profile {
         /// Base index, in [`BASES`] order.
         base: usize,
+        /// Position inside the window.
+        column: usize,
+    },
+    /// Bar under the table standing for `column`'s contribution to the score.
+    Column {
         /// Position inside the window.
         column: usize,
     },
@@ -503,6 +532,27 @@ fn render(ctx: &mut BuildCtx, layout: Layout, trace: &MotifTrace) {
             ));
         }
     }
+    // The score is the sum of the per-column maxima, so it gets the picture a
+    // sum deserves: one bar per column, standing on a shelf, the bars adding
+    // up to the number printed underneath. WebLogo's grammar — a column of ink
+    // per position — in our own units: the count, not bits.
+    let span = trace.length() as f32 * layout.profile_col;
+    let shelf = layout.bar_at(0).x
+        + (trace.length().saturating_sub(1)) as f32 * layout.profile_col * 0.5;
+    ctx.commands.spawn((
+        Sprite::from_color(theme::TEXT_DIM.with_alpha(0.3), Vec2::new(span, 1.2)),
+        Transform::from_xyz(shelf, layout.bar_base, 0.0),
+        ViewMarker::Motif,
+    ));
+    for column in 0..trace.length() {
+        let at = layout.bar_at(column);
+        ctx.commands.spawn((
+            Sprite::from_color(theme::WARM, Vec2::new(layout.bar_width, 2.0)),
+            Transform::from_xyz(at.x, at.y + 1.0, 0.5),
+            Plate::Column { column },
+            ViewMarker::Motif,
+        ));
+    }
     ctx.commands.spawn((
         Text2d::new(""),
         TextFont {
@@ -522,8 +572,13 @@ pub fn sync(
     demo: Res<Demo>,
     playback: Res<Playback>,
     loc: Res<crate::loc::Loc>,
-    mut plates: Query<(&Plate, &mut Sprite)>,
-    mut parts: Query<(&Part, &mut Text2d, &mut TextColor, &mut Transform)>,
+    // Both queries write `Transform`, so they must be disjoint: a plate is
+    // never a text line and a text line is never a plate.
+    mut plates: Query<(&Plate, &mut Sprite, &mut Transform), Without<Part>>,
+    mut parts: Query<
+        (&Part, &mut Text2d, &mut TextColor, &mut Transform),
+        Without<Plate>,
+    >,
     mut frame: Local<Option<(usize, u64, Lang)>>,
 ) {
     let Some(state) = demo.driver::<State>() else {
@@ -544,7 +599,24 @@ pub fn sync(
     let best = trace.best_by(tick);
     let settled = trace.is_final(tick);
 
-    for (plate, mut sprite) in &mut plates {
+    for (plate, mut sprite, mut transform) in &mut plates {
+        if let Plate::Column { column } = plate {
+            let tallest = profile
+                .get(*column)
+                .map_or(0, |row| row.iter().copied().max().unwrap_or(0));
+            let rows = trace.rows().len().max(1) as f32;
+            let height = (BAR_MAX * tallest as f32 / rows).max(2.0);
+            sprite.custom_size = Some(Vec2::new(layout.bar_width, height));
+            transform.translation.y = layout.bar_base + height * 0.5;
+            sprite.color = if tallest as f32 >= rows {
+                theme::MATCH
+            } else if tallest > 0 {
+                theme::WARM
+            } else {
+                theme::TEXT_DIM.with_alpha(0.35)
+            };
+            continue;
+        }
         sprite.color = match plate {
             Plate::Sequence { row, slot } => {
                 let inside = starts.get(*row).is_some_and(|start| {
@@ -579,6 +651,9 @@ pub fn sync(
                     theme::mix(theme::BG, theme::NEUTRAL, 0.45)
                 }
             }
+            // Handled above, before the colour match: a bar needs its size and
+            // its y as well as its colour.
+            Plate::Column { .. } => Color::NONE,
         };
     }
 
@@ -714,6 +789,37 @@ mod tests {
         assert!(left > -800.0 && right < 800.0);
         let top = layout.base_cell(0, 0).y + layout.cell.y * 0.5;
         assert!(top < 450.0 - TOP_GUTTER + 1.0);
+    }
+
+    #[test]
+    fn the_bars_sit_between_the_table_and_the_score() {
+        let layout = layout();
+        let table_bottom = layout.profile_cell_at(3, 0).y - layout.profile_cell.y * 0.5;
+        assert!(
+            layout.bar_base + BAR_MAX < table_bottom,
+            "the tallest bar reaches into the table"
+        );
+        assert!(
+            layout.bar_base > layout.score.y + 8.0,
+            "the bars stand on the score line"
+        );
+        assert!(layout.score.y > -450.0 + BOTTOM_GUTTER - 1.0);
+    }
+
+    #[test]
+    fn the_bars_add_up_to_the_score() {
+        for id in ["motif-clean", "motif-noisy"] {
+            let mut state = State::new(&Options::default());
+            assert!(state.select_example(id));
+            let index = state.trace.index_at(state.timeline_len() - 1).unwrap();
+            let sum: usize = state
+                .trace
+                .profile(index)
+                .iter()
+                .map(|row| row.iter().copied().max().unwrap_or(0))
+                .sum();
+            assert_eq!(sum, state.trace.score(index), "{id}");
+        }
     }
 
     #[test]

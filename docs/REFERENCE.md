@@ -594,6 +594,9 @@ Flash Player 在 2020 年底停止支持、Win11 已移除，原文件双击打�
 | `PGR-SKETCH` | 同一个 `pgr` 里的 `dist` 命令族，FracMinHash 与 Mash 距离（见 §11） | `crates/helixplay-core/src/sketch.rs`、`docs/BASICS.md` §22 |
 | `PGR-CHAIN` | 同一个 `pgr` 里的 `chain` 命令族，把命中块串成链（见 §12） | `crates/helixplay-core/src/chain.rs`、`docs/BASICS.md` §23 |
 | `PGR-WAVE` | 同一个 `pgr` 里的波前模块（`libs/pgi/wave.rs`），按编辑次数推进的比对（见 §13） | `crates/helixplay-core/src/wave.rs`、`docs/BASICS.md` §24 |
+| `JONES-HMM` | Jones & Pevzner 第 11 章，隐马氏、公平赌场与 CpG 岛（见 §14） | `crates/helixplay-core/src/hmm.rs`、`docs/BASICS.md` §25 |
+| `DURBIN-HMM` | Durbin et al. 的赌场例子，HMM 的通行讲法（见 §14.4） | `docs/BASICS.md` §25 |
+| `CPG-1987` | Gardiner-Garden & Frommer 的 CpG 岛判据（见 §14.4） | `crates/helixplay-core/src/hmm.rs` 的发射概率 |
 
 ---
 
@@ -947,3 +950,43 @@ GenomeScope 那套负二项混合拟合。
 - 方法出处：Myers 1986 的 O(ND) 差分算法；FastGA `align.c` 的 `forward_wave`
   （`pgr` 的移植源）；WFA（Marco-Sola et al. 2020）把"按 d 分层 + 每条对角线只存最远点"
   这套说法定型，屏幕上的两个计数（`2d + 1` 与 `(d + 1)²`）也来自它。
+
+## 14. 隐马氏（`JONES-HMM`）
+
+### 14.1 是什么
+
+Jones & Pevzner 第 11 章用两个例子讲同一件事。先是"公平赌场"：庄家有两颗骰子，公平的一颗
+每面 1/6，灌铅的一颗出 6 的概率是 0.5，每次投完以 0.1 的概率换一颗；你只看到点数，要猜他
+什么时候换了骰子。然后是 CpG 岛：背景里 C/G 少、岛上 C/G 多，状态看不见，字母看得见。
+
+书上把两件事写成同一个模型——状态转移矩阵加发射概率，解码用 Viterbi。这一屏只做解码，
+不做参数学习。
+
+### 14.2 我们取用的
+
+- **两状态、停留 0.9**：转移矩阵 `[[0.9, 0.1], [0.1, 0.9]]`，初始各 0.5。赌场与岛共用这套
+  转移，只换字母表与发射概率。
+- **赌场的发射**：公平 1/6；灌铅 P(6) = 0.5、其余各 0.1。
+- **岛的发射**：背景 A/T 0.35、C/G 0.15；岛上 A/T 0.10、C/G 0.40。两套都是"AT 多、CG 少"
+  与反过来，差别够大到 23 bp 就能读出来。
+- **Viterbi 与 `psi`**：`δ[i][s] = max over p (δ[i−1][p] + log P(p→s)) + log P(x_i | s)`，
+  每格记下 argmax 的 `p`，回溯从最后一列走回第一列。
+
+### 14.3 我们改的、没搬的
+
+- **序列是造出来的**：12 次投掷与 23 bp 都按"边界清楚、又不要一眼看穿"调过，不是书上的原例。
+  赌场样例的判定恰好落在第一个 6 上（第 6 列换手），岛的判定落在第 9–18 列，两条都有测试钉住。
+- **概率是教学值**：真实 CpG 岛的判据是观测/期望比值 > 0.6、GC > 50%、长度 > 200 bp
+  （Gardiner-Garden & Frommer 1987）；屏上把三维压成两套发射概率，只讲"从字母反推状态"。
+- **只做解码**：Baum–Welch、前向-后向、profile HMM、多状态（外显子 / 内含子 / UTR）都没搬。
+- **没有数值稳定化**：格子里是 log10 直接相加，样例长度用不到 log-sum-exp。
+
+### 14.4 出处
+
+- 教材：Jones & Pevzner, *An Introduction to Bioinformatics Algorithms*, MIT Press 2004，
+  第 11 章（中译本《生物信息学算法导论》第 11 章）；§11.1 的"CG 岛与公平赌场"就是这一屏的
+  两个样例。
+- 赌场例子的通行讲法：Durbin, Eddy, Krogh & Mitchison, *Biological Sequence Analysis*,
+  Cambridge 1998, §3.2。
+- CpG 岛的定义：Gardiner-Garden & Frommer, *J. Mol. Biol.* 196, 261–282 (1987)。
+- 解码：Viterbi, *IEEE Trans. Inf. Theory* 13, 260–269 (1967)。
