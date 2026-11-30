@@ -23,6 +23,7 @@ pub mod dotplot;
 pub mod dp;
 pub mod edit;
 pub mod evalue;
+pub mod fdr;
 pub mod fitch;
 pub mod frames;
 pub mod hmm;
@@ -134,6 +135,8 @@ pub enum Scene {
     Hmm,
     /// What a score is worth, once the library it survived is named.
     Evalue,
+    /// What to report when twenty tests come back, not one.
+    Fdr,
     /// How many reads came from each isoform: split, count, repeat.
     Quant,
     /// How much a base is worth: the score behind every letter.
@@ -265,6 +268,8 @@ pub enum Phase {
     Spread,
     /// Counting what the run saw and what it missed.
     Seen,
+    /// Putting a batch of tests in order, then walking the list.
+    Order,
 }
 
 /// What every scene publishes about itself: the gallery needs this without
@@ -294,7 +299,7 @@ impl Meta {
 }
 
 /// Every scene's metadata, in [`Scene::ALL`] order.
-pub static META: [&Meta; 38] = [
+pub static META: [&Meta; 39] = [
     &codon::META,
     &frames::META,
     &magic::META,
@@ -330,6 +335,7 @@ pub static META: [&Meta; 38] = [
     &spectrum::META,
     &hmm::META,
     &evalue::META,
+    &fdr::META,
     &quant::META,
     &phred::META,
     &phase::META,
@@ -337,7 +343,7 @@ pub static META: [&Meta; 38] = [
 
 impl Scene {
     /// Every scene, in the order the gallery lists them.
-    pub const ALL: [Scene; 38] = [
+    pub const ALL: [Scene; 39] = [
         Scene::Codon,
         Scene::Frames,
         Scene::Magic,
@@ -373,6 +379,7 @@ impl Scene {
         Scene::Spectrum,
         Scene::Hmm,
         Scene::Evalue,
+        Scene::Fdr,
         Scene::Quant,
         Scene::Phred,
         Scene::Phase,
@@ -624,7 +631,7 @@ pub trait Driver: Send + Sync {
 #[derive(Resource)]
 pub struct Demo {
     scene: Scene,
-    drivers: [Box<dyn Driver>; 38],
+    drivers: [Box<dyn Driver>; 39],
     /// Example id from the command line that matched nothing.
     pub unknown_example: Option<String>,
     /// `--param` name no scene took, reported once at startup.
@@ -675,6 +682,7 @@ impl Demo {
                 Box::new(spectrum::State::new(options)),
                 Box::new(hmm::State::new(options)),
                 Box::new(evalue::State::new(options)),
+                Box::new(fdr::State::new(options)),
                 Box::new(quant::State::new(options)),
                 Box::new(phred::State::new(options)),
                 Box::new(phase::State::new(options)),
@@ -906,6 +914,8 @@ pub enum ViewMarker {
     Hmm,
     /// Entity belongs to the significance plot.
     Evalue,
+    /// Entity belongs to the multiple-testing list.
+    Fdr,
     /// Entity belongs to the quantification table and bars.
     Quant,
     /// Entity belongs to the pileup and the belief panel.
@@ -959,7 +969,6 @@ impl Plugin for ViewPlugin {
                 kmer::sync.run_if(in_kmer),
                 dotplot::sync.run_if(in_dotplot),
                 matrix::sync.run_if(in_matrix),
-                blosum::sync.run_if(in_blosum),
                 nj::sync.run_if(in_nj),
                 fitch::sync.run_if(in_fitch),
                 cluster::sync.run_if(in_cluster),
@@ -1000,6 +1009,7 @@ impl Plugin for ViewPlugin {
                 phase::sync.run_if(in_phase),
                 blosum::sync.run_if(in_blosum),
                 cover::sync.run_if(in_cover),
+                fdr::sync.run_if(in_fdr),
             )
                 .in_set(Frame::Paint),
         );
@@ -1180,6 +1190,11 @@ fn in_cover(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Cover
 }
 
+/// True while the multiple-testing list is open.
+fn in_fdr(demo: Res<Demo>) -> bool {
+    demo.scene() == Scene::Fdr
+}
+
 /// Loads the embedded subset font once.
 fn load_font(mut commands: Commands, mut fonts: ResMut<Assets<Font>>) {
     let text = fonts.add(Font::from_bytes(
@@ -1289,6 +1304,27 @@ mod tests {
                 "{} opens at {speed}, which is not a notch",
                 scene.meta().aliases[0]
             );
+        }
+    }
+
+    /// Each scene's sync system is wired in once.
+    ///
+    /// Registering one twice compiles, and every other test still passes:
+    /// `sync` repaints from the current state, so the second call draws the
+    /// same picture. It has happened twice, both times while moving a system
+    /// into a new block to stay under Bevy's twenty-system tuple limit, so the
+    /// count is read off the source text - there is no behaviour to observe.
+    #[test]
+    fn every_scene_syncs_once() {
+        let source = include_str!("mod.rs");
+        for line in source.lines().filter(|line| line.starts_with("pub mod ")) {
+            let name = line
+                .trim_start_matches("pub mod ")
+                .trim_end_matches(';')
+                .trim();
+            let needle = format!("{name}::sync.run_if");
+            let count = source.matches(&needle).count();
+            assert!(count <= 1, "{name} is wired in {count} times");
         }
     }
 
@@ -1489,6 +1525,7 @@ mod tests {
                 Category::Survey,
                 Category::Survey,
                 Category::Survey,
+                Category::Probability,
                 Category::Probability,
                 Category::Probability,
                 Category::Probability,

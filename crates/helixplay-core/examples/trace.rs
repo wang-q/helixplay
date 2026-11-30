@@ -38,6 +38,9 @@ use helixplay_core::edit::EXAMPLES as EDIT_EXAMPLES;
 use helixplay_core::evalue::{
     EXAMPLES as EVALUE_EXAMPLES, SIGNIFICANT, Tail, score_at as evalue_score_at,
 };
+use helixplay_core::fdr::{
+    EXAMPLES as FDR_EXAMPLES, Rule as FdrRule, Stage as FdrStage, trace as fdr_trace,
+};
 use helixplay_core::fitch::{
     EXAMPLES as FITCH_EXAMPLES, Example as FitchExample, LEAVES as FITCH_LEAVES,
     NODES as FITCH_NODES, ROOT as FITCH_ROOT, trace as fitch_trace,
@@ -189,6 +192,15 @@ enum Command {
         #[arg(long, default_value = "cover-thin")]
         example: String,
         /// Print every base instead of the runs of untouched ones.
+        #[arg(long)]
+        steps: bool,
+    },
+    /// Print a batch of tests and what each rule reports from it.
+    Fdr {
+        /// Example id (see `examples`).
+        #[arg(long, default_value = "fdr-panel")]
+        example: String,
+        /// Print every rank instead of the three lists.
         #[arg(long)]
         steps: bool,
     },
@@ -555,6 +567,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .find(|entry| entry.id == example)
                 .ok_or_else(|| format!("unknown example '{example}'"))?;
             print_blosum(entry, steps);
+        }
+        Command::Fdr { example, steps } => {
+            let Some(entry) = FDR_EXAMPLES.iter().find(|entry| entry.id == example)
+            else {
+                println!("unknown fdr example {example}");
+                return Ok(());
+            };
+            print_fdr(entry, steps);
         }
         Command::Cover { example, steps } => {
             let entry = COVER_EXAMPLES
@@ -1260,6 +1280,21 @@ fn examples() {
             trace.solutions().len()
         );
     }
+    println!("fdr examples");
+    for entry in FDR_EXAMPLES {
+        let trace = fdr_trace(entry);
+        println!(
+            "  {:<12} {} / {}  {} tests, {} real, line keeps {} from {}",
+            entry.id,
+            entry.zh,
+            entry.en,
+            entry.count(),
+            entry.real(),
+            trace.verdict(FdrRule::Benjamini).kept,
+            helixplay_core::fdr::show_p(trace.cutoff_at(1))
+        );
+    }
+    println!();
     println!("coverage examples");
     for entry in COVER_EXAMPLES {
         let trace = cover_trace(entry);
@@ -3274,8 +3309,74 @@ fn print_blosum(entry: &'static helixplay_core::blosum::Example, steps: bool) {
     );
 }
 
-/// Prints one sequencing run: where the reads landed, what each one added, and
-/// which bases were never seen.
+/// Prints one batch of tests: the nineteen other screens each look at one
+/// measurement, and this one has to say what a batch of them can support.
+fn print_fdr(entry: &'static helixplay_core::fdr::Example, steps: bool) {
+    let trace = fdr_trace(entry);
+    println!("example   {}  {}", entry.id, entry.en);
+    println!("question  {}", entry.question);
+    println!("          {}", entry.question_en);
+    println!();
+    println!(
+        "batch     {} tests, {} of them real (alpha {}, flat cutoff {})",
+        entry.count(),
+        entry.real(),
+        helixplay_core::fdr::show_p(helixplay_core::fdr::ALPHA),
+        helixplay_core::fdr::show_p(trace.bonferroni())
+    );
+
+    if steps {
+        println!();
+        println!("ticks");
+        for tick in 0..trace.timeline_len() {
+            let step = trace.step(tick);
+            let stage = match trace.stage(tick) {
+                FdrStage::Ask => "ask",
+                FdrStage::Sort => "sort",
+                FdrStage::Walk => "walk",
+                FdrStage::Report => "report",
+            };
+            println!(
+                "  {tick:<3} {stage:<7} rank {:>2}  line {:>7}  {}  keeps {}",
+                step.examined,
+                helixplay_core::fdr::show_p(step.cutoff),
+                if step.passes { "under" } else { "over " },
+                step.best
+            );
+        }
+    }
+
+    println!();
+    println!("ranked    p ascending, `*` where the row really changed");
+    for rank in 1..=trace.count() {
+        let test = trace.test_at(rank);
+        let mark = if test.real { '*' } else { ' ' };
+        println!(
+            "  {rank:>2}  {}  {mark} {:>7}  line {:>7}",
+            test.id,
+            helixplay_core::fdr::show_p(test.p),
+            helixplay_core::fdr::show_p(trace.cutoff_at(rank))
+        );
+    }
+
+    println!();
+    for rule in [FdrRule::Plain, FdrRule::Bonferroni, FdrRule::Benjamini] {
+        let verdict = trace.verdict(rule);
+        println!(
+            "{:<10}  kept {:>2}   false {:>2}   missed {:>2}",
+            match rule {
+                FdrRule::Plain => "plain",
+                FdrRule::Bonferroni => "flat",
+                FdrRule::Benjamini => "rising",
+            },
+            verdict.kept,
+            verdict.false_discoveries,
+            verdict.missed
+        );
+    }
+}
+
+/// Prints one sequencing run: where the reads landed, what each one added, and/// which bases were never seen.
 fn print_cover(entry: &'static helixplay_core::cover::Example, steps: bool) {
     let trace = cover_trace(entry);
     let last = trace.step(trace.timeline_len() - 1);

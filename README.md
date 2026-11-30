@@ -10,7 +10,7 @@
 **图谱与重排**（网格装不下的问题：靠搜索树、翻转和走图）、**距离与聚类**（不用比对的 sketch 距离、UPGMA、邻接法、字符法建树与 k 均值）、**分类学**（真树上怎么走、
 怎么读、怎么剪）、**多序列比对**（几条序列
 拼成一块）、**结构预测**（一条序列自己跟自己配）、**基因组调查**（不打表，数一遍测序结果：撒多少条才盖满，基因组多大，有没有第二份拷贝）、
-**概率模型**（不是新算法，是三个关于数字的问题：看不见的状态只能反推，分数值不值得信要看库多大，每个剪接体各占多少只能轮流猜）、
+**概率模型**（不是新算法，是四个关于数字的问题：看不见的状态只能反推，分数值不值得信要看库多大，一整批检验该报几个，每个剪接体各占多少只能轮流猜）、
 **变异与个体**（一个个体，两条染色体：先判这一格到底是什么字母、有多确信，再判哪两份在同一条上）：
 
 - **遗传密码**：NHGRI 那张密码子轮。四层同心环依次读第一、第二、第三个碱基，最外圈落到
@@ -206,6 +206,12 @@
   整排柱子按同一个倍数上移，交界一路右移，门槛从 20 分爬到 30 分——24 分先过线、后出局。
   `E` 换成 20 bp 全对那段：identity 100%，却只有 20 分，期望命中 0.8 次，比 60 bp 里错了
   九处的那段还差两百多倍。这一屏同样不播放：它是一个可以拖的论证，不是一次可以看的计算。
+- **多重检验**：上一屏把一个分数放回库里，这一屏把整批检验放回一起看。二十个基因各查一次，
+  八个真的变了；p 值一列排开，横轴取对数、每行一个点。两条虚线竖门槛是两个现成的规则（每个
+  都小于 0.05、除以检验数），一条斜线是这一屏要试的：第 k 名与 `k×0.05/20` 比，收到最后一个
+  越线的名次。照 0.05 收下 10 个、其中 2 个什么也不是；除以 20 只留 2 个、漏掉 6 个真的；
+  斜线收下 6 个、全是真的，代价是漏掉 2 个——报得多就可以错得多，但只按比例多。报账那一拍
+  右栏才填真假，之前一个字都不印。`E` 换成二十个都没变的样例：0.05 照样报一个，而它就是假的。
 - **转录本定量**：测序给的是十二条短 read，不给"这条来自哪个剪接体"。同一个基因拼出三条
   mRNA（`A = E1 E2 E3`、`B = E1 E3`、`C = E2 E3 E4`），read 落在外显子中间，凡是含这个外显子
   的剪接体都解释得通；只有跨拼接点的那几条（`E1|E2`、`E1|E3`、`E3|E4`）能认人。想知道每个
@@ -362,6 +368,12 @@ Q30 下 315 万种），右边那座钟形是全深峰；三根竖线标出半�
 
 ![比对显著性：一张分布、两根线](docs/img/evalue.jpg)
 
+再往后一步，问的就不是一个分数了。二十行、每行一个点，横轴是 p、纵轴是名次；两条虚线竖门槛是
+现成的两个规则（0.05 与 0.05/20），那条从左上走到右下的斜线才是这一屏要试的。报账那一拍右栏
+填上真假：斜线收下的六个全是真的，0.05 那张单子多收四个、其中两个什么也不是：
+
+![多重检验：一条斜线夹在两条平线之间](docs/img/fdr.jpg)
+
 最后这一屏把 read 分回它们的来处。左边每条 read 一行：位置、条数、能解释它的剪接体，以及
 分给每个剪接体的比例；右边三根条是按外显子拼出来的剪接体与它们的丰度，条尾的数字就是丰度。
 底下一行"平均分"是第 1 轮的答案，留在这里当对照：
@@ -378,14 +390,14 @@ Q30 下 315 万种），右边那座钟形是全深峰；三根竖线标出半�
 先按哪个键才能看到最值得看的那一步。卡片只读，`Esc` 或 `T` 关掉，`G` 换场景，`L` 中英
 切换；换场景后内容是下一个场景的。启动时默认不弹，底部提示行一直写着 `T 讲义`。
 
-三十八屏三十八份，各写在自己那一屏的文件里（`crates/helixplay-app/src/scene/<场景>.rs` 的
+三十九屏三十九份，各写在自己那一屏的文件里（`crates/helixplay-app/src/scene/<场景>.rs` 的
 `HANDOUT_n` 常量，中英各一句），按场景排成 2–4 段：密码子两段；游客、最小表、动态编程、排序反转、
-部分酶切、测序拼接、测序覆盖、六种读框、打分矩阵、对数优势、k 均值聚类、邻接法、小简约、共同 motif、多序列比对、隐马氏、剪接联配、转录本定量、碱基质量、单倍型定相三段；换零钱、
+部分酶切、测序拼接、测序覆盖、六种读框、打分矩阵、对数优势、k 均值聚类、邻接法、小简约、共同 motif、多序列比对、隐马氏、多重检验、剪接联配、转录本定量、碱基质量、单倍型定相三段；换零钱、
 编辑距离、比对、k-mer 种子、细菌的频谱、k-mer 频谱、点阵与种子、链化、波前、建树、RNA、部分序比对、分类树、sketch 距离、比对显著性四段。不设固定小节，
 简单的屏不必凑满四节，难的屏也不会被四个框压成四句。写法照展签与图注的规矩：一段一件
 事、先说要紧的、每个颜色和线型都有交代、末段先让你猜再看结果；依据见
 [`docs/REFERENCE.md`](docs/REFERENCE.md) §5。`cargo test` 会查段数、不重复、中英不缺，
-单段不超过 80 字（英文 240 字符），并确认三十八屏不是同一个段数。
+单段不超过 80 字（英文 240 字符），并确认三十九屏不是同一个段数。
 
 ![讲义卡：换零钱](docs/img/handout.jpg)
 
@@ -406,7 +418,7 @@ cargo run -p helixplay-app -- --scene tree --windowed    # 直接打开树场景
 
 | 参数 | 说明 |
 | --- | --- |
-| `--scene codon\|frames\|magic\|change\|tour\|dp\|edit\|matrix\|blosum\|align\|splice\|kmer\|bwt\|dotplot\|chain\|net\|wave\|digest\|reversal\|sbh\|sketch\|tree\|nj\|fitch\|cluster\|taxonomy\|motif\|msa\|poa\|rna\|cover\|microbe\|spectrum\|hmm\|evalue\|quant\|phred\|phase` | 打开哪个场景 |
+| `--scene codon\|frames\|magic\|change\|tour\|dp\|edit\|matrix\|blosum\|align\|splice\|kmer\|bwt\|dotplot\|chain\|net\|wave\|digest\|reversal\|sbh\|sketch\|tree\|nj\|fitch\|cluster\|taxonomy\|motif\|msa\|poa\|rna\|cover\|microbe\|spectrum\|hmm\|evalue\|fdr\|quant\|phred\|phase` | 打开哪个场景 |
 | `--gallery` | 启动就打开画廊（截图用） |
 | `--example <id>` | 内置样例 id（见下）；`--example AUG` 或任何三联体直接读那个密码子 |
 | `--turn <槽位>` | 启动时把控制条上的按钮按一下，可重复：`--turn 1 --turn 1` 按两次。槽位从 0 数，最多三格 |
@@ -434,7 +446,7 @@ cargo run -p helixplay-app -- --scene tree --windowed    # 直接打开树场景
 改界面或讲义文案后要重拍时，不要一屏一条命令手跑：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools/shoot.ps1            # 三十八屏 + 讲义卡 + 画廊 → shots/review/
+powershell -ExecutionPolicy Bypass -File tools/shoot.ps1            # 三十九屏 + 讲义卡 + 画廊 → shots/review/
 powershell -ExecutionPolicy Bypass -File tools/shoot.ps1 -Set docs  # 刷新本文配图 → docs/img/
 py -3 tools/shot_stats.py bands shots/review/msa.png                # 构图先看数字，省得读整图
 ```
@@ -569,6 +581,8 @@ py -3 tools/shot_stats.py bands shots/review/msa.png                # 构图先�
 | `hmm-cpg` | 隐马氏 | 23 bp 的启动子段：第 9–18 列判成岛，两侧是背景 |
 | `patch-60` | 比对显著性 | 60 bp、85% 一致（九处错）得 24 分，在 3 Gb 库里的期望命中 0.0034 次 |
 | `perfect-20` | 比对显著性 | 20 bp 全对得 20 分，同一个库里期望 0.81 次——identity 更好，证据更弱 |
+| `fdr-panel` | 多重检验 | 二十个检验、八个真变：`0.05` 收 10 个含 2 个假的，`0.05/20` 只留 2 个，斜线收 6 个全真 |
+| `fdr-null` | 多重检验 | 二十个一个都没变：`0.05` 报出 1 个（就是假的），两条门槛线都收 0 个 |
 | `quant-shared` | 转录本定量 | 三条剪接体、十二条 read（六类）：七轮后 `A 0.53 / B 0.16 / C 0.30`，平均分给的是 `0.42 / 0.25 / 0.33` |
 | `quant-clean` | 转录本定量 | 每条 read 只认一个剪接体：第一轮就是数数，第二轮数字不动，`A 0.50 / B 0.17 / C 0.33` |
 | `phred-poll` | 碱基质量 | 五个位点、六条 read，争议列两条 `Q10` 的 `A` 对一条 `Q30` 的 `G`：数票选 `A`，证据判 `G`（`0.80`），结论只有 `Q7` |
@@ -626,6 +640,7 @@ cargo run -p helixplay-core --example trace -- fitch --example fitch-apes --step
 cargo run -p helixplay-core --example trace -- hmm --example hmm-casino --steps    # 每列两行的分数与来源
 cargo run -p helixplay-core --example trace -- evalue --example patch-60 --steps   # 二十根柱子的期望命中数
 cargo run -p helixplay-core --example trace -- evalue --database 1e12            # 同样的 24 分，换一个库
+cargo run -p helixplay-core --example trace -- fdr --example fdr-panel --steps      # 二十个名次逐拍对线
 ```
 
 `--` 后面才是工具自己的参数（前面的 `--` 属于 cargo）。`--steps` 会按填充顺序列出每一格：
