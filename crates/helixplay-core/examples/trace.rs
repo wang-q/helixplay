@@ -53,6 +53,9 @@ use helixplay_core::msa::{EXAMPLES as MSA_EXAMPLES, MsaTrace};
 use helixplay_core::net::{EXAMPLES as NET_EXAMPLES, trace as net_trace};
 use helixplay_core::nj::{EXAMPLES as NJ_EXAMPLES, NjTrace};
 use helixplay_core::phase::{EXAMPLES as PHASE_EXAMPLES, trace as phase_trace};
+use helixplay_core::phred::{
+    BASES as PHRED_BASES, EXAMPLES as PHRED_EXAMPLES, trace as phred_trace,
+};
 use helixplay_core::poa::{self as poa, EXAMPLES as POA_EXAMPLES, PoaTrace};
 use helixplay_core::quant::{EXAMPLES as QUANT_EXAMPLES, trace as quant_trace};
 use helixplay_core::reversal::{EXAMPLES as REVERSAL_EXAMPLES, ReversalTrace, Strategy};
@@ -143,13 +146,13 @@ enum Command {
         #[arg(long)]
         steps: bool,
     },
-    /// Print the EM rounds: shares, then abundances, until they stop moving.
     /// Print which copy each heterozygous site came from.
     Phase {
         /// Example id (see `examples`).
         #[arg(long, default_value = "phase-two-blocks")]
         example: String,
     },
+    /// Print the EM rounds: shares, then abundances, until they stop moving.
     Quant {
         /// Example id (see `examples`).
         #[arg(long, default_value = "quant-shared")]
@@ -157,6 +160,12 @@ enum Command {
         /// Print every round instead of the summary.
         #[arg(long)]
         steps: bool,
+    },
+    /// Print the belief at the disputed site, read by read.
+    Phred {
+        /// Example id (see `examples`).
+        #[arg(long, default_value = "phred-poll")]
+        example: String,
     },
     /// Align two sequences given on the command line.
     Pair {
@@ -505,6 +514,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .find(|entry| entry.id == example)
                 .ok_or_else(|| format!("unknown example '{example}'"))?;
             print_quant(entry, steps);
+        }
+        Command::Phred { example } => {
+            let entry = PHRED_EXAMPLES
+                .iter()
+                .copied()
+                .find(|entry| entry.id == example)
+                .ok_or_else(|| format!("unknown example '{example}'"))?;
+            print_phred(entry);
         }
         Command::Codon { triplet, all } => print_codon(&triplet, all)?,
         Command::Frames { example } => {
@@ -1200,6 +1217,20 @@ fn examples() {
             trace.site_count(),
             trace.timeline_len() - 1,
             trace.solutions().len()
+        );
+    }
+    println!("base quality examples");
+    for entry in PHRED_EXAMPLES {
+        let trace = phred_trace(entry);
+        let last = trace.step(trace.timeline_len() - 1);
+        println!(
+            "  {:<14} {} / {:<18} {} sites, {} reads, disputed depth {}",
+            entry.id,
+            entry.zh,
+            entry.en,
+            entry.sites.len(),
+            entry.reads.len(),
+            last.depth(entry.focal)
         );
     }
 }
@@ -2957,4 +2988,101 @@ fn print_phase(entry: &'static helixplay_core::phase::Example) {
     println!();
     println!("blocks    {}", blocks.join("   "));
     println!("conflicts {}", step.conflicts);
+}
+
+/// What the site believes, read by read, and what a vote would have said.
+fn print_phred(entry: &'static helixplay_core::phred::Example) {
+    let trace = phred_trace(entry);
+    let focal = &entry.sites[entry.focal];
+    println!("example   {}  {}", entry.id, entry.en);
+    println!("question  {}", entry.question);
+    println!("          {}", entry.question_en);
+    println!();
+    println!(
+        "sites     {}, disputed s{} at {} (reference {})",
+        entry.sites.len(),
+        entry.focal,
+        focal.pos,
+        focal.reference
+    );
+    for (index, site) in entry.sites.iter().enumerate() {
+        println!(
+            "  s{index} {:>6}  {}{}",
+            site.pos,
+            site.reference,
+            if index == entry.focal {
+                "   <- disputed"
+            } else {
+                ""
+            }
+        );
+    }
+    println!();
+    println!("reads");
+    for read in entry.reads {
+        let calls: Vec<String> = read
+            .calls
+            .iter()
+            .map(|call| format!("{}{}", call.base, call.q))
+            .collect();
+        println!(
+            "  {:<4} {}..{}  {}",
+            read.id,
+            read.from,
+            read.to,
+            calls.join(" ")
+        );
+    }
+    println!();
+    println!("ticks");
+    for tick in 0..trace.timeline_len() {
+        let step = trace.step(tick);
+        let who = match step.read {
+            Some(index) => entry.reads[index].id,
+            None => "(board)",
+        };
+        let mut post = Vec::new();
+        for chance in &step.posterior {
+            post.push(format!("{chance:.3}"));
+        }
+        let mut votes = Vec::new();
+        for (base, count) in PHRED_BASES.iter().zip(step.votes) {
+            if count > 0 {
+                votes.push(format!("{base}{count}"));
+            }
+        }
+        let winner = match step.winner() {
+            Some((base, chance)) => format!("{base} {chance:.3} Q{:.0}", step.q()),
+            None => "-".to_owned(),
+        };
+        println!(
+            "  {tick:<3} {who:<8} {}  vote {}  -> {winner}",
+            post.join(" "),
+            if votes.is_empty() {
+                "-".to_owned()
+            } else {
+                votes.join(" ")
+            }
+        );
+    }
+    let last = trace.step(trace.timeline_len() - 1);
+    let picks: String = last.picks.iter().map(|pick| pick.unwrap_or('?')).collect();
+    let reference: String = entry.sites.iter().map(|site| site.reference).collect();
+    let mut depth = Vec::new();
+    for site in 0..entry.sites.len() {
+        depth.push(format!("{}", last.depth(site)));
+    }
+    println!();
+    println!("consensus {picks}   (reference {reference})");
+    println!("depth     {}", depth.join(" "));
+    let vote = match last.vote() {
+        Some(base) => base.to_string(),
+        None => "-".to_owned(),
+    };
+    println!(
+        "focal     error {:.3}  Q{:.0}  vote {vote}  {}",
+        last.error(),
+        last.q(),
+        if last.disagrees() { "DISAGREE" } else { "" }
+    );
 }

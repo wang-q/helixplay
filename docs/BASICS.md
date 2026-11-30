@@ -2177,7 +2177,50 @@ kallisto）在这套循环外面还挂着有效长度、片段长度分布与测
 
 ---
 
-## 33. 屏幕上看到的对应关系
+## 33. 碱基质量：字母后面还有一个分
+
+### 33.1 前面三十五屏都把字母当事实
+
+测序仪吐出的不是字母，是"字母 + 一个分"。分叫 **Phred 质量**，`Q30` 的意思是"这个碱基判错
+的概率是千分之一"，`Q10` 是"十分之一"。`spectrum` 那一屏把这个数当成一个输入参数（错误率
+0.001），`phase` 那一屏干脆不用它——那里每条 read 的每一格等权。这一屏第一次把"有多确定"
+摆到台面上。
+
+这一格是参考基因组的第 43 位，参考是 `A`。三条 read 压过这里：`R2` 说 `A`、`Q10`，`R3` 说
+`A`、`Q10`，`R4` 说 `G`、`Q30`。
+
+### 33.2 显而易见的错办法：数票
+
+两条说 `A`、一条说 `G`，数票选 `A`。这看起来完全合理，而且它给出的是一个**变异**：参考是
+`A`，读到的也是 `A`，于是"这个位点没有变异"。
+
+可三条 read 的分量根本不一样。数票把 `Q10` 和 `Q30` 当同一张票，它没有能力回答"这个结论有
+多可信"——它只会说"2 比 1"。
+
+### 33.3 按证据算：错率相乘
+
+每条 read 都是一次观测。它说中的那个碱基留下 `1 − p`（`p` 是它的错率），说错的三个各分
+`p/3`：
+
+- `R2`、`R3` 说 `A`、各 `Q10`（`p = 0.1`）：若真是 `A`，两票合起来是 `0.9 × 0.9 = 0.81`；
+  若真是 `G`，是 `(0.1/3)² ≈ 0.0011`。
+- `R4` 说 `G`、`Q30`（`p = 0.001`）：若真是 `G`，是 `0.999`；若真是 `A`，是 `0.001/3 ≈ 0.00033`。
+
+乘起来归一化：`G` 是 `0.804`，`A` 是 `0.196`，`C` 与 `T` 各 `0.0003`。**判成 `G`**——和参考
+不同，这是一个真实的变异，数票把它抹掉了。
+
+### 33.4 证据也不神奇：结论只有 Q7
+
+`0.196` 的错率换回 Phred 是 `Q7`。一条 `Q30` 的高置信 read 压得住两条 `Q10` 的反对票，但压
+不干净——它自己的 `Q30` 被两个弱证据拖到了 `Q7`。
+
+这就是覆盖度为什么重要：一致的证据是相乘的（三条 `Q30` 说同一个碱基，错率掉到 `1e-9`），
+而真实的变异判读通常要求至少两条 read 支持。第二个样例 `phred-single` 就停在这一步：争议位点
+只有一条 read，判成它说的那个字母，可信度就是它自己的 `Q30`，没有第二条来加固。
+
+---
+
+## 34. 屏幕上看到的对应关系
 
 | 画面 | 数据 | 代码 |
 | --- | --- | --- |
@@ -2192,6 +2235,14 @@ kallisto）在这套循环外面还挂着有效长度、片段长度分布与测
 | 位点列下的块条 | `Step::block` / `Step::range` | `phase.rs` |
 | 右侧块清单 | `Step::width` 与 `Step::range` | `phase.rs` |
 | 右上"冲突"计数 | `Step::conflicts` | `phase.rs` |
+| 堆叠格里的字母 | `Call::base` | `phred.rs` 的 `Read::calls` |
+| 字母旁边那个两位数 | `Call::q` | 同上 |
+| 格子下沿的短横 | `q / 40`，越长越确定 | `scene/phred.rs` 的 `Shape::Gauge` |
+| 右栏四根条 | `Step::posterior`（四条加起来是 1） | `phred.rs` 的 `observe()` |
+| "数票"那一行 | `Step::votes` 与 `Step::vote()` | `phred.rs` |
+| "判成 … 错率 … Q…" | `Step::winner()` 与 `Step::q()` | `phred.rs` |
+| 共识行 | `Step::picks` | `phred.rs` 的 `trace()` |
+| 共识下那条暖色标记 | `picks[site]` 与参考不同 | `scene/phred.rs` 的 `Shape::Variant` |
 | 回溯连线 | `AlignTrace::path`，按 tick 逐格显示 | `revealed_path()` |
 | 结果两行 | `AlignTrace::columns` | `revealed_columns()` |
 | 表头左上角的 `-` | 空前缀，行列表头都从它数起 | `AlignLayout::col_label(0)` |
@@ -2362,7 +2413,7 @@ kallisto）在这套循环外面还挂着有效长度、片段长度分布与测
 
 ---
 
-## 34. 我们没做的
+## 35. 我们没做的
 
 - **任意填的仿射价格**：按钮只轮换 `GapCost::PRESETS` 里的三档（逐格 1、开 3 续 1、开 2 续 1），
   键盘上不能把开段、延伸各拨到任意整数；凹形罚分（两个仿射段）也没做。
@@ -2408,7 +2459,7 @@ kallisto）在这套循环外面还挂着有效长度、片段长度分布与测
 
 ---
 
-## 35. 深入阅读
+## 36. 深入阅读
 
 - 编辑距离与三种操作：[Introduction to inexact alignment](https://mpop.gitbook.io/bioinformatics-lecture-notes/inexact-alignment/introduction-to-inexact-alignment)
 - 递推式与边界：[Inexact alignment calculation with DP](https://mpop.gitbook.io/bioinformatics-lecture-notes/inexact-alignment/inexact-alignment-calculation-with-dynamic-programming)

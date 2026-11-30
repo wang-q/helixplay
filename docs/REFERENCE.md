@@ -611,6 +611,8 @@ Flash Player 在 2020 年底停止支持、Win11 已移除，原文件双击打�
 | `EM-1977` | Dempster, Laird & Rubin (1977)：EM 算法本身（见 §20.4） | `crates/helixplay-core/src/quant.rs` 顶部注释 |
 | `WHATSHAP` | Patterson et al. (2015)：定相、MEC 与覆盖度作参数的 DP（见 §21.4） | `crates/helixplay-core/src/phase.rs` 顶部注释、`docs/BASICS.md` §32 |
 | `MEC-2001` | Lancia et al. (2001)：MEC 的提出与 NP 困难性（见 §21.3） | 同上，只在讲义里提一句 |
+| `PHRED-1998` | Ewing & Green (1998)：Phred 的质量分与错误概率（见 §22.4） | `crates/helixplay-core/src/phred.rs` 顶部注释、`docs/BASICS.md` §33 |
+| `LI-2011` | Li (2011)：位点模型与 `QUAL`，`samtools`/`bcftools` 的依据（见 §22.4） | 同上，`q_score` 与四个后验 |
 
 ---
 
@@ -1352,3 +1354,62 @@ EM 的解法是把两件事轮流当已知：先给一组丰度，按比例把�
 - （另一条路，未搬）The International HapMap Consortium, "A haplotype map of the human
   genome", *Nature* 437, 1299–1320 (2005)：人群参考单倍型与统计定相。
 - 本地没有实现，讲义也没有这一课；两个样例是本仓库自己设计的（7 个位点、7 条 read）。
+
+## 22. 碱基质量分与位点共识（`Phred` / 位点模型）
+
+### 22.1 是什么
+
+测序仪给出的不是一个字母，而是"字母 + 一个分"。分是 **Phred 质量**：
+
+```text
+Q = -10 · log10(p)        p 是这个碱基判错的概率
+Q30 = 0.001（千分之一）    Q10 = 0.1（十分之一）    Q20 = 0.01
+```
+
+同一个位点上有几条 read，它们说的话分量不同。把每条 read 的话当成一次观测、按错率算似然，
+乘起来就是"这一格到底是什么碱基"的后验：说中的那个碱基留下 `1 − p`，说错的三个平分
+`p/3`（四个碱基等可能地错成别的，这个"除以三"是简化的错误模型）。四份后验归一化之后，
+最大的那个是共识，它的错率 `1 − p_max` 再换回成 Q，就是这个共识自己的分。
+
+**一条 Q30 顶得住两条 Q10**：两条 Q10 的 A 合起来把 G 压到 `0.1/3` 的平方（约 1e-3），
+一条 Q30 的 G 把 A 压到 `0.001/3`（约 3e-4）——乘起来 G 是 A 的 4 倍。而结论只有 **Q7**：
+一个高置信的字母压不完两个低置信的反对票，所以覆盖度仍然重要。
+
+### 22.2 我们取用的
+
+- **四个碱基、均匀先验**：没有 read 时每一格都是 0.25，屏上四条柱子等高——"还没有证据"和
+  "证据打平"看起来一样，这是模型的实情，不是画面的省略。
+- **逐条 read 折进去**：`observe` 把一条 call 乘进后验并归一化。乘法可交换，所以 read 的
+  到达顺序不影响结果（有测试钉住这一点）——屏上演的是"一条条加"，不是"顺序有讲究"。
+- **只用出错的三种碱基平分错率**：这是最常见的简化（`p/3`），真实碱基替换有偏向
+  （transition 比 transversion 常见），屏上不建模。
+- **只报争议位点**：一致的位点合起来会到 Q100 以上，那个数读者没法手算核对，屏上只更新
+  共识字母，把四个后验留给争议那一列。
+- **数票是反例，不是算法**：`Step::vote` 只数条数，用来和证据对照。它是"显而易见的错办法"。
+- **时间轴是"一条 read 一拍"**：`tick 0` 只摆位点与 read 清单，末拍报结论与 Q
+  （`Trace::timeline_len` = read 数 + 2），与 `phase` 公式相同、语义不同。
+- **两个样例**：`phred-poll`（5 位点、6 条 read，争议列 2×Q10 对 1×Q30，参考 A、判成 G）与
+  `phred-single`（争议列只有一条 read 覆盖，结论就是它自己的 Q30）。
+
+### 22.3 我们改的、没搬的
+
+- **没有比对质量、没有重复区、没有读段配对**：真实 caller 会按 mapping quality 降权、
+  丢掉重复区的 read；屏上每条 read 都一样可信，只按碱基质量算。
+- **没有基因型**：真实流程在这一步之后还要问"这是杂合还是纯合"（`0/1` 还是 `1/1`），
+  那要把二倍体放进似然（两个等位各一半）。屏上只判"这一格是什么字母"，二倍体留给
+  `phase` 那一屏。
+- **只有一个位点有争议**：真实数据每个位点都要算，`bcftools` 的 `QUAL` 是几十万行的输出。
+- **不做 indel**：插入删除会让 read 的坐标错位（要 CIGAR 才能对齐到参考），屏上只有替换。
+- **Q 封顶 60**：`q_score` 把错率夹在 1e-6 以上，再大的数在屏上没有意义。
+
+### 22.4 出处
+
+- Ewing, B. & Green, P., "Base-calling of automated sequencer traces using phred. II. Error
+  probabilities", *Genome Research* 8(3), 186–194 (1998)：Q 值的定义与"错率是概率"这件事。
+  同期的 I（8(3), 175–185）讲碱基判读本身，屏上不涉及。
+- Ewing, B., Hillier, L., Wendl, M.C. & Green, P., 同上 I：`Q20` 是当年"可用"的门槛。
+- Li, H., "A statistical framework for SNP calling, mutation discovery, association mapping
+  and population genetical parameter estimation from sequencing data", *Bioinformatics*
+  27(21), 2987–2993 (2011)：位点模型与 `QUAL` 的算法，`samtools`/`bcftools` 的实现依据。
+- 本地没有实现，讲义里也没有这一课（`spectrum` 只把 Q30 当成一个输入参数）；两个样例是
+  本仓库自己设计的。

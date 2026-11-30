@@ -11,7 +11,7 @@
 怎么读、怎么剪）、**多序列比对**（几条序列
 拼成一块）、**结构预测**（一条序列自己跟自己配）、**基因组调查**（不打表，数一遍测序结果就知道基因组多大：先一条细菌，再一条真核）、
 **概率模型**（不是新算法，是三个关于数字的问题：看不见的状态只能反推，分数值不值得信要看库多大，每个剪接体各占多少只能轮流猜）、
-**变异与个体**（不是一条序列，是两条：每个位点两份碱基，而数据不记哪份来自哪一边）：
+**变异与个体**（一个个体，两条染色体：先判这一格到底是什么字母、有多确信，再判哪两份在同一条上）：
 
 - **遗传密码**：NHGRI 那张密码子轮。四层同心环依次读第一、第二、第三个碱基，最外圈落到
   氨基酸——同一个氨基酸的相邻密码子合成一块，所以 `Leu`、`Ser`、`Arg`、`Stop` 各出现两次；
@@ -205,6 +205,14 @@
   `平均分` 单独摆着作对照：它看着合理，却不会回头修正。一帧能自己验算——格子里的比例乘条数，
   三列加起来就是合计行，也就是右边三根条的长度。`E` 换成每条 read 都能认人的例子，那时第
   一轮就是数数，EM 没有可挪的东西。
+- **碱基质量**：前面每一屏都把 read 的字母当成事实，这一屏不是——测序仪给每个碱基打了一个
+  分，`Q30` 是千分之一的错率、`Q10` 是十分之一。五个位点一列排开，六条 read 各占其中几格，
+  格子里印着字母和它的分，下沿那条短横的长短就是分的高低。参考第 43 位是 `A`：两条 `Q10` 的
+  read 说 `A`、一条 `Q30` 的说 `G`。数票选 `A`——那等于说"这里没有变异"；按错率相乘却是
+  `G 0.80` 对 `A 0.20`，判成 `G`，一个真实的变异被数票抹掉了。右边四根条就是这一列的后验，
+  四条加起来是一；"数票"那一行是反例，它只数条数，答不出"有多可信"。而结论自己的分只有
+  `Q7`：一个高置信的字母压不完两个低置信的反对票。`E` 换成只有一条 read 覆盖的例子，结论
+  就停在它自己的 `Q30`，没有第二条来加固。
 - **单倍型定相**：前面每一屏的输入都是一条序列，这一屏不是——每个杂合位点有两份碱基，而
   数据不记哪份来自父方。七个位点排成一行，上面两行是两条单倍型（没定相时写 `?`），下面七条
   read 各跨两三个位点，只肯说"这两格同相还是反相"。`R1` 连 `v0`–`v1`、`R2` 连 `v1`–`v2`……
@@ -342,6 +350,8 @@ Q30 下 315 万种），右边那座钟形是全深峰；三根竖线标出半�
 
 ![转录本定量：左边分 read，右边数丰度](docs/img/quant.jpg)
 
+![碱基质量：一条 Q30 顶得住两条 Q10](docs/img/phred.jpg)
+
 ![单倍型定相：read 把位点连成块](docs/img/phase.jpg)
 
 ## 每一屏都有一张讲义
@@ -350,14 +360,14 @@ Q30 下 315 万种），右边那座钟形是全深峰；三根竖线标出半�
 先按哪个键才能看到最值得看的那一步。卡片只读，`Esc` 或 `T` 关掉，`G` 换场景，`L` 中英
 切换；换场景后内容是下一个场景的。启动时默认不弹，底部提示行一直写着 `T 讲义`。
 
-三十五屏三十五份，各写在自己那一屏的文件里（`crates/helixplay-app/src/scene/<场景>.rs` 的
+三十六屏三十六份，各写在自己那一屏的文件里（`crates/helixplay-app/src/scene/<场景>.rs` 的
 `HANDOUT_n` 常量，中英各一句），按场景排成 2–4 段：密码子两段；游客、最小表、动态编程、排序反转、
-部分酶切、测序拼接、六种读框、打分矩阵、k 均值聚类、邻接法、小简约、共同 motif、多序列比对、隐马氏、剪接联配、转录本定量、单倍型定相三段；换零钱、
+部分酶切、测序拼接、六种读框、打分矩阵、k 均值聚类、邻接法、小简约、共同 motif、多序列比对、隐马氏、剪接联配、转录本定量、碱基质量、单倍型定相三段；换零钱、
 编辑距离、比对、k-mer 种子、细菌的频谱、k-mer 频谱、点阵与种子、链化、波前、建树、RNA、部分序比对、分类树、sketch 距离、比对显著性四段。不设固定小节，
 简单的屏不必凑满四节，难的屏也不会被四个框压成四句。写法照展签与图注的规矩：一段一件
 事、先说要紧的、每个颜色和线型都有交代、末段先让你猜再看结果；依据见
 [`docs/REFERENCE.md`](docs/REFERENCE.md) §5。`cargo test` 会查段数、不重复、中英不缺，
-单段不超过 80 字（英文 240 字符），并确认三十五屏不是同一个段数。
+单段不超过 80 字（英文 240 字符），并确认三十六屏不是同一个段数。
 
 ![讲义卡：换零钱](docs/img/handout.jpg)
 
@@ -378,7 +388,7 @@ cargo run -p helixplay-app -- --scene tree --windowed    # 直接打开树场景
 
 | 参数 | 说明 |
 | --- | --- |
-| `--scene codon\|frames\|magic\|change\|tour\|digest\|reversal\|sbh\|dp\|edit\|align\|splice\|kmer\|bwt\|dotplot\|chain\|net\|wave\|matrix\|sketch\|tree\|nj\|fitch\|cluster\|taxonomy\|motif\|msa\|poa\|rna\|microbe\|spectrum\|hmm\|evalue\|quant\|phase` | 打开哪个场景 |
+| `--scene codon\|frames\|magic\|change\|tour\|digest\|reversal\|sbh\|dp\|edit\|align\|splice\|kmer\|bwt\|dotplot\|chain\|net\|wave\|matrix\|sketch\|tree\|nj\|fitch\|cluster\|taxonomy\|motif\|msa\|poa\|rna\|microbe\|spectrum\|hmm\|evalue\|quant\|phred\|phase` | 打开哪个场景 |
 | `--gallery` | 启动就打开画廊（截图用） |
 | `--example <id>` | 内置样例 id（见下）；`--example AUG` 或任何三联体直接读那个密码子 |
 | `--turn <槽位>` | 启动时把控制条上的按钮按一下，可重复：`--turn 1 --turn 1` 按两次。槽位从 0 数，最多三格 |
@@ -406,7 +416,7 @@ cargo run -p helixplay-app -- --scene tree --windowed    # 直接打开树场景
 改界面或讲义文案后要重拍时，不要一屏一条命令手跑：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools/shoot.ps1            # 三十五屏 + 讲义卡 + 画廊 → shots/review/
+powershell -ExecutionPolicy Bypass -File tools/shoot.ps1            # 三十六屏 + 讲义卡 + 画廊 → shots/review/
 powershell -ExecutionPolicy Bypass -File tools/shoot.ps1 -Set docs  # 刷新本文配图 → docs/img/
 py -3 tools/shot_stats.py bands shots/review/msa.png                # 构图先看数字，省得读整图
 ```
@@ -539,6 +549,8 @@ py -3 tools/shot_stats.py bands shots/review/msa.png                # 构图先�
 | `perfect-20` | 比对显著性 | 20 bp 全对得 20 分，同一个库里期望 0.81 次——identity 更好，证据更弱 |
 | `quant-shared` | 转录本定量 | 三条剪接体、十二条 read（六类）：七轮后 `A 0.53 / B 0.16 / C 0.30`，平均分给的是 `0.42 / 0.25 / 0.33` |
 | `quant-clean` | 转录本定量 | 每条 read 只认一个剪接体：第一轮就是数数，第二轮数字不动，`A 0.50 / B 0.17 / C 0.33` |
+| `phred-poll` | 碱基质量 | 五个位点、六条 read，争议列两条 `Q10` 的 `A` 对一条 `Q30` 的 `G`：数票选 `A`，证据判 `G`（`0.80`），结论只有 `Q7` |
+| `phred-single` | 碱基质量 | 争议列只有一条 read 覆盖：判成它说的 `A`，可信度就是它自己的 `Q30` |
 | `phase-two-blocks` | 单倍型定相 | 七个杂合位点、七条短 read：连成两块（`v0–v4`、`v5–v6`），`R7` 与 `R3` 说反，记一次冲突 |
 | `phase-long-read` | 单倍型定相 | 同样六个位点换三条长 read：一条块铺满 `v0–v5`，没有冲突 |
 
