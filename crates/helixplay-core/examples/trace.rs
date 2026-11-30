@@ -15,6 +15,9 @@ use clap::{Parser, Subcommand};
 use helixplay_core::align::{
     AlignMode, AlignTrace, EXAMPLES as ALIGN_EXAMPLES, GapCost, align_with,
 };
+use helixplay_core::chain::{
+    EXAMPLES as CHAIN_EXAMPLES, GRID as CHAIN_GRID, Trace as ChainTrace,
+};
 use helixplay_core::change::{CoinTrace, EXAMPLES as CHANGE_EXAMPLES};
 use helixplay_core::cluster::{Action, ClusterTrace, EXAMPLES as CLUSTER_EXAMPLES};
 use helixplay_core::codon::{Codon, codon_count};
@@ -51,6 +54,9 @@ use helixplay_core::taxonomy::{EXAMPLES as TAX_EXAMPLES, Trace as TaxTrace};
 use helixplay_core::tour::{EXAMPLES as TOUR_EXAMPLES, TourFrom, TourTrace};
 use helixplay_core::tree::{
     DistanceModel, EXAMPLES as TREE_EXAMPLES, Linkage, TreeTrace,
+};
+use helixplay_core::wave::{
+    EXAMPLES as WAVE_EXAMPLES, Move as WaveMove, Trace as WaveTrace,
 };
 
 #[derive(Parser)]
@@ -239,6 +245,24 @@ enum Command {
         /// List every high-scoring pair instead of just the best.
         #[arg(long)]
         pairs: bool,
+    },
+    /// Print both passes over the blocks: greedy, then every block's best predecessor.
+    Chain {
+        /// Example id (see `examples`).
+        #[arg(long, default_value = "chain-repeat")]
+        example: String,
+        /// Print every candidate predecessor, not just the winner.
+        #[arg(long)]
+        steps: bool,
+    },
+    /// Print the waves of the edit graph, then the path they imply.
+    Wave {
+        /// Example id (see `examples`).
+        #[arg(long, default_value = "wave-five")]
+        example: String,
+        /// Print every head of every wave, not just the last one.
+        #[arg(long)]
+        steps: bool,
     },
     /// Print the twenty classes of cyclic shifts and one comma-free set.
     Magic,
@@ -467,6 +491,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .find(|entry| entry.id == example)
                 .ok_or_else(|| format!("unknown example '{example}'"))?;
             print_dotplot(&entry.trace(DotParams { k }), pairs);
+        }
+        Command::Chain { example, steps } => {
+            let entry = CHAIN_EXAMPLES
+                .iter()
+                .find(|entry| entry.id == example)
+                .ok_or_else(|| format!("unknown example '{example}'"))?;
+            print_chain(&entry.trace(), steps);
+        }
+        Command::Wave { example, steps } => {
+            let entry = WAVE_EXAMPLES
+                .iter()
+                .find(|entry| entry.id == example)
+                .ok_or_else(|| format!("unknown example '{example}'"))?;
+            print_wave(&entry.trace(), steps);
         }
         Command::Magic => print_magic(),
         Command::Motif { example, steps } => {
@@ -868,6 +906,34 @@ fn examples() {
             trace.best_score()
         );
     }
+    println!("chaining examples");
+    for entry in CHAIN_EXAMPLES {
+        let trace = entry.trace();
+        println!(
+            "  {:<14} {} / {:<24} {} blocks, greedy net {:+}, best net {:+}",
+            entry.id,
+            entry.zh,
+            entry.en,
+            trace.blocks().len(),
+            trace.greedy_chain().net,
+            trace.best_chain().net
+        );
+    }
+    println!("wave examples");
+    for entry in WAVE_EXAMPLES {
+        let trace = entry.trace();
+        println!(
+            "  {:<12} {} / {:<16} {} vs {} bases, distance {}, {} cells touched of {}",
+            entry.id,
+            entry.zh,
+            entry.en,
+            trace.query().len(),
+            trace.target().len(),
+            trace.distance(),
+            trace.points(trace.distance()),
+            trace.cells()
+        );
+    }
     println!("motif examples");
     for entry in MOTIF_EXAMPLES {
         let trace = entry.trace();
@@ -1133,6 +1199,137 @@ fn print_dotplot(trace: &DotTrace, pairs: bool) {
         }
         println!("{text}");
     }
+}
+
+/// Prints the waves, the heads they end on, and the path they imply.
+fn print_wave(trace: &WaveTrace, steps: bool) {
+    let (m, n) = (trace.query().len() as u32, trace.target().len() as u32);
+    println!(
+        "{} ({m} x {n}) distance {}, {} points of {} cells",
+        std::str::from_utf8(trace.query()).unwrap_or("?"),
+        trace.distance(),
+        trace.points(trace.distance()),
+        trace.cells()
+    );
+    for wave in trace.waves() {
+        let heads: Vec<String> = wave
+            .heads
+            .iter()
+            .map(|head| format!("k{:+}({}, {})", head.k, head.x, head.y))
+            .collect();
+        let far = wave
+            .heads
+            .iter()
+            .max_by_key(|head| head.x + head.y)
+            .expect("a wave always has a head");
+        let line = if steps || wave.d == trace.distance() {
+            heads.join(" ")
+        } else {
+            format!("{} heads", wave.heads.len())
+        };
+        println!(
+            "  d={}  {} far ({}, {})  {line}",
+            wave.d,
+            format_args!("{:>2}", wave.heads.len()),
+            far.x,
+            far.y
+        );
+    }
+    print!("  path ");
+    for segment in trace.path() {
+        let mark = match segment.kind {
+            WaveMove::Snake => format!("={}", segment.len()),
+            WaveMove::Substitute => "x".to_owned(),
+            WaveMove::Delete => "D".to_owned(),
+            WaveMove::Insert => "I".to_owned(),
+        };
+        print!("{mark} ");
+    }
+    println!();
+}
+
+/// Prints both passes over the blocks and the chains they leave.
+fn print_chain(trace: &ChainTrace, steps: bool) {
+    let letter = |index: usize| (b'A' + index as u8) as char;
+    println!(
+        "{} blocks on a {} x {} grid",
+        trace.blocks().len(),
+        CHAIN_GRID,
+        CHAIN_GRID
+    );
+    for (index, block) in trace.blocks().iter().enumerate() {
+        println!(
+            "  {}  q {:>3}-{:<3} t {:>3}-{:<3}  {:>3} bases",
+            letter(index),
+            block.q0,
+            block.q1,
+            block.t0,
+            block.t1,
+            block.len()
+        );
+    }
+    println!();
+    println!("greedy pass, highest score first");
+    let mut running = 0;
+    for join in trace.joins() {
+        let score = trace.block(join.block).score();
+        if join.taken {
+            running += score - join.cost as i32;
+            println!(
+                "  {}  take   {:>3} bases, gap {:>3}  running {running:+}",
+                letter(join.block),
+                score,
+                join.cost
+            );
+        } else {
+            println!("  {}  skip   cannot follow the tail", letter(join.block));
+        }
+    }
+    println!();
+    println!("chain pass, target order");
+    for step in trace.steps() {
+        let via = step.pred.map_or_else(
+            || "alone".to_owned(),
+            |pred| format!("via {}", letter(pred)),
+        );
+        println!(
+            "  {}  {:>3} bases, gap {:>3}  total {:>+}  ({via})",
+            letter(step.block),
+            trace.block(step.block).score(),
+            step.cost,
+            step.total
+        );
+        if steps {
+            let list: Vec<String> = step
+                .candidates
+                .iter()
+                .map(|candidate| {
+                    format!("{}{:+}", letter(candidate.pred), candidate.total)
+                })
+                .collect();
+            if !list.is_empty() {
+                println!("     candidates  {}", list.join("  "));
+            }
+        }
+    }
+    println!();
+    let line = |name: &str, chain: &helixplay_core::chain::Chain| {
+        let blocks: Vec<String> = chain
+            .blocks
+            .iter()
+            .map(|index| letter(*index).to_string())
+            .collect();
+        println!(
+            "  {name:<7} {:<12} gross {:>3}  gaps {:>3}  net {:>+}",
+            blocks.join(" "),
+            chain.gross,
+            chain.cost,
+            chain.net
+        );
+    };
+    line("best", trace.best_chain());
+    line("greedy", trace.greedy_chain());
+    line("second", trace.second_chain());
 }
 
 fn print_motif(trace: &MotifTrace, steps: bool) {

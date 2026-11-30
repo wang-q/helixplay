@@ -310,6 +310,9 @@ fn phase_text(demo: &Demo, tick: usize, len: usize, loc: &Loc) -> String {
         Phase::Sample => loc.text(Key::PhaseSample),
         Phase::Convert => loc.text(Key::PhaseConvert),
         Phase::Table => loc.text(Key::PhaseTable),
+        Phase::Greedy => loc.text(Key::PhaseGreedy),
+        Phase::Best => loc.text(Key::PhaseBest),
+        Phase::Wave => loc.text(Key::PhaseWave),
     };
     format!("{phase} · {} {}/{}", loc.text(Key::Tick), tick + 1, len)
 }

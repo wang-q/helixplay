@@ -11,6 +11,7 @@
 //! learn the new scene's name.
 
 pub mod align;
+pub mod chain;
 pub mod change;
 pub mod cluster;
 pub mod codon;
@@ -36,6 +37,7 @@ pub mod table;
 pub mod taxonomy;
 pub mod tour;
 pub mod tree;
+pub mod wave;
 
 use std::any::Any;
 
@@ -78,6 +80,10 @@ pub enum Scene {
     Kmer,
     /// Dot matrix: seeds, diagonals, and the pairs worth aligning.
     DotPlot,
+    /// Chaining: stitching those pairs into one ordered chain.
+    Chain,
+    /// Wavefront: the same table walked by edit count.
+    Wave,
     /// Substitution scores: what one aligned column is worth.
     Matrix,
     /// Distances without an alignment: a sample of k-mers, counted.
@@ -193,6 +199,12 @@ pub enum Phase {
     Convert,
     /// Filling a distance matrix.
     Table,
+    /// Appending hits to a chain by score alone.
+    Greedy,
+    /// Asking every block which predecessor pays.
+    Best,
+    /// Edit distance reached in waves instead of rows.
+    Wave,
 }
 
 /// What every scene publishes about itself: the gallery needs this without
@@ -222,7 +234,7 @@ impl Meta {
 }
 
 /// Every scene's metadata, in [`Scene::ALL`] order.
-pub static META: [&Meta; 25] = [
+pub static META: [&Meta; 27] = [
     &codon::META,
     &frames::META,
     &magic::META,
@@ -236,6 +248,8 @@ pub static META: [&Meta; 25] = [
     &align::META,
     &kmer::META,
     &dotplot::META,
+    &chain::META,
+    &wave::META,
     &matrix::META,
     &sketch::META,
     &tree::META,
@@ -252,7 +266,7 @@ pub static META: [&Meta; 25] = [
 
 impl Scene {
     /// Every scene, in the order the gallery lists them.
-    pub const ALL: [Scene; 25] = [
+    pub const ALL: [Scene; 27] = [
         Scene::Codon,
         Scene::Frames,
         Scene::Magic,
@@ -266,6 +280,8 @@ impl Scene {
         Scene::Align,
         Scene::Kmer,
         Scene::DotPlot,
+        Scene::Chain,
+        Scene::Wave,
         Scene::Matrix,
         Scene::Sketch,
         Scene::Tree,
@@ -509,7 +525,7 @@ pub trait Driver: Send + Sync {
 #[derive(Resource)]
 pub struct Demo {
     scene: Scene,
-    drivers: [Box<dyn Driver>; 25],
+    drivers: [Box<dyn Driver>; 27],
     /// Example id from the command line that matched nothing.
     pub unknown_example: Option<String>,
     /// `--param` name no scene took, reported once at startup.
@@ -538,6 +554,8 @@ impl Demo {
                 Box::new(align::State::new(options)),
                 Box::new(kmer::State::new(options)),
                 Box::new(dotplot::State::new(options)),
+                Box::new(chain::State::new(options)),
+                Box::new(wave::State::new(options)),
                 Box::new(matrix::State::new(options)),
                 Box::new(sketch::State::new(options)),
                 Box::new(tree::State::new(options)),
@@ -725,6 +743,10 @@ pub enum ViewMarker {
     Kmer,
     /// Entity belongs to the dot matrix.
     DotPlot,
+    /// Entity belongs to the chain of hits.
+    Chain,
+    /// Entity belongs to the wavefront grid.
+    Wave,
     /// Entity belongs to the neighbour-joining tree.
     Nj,
     /// Entity belongs to the multiple-alignment block.
@@ -819,7 +841,12 @@ impl Plugin for ViewPlugin {
         )
         .add_systems(
             Update,
-            spectrum::sync.run_if(in_spectrum).in_set(Frame::Paint),
+            (
+                spectrum::sync.run_if(in_spectrum),
+                chain::sync.run_if(in_chain),
+                wave::sync.run_if(in_wave),
+            )
+                .in_set(Frame::Paint),
         );
     }
 }
@@ -882,6 +909,16 @@ fn in_kmer(demo: Res<Demo>) -> bool {
 /// True while the dot matrix is open.
 fn in_dotplot(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::DotPlot
+}
+
+/// True while the chain-of-hits screen is open.
+fn in_chain(demo: Res<Demo>) -> bool {
+    demo.scene() == Scene::Chain
+}
+
+/// True while the wavefront screen is open.
+fn in_wave(demo: Res<Demo>) -> bool {
+    demo.scene() == Scene::Wave
 }
 
 /// True while the substitution matrix is open.
@@ -1220,6 +1257,8 @@ mod tests {
                 Category::Mapping,
                 Category::Mapping,
                 Category::Mapping,
+                Category::Pairwise,
+                Category::Pairwise,
                 Category::Pairwise,
                 Category::Pairwise,
                 Category::Pairwise,

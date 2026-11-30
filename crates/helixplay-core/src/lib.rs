@@ -6,6 +6,7 @@
 
 pub mod align;
 pub mod amino;
+pub mod chain;
 pub mod change;
 pub mod cluster;
 pub mod codon;
@@ -31,3 +32,4 @@ pub mod spectrum;
 pub mod taxonomy;
 pub mod tour;
 pub mod tree;
+pub mod wave;

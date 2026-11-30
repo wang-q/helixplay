@@ -7,7 +7,7 @@
 
 按 `G` 打开画廊选场景，`T` 看这一屏的讲义。画廊分九段：**遗传密码子**（生物学起点：怎么读、从哪读起，和为什么是二十）、
 **基础**（两个网格热身）、**图谱与重排**（不用表格，靠搜索、翻转和走图）、**双序列比对**（同一张表，
-从最小表走到打分、价目表，再加一屏种子索引）、**距离与聚类**（不用比对的 sketch 距离、UPGMA、邻接法与 k 均值）、**分类学**（真树上怎么走、
+从最小表走到打分、价目表，再加一屏种子索引、一屏链化与一屏波前）、**距离与聚类**（不用比对的 sketch 距离、UPGMA、邻接法与 k 均值）、**分类学**（真树上怎么走、
 怎么读、怎么剪）、**多序列比对**（几条序列
 拼成一块）、**结构预测**（一条序列自己跟自己配）、**基因组调查**（不打表，数一遍测序结果就知道基因组多大：先一条细菌，再一条真核）：
 
@@ -58,6 +58,20 @@
   种子能有多长也有定数：要容忍 `k` 个错配，就把长 `n` 切成 `k + 1` 段，`k` 个错配最多毁掉 `k` 段，
   总有一段全对，所以 `l ≤ n/(k+1)`——BLAST 只敢用 11 个字就是这个界在管。
   `E` 换样例，第二个样例的目标里有两份同一段，点阵上会出现两条平行的强斜线。
+- **链化**：上一屏留下的最长那段只是"一块"，真正要比的是一整条链——哪些块属于同一份
+  同源区。这一屏七个块摊在两条轴上，每块画成一根 45° 斜条，长度就是碱基数；块下面那些
+  虚线阶梯是接上它要空掉的碱基。显然的办法按分数从高到低串：先拿最长的 `E 21`（横在重复
+  带里），接得上的只有 `D`，中间空出 44 格——`21 + 18` 挣的 39 分全付了过路费，净 **−5**。
+  逐块问"接谁更赚"就不一样：每个块只回头在"两条轴都严格靠前"的块里挑，总分 = 自己的分 +
+  前驱总分 − 间隙，主对角线四块连成 `A B C D`，`70 − 24 =` **+46**，两遍差 51 分。
+  重复带自己那条链（`E F`，净 29）会作为第二条链留着——把 `E` 让出去才换来 46，不亏。
+  控制条上没有旋钮：这一屏只有一个样例，价目写在讲义里（一碱基一分、空一格一分）。
+- **波前**：链化之前那张编辑距离表，换个轴再走一遍。不按行填，按"已经付了几次编辑"分层：
+  第 d 波只碰付得起 d 次编辑的格子，每条对角线只留走得最远的那一个（匹配段免费滑过去）。
+  所以第 d 波正好 `2d + 1` 格，走到第 d 波时一共 `(d+1)²` 格——这一屏 `d = 5`，36 格，
+  而旁边那张 16×17 的表有 306 格。满屏只有两样东西：亮格是这一波，暗格是之前走过的；
+  末拍用一条折线把最优路径画出来（绿段是匹配，橙色台阶是 5 次编辑里的插入和删除）。
+  控制条上没有旋钮：这一屏只有一个样例，两条序列和它俩的距离都写在讲义里。
 - **打分矩阵**：比对屏每格加的分从哪来？这张 21×21 的表（二十种残基加空位）就是答案。
   PAM250 的数是数出来的：R 换 K 两个都是碱性，`+3`；C 换 W 差得远，`-8`；同一种残基对
   自己最好看，所以对角线永远是这一行最大的数。右边一条比对逐列回表：字母按"同一个 / 同类 /
@@ -239,14 +253,14 @@ Q30 下 315 万种），右边那座钟形是全深峰；三根竖线标出半�
 先按哪个键才能看到最值得看的那一步。卡片只读，`Esc` 或 `T` 关掉，`G` 换场景，`L` 中英
 切换；换场景后内容是下一个场景的。启动时默认不弹，底部提示行一直写着 `T 讲义`。
 
-二十五屏二十五份，各写在自己那一屏的文件里（`crates/helixplay-app/src/scene/<场景>.rs` 的
+二十七屏二十七份，各写在自己那一屏的文件里（`crates/helixplay-app/src/scene/<场景>.rs` 的
 `HANDOUT_n` 常量，中英各一句），按场景排成 2–4 段：密码子两段；游客、最小表、动态编程、排序反转、
 部分酶切、测序拼接、六种读框、打分矩阵、k 均值聚类、邻接法、共同 motif、多序列比对三段；换零钱、
-编辑距离、比对、k-mer 种子、细菌的频谱、k-mer 频谱、点阵与种子、建树、RNA、部分序比对、分类树、sketch 距离四段。不设固定小节，
+编辑距离、比对、k-mer 种子、细菌的频谱、k-mer 频谱、点阵与种子、链化、波前、建树、RNA、部分序比对、分类树、sketch 距离四段。不设固定小节，
 简单的屏不必凑满四节，难的屏也不会被四个框压成四句。写法照展签与图注的规矩：一段一件
 事、先说要紧的、每个颜色和线型都有交代、末段先让你猜再看结果；依据见
 [`docs/REFERENCE.md`](docs/REFERENCE.md) §5。`cargo test` 会查段数、不重复、中英不缺，
-单段不超过 80 字（英文 240 字符），并确认二十五屏不是同一个段数。
+单段不超过 80 字（英文 240 字符），并确认二十七屏不是同一个段数。
 
 ![讲义卡：换零钱](docs/img/handout.jpg)
 
@@ -266,7 +280,7 @@ cargo run -p helixplay-app -- --scene tree --windowed    # 直接打开树场景
 
 | 参数 | 说明 |
 | --- | --- |
-| `--scene codon\|frames\|magic\|change\|tour\|digest\|reversal\|sbh\|dp\|edit\|align\|kmer\|dotplot\|matrix\|sketch\|tree\|nj\|cluster\|taxonomy\|motif\|msa\|poa\|rna\|microbe\|spectrum` | 打开哪个场景 |
+| `--scene codon\|frames\|magic\|change\|tour\|digest\|reversal\|sbh\|dp\|edit\|align\|kmer\|dotplot\|chain\|wave\|matrix\|sketch\|tree\|nj\|cluster\|taxonomy\|motif\|msa\|poa\|rna\|microbe\|spectrum` | 打开哪个场景 |
 | `--gallery` | 启动就打开画廊（截图用） |
 | `--example <id>` | 内置样例 id（见下）；`--example AUG` 或任何三联体直接读那个密码子 |
 | `--turn <槽位>` | 启动时把控制条上的按钮按一下，可重复：`--turn 1 --turn 1` 按两次。槽位从 0 数，最多三格 |
@@ -294,7 +308,7 @@ cargo run -p helixplay-app -- --scene tree --windowed    # 直接打开树场景
 改界面或讲义文案后要重拍时，不要一屏一条命令手跑：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools/shoot.ps1            # 二十五屏 + 讲义卡 + 画廊 → shots/review/
+powershell -ExecutionPolicy Bypass -File tools/shoot.ps1            # 二十七屏 + 讲义卡 + 画廊 → shots/review/
 powershell -ExecutionPolicy Bypass -File tools/shoot.ps1 -Set docs  # 刷新本文配图 → docs/img/
 py -3 tools/shot_stats.py bands shots/review/msa.png                # 构图先看数字，省得读整图
 ```
@@ -345,7 +359,7 @@ py -3 tools/shot_stats.py bands shots/review/msa.png                # 构图先�
 （六框那屏一条控件都没有，控制条整个收起来）。
 
 **每屏有自己的起始速度。** 一格一秒是基准：旁白一句一拍的屏（换零钱、曼哈顿游客、分类树、
-多序列比对）正好一秒读完。表类场景开得更快——动态编程 2×、点阵 2×、编辑距离 / 序列比对 /
+多序列比对、链化、波前）正好一秒读完。表类场景开得更快——动态编程 2×、点阵 2×、编辑距离 / 序列比对 /
 共同 motif 4×、部分序比对 8×，因为那些屏的一拍只是表格里多一格，慢放反而看不出"在填表"。
 反过来，一拍就重排整张图的屏（为什么是二十、系统发生树、邻接法）开 0.5×，眼睛来得及找到
 动的那一支。`↑`／`↓` 在这个基础上调，换屏会回到新那屏自己的起始速度，`R` 重播保留你调过的。
@@ -379,6 +393,8 @@ py -3 tools/shot_stats.py bands shots/review/msa.png                # 构图先�
 | `kmer-read` | k-mer | k=4，两条 read 共享一段核心，命中有间隔 |
 | `kmer-sloppy` | k-mer | 同一对序列，允许差一位：7 个窗口全成种子（5 个精确 + 2 个容错） |
 | `kmer-short` | k-mer | k=3，命中更多也更碎 |
+| `chain-repeat` | 链化 | 七个块：主对角线 4 块（`A B C D`，净 46）加一条重复带 2 块（`E F`，净 29），外加一个孤块 |
+| `wave-five` | 波前 | 16 与 17 个碱基、差 5 个编辑：两段 5 格匹配、一次两碱基插入、两处替换、一次删除 |
 | `matrix-swaps` | 打分矩阵 | `RKLAC` vs `KRDVC`：两处同类替换、一处跨类，表里 14 分，统一打分只有 -3 |
 | `matrix-gap` | 打分矩阵 | `ACDEFGHIK` vs `ACDFGHIK`：少一个残基，表的最后一行要读一次空位 |
 | `apes` | 树 | 四种人科序列，12 个位点 |
@@ -439,6 +455,8 @@ cargo run -p helixplay-core --example trace -- kmer --example kmer-sloppy   # �
 cargo run -p helixplay-core --example trace -- kmer --k 5                   # 换窗口长度，看种子变少
 cargo run -p helixplay-core --example trace -- dotplot --example seed-hsp    # 点阵 + 最好的那一段
 cargo run -p helixplay-core --example trace -- dotplot --k 2 --pairs         # 换种子长度，列出全部段
+cargo run -p helixplay-core --example trace -- chain --example chain-repeat --steps  # 两遍 + 每块的候选前驱
+cargo run -p helixplay-core --example trace -- wave --steps                # 每一波的全部 head + 最优路径
 cargo run -p helixplay-core --example trace -- msa --example msa-reads      # 每次合并后的行
 cargo run -p helixplay-core --example trace -- motif --steps                # 64 种窗口搭配逐个打分
 cargo run -p helixplay-core --example trace -- matrix --example matrix-swaps --steps  # 每列查了哪一格

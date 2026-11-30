@@ -8,7 +8,7 @@
 从一维讲到二维的讲法；那门课一共 19 讲，完整目录见 §2.5），一份图源（密码子轮的版式依据），
 一份数据源（氨基酸的理化数值与备选密码表），一份博客（把序列比到图上这条思路，§8），
 两份同作者的工程代码：k-mer 频谱与 GenomeScope（§9）、分类树的遍历与查询（§10）；
-另有一份同作者工具里的距离模块，补在 §11。
+另有三块同作者工具里的算法模块：距离（§11）、链化（§12）与波前（§13）。
 另有三份**写法依据**（§5），只解释讲义卡为什么这样写，不提供算法内容。
 
 | 来源 | 许可 | 形式 | 给了我们什么 | 详见 |
@@ -18,7 +18,7 @@
 | NHGRI 遗传密码轮（`genome.gov` 的 `Genetic-code.jpg`，讲义站点内嵌引用） | 美国政府作品，通常视为公有领域 | 一张圆形密码子轮 JPEG | 四层环的层序、`U/C/A/G` 的顺时针顺序、外圈氨基酸的排布 | §3 |
 | *The Genetic Code*（A. R. O. Cavalcanti，2006，Flash 7 课件，用户个人收藏） | 未声明许可，按个人学习用途解析 | `Genetic_Code[0].swf`，44 帧、343 条文本 | 20 种氨基酸的分子量 / 等电点 / 极性 / 体积 / 组成 / 必需性，17 套 NCBI 密码表 | §4、`docs/AMINO-ACIDS.md` |
 | *Understanding Partial Order Alignment*（J. Simpson，Simpson Lab blog，2015-05-01） | 博客未声明许可，按个人学习用途引用 | 一篇带图与 Python 实现的博文 | 部分序图的三条性质、图上 DP 只有"斜/左"遍历前驱、先拓扑排序、写回时复用节点 | §8 |
-| `pgr`（Practical Genome Refiner，与 helixplay 同一位作者，MIT） | MIT | Rust CLI 工具箱，`src/libs/kmer/` 一块 | 直方图的桶语义、用峰位定覆盖度且先跳过错误堆、负二项混合的四段形状 | §9 |
+| `pgr`（Practical Genome Refiner，与 helixplay 同一位作者，MIT） | MIT | Rust CLI 工具箱，`src/libs/{kmer,hash,chain}/` 三块 | 直方图的桶语义、用峰位定覆盖度且先跳过错误堆、负二项混合的四段形状 | §9 |
 | `nwr`（NCBI 分类树命令行工具，与 helixplay 同一位作者） | 作者本人代码，未声明许可 | Rust CLI：单表存节点、递归 CTE 查 lineage、子树过滤与缩写 | 单父指针的树存法、lineage 与最近共同祖先的算法、名字回退（`sp.` / `cf.` / `nom. inval.`） | §10 |
 
 **本仓库不收录第三方全文。** 需要离线副本时放 `ref/`（`/ref` 已在 `.gitignore` 里，
@@ -592,6 +592,8 @@ Flash Player 在 2020 年底停止支持、Win11 已移除，原文件双击打�
 | `PGR-KMER` | 作者本人的 `pgr` 项目，k-mer 频谱与 GenomeScope（见 §9） | `crates/helixplay-core/src/spectrum.rs`、`docs/BASICS.md` §19–§20 |
 | `NWR` | 作者本人的 `nwr` 项目，分类树的遍历与查询（见 §10） | `crates/helixplay-core/src/taxonomy.rs`、`docs/BASICS.md` §21 |
 | `PGR-SKETCH` | 同一个 `pgr` 里的 `dist` 命令族，FracMinHash 与 Mash 距离（见 §11） | `crates/helixplay-core/src/sketch.rs`、`docs/BASICS.md` §22 |
+| `PGR-CHAIN` | 同一个 `pgr` 里的 `chain` 命令族，把命中块串成链（见 §12） | `crates/helixplay-core/src/chain.rs`、`docs/BASICS.md` §23 |
+| `PGR-WAVE` | 同一个 `pgr` 里的波前模块（`libs/pgi/wave.rs`），按编辑次数推进的比对（见 §13） | `crates/helixplay-core/src/wave.rs`、`docs/BASICS.md` §24 |
 
 ---
 
@@ -826,3 +828,122 @@ GenomeScope 那套负二项混合拟合。
 - 方法出处：Ondov et al., *Mash: fast genome and metagenome distance estimation using
   MinHash*, Genome Biology 2016；Irber et al., *lightweight FracMinHash sketching*, 2022；
   Belbasi et al., 2022（minimizer 的偏）。
+
+---
+
+## 12. 链化（`PGR-CHAIN`）
+
+### 12.1 是什么
+
+`pgr` 里接在种子后面的那一步。前面的步骤（点阵、k-mer 索引）交出一堆**命中块**——每块知道
+自己在两条序列上的起止位置；这一步决定哪些块属于同一条同源区、按什么顺序走。`chain` 命令族
+里，`chain_psl` 把 PSL 的块读出来，`chain_blocks`（`libs/chain/connect.rs`）求出总分最高的
+若干条链，`stitch_chains` 把相邻的链拼起来，`sort_chains` 按分数重排。它照着 UCSC 的
+`axtChain` 写：同样的块分、同样的间隙价、同样的剥链顺序，产出的 `.chain` 文件与 `axtChain`
+通用。
+
+这一屏搬的是 `chain_blocks` 的核心一句：**一条链的总分 = 这一块的分 + 前驱那条链的总分 −
+接上去的间隙价**。它不是贪心——选谁当前驱，看的是"走到这儿为止谁最赚"，不是"谁分高"。
+
+### 12.2 我们取用的
+
+- **"严格向后"**：`ChainableBlock { t_start, t_end, q_start, q_end, score }`，能接上的条件是
+  前一块的 `t_end <= next.t_start` 且 `q_end <= next.q_start`（两条轴都不许回头）。
+  `core/chain.rs` 的 `Block::precedes` 就是这一个判据，`gap_to` 返回两轴各要跳过的碱基数之和。
+- **递推**：`total = block.score + max(pred.total − gap)`，只有 `total > block.score`（比
+  自己单干更赚）时才认这个前驱。`chain_pass` 逐块枚举全部可行前驱，`Step::candidates` 把
+  候选与各自的总分都留着——屏幕第三幕列的正是这张表（`D` 的候选是 `C+46 E−5 B−8 A−56`）。
+- **剥链**：把每一块按总分从高到低排一遍，沿 `best_pred` 往回走，走过的打 `hit`，于是同一
+  块不会被两条链共用；走出来的链若总分为负就丢掉。`peel` 照这个顺序剥两条：主链 `A B C D`
+  （净 46），第二条 `E F`（净 29）。
+- **间隙按数量级插值**：`GapCalc` 不是线性的。`loose` 那张表的锚点是
+  `1, 2, 3, 11, 111, 2111, 12111, …` 格，对应 `325, 360, 400, 450, 600, 1100, 3600, …` 分，
+  中间线性插值——**一格很贵、一百一十一格不算贵**。"一段同源区内部的小缺失不该把整条链
+  拆掉"就是这张表在算法里的表达（屏上没有搬，见 `BASICS.md` §23.4）。
+- **两轴同时空更贵**：`b_gap` 在位置 1 是 625 而不是 325。同时空两条轴意味着这一段两边都
+  不像，那更可能是两次独立的插入，而不是"某一条序列里少了一段"。
+
+### 12.3 我们改的、没搬的
+
+- **价目换成一分一碱基**。`GapCalc` 的两张表是给长基因组调的（一块 5 kb 的命中值几千分，
+  一处 10 kb 的间隙要 1100 分），搬进 120×120 的演示格会变成"任何间隙都付不起"，屏幕上就
+  没有两条可比的路。改成一块一分、空一格一分之后，`E` 那块横着跳 44 格正好是"挣 39、付 44、
+  净 −5"——判据还在，单位换了（那段算术在 `BASICS.md` §23.2）。
+- **没有重叠**。真实块会互相压一段（同一段序列既算进 A 又算进 B），`axtChain` 用
+  `chainRemovePartialOverlaps` → `chainMergeAbutting` → `chainCalcScore` 三步削掉，`pgr` 的
+  `clean_input_overlaps` / `trim_overlaps` / `merge_abutting_blocks` 是同一套。样例里的七块
+  互不相交，这一整套都没搬，`Chain::price` 因此也不必按覆盖率折算。
+- **KD 树换成两重循环**。`pgr` 用 KD 树找可行前驱（几百万块时必需），屏上只有七块，两重
+  循环直接枚举反而更好读，而且候选能全列出来——这正是这一屏要教的东西。
+- **只剥两条链**。真实运行会一直剥到分数为负为止，一条查询对目标可以有很多条链。屏上第二
+  条就够讲"重复带自己成一条链"，再多会盖住主对角线。
+- **没搬的**：`.chain` 文件的读写（`record.rs`）、`stitch_chains` 的拼链、`anti_repeat` 的
+  重复序列过滤、`pre_net` 的 haplotype 预处理、以及块分按替换矩阵算（`calc_block_score` 读
+  真实序列查 HOXD55 矩阵）——屏上的块是"完全相同的片段"，一分一碱基就是它的上限。
+
+### 12.4 出处
+
+- 项目：`pgr`（作者本人的仓库，MIT）。
+- 相关模块：`src/libs/chain/connect.rs`（`chain_blocks` / `clean_input_overlaps` /
+  `calc_block_score`）、`src/libs/ds/gap_calc.rs`（`GapCalc::loose` / `medium`）、
+  `src/libs/ds/kdtree.rs`（`best_predecessor`）、`src/libs/chain/sort.rs`。
+- 方法出处：UCSC `axtChain`（`chainConnect.c` 的 `chainConnectCost`、`gapCalcFromSize` 的
+  插值表）、Kent et al. 2003 的 BLAT / axtChain 工作流。
+
+---
+
+## 13. 波前（`PGR-WAVE`）
+
+### 13.1 是什么
+
+`pgr` 在做种子延伸时用的比对器。它不在整张表上从头 DP，而是从一个**锚点**出发，按"已经
+付了几次编辑"一圈圈往外推：第 `d` 圈（wave）只处理付得起 `d` 次编辑的对角线，每条对角线
+只记一个"走得最远的点" `V[k]`。这就是 Myers 的波前（wavefront），也是 WFA 那一族算法的
+核心。文件头写得很清楚：`ported from FastGA align.c forward_wave`。
+
+`pgr` 的用法是**双向**的：从锚点向右推一次（`forward_wave`），在镜像序列上再推一次当作
+反向，两个结果在中点接起来，得到一段局部比对；随后用 Myers 的分治（`split_nd` /
+`dandc_nd`）在两端之间补出精确的编辑脚本。
+
+这一屏搬的只有单向那一半，但搬全了它的三件事：**三支更新**、**匹配蛇**、**逐波回溯**。
+
+### 13.2 我们取用的
+
+- **`V[k]` 与 `c` 编码**。`pgr` 存的是 `c = 2x − k`（因为 `x + y = c`，`k = x − y`），
+  屏幕换成 `(x, y)` 两个整数，读起来更直接；两者一一对应，测试里两个方向都验过。
+- **三支更新**。同对角线（替换）`c + 2`、`k − 1`（删除）`c + 1`、`k + 1`（插入）`c + 1`，
+  取最大。**并列时的先后是 `k + 1` > `k − 1` > 同对角线**（`pgr` 的 `ap > am > ac`），
+  这个顺序决定回溯出来的路径，抄的时候不能改。
+- **匹配蛇**。选中候选之后 `while q[x] == t[y] { x += 1; y += 1 }`——匹配不要钱，所以一个点
+  不是一格，是一段沿 45° 的滑行。屏幕上的格子因此是"滑到的位置"，不是"算过的位置"。
+- **逐波存 trace**。`pgr` 每格存 `Trace { pred, pre_x }`（前驱对角线 + 进入时的 `x`）；
+  屏幕存成 `Head { k, x, y, from, entered }`，末拍沿它回走，走出来的段序列就是
+  `Trace::path()`。测试直接拿这条路径重拼两条序列，拼回来要和原文一致。
+- **`d` 与 `k` 的连续**。因为替换算一次编辑，`k` 不要求与 `d` 同奇偶，所以第 `d` 波正好
+  `2d + 1` 条对角线、累计 `(d + 1)²` 个位置。屏上右栏那两个数就是这么来的。
+
+### 13.3 我们改的、没搬的
+
+- **单向**。`pgr` 的 `wave_extend` 是"锚点 → 两边各推一次 → 中点接起来"，锚点来自种子的
+  tube。屏上没有种子，就从原点推到底；`WaveAlign` 的 `q_aln` / `t_aln` 也没搬——屏幕只画
+  路径和格子，不给比对串。
+- **没有剪枝**。`pgr` 在"最优点落后 250 个编辑"处收手（`TRIM_MLAG`），另有 `band` 与序列
+  边界一起裁。屏上序列只有 16 / 17，`d` 一路推到右下角为止，`MAX_WAVES` 只是个防跑飞的
+  上限。
+- **没有分治**。真实的回溯要么存全部 V（内存 `O(d · 带宽)`），要么用 `split_nd` 分治成
+  两半。屏上 `d = 5`，36 个 head 全留着。
+- **单位代价，没有仿射**。`pgr` 这里也是单位代价（它的注释写明"a substitution counts as
+  one edit"），但真实比对器通常还叠一层打分 / 仿射，`pgr` 是在 `banded_edit_ops` 里用另一
+  套 DP 补的（`selfie` 模式）。屏上没有这一层。
+- **没搬的**：`split_nd` / `dandc_nd` 的分治脚本、`WaveHistory` 的扁平数组布局（`width`
+  定长、越界为 −1 的那套）、`DUB_TRIM` 与 `fshort` / `rshort` 的双向裁剪逻辑。
+
+### 13.4 出处
+
+- 项目：`pgr`（作者本人的仓库，MIT）。
+- 相关模块：`src/libs/pgi/wave.rs` 的 `forward_wave`（主循环三条支与蛇）、
+  `forward_wave_mid`（带边界的版本）、`traceback_forward`（沿 trace 回走）、
+  `split_nd` / `dandc_nd`（分治）。
+- 方法出处：Myers 1986 的 O(ND) 差分算法；FastGA `align.c` 的 `forward_wave`
+  （`pgr` 的移植源）；WFA（Marco-Sola et al. 2020）把"按 d 分层 + 每条对角线只存最远点"
+  这套说法定型，屏幕上的两个计数（`2d + 1` 与 `(d + 1)²`）也来自它。
