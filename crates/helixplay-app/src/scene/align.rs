@@ -98,8 +98,8 @@ const AFFINE_DONE: Phrase = Phrase::new(
 );
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "把「代价最小」换成「得分最大」：相同 +1，错配和空位各 −1。问题从改几次变成怎么排最好。",
-    "Swap cheapest for best score: +1 for a match, −1 for a mismatch or gap. The question turns from how many edits into what the best arrangement is.",
+    "把「代价最小」换成「得分最大」：相同 +1，错配和空位各 −1。问题从改几次变成怎么排最好。这些分从哪来，后面「打分矩阵」那屏讲。",
+    "Swap cheapest for best score: +1 for a match, −1 for a mismatch or gap. The question turns from how many edits into what the best arrangement is. Where those numbers come from is a screen of its own, later.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
     "S[i][j] = max( 上 −1, 左 −1, 对角 +1 或 −1 )。还是游客的网格：对角边把两个字母配成一对，横竖是空位；只是最小换成了最大。",
@@ -111,7 +111,7 @@ const HANDOUT_3: Phrase = Phrase::new(
 );
 const HANDOUT_4: Phrase = Phrase::new(
     "控制条上的「空位价目」换三档：一律 1、开 3 续 1、开 2 续 1。两处缺失那例，开 3 并成一段，开 2 又拆回。格子青绿是正分，暗红是负分。",
-    "A walks three price lists: 1 a column, open 3 / extend 1, open 2 / extend 1, and only here. On the two-deletion pair open 3 merges, open 2 splits again. Teal cells score positive, dark red negative.",
+    "Three gap price lists on the bar: 1 a column, open 3 / extend 1, open 2 / extend 1. On the two-deletion pair open 3 merges, open 2 splits again. Teal cells score positive, dark red negative.",
 );
 
 /// Alignment state: which example, its table, and the two parameters.

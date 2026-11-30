@@ -50,8 +50,10 @@ const HANDOUT_4: Phrase = Phrase::new(
     "Guess first: with 5 edits between the strands this screen touches 36 of the 306 cells. What if the gap were 100?",
 );
 
-const OPENING: Phrase =
-    Phrase::new("同一张表，换一种走法。", "Same table, another walk.");
+const OPENING: Phrase = Phrase::new(
+    "同一张表，换个填法会不会更快？",
+    "Same table - does the order of filling change the cost?",
+);
 const ASK: Phrase = Phrase::new("这一波付了几次编辑？", "how many edits so far?");
 const WAVES: Phrase = Phrase::new("波次", "wave");
 const DIAGONALS: Phrase = Phrase::new("条对角线", "diagonals");
@@ -777,7 +779,7 @@ mod tests {
     fn the_first_tick_asks_the_question() {
         let state = state();
         let line = state.narration(0, Lang::Zh);
-        assert!(line.contains("走法"), "{line}");
+        assert!(line.contains("填法"), "{line}");
         assert!(line.contains("几次编辑"), "{line}");
     }
 

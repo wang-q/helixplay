@@ -4,7 +4,7 @@ use crate::figure::{Figures, Style};
 use crate::gallery::GalleryState;
 use crate::keymap;
 use crate::knobs;
-use crate::loc::{Key, Loc, Phrase};
+use crate::loc::{Key, Lang, Loc, Phrase};
 use crate::playback::Playback;
 use crate::render::GlassSurface;
 use crate::scene::{Demo, Phase, Scene, UiFont, codon};
@@ -693,6 +693,35 @@ fn cell_spawn(row: &mut ChildSpawnerCommands, font: &Handle<Font>, index: usize)
     row.spawn(label(Slot::HelpLine(index), font, 13.0, theme::TEXT));
 }
 
+/// What the open scene's settings ask of the reader.
+///
+/// The bar's buttons come in two shapes — a step button and a slider — and the
+/// hint line and the help card used to name one shape whatever was on screen,
+/// and to name a shape at all on scenes that have none. Read from the scene's
+/// own [`Knob`]s, so neither line can promise a gesture the bar does not offer.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Dials {
+    /// No scene-owned settings: the bar ends at the speed.
+    None,
+    /// Buttons that step through a table of values.
+    Press,
+    /// A slider the reader drags.
+    Drag,
+}
+
+impl Dials {
+    fn of(demo: &Demo, lang: Lang) -> Self {
+        let knobs = demo.knobs(lang);
+        if knobs.is_empty() {
+            Self::None
+        } else if knobs.iter().any(|knob| knob.fill.is_some()) {
+            Self::Drag
+        } else {
+            Self::Press
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn update(
     demo: Res<Demo>,
@@ -715,6 +744,7 @@ fn update(
     // speed to set. Everything the replay would print drops out of the bar, and
     // what is left is the scene's own dials.
     let still = !demo.replayable();
+    let dials = Dials::of(&demo, loc.lang);
     let toast_on = toast.0 > 0.0;
     let stats = stat_lines(&demo, tick, &loc);
     let pause = if playback.playing {
@@ -726,7 +756,7 @@ fn update(
     // The pill exists to hold the transport and the scene's dials. With
     // neither — a still scene whose only settings are keyboard ones — it is an
     // empty capsule under the sentence, so it goes too.
-    let hold_nothing = still && demo.knobs(loc.lang).is_empty();
+    let hold_nothing = still && dials == Dials::None;
     let wanted = if hold_nothing {
         Visibility::Hidden
     } else {
@@ -779,18 +809,26 @@ fn update(
             }
             // Hidden while the toast or the gallery owns the row.
             Slot::HintLead if toast_on || gallery.open => String::new(),
-            // "Drag the dials" is only true when there are dials: `frames`
-            // has none, so its line starts at `T`.
-            Slot::HintLead if still && demo.knobs(loc.lang).is_empty() => String::new(),
-            Slot::HintLead if still => loc.text(Key::HintDrag).to_owned(),
-            Slot::HintLead => loc.text(Key::HintLead).to_owned(),
+            // "Drag the dials" is only true when the scene has dials, and only
+            // the slider kind is dragged: `codon` and `matrix` step their dial
+            // with a click.
+            Slot::HintLead if !still => loc.text(Key::HintLead).to_owned(),
+            Slot::HintLead if dials == Dials::None => String::new(),
+            Slot::HintLead if dials == Dials::Drag => loc.text(Key::HintDrag).to_owned(),
+            Slot::HintLead => loc.text(Key::HintPress).to_owned(),
             Slot::Narration => demo.narration(tick, loc.lang),
             Slot::HelpTitle => loc.text(Key::HelpTitle).to_owned(),
             // Both cells come from the same keymap row, so a rebound key
-            // cannot leave the description pointing at the old one.
+            // cannot leave the description pointing at the old one. The one
+            // gesture row renames itself: its cap is the shape of the dial the
+            // open scene actually has.
             Slot::HelpKey(index) => {
                 let row = &keymap::ROWS[index.min(keymap::ROWS.len() - 1)];
-                row.caps(&loc)
+                if row.help == Key::HelpKnob && dials == Dials::Drag {
+                    loc.text(Key::HelpDialName).to_owned()
+                } else {
+                    row.caps(&loc)
+                }
             }
             Slot::HelpLine(index) => {
                 let row = &keymap::ROWS[index.min(keymap::ROWS.len() - 1)];
@@ -866,11 +904,13 @@ fn update(
         }
     }
     for (row, mut node) in &mut help_rows {
-        let wanted = if still && keymap::ROWS[row.0].plays() {
-            Display::None
-        } else {
-            Display::Flex
-        };
+        let card = &keymap::ROWS[row.0];
+        // The replay rows go on a still scene, and the bar's button row goes
+        // when the bar has no buttons: a card row that names nothing is a
+        // promise the screen breaks.
+        let dead = (still && card.plays())
+            || (dials == Dials::None && card.help == Key::HelpKnob);
+        let wanted = if dead { Display::None } else { Display::Flex };
         if node.display != wanted {
             node.display = wanted;
         }

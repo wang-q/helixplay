@@ -48,7 +48,7 @@ const HANDOUT_3: Phrase = Phrase::new(
 );
 const HANDOUT_4: Phrase = Phrase::new(
     "看这一屏：贪心先拿最高分那块，它落在重复带上；下一块能接的只有末端那块，一接跳 44 格。逐块算的停在主对角线，四块净得 46 分。",
-    "Watch it happen: greedy starts on the biggest block, which sits on the repeat band, and the only block that still fits is the last one - a 46-base jump. The chain pass stays on the diagonal and nets 46.",
+    "Watch it happen: greedy starts on the biggest block, which sits on the repeat band, and the only block that still fits is the last one - a 44-base jump. The chain pass stays on the diagonal and nets 46.",
 );
 
 const OPENING: Phrase = Phrase::new(

@@ -53,8 +53,8 @@ const IDEA_ANSWER: Phrase = Phrase::new(
 );
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "把 ABBA 改成 ACA 最少几步？4 行 3 列，小到能一眼看完：行是 A 的前 i 个字符，列是 B 的前 j 个。",
-    "How many edits turn ABBA into ACA? Four rows, three columns — small enough to read at a glance. Rows are the first i letters of A, columns the first j of B.",
+    "把 ABBA 改成 ACA 最少几步？5 行 4 列，首行首列是空串，小到能一眼看完：行是 A 的前 i 个字符，列是 B 的前 j 个。",
+    "How many edits turn ABBA into ACA? Five rows, four columns, both starting from the empty string — small enough to read at a glance. Rows are the first i letters of A, columns the first j of B.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
     "D[i][j] = min( 上 + 1, 左 + 1, 对角 + 0 或 + 1 )：删、插、替换或保留，三选一。",

@@ -95,7 +95,7 @@ const HANDOUT_2: Phrase = Phrase::new(
 );
 const HANDOUT_3: Phrase = Phrase::new(
     "颜色是族，圈出的是中心，细线是归属。用控制条上的 k 改组数：三组分得开、两组被迫合并、四组拆开一团。第三个样例明明有三团，为什么顶上那团没有中心？",
-    "Colour is the cluster, rings are the centres, thin lines are the assignment. Press M: three groups separate, two get forced together, four split one. Now the third set — it has three blobs, so why does the top one never get a centre?",
+    "Colour is the cluster, rings are centres, lines are assignments. The bar's k dial: three groups separate, two get forced together, four split one. Now the third set — it has three blobs, so why does the top one never get a centre?",
 );
 
 /// Which point set and how many centres are open.

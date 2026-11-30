@@ -107,8 +107,8 @@ const HANDOUT_2: Phrase = Phrase::new(
     "The longest fragment is the whole strand, so both ends are known. After that the largest length left, y, sits either y from one end or y from the other. It dies as soon as one distance it owes is missing.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "按 → 一格：先放 8，再放 3，集合空了就是一组答案，然后往回撤。集合里没有的长度画成缺一格的红标——看到它，这一支就到头了。",
-    "Press → once per move: place 8, place 3, and an empty multiset is one answer; then back out. A length the multiset lacks is drawn as a red empty slot — that is where a branch ends.",
+    "按 → 一格：先放 5，再试 4（它欠的 1 不在集合里，立刻剪掉），再放 2 就凑齐了。集合里没有的长度画成缺一格的红标——看到它，这一支到头了。",
+    "Press → once per move: place 5, try 4 (the 1 it owes is missing, pruned at once), then place 2 and the multiset empties. A length the multiset lacks is drawn as a red empty slot — that is where a branch ends.",
 );
 
 /// Search state: which example, its trace, and where everything goes.

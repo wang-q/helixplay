@@ -42,8 +42,8 @@ const HANDOUT_2: Phrase = Phrase::new(
     "The six rows share one column axis, so a column holds one base: the cutting moves, the letters do not. Most cuts hit a stop almost at once, or never meet a start at all, and the row reads as fragments rather than a protein.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "六行同帧给出：竖着看是同一个碱基，横着看才是三种切法，圈暖色的那一行从起始读到终止。先猜：把整段换成反链重写（E 换样例），圈住的会跳到哪一行？",
-    "All six rows are on screen at once: a column holds one base, a row holds one cut, and the ringed row is the one that reads through. Guess first: write the same molecule the other way round (E) and which row gets ringed?",
+    "圈暖色的那一行从起始读到终止；别的框有的读到第四格就撞上 UGA，有的连起始 ATG 都没有。先猜：把同一段换成反链重写（E 换样例），圈住的会跳到哪一行？",
+    "The ringed row reads from start to stop; the others either hit UGA by the fourth codon or never meet an ATG at all. Guess first: write the same molecule the other way round (E) and which row gets ringed?",
 );
 
 /// The last tick, when one frame wins.

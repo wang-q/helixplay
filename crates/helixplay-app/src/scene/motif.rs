@@ -41,8 +41,8 @@ const HANDOUT_1: Phrase = Phrase::new(
     "The screen hunts one short stretch that sits in every sequence. With motif length l and one window per sequence, both the place and the pattern are unknown, so every combination of windows gets tried.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "每拍把窗口叠成一张表，每列最多的数加起来是分数：三条全一致得 12，差一个只有 11。每列“分数 + 距离”等于 t，所以分数最高，就是离所有窗口最近的那条串。",
-    "Each step stacks the windows into a table; the largest count per column, summed, is the score - three equal give 12, one mismatch 11. In every column score plus distance is t, so the best score is the string nearest all windows.",
+    "每拍把窗口叠成一张表，每列最多的数加起来是分数：三条全一致得 12，差一个只有 11。每列「分数 + 距离」等于 3，分数最高就是离所有窗口最近的那条串。",
+    "Each step stacks the windows into a table; the largest count per column, summed, is the score - three equal give 12, one mismatch 11. In every column score plus distance is 3, so the best score is the string nearest all windows.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
     "窗口像里程表一样从左往右进位，64 种搭配逐个走完。先猜：三条序列里 motif 会不会落在同一个位置？再看末拍标出来的三个起点。",

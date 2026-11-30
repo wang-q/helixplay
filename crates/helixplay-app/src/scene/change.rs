@@ -65,12 +65,12 @@ const HANDOUT_1: Phrase = Phrase::new(
     "Coins of 1, 3 and 5, unlimited. Fewest coins to make 10? The row is amounts 0 to 10, each box holding that amount's answer: f(n) = min( f(n−c) + 1 ).",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "框中央是 f(n)，右下角 +c 是最后用的硬币。先猜 1/3/4 凑 6 要几枚，再按 E：贪心（每次拿最大硬币）先拿 4，剩下只能用两个 1。",
-    "The big number is f(n); +c in the corner is the coin used last. Guess 1/3/4 for 6 first, then press E: greedy — always the largest coin — takes the 4 and needs two more.",
+    "框中是 f(n)，角落 +c 是最后用的硬币。先猜 1/3/5 凑 10：贪心也 2 枚。按 E 两次到 1/3/4 凑 6：贪心 4+1+1，输给 3+3。",
+    "The big number is f(n); +c in the corner is the coin used last. Guess 1/3/5 for 10: greedy also gets there in two. Press E twice for 1/3/4 to 6 — greedy pays 4+1+1 and loses to 3+3.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "不存表会怎样？同一个金额会被反复重算：77 分、硬币 1/3/7 时，70 分要算 9 次。存下来，每格只算一次。",
-    "Why a table and not plain recursion? The same amount gets recomputed: for 77 cents with coins 1/3/7, the answer for 70 is computed 9 times. Stored, each box is solved once.",
+    "不存表会怎样？凑 10 分的表只有 11 格，纯递归却要算 129 次——同一个金额被反复重算。存下来，每格只算一次。",
+    "Why a table and not plain recursion? The row for 10 holds 11 boxes; plain recursion solves them 129 times over, the same amount again and again. Stored, each box is solved once.",
 );
 const HANDOUT_4: Phrase = Phrase::new(
     "找零和比 DNA 是一回事：拿到一条新序列，先去找最像的，像的往往功能也像。比对要允许插入删除，这就是后面几屏在做的事。",

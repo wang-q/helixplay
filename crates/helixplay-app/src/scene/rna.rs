@@ -95,15 +95,15 @@ const HANDOUT_1: Phrase = Phrase::new(
 );
 const HANDOUT_2: Phrase = Phrase::new(
     "E(i,j) 问 i 到 j 最多几对：j 不配就抄 E(i,j-1)，某个 k 配给 j 就是 E(i,k-1)+1+E(k+1,j-1)。按长度从小到大填。",
-    "E(i,j) asks the most pairs inside i..j: either j is unpaired and the answer is E(i,j-1), or some k pairs with j for E(i,k-1)+1+E(k+1,j-1).",
+    "E(i,j) asks the most pairs inside i..j: either j is unpaired and the answer is E(i,j-1), or some k pairs with j for E(i,k-1)+1+E(k+1,j-1). Fill by increasing length.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
     "按 → 一格：虚线是这次考虑过的每个 k，实线是选中的那个；方框表示 j 干脆不配。环里至少留四个碱基，所以 GGGAAAUCCC 只能配三档，不是四档。",
     "Press → once: dashed arcs are every k considered, the solid arc is the winner, and a box means j stays unpaired. A hairpin keeps four bases in its loop, so GGGAAAUCCC gets three rungs, not four.",
 );
 const HANDOUT_4: Phrase = Phrase::new(
-    "控制条上的「目标」换计分：数对只看几对，能量按 GC -3、AU -2、GU -1 求和取最低。同一条序列：数对 4 对，按价 3 对，-9 比 -6 省。",
-    "Press M to change what is being scored: counting asks how many pairs, pricing gives each pair a value (GC -3, AU -2, GU -1) and takes the lowest total. The recurrence does not change, only +1 becomes +e and max becomes min.",
+    "控制条上的「目标」换计分：数对只看能配几对；能量按 GC -3、AU -2、GU -1 求和取最低。同一条序列：数对 4 对，按价 3 对，-9 比 -6 省。",
+    "The goal dial on the bar changes what is scored: counting asks how many pairs fit; pricing sums GC -3, AU -2, GU -1 and takes the lowest total. Same sequence: four pairs counted, three priced, -9 beats -6.",
 );
 
 /// The scoring table, as the statistics panel names it.

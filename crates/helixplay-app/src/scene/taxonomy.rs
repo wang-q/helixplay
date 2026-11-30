@@ -48,8 +48,8 @@ const HANDOUT_1: Phrase = Phrase::new(
     "You find two hundred homologs and the first question is which species they sit in; \"every genome under this genus\" is a filter on the same tree. The tree already exists — reading it is the skill.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "界门纲目科属种不是七层货架。一条 lineage 有二十来格，大半是 clade 或 no rank；同一个等级的节点，深度可以差十格。",
-    "Kingdom, phylum, class and the rest are not seven shelves. A lineage runs twenty-odd nodes and most of them are `clade` or `no rank`; two nodes of the same rank can sit ten levels apart.",
+    "界门纲目科属种不是七层货架。一条 lineage 从 root 爬到种要十六步，大半是 clade 或 no rank；同一个等级的节点，深度可以差十格。",
+    "Kingdom, phylum, class and the rest are not seven shelves. A lineage takes sixteen steps from root to species and most of them are `clade` or `no rank`; two nodes of the same rank can sit ten levels apart.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
     "纸上的树都剪过：先只留几条到叶子的路径，再收掉只有一个孩子的节点。所以几个物种的树只剩几个分叉——那不是全貌，是一次查询。",

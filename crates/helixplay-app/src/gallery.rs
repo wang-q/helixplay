@@ -552,7 +552,16 @@ fn sync(
                 } else {
                     theme::TEXT_SECONDARY
                 };
-                (Scene::ALL[index].name().get(loc.lang).to_owned(), base)
+                // The list and the opening picture have to agree about where to
+                // begin: the app starts on `Scene::ENTRY`, which sits past the
+                // first section, so the row says so instead of leaving the
+                // reader to guess why the drawer opens elsewhere.
+                let mut name = Scene::ALL[index].name().get(loc.lang).to_owned();
+                if Scene::ALL[index] == Scene::ENTRY {
+                    name.push_str(" · ");
+                    name.push_str(loc.text(Key::GalleryStart));
+                }
+                (name, base)
             }
             GalleryText::FooterTag => {
                 if preview == current {

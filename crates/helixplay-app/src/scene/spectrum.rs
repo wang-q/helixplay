@@ -155,19 +155,14 @@ pub struct State {
 
 impl State {
     /// Builds the first run for the command line.
-    pub fn new(options: &Options) -> Self {
-        let reading =
-            if Scene::from_option(options.scene.as_deref()) == Some(Scene::Microbe) {
-                Reading::Haploid
-            } else {
-                Reading::Diploid
-            };
-        let params = match reading {
-            Reading::Haploid => HAPLOID,
-            Reading::Diploid => EXAMPLES[0].params,
-        };
+    ///
+    /// Which reading is open is not decided here: the state is pointed at its
+    /// screen right after construction ([`State::follow`]), because the drawer
+    /// can open either spectrum from a run started on the other one.
+    pub fn new(_options: &Options) -> Self {
+        let params = EXAMPLES[0].params;
         Self {
-            reading,
+            reading: Reading::Diploid,
             index: 0,
             depth: params.coverage,
             error_rate: params.error_rate,
@@ -176,6 +171,29 @@ impl State {
             layout: SpectrumLayout::default(),
             revision: 0,
         }
+    }
+
+    /// Re-points the state at `scene`'s reading, and resets the three dials to
+    /// that reading's own defaults.
+    ///
+    /// The haploid reading keeps its genome fixed and only lets the dials move,
+    /// so it must not inherit the eukaryotic example the other reading was on.
+    pub fn follow(&mut self, scene: Scene) {
+        let reading = match scene {
+            Scene::Microbe => Reading::Haploid,
+            _ => Reading::Diploid,
+        };
+        self.reading = reading;
+        self.index = 0;
+        let params = match reading {
+            Reading::Haploid => HAPLOID,
+            Reading::Diploid => EXAMPLES[0].params,
+        };
+        self.depth = params.coverage;
+        self.error_rate = params.error_rate;
+        self.repeats = params.repeats;
+        self.trace = Spectrum::build(self.params());
+        self.revision += 1;
     }
 
     /// Current run's name.
@@ -254,6 +272,11 @@ impl Driver for State {
             Reading::Haploid => Scene::Microbe,
             Reading::Diploid => Scene::Spectrum,
         }
+    }
+
+    /// The two spectra share this state; the open screen picks the reading.
+    fn enter(&mut self, scene: Scene) {
+        self.follow(scene);
     }
 
     /// One state, and it is the whole picture.
@@ -1003,10 +1026,9 @@ mod tests {
 
     /// The same machine, told to read one copy.
     fn haploid() -> State {
-        State::new(&Options {
-            scene: Some("microbe".to_owned()),
-            ..Default::default()
-        })
+        let mut state = State::new(&Options::default());
+        state.follow(Scene::Microbe);
+        state
     }
 
     #[test]

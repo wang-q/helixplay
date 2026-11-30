@@ -111,12 +111,12 @@ const START_NOTE: Phrase = Phrase::new("同时是起始密码子", "also the sta
 const STOP_NOTE: Phrase = Phrase::new("翻译在这里结束", "translation ends here");
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "这一屏不计算，只查表。三个碱基一组：两个只有 16 种，不够 20 种氨基酸；三个有 64 种，61 个有氨基酸、3 个是终止。扇区颜色按侧链类别分。",
-    "Nothing is computed here, only looked up. Three bases per codon: two give just 16 combinations, not the 20 amino acids; three give 64 - 61 name an amino acid, 3 are stop. Wedge colour is the side-chain class.",
+    "这一屏不计算，只查表：三个碱基有 64 种，61 个编码氨基酸、3 个终止；两个只有 16 种，不够用。颜色：金黄非极性、青极性、红酸性、蓝紫碱性、亮红终止。",
+    "Nothing is computed here, only looked up. Two bases give 16 combinations, not the 20 amino acids; three give 64 - 61 name one, 3 are stop. Colour is the side chain: gold nonpolar, teal polar, red acidic, violet basic, salmon stop.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "暖色扇区是当前密码子。多数氨基酸有好几个密码子，第三位变了往往还是它：先猜 AUG 换成 AUA 会怎样，再点那一圈。",
-    "The warm wedge is the current codon. Most amino acids have several codons, and changing the third base often keeps the same one: guess what AUG to AUA gives, then click that ring.",
+    "暖色扇区是当前密码子。多数氨基酸有好几个密码子，第三位变了往往还是它：AUU 换成 AUC 仍是 Ile；但 AUG 换成 AUA 就不是了。点那一圈试试。",
+    "The warm wedge is the current codon. Most amino acids have several codons, and changing the third base often keeps the same one: AUU to AUC is still Ile — but AUG to AUA is not. Click that ring.",
 );
 
 /// Codon-wheel state: the triplet being read and the wheel geometry.

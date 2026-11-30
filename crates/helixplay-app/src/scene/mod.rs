@@ -304,6 +304,14 @@ impl Scene {
             .expect("Scene::ALL lists every variant")
     }
 
+    /// The screen the app opens on when nothing is asked for.
+    ///
+    /// Coin change: one row of amounts, no grid, no prefix trick. Opening on
+    /// the hardest table would ask a newcomer to read a 21×20 matrix before
+    /// knowing what a cell means. The drawer marks this row, so the list and
+    /// the opening picture cannot point at different screens.
+    pub const ENTRY: Scene = Scene::Change;
+
     /// Parses `--scene`; unknown values fall back to the alignment demo.
     pub fn from_option(value: Option<&str>) -> Option<Self> {
         let value = value?.to_ascii_lowercase();
@@ -426,6 +434,15 @@ pub trait Driver: Send + Sync {
     /// Which scene this is.
     fn scene(&self) -> Scene;
 
+    /// Points this state at the screen it is about to be drawn for.
+    ///
+    /// Called when the drawer opens a scene, and once per box at startup. Most
+    /// scenes are one state in one box and need nothing; the two spectra are
+    /// one type in two boxes and differ in which copy count they read, so the
+    /// state has to hear which screen it is behind rather than infer it from
+    /// the flag the app was started with.
+    fn enter(&mut self, _scene: Scene) {}
+
     /// Number of replayable states.
     ///
     /// One state means a still picture: a chart the reader studies and adjusts
@@ -539,7 +556,7 @@ impl Demo {
             // Coin change is the entry point: one row of amounts, no grid, no
             // prefix trick. Opening on the hardest table would ask a newcomer
             // to read a 21×20 matrix before knowing what a cell means.
-            scene: Scene::from_option(options.scene.as_deref()).unwrap_or(Scene::Change),
+            scene: Scene::from_option(options.scene.as_deref()).unwrap_or(Scene::ENTRY),
             drivers: [
                 Box::new(codon::State::new(options)),
                 Box::new(frames::State::new(options)),
@@ -572,6 +589,12 @@ impl Demo {
             unknown_example: None,
             unknown_param: None,
         };
+        // Each box is told which screen it sits at. Two of them share a type,
+        // so the constructor cannot tell them apart on its own.
+        for index in 0..demo.drivers.len() {
+            let scene = Scene::ALL[index];
+            demo.drivers[index].enter(scene);
+        }
         if let Some(id) = options.example.as_deref() {
             match demo
                 .drivers
@@ -638,6 +661,7 @@ impl Demo {
     /// Switches scene, keeping every trace as it is.
     pub fn set_scene(&mut self, scene: Scene) {
         self.scene = scene;
+        self.drivers[scene.index()].enter(scene);
     }
 
     /// Number of replayable states in the open scene.
@@ -1466,6 +1490,24 @@ mod handout_tests {
         }
     }
 
+    /// The box a scene sits in has to report that scene.
+    ///
+    /// Two screens share one state type, and a state that decides which screen
+    /// it is from the startup flag draws the other one's data under this
+    /// title when the drawer opens it.
+    #[test]
+    fn every_scene_draws_its_own_state() {
+        let mut demo = Demo::new(&Options::default());
+        for scene in Scene::ALL {
+            demo.set_scene(scene);
+            assert_eq!(
+                demo.current().scene(),
+                scene,
+                "{scene:?} is drawn by another screen's state"
+            );
+        }
+    }
+
     /// A newcomer needs the question before the motion. The screens that replay
     /// an operation open by asking it; the tree names the merge in its own
     /// header, so it is exempt.
@@ -1485,6 +1527,7 @@ mod handout_tests {
             Scene::Magic,
             Scene::Motif,
             Scene::Taxonomy,
+            Scene::Wave,
         ] {
             let demo = Demo::new(&Options {
                 scene: Some(format!("{scene:?}").to_ascii_lowercase()),

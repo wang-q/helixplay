@@ -88,7 +88,7 @@ const HANDOUT_3: Phrase = Phrase::new(
 );
 const HANDOUT_4: Phrase = Phrase::new(
     "先猜：容错一位要付多少？k=4 时每窗 1 次变 13 次。用控制条上的 k 换四档，同一段读长查出 5、7、3、7 个种子。",
-    "Guess first: what does one mismatch cost? At k=4 a window goes from one lookup to thirteen. Press M to move one dial at a time: the same read seeds 5, 7, 3, 7 times.",
+    "Guess first: what does one mismatch cost? At k=4 a window goes from one lookup to thirteen. The k dial on the bar has four settings: the same read seeds 5, 7, 3, 7 times.",
 );
 
 /// Seeding state: which example, which setting, and the trace they produce.

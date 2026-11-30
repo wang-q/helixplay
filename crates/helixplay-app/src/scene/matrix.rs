@@ -78,7 +78,7 @@ const HANDOUT_2: Phrase = Phrase::new(
     "The obvious wrong move is to score equality alone. It rates this alignment -3 where the table gives 14; the difference sits in the cells that hold two different residues of one family, which flat scoring punishes anyway.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "同一张网格：最右一列是空位，对角线永远是这一行最大的数。比对屏里每个格子都从这里查一次，分就是这些格子加起来。表是数出来的，不是定出来的。",
+    "同一张网格：最后一行和最后一列都是空位，对角线永远是这一行最大的数。比对屏里每个格子都从这里查一次，分就是这些格子加起来。表是数出来的，不是定出来的。",
     "One grid for everything: the last row and column hold the gap, and the diagonal is always the largest entry in its row. Every cell of the align screen's table reads one of these, and the score is their sum.",
 );
 
