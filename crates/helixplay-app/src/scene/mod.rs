@@ -49,9 +49,9 @@ use crate::cli::Options;
 use crate::loc::{Lang, Phrase};
 use crate::{Frame, Startup};
 
-/// Which demo is on screen, in teaching order: the basics first, then the
-/// algorithm the basics were preparing for.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// Which demo is on screen, in teaching order: the code first, then the grids
+/// comparison needs, then the problems no grid fits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Scene {
     /// The genetic code wheel: what a triplet codes for.
     Codon,
@@ -63,18 +63,13 @@ pub enum Scene {
     Change,
     /// Manhattan tourist: the longest path across a weighted grid.
     Tour,
-    /// Partial digest: the cut sites behind a pile of fragment lengths.
-    Digest,
-    /// Sorting by reversals: flipping a genome back into order.
-    Reversal,
-    /// Shotgun assembly: reads walked back into one strand.
-    Sbh,
     /// Dynamic programming on the smallest table.
     Dp,
     /// Unit-cost edit distance.
     Edit,
+    /// Substitution scores: what one aligned column is worth.
+    Matrix,
     /// Scoring-based sequence alignment.
-    #[default]
     Align,
     /// k-mer seeding: the cheap pass that decides where to align.
     Kmer,
@@ -84,8 +79,12 @@ pub enum Scene {
     Chain,
     /// Wavefront: the same table walked by edit count.
     Wave,
-    /// Substitution scores: what one aligned column is worth.
-    Matrix,
+    /// Partial digest: the cut sites behind a pile of fragment lengths.
+    Digest,
+    /// Sorting by reversals: flipping a genome back into order.
+    Reversal,
+    /// Shotgun assembly: reads walked back into one strand.
+    Sbh,
     /// Distances without an alignment: a sample of k-mers, counted.
     Sketch,
     /// k-means: points with no labels, grouped by distance.
@@ -240,17 +239,17 @@ pub static META: [&Meta; 27] = [
     &magic::META,
     &change::META,
     &tour::META,
-    &digest::META,
-    &reversal::META,
-    &sbh::META,
     &dp::META,
     &edit::META,
+    &matrix::META,
     &align::META,
     &kmer::META,
     &dotplot::META,
     &chain::META,
     &wave::META,
-    &matrix::META,
+    &digest::META,
+    &reversal::META,
+    &sbh::META,
     &sketch::META,
     &tree::META,
     &nj::META,
@@ -272,17 +271,17 @@ impl Scene {
         Scene::Magic,
         Scene::Change,
         Scene::Tour,
-        Scene::Digest,
-        Scene::Reversal,
-        Scene::Sbh,
         Scene::Dp,
         Scene::Edit,
+        Scene::Matrix,
         Scene::Align,
         Scene::Kmer,
         Scene::DotPlot,
         Scene::Chain,
         Scene::Wave,
-        Scene::Matrix,
+        Scene::Digest,
+        Scene::Reversal,
+        Scene::Sbh,
         Scene::Sketch,
         Scene::Tree,
         Scene::Nj,
@@ -563,17 +562,17 @@ impl Demo {
                 Box::new(magic::State::new(options)),
                 Box::new(change::State::new(options)),
                 Box::new(tour::State::new(options)),
-                Box::new(digest::State::new(options)),
-                Box::new(reversal::State::new(options)),
-                Box::new(sbh::State::new(options)),
                 Box::new(dp::State::new(options)),
                 Box::new(edit::State::new(options)),
+                Box::new(matrix::State::new(options)),
                 Box::new(align::State::new(options)),
                 Box::new(kmer::State::new(options)),
                 Box::new(dotplot::State::new(options)),
                 Box::new(chain::State::new(options)),
                 Box::new(wave::State::new(options)),
-                Box::new(matrix::State::new(options)),
+                Box::new(digest::State::new(options)),
+                Box::new(reversal::State::new(options)),
+                Box::new(sbh::State::new(options)),
                 Box::new(sketch::State::new(options)),
                 Box::new(tree::State::new(options)),
                 Box::new(nj::State::new(options)),
@@ -1278,17 +1277,17 @@ mod tests {
                 Category::GeneticCode,
                 Category::Basics,
                 Category::Basics,
+                Category::Pairwise,
+                Category::Pairwise,
+                Category::Pairwise,
+                Category::Pairwise,
+                Category::Pairwise,
+                Category::Pairwise,
+                Category::Pairwise,
+                Category::Pairwise,
                 Category::Mapping,
                 Category::Mapping,
                 Category::Mapping,
-                Category::Pairwise,
-                Category::Pairwise,
-                Category::Pairwise,
-                Category::Pairwise,
-                Category::Pairwise,
-                Category::Pairwise,
-                Category::Pairwise,
-                Category::Pairwise,
                 Category::Phylogeny,
                 Category::Phylogeny,
                 Category::Phylogeny,

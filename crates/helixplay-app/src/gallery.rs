@@ -756,8 +756,8 @@ mod tests {
             vec![
                 Row::Heading(Category::GeneticCode),
                 Row::Heading(Category::Basics),
-                Row::Heading(Category::Mapping),
                 Row::Heading(Category::Pairwise),
+                Row::Heading(Category::Mapping),
                 Row::Heading(Category::Phylogeny),
                 Row::Heading(Category::Taxonomy),
                 Row::Heading(Category::Multiple),

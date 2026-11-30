@@ -32,7 +32,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $exe = Join-Path $root 'target/debug/helixplay.exe'
 $clock = [System.Diagnostics.Stopwatch]::StartNew()
 
-$scenes = @('codon', 'frames', 'magic', 'change', 'tour', 'digest', 'reversal', 'sbh', 'dp', 'edit', 'align', 'kmer', 'dotplot', 'chain', 'wave', 'matrix', 'sketch', 'tree', 'nj', 'cluster', 'taxonomy', 'motif', 'msa', 'poa', 'rna', 'microbe', 'spectrum')
+$scenes = @('codon', 'frames', 'magic', 'change', 'tour', 'dp', 'edit', 'matrix', 'align', 'kmer', 'dotplot', 'chain', 'wave', 'digest', 'reversal', 'sbh', 'sketch', 'tree', 'nj', 'cluster', 'taxonomy', 'motif', 'msa', 'poa', 'rna', 'microbe', 'spectrum')
 $end = '9999'
 
 # README images. The align entry stops at tick 48, the last step of the filling
@@ -59,7 +59,7 @@ $docs = @(
     @{ File = 'sbh.jpg'; Scene = 'sbh'; Example = 'sbh-two'; Tick = $end }
     @{ File = 'edit.jpg'; Scene = 'edit'; Tick = $end }
     @{ File = 'handout.jpg'; Scene = 'change'; Tick = $end; Handout = $true }
-    @{ File = 'gallery.jpg'; Gallery = $true }
+    @{ File = 'gallery.jpg'; Gallery = $true; Scene = 'gallery' }
 )
 
 function Invoke-Shot([string]$Path, [string[]]$Cli, [string]$Label) {

@@ -38,8 +38,8 @@ const HANDOUT_1: Phrase = Phrase::new(
     "Two 3 G genomes differ little, yet the table holds 10¹⁸ cells. Filling it one cell at a time runs out of memory first, and most of those cells never lie on the best path.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "最直白的错办法就是上一屏：逐行填。第 i 行只依赖第 i−1 行，内存能省下来，但要填的格数还是长乘宽。",
-    "The obvious wrong way is the previous screen: fill row by row. Row i needs only row i-1, so memory drops, but the number of cells is still length times width.",
+    "最直白的错办法是照比对那几屏按行填：第 i 行只依赖第 i−1 行，内存能省下来，但要填的格数还是长乘宽。",
+    "The obvious wrong way is to fill the alignment tables row by row: row i needs only row i-1, so memory drops, but the number of cells is still length times width.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
     "波前换一个轴走：不比填到第几行，比已经付了几次编辑。第 d 波只碰付得起 d 次编辑的格子，每条对角线只留走得最远的那一点；匹配段免费，沿着斜线滑过去。",
