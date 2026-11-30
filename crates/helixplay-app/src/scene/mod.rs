@@ -17,6 +17,7 @@ pub mod chain;
 pub mod change;
 pub mod cluster;
 pub mod codon;
+pub mod cover;
 pub mod digest;
 pub mod dotplot;
 pub mod dp;
@@ -123,6 +124,8 @@ pub enum Scene {
     Poa,
     /// RNA folding: the most base pairs one sequence can form.
     Rna,
+    /// Coverage: how many reads it takes before nothing is left unseen.
+    Cover,
     /// A haploid k-mer spectrum: one copy, two stretches, one division.
     Microbe,
     /// k-mer spectrum: the genome size read off one histogram.
@@ -258,6 +261,10 @@ pub enum Phase {
     Tally,
     /// Turning those counts into scores: the share, then the log.
     Score,
+    /// Reads landing on the genome, one per tick.
+    Spread,
+    /// Counting what the run saw and what it missed.
+    Seen,
 }
 
 /// What every scene publishes about itself: the gallery needs this without
@@ -287,7 +294,7 @@ impl Meta {
 }
 
 /// Every scene's metadata, in [`Scene::ALL`] order.
-pub static META: [&Meta; 37] = [
+pub static META: [&Meta; 38] = [
     &codon::META,
     &frames::META,
     &magic::META,
@@ -318,6 +325,7 @@ pub static META: [&Meta; 37] = [
     &msa::META,
     &poa::META,
     &rna::META,
+    &cover::META,
     &microbe::META,
     &spectrum::META,
     &hmm::META,
@@ -329,7 +337,7 @@ pub static META: [&Meta; 37] = [
 
 impl Scene {
     /// Every scene, in the order the gallery lists them.
-    pub const ALL: [Scene; 37] = [
+    pub const ALL: [Scene; 38] = [
         Scene::Codon,
         Scene::Frames,
         Scene::Magic,
@@ -360,6 +368,7 @@ impl Scene {
         Scene::Msa,
         Scene::Poa,
         Scene::Rna,
+        Scene::Cover,
         Scene::Microbe,
         Scene::Spectrum,
         Scene::Hmm,
@@ -615,7 +624,7 @@ pub trait Driver: Send + Sync {
 #[derive(Resource)]
 pub struct Demo {
     scene: Scene,
-    drivers: [Box<dyn Driver>; 37],
+    drivers: [Box<dyn Driver>; 38],
     /// Example id from the command line that matched nothing.
     pub unknown_example: Option<String>,
     /// `--param` name no scene took, reported once at startup.
@@ -661,6 +670,7 @@ impl Demo {
                 Box::new(msa::State::new(options)),
                 Box::new(poa::State::new(options)),
                 Box::new(rna::State::new(options)),
+                Box::new(cover::State::new(options)),
                 Box::new(spectrum::State::new(options)),
                 Box::new(spectrum::State::new(options)),
                 Box::new(hmm::State::new(options)),
@@ -876,6 +886,8 @@ pub enum ViewMarker {
     Matrix,
     /// Entity belongs to the counted table.
     Blosum,
+    /// Entity belongs to the coverage screen.
+    Cover,
     /// Entity belongs to the k-means plot.
     Cluster,
     /// Entity belongs to the motif search.
@@ -987,6 +999,7 @@ impl Plugin for ViewPlugin {
                 phred::sync.run_if(in_phred),
                 phase::sync.run_if(in_phase),
                 blosum::sync.run_if(in_blosum),
+                cover::sync.run_if(in_cover),
             )
                 .in_set(Frame::Paint),
         );
@@ -1161,6 +1174,10 @@ fn in_tour(demo: Res<Demo>) -> bool {
 /// True while the RNA fold is open.
 fn in_rna(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Rna
+}
+
+fn in_cover(demo: Res<Demo>) -> bool {
+    demo.scene() == Scene::Cover
 }
 
 /// Loads the embedded subset font once.
@@ -1469,6 +1486,7 @@ mod tests {
                 Category::Multiple,
                 Category::Multiple,
                 Category::Structure,
+                Category::Survey,
                 Category::Survey,
                 Category::Survey,
                 Category::Probability,

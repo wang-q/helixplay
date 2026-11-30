@@ -9,7 +9,7 @@
 **基础**（两个网格热身）、**双序列比对**（同一张表，从最小表走到编辑距离、价目表和打分，再加一屏剪接联配、一屏种子索引与它的 BWT 对照、一屏链化、一屏 net 层级与一屏波前）、
 **图谱与重排**（网格装不下的问题：靠搜索树、翻转和走图）、**距离与聚类**（不用比对的 sketch 距离、UPGMA、邻接法、字符法建树与 k 均值）、**分类学**（真树上怎么走、
 怎么读、怎么剪）、**多序列比对**（几条序列
-拼成一块）、**结构预测**（一条序列自己跟自己配）、**基因组调查**（不打表，数一遍测序结果就知道基因组多大：先一条细菌，再一条真核）、
+拼成一块）、**结构预测**（一条序列自己跟自己配）、**基因组调查**（不打表，数一遍测序结果：撒多少条才盖满，基因组多大，有没有第二份拷贝）、
 **概率模型**（不是新算法，是三个关于数字的问题：看不见的状态只能反推，分数值不值得信要看库多大，每个剪接体各占多少只能轮流猜）、
 **变异与个体**（一个个体，两条染色体：先判这一格到底是什么字母、有多确信，再判哪两份在同一条上）：
 
@@ -117,6 +117,11 @@
   读数有两条欧拉路径（`ATGGCGTGCA` 与 `ATGCGTGGCA`），控制条上的「走法」换另一条：重复序列让拼装不唯一，
   这正是真实测序最怕的事。控制条上的「顶点」还能把同一堆读串改画成"读串当点、重叠当边"——那是
   最直白的图，走的却是一条哈密尔顿路，一样 NP-hard。
+- **测序覆盖**：上面几屏都假设 read 已经在手上，可它们是从哪来的、要多少条？测序仪在基因组上
+  随机切一段来读。36 格的基因组、每条盖 6 格，六条正好是 1 倍——听着每处一遍，实际 36 格里
+  有 12 格一次也没读到。深度是平均、覆盖是每一处，漏掉的概率是 `e^-c`。第二条样例撒 18 条
+  （3 倍），仍剩一格：这就是测序项目都要报「30×」的原因。控制条上没有旋钮——参数就是这个
+  测序量本身，`E` 换一组。
 - **sketch 距离**：上面几屏的树都要一个距离矩阵，矩阵从哪来？不比也能算：把两条序列切成
   12 个碱基的 k-mer，只留哈希值最小的一小撮，数两边共有多少。第一幕滑窗口（干净的 12-mer
   两边一样，跨过变异点的就变了）；第二幕把 386 个 k-mer 摊在一根哈希轴上，阈值从 1/32 一路
@@ -328,7 +333,13 @@ net 那一屏把参考串成一条轴，比对结果一层一层往下码：同�
 
 ![测序拼接：两条欧拉路径](docs/img/sbh.jpg)
 
-最后两屏是同一件事的两个版本。先看简单的：一条 4.6 Mb 的大肠杆菌染色体，只有一份拷贝，
+覆盖度那屏，三条带子自上而下是 read、基因组、深度。每条 read 一条横条，落下的最新一条是暖色；
+36 格里被读过的染灰、没读过的染红；下面的柱子是这一处被几条 read 盖住——平均数看右上角的
+「深度 1.00」，空洞看「12」：
+
+![测序覆盖：一倍测序漏了三分之一](docs/img/cover.jpg)
+
+接下来两屏是同一件事的两个版本。先看简单的：一条 4.6 Mb 的大肠杆菌染色体，只有一份拷贝，
 图上只有两段——左边错误堆，右边一座峰。谷是唯一要下刀的地方，砍掉它左边，剩下的除以峰位：
 
 ![细菌的频谱：一份拷贝，两段](docs/img/microbe.jpg)
@@ -367,14 +378,14 @@ Q30 下 315 万种），右边那座钟形是全深峰；三根竖线标出半�
 先按哪个键才能看到最值得看的那一步。卡片只读，`Esc` 或 `T` 关掉，`G` 换场景，`L` 中英
 切换；换场景后内容是下一个场景的。启动时默认不弹，底部提示行一直写着 `T 讲义`。
 
-三十七屏三十七份，各写在自己那一屏的文件里（`crates/helixplay-app/src/scene/<场景>.rs` 的
+三十八屏三十八份，各写在自己那一屏的文件里（`crates/helixplay-app/src/scene/<场景>.rs` 的
 `HANDOUT_n` 常量，中英各一句），按场景排成 2–4 段：密码子两段；游客、最小表、动态编程、排序反转、
-部分酶切、测序拼接、六种读框、打分矩阵、对数优势、k 均值聚类、邻接法、小简约、共同 motif、多序列比对、隐马氏、剪接联配、转录本定量、碱基质量、单倍型定相三段；换零钱、
+部分酶切、测序拼接、测序覆盖、六种读框、打分矩阵、对数优势、k 均值聚类、邻接法、小简约、共同 motif、多序列比对、隐马氏、剪接联配、转录本定量、碱基质量、单倍型定相三段；换零钱、
 编辑距离、比对、k-mer 种子、细菌的频谱、k-mer 频谱、点阵与种子、链化、波前、建树、RNA、部分序比对、分类树、sketch 距离、比对显著性四段。不设固定小节，
 简单的屏不必凑满四节，难的屏也不会被四个框压成四句。写法照展签与图注的规矩：一段一件
 事、先说要紧的、每个颜色和线型都有交代、末段先让你猜再看结果；依据见
 [`docs/REFERENCE.md`](docs/REFERENCE.md) §5。`cargo test` 会查段数、不重复、中英不缺，
-单段不超过 80 字（英文 240 字符），并确认三十七屏不是同一个段数。
+单段不超过 80 字（英文 240 字符），并确认三十八屏不是同一个段数。
 
 ![讲义卡：换零钱](docs/img/handout.jpg)
 
@@ -395,7 +406,7 @@ cargo run -p helixplay-app -- --scene tree --windowed    # 直接打开树场景
 
 | 参数 | 说明 |
 | --- | --- |
-| `--scene codon\|frames\|magic\|change\|tour\|dp\|edit\|matrix\|blosum\|align\|splice\|kmer\|bwt\|dotplot\|chain\|net\|wave\|digest\|reversal\|sbh\|sketch\|tree\|nj\|fitch\|cluster\|taxonomy\|motif\|msa\|poa\|rna\|microbe\|spectrum\|hmm\|evalue\|quant\|phred\|phase` | 打开哪个场景 |
+| `--scene codon\|frames\|magic\|change\|tour\|dp\|edit\|matrix\|blosum\|align\|splice\|kmer\|bwt\|dotplot\|chain\|net\|wave\|digest\|reversal\|sbh\|sketch\|tree\|nj\|fitch\|cluster\|taxonomy\|motif\|msa\|poa\|rna\|cover\|microbe\|spectrum\|hmm\|evalue\|quant\|phred\|phase` | 打开哪个场景 |
 | `--gallery` | 启动就打开画廊（截图用） |
 | `--example <id>` | 内置样例 id（见下）；`--example AUG` 或任何三联体直接读那个密码子 |
 | `--turn <槽位>` | 启动时把控制条上的按钮按一下，可重复：`--turn 1 --turn 1` 按两次。槽位从 0 数，最多三格 |
@@ -423,7 +434,7 @@ cargo run -p helixplay-app -- --scene tree --windowed    # 直接打开树场景
 改界面或讲义文案后要重拍时，不要一屏一条命令手跑：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools/shoot.ps1            # 三十七屏 + 讲义卡 + 画廊 → shots/review/
+powershell -ExecutionPolicy Bypass -File tools/shoot.ps1            # 三十八屏 + 讲义卡 + 画廊 → shots/review/
 powershell -ExecutionPolicy Bypass -File tools/shoot.ps1 -Set docs  # 刷新本文配图 → docs/img/
 py -3 tools/shot_stats.py bands shots/review/msa.png                # 构图先看数字，省得读整图
 ```
@@ -542,6 +553,8 @@ py -3 tools/shot_stats.py bands shots/review/msa.png                # 构图先�
 | `sbh-five` | 测序拼接 | `{ATC CCA CAG TCC AGT}`：六点五边的一条直链，拼回 `ATCCAGT` |
 | `sbh-unique` | 测序拼接 | `{ATG AGG TGC TCC GTC GGT GCA CAG}`：八条读串，答案唯一（`ATGCAGGTCC`） |
 | `sbh-two` | 测序拼接 | 同一堆八条读串有两条欧拉路径：`ATGGCGTGCA` 与 `ATGCGTGGCA` |
+| `cover-thin` | 测序覆盖 | 6 条读满 36 碱基（1 倍）：24/36 覆盖，12 个空洞，模型说 63.2% |
+| `cover-deep` | 测序覆盖 | 18 条（3 倍）：35/36 覆盖，仍剩第 12 位一格 |
 | `net-three-levels` | net | 六条链压三层：五条进网、一条被拒（`12..15` 只剩 1 个位置） |
 | `net-one-level` | net | 一条链占满 `0..54`，其余一条全占的、一条挤不进来的都被拒，层数停在 1 |
 | `cluster-chain` | k 均值聚类 | 15 个点排成一条斜带：没有显然的分法，循环要走四轮才停 |

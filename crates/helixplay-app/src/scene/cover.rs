@@ -1,0 +1,710 @@
+//! Coverage: how much of a genome a sequencing run actually looked at.
+//!
+//! Every sequencing screen before this one assumes the reads are already on
+//! the bench. This one asks how many of them it takes: reads start at random
+//! positions, so their starts overlap and leave holes, and the number of reads
+//! over one base is Poisson with mean `c`. The share nobody read is `exp(-c)`,
+//! which is why one fold coverage - a genome's worth of bases - still misses a
+//! third of it, and why every project quotes a depth of thirty.
+
+use std::any::Any;
+
+use bevy::prelude::*;
+use bevy::sprite::Anchor;
+use helixplay_core::cover::{self, Example, Stage, Step, Trace};
+
+use crate::cli::Options;
+use crate::loc::{Lang, Loc, Phrase};
+use crate::playback::Playback;
+use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
+use crate::theme;
+
+/// What the gallery and the subtitle call this scene.
+pub static META: Meta = Meta {
+    scene: Scene::Cover,
+    name: Phrase::new("测序覆盖", "Coverage"),
+    subtitle: Phrase::new("撒多少条才看得全", "how many reads see it all"),
+    tagline: Phrase::new("1 倍测序只看到三分之二", "one fold sees only two thirds"),
+    category: Category::Survey,
+    aliases: &["cover", "lander", "waterman", "sequencing", "shotgun"],
+    handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
+};
+
+/// The three bands the screen is split into.
+const READ_BAND: Phrase = Phrase::new("read", "read");
+const GENOME_BAND: Phrase = Phrase::new("基因组", "genome");
+const DEPTH_BAND: Phrase = Phrase::new("深度", "depth");
+
+/// Statistics panel labels.
+const READS: Phrase = Phrase::new("read", "reads");
+const DEPTH: Phrase = Phrase::new("深度", "depth");
+const COVERED: Phrase = Phrase::new("覆盖", "covered");
+const UNSEEN: Phrase = Phrase::new("空洞", "unseen");
+
+const HANDOUT_1: Phrase = Phrase::new(
+    "前面每一屏都假设 read 已经在手上。它是从哪来的？测序仪在基因组上随机切一段、读几个碱基。六条这样的小段正好是这个基因组的一倍，每一处都该看过一遍。",
+    "Every screen so far assumes the reads are already in hand. Where do they come from? A sequencer cuts a genome at random and reads a few bases. Six such reads are exactly one copy of this genome - so every base should have been seen once.",
+);
+const HANDOUT_2: Phrase = Phrase::new(
+    "错办法就在这一句里：总碱基数除以基因组长度，听着就是覆盖率。可起点是随机的，落在同一处的会重叠，落空的地方就一直空着。一倍深度下，三分之一的位置一次也没读到。",
+    "The wrong move hides in that sentence: total bases over genome length sounds like coverage. But starts are random - reads that land together overlap, and the gaps stay empty. At one fold, a third of the bases are never read.",
+);
+const HANDOUT_3: Phrase = Phrase::new(
+    "多深才够？三倍剩 5%，五倍剩 0.7%，八到十倍才算稳。测序项目都要报的那个「30×」不是行话，就是让 e 的负 c 次方小到可以忽略。",
+    "How deep is enough? Three fold leaves 5%, five fold 0.7%, eight to ten is safe. The '30x' every project quotes is not jargon - it is exp(-c) pushed down until it stops mattering.",
+);
+
+/// Geometry of the three bands.
+#[derive(Clone, Copy)]
+pub struct Board {
+    /// Centre of the first base.
+    pub base_left: f32,
+    /// Distance between bases.
+    pub step: f32,
+    /// Height of the genome row.
+    pub base_y: f32,
+    /// Size of one base block.
+    pub base: Vec2,
+    /// Top of the depth bars.
+    pub bar_top: f32,
+    /// Width of one depth bar.
+    pub bar_width: f32,
+    /// Height of one read of depth.
+    pub unit: f32,
+    /// Height of the first read strip.
+    pub read_bottom: f32,
+    /// Distance between read strips.
+    pub read_gap: f32,
+    /// Thickness of one read strip.
+    pub read_height: f32,
+    /// Height of the ruler under the bars.
+    pub mark_y: f32,
+    /// Height of the heading over everything.
+    pub heading_y: f32,
+    /// Height of the arithmetic line.
+    pub strip_y: f32,
+    /// Height of the line under it.
+    pub note_y: f32,
+    /// Height of the closing line.
+    pub closing_y: f32,
+    /// Font size for the labels.
+    pub text: f32,
+    /// Font size for the ruler.
+    pub small: f32,
+}
+
+impl Board {
+    /// Places the three bands clear of the title and statistics cards.
+    ///
+    /// The read band keeps a fixed height: six reads then stand far apart and
+    /// eighteen pack together, but the row of bases and the bars under it sit
+    /// in the same place in both examples, so `E` does not make the picture
+    /// jump.
+    pub fn compute(_window: Vec2, reads: usize) -> Self {
+        let gap = 232.0 / (reads.max(2) - 1) as f32;
+        let read_gap = gap.clamp(12.0, 44.0);
+        Self {
+            base_left: -350.0,
+            step: 20.0,
+            base_y: 20.0,
+            base: Vec2::new(17.0, 20.0),
+            bar_top: 4.0,
+            bar_width: 14.0,
+            unit: 16.0,
+            read_bottom: 46.0,
+            read_gap,
+            read_height: (read_gap * 0.5).clamp(6.0, 10.0),
+            mark_y: -108.0,
+            heading_y: 322.0,
+            strip_y: -148.0,
+            note_y: -188.0,
+            closing_y: -228.0,
+            text: 15.0,
+            small: 12.0,
+        }
+    }
+
+    /// Centre of one base.
+    pub fn base_x(&self, index: usize) -> f32 {
+        self.base_left + index as f32 * self.step
+    }
+
+    /// Height of one read strip.
+    pub fn read_y(&self, index: usize) -> f32 {
+        self.read_bottom + index as f32 * self.read_gap
+    }
+}
+
+/// Which run is on screen and what it covered.
+pub struct State {
+    index: usize,
+    trace: Trace,
+    board: Board,
+    window: Vec2,
+    revision: u64,
+}
+
+impl State {
+    /// Opens on the run that misses a third of the genome.
+    pub fn new(_options: &Options) -> Self {
+        let index = 0;
+        let trace = cover::trace(cover::EXAMPLES[index]);
+        let window = Vec2::new(1600.0, 900.0);
+        let board = Board::compute(window, cover::EXAMPLES[index].reads());
+        Self {
+            index,
+            trace,
+            board,
+            window,
+            revision: 0,
+        }
+    }
+
+    /// Current example.
+    fn example(&self) -> &'static Example {
+        cover::EXAMPLES[self.index]
+    }
+
+    /// Rebuilds the run after the example changed.
+    fn rebuild(&mut self) {
+        self.trace = cover::trace(self.example());
+        self.board = Board::compute(self.window, self.example().reads());
+        self.revision += 1;
+    }
+}
+
+/// `12..20`, a run of bases, the way the copy writes it.
+fn span(start: usize, len: usize) -> String {
+    format!("{start}..{}", start + len)
+}
+
+/// `12..20 and 32..36`, or the good news when there is nothing to report.
+fn gap_speech(step: &Step, stage: Stage, lang: Lang) -> String {
+    if stage == Stage::Ask {
+        return match lang {
+            Lang::Zh => "还没有一条 read 落地，每一处都还没读过".to_owned(),
+            Lang::En => "no read has landed yet, so nothing has been read".to_owned(),
+        };
+    }
+    let gaps = step.gaps();
+    if gaps.is_empty() {
+        return match lang {
+            Lang::Zh => "每一处都至少读到一次".to_owned(),
+            Lang::En => "every base was read at least once".to_owned(),
+        };
+    }
+    let list: Vec<String> = gaps.iter().map(|(start, len)| span(*start, *len)).collect();
+    match lang {
+        Lang::Zh => format!("{} 一次也没读到", list.join("、")),
+        Lang::En => format!("{} were never read", list.join(" and ")),
+    }
+}
+
+/// The arithmetic line: what this tick added, in numbers.
+fn strip_text(step: &Step, example: &Example, stage: Stage, lang: Lang) -> String {
+    let depth = step.depth();
+    match stage {
+        Stage::Ask => match lang {
+            Lang::Zh => format!(
+                "{} 条 × {} 个碱基 = {} 个碱基，正好是这条基因组的 {:.0} 倍",
+                example.reads(),
+                example.read_len,
+                example.reads() * example.read_len,
+                example.depth()
+            ),
+            Lang::En => format!(
+                "{} reads x {} bases = {} bases, exactly {:.0} copy of this genome",
+                example.reads(),
+                example.read_len,
+                example.reads() * example.read_len,
+                example.depth()
+            ),
+        },
+        Stage::Land => match (step.landed, lang) {
+            (Some(start), Lang::Zh) => format!(
+                "第 {} 条落在 {}；已撒 {} 条，深度 {:.2} 倍",
+                step.reads,
+                span(start, example.read_len),
+                step.reads,
+                depth
+            ),
+            (Some(start), Lang::En) => format!(
+                "read {} landed on {}; {} down, depth {:.2}",
+                step.reads,
+                span(start, example.read_len),
+                step.reads,
+                depth
+            ),
+            (None, _) => String::new(),
+        },
+        Stage::Report => match lang {
+            Lang::Zh => format!(
+                "覆盖 {}/{} = {:.1}%，随机模型 {:.1}%",
+                step.covered(),
+                example.genome,
+                step.covered() as f64 / example.genome as f64 * 100.0,
+                step.seen_share() * 100.0
+            ),
+            Lang::En => format!(
+                "covered {}/{} = {:.1}%, random model {:.1}%",
+                step.covered(),
+                example.genome,
+                step.covered() as f64 / example.genome as f64 * 100.0,
+                step.seen_share() * 100.0
+            ),
+        },
+    }
+}
+
+impl Driver for State {
+    fn scene(&self) -> Scene {
+        Scene::Cover
+    }
+
+    fn timeline_len(&self) -> usize {
+        self.trace.timeline_len()
+    }
+
+    fn speed(&self) -> f32 {
+        2.0
+    }
+
+    fn phase(&self, tick: usize) -> Phase {
+        match self.trace.stage(tick) {
+            Stage::Report => Phase::Seen,
+            _ => Phase::Spread,
+        }
+    }
+
+    fn stats(&self, tick: usize, lang: Lang) -> Vec<String> {
+        let step = self.trace.step(tick);
+        let example = self.example();
+        vec![
+            format!("{} {}/{}", READS.get(lang), step.reads, example.reads()),
+            format!("{} {:.2}", DEPTH.get(lang), step.depth()),
+            format!(
+                "{} {}/{}",
+                COVERED.get(lang),
+                step.covered(),
+                example.genome
+            ),
+            format!("{} {}", UNSEEN.get(lang), step.holes()),
+        ]
+    }
+
+    fn narration(&self, tick: usize, lang: Lang) -> String {
+        let step = self.trace.step(tick);
+        let example = self.example();
+        match self.trace.stage(tick) {
+            Stage::Ask => match lang {
+                Lang::Zh => example.question.to_owned(),
+                Lang::En => example.question_en.to_owned(),
+            },
+            Stage::Land => match lang {
+                Lang::Zh => format!(
+                    "已盖 {}/{}，还有 {} 个碱基一次也没读到",
+                    step.covered(),
+                    example.genome,
+                    step.holes()
+                ),
+                Lang::En => format!(
+                    "{} of {} bases seen, {} still untouched",
+                    step.covered(),
+                    example.genome,
+                    step.holes()
+                ),
+            },
+            Stage::Report => match lang {
+                Lang::Zh => "起点是随机的：挤在一起的地方重叠，空出来的地方就一直空着".to_owned(),
+                Lang::En => "starts are random: the bunched ones overlap, and the gaps stay empty"
+                    .to_owned(),
+            },
+        }
+    }
+
+    fn example_name(&self, lang: Lang) -> String {
+        let example = self.example();
+        match lang {
+            Lang::Zh => example.zh.to_owned(),
+            Lang::En => example.en.to_owned(),
+        }
+    }
+
+    fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    fn next_example(&mut self) {
+        self.index = (self.index + 1) % cover::EXAMPLES.len();
+        self.rebuild();
+    }
+
+    fn select_example(&mut self, id: &str) -> bool {
+        let Some(index) = cover::EXAMPLES.iter().position(|entry| entry.id == id) else {
+            return false;
+        };
+        self.index = index;
+        self.rebuild();
+        true
+    }
+
+    fn build(&mut self, ctx: &mut BuildCtx) {
+        self.window = ctx.window;
+        self.board = Board::compute(ctx.window, self.example().reads());
+        draw(ctx, self);
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}
+
+/// The last line: what the gap count says that the depth does not.
+fn closing_line(step: &Step, lang: Lang) -> String {
+    match lang {
+        Lang::Zh => format!(
+            "深度是平均，覆盖是每一处：{} 倍不是一遍",
+            step.depth().round() as i64
+        ),
+        Lang::En => format!(
+            "depth is an average, coverage is every base: {} fold is not one pass",
+            step.depth().round() as i64
+        ),
+    }
+}
+
+/// What a base block looks like, so the sync system can tell them apart.
+#[derive(Component, Clone, Copy)]
+pub enum Shape {
+    /// One base of the genome.
+    Base { index: usize },
+    /// The depth bar under one base.
+    Bar { index: usize },
+    /// One read, drawn where it landed.
+    Read { index: usize },
+}
+
+/// Texts the sync system rewrites.
+#[derive(Component, Clone, Copy)]
+pub enum Part {
+    /// The line over the three bands, naming the run.
+    Heading,
+    /// The arithmetic line.
+    Strip,
+    /// The note under it: which bases were missed.
+    Note,
+    /// The line that only appears once the run is counted.
+    Closing,
+}
+
+fn draw(ctx: &mut BuildCtx, state: &State) {
+    let board = state.board;
+    let font = ctx.font;
+    let mono = ctx.mono;
+    let commands = &mut *ctx.commands;
+    let example = state.example();
+    let lang = ctx.lang;
+
+    // The heading over everything.
+    commands.spawn((
+        Text2d::new(String::new()),
+        TextFont {
+            font: font.clone().into(),
+            font_size: board.text.into(),
+            ..default()
+        },
+        TextColor(theme::TEXT_SECONDARY),
+        Anchor::CENTER_LEFT,
+        Transform::from_xyz(board.base_left - 26.0, board.heading_y, 1.0),
+        Part::Heading,
+        ViewMarker::Cover,
+    ));
+
+    // Band labels down the left edge.
+    for (y, phrase) in [
+        (
+            board.read_bottom + (example.reads() as f32 - 1.0) * board.read_gap * 0.5,
+            READ_BAND,
+        ),
+        (board.base_y, GENOME_BAND),
+        (board.bar_top - 30.0, DEPTH_BAND),
+    ] {
+        commands.spawn((
+            Text2d::new(phrase.get(lang)),
+            TextFont {
+                font: font.clone().into(),
+                font_size: board.small.into(),
+                ..default()
+            },
+            TextColor(theme::TEXT_DIM),
+            Anchor::CENTER_RIGHT,
+            Transform::from_xyz(board.base_left - 26.0, y, 1.0),
+            ViewMarker::Cover,
+        ));
+    }
+
+    // One block per base, one bar under it, one strip per read.
+    for index in 0..example.genome {
+        commands.spawn((
+            Sprite {
+                color: theme::NEUTRAL,
+                custom_size: Some(board.base),
+                ..default()
+            },
+            Transform::from_xyz(board.base_x(index), board.base_y, 0.5),
+            Shape::Base { index },
+            ViewMarker::Cover,
+        ));
+        commands.spawn((
+            Sprite {
+                color: Color::NONE,
+                custom_size: Some(Vec2::new(board.bar_width, 0.0)),
+                ..default()
+            },
+            Transform::from_xyz(board.base_x(index), board.bar_top, 0.5),
+            Shape::Bar { index },
+            ViewMarker::Cover,
+        ));
+    }
+    for index in (0..example.genome).step_by(10) {
+        commands.spawn((
+            Text2d::new(index.to_string()),
+            TextFont {
+                font: mono.clone().into(),
+                font_size: board.small.into(),
+                ..default()
+            },
+            TextColor(theme::TEXT_DIM),
+            Anchor::CENTER,
+            Transform::from_xyz(board.base_x(index), board.mark_y, 1.0),
+            ViewMarker::Cover,
+        ));
+    }
+    for index in 0..example.reads() {
+        let start = example.starts[index];
+        let last = start + example.read_len - 1;
+        let centre = (board.base_x(start) + board.base_x(last)) * 0.5;
+        let width = example.read_len as f32 * board.step - 4.0;
+        commands.spawn((
+            Sprite {
+                color: Color::NONE,
+                custom_size: Some(Vec2::new(width, board.read_height)),
+                ..default()
+            },
+            Transform::from_xyz(centre, board.read_y(index), 0.8),
+            Shape::Read { index },
+            ViewMarker::Cover,
+        ));
+    }
+
+    // The arithmetic line, the note, and the closing line.
+    for (y, part, size, color) in [
+        (
+            board.strip_y,
+            Part::Strip,
+            board.text,
+            theme::TEXT_SECONDARY,
+        ),
+        (board.note_y, Part::Note, board.text * 0.93, theme::TEXT_DIM),
+        (
+            board.closing_y,
+            Part::Closing,
+            board.text * 0.93,
+            theme::TEXT_DIM,
+        ),
+    ] {
+        commands.spawn((
+            Text2d::new(String::new()),
+            TextFont {
+                font: font.clone().into(),
+                font_size: size.into(),
+                ..default()
+            },
+            TextColor(color),
+            Anchor::CENTER_LEFT,
+            Transform::from_xyz(board.base_left - 26.0, y, 1.0),
+            part,
+            ViewMarker::Cover,
+        ));
+    }
+}
+
+/// Recolours the bases and rewrites the numbers as the replay advances.
+pub fn sync(
+    demo: Res<Demo>,
+    playback: Res<Playback>,
+    loc: Res<Loc>,
+    mut shapes: Query<(&Shape, &mut Sprite, &mut Transform)>,
+    mut parts: Query<(&Part, &mut Text2d, &mut TextColor), Without<Shape>>,
+) {
+    let Some(state) = demo.driver::<State>() else {
+        return;
+    };
+    let board = state.board;
+    let tick = playback.tick();
+    let trace = &state.trace;
+    let step = trace.step(tick);
+    let stage = trace.stage(tick);
+    let example = state.example();
+    let lang = loc.lang;
+
+    for (shape, mut sprite, mut transform) in &mut shapes {
+        match *shape {
+            Shape::Base { index } => {
+                sprite.color = if step.coverage[index] == 0 {
+                    theme::MISS.with_alpha(0.55)
+                } else {
+                    theme::TEXT_DIM.with_alpha(0.20)
+                };
+            }
+            Shape::Bar { index } => {
+                let depth = step.coverage[index] as f32;
+                let height = depth * board.unit;
+                sprite.custom_size = Some(Vec2::new(board.bar_width, height));
+                transform.translation.y = board.bar_top - height * 0.5;
+                sprite.color = if depth == 0.0 {
+                    Color::NONE
+                } else {
+                    theme::ACCENT.with_alpha(0.35 + 0.11 * depth.min(6.0))
+                };
+            }
+            Shape::Read { index } => {
+                // The strips arrive one per tick; the newest one is warm so a
+                // reader can tell which read just landed.
+                sprite.color = if index + 1 > step.reads {
+                    Color::NONE
+                } else if index + 1 == step.reads && step.landed.is_some() {
+                    theme::WARM.with_alpha(0.85)
+                } else {
+                    theme::ACCENT.with_alpha(0.28)
+                };
+            }
+        }
+    }
+
+    for (part, mut text, mut color) in &mut parts {
+        let wanted = match *part {
+            Part::Heading => match lang {
+                Lang::Zh => format!(
+                    "{} 个碱基的基因组，{} 条 read，每条 {} 个碱基",
+                    example.genome,
+                    example.reads(),
+                    example.read_len
+                ),
+                Lang::En => format!(
+                    "a genome of {} bases, {} reads of {}",
+                    example.genome,
+                    example.reads(),
+                    example.read_len
+                ),
+            },
+            Part::Strip => strip_text(step, example, stage, lang),
+            Part::Note => gap_speech(step, stage, lang),
+            Part::Closing => match stage {
+                // Printed from the first frame it would be the answer before
+                // the question; it waits for the count.
+                Stage::Report => closing_line(step, lang),
+                _ => String::new(),
+            },
+        };
+        if text.0 != wanted {
+            text.0 = wanted;
+        }
+        if matches!(part, Part::Closing) {
+            color.0 = if stage == Stage::Report {
+                theme::TEXT_DIM
+            } else {
+                Color::NONE
+            };
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn state(index: usize) -> State {
+        let mut state = State::new(&Options::default());
+        state.index = index;
+        state.rebuild();
+        state
+    }
+
+    #[test]
+    fn the_three_bands_fit_the_window() {
+        let board = Board::compute(Vec2::new(1600.0, 900.0), 6);
+        let last = board.base_x(35);
+        assert!(
+            last + board.step * 0.5 < 420.0,
+            "{last} runs into the stats"
+        );
+        assert!(board.base_x(0) > -420.0);
+        // The tallest bar the examples reach must stay clear of the ruler.
+        let floor = board.bar_top - 6.0 * board.unit;
+        assert!(floor > board.mark_y, "{floor} sits on the ruler");
+    }
+
+    #[test]
+    fn every_read_strip_sits_on_the_reads_it_covers() {
+        let board = Board::compute(Vec2::new(1600.0, 900.0), 6);
+        let example = cover::EXAMPLES[0];
+        let start = example.starts[0];
+        let centre =
+            (board.base_x(start) + board.base_x(start + example.read_len - 1)) * 0.5;
+        assert!((centre - board.base_x(start)).abs() < 60.0, "{centre}");
+    }
+
+    #[test]
+    fn the_question_tick_says_nothing_was_seen() {
+        let state = state(0);
+        let line = state.narration(0, Lang::Zh);
+        assert!(line.contains("1 倍"), "{line}");
+        assert_eq!(state.phase(0), Phase::Spread);
+    }
+
+    #[test]
+    fn the_last_tick_switches_phase_and_names_the_gaps() {
+        let state = state(0);
+        let last = state.trace.timeline_len() - 1;
+        assert_eq!(state.phase(last), Phase::Seen);
+        let note = gap_speech(state.trace.step(last), Stage::Report, Lang::Zh);
+        assert!(note.contains("12..20"), "{note}");
+        assert!(note.contains("32..36"), "{note}");
+    }
+
+    #[test]
+    fn the_statistics_count_reads_bases_and_holes() {
+        let state = state(1);
+        let last = state.trace.timeline_len() - 1;
+        let rows = state.stats(last, Lang::Zh);
+        assert_eq!(rows.len(), 4);
+        assert!(rows[0].contains("18/18"), "{:?}", rows);
+        assert!(rows[1].contains("3.00"), "{:?}", rows);
+        assert!(rows[2].contains("35/36"), "{:?}", rows);
+        assert!(rows[3].contains('1'), "{:?}", rows);
+    }
+
+    #[test]
+    fn every_tick_has_a_line_in_both_languages() {
+        for index in 0..cover::EXAMPLES.len() {
+            let state = state(index);
+            for tick in 0..state.trace.timeline_len() {
+                for lang in [Lang::Zh, Lang::En] {
+                    assert!(
+                        !state.narration(tick, lang).trim().is_empty(),
+                        "{index}/{tick} in {lang:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_closing_line_quotes_the_depth_it_reached() {
+        let state = state(0);
+        let last = state.trace.timeline_len() - 1;
+        let line = closing_line(state.trace.step(last), Lang::Zh);
+        assert!(line.contains("1 倍"), "{line}");
+    }
+}

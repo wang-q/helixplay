@@ -26,6 +26,9 @@ use helixplay_core::chain::{
 use helixplay_core::change::{CoinTrace, EXAMPLES as CHANGE_EXAMPLES};
 use helixplay_core::cluster::{Action, ClusterTrace, EXAMPLES as CLUSTER_EXAMPLES};
 use helixplay_core::codon::{Codon, codon_count};
+use helixplay_core::cover::{
+    EXAMPLES as COVER_EXAMPLES, Stage as CoverStage, trace as cover_trace,
+};
 use helixplay_core::digest::{DigestTrace, EXAMPLES as DIGEST_EXAMPLES, StepKind};
 use helixplay_core::dotplot::{
     DotTrace, EXAMPLES as DOT_EXAMPLES, Hsp, Params as DotParams,
@@ -177,6 +180,15 @@ enum Command {
         #[arg(long, default_value = "blosum-core")]
         example: String,
         /// Print every column instead of the totals.
+        #[arg(long)]
+        steps: bool,
+    },
+    /// Print a sequencing run: where each read landed, and what was missed.
+    Cover {
+        /// Example id (see `examples`).
+        #[arg(long, default_value = "cover-thin")]
+        example: String,
+        /// Print every base instead of the runs of untouched ones.
         #[arg(long)]
         steps: bool,
     },
@@ -543,6 +555,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .find(|entry| entry.id == example)
                 .ok_or_else(|| format!("unknown example '{example}'"))?;
             print_blosum(entry, steps);
+        }
+        Command::Cover { example, steps } => {
+            let entry = COVER_EXAMPLES
+                .iter()
+                .copied()
+                .find(|entry| entry.id == example)
+                .ok_or_else(|| format!("unknown example '{example}'"))?;
+            print_cover(entry, steps);
         }
         Command::Codon { triplet, all } => print_codon(&triplet, all)?,
         Command::Frames { example } => {
@@ -1238,6 +1258,22 @@ fn examples() {
             trace.site_count(),
             trace.timeline_len() - 1,
             trace.solutions().len()
+        );
+    }
+    println!("coverage examples");
+    for entry in COVER_EXAMPLES {
+        let trace = cover_trace(entry);
+        let last = trace.step(trace.timeline_len() - 1);
+        println!(
+            "  {:<12} {} / {:<10} {} bases, {} reads of {}, depth {:.1}, {} unseen",
+            entry.id,
+            entry.zh,
+            entry.en,
+            entry.genome,
+            entry.reads(),
+            entry.read_len,
+            last.depth(),
+            last.holes()
         );
     }
     println!("base quality examples");
@@ -3236,4 +3272,84 @@ fn print_blosum(entry: &'static helixplay_core::blosum::Example, steps: bool) {
             None => "-inf".to_owned(),
         }
     );
+}
+
+/// Prints one sequencing run: where the reads landed, what each one added, and
+/// which bases were never seen.
+fn print_cover(entry: &'static helixplay_core::cover::Example, steps: bool) {
+    let trace = cover_trace(entry);
+    let last = trace.step(trace.timeline_len() - 1);
+    println!("example   {}  {}", entry.id, entry.en);
+    println!("question  {}", entry.question);
+    println!("          {}", entry.question_en);
+    println!();
+    println!(
+        "genome    {} bases, reads of {}, {} reads, depth {:.2}",
+        entry.genome,
+        entry.read_len,
+        entry.reads(),
+        entry.depth()
+    );
+    println!();
+    println!("reads");
+    for (index, &start) in entry.starts.iter().enumerate() {
+        println!("  {:>2}  {:>3}..{:<3}", index + 1, start, entry.end(start));
+    }
+
+    if steps {
+        println!();
+        println!("ticks");
+        for tick in 0..trace.timeline_len() {
+            let step = trace.step(tick);
+            let stage = match trace.stage(tick) {
+                CoverStage::Ask => "ask",
+                CoverStage::Land => "land",
+                CoverStage::Report => "report",
+            };
+            let landed = match step.landed {
+                Some(start) => format!("at {start}"),
+                None => "-".to_owned(),
+            };
+            println!(
+                "  {tick:<3} {stage:<7} {:>2} reads  landed {:<7} {:>3}/{} seen, {} unseen",
+                step.reads,
+                landed,
+                step.covered(),
+                entry.genome,
+                step.holes()
+            );
+        }
+    }
+
+    println!();
+    println!("depth     per base, `.` where nobody read");
+    let depth: String = last
+        .coverage
+        .iter()
+        .map(|count| match *count {
+            0 => '.',
+            n if n < 10 => char::from(b'0' + n as u8),
+            _ => '*',
+        })
+        .collect();
+    println!("  {depth}");
+    let ruler: String = (0..entry.genome)
+        .map(|index| char::from(b'0' + (index % 10) as u8))
+        .collect();
+    println!("  {ruler}");
+
+    println!();
+    println!(
+        "covered   {}/{} = {:.1}%   model {:.1}%",
+        last.covered(),
+        entry.genome,
+        last.covered() as f64 / entry.genome as f64 * 100.0,
+        last.seen_share() * 100.0
+    );
+    let gaps: Vec<String> = last
+        .gaps()
+        .iter()
+        .map(|(start, len)| format!("{start}..{} ({len})", start + len))
+        .collect();
+    println!("gaps      {}", gaps.join(", "));
 }

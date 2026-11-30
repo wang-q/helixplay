@@ -12,6 +12,7 @@ pub mod chain;
 pub mod change;
 pub mod cluster;
 pub mod codon;
+pub mod cover;
 pub mod digest;
 pub mod dotplot;
 pub mod dp;
