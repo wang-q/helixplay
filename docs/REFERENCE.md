@@ -609,6 +609,8 @@ Flash Player 在 2020 年底停止支持、Win11 已移除，原文件双击打�
 | `NET-FORMAT` | UCSC "Net Format"：`fill` / `gap` 的字段与缩进规则（见 §19.4） | 缩进树由 `trace net --steps` 打印 |
 | `RSEM` | Li & Dewey (2011)：RSEM、EM 与 θ/τ 的换算（见 §20） | `crates/helixplay-core/src/quant.rs`、`docs/BASICS.md` §31 |
 | `EM-1977` | Dempster, Laird & Rubin (1977)：EM 算法本身（见 §20.4） | `crates/helixplay-core/src/quant.rs` 顶部注释 |
+| `WHATSHAP` | Patterson et al. (2015)：定相、MEC 与覆盖度作参数的 DP（见 §21.4） | `crates/helixplay-core/src/phase.rs` 顶部注释、`docs/BASICS.md` §32 |
+| `MEC-2001` | Lancia et al. (2001)：MEC 的提出与 NP 困难性（见 §21.3） | 同上，只在讲义里提一句 |
 
 ---
 
@@ -1295,3 +1297,58 @@ EM 的解法是把两件事轮流当已知：先给一组丰度，按比例把�
   *Nature Biotechnology* 34, 525–527 (2016)：kallisto 用伪比对跳过逐条比对，EM 只跑在
   k-mer 兼容集上。屏上没讲伪比对。
 - 本地没有实现，讲义也没有这一课；教学用的样例是本仓库自己设计的（四个外显子拼三个剪接体）。
+
+---
+
+## 21. 单倍型定相（`WhatsHap` / MEC）
+
+### 21.1 是什么
+
+人的常染色体有两条，同一位点上两条各带一个碱基。测序读到的每一个位点都只有一份字母，
+测序仪不记录它来自父方还是母方。"把每个杂合位点分给两条染色体之一"就是**定相**
+（phasing），分出来的两组位点叫两条**单倍型**（haplotypes）。
+
+光看位点本身没有答案：`m` 个杂合位点有 `2^m` 种分法，数据一条也排除不了。真正提供信息的
+是 read：一条 read 跨两个位点，它读到的两个字母就说明了这两格是不是同相。把这些关系连起来，
+位点被分成若干**定相块**（phase blocks）；没有 read 跨过的两处之间，先后无从知道。
+
+### 21.2 我们取用的
+
+- **read 只给相位关系，不给来源**：屏上的 `Join` 只有"同相 / 反相"，没有"这条属于 H0"。
+  归属是从关系里推出来的，而且推不出一个绝对答案——整块翻转一次，所有 read 仍然成立。
+- **连通分量就是块**：实现是带奇偶位的并查集（`Sets`），`join(a, b, same)` 把两格并起来并
+  记下它们的相位差；两者已在同一集合、而相位差与新 read 说的不一致，就报冲突。
+- **取向由第一个到达的 read 定**：`alleles` 里存的是"第一条单倍型在该位点的读数"，锚点是
+  首个覆盖该块的 read 的首位。这是一个约定，屏上不明说"哪条是父方"。
+- **冲突 read 不并**：`join` 返回 false 时不改任何关系，只把这条 read 标红、冲突计数加一。
+- **时间轴是"一条 read 一拍"**：`tick 0` 摆位点与 read 清单，之后每条 read 一拍，末拍报
+  块数与冲突数（`PhaseTrace::timeline_len` = read 数 + 2）。
+- **两个样例**：`phase-two-blocks`（7 位点、7 条 read、2 块、1 条冲突）与 `phase-long-read`
+  （6 位点、3 条长 read、1 块、0 冲突）。后者的用处是说明块的长度由 read 的跨度决定。
+
+### 21.3 我们改的、没搬的
+
+- **不做最小错误纠正**。真实工具要解的是 MEC：把 read 分成两组，改最少的字母让两组各自
+  自洽。WhatsHap 用覆盖度作参数的动态规划把加权 MEC 解到最优，运行时对位点数线性；屏上
+  只做"能连就连、打架就报"，一条冲突 read 会让那一格的信息完全丢掉。
+- **没有权重**。真实数据每个碱基带 Phred 质量分，MEC 按权重算，错的碱基代价低。屏上每条
+  read 的每一格等权。
+- **没有重复区与读段配对信息**。重复序列会产生"看起来矛盾"的 read，真实定相器要么丢弃要么
+  靠配对距离判定；屏上的 `R7` 只是被标红。
+- **没有人群参考**。HapMap / 1000 Genomes 那条路是拿参考单倍型当先验去补长块，与 read 定相
+  是两套方法；屏上只讲后者。
+- **只有 7 个位点、7 条 read**：真实数据是几十万位点、几十倍覆盖，块可以跨几兆碱基。循环的
+  形状一样，只是一屏放不下。
+
+### 21.4 出处
+
+- Patterson, M., Marschall, T., Pisanti, N., van Iersel, L., Stougie, L., Klau, G.W. &
+  Schönhuth, A., "WhatsHap: Weighted Haplotype Assembly for Future-Generation Sequencing
+  Reads", *Journal of Computational Biology* 22(6), 498–509 (2015),
+  doi:10.1089/cmb.2014.0157。§1 讲二倍体与 `2^m` 种分法，§2 给 MEC 的形式定义与
+  "覆盖度作参数"的 FPT 动态规划。
+- Lancia, G., Bafna, V., Istrail, S., Lippert, R. & Schwartz, R., "SNPs Problems, Complexity,
+  and Algorithms", *ESA* 2001：MEC 的提出与 NP 困难性。
+- （另一条路，未搬）The International HapMap Consortium, "A haplotype map of the human
+  genome", *Nature* 437, 1299–1320 (2005)：人群参考单倍型与统计定相。
+- 本地没有实现，讲义也没有这一课；两个样例是本仓库自己设计的（7 个位点、7 条 read）。

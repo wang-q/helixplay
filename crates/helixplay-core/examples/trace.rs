@@ -52,6 +52,7 @@ use helixplay_core::motif::{
 use helixplay_core::msa::{EXAMPLES as MSA_EXAMPLES, MsaTrace};
 use helixplay_core::net::{EXAMPLES as NET_EXAMPLES, trace as net_trace};
 use helixplay_core::nj::{EXAMPLES as NJ_EXAMPLES, NjTrace};
+use helixplay_core::phase::{EXAMPLES as PHASE_EXAMPLES, trace as phase_trace};
 use helixplay_core::poa::{self as poa, EXAMPLES as POA_EXAMPLES, PoaTrace};
 use helixplay_core::quant::{EXAMPLES as QUANT_EXAMPLES, trace as quant_trace};
 use helixplay_core::reversal::{EXAMPLES as REVERSAL_EXAMPLES, ReversalTrace, Strategy};
@@ -143,6 +144,12 @@ enum Command {
         steps: bool,
     },
     /// Print the EM rounds: shares, then abundances, until they stop moving.
+    /// Print which copy each heterozygous site came from.
+    Phase {
+        /// Example id (see `examples`).
+        #[arg(long, default_value = "phase-two-blocks")]
+        example: String,
+    },
     Quant {
         /// Example id (see `examples`).
         #[arg(long, default_value = "quant-shared")]
@@ -483,6 +490,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .find(|entry| entry.id == example)
                 .ok_or_else(|| format!("unknown example '{example}'"))?;
             print_net(entry, steps);
+        }
+        Command::Phase { example } => {
+            let entry = PHASE_EXAMPLES
+                .iter()
+                .copied()
+                .find(|entry| entry.id == example)
+                .ok_or_else(|| format!("unknown example '{example}'"))?;
+            print_phase(entry);
         }
         Command::Quant { example, steps } => {
             let entry = QUANT_EXAMPLES
@@ -2879,4 +2894,67 @@ fn span_of(space: Option<helixplay_core::net::Space>) -> String {
         Some(space) => format!("{}..{}", space.t0, space.t1),
         None => "-".to_string(),
     }
+}
+
+/// Which copy each site came from, block by block.
+fn print_phase(entry: &'static helixplay_core::phase::Example) {
+    let trace = phase_trace(entry);
+    println!("example   {}  {}", entry.id, entry.en);
+    println!("question  {}", entry.question);
+    println!();
+    println!("sites     {} heterozygous", entry.sites.len());
+    for (index, site) in entry.sites.iter().enumerate() {
+        println!(
+            "  v{index:<2} {:>6}  {}/{}",
+            site.pos, site.first, site.second
+        );
+    }
+    println!();
+    println!("reads");
+    for (index, read) in entry.reads.iter().enumerate() {
+        let bits: Vec<String> = read.bits.iter().map(u8::to_string).collect();
+        let step = trace.step(index + 1);
+        let joins: Vec<&str> = step
+            .joins
+            .iter()
+            .map(|join| if join.same { "same" } else { "opp" })
+            .collect();
+        println!(
+            "  {:<4} v{}..v{}  {:<10} {:<10} {}",
+            read.id,
+            read.from,
+            read.to,
+            bits.join(" "),
+            joins.join(" "),
+            if step.conflict { "CONFLICT" } else { "" }
+        );
+    }
+    println!();
+    println!("ticks");
+    for tick in 0..trace.timeline_len() {
+        let step = trace.step(tick);
+        let who = match step.read {
+            Some(index) => entry.reads[index].id,
+            None => "(board)",
+        };
+        println!(
+            "  {tick:<3} {:<8} blocks {}  conflicts {}  {}  {}",
+            who,
+            step.blocks,
+            step.conflicts,
+            trace.haplotype(tick, 0),
+            trace.haplotype(tick, 1)
+        );
+    }
+    let last = trace.timeline_len() - 1;
+    let step = trace.step(last);
+    let mut blocks = Vec::new();
+    for block in 0..step.blocks {
+        if let Some((from, to)) = step.range(block) {
+            blocks.push(format!("v{from}..v{to} ({} sites)", step.width(block)));
+        }
+    }
+    println!();
+    println!("blocks    {}", blocks.join("   "));
+    println!("conflicts {}", step.conflicts);
 }

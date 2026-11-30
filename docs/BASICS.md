@@ -2133,7 +2133,51 @@ kallisto）在这套循环外面还挂着有效长度、片段长度分布与测
 
 ---
 
-## 32. 屏幕上看到的对应关系
+## 32. 单倍型定相：read 把位点连成块
+
+### 32.1 每个位点有两份碱基
+
+前面三十几屏的输入都是一条序列。人不是：一对常染色体有两条，同一位点上两条各有一个碱基，
+合起来叫杂合位点。这一屏有 7 个这样的位点（`v0` 到 `v6`），每个都是 `A` 与 `G` 两种。
+
+屏幕上看得见两份，看不见的是一件更要紧的事：**哪一份和哪一份在同一条染色体上**。`v0` 的
+`A` 可能和 `v1` 的 `A` 在父方那条上，也可能在母方那条上——两种情况在数据里长得一模一样。
+把每个位点归到两条染色体中的一条，叫**定相**（phasing）。
+
+### 32.2 read 只肯说"同相"还是"反相"
+
+一条 2 个碱基的 read 跨两个位点，它只说一件事：这两格是不是同一个碱基。
+
+- `R1` 跨 `v0`–`v1`，读到 `AA`：同相，两格并进同一块，取向一致。
+- `R2` 跨 `v1`–`v2`，读到 `AG`：反相，两格的取向相反。
+
+它**不说**哪一格属于父方。整条染色体翻个个儿，所有 read 照样成立——所以屏上两条单倍型行
+的名字（`H0`、`H1`）是任意的，谁叫第一条都行。这一屏每块用"第一个读到它的 read"定取向，
+那是选择，不是发现。
+
+### 32.3 连成块，断开就没有了
+
+`R1` 连 `v0`–`v1`，`R2` 连 `v1`–`v2`，`R3` 连 `v2`–`v3`，`R4` 连 `v3`–`v4`：四句话串起来，
+`v0` 到 `v4` 成了一段**定相块**。`R5` 跨 `v5`–`v6`，可是没有一条 read 同时覆盖 `v4` 和
+`v5`，于是那是第二块。
+
+两块之间谁先谁后**无从知道**——各自的取向都是任意的，拼起来有四种摆法，数据一条也排除不了。
+这不是算法不够聪明，是信息不在里面。read 越长，跨过的位点越多，块就越长；短读只能拼出
+碎块。真实数据里"块"的长度是评价定相质量的第一指标，而补长块的办法只有两条：更长的 read，
+或者拿人群里的参考单倍型去猜（HapMap 那条路，这一屏不做）。
+
+### 32.4 冲突：read 也会说错话
+
+`R7` 也跨 `v2`–`v3`，但它读到 `GA`——和 `R3` 的 `GG` 说反了。这一屏的处理是**报出来，不并
+进去**：`R7` 整条染红，右下记一次冲突，已有的块不动。
+
+真实数据里这种 read 可能是测序错误，也可能来自一段重复序列。怎么用最少的改动让所有 read
+都说得通，叫**最小错误纠正**（MEC），WhatsHap 用覆盖度作参数把它解到最优（`REFERENCE.md`
+§21）。这一屏只做最朴素的一步：能连的连起来，打架的晾在一边。
+
+---
+
+## 33. 屏幕上看到的对应关系
 
 | 画面 | 数据 | 代码 |
 | --- | --- | --- |
@@ -2142,6 +2186,12 @@ kallisto）在这套循环外面还挂着有效长度、片段长度分布与测
 | 仿射的三张表 | `AlignStep::affine`（M / X / Y 与是否开新段） | `fill_affine()` |
 | 空位段数 | `AlignStats::gap_runs`（同侧连续空位算一段） | `finish()` 里的回溯列 |
 | 底部旁白 | 同一份 `StepFrom` 与邻居值 | `app/src/scene/<场景>.rs` 的 `Driver::narration` |
+| 两条单倍型行的字母 | `PhaseTrace::haplotype(tick, copy)` | `phase.rs` |
+| read 方块的碱基 | `Read::bits` 经 `Example::base` 换成字母 | `phase.rs` |
+| read 行的颜色 | 首位 `Step::alleles` 与 read 首碱基之差 | `phase.rs` |
+| 位点列下的块条 | `Step::block` / `Step::range` | `phase.rs` |
+| 右侧块清单 | `Step::width` 与 `Step::range` | `phase.rs` |
+| 右上"冲突"计数 | `Step::conflicts` | `phase.rs` |
 | 回溯连线 | `AlignTrace::path`，按 tick 逐格显示 | `revealed_path()` |
 | 结果两行 | `AlignTrace::columns` | `revealed_columns()` |
 | 表头左上角的 `-` | 空前缀，行列表头都从它数起 | `AlignLayout::col_label(0)` |
@@ -2312,7 +2362,7 @@ kallisto）在这套循环外面还挂着有效长度、片段长度分布与测
 
 ---
 
-## 33. 我们没做的
+## 34. 我们没做的
 
 - **任意填的仿射价格**：按钮只轮换 `GapCost::PRESETS` 里的三档（逐格 1、开 3 续 1、开 2 续 1），
   键盘上不能把开段、延伸各拨到任意整数；凹形罚分（两个仿射段）也没做。
@@ -2358,7 +2408,7 @@ kallisto）在这套循环外面还挂着有效长度、片段长度分布与测
 
 ---
 
-## 34. 深入阅读
+## 35. 深入阅读
 
 - 编辑距离与三种操作：[Introduction to inexact alignment](https://mpop.gitbook.io/bioinformatics-lecture-notes/inexact-alignment/introduction-to-inexact-alignment)
 - 递推式与边界：[Inexact alignment calculation with DP](https://mpop.gitbook.io/bioinformatics-lecture-notes/inexact-alignment/inexact-alignment-calculation-with-dynamic-programming)

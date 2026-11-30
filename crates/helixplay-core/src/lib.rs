@@ -26,6 +26,7 @@ pub mod motif;
 pub mod msa;
 pub mod net;
 pub mod nj;
+pub mod phase;
 pub mod poa;
 pub mod quant;
 pub mod reversal;

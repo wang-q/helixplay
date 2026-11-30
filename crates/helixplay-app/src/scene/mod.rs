@@ -32,6 +32,7 @@ pub mod motif;
 pub mod msa;
 pub mod net;
 pub mod nj;
+pub mod phase;
 pub mod poa;
 pub mod quant;
 pub mod reversal;
@@ -128,6 +129,8 @@ pub enum Scene {
     Evalue,
     /// How many reads came from each isoform: split, count, repeat.
     Quant,
+    /// Which copy of the chromosome each heterozygous allele came from.
+    Phase,
 }
 
 /// Gallery section.
@@ -153,6 +156,8 @@ pub enum Category {
     Survey,
     /// A state the data does not show: probability, not a table of costs.
     Probability,
+    /// One individual, two copies: the data is diploid, not a single strand.
+    Variation,
 }
 
 impl Category {
@@ -169,6 +174,7 @@ impl Category {
             Category::Structure => crate::loc::Key::CategoryStructure,
             Category::Survey => crate::loc::Key::CategorySurvey,
             Category::Probability => crate::loc::Key::CategoryProbability,
+            Category::Variation => crate::loc::Key::CategoryVariation,
         }
     }
 }
@@ -238,6 +244,8 @@ pub enum Phase {
     Nest,
     /// Quantification: one round of splitting reads, then counting them back.
     Estimate,
+    /// Phasing: one read tying two sites, or failing to.
+    Link,
 }
 
 /// What every scene publishes about itself: the gallery needs this without
@@ -267,7 +275,7 @@ impl Meta {
 }
 
 /// Every scene's metadata, in [`Scene::ALL`] order.
-pub static META: [&Meta; 34] = [
+pub static META: [&Meta; 35] = [
     &codon::META,
     &frames::META,
     &magic::META,
@@ -302,11 +310,12 @@ pub static META: [&Meta; 34] = [
     &hmm::META,
     &evalue::META,
     &quant::META,
+    &phase::META,
 ];
 
 impl Scene {
     /// Every scene, in the order the gallery lists them.
-    pub const ALL: [Scene; 34] = [
+    pub const ALL: [Scene; 35] = [
         Scene::Codon,
         Scene::Frames,
         Scene::Magic,
@@ -341,6 +350,7 @@ impl Scene {
         Scene::Hmm,
         Scene::Evalue,
         Scene::Quant,
+        Scene::Phase,
     ];
 
     /// Position in [`Scene::ALL`], which is also the driver index.
@@ -589,7 +599,7 @@ pub trait Driver: Send + Sync {
 #[derive(Resource)]
 pub struct Demo {
     scene: Scene,
-    drivers: [Box<dyn Driver>; 34],
+    drivers: [Box<dyn Driver>; 35],
     /// Example id from the command line that matched nothing.
     pub unknown_example: Option<String>,
     /// `--param` name no scene took, reported once at startup.
@@ -639,6 +649,7 @@ impl Demo {
                 Box::new(hmm::State::new(options)),
                 Box::new(evalue::State::new(options)),
                 Box::new(quant::State::new(options)),
+                Box::new(phase::State::new(options)),
             ],
             unknown_example: None,
             unknown_param: None,
@@ -865,6 +876,8 @@ pub enum ViewMarker {
     Evalue,
     /// Entity belongs to the quantification table and bars.
     Quant,
+    /// Entity belongs to the two haplotype rows and their read lines.
+    Phase,
 }
 
 /// Embedded fonts: proportional for prose, monospaced for residues and numbers.
@@ -948,6 +961,7 @@ impl Plugin for ViewPlugin {
                 hmm::sync.run_if(in_hmm),
                 evalue::sync.run_if(in_evalue),
                 quant::sync.run_if(in_quant),
+                phase::sync.run_if(in_phase),
             )
                 .in_set(Frame::Paint),
         );
@@ -1056,6 +1070,11 @@ fn in_evalue(demo: Res<Demo>) -> bool {
 /// True while the quantification screen is open.
 fn in_quant(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Quant
+}
+
+/// True while the phasing screen is open.
+fn in_phase(demo: Res<Demo>) -> bool {
+    demo.scene() == Scene::Phase
 }
 
 /// True while the substitution matrix is open.
@@ -1420,6 +1439,7 @@ mod tests {
                 Category::Probability,
                 Category::Probability,
                 Category::Probability,
+                Category::Variation,
             ]
         );
     }
