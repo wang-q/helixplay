@@ -17,10 +17,10 @@
 即可）。浏览器里用户已手工看过几屏，不逐屏验收——场景还在完善，网页验收排在场景之后
 （§1.2 第一条）。
 
-**三屏都在工作区，等用户说"提交"再提交**：`automaton`（一次扫完）、`likelihood`（给树打分）、
-`coalescent`（树的来历），连同这轮改的八份文档。此前两屏已入库：`d4d3b0f Add the
-population-differentiation screen`（含引文修正与十三类并成十类）与 `dbf0fca Add the per-column
-price table screen`。仓库没有 remote，只到本地，没有推送这一步。
+**三屏都已提交，工作区干净**：`64f198d Add the multi-pattern, tree-likelihood and coalescent
+screens`（`automaton` / `likelihood` / `coalescent` 三屏 + 八份文档 + 六行样例表）。此前两屏：
+`d4d3b0f Add the population-differentiation screen`（含引文修正与十三类并成十类）与 `dbf0fca
+Add the per-column price table screen`。仓库没有 remote，只到本地，没有推送这一步。
 
 **最近十屏都是"补一类"，不是"把旧课讲第二遍"**，所以每条都有一句现成的理由。`hmm`
 （隐马氏）补的是格子里装概率而不是代价：素材既不在 `ref/` 也不在 `pgr`，是 Jones & Pevzner
