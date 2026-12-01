@@ -32,6 +32,7 @@ pub static META: Meta = Meta {
         "一个群内部的祖先，不是物种起源",
         "a genealogy is not a species tree",
     ),
+    sheet: crate::layout::Sheet::Board,
     category: Category::Population,
     aliases: &["coalescent", "kingman", "genealogy", "mrca"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],

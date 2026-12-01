@@ -34,6 +34,7 @@ pub static META: Meta = Meta {
         "重组率不能相加，距离可以",
         "recombination fractions do not add up; distances do",
     ),
+    sheet: crate::layout::Sheet::Stage,
     category: Category::Population,
     aliases: &["linkage", "recombination", "haldane", "lod", "chiasma"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],

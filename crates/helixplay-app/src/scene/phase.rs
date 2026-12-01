@@ -31,6 +31,7 @@ pub static META: Meta = Meta {
         "定相块能连多长，取决于 read 跨多远",
         "A block reaches as far as the reads do",
     ),
+    sheet: crate::layout::Sheet::Board,
     category: Category::Variation,
     aliases: &["phase", "phasing", "haplotype", "diploid", "whatshap"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],

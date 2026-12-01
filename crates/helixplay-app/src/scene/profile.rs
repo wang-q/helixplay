@@ -35,6 +35,7 @@ pub static META: Meta = Meta {
         "分数依赖位置，不只是一张通用表",
         "a score can depend on where it lands",
     ),
+    sheet: crate::layout::Sheet::Board,
     category: Category::Pairwise,
     aliases: &["profile", "profile-hmm", "pssm", "phmm"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],

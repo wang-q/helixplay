@@ -42,6 +42,7 @@ pub static META: Meta = Meta {
         "第二份拷贝让图上多出两段，可除的仍然只有一座峰",
         "A second copy adds two stretches; only one bell is still divisible",
     ),
+    sheet: crate::layout::Sheet::Stage,
     category: Category::Survey,
     aliases: &[
         "spectrum",

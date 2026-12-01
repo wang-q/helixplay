@@ -15,13 +15,14 @@
 use std::any::Any;
 
 use bevy::prelude::*;
-use bevy::sprite::Anchor;
 use helixplay_core::dispersion::{self, Example, LINE, REPLICATES, Stage};
+use helixsvg::ir::Anchor;
 
 use crate::cli::Options;
 use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
+use crate::textgfx::{self, Face, Run};
 use crate::theme;
 
 /// What the gallery and the subtitle call this scene.
@@ -36,6 +37,7 @@ pub static META: Meta = Meta {
         "方差不是均值的函数，一个基因也估不出自己的噪声",
         "variance is not a function of the mean, and one gene cannot measure its own noise",
     ),
+    sheet: crate::layout::Sheet::Board,
     category: Category::Probability,
     aliases: &["dispersion", "overdispersion", "negative-binomial", "bcv"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
@@ -118,28 +120,44 @@ pub struct Board {
 
 impl Board {
     /// Places the table, the plot and the lines under them.
-    pub fn compute(_window: Vec2) -> Self {
+    ///
+    /// Every coordinate here comes from the sheet: the table starts at its left
+    /// edge, the plot ends at the stage's right edge, the ledger fills the rail,
+    /// and the three lines under everything are the sheet's footers. What is
+    /// left to this scene is the *inside* of those regions — eight columns with
+    /// a gap after the third, rows 44 apart — which is the part that is actually
+    /// about this table.
+    pub fn compute(window: Vec2) -> Self {
+        let frame = crate::layout::Frame::of(window, crate::layout::Sheet::Board);
+        let label_x = frame.left();
+        let stage = frame.stage;
+        let rail = frame.rail.unwrap_or(frame.stage);
+        // Offsets inside the first column: three counts, a gap, three more,
+        // a wider gap, and the last one.
+        let columns = [58.0, 104.0, 150.0, 222.0, 268.0, 314.0, 390.0, 466.0];
+        let plot_w = 430.0;
+        let plot_h = 250.0;
         Self {
-            label_x: -770.0,
-            column_x: [
-                -712.0, -666.0, -620.0, -548.0, -502.0, -456.0, -380.0, -304.0,
-            ],
-            head_y: 318.0,
-            group_y: 294.0,
-            top_y: 268.0,
+            label_x,
+            column_x: columns.map(|offset| label_x + offset),
+            head_y: frame.head,
+            group_y: frame.head - 24.0,
+            top_y: frame.head - 50.0,
             row_gap: 44.0,
-            plot_x: -90.0,
-            plot_y: 52.0,
-            plot_w: 430.0,
-            plot_h: 250.0,
-            plot_head_y: 318.0,
-            ledger_x: 380.0,
-            ledger_value_x: 690.0,
-            ledger_y: 300.0,
+            // The plot is flush with the right edge of the stage and hangs
+            // from the same heading line as the table.
+            plot_x: stage.max.x - plot_w,
+            plot_y: frame.head - plot_h,
+            plot_w,
+            plot_h,
+            plot_head_y: frame.head,
+            ledger_x: rail.min.x,
+            ledger_value_x: rail.max.x - 80.0,
+            ledger_y: frame.head - 18.0,
             ledger_gap: 34.0,
-            strip_y: -70.0,
-            note_y: -130.0,
-            closing_y: -190.0,
+            strip_y: frame.foot.strip,
+            note_y: frame.foot.note,
+            closing_y: frame.foot.closing,
             text: 20.0,
             small: 15.0,
         }
@@ -148,6 +166,22 @@ impl Board {
     /// Centre of a row, counting genes from zero.
     pub fn row_y(&self, index: usize) -> f32 {
         self.top_y - index as f32 * self.row_gap
+    }
+
+    /// Baseline of a table row.
+    ///
+    /// The numbers are the tallest run on the row, so the row's line is theirs
+    /// and the smaller gene name hangs from it. Centring each box on `row_y`
+    /// instead would put the two 1.7 px apart, which reads as a row that does
+    /// not sit still.
+    pub fn row_baseline(&self, index: usize) -> f32 {
+        textgfx::baseline_of_middle(self.row_y(index), Face::Mono, self.text)
+    }
+
+    /// Baseline of a ledger row, taken from the value at its right.
+    pub fn ledger_baseline(&self, row: usize) -> f32 {
+        let y = self.ledger_y - row as f32 * self.ledger_gap;
+        textgfx::baseline_of_middle(y, Face::Mono, self.text)
     }
 
     /// Where a mean sits across the plot: one to a hundred, two decades.
@@ -593,103 +627,154 @@ pub enum Part {
     Closing,
 }
 
+/// Where one run of text sits: face, size, which edge, which baseline.
+///
+/// A `Part` is spawned empty and filled by `sync` a tick later, so its width is
+/// not known at build time — an east-anchored value would be put on screen with
+/// its *left* edge at the column. Both passes therefore ask [`Part::seat`] for
+/// the same numbers, and `sync` re-places the run once it knows the string.
+#[derive(Clone, Copy, Debug)]
+struct Seat {
+    face: Face,
+    size: f32,
+    anchor: Anchor,
+    at: Vec2,
+}
+
+impl Part {
+    /// Which ledger row this part is, if it is one.
+    fn row(self) -> Option<usize> {
+        match self {
+            Part::Excess => Some(0),
+            Part::Square => Some(1),
+            Part::Phi => Some(2),
+            Part::Bcv => Some(3),
+            Part::Pass => Some(4),
+            _ => None,
+        }
+    }
+
+    /// Where this run sits, given the board it belongs to.
+    fn seat(self, board: &Board) -> Seat {
+        let left = board.label_x - 4.0;
+        let line = |size: f32, y: f32| Seat {
+            face: Face::Ui,
+            size,
+            anchor: Anchor::West,
+            at: Vec2::new(left, textgfx::baseline_of_middle(y, Face::Ui, size)),
+        };
+        match self {
+            Part::Cell { gene, slot } => Seat {
+                face: Face::Mono,
+                size: board.text,
+                anchor: Anchor::East,
+                at: Vec2::new(board.column_x[slot], board.row_baseline(gene)),
+            },
+            Part::Label { gene } => Seat {
+                face: Face::Mono,
+                size: board.small,
+                anchor: Anchor::West,
+                at: Vec2::new(board.label_x, board.row_baseline(gene)),
+            },
+            Part::Excess | Part::Square | Part::Phi | Part::Bcv | Part::Pass => {
+                let row = self.row().unwrap_or(0);
+                Seat {
+                    face: Face::Mono,
+                    size: board.text,
+                    anchor: Anchor::East,
+                    at: Vec2::new(board.ledger_value_x, board.ledger_baseline(row)),
+                }
+            }
+            Part::Strip => line(board.text * 1.08, board.strip_y),
+            Part::Note => line(board.text, board.note_y),
+            Part::Closing => line(board.text, board.closing_y),
+        }
+    }
+}
+
 fn draw(ctx: &mut BuildCtx, state: &State) {
     let board = state.board;
-    let font = ctx.font;
-    let mono = ctx.mono;
     let lang = ctx.lang;
-    let commands = &mut *ctx.commands;
     let count = state.trace.count();
     // Rows whose name is an expression, drawn by the typesetter at the end.
     let mut formulas: Vec<(&str, f32)> = Vec::new();
 
-    commands.spawn((
-        Text2d::new(match lang {
+    let head_size = board.text * 1.15;
+    Run::new(
+        match lang {
             Lang::Zh => "同一个条件做三遍",
             Lang::En => "one condition, three times",
-        }),
-        TextFont {
-            font: font.clone().into(),
-            font_size: (board.text * 1.15).into(),
-            ..default()
         },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.label_x - 4.0, board.head_y, 1.0),
+        Face::Ui,
+        head_size,
+        theme::TEXT_DIM,
+    )
+    .draw(
+        ctx,
+        Vec2::new(
+            board.label_x - 4.0,
+            textgfx::baseline_of_middle(board.head_y, Face::Ui, head_size),
+        ),
+        Anchor::West,
         ViewMarker::Dispersion,
-    ));
+    );
 
     // The two condition headings, then the two derived columns.
     for (x, phrase) in [
         (board.column_x[1], CONDITION_ONE),
         (board.column_x[4], CONDITION_TWO),
     ] {
-        commands.spawn((
-            Text2d::new(phrase.get(lang)),
-            TextFont {
-                font: font.clone().into(),
-                font_size: board.small.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER,
-            Transform::from_xyz(x, board.group_y, 1.0),
+        Run::new(phrase.get(lang), Face::Ui, board.small, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::new(
+                x,
+                textgfx::baseline_of_middle(board.group_y, Face::Ui, board.small),
+            ),
+            Anchor::Center,
             ViewMarker::Dispersion,
-        ));
+        );
     }
     for (x, phrase) in [
         (board.column_x[6], MEAN_HEAD),
         (board.column_x[7], VARIANCE_HEAD),
     ] {
-        commands.spawn((
-            Text2d::new(phrase.get(lang)),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: board.small.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER_RIGHT,
-            Transform::from_xyz(x, board.group_y, 1.0),
+        Run::new(phrase.get(lang), Face::Mono, board.small, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::new(
+                x,
+                textgfx::baseline_of_middle(board.group_y, Face::Mono, board.small),
+            ),
+            Anchor::East,
             ViewMarker::Dispersion,
-        ));
+        );
     }
 
-    // The rows: a label and eight numbers.
+    // The rows: a label and eight numbers. Every string here is empty until the
+    // replay fills it, so `sync` re-places each run from the same `seat`.
     for gene in 0..count {
-        let y = board.row_y(gene);
-        commands.spawn((
-            Text2d::new(state.trace.gene(gene).name),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: board.small.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(board.label_x, y, 1.0),
-            Part::Label { gene },
-            ViewMarker::Dispersion,
-        ));
+        let label = Part::Label { gene };
+        let seat = label.seat(&board);
+        Run::new(
+            state.trace.gene(gene).name,
+            seat.face,
+            seat.size,
+            theme::TEXT_DIM,
+        )
+        .draw(ctx, seat.at, seat.anchor, (label, ViewMarker::Dispersion));
         for slot in 0..8 {
-            commands.spawn((
-                Text2d::new(String::new()),
-                TextFont {
-                    font: mono.clone().into(),
-                    font_size: board.text.into(),
-                    ..default()
-                },
-                TextColor(theme::TEXT_DIM),
-                Anchor::CENTER_RIGHT,
-                Transform::from_xyz(board.column_x[slot], y, 1.0),
-                Part::Cell { gene, slot },
-                ViewMarker::Dispersion,
-            ));
+            let part = Part::Cell { gene, slot };
+            let seat = part.seat(&board);
+            Run::new("", seat.face, seat.size, theme::TEXT_DIM).draw(
+                ctx,
+                seat.at,
+                seat.anchor,
+                (part, ViewMarker::Dispersion),
+            );
         }
     }
 
     // The band over the gene under the cursor.
-    commands.spawn((
+    ctx.commands.spawn((
         Sprite {
             color: Color::NONE,
             custom_size: Some(Vec2::new(
@@ -708,20 +793,17 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
     ));
 
     // The plot: frame, axes, the promise line, the curve, one dot per gene.
-    commands.spawn((
-        Text2d::new(PLOT_HEAD.get(lang)),
-        TextFont {
-            font: font.clone().into(),
-            font_size: board.small.into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.plot_x, board.plot_head_y, 1.0),
+    Run::new(PLOT_HEAD.get(lang), Face::Ui, board.small, theme::TEXT_DIM).draw(
+        ctx,
+        Vec2::new(
+            board.plot_x,
+            textgfx::baseline_of_middle(board.plot_head_y, Face::Ui, board.small),
+        ),
+        Anchor::West,
         ViewMarker::Dispersion,
-    ));
+    );
     // The two axis lines of the frame.
-    commands.spawn((
+    ctx.commands.spawn((
         Sprite {
             color: theme::GAP.with_alpha(0.55),
             custom_size: Some(Vec2::new(board.plot_w, 1.4)),
@@ -730,7 +812,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
         Transform::from_xyz(board.plot_x + board.plot_w / 2.0, board.plot_y, 0.5),
         ViewMarker::Dispersion,
     ));
-    commands.spawn((
+    ctx.commands.spawn((
         Sprite {
             color: theme::GAP.with_alpha(0.55),
             custom_size: Some(Vec2::new(1.4, board.plot_h)),
@@ -750,30 +832,27 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
         (1000.0, 1),
     ] {
         let (x, y, anchor) = if axis == 0 {
-            (board.plot_x_of(value), board.plot_y - 16.0, Anchor::CENTER)
+            (board.plot_x_of(value), board.plot_y - 16.0, Anchor::Center)
         } else {
-            (
-                board.plot_x - 10.0,
-                board.plot_y_of(value),
-                Anchor::CENTER_RIGHT,
-            )
+            (board.plot_x - 10.0, board.plot_y_of(value), Anchor::East)
         };
-        commands.spawn((
-            Text2d::new(number(value)),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: (board.small * 0.8).into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM.with_alpha(0.75)),
+        let tick = board.small * 0.8;
+        Run::new(
+            &number(value),
+            Face::Mono,
+            tick,
+            theme::TEXT_DIM.with_alpha(0.75),
+        )
+        .draw(
+            ctx,
+            Vec2::new(x, textgfx::baseline_of_middle(y, Face::Mono, tick)),
             anchor,
-            Transform::from_xyz(x, y, 1.0),
             ViewMarker::Dispersion,
-        ));
+        );
     }
 
     // The Poisson promise `V = m`, and what the repeats say instead.
-    commands.spawn((
+    ctx.commands.spawn((
         Sprite {
             color: theme::GAP.with_alpha(0.8),
             custom_size: Some(Vec2::new(1.0, 1.6)),
@@ -784,7 +863,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
         ViewMarker::Dispersion,
     ));
     for index in 0..SEGMENTS {
-        commands.spawn((
+        ctx.commands.spawn((
             Sprite {
                 color: Color::NONE,
                 custom_size: Some(Vec2::new(1.0, 2.0)),
@@ -796,7 +875,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
         ));
     }
     for gene in 0..count {
-        commands.spawn((
+        ctx.commands.spawn((
             Sprite {
                 color: theme::GAP.with_alpha(0.4),
                 custom_size: Some(Vec2::new(10.0, 10.0)),
@@ -809,18 +888,25 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
     }
 
     // The ledger beside the plot.
-    commands.spawn((
-        Text2d::new(LEDGER_HEAD.get(lang)),
-        TextFont {
-            font: font.clone().into(),
-            font_size: board.small.into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.ledger_x, board.ledger_y + board.ledger_gap, 1.0),
+    Run::new(
+        LEDGER_HEAD.get(lang),
+        Face::Ui,
+        board.small,
+        theme::TEXT_DIM,
+    )
+    .draw(
+        ctx,
+        Vec2::new(
+            board.ledger_x,
+            textgfx::baseline_of_middle(
+                board.ledger_y + board.ledger_gap,
+                Face::Ui,
+                board.small,
+            ),
+        ),
+        Anchor::West,
         ViewMarker::Dispersion,
-    ));
+    );
     for (row, (phrase, latex, part)) in [
         (LEDGER_EXCESS, "\\Sigma(V - m)", Part::Excess),
         (LEDGER_SQUARE, "\\Sigma m^{2}", Part::Square),
@@ -831,65 +917,42 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
     .into_iter()
     .enumerate()
     {
-        let y = board.ledger_y - row as f32 * board.ledger_gap;
+        let base = board.ledger_baseline(row);
         // Three of the five rows name an expression rather than a word: those
         // go through the typesetter at the end of `draw`, once the borrow on
         // the entity commands is through. The other two stay plain text.
         if latex.is_empty() {
-            commands.spawn((
-                Text2d::new(phrase.get(lang)),
-                TextFont {
-                    font: font.clone().into(),
-                    font_size: board.small.into(),
-                    ..default()
-                },
-                TextColor(theme::TEXT_DIM),
-                Anchor::CENTER_LEFT,
-                Transform::from_xyz(board.ledger_x, y, 1.0),
+            Run::new(phrase.get(lang), Face::Ui, board.small, theme::TEXT_DIM).draw(
+                ctx,
+                Vec2::new(board.ledger_x, base),
+                Anchor::West,
                 ViewMarker::Dispersion,
-            ));
+            );
         } else {
-            formulas.push((latex, y));
+            formulas.push((latex, base));
         }
-        commands.spawn((
-            Text2d::new(String::new()),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: board.text.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT),
-            Anchor::CENTER_RIGHT,
-            Transform::from_xyz(board.ledger_value_x, y, 1.0),
-            part,
-            ViewMarker::Dispersion,
-        ));
+        let seat = part.seat(&board);
+        Run::new("", seat.face, seat.size, theme::TEXT).draw(
+            ctx,
+            seat.at,
+            seat.anchor,
+            (part, ViewMarker::Dispersion),
+        );
     }
 
     // The arithmetic, its note, and the closing line.
-    for (part, y, size, color) in [
-        (
-            Part::Strip,
-            board.strip_y,
-            board.text * 1.08,
-            theme::TEXT_SECONDARY,
-        ),
-        (Part::Note, board.note_y, board.text, theme::TEXT_DIM),
-        (Part::Closing, board.closing_y, board.text, theme::TEXT_DIM),
+    for (part, color) in [
+        (Part::Strip, theme::TEXT_SECONDARY),
+        (Part::Note, theme::TEXT_DIM),
+        (Part::Closing, theme::TEXT_DIM),
     ] {
-        commands.spawn((
-            Text2d::new(String::new()),
-            TextFont {
-                font: font.clone().into(),
-                font_size: size.into(),
-                ..default()
-            },
-            TextColor(color),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(board.label_x - 4.0, y, 1.0),
-            part,
-            ViewMarker::Dispersion,
-        ));
+        let seat = part.seat(&board);
+        Run::new("", seat.face, seat.size, color).draw(
+            ctx,
+            seat.at,
+            seat.anchor,
+            (part, ViewMarker::Dispersion),
+        );
     }
 
     // The rows whose name is an expression. They go in last because the
@@ -912,7 +975,10 @@ pub fn sync(
     playback: Res<Playback>,
     loc: Res<Loc>,
     mut shapes: Query<(&Shape, &mut Sprite, &mut Transform)>,
-    mut parts: Query<(&Part, &mut Text2d, &mut TextColor), Without<Shape>>,
+    mut parts: Query<
+        (&Part, &mut Text2d, &mut TextColor, &mut Transform),
+        Without<Shape>,
+    >,
 ) {
     let Some(state) = demo.driver::<State>() else {
         return;
@@ -993,7 +1059,7 @@ pub fn sync(
         }
     }
 
-    for (part, mut text, mut color) in &mut parts {
+    for (part, mut text, mut color, mut transform) in &mut parts {
         match *part {
             Part::Label { gene } => {
                 color.0 = if step.gene == Some(gene) {
@@ -1085,6 +1151,18 @@ pub fn sync(
                 };
             }
         }
+        // The run was spawned empty, so its width was unknown then and an
+        // east-anchored value would have been placed by its left edge. Now the
+        // string is known; put it where `draw` said it belongs.
+        let seat = part.seat(&board);
+        textgfx::place(
+            &mut transform,
+            &text.0,
+            seat.face,
+            seat.at,
+            seat.anchor,
+            seat.size,
+        );
     }
 }
 
@@ -1229,5 +1307,41 @@ mod tests {
         assert!(board.plot_y > board.strip_y);
         assert!(board.strip_y > board.note_y);
         assert!(board.note_y > board.closing_y);
+    }
+
+    #[test]
+    fn a_row_puts_its_name_on_the_line_its_numbers_are_on() {
+        let board = Board::compute(Vec2::new(1600.0, 900.0));
+        let name = Part::Label { gene: 2 }.seat(&board);
+        let number = Part::Cell { gene: 2, slot: 0 }.seat(&board);
+        assert_eq!(name.at.y, number.at.y);
+        // The name is the smaller run, so centring each box on the row would
+        // have lifted it: 0.335 em × the size difference.
+        assert!(name.size < number.size);
+        assert!(
+            (name.at.y
+                - textgfx::baseline_of_middle(board.row_y(2), Face::Mono, name.size))
+            .abs()
+                > 1.0
+        );
+    }
+
+    #[test]
+    fn a_ledger_value_ends_at_its_column_whatever_it_says() {
+        let board = Board::compute(Vec2::new(1600.0, 900.0));
+        let seat = Part::Phi.seat(&board);
+        let text = "0.157";
+        let corner = textgfx::origin(text, seat.face, seat.at, seat.anchor, seat.size);
+        // East edge on the column, not the left edge there: the run is spawned
+        // empty and only gets a string a tick later, so this is the number that
+        // has to hold once it does.
+        assert!(
+            (corner.x + textgfx::width(text, seat.face, seat.size)
+                - board.ledger_value_x)
+                .abs()
+                < 1e-3
+        );
+        // And the row's three pieces share one baseline.
+        assert_eq!(seat.at.y, board.ledger_baseline(2));
     }
 }

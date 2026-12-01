@@ -40,6 +40,7 @@ pub static META: Meta = Meta {
         "排不完的表，就只比一小撮 k-mer",
         "When the table is too big, compare a sample of k-mers",
     ),
+    sheet: crate::layout::Sheet::Stage,
     category: Category::Phylogeny,
     aliases: &["sketch", "mash", "jaccard", "ani", "fracminhash", "dist"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3, HANDOUT_4],

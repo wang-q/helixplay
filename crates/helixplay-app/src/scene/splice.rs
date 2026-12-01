@@ -26,6 +26,7 @@ pub static META: Meta = Meta {
         "内含子不是空位：GT 到 AG 才是路",
         "An intron is a jump between GT and AG, not a gap",
     ),
+    sheet: crate::layout::Sheet::Stage,
     category: crate::scene::Category::Pairwise,
     aliases: &["splice", "intron", "exon"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],

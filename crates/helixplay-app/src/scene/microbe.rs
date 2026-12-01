@@ -24,6 +24,7 @@ pub static META: Meta = Meta {
         "单倍体只有一个峰：扔掉错误堆，剩下的除以峰位",
         "One copy gives one bell: drop the error pile and divide by where it sits",
     ),
+    sheet: crate::layout::Sheet::Stage,
     category: Category::Survey,
     aliases: &["microbe", "bacteria", "bacterium", "haploid", "coli"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3, HANDOUT_4],

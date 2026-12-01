@@ -27,6 +27,7 @@ pub static META: Meta = Meta {
         "已并好的一块按整体参与下一次比对",
         "A finished block is aligned as a whole, not row by row",
     ),
+    sheet: crate::layout::Sheet::Stage,
     category: crate::scene::Category::Multiple,
     aliases: &["msa", "multiple", "multi"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],

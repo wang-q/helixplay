@@ -33,6 +33,7 @@ pub static META: Meta = Meta {
         "数出现次数，可以一次都不读原文",
         "Occurrences counted without reading the text",
     ),
+    sheet: crate::layout::Sheet::Board,
     category: crate::scene::Category::Pairwise,
     aliases: &["bwt", "fm", "fm-index", "burrows-wheeler"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],

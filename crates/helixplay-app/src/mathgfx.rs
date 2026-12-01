@@ -7,12 +7,12 @@
 //! it: a `Text2d` per glyph (the text pipeline shapes and antialiases it), and
 //! one vertex-coloured mesh for everything that is not a glyph.
 //!
-//! Placement is by the formula's **box**, not by its baseline: a ledger row is
-//! one line of text with a centred value beside it, and a fraction's
-//! denominator hangs below the baseline, so a baseline-placed formula would sit
-//! high on the row. The box's middle is computed from the formula's own ascent
-//! and descent — see `baseline_of` — so a tall formula and a short one both land
-//! on the row without a constant being tuned for either.
+//! Placement is by the formula's **baseline**, the same point
+//! [`helixsvg::Item::Math`] carries and the same point `textgfx` puts a run on,
+//! so a formula and the text beside it land on one line by construction. A tall
+//! formula therefore hangs further above that line than a short one (a fraction
+//! twice as far), which is what the engine already decided when it measured the
+//! box — the scene only has to say where the line is.
 
 use std::collections::HashMap;
 
@@ -116,7 +116,7 @@ fn baseline_em(face: &str) -> Option<f32> {
     Some(ascent + (LINE_HEIGHT - ascent - descent) * 0.5)
 }
 
-/// Draws a formula with the middle of its box at `at`.
+/// Draws a formula with its baseline at `at`, on the `anchor` edge.
 ///
 /// The LaTeX goes through `helixsvg` rather than being placed here, so a scene
 /// puts on screen exactly what `hxs` would draw on paper.
@@ -131,14 +131,20 @@ pub fn label(
     lay_out(ctx, &statement(latex, size, color), at, marker);
 }
 
-/// Baseline for a formula whose box is centred on `centre`.
+/// Where a formula's frame starts: its baseline point, walked back along the
+/// anchor edge by the box's width.
 ///
-/// The box reaches `ascent` above the baseline and `descent` below it, so its
-/// middle is `(ascent - descent) / 2` above the baseline. This is why a fraction
-/// and a lone `\varphi` can share a row without either being special-cased: the
-/// offset is a property of the formula, not a number tuned against the text.
-fn baseline_of(centre: f32, metrics: &helixsvg::MathBox) -> f32 {
-    centre - (metrics.ascent - metrics.descent) * 0.5
+/// Vertical is untouched — `pos` is a baseline, and `anchor` only says which
+/// horizontal edge of the box sits on it. That is the IR's rule
+/// (`svg.rs` writes the top at `-pos.y - ascent`), so the screen and the
+/// preview agree on where a formula goes.
+fn west_of(at: Vec2, pos: P, metrics: &helixsvg::MathBox, anchor: Anchor) -> Vec2 {
+    let shift = match anchor {
+        Anchor::West => 0.0,
+        Anchor::Center => metrics.width * 0.5,
+        Anchor::East => metrics.width,
+    };
+    Vec2::new(at.x + pos.x - shift, at.y + pos.y)
 }
 
 fn lay_out(ctx: &mut BuildCtx, src: &str, at: Vec2, marker: ViewMarker) {
@@ -162,14 +168,8 @@ fn lay_out(ctx: &mut BuildCtx, src: &str, at: Vec2, marker: ViewMarker) {
         else {
             continue;
         };
-        let west = at.x + pos.x
-            - match anchor {
-                Anchor::West => 0.0,
-                Anchor::Center => metrics.width * 0.5,
-                Anchor::East => metrics.width,
-            };
-        let base = baseline_of(at.y + pos.y, metrics);
-        place(ctx, parts, Vec2::new(west, base), marker);
+        let west = west_of(at, *pos, metrics, *anchor);
+        place(ctx, parts, west, marker);
     }
 }
 
@@ -311,17 +311,36 @@ mod tests {
     }
 
     #[test]
-    fn a_centred_formula_keeps_its_own_middle_on_the_row() {
-        // A plain symbol: the middle of its box is the row's middle.
+    fn the_anchor_moves_the_box_sideways_and_leaves_the_baseline_alone() {
         let m = box_of(8.0, 2.0);
-        let base = baseline_of(100.0, &m);
-        assert!((base + (m.ascent - m.descent) * 0.5 - 100.0).abs() < 1e-4);
-        // A fraction: twice the descent, so the baseline moves up by the extra
-        // half — not by a constant that had to be re-tuned for it.
-        let deep = box_of(8.0, 8.0);
-        assert!((baseline_of(100.0, &deep) - 100.0).abs() < 1e-4);
-        // And the plain symbol's baseline lands three pixels below the row,
-        // which is what a hand-tuned em offset used to have to guess.
-        assert!((base - 97.0).abs() < 1e-4, "{base}");
+        let at = Vec2::new(100.0, 40.0);
+        let west = west_of(at, P::new(3.0, 0.0), &m, Anchor::West);
+        assert!((west.x - 103.0).abs() < 1e-4, "{west:?}");
+        // Centre and east walk the frame back by half and all of the width, so
+        // `pos` is the middle and the right edge of the box respectively.
+        let centre = west_of(at, P::new(3.0, 0.0), &m, Anchor::Center);
+        let east = west_of(at, P::new(3.0, 0.0), &m, Anchor::East);
+        assert!((centre.x - (103.0 - 5.0)).abs() < 1e-4, "{centre:?}");
+        assert!((east.x - (103.0 - 10.0)).abs() < 1e-4, "{east:?}");
+        // Nothing the anchor does touches the height: every form sits on the
+        // baseline it was given, whatever its descent.
+        for anchor in [Anchor::West, Anchor::Center, Anchor::East] {
+            let p = west_of(at, P::new(0.0, -2.0), &m, anchor);
+            assert!((p.y - 38.0).abs() < 1e-4, "{p:?}");
+        }
+    }
+
+    #[test]
+    fn a_tall_formula_and_a_short_one_share_a_baseline() {
+        // The engine already said how far each box reaches above the line; the
+        // scene passes one baseline, so a fraction's denominator is the only
+        // thing that moves. Two formulas of different ascent, same `at`.
+        let at = Vec2::new(0.0, 100.0);
+        let plain = box_of(8.0, 2.0);
+        let deep = box_of(16.0, 8.0);
+        assert_eq!(
+            west_of(at, P::new(0.0, 0.0), &plain, Anchor::West).y,
+            west_of(at, P::new(0.0, 0.0), &deep, Anchor::West).y
+        );
     }
 }

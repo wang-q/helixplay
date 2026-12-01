@@ -25,6 +25,7 @@ pub static META: Meta = Meta {
         "两两距离，逐次合并成树",
         "Pairwise distances, merged step by step",
     ),
+    sheet: crate::layout::Sheet::Stage,
     category: crate::scene::Category::Phylogeny,
     aliases: &["tree", "phylo", "phylogeny"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3, HANDOUT_4],

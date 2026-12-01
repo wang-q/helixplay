@@ -21,6 +21,7 @@ pub static META: Meta = Meta {
         "子问题被反复用到，表才需要填一次",
         "Subproblems repeat, so each cell is filled once",
     ),
+    sheet: crate::layout::Sheet::Stage,
     category: crate::scene::Category::Pairwise,
     aliases: &["dp", "dynamic", "dynamic-programming"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],

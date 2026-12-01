@@ -37,6 +37,7 @@ pub static META: Meta = Meta {
         "不知道谁多，就一轮轮把份额挪过去",
         "Split, count, repeat until the split stops moving",
     ),
+    sheet: crate::layout::Sheet::Board,
     category: crate::scene::Category::Probability,
     aliases: &["quant", "em", "abundance", "rnaseq", "rsem"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],

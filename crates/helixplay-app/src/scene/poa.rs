@@ -33,6 +33,7 @@ pub static META: Meta = Meta {
         "同一堆序列写成一张图，没有几十条并列的表",
         "One graph for the reads, instead of dozens of tied tables",
     ),
+    sheet: crate::layout::Sheet::Stage,
     category: Category::Multiple,
     aliases: &["poa", "partial", "order", "graph"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3, HANDOUT_4],

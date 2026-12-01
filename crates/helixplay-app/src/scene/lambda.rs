@@ -39,6 +39,7 @@ pub static META: Meta = Meta {
         "乘一个正数可以，加一个常数不行",
         "scaling a table is safe; shifting it is not",
     ),
+    sheet: crate::layout::Sheet::Stage,
     category: Category::Probability,
     aliases: &["lambda", "karlin", "scoring-system", "nats"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],

@@ -33,6 +33,7 @@ pub static META: Meta = Meta {
         "上限由频率定，不由连锁定",
         "the ceiling comes from the frequencies",
     ),
+    sheet: crate::layout::Sheet::Board,
     category: Category::Population,
     aliases: &[
         "ld",

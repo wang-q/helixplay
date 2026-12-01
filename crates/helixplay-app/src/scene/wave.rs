@@ -28,6 +28,7 @@ pub static META: Meta = Meta {
         "同一张表，只碰付得起的那几格",
         "The same table, only the cells you can afford",
     ),
+    sheet: crate::layout::Sheet::Stage,
     category: crate::scene::Category::Pairwise,
     aliases: &["wave", "wavefront", "wfa", "myers", "editgraph"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3, HANDOUT_4],

@@ -30,6 +30,7 @@ pub static META: Meta = Meta {
         "把基因组翻回 1 2 3…，最少几步",
         "Flip a genome back to 1 2 3…: how few moves will do?",
     ),
+    sheet: crate::layout::Sheet::Stage,
     category: Category::Mapping,
     aliases: &["reversal", "reversals", "rearrangement", "sorting"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],

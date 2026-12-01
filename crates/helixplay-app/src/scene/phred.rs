@@ -27,6 +27,7 @@ pub static META: Meta = Meta {
     name: Phrase::new("碱基质量", "Base quality"),
     subtitle: Phrase::new("字母后面还有一个分", "Every base carries a score"),
     tagline: Phrase::new("一条 Q30 顶得住两条 Q10", "One Q30 outweighs two Q10s"),
+    sheet: crate::layout::Sheet::Board,
     category: Category::Variation,
     aliases: &["phred", "quality", "consensus", "pileup", "baseq"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],

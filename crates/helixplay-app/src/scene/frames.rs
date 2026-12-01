@@ -29,6 +29,7 @@ pub static META: Meta = Meta {
         "挪一个碱基，读出来的蛋白全变",
         "Move one base and the protein is gone",
     ),
+    sheet: crate::layout::Sheet::Stage,
     category: crate::scene::Category::GeneticCode,
     aliases: &["frames", "frame", "orf", "reading"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],

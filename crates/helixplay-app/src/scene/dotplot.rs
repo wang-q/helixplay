@@ -31,6 +31,7 @@ pub static META: Meta = Meta {
         "两条序列当坐标轴，点连成线的地方才值得比",
         "Two sequences as axes: the dots that line up are worth aligning",
     ),
+    sheet: crate::layout::Sheet::Stage,
     category: crate::scene::Category::Pairwise,
     aliases: &["dotplot", "dot", "seed", "seeds", "blast"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3, HANDOUT_4],

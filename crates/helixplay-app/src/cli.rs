@@ -71,6 +71,11 @@ pub struct Options {
     /// Start with the HUD hidden, as if `Tab` had been pressed.
     #[arg(long)]
     pub no_hud: bool,
+    /// Draw the sheet's regions over the scene: safe area, stage, rail and the
+    /// three footer lines. For checking that a scene sits on its frame, not for
+    /// showing anyone.
+    #[arg(long)]
+    pub outline: bool,
     /// Assembly graph: `edges` for reads as edges (Euler), `vertices` for
     /// reads as vertices (Hamiltonian), `skeleton` for the same Euler graph
     /// pressed flat with only the junctions boxed.
@@ -109,6 +114,7 @@ impl Default for Options {
             help_card: false,
             handout: false,
             no_hud: false,
+            outline: false,
             view: None,
             figure: None,
             gallery: false,

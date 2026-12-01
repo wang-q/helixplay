@@ -120,7 +120,18 @@ the assembly skeleton view`（`ld` 屏 + `sbh` 的第三格旋钮，一次提交
     每拍改位置的实体用，`width()` 量宽度。第一条客户是 `nj` 的距离矩阵：数值原来按
     `cell × 0.42` 定字号，五字符的 `0.125` 横跨 58 px 而格子只有 54 px，相邻两格叠印；
     现在字号由 `width` 反推，行标题、数值与行和共用 `row_baseline`。判据写在 `HELIXSVG.md`
-    §5.4。
+    §5.4。第二屏 `dispersion` 也迁了：表格一行一个基线，账本的公式与右侧数值同基线；它的
+    每个 `Part` 有 `seat()`，`draw` 与 `sync` 从同一处要坐标。
+  - `mathgfx` 的公式定位改成**基线**（原先是包围盒中心），与 `Item::Math` 的"`pos` 是基线"
+    一致——同一张图在 `hxs` 预览与屏幕上原来差半个盒子。
+  - `helixplay-app/src/layout.rs`：**版式**。一屏先分成安全区、第一条表头的基线、主区
+    （`stage`）、右栏、页脚三行的节距，`Sheet::{Stage, Board}` 决定有没有右栏、主区多宽
+    （`Board` 左 72%）。场景只决定区域**内部**怎么排。为什么：十五个屏的底部三行各写各的
+    （`-60/-70`、`-126/-130/-118`、`-184/-190/-194`），左边距四种（`-770/-756/-752/-656`），
+    连翻两屏看得出整个画面在跳。已迁三屏：`fitch`、`nj`（`Stage`，用 `canvas` 到安全区底）
+    与 `dispersion`（`Board`，表贴左、图贴主区右、账本填右栏、三行取版式页脚）。
+    其余屏的 `META.sheet` 是初判，迁到那一屏时再定。`--outline` 画区域边框，量的时候用；
+    参考线只画两端 44 px（整屏线会压在字上，像删除线）。判据在 `LESSONS.md` §65。
   - `helixsvg/src/font.rs` + `assets/fonts/metrics.tsv`：正文的**字宽与升降部**从字体表来，
     不再是 "ASCII 0.55 em / 其它 1 em" 的估计。表由 `tools/make_font_subset.py` 从同一份子集
     写出（advance 不因子集而变），所以 `anchor=e` 正好落在给的点上，包围盒是行盒。汉字与
@@ -136,12 +147,19 @@ the assembly skeleton view`（`ld` 屏 + `sbh` 的第三格旋钮，一次提交
   字面的 hhea 与基线补量在 `tests/math.rs` 与 `mathgfx` 的单测里；`nj` 的矩阵字号与"一行
   共用基线"在 `scene/nj.rs` 的 `a_value_fits_inside_its_cell` 与
   `a_row_puts_its_label_and_its_values_on_one_line` 里，都不必靠截图判断对错。
-- 下一步顺序：**逐屏把 `Text2d` 换成 `textgfx`**（入口与第一屏 `nj` 已通，见上；剩下的屏
-  一屏一屏来，`Run::draw` 换 `Text2d` 之后按 `--screenshot` 核一遍——包围盒中心换成基线，
-  文字整体上移 `(ascent − descent)/2` em，正文 0.4、等宽 0.335）→ tidy-tree / chronogram
-  两种布局。迁移时顺手查一遍
-  "字号是不是按格子比例猜的"：`nj` 那种"格子宽 × 0.42"的写法在数字有五位时就装不下，
-  字号该由 `textgfx::width` 反推。
+- 下一步顺序：**逐屏把 `Text2d` 换成 `textgfx`，同时把这一屏接到版式上**（`fitch`、`nj`、
+  `dispersion` 已通，见上；剩下的屏一屏一屏来，`Run::draw` 换 `Text2d` 之后按 `--screenshot`
+  核一遍——包围盒中心换成基线，文字整体上移 `(ascent − descent)/2` em，正文 0.4、等宽
+  0.335）→ tidy-tree / chronogram 两种布局。迁移时有三件事顺手一起做：
+  ① "字号是不是按格子比例猜的"——`nj` 那种"格子宽 × 0.42"在数字有五位时就装不下，字号该由
+  `textgfx::width` 反推；
+  ② 同一行有大小两种字号时，给这一行**一个基线**，别让每个盒子各自居中（`nj` 的
+  `row_baseline`、`dispersion` 的 `Part::seat` 是样子）；
+  ③ **先建成空串、`sync` 再填字的实体，填完要再 `place` 一次**——空串量出来 0 宽，右对齐
+  会整整掉出一个串宽（`dispersion` 第一版就是这样，数值列右移了 60 px）；
+  ④ 坐标从 `Frame` 拿，别在场景里再写一个新的左边界：`Board::compute` 那种"表贴
+  `frame.left()`、图贴 `stage.max.x`、账本填 `rail`、三行取 `foot`"是样子。写完开
+  `--outline` 看一眼，表压线或页脚漂了当场就能看见。
 - **`text` 不做上下标**，别再加 `sub=` / `sup=` 这类键：带上下标的标签写 `math "V_{max}"`。
   位置与缩比只有排版引擎算得准，自己给的常数在 `\frac` 一深时就会露出两套比例。
   `HELIXSVG.md` §2.4 的那条判据（一行里有一个数学符号，整行改用 `math`）就管到这里。

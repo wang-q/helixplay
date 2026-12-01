@@ -332,6 +332,14 @@ pub struct Meta {
     pub tagline: Phrase,
     /// Gallery section.
     pub category: Category,
+    /// Which sheet this scene is set on.
+    ///
+    /// Filled in for every scene, but only a handful are actually drawn from
+    /// it so far: the rest still place their own regions. Until a scene is
+    /// migrated this field is the closest of the three to what it looks like
+    /// today, not a promise — a screen that turns out to need a different
+    /// sheet changes one line when it is migrated.
+    pub sheet: crate::layout::Sheet,
     /// `--scene` spellings, lowercase.
     pub aliases: &'static [&'static str],
     /// Handout paragraphs in reading order.
@@ -1149,6 +1157,88 @@ fn in_table(demo: Res<Demo>) -> bool {
     demo.table().is_some()
 }
 
+/// Draws the current scene's frame over it, when `--outline` asked for one.
+///
+/// The point is to see whether a scene actually sits on its sheet: a table that
+/// starts four pixels inside the safe area, or a footer line that drifted up,
+/// is otherwise only visible by stepping between two screens and trusting your
+/// eye. Colours are deliberately not in the theme: this is a measuring tool,
+/// and it should never look like part of the picture.
+pub fn paint_outline(
+    outline: Res<crate::layout::Outline>,
+    demo: Res<Demo>,
+    windows: Query<&Window>,
+    mut gizmos: Gizmos,
+) {
+    if !outline.0 {
+        return;
+    }
+    let Some(window) = windows.iter().next() else {
+        return;
+    };
+    let frame = crate::layout::Frame::of(
+        Vec2::new(window.width(), window.height()),
+        META[demo.scene().index()].sheet,
+    );
+    let safe = Color::srgb(0.35, 0.85, 1.0);
+    let stage = Color::srgb(1.0, 0.72, 0.25);
+    let rail = Color::srgb(0.55, 1.0, 0.45);
+    let foot = Color::srgb(1.0, 0.45, 0.65);
+
+    let sheet = META[demo.scene().index()].sheet;
+    match sheet {
+        // A stage scene draws into the whole canvas; its footer lines would
+        // cut straight across the picture, so only the head is shown.
+        crate::layout::Sheet::Stage => {
+            box_2d(&mut gizmos, frame.canvas, stage);
+            ticks(&mut gizmos, &frame, frame.head, foot);
+        }
+        crate::layout::Sheet::Board => {
+            box_2d(&mut gizmos, frame.safe, safe);
+            box_2d(&mut gizmos, frame.stage, stage);
+            if let Some(rail_rect) = frame.rail {
+                box_2d(&mut gizmos, rail_rect, rail);
+            }
+            for y in [
+                frame.head,
+                frame.foot.strip,
+                frame.foot.note,
+                frame.foot.closing,
+            ] {
+                ticks(&mut gizmos, &frame, y, foot);
+            }
+        }
+    }
+}
+
+/// A reference line, drawn only at the right end.
+///
+/// A full-width line lands on top of the heading and the footers it is meant to
+/// measure — the first version cut straight through "同一个条件做三遍" and made
+/// it look like a strikethrough. Even a 44 px tick at the left end covers the
+/// first character, because that is where a left-aligned run starts. The right
+/// end is the one place a scene leaves empty, so the tick goes there; the safe
+/// area's own border already gives the horizontal position.
+fn ticks(gizmos: &mut Gizmos, frame: &crate::layout::Frame, y: f32, color: Color) {
+    const LENGTH: f32 = 44.0;
+    let x = frame.safe.max.x - LENGTH;
+    gizmos.line_2d(Vec2::new(x, y), Vec2::new(x + LENGTH, y), color);
+}
+
+/// One rectangle, closed.
+fn box_2d(gizmos: &mut Gizmos, rect: bevy::math::Rect, color: Color) {
+    gizmos.linestrip_2d(
+        [
+            rect.min,
+            Vec2::new(rect.max.x, rect.min.y),
+            rect.max,
+            Vec2::new(rect.min.x, rect.max.y),
+            rect.min,
+        ],
+        color,
+    );
+}
+
 /// True while the tree scene is open.
 fn in_tree(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Tree
@@ -1528,6 +1618,16 @@ mod tests {
             assert_eq!(META[index].scene, *scene);
             assert_eq!(scene.index(), index);
             assert_eq!(scene.name().zh, META[index].name.zh);
+        }
+    }
+
+    #[test]
+    fn every_sheet_has_scenes_on_it() {
+        // A sheet nobody stands on is a sheet whose margins will drift back to
+        // whatever the first scene to use it happened to need.
+        for sheet in [crate::layout::Sheet::Stage, crate::layout::Sheet::Board] {
+            let count = META.iter().filter(|meta| meta.sheet == sheet).count();
+            assert!(count >= 3, "{sheet:?} has only {count}");
         }
     }
 

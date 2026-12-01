@@ -29,6 +29,7 @@ pub static META: Meta = Meta {
         "只有一堆片段长度，切点在哪",
         "Only a pile of fragment lengths: where were the cuts?",
     ),
+    sheet: crate::layout::Sheet::Stage,
     category: Category::Mapping,
     aliases: &["digest", "partial", "mapping", "restriction"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],

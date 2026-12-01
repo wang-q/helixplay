@@ -14,6 +14,7 @@ mod hud;
 mod ink;
 mod keymap;
 mod knobs;
+mod layout;
 mod loc;
 mod mathgfx;
 mod playback;
@@ -94,6 +95,7 @@ fn main() {
     .insert_resource(HelpOpen(options.help_card))
     .insert_resource(HandoutOpen(options.handout))
     .insert_resource(HudHidden(options.no_hud))
+    .insert_resource(layout::Outline(options.outline))
     .add_plugins((
         ViewPlugin,
         HudPlugin,
@@ -116,7 +118,8 @@ fn main() {
     .add_systems(Startup, setup_camera);
     add_input_systems(&mut app);
     app.add_systems(Update, advance.in_set(Frame::Advance))
-        .add_systems(Update, codon_click.in_set(Frame::Input));
+        .add_systems(Update, codon_click.in_set(Frame::Input))
+        .add_systems(Update, scene::paint_outline.after(Frame::Paint));
 
     if let Some(capture) = capture {
         app.insert_resource(capture)

@@ -22,6 +22,7 @@ pub static META: Meta = Meta {
         "插入、删除、替换各记 1，右下角就是距离",
         "Insert, delete and replace cost 1; the corner is the distance",
     ),
+    sheet: crate::layout::Sheet::Stage,
     category: crate::scene::Category::Pairwise,
     aliases: &["edit", "edit-distance", "levenshtein"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3, HANDOUT_4],

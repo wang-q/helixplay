@@ -31,6 +31,7 @@ pub static META: Meta = Meta {
         "没有标签，只有位置：这些点该分成几组",
         "No labels, only positions: how many groups are in here?",
     ),
+    sheet: crate::layout::Sheet::Stage,
     category: Category::Phylogeny,
     aliases: &["cluster", "kmeans", "k-means", "clustering"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],

@@ -29,6 +29,7 @@ pub static META: Meta = Meta {
         "看不见的状态，靠一串证据反推",
         "A hidden state, recovered from a run of evidence",
     ),
+    sheet: crate::layout::Sheet::Board,
     category: crate::scene::Category::Probability,
     aliases: &["hmm", "viterbi", "markov", "hidden-markov"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],

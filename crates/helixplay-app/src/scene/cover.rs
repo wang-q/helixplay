@@ -25,6 +25,7 @@ pub static META: Meta = Meta {
     name: Phrase::new("测序覆盖", "Coverage"),
     subtitle: Phrase::new("撒多少条才看得全", "how many reads see it all"),
     tagline: Phrase::new("1 倍测序只看到三分之二", "one fold sees only two thirds"),
+    sheet: crate::layout::Sheet::Stage,
     category: Category::Survey,
     aliases: &["cover", "lander", "waterman", "sequencing", "shotgun"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],

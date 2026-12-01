@@ -29,6 +29,7 @@ pub static META: Meta = Meta {
         "一堆命中的块，哪些该接、按什么顺序",
         "A pile of hits: which joins pay, in what order",
     ),
+    sheet: crate::layout::Sheet::Stage,
     category: crate::scene::Category::Pairwise,
     aliases: &["chain", "chaining", "axtchain", "synteny", "blocks"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3, HANDOUT_4],

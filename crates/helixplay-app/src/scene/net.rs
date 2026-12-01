@@ -32,6 +32,7 @@ pub static META: Meta = Meta {
         "先铺最好的，剩下的空位分给下一个",
         "Best chain first; the leftovers go to the next",
     ),
+    sheet: crate::layout::Sheet::Stage,
     category: crate::scene::Category::Pairwise,
     aliases: &["net", "chainnet", "ucsc", "hierarchy", "intron"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],

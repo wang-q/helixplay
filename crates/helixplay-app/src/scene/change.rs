@@ -22,6 +22,7 @@ pub static META: Meta = Meta {
         "每个金额只算一次：一维的动态编程",
         "Every amount is solved once: dynamic programming on a line",
     ),
+    sheet: crate::layout::Sheet::Stage,
     category: crate::scene::Category::Basics,
     aliases: &["change", "coins", "coin-change"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3, HANDOUT_4],

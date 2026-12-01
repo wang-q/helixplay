@@ -33,6 +33,7 @@ pub static META: Meta = Meta {
         "不假设速度一样，叶子就不在同一高度",
         "No equal-rate assumption, so leaves stop lining up",
     ),
+    sheet: crate::layout::Sheet::Stage,
     category: crate::scene::Category::Phylogeny,
     aliases: &["nj", "neighbor", "neighbour", "neighbor-joining"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
@@ -329,14 +330,22 @@ impl Default for NjLayout {
 }
 
 impl NjLayout {
-    /// Fits the triangle and the tree side by side.
+    /// Fits the triangle and the tree side by side, across the canvas.
+    ///
+    /// The pair is one picture, not a table with a side panel, so the sheet is
+    /// `Stage` and both halves live in its canvas: the matrix starts inside the
+    /// left edge and the tree ends short of the right one, where the leaf names
+    /// hang. What is left to this scene is how wide a cell is and how far apart
+    /// the two halves sit.
     pub fn compute(window: Vec2, n: usize, max_depth: f32) -> Self {
         let n = n.max(1);
-        let cell = ((window.x * 0.20) / n as f32).clamp(30.0, 54.0);
-        let matrix_left = -window.x * 0.5 + 120.0;
+        let canvas =
+            crate::layout::Frame::of(window, crate::layout::Sheet::Stage).canvas;
+        let cell = ((canvas.width() * 0.20) / n as f32).clamp(30.0, 54.0);
+        let matrix_left = canvas.min.x + 40.0;
         let matrix_top = n as f32 * cell * 0.5 + 10.0;
         let block_w = GUTTER + n as f32 * cell + 64.0;
-        let height = (window.y * 0.55).min(430.0);
+        let height = (canvas.height() - 40.0).min(470.0);
         let text = (cell * 0.42).clamp(10.0, 20.0);
         let value = ((cell - CELL_PAD)
             / crate::textgfx::width(VALUE_SHAPE, crate::textgfx::Face::Mono, 1.0))
@@ -349,7 +358,7 @@ impl NjLayout {
             matrix_top,
             n,
             left: matrix_left + block_w + 46.0,
-            right: window.x * 0.5 - 110.0,
+            right: canvas.max.x - 80.0,
             top: height * 0.5,
             bottom: -height * 0.5,
             max_depth: max_depth.max(f32::EPSILON),

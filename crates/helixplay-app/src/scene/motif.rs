@@ -31,6 +31,7 @@ pub static META: Meta = Meta {
         "每条序列各取一段窗口，比谁拼出来的表最整齐",
         "One window per sequence: which combination fits best",
     ),
+    sheet: crate::layout::Sheet::Board,
     category: crate::scene::Category::Multiple,
     aliases: &["motif", "pattern", "pwm"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],

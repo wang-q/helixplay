@@ -35,6 +35,7 @@ pub static META: Meta = Meta {
         "0.05 管的是每一次检验，不是这张单子",
         "five percent is a promise per test, not per list",
     ),
+    sheet: crate::layout::Sheet::Board,
     category: Category::Probability,
     aliases: &[
         "fdr",

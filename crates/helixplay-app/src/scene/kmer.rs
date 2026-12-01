@@ -28,6 +28,7 @@ pub static META: Meta = Meta {
         "先用 k 个字找候选，只在候选处细比",
         "Find candidates with k letters, then align only there",
     ),
+    sheet: crate::layout::Sheet::Stage,
     category: crate::scene::Category::Pairwise,
     aliases: &["kmer", "k-mer", "seed", "seeds"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3, HANDOUT_4],

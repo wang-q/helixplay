@@ -40,6 +40,7 @@ pub static META: Meta = Meta {
         "同样的 24 分，在小库里是证据，在大库里是噪音",
         "The same 24 points: evidence in a small library, noise in a large one",
     ),
+    sheet: crate::layout::Sheet::Stage,
     category: Category::Probability,
     aliases: &["evalue", "e-value", "significance", "blast", "karlin"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3, HANDOUT_4],

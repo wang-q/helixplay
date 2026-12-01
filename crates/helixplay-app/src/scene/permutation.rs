@@ -27,6 +27,7 @@ pub static META: Meta = Meta {
         "分母是 B+1，不是 B：原样不动那一份也在里面",
         "the denominator is B + 1, not B: the split you started with counts too",
     ),
+    sheet: crate::layout::Sheet::Board,
     category: Category::Probability,
     aliases: &[
         "permutation",

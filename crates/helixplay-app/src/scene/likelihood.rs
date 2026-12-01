@@ -39,6 +39,7 @@ pub static META: Meta = Meta {
         "数变更看不见枝长，似然看得见",
         "counting cannot see a branch length; likelihood can",
     ),
+    sheet: crate::layout::Sheet::Board,
     category: Category::Phylogeny,
     aliases: &["likelihood", "ml", "felsenstein", "pruning"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],

@@ -33,6 +33,7 @@ pub static META: Meta = Meta {
         "分数是比随机多多少，不是数了多少",
         "a score says how much more often than chance, not how often",
     ),
+    sheet: crate::layout::Sheet::Board,
     category: Category::Pairwise,
     aliases: &["blosum", "log-odds", "logodds", "blosum62", "scoring"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],

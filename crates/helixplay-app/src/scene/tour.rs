@@ -23,6 +23,7 @@ pub static META: Meta = Meta {
         "网格上的最长路：贪心只顾眼前，会看走眼",
         "Longest path on a grid: greedy looks one street ahead",
     ),
+    sheet: crate::layout::Sheet::Stage,
     category: crate::scene::Category::Basics,
     aliases: &["tour", "mtp", "manhattan"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],

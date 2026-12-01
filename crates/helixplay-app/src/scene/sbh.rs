@@ -44,6 +44,7 @@ pub static META: Meta = Meta {
         "一堆短串，拼回原来那条链",
         "A pile of short reads: what was the strand?",
     ),
+    sheet: crate::layout::Sheet::Stage,
     category: Category::Mapping,
     aliases: &["sbh", "assembly", "euler", "reads"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],

@@ -34,6 +34,7 @@ pub static META: Meta = Meta {
         "差多少要跟自己的上限比，不是跟 1 比",
         "the ratio has a ceiling, and it is not one",
     ),
+    sheet: crate::layout::Sheet::Board,
     category: Category::Population,
     aliases: &["fst", "gst", "differentiation", "population"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3, HANDOUT_4],

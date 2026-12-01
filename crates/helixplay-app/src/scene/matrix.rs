@@ -38,6 +38,7 @@ pub static META: Meta = Meta {
         "R 换 K 只掉一点分，换 W 就废了——表把这件事实写成数字",
         "R for K costs little, R for W costs everything: the table says how much",
     ),
+    sheet: crate::layout::Sheet::Board,
     category: Category::Pairwise,
     aliases: &["matrix", "pam", "pam250", "substitution"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],

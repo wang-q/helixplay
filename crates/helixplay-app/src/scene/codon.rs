@@ -38,6 +38,7 @@ pub static META: Meta = Meta {
         "三个碱基决定一个氨基酸：从内圈读到外圈",
         "Three bases pick one amino acid: read inwards out",
     ),
+    sheet: crate::layout::Sheet::Stage,
     category: crate::scene::Category::GeneticCode,
     aliases: &["codon", "genetic-code", "code"],
     handout: &[HANDOUT_1, HANDOUT_2],

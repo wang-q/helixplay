@@ -32,6 +32,7 @@ pub static META: Meta = Meta {
         "共同前缀并成一棵树，失败指针省掉重扫",
         "share the prefixes, link the failures",
     ),
+    sheet: crate::layout::Sheet::Stage,
     category: Category::Pairwise,
     aliases: &["automaton", "aho-corasick", "trie", "multi-pattern"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],

@@ -33,6 +33,7 @@ pub static META: Meta = Meta {
         "F_IS 说的是少了多少，不是为什么少",
         "F_IS says how much is missing, not why",
     ),
+    sheet: crate::layout::Sheet::Board,
     category: Category::Variation,
     aliases: &["hwe", "hardy-weinberg", "wahlund", "inbreeding"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],

@@ -25,6 +25,7 @@ pub static META: Meta = Meta {
         "打分取代代价：匹配加分，错配与空位扣分",
         "Scores instead of costs: matches earn, mismatches pay",
     ),
+    sheet: crate::layout::Sheet::Stage,
     category: crate::scene::Category::Pairwise,
     aliases: &["align", "alignment", "nw", "sw"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3, HANDOUT_4],

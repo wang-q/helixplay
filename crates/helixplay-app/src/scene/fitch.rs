@@ -27,6 +27,7 @@ pub static META: Meta = Meta {
         "树给定，每一列自己投票",
         "A given tree, and every column votes",
     ),
+    sheet: crate::layout::Sheet::Stage,
     category: crate::scene::Category::Phylogeny,
     aliases: &["fitch", "parsimony", "cladogram"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
@@ -87,21 +88,36 @@ pub struct Layout {
 
 impl Default for Layout {
     fn default() -> Self {
-        Self::compute(Vec2::new(1600.0, 900.0))
+        Self::compute(&crate::layout::Frame::of(
+            Vec2::new(1600.0, 900.0),
+            crate::layout::Sheet::Stage,
+        ))
     }
 }
 
 impl Layout {
-    /// Spreads the leaves across the window and stacks three levels above them.
-    pub fn compute(window: Vec2) -> Self {
-        let half = (window.x * 0.5 - 370.0).clamp(240.0, 440.0);
+    /// Spreads the leaves across the canvas and stacks three levels above them.
+    ///
+    /// The tree grows upward from the leaves, so the leaves are placed first
+    /// and the two levels are drawn on top. Their pitch is what the canvas has
+    /// room for — capped, because a very tall window would otherwise pull the
+    /// three levels so far apart that the branches stop reading as one tree.
+    pub fn compute(frame: &crate::layout::Frame) -> Self {
+        let canvas = frame.canvas;
+        let pitch = ((canvas.height() - 110.0) * 0.5).clamp(110.0, 218.0);
+        let half = (canvas.width() * 0.5 - 100.0).clamp(240.0, 440.0);
         let step = half * 2.0 / (LEAVES as f32 - 1.0);
-        let leaf_y = -window.y * 0.5 + 255.0;
+        // Centre the whole tree, not the boxes: the root's name above and the
+        // species names below are what the eye reads as the two ends, and they
+        // are not the same depth.
+        let above = INNER_BOX.y * 0.5 + NAME_GAP;
+        let below = LEAF_BOX.y * 0.5 + TAXON_GAP;
+        let leaf_y = canvas.center().y - pitch - (above - below) * 0.5;
         Self {
             leaf_x: std::array::from_fn(|index| -half + step * index as f32),
             leaf_y,
-            inner_y: leaf_y + 215.0,
-            root_y: leaf_y + 435.0,
+            inner_y: leaf_y + pitch,
+            root_y: leaf_y + 2.0 * pitch,
         }
     }
 
@@ -419,7 +435,10 @@ impl Driver for State {
     }
 
     fn build(&mut self, ctx: &mut BuildCtx) {
-        self.layout = Layout::compute(ctx.window);
+        self.layout = Layout::compute(&crate::layout::Frame::of(
+            ctx.window,
+            crate::layout::Sheet::Stage,
+        ));
         render(ctx, self.layout, self.example());
     }
 
@@ -734,25 +753,52 @@ mod tests {
         assert!(demo.subtitle(Lang::Zh).contains("四个字母"));
     }
 
-    /// The tree has to stay inside the window and above the transport bar.
+    /// The tree has to stay inside the canvas it was given.
     #[test]
-    fn the_tree_fits_the_default_window() {
-        let layout = Layout::compute(Vec2::new(1600.0, 900.0));
+    fn the_tree_fits_its_frame() {
+        let frame = crate::layout::Frame::of(
+            Vec2::new(1600.0, 900.0),
+            crate::layout::Sheet::Stage,
+        );
+        let layout = Layout::compute(&frame);
         for node in 0..NODES {
             let at = layout.node(node);
             let size = Layout::box_size(node);
-            assert!(at.x + size.x * 0.5 < 700.0, "{node}: {at:?}");
-            assert!(at.x - size.x * 0.5 > -700.0, "{node}: {at:?}");
+            assert!(at.x + size.x * 0.5 < frame.canvas.max.x, "{node}: {at:?}");
+            assert!(at.x - size.x * 0.5 > frame.canvas.min.x, "{node}: {at:?}");
         }
-        assert!(layout.root_y + INNER_BOX.y * 0.5 + NAME_GAP < 340.0);
-        assert!(layout.leaf_y - LEAF_BOX.y * 0.5 - TAXON_GAP > -330.0);
+        assert!(layout.root_y + INNER_BOX.y * 0.5 + NAME_GAP + 4.0 < frame.canvas.max.y);
+        assert!(layout.leaf_y - LEAF_BOX.y * 0.5 - TAXON_GAP > frame.canvas.min.y);
         assert!(layout.root_y > layout.inner_y);
         assert!(layout.inner_y > layout.leaf_y);
     }
 
+    /// The same tree on a small window: the levels close up rather than the
+    /// leaves falling through the bottom edge.
+    #[test]
+    fn a_small_window_shortens_the_tree() {
+        let big = Layout::compute(&crate::layout::Frame::of(
+            Vec2::new(1600.0, 900.0),
+            crate::layout::Sheet::Stage,
+        ));
+        let frame = crate::layout::Frame::of(
+            Vec2::new(1100.0, 620.0),
+            crate::layout::Sheet::Stage,
+        );
+        let small = Layout::compute(&frame);
+        assert!(small.root_y - small.leaf_y < big.root_y - big.leaf_y);
+        // And still fits: the levels close up rather than the leaves falling
+        // through the bottom edge.
+        assert!(small.leaf_y - LEAF_BOX.y * 0.5 - TAXON_GAP > frame.canvas.min.y);
+        assert!(small.root_y + INNER_BOX.y * 0.5 + NAME_GAP < frame.canvas.max.y);
+    }
+
     #[test]
     fn the_root_sits_between_its_two_children() {
-        let layout = Layout::compute(Vec2::new(1600.0, 900.0));
+        let layout = Layout::compute(&crate::layout::Frame::of(
+            Vec2::new(1600.0, 900.0),
+            crate::layout::Sheet::Stage,
+        ));
         let left = layout.node(4).x;
         let right = layout.node(5).x;
         assert!((layout.node(ROOT).x - (left + right) * 0.5).abs() < 0.01);

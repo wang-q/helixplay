@@ -31,6 +31,7 @@ pub static META: Meta = Meta {
         "64 个三联体、20 个氨基酸，中间那八年全是理论",
         "Eight years of theory between 64 codons and 20 acids",
     ),
+    sheet: crate::layout::Sheet::Stage,
     category: crate::scene::Category::GeneticCode,
     aliases: &["magic", "twenty", "history"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
