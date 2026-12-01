@@ -12,14 +12,21 @@
 use std::any::Any;
 
 use bevy::prelude::*;
-use bevy::sprite::Anchor;
 use helixplay_core::ld::{self, Example, HAPLOTYPES, Stage};
+use helixsvg::Anchor;
 
 use crate::cli::Options;
+use crate::layout::{Frame, Sheet};
 use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
+use crate::textgfx::{self, Face, Run};
 use crate::theme;
+
+/// The table, the subtraction it feeds, the ratio and the curve that ratio is
+/// plotted on: one chain read left to right, not a table with a panel beside
+/// it. A stage.
+const SHEET: Sheet = Sheet::Stage;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -33,7 +40,7 @@ pub static META: Meta = Meta {
         "上限由频率定，不由连锁定",
         "the ceiling comes from the frequencies",
     ),
-    sheet: crate::layout::Sheet::Board,
+    sheet: SHEET,
     category: Category::Population,
     aliases: &[
         "ld",
@@ -127,32 +134,41 @@ pub struct Board {
 
 impl Board {
     /// Places the table, the formula, the ceiling plot and the lines below.
-    pub fn compute(_window: Vec2) -> Self {
+    ///
+    /// The four stations are read in order — cells, subtraction, ratio, curve —
+    /// so they are spread across the stage at fixed steps from its left edge
+    /// instead of being pinned to numbers of their own. The plot takes whatever
+    /// is left at the right, which is why it is the last thing measured: a
+    /// wider window lengthens the curve, it does not move the table.
+    pub fn compute(frame: &Frame) -> Self {
+        let head = frame.head;
+        let plot_y = frame.foot.strip + 32.0;
+        let plot_x = 400.0;
         Self {
-            row_label_x: -656.0,
-            cell_x: [-556.0, -416.0],
-            head_y: 236.0,
-            note_y: 268.0,
-            top_y: 188.0,
+            row_label_x: frame.left(),
+            cell_x: [frame.left() + 120.0, frame.left() + 270.0],
+            head_y: head - 58.0,
+            note_y: head - 26.0,
+            top_y: head - 106.0,
             row_gap: 52.0,
-            row_edge_x: -246.0,
-            col_edge_y: 96.0,
-            formula_x: -110.0,
-            formula_y: 286.0,
-            formula_line_y: 250.0,
-            worked_y: 212.0,
-            residual_y: 168.0,
-            ratio_x: 292.0,
-            ratio_y: 286.0,
-            ceiling_x: 470.0,
-            plot_x: 292.0,
-            plot_w: 470.0,
-            plot_y: -36.0,
-            plot_h: 216.0,
-            point_note_y: -104.0,
-            strip_y: -60.0,
-            note_line_y: -118.0,
-            closing_y: -184.0,
+            row_edge_x: frame.left() + 380.0,
+            col_edge_y: head - 198.0,
+            formula_x: -240.0,
+            formula_y: head,
+            formula_line_y: head - 36.0,
+            worked_y: head - 74.0,
+            residual_y: head - 118.0,
+            ratio_x: 100.0,
+            ratio_y: head,
+            ceiling_x: 260.0,
+            plot_x,
+            plot_w: (frame.safe.max.x - plot_x - 6.0).max(120.0),
+            plot_y,
+            plot_h: (head - 94.0 - plot_y).max(80.0),
+            point_note_y: frame.foot.strip - 32.0,
+            strip_y: frame.foot.strip,
+            note_line_y: frame.foot.note,
+            closing_y: frame.foot.closing,
             text: 20.0,
             small: 15.0,
         }
@@ -189,7 +205,7 @@ impl State {
         let index = 0;
         let trace = ld::trace(ld::EXAMPLES[index]);
         let window = Vec2::new(1600.0, 900.0);
-        let board = Board::compute(window);
+        let board = Board::compute(&Frame::of(window, SHEET));
         Self {
             index,
             trace,
@@ -207,7 +223,7 @@ impl State {
     /// Rebuilds the run after the example changed.
     fn rebuild(&mut self) {
         self.trace = ld::trace(self.example());
-        self.board = Board::compute(self.window);
+        self.board = Board::compute(&Frame::of(self.window, SHEET));
         self.revision += 1;
     }
 }
@@ -391,7 +407,7 @@ impl Driver for State {
 
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.window = ctx.window;
-        self.board = Board::compute(ctx.window);
+        self.board = Board::compute(&Frame::of(ctx.window, SHEET));
         draw(ctx, self);
     }
 
@@ -635,216 +651,209 @@ pub enum Part {
     Closing,
 }
 
+/// Which face a label is set in.
+fn face(mono: bool) -> Face {
+    if mono { Face::Mono } else { Face::Ui }
+}
+
+/// The baseline of a line given by its vertical middle.
+fn line(at: Vec2, mono: bool, size: f32) -> Vec2 {
+    Vec2::new(at.x, textgfx::baseline_of_middle(at.y, face(mono), size))
+}
+
+/// Spawns one line the sync system fills in later.
+#[allow(clippy::too_many_arguments)]
+fn spawn_text(
+    ctx: &mut BuildCtx,
+    mono: bool,
+    size: f32,
+    color: Color,
+    anchor: Anchor,
+    at: Vec2,
+    part: Part,
+) {
+    Run::new("", face(mono), size, color).draw(
+        ctx,
+        line(at, mono, size),
+        anchor,
+        (part, ViewMarker::Ld),
+    );
+}
+
+/// Spawns a label the sync system never touches.
+#[allow(clippy::too_many_arguments)]
+fn spawn_label(
+    ctx: &mut BuildCtx,
+    body: &str,
+    mono: bool,
+    size: f32,
+    color: Color,
+    anchor: Anchor,
+    at: Vec2,
+) {
+    Run::new(body, face(mono), size, color).draw(
+        ctx,
+        line(at, mono, size),
+        anchor,
+        ViewMarker::Ld,
+    );
+}
+
 fn draw(ctx: &mut BuildCtx, state: &State) {
     let board = state.board;
-    let font = ctx.font;
-    let mono = ctx.mono;
     let lang = ctx.lang;
-    let commands = &mut *ctx.commands;
-    let example = state.trace.example;
+    let text = board.text;
+    let small = board.small;
 
-    commands.spawn((
-        Text2d::new(TABLE_NOTE.get(lang)),
-        TextFont {
-            font: font.clone().into(),
-            font_size: (board.small * 1.15).into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.row_label_x, board.note_y, 1.0),
-        ViewMarker::Ld,
-    ));
+    // What the rows and the columns are.
+    spawn_label(
+        ctx,
+        TABLE_NOTE.get(lang),
+        false,
+        small * 1.15,
+        theme::TEXT_DIM,
+        Anchor::West,
+        Vec2::new(board.row_label_x, board.note_y),
+    );
 
     // Column headings: the second locus.
-    for (column, label) in ["B", "b"].into_iter().enumerate() {
-        commands.spawn((
-            Text2d::new(label),
-            TextFont {
-                font: font.clone().into(),
-                font_size: board.text.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_SECONDARY),
-            Anchor::CENTER,
-            Transform::from_xyz(board.cell_x[column], board.head_y, 1.0),
-            ViewMarker::Ld,
-        ));
+    for (column, body) in ["B", "b"].into_iter().enumerate() {
+        spawn_label(
+            ctx,
+            body,
+            false,
+            text,
+            theme::TEXT_SECONDARY,
+            Anchor::Center,
+            Vec2::new(board.cell_x[column], board.head_y),
+        );
     }
-
-    // Row headings: the first locus.
-    for (row, label) in ["A", "a"].into_iter().enumerate() {
-        commands.spawn((
-            Text2d::new(label),
-            TextFont {
-                font: font.clone().into(),
-                font_size: board.text.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_SECONDARY),
-            Anchor::CENTER,
-            Transform::from_xyz(board.row_label_x, board.row_y(row), 1.0),
-            ViewMarker::Ld,
-        ));
+    // Row headings: the first locus, on the same baseline as their cells.
+    for (row, body) in ["A", "a"].into_iter().enumerate() {
+        spawn_label(
+            ctx,
+            body,
+            false,
+            text,
+            theme::TEXT_SECONDARY,
+            Anchor::Center,
+            Vec2::new(board.row_label_x, board.row_y(row)),
+        );
     }
 
     // The four cells.
     for cell in 0..HAPLOTYPES {
         let (row, column) = (cell / 2, cell % 2);
-        commands.spawn((
-            Text2d::new(String::new()),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: board.text.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT),
-            Anchor::CENTER,
-            Transform::from_xyz(board.cell_x[column], board.row_y(row), 1.0),
+        spawn_text(
+            ctx,
+            true,
+            text,
+            theme::TEXT,
+            Anchor::Center,
+            Vec2::new(board.cell_x[column], board.row_y(row)),
             Part::Cell { cell },
-            ViewMarker::Ld,
-        ));
+        );
     }
 
-    // The row edge, at the end of the first row.
-    commands.spawn((
-        Text2d::new(format!("p_A {}", ld::fixed(ld::milli(example.first())))),
-        TextFont {
-            font: mono.clone().into(),
-            font_size: board.small.into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.row_edge_x, board.row_y(0), 1.0),
+    // The row edge, at the end of the first row, and the column edge centred
+    // under the two columns.
+    spawn_text(
+        ctx,
+        true,
+        small,
+        theme::TEXT_DIM,
+        Anchor::West,
+        Vec2::new(board.row_edge_x, board.row_y(0)),
         Part::Edge { which: 0 },
-        ViewMarker::Ld,
-    ));
-    // The column edge, centred under the two columns.
-    commands.spawn((
-        Text2d::new(String::new()),
-        TextFont {
-            font: mono.clone().into(),
-            font_size: board.small.into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER,
-        Transform::from_xyz(
-            (board.cell_x[0] + board.cell_x[1]) / 2.0,
-            board.col_edge_y,
-            1.0,
-        ),
+    );
+    spawn_text(
+        ctx,
+        true,
+        small,
+        theme::TEXT_DIM,
+        Anchor::Center,
+        Vec2::new((board.cell_x[0] + board.cell_x[1]) / 2.0, board.col_edge_y),
         Part::Edge { which: 1 },
-        ViewMarker::Ld,
-    ));
+    );
 
     // The formula column.
-    commands.spawn((
-        Text2d::new(FORMULA_HEAD.get(lang)),
-        TextFont {
-            font: font.clone().into(),
-            font_size: board.small.into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.formula_x, board.formula_y, 1.0),
-        ViewMarker::Ld,
-    ));
-    commands.spawn((
-        Text2d::new("D = f_AB - p_A p_B"),
-        TextFont {
-            font: mono.clone().into(),
-            font_size: board.text.into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_SECONDARY),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.formula_x, board.formula_line_y, 1.0),
-        ViewMarker::Ld,
-    ));
-    commands.spawn((
-        Text2d::new(String::new()),
-        TextFont {
-            font: mono.clone().into(),
-            font_size: board.text.into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_SECONDARY),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.formula_x, board.worked_y, 1.0),
+    spawn_label(
+        ctx,
+        FORMULA_HEAD.get(lang),
+        false,
+        small,
+        theme::TEXT_DIM,
+        Anchor::West,
+        Vec2::new(board.formula_x, board.formula_y),
+    );
+    spawn_label(
+        ctx,
+        "D = f_AB - p_A p_B",
+        true,
+        text,
+        theme::TEXT_SECONDARY,
+        Anchor::West,
+        Vec2::new(board.formula_x, board.formula_line_y),
+    );
+    spawn_text(
+        ctx,
+        true,
+        text,
+        theme::TEXT_SECONDARY,
+        Anchor::West,
+        Vec2::new(board.formula_x, board.worked_y),
         Part::Worked,
-        ViewMarker::Ld,
-    ));
-    commands.spawn((
-        Text2d::new(String::new()),
-        TextFont {
-            font: mono.clone().into(),
-            font_size: (board.text * 1.3).into(),
-            ..default()
-        },
-        TextColor(theme::WARM),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.formula_x, board.residual_y, 1.0),
+    );
+    spawn_text(
+        ctx,
+        true,
+        text * 1.3,
+        theme::WARM,
+        Anchor::West,
+        Vec2::new(board.formula_x, board.residual_y),
         Part::Residual,
-        ViewMarker::Ld,
-    ));
+    );
 
-    // The ratio column.
-    commands.spawn((
-        Text2d::new(RATIO_HEAD.get(lang)),
-        TextFont {
-            font: font.clone().into(),
-            font_size: board.small.into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.ratio_x, board.ratio_y, 1.0),
-        ViewMarker::Ld,
-    ));
-    commands.spawn((
-        Text2d::new(String::new()),
-        TextFont {
-            font: mono.clone().into(),
-            font_size: (board.text * 1.5).into(),
-            ..default()
-        },
-        TextColor(theme::ACCENT),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.ratio_x, board.ratio_y - 40.0, 1.0),
+    // The ratio column, with its ceiling beside it.
+    spawn_label(
+        ctx,
+        RATIO_HEAD.get(lang),
+        false,
+        small,
+        theme::TEXT_DIM,
+        Anchor::West,
+        Vec2::new(board.ratio_x, board.ratio_y),
+    );
+    spawn_text(
+        ctx,
+        true,
+        text * 1.5,
+        theme::ACCENT,
+        Anchor::West,
+        Vec2::new(board.ratio_x, board.ratio_y - 40.0),
         Part::Ratio,
-        ViewMarker::Ld,
-    ));
-    commands.spawn((
-        Text2d::new(CEILING_HEAD.get(lang)),
-        TextFont {
-            font: font.clone().into(),
-            font_size: board.small.into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.ceiling_x, board.ratio_y, 1.0),
-        ViewMarker::Ld,
-    ));
-    commands.spawn((
-        Text2d::new(String::new()),
-        TextFont {
-            font: mono.clone().into(),
-            font_size: (board.text * 1.2).into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_SECONDARY),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.ceiling_x, board.ratio_y - 38.0, 1.0),
+    );
+    spawn_label(
+        ctx,
+        CEILING_HEAD.get(lang),
+        false,
+        small,
+        theme::TEXT_DIM,
+        Anchor::West,
+        Vec2::new(board.ceiling_x, board.ratio_y),
+    );
+    spawn_text(
+        ctx,
+        true,
+        text * 1.2,
+        theme::TEXT_SECONDARY,
+        Anchor::West,
+        Vec2::new(board.ceiling_x, board.ratio_y - 38.0),
         Part::Ceiling,
-        ViewMarker::Ld,
-    ));
+    );
 
     // The dot and the tick on the ceiling curve.
-    commands.spawn((
+    ctx.commands.spawn((
         Sprite {
             color: theme::ACCENT,
             custom_size: Some(Vec2::splat(12.0)),
@@ -854,7 +863,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
         Shape::Dot,
         ViewMarker::Ld,
     ));
-    commands.spawn((
+    ctx.commands.spawn((
         Sprite {
             color: theme::WARM.with_alpha(0.6),
             custom_size: Some(Vec2::new(30.0, 2.0)),
@@ -865,86 +874,64 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
         ViewMarker::Ld,
     ));
 
-    for (label, y) in [("0", board.plot_y), ("1", board.y_of(1.0))] {
-        commands.spawn((
-            Text2d::new(label),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: board.small.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER_RIGHT,
-            Transform::from_xyz(board.plot_x - 10.0, y, 1.0),
-            ViewMarker::Ld,
-        ));
+    for (body, y) in [("0", board.plot_y), ("1", board.y_of(1.0))] {
+        spawn_label(
+            ctx,
+            body,
+            true,
+            small,
+            theme::TEXT_DIM,
+            Anchor::East,
+            Vec2::new(board.plot_x - 10.0, y),
+        );
     }
-    commands.spawn((
-        Text2d::new("p_B"),
-        TextFont {
-            font: mono.clone().into(),
-            font_size: board.small.into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER_RIGHT,
-        Transform::from_xyz(board.plot_x + board.plot_w, board.plot_y - 20.0, 1.0),
-        ViewMarker::Ld,
-    ));
-
-    commands.spawn((
-        Text2d::new(POINT_NOTE.get(lang)),
-        TextFont {
-            font: font.clone().into(),
-            font_size: board.small.into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.plot_x, board.point_note_y, 1.0),
-        ViewMarker::Ld,
-    ));
+    spawn_label(
+        ctx,
+        "p_B",
+        true,
+        small,
+        theme::TEXT_DIM,
+        Anchor::East,
+        Vec2::new(board.plot_x + board.plot_w, board.plot_y - 20.0),
+    );
+    spawn_label(
+        ctx,
+        POINT_NOTE.get(lang),
+        false,
+        small,
+        theme::TEXT_DIM,
+        Anchor::West,
+        Vec2::new(board.plot_x, board.point_note_y),
+    );
 
     // The three lines under everything.
-    commands.spawn((
-        Text2d::new(String::new()),
-        TextFont {
-            font: mono.clone().into(),
-            font_size: board.small.into(),
-            ..default()
-        },
-        TextColor(theme::TEXT),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.row_label_x, board.strip_y, 1.0),
+    spawn_text(
+        ctx,
+        true,
+        small,
+        theme::TEXT,
+        Anchor::West,
+        Vec2::new(board.row_label_x, board.strip_y),
         Part::Strip,
-        ViewMarker::Ld,
-    ));
-    commands.spawn((
-        Text2d::new(String::new()),
-        TextFont {
-            font: font.clone().into(),
-            font_size: board.small.into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_SECONDARY),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.row_label_x, board.note_line_y, 1.0),
+    );
+    spawn_text(
+        ctx,
+        false,
+        small,
+        theme::TEXT_SECONDARY,
+        Anchor::West,
+        Vec2::new(board.row_label_x, board.note_line_y),
         Part::Note,
-        ViewMarker::Ld,
-    ));
-    commands.spawn((
-        Text2d::new(String::new()),
-        TextFont {
-            font: font.clone().into(),
-            font_size: board.small.into(),
-            ..default()
-        },
-        TextColor(theme::ACCENT),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.row_label_x, board.closing_y, 1.0),
+    );
+    spawn_text(
+        ctx,
+        false,
+        small,
+        theme::ACCENT,
+        Anchor::West,
+        Vec2::new(board.row_label_x, board.closing_y),
         Part::Closing,
-        ViewMarker::Ld,
-    ));
+    );
 }
 
 /// Fills the table, the formula and the ceiling plot as the replay runs.
@@ -953,7 +940,10 @@ pub fn sync(
     playback: Res<Playback>,
     loc: Res<Loc>,
     mut shapes: Query<(&Shape, &mut Sprite, &mut Transform)>,
-    mut parts: Query<(&Part, &mut Text2d, &mut TextColor), Without<Shape>>,
+    mut parts: Query<
+        (&Part, &mut Text2d, &mut TextColor, &mut Transform),
+        Without<Shape>,
+    >,
     mut gizmos: Gizmos,
 ) {
     let Some(state) = demo.driver::<State>() else {
@@ -1031,20 +1021,49 @@ pub fn sync(
         );
     }
 
-    for (part, mut text, mut color) in &mut parts {
+    for (part, mut text, mut color, mut transform) in &mut parts {
         match *part {
             Part::Cell { cell } => {
                 set_value(&mut text.0, &cell_text(trace, tick, cell));
+                // Born empty, so its width decides its left edge: the cell is
+                // centred under its heading every frame.
+                let (row, column) = (cell / 2, cell % 2);
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Mono,
+                    line(
+                        Vec2::new(board.cell_x[column], board.row_y(row)),
+                        true,
+                        board.text,
+                    ),
+                    Anchor::Center,
+                    board.text,
+                );
             }
             Part::Edge { which } => {
                 let wanted = edge_text(trace, tick, which);
                 let label = if which == 0 { "p_A " } else { "p_B " };
-                let line = if wanted.is_empty() {
+                let body = if wanted.is_empty() {
                     String::new()
                 } else {
                     format!("{label}{wanted}")
                 };
-                set_value(&mut text.0, &line);
+                set_value(&mut text.0, &body);
+                if which == 1 {
+                    let at = Vec2::new(
+                        (board.cell_x[0] + board.cell_x[1]) / 2.0,
+                        board.col_edge_y,
+                    );
+                    textgfx::place(
+                        &mut transform,
+                        &text.0,
+                        Face::Mono,
+                        line(at, true, board.small),
+                        Anchor::Center,
+                        board.small,
+                    );
+                }
                 color.0 = theme::TEXT_SECONDARY;
             }
             Part::Worked => {
@@ -1222,10 +1241,20 @@ mod tests {
 
     #[test]
     fn the_layout_keeps_the_lines_clear_of_the_table() {
-        let board = Board::compute(Vec2::new(1600.0, 900.0));
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let board = Board::compute(&frame);
+        // The plot sits under the ratio it belongs to and above the line that
+        // names it.
         assert!(board.plot_y + board.plot_h < board.ratio_y);
-        assert!(board.note_line_y > board.strip_y - 60.0);
-        assert!(board.closing_y > -300.0);
+        assert!(board.plot_y > board.strip_y);
+        // The three lines under everything are the frame's.
+        assert!((board.strip_y - frame.foot.strip).abs() < 1e-4);
+        assert!((board.note_line_y - frame.foot.note).abs() < 1e-4);
+        assert!((board.closing_y - frame.foot.closing).abs() < 1e-4);
+        // The table starts at the frame's left edge; the plot stops inside the
+        // right one.
+        assert!((board.row_label_x - frame.left()).abs() < 1e-4);
+        assert!(board.plot_x + board.plot_w <= frame.safe.max.x);
         assert!(board.plot_x > board.formula_x);
     }
 
@@ -1233,7 +1262,7 @@ mod tests {
     fn the_dot_sits_on_the_curve_it_belongs_to() {
         for index in 0..ld::EXAMPLES.len() {
             let example = ld::EXAMPLES[index];
-            let board = Board::compute(Vec2::new(1600.0, 900.0));
+            let board = Board::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET));
             let x = board.x_of(example.second());
             let dot = board.y_of(example.r2().expect("ratio"));
             let top = board.y_of(example.ceiling().expect("ceiling"));

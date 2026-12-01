@@ -12,19 +12,25 @@
 //! numbers that add up the same way in any order.
 
 use bevy::prelude::*;
-use bevy::sprite::Anchor;
 use helixplay_core::codon::AminoAcid;
 use helixplay_core::matrix::{
     self, GAP_INDEX, MatrixTrace, PAM250, RESIDUES, Substitution, Verdict,
 };
+use helixsvg::Anchor;
 
 use crate::cli::Options;
+use crate::layout::{Frame, Sheet};
 use crate::loc::{Lang, Phrase};
 use crate::scene::{
-    BOTTOM_GUTTER, BuildCtx, Category, Demo, Driver, Knob, Meta, Phase, Scene,
-    TOP_GUTTER, ViewMarker,
+    BuildCtx, Category, Demo, Driver, Knob, Meta, Phase, Scene, ViewMarker,
 };
+use crate::textgfx::{self, Face, Run};
 use crate::theme;
+
+/// The grid is 23 cells tall and takes the screen's whole height; the readout
+/// beside it is what five of those cells are worth. One picture with its
+/// figures, not a table and a panel, so a stage.
+const SHEET: Sheet = Sheet::Stage;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -38,7 +44,7 @@ pub static META: Meta = Meta {
         "R 换 K 只掉一点分，换 W 就废了——表把这件事实写成数字",
         "R for K costs little, R for W costs everything: the table says how much",
     ),
-    sheet: crate::layout::Sheet::Board,
+    sheet: SHEET,
     category: Category::Pairwise,
     aliases: &["matrix", "pam", "pam250", "substitution"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
@@ -98,11 +104,15 @@ impl State {
         // One binding for the price list: the trace and the grid must never
         // disagree about which table is open.
         let table = &PAM250;
+        let trace = matrix::EXAMPLES[0].trace(table);
+        let window = Vec2::new(1600.0, 900.0);
+        let layout =
+            MatrixLayout::compute(&Frame::of(window, SHEET), trace.lookups.len());
         Self {
             index: 0,
             table,
-            trace: matrix::EXAMPLES[0].trace(table),
-            layout: MatrixLayout::default(),
+            trace,
+            layout,
             revision: 0,
         }
     }
@@ -253,7 +263,10 @@ impl Driver for State {
     }
 
     fn build(&mut self, ctx: &mut BuildCtx) {
-        self.layout = MatrixLayout::compute(ctx.window);
+        self.layout = MatrixLayout::compute(
+            &Frame::of(ctx.window, SHEET),
+            self.trace.lookups.len(),
+        );
         render(ctx, &self.trace, self.table, self.layout);
     }
 
@@ -278,35 +291,38 @@ const BLOCK: usize = GAP_INDEX + 2;
 /// Grid index of the gap row and column: one past the residue headers.
 const GAP_CELL: usize = GAP_INDEX + 1;
 
-/// Width of the ledger column, in pixels.
-const LEDGER_WIDTH: f32 = 430.0;
-
-/// Geometry of the score grid and of the ledger beside it.
+/// Geometry of the score grid and of the readout beside it.
 #[derive(Clone, Copy, Debug)]
 pub struct MatrixLayout {
     /// Edge length of one cell.
     pub cell: f32,
     /// Font size of a cell value.
     pub text: f32,
+    /// Font size of a residue in the header.
+    pub head_text: f32,
     /// Top-left corner of the block, headers included.
     pub origin: Vec2,
-    /// Left edge of the ledger column.
+    /// Left edge of the readout column.
     pub panel_x: f32,
     /// Horizontal step between alignment columns.
     pub strip_step: f32,
-    /// Y of the first strip row; the second sits `STRIP_ROW` below it.
+    /// Baseline of the first strip row; the second sits `STRIP_ROW` below it.
     pub strip_y: f32,
-    /// Y of the pair and its score.
+    /// Centre of the score row under the strip.
+    pub score_y: f32,
+    /// Baseline of the pair and its score.
     pub read_y: f32,
-    /// Y of the verdict sentence.
+    /// Baseline of the verdict sentence.
     pub verdict_y: f32,
-    /// Y of the rule above the strip.
+    /// Baseline of the rule above the strip.
     pub rule_y: f32,
-    /// Y of the running total.
+    /// Width of that rule: the strip's own span.
+    pub rule_width: f32,
+    /// Baseline of the running total.
     pub total_y: f32,
-    /// Y of the flat-scoring comparison.
+    /// Baseline of the flat-scoring comparison.
     pub flat_y: f32,
-    /// Y of the closing caption.
+    /// Baseline of the closing caption.
     pub caption_y: f32,
 }
 
@@ -316,35 +332,45 @@ const STRIP_ROW: f32 = 32.0;
 const STRIP_SCORE: f32 = 62.0;
 /// Gutter left of the strip, holding the `A` / `B` tags.
 const STRIP_TAG: f32 = 40.0;
-
-impl Default for MatrixLayout {
-    fn default() -> Self {
-        Self::compute(Vec2::new(1600.0, 900.0))
-    }
-}
+/// Step between two alignment columns.
+const STRIP_STEP: f32 = 52.0;
+/// Clear space between the grid and the readout column.
+const PANEL_GAP: f32 = 38.0;
 
 impl MatrixLayout {
-    /// Fits the grid between the gutters and stacks the ledger beside it.
-    pub fn compute(window: Vec2) -> Self {
-        let usable = (window.y - TOP_GUTTER - BOTTOM_GUTTER).max(220.0);
-        let cell = ((usable - 18.0) / BLOCK as f32).clamp(12.0, 26.0);
-        let origin =
-            Vec2::new(-window.x * 0.5 + 28.0, window.y * 0.5 - TOP_GUTTER - 9.0);
-        let panel_x = origin.x + BLOCK as f32 * cell + 42.0;
-        let read_y = origin.y - 120.0;
+    /// Fits the grid down the canvas and stacks the readout beside it.
+    ///
+    /// Twenty-three rows of cells is more than the stage holds, so the grid
+    /// takes the canvas: the top of the grid is the top of the picture and the
+    /// numbers run to within a cell of the bottom. The readout is a short
+    /// stack of lines, so it is centred on the canvas's middle rather than
+    /// stretched beside a grid three times its height; its three lines at the
+    /// foot take the frame's, where every other screen puts them.
+    pub fn compute(frame: &Frame, columns: usize) -> Self {
+        let canvas = frame.canvas;
+        let cell = ((canvas.height() - 18.0) / BLOCK as f32).clamp(12.0, 26.0);
+        let origin = Vec2::new(frame.left(), canvas.max.y - 9.0);
+        let panel_x = origin.x + BLOCK as f32 * cell + PANEL_GAP;
+        let middle = canvas.center().y;
+        let score_y = middle - 10.0;
+        let strip_y = score_y + STRIP_SCORE;
+        let rule_width = STRIP_TAG + STRIP_STEP * columns as f32;
         Self {
             cell,
             text: (cell * 0.40).clamp(9.0, 14.0),
+            head_text: (cell * 0.46).clamp(10.0, 16.0),
             origin,
             panel_x,
-            strip_step: 52.0,
-            strip_y: read_y - 124.0,
-            read_y,
-            verdict_y: read_y - 40.0,
-            rule_y: read_y - 78.0,
-            total_y: read_y - 256.0,
-            flat_y: read_y - 296.0,
-            caption_y: read_y - 372.0,
+            strip_step: STRIP_STEP,
+            strip_y,
+            score_y,
+            read_y: strip_y + 124.0,
+            verdict_y: strip_y + 84.0,
+            rule_y: strip_y + 46.0,
+            rule_width,
+            total_y: frame.foot.strip,
+            flat_y: frame.foot.note,
+            caption_y: frame.foot.closing,
         }
     }
 
@@ -359,11 +385,6 @@ impl MatrixLayout {
     /// Centre of alignment column `index` of the strip.
     pub fn strip_x(&self, index: usize) -> f32 {
         self.panel_x + STRIP_TAG + self.strip_step * (index as f32 + 0.5)
-    }
-
-    /// Right edge of the block, where the ledger starts.
-    pub fn block_right(&self) -> f32 {
-        self.origin.x + BLOCK as f32 * self.cell
     }
 }
 
@@ -411,7 +432,7 @@ pub struct Edge {
 /// Cell fill for a gap entry, darker than any residue pair.
 const GAP_CELL_FILL: Color = Color::srgb(0.045, 0.055, 0.072);
 
-/// Spawns the grid, the cursor frame and the ledger.
+/// Spawns the grid, the cursor frame and the readout.
 fn render(
     ctx: &mut BuildCtx,
     trace: &MatrixTrace,
@@ -420,7 +441,8 @@ fn render(
 ) {
     let (high, low) = table.extremes();
     let size = Vec2::splat(layout.cell * 0.94);
-    let header_text = (layout.cell * 0.46).clamp(10.0, 16.0);
+    let text_size = layout.text;
+    let head_size = layout.head_text;
 
     // Header row: the twenty residues, then the gap. Header column likewise.
     for index in 0..=matrix::GAP_INDEX {
@@ -430,18 +452,15 @@ fn render(
         };
         for (col_side, row, col) in [(true, 0, index + 1), (false, index + 1, 0)] {
             let center = layout.cell_center(row, col);
-            ctx.commands.spawn((
-                Text2d::new(label.clone()),
-                TextFont {
-                    font: ctx.mono.clone().into(),
-                    font_size: header_text.into(),
-                    ..default()
-                },
-                TextColor(theme::ACCENT),
-                Transform::from_xyz(center.x, center.y, 1.0),
-                Part::Header { col_side, index },
-                ViewMarker::Matrix,
-            ));
+            Run::new(&label, Face::Mono, head_size, theme::ACCENT).draw(
+                ctx,
+                Vec2::new(
+                    center.x,
+                    textgfx::baseline_of_middle(center.y, Face::Mono, head_size),
+                ),
+                Anchor::Center,
+                (Part::Header { col_side, index }, ViewMarker::Matrix),
+            );
         }
     }
 
@@ -461,21 +480,25 @@ fn render(
                 Transform::from_xyz(center.x, center.y, 0.0),
                 ViewMarker::Matrix,
             ));
-            ctx.commands.spawn((
-                Text2d::new(value.to_string()),
-                TextFont {
-                    font: ctx.mono.clone().into(),
-                    font_size: layout.text.into(),
-                    ..default()
-                },
-                TextColor(if value >= 0 {
+            Run::new(
+                &value.to_string(),
+                Face::Mono,
+                text_size,
+                if value >= 0 {
                     theme::TEXT
                 } else {
                     theme::TEXT_DIM
-                }),
-                Transform::from_xyz(center.x, center.y, 1.0),
+                },
+            )
+            .draw(
+                ctx,
+                Vec2::new(
+                    center.x,
+                    textgfx::baseline_of_middle(center.y, Face::Mono, text_size),
+                ),
+                Anchor::Center,
                 ViewMarker::Matrix,
-            ));
+            );
         }
     }
 
@@ -493,14 +516,16 @@ fn render(
         }
     }
 
-    // A hairline between the readout and the strip: the top of the ledger is
-    // "which cell", everything below it is "what it is worth". It starts just
-    // past the grid, so it reads as belonging to the column, not the block.
-    let rule_left = layout.block_right() + 6.0;
-    let rule_width = layout.panel_x + LEDGER_WIDTH - rule_left;
+    // A hairline between the readout and the strip: the lines above it are
+    // "which cell", everything below is "what it is worth". It spans exactly
+    // the strip, so its right end says how many columns there are.
     ctx.commands.spawn((
-        Sprite::from_color(theme::GLASS_BORDER, Vec2::new(rule_width, 1.0)),
-        Transform::from_xyz(rule_left + rule_width * 0.5, layout.rule_y, 1.0),
+        Sprite::from_color(theme::GLASS_BORDER, Vec2::new(layout.rule_width, 1.0)),
+        Transform::from_xyz(
+            layout.panel_x + layout.rule_width * 0.5,
+            layout.rule_y,
+            1.0,
+        ),
         ViewMarker::Matrix,
     ));
 
@@ -508,104 +533,82 @@ fn render(
     for (index, lookup) in trace.lookups.iter().enumerate() {
         for line in 0..2usize {
             let residue = if line == 0 { lookup.a } else { lookup.b };
-            let y = layout.strip_y - line as f32 * STRIP_ROW;
-            ctx.commands.spawn((
-                Text2d::new(letter(residue).to_string()),
-                TextFont {
-                    font: ctx.mono.clone().into(),
-                    font_size: 20.0.into(),
-                    ..default()
-                },
-                TextColor(theme::TEXT_DIM),
-                Transform::from_xyz(layout.strip_x(index), y, 1.0),
-                Part::Strip { index, line },
-                ViewMarker::Matrix,
-            ));
-        }
-        ctx.commands.spawn((
-            Text2d::new(""),
-            TextFont {
-                font: ctx.mono.clone().into(),
-                font_size: 13.0.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Transform::from_xyz(
+            let at = Vec2::new(
                 layout.strip_x(index),
-                layout.strip_y - STRIP_SCORE,
-                1.0,
+                layout.strip_y - line as f32 * STRIP_ROW,
+            );
+            Run::new(
+                &letter(residue).to_string(),
+                Face::Mono,
+                20.0,
+                theme::TEXT_DIM,
+            )
+            .draw(
+                ctx,
+                Vec2::new(at.x, textgfx::baseline_of_middle(at.y, Face::Mono, 20.0)),
+                Anchor::Center,
+                (Part::Strip { index, line }, ViewMarker::Matrix),
+            );
+        }
+        Run::new("", Face::Mono, 13.0, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::new(
+                layout.strip_x(index),
+                textgfx::baseline_of_middle(layout.score_y, Face::Mono, 13.0),
             ),
-            Part::ColumnScore { index },
-            ViewMarker::Matrix,
-        ));
+            Anchor::Center,
+            (Part::ColumnScore { index }, ViewMarker::Matrix),
+        );
     }
 
     // `A` and `B` name the two peptides, as the result rows do on the align
     // screen.
     for line in 0..2usize {
-        ctx.commands.spawn((
-            Text2d::new(if line == 0 { "A" } else { "B" }),
-            TextFont {
-                font: ctx.mono.clone().into(),
-                font_size: 13.0.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Transform::from_xyz(
+        let middle = layout.strip_y - line as f32 * STRIP_ROW;
+        Run::new(
+            if line == 0 { "A" } else { "B" },
+            Face::Mono,
+            13.0,
+            theme::TEXT_DIM,
+        )
+        .draw(
+            ctx,
+            Vec2::new(
                 layout.panel_x + 8.0,
-                layout.strip_y - line as f32 * STRIP_ROW,
-                1.0,
+                textgfx::baseline_of_middle(middle, Face::Mono, 13.0),
             ),
+            Anchor::West,
             ViewMarker::Matrix,
-        ));
+        );
     }
 
     let readout = [
-        (Part::Prompt, layout.read_y, 16.0, theme::TEXT_DIM, false),
-        (
-            Part::Verdict,
-            layout.verdict_y,
-            15.0,
-            theme::TEXT_SECONDARY,
-            false,
-        ),
-        (Part::Total, layout.total_y, 20.0, theme::TEXT, false),
-        (Part::Flat, layout.flat_y, 14.0, theme::TEXT_DIM, false),
+        (Part::Prompt, layout.read_y, 16.0, theme::TEXT_DIM),
+        (Part::Verdict, layout.verdict_y, 15.0, theme::TEXT_SECONDARY),
+        (Part::Total, layout.total_y, 20.0, theme::TEXT),
+        (Part::Flat, layout.flat_y, 14.0, theme::TEXT_DIM),
     ];
-    for (part, y, font_size, color, mono) in readout {
-        // The two totals hug the left edge of the column; the lines above them
-        // start at the column itself.
-        let x = match part {
-            Part::Total | Part::Flat => layout.panel_x + 8.0,
-            _ => layout.panel_x,
-        };
-        ctx.commands.spawn((
-            Text2d::new(""),
-            TextFont {
-                font: if mono { ctx.mono } else { ctx.font }.clone().into(),
-                font_size: font_size.into(),
-                ..default()
-            },
-            TextColor(color),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(x, y, 1.0),
-            part,
-            ViewMarker::Matrix,
-        ));
+    for (part, y, size, color) in readout {
+        Run::new("", Face::Ui, size, color).draw(
+            ctx,
+            Vec2::new(
+                layout.panel_x,
+                textgfx::baseline_of_middle(y, Face::Ui, size),
+            ),
+            Anchor::West,
+            (part, ViewMarker::Matrix),
+        );
     }
 
-    ctx.commands.spawn((
-        Text2d::new(CAPTION.get(ctx.lang)),
-        TextFont {
-            font: ctx.font.clone().into(),
-            font_size: 13.0.into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(layout.panel_x, layout.caption_y, 1.0),
+    Run::new(CAPTION.get(ctx.lang), Face::Ui, 13.0, theme::TEXT_DIM).draw(
+        ctx,
+        Vec2::new(
+            layout.panel_x,
+            textgfx::baseline_of_middle(layout.caption_y, Face::Ui, 13.0),
+        ),
+        Anchor::West,
         ViewMarker::Matrix,
-    ));
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -616,8 +619,11 @@ fn render(
 pub fn sync(
     demo: Res<Demo>,
     loc: Res<crate::loc::Loc>,
-    mut edges: Query<(&Edge, &mut Sprite, &mut Transform)>,
-    mut parts: Query<(&Part, &mut Text2d, &mut TextColor)>,
+    mut edges: Query<(&Edge, &mut Sprite, &mut Transform), Without<Part>>,
+    mut parts: Query<
+        (&Part, &mut Text2d, &mut TextColor, &mut Transform),
+        Without<Edge>,
+    >,
 ) {
     let Some(state) = demo.driver::<State>() else {
         return;
@@ -649,7 +655,7 @@ pub fn sync(
 
     // A header is lit when any column read it: the row and the column of every
     // lookup stay readable from either edge.
-    for (part, mut text, mut color) in &mut parts {
+    for (part, mut text, mut color, mut transform) in &mut parts {
         match *part {
             Part::Header { col_side, index } => {
                 let lit = trace.lookups.iter().any(|lookup| {
@@ -694,6 +700,19 @@ pub fn sync(
                 if color.0 != tone {
                     color.0 = tone;
                 }
+                // Born empty, so its width decides its left edge: the score is
+                // centred under its column every frame.
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Mono,
+                    Vec2::new(
+                        layout.strip_x(index),
+                        textgfx::baseline_of_middle(layout.score_y, Face::Mono, 13.0),
+                    ),
+                    Anchor::Center,
+                    13.0,
+                );
             }
             Part::Total => {
                 paint(&mut text, &format!("{} {}", TOTAL.get(lang), trace.total))
@@ -724,29 +743,50 @@ mod tests {
         })
     }
 
+    fn frame() -> Frame {
+        Frame::of(Vec2::new(1600.0, 900.0), SHEET)
+    }
+
     #[test]
-    fn the_grid_fits_between_the_gutters() {
-        let window = Vec2::new(1600.0, 900.0);
-        let layout = MatrixLayout::compute(window);
+    fn the_grid_uses_the_canvas_top_to_bottom() {
+        let frame = frame();
+        let layout = MatrixLayout::compute(&frame, 5);
         let top = layout.origin.y;
         let bottom = top - BLOCK as f32 * layout.cell;
-        assert!(top <= window.y * 0.5 - TOP_GUTTER);
-        assert!(bottom >= -window.y * 0.5 + BOTTOM_GUTTER);
-        assert!(layout.origin.x >= -window.x * 0.5);
-        assert!(layout.block_right() < 0.0, "the grid left the left half");
+        assert!((top - (frame.canvas.max.y - 9.0)).abs() < 1e-4, "{top}");
+        assert!(bottom >= frame.canvas.min.y, "{bottom}");
+        assert!((layout.origin.x - frame.left()).abs() < 1e-4);
+        // The readout starts past the block, and its middle sits on the
+        // canvas's middle rather than being stretched beside a taller grid.
+        assert!(layout.panel_x > layout.origin.x + BLOCK as f32 * layout.cell);
+        assert!((layout.score_y - (frame.canvas.center().y - 10.0)).abs() < 1e-4);
+        assert!(layout.read_y < frame.canvas.max.y, "{}", layout.read_y);
     }
 
     #[test]
     fn the_strip_stays_clear_of_the_statistics_panel() {
-        let layout = MatrixLayout::compute(Vec2::new(1600.0, 900.0));
         let widest = matrix::EXAMPLES
             .iter()
             .map(|entry| entry.trace(&PAM250).lookups.len())
             .max()
             .unwrap();
+        let layout = MatrixLayout::compute(&frame(), widest);
         let right = layout.strip_x(widest - 1) + layout.strip_step * 0.5;
-        assert!(right < 420.0, "the strip runs under the stat panel");
-        assert!(layout.strip_x(0) > layout.block_right());
+        assert!(right < 470.0, "the strip runs under the stat panel");
+        assert!(layout.strip_x(0) > layout.origin.x + BLOCK as f32 * layout.cell);
+        // The rule spans the strip and stops at its right edge.
+        assert!((layout.panel_x + layout.rule_width - right).abs() < 1e-4);
+    }
+
+    #[test]
+    fn the_three_lines_under_the_readout_sit_on_the_frame_footer() {
+        let frame = frame();
+        let layout = MatrixLayout::compute(&frame, 5);
+        assert!((layout.total_y - frame.foot.strip).abs() < 1e-4);
+        assert!((layout.flat_y - frame.foot.note).abs() < 1e-4);
+        assert!((layout.caption_y - frame.foot.closing).abs() < 1e-4);
+        // And the strip's scores clear the total below them.
+        assert!(layout.score_y > layout.total_y + 30.0);
     }
 
     #[test]

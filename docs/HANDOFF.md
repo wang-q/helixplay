@@ -12,19 +12,22 @@
 五十一屏、十类、每屏一张讲义卡；`fmt` / `clippy -D warnings` / 全量测试三条闸门全绿，
 屏上的数字与讲义里的事实按 `trace` 逐条对过一遍（2026-12-01 收口那一轮）。**讲义这一轴走完了**：
 十九讲读完，四个教学点全部落地（`REFERENCE.md` §2.15）；`pgr` 与 `nwr` 里能搬的都搬完了
-（清单在 §1.1 末段）。**画图的底子这一轴正在走**：版式层已覆盖二十二屏，还剩二十九屏是硬编码
+（清单在 §1.1 末段）。**画图的底子这一轴正在走**：版式层已覆盖二十八屏，还剩二十三屏是硬编码
 坐标（清单与判据见 §1.0 末段）。网页包 `dist-web/` 是 2026-12-02 02:35 编的
-（`tools/build_wasm.ps1 -Release`），编到 `lambda` 为止；之后六屏（`phred` / `phase` / `hwe` /
-`bwt` / `permutation` / `linkage`）的改动还没进包。浏览器里用户已手工看过几屏，不逐屏验收——
+（`tools/build_wasm.ps1 -Release`），编到 `lambda` 为止；之后十五屏（`phred` / `phase` /
+`hwe` / `bwt` / `permutation` / `linkage` / `fdr` / `likelihood` / `evalue` / `blosum` /
+`hmm` / `dnds` / `matrix` / `ld` / `coalescent`）的改动还没进包。浏览器里用户已手工看过几屏，不逐屏验收——
 场景还在完善，网页验收排在场景之后（§1.2 第一条）。
 
 **重心换了（2026-12-01，用户定）**：下一步不是再开算法屏，是先把画图的底子补上——图元、
 上下标、数学公式、演化树的画法。为此新开通用 crate `helixsvg` 与命令行 `hxs`，见 §1.0。
 
-**最近三笔是版式这一批**：`34b4942`（`bwt`）、`8a05bfd`（`permutation`）与 `ce7e9d0`
-（`linkage`）；同一批往前是 `0657ff4`（`phred` 与 `phase`）、`5eecb3f`（`hwe`）与 `ffe3962`
-（`lambda`）。**再往后三屏（`fdr` / `likelihood` / `evalue`）的迁移还在工作区里，`git log`
-查不到**——接手时先看 §1.0 那段，别以为 HEAD 就是全部。图元那一层是三笔：`2567120 Add helixsvg: a figure language, an SVG writer, and a
+**最近一笔是版式这一批**：`56bb424`（`fdr` / `likelihood` / `evalue`）；同一批往前是
+`34b4942`（`bwt`）、`8a05bfd`（`permutation`）与 `ce7e9d0`（`linkage`），再往前
+`0657ff4`（`phred` 与 `phase`）、`5eecb3f`（`hwe`）与 `ffe3962`（`lambda`）。**再往后六屏
+（`blosum` / `hmm` / `dnds` / `matrix` / `ld` / `coalescent`）的迁移还在工作区里，`git log`
+查不到**——接手时先看 §1.0 那段，
+别以为 HEAD 就是全部。图元那一层是三笔：`2567120 Add helixsvg: a figure language, an SVG writer, and a
 Bevy ink layer`（第三块 crate + `ink` + `mathgfx`，§1.0）、`c379645 Add the
 linkage-disequilibrium screen and the assembly skeleton view`（`ld` 屏 + `sbh` 的第三格旋钮，
 一次提交——两者共用 `scene/mod.rs` / `loc.rs` / `trace.rs` 与字体子集，拆开就没有能编译的
@@ -160,17 +163,28 @@ linkage-disequilibrium screen and the assembly skeleton view`（`ld` 屏 + `sbh`
     右栏，账本列宽从写死的 9 px 改成 `textgfx::width("0", Mono, text)`；内部节点的两个数改印在
     节点**右侧同基线**、根的概率也改印在根右，因为头顶只剩标题与图例）、`evalue`（**读数行落在
     `frame.foot.closing`、柱子吃到 `canvas.max.y`**，不是"填满画布"：这一屏只有一条结论句，
-    它要和别的屏的末句同高，见 `LESSONS.md` §76；两条虚线仍是 `Sprite`）。
-    **已迁二十二屏，余二十九屏**（`automaton`、`blosum`、`chain`、`cluster`、`coalescent`、`codon`、
-    `cover`、`digest`、`dnds`、`dotplot`、`frames`、`hmm`、`kmer`、`ld`、
-    `magic`、`matrix`、`microbe`、`motif`、`msa`、`net`、`poa`、`reversal`、`rna`、
-    `sbh`、`sketch`、`spectrum`、`taxonomy`、`tree`、`wave`）。点名用
+    它要和别的屏的末句同高，见 `LESSONS.md` §76；两条虚线仍是 `Sprite`）、`blosum`（块与 4×4
+    打分格是同一幅图的两半、两块都是固定密度，所以取 `Stage` 并把**一对**面板整体居中，
+    不去拉伸它们，见 `LESSONS.md` §77；计数列的高亮挪到 `band_y`/`band()` 上，原来那条带子
+    整整高出一行）、`hmm`（十二条逐列得分也是一幅图，`Stage`；格子宽度从舞台宽算出、整条带子
+    在舞台里竖向居中，十二列与二十三列两个样例因此落在同一高度）、`dnds`（两条序列铺满舞台、
+    密码子卡居中在序列下、账本进右栏；"按密码子数"那句从账本末行搬到 `frame.foot.strip`——
+    它是这一屏的算术行，见 `LESSONS.md` §78）、`matrix`（**`META.sheet` 又错了**：二十三行格子
+    要 598 px，`stage` 只有 370，右栏离格子 550 px；取 `Stage` 让格子量 `canvas` 的整高，读数栏
+    挂在格子右侧、三行取页脚高度，见 §80）、`ld`（四个站是一条链——格子 → D → r² → 曲线，
+    不是表加右栏，取 `Stage`；表贴 `frame.left()`，曲线最后量、吃掉右边剩下的宽度，见 §81）、
+    `coalescent`（树在舞台、合并账本进右栏、三条账目落页脚；树顶停在右栏第一条账目的线上，
+    不写"顶 + 常数"，见 §82）。
+    **已迁二十八屏，余二十三屏**（`automaton`、`chain`、`cluster`、`codon`、`cover`、`digest`、
+    `dotplot`、`frames`、`kmer`、`magic`、`microbe`、`motif`、`msa`、`net`、`poa`、`reversal`、
+    `rna`、`sbh`、`sketch`、`spectrum`、`taxonomy`、`tree`、`wave`）。点名用
     `grep -L "Frame::of" crates/helixplay-app/src/scene/*.rs`，但 `table.rs` 的四个客户
     （`dp` / `edit` / `align` / `splice`）要看 `table.rs` 那一行，别据文件名判。
-    下一批优先 `blosum`（21×21 网格 + 账本）、`hmm`（逐列表 + 账本）与 `dnds`（表 + 两笔账）：
-    三屏都是"表贴左、账本进右栏"的 `Board`，判据是 `LESSONS.md` §75 那一句——右边那块是
-    `HMM` 的逐列得分、`blosum` 的价目表，都是这张表**喂出来的**，不是它的另一列。
-    其余屏的 `META.sheet` 是初判，迁到那一屏时再定（这一轮三屏里两屏初判是错的，见 §75）。
+    下一批优先 `cluster`（点云 + SSE 阶梯）、`dotplot`（点阵 + 对角线）、`msa`（块 + 引导树）：
+    共同点是"一幅图加它自己的标签，没有右栏可放"，都先跑一次 `--outline` 再决定 `Sheet`。
+    特殊的几屏（`codon` 轮盘、`frames` 六行、`spectrum` / `microbe` 两张频谱）留到最后——
+    它们的画布是几何算出来的，`Frame` 只能管住标题与页脚。
+    其余屏的 `META.sheet` 是初判，迁到那一屏时再定（前两轮里五屏初判错了三屏，见 §75）。
     `--outline` 画区域边框，量的时候用；
     参考线只画两端 44 px（整屏线会压在字上，像删除线）。判据在 `LESSONS.md` §65。
   - `helixsvg/src/font.rs` + `assets/fonts/metrics.tsv`：正文的**字宽与升降部**从字体表来，
@@ -190,8 +204,8 @@ linkage-disequilibrium screen and the assembly skeleton view`（`ld` 屏 + `sbh`
   `a_row_puts_its_label_and_its_values_on_one_line` 里，都不必靠截图判断对错。
 - 下一步顺序：**逐屏把 `Text2d` 换成 `textgfx`，同时把这一屏接到版式上**（`fitch`、`nj`、
   `dispersion`、比对表的四屏、`change`、`tour`、`profile`、`fst`、`quant`、`lambda`、`phred`、
-  `phase`、`hwe`、`bwt`、`permutation`、`linkage`、`fdr`、`likelihood` 与 `evalue` 已通，见上；
-  剩下的二十九屏一屏一屏来，
+  `phase`、`hwe`、`bwt`、`permutation`、`linkage`、`fdr`、`likelihood`、`evalue`、`blosum`、`hmm`、`dnds`、`matrix`、`ld` 与 `coalescent` 已通，见上；
+  剩下的二十三屏一屏一屏来，
   点名与建议见上一段），`Run::draw` 换 `Text2d`
   之后按 `--screenshot` 核一遍——包围盒中心换成基线，文字整体上移 `(ascent − descent)/2` em，
   正文 0.4、等宽 0.335）→ tidy-tree / chronogram 两种布局。迁移时有三件事顺手一起做：

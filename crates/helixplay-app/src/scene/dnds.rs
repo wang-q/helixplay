@@ -22,14 +22,28 @@
 use std::any::Any;
 
 use bevy::prelude::*;
-use bevy::sprite::Anchor;
 use helixplay_core::dnds::{self, Example, Stage, Verdict};
+use helixsvg::Anchor;
 
 use crate::cli::Options;
+use crate::layout::{Frame, Sheet};
 use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
+use crate::textgfx::{self, Face, Run};
 use crate::theme;
+
+/// Two sequences and the codon being read on the left, the ledger they feed on
+/// the right: a table and its running total, so a board.
+const SHEET: Sheet = Sheet::Board;
+
+/// Room at either end of the sequence band.
+const SEQ_INSET: f32 = 12.0;
+/// Extra space between codons in the band.
+const CODON_GAP: f32 = 10.0;
+/// Widest the card's own copy gets: its sites line is the longest of the four,
+/// and the card is centred on this so it sits under the middle of the band.
+const CARD_W: f32 = 404.0;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -40,7 +54,7 @@ pub static META: Meta = Meta {
         "数密码子会把净化看成正选择",
         "counting codons reads purifying selection as positive",
     ),
-    sheet: crate::layout::Sheet::Board,
+    sheet: SHEET,
     category: Category::Population,
     aliases: &[
         "dnds",
@@ -97,10 +111,18 @@ pub struct Board {
     pub index_y: f32,
     /// Height of the band over the codon being read.
     pub band_y: f32,
+    /// How tall that band is: from the first row to the acids under it.
+    pub band_height: f32,
     /// Left edge of the card.
     pub card_x: f32,
+    /// Left edge of the legend on the card's heading row. It is placed by its
+    /// left edge, not by its right: the line is longer in Chinese than in
+    /// English, and a run set East from here would change where it starts.
+    pub legend_x: f32,
     /// Heading over the card and the ledger.
     pub head_y: f32,
+    /// The two species labels over the triplets.
+    pub label_y: f32,
     /// The two triplets in the card.
     pub codon_y: f32,
     /// How far right of the first triplet the second one sits.
@@ -117,7 +139,7 @@ pub struct Board {
     pub path_y: f32,
     /// Distance between path lines.
     pub path_gap: f32,
-    /// Left edge of the ledger.
+    /// Left edge of the ledger, in the rail.
     pub ledger_x: f32,
     /// The first value column.
     pub site_x: f32,
@@ -139,50 +161,81 @@ pub struct Board {
     pub distance_y: f32,
     /// The ratio.
     pub omega_y: f32,
-    /// What counting codons would have said.
-    pub naive_y: f32,
+    /// What counting codons would have said: the screen's arithmetic line.
+    pub naive_line: f32,
     /// The line that explains the current codon.
-    pub note_y: f32,
+    pub note_line: f32,
     /// The verdict, once there is one.
-    pub closing_y: f32,
+    pub closing_line: f32,
+    /// Left edge of the three full-width lines under the picture.
+    pub label_x: f32,
 }
 
 impl Board {
-    /// Places the band, the card and the ledger, clear of the HUD.
-    pub fn compute(_window: Vec2) -> Self {
+    /// Lays the band out across the stage and the ledger down the rail.
+    ///
+    /// The band is the one element that is as wide as the screen: forty-five
+    /// bases at the pitch they need. The card below it is only as wide as its
+    /// longest line, so it is centred under the band rather than left against
+    /// the margin with a third of the screen empty beside it. The ledger goes
+    /// in the rail, where its totals line up as a column of their own.
+    pub fn compute(frame: &Frame, bases: usize, codons: usize) -> Self {
+        let stage = frame.stage;
+        let rail = frame.rail.unwrap_or(stage);
+        let span = (stage.width() - 2.0 * SEQ_INSET).max(1.0);
+        let gaps = codons.saturating_sub(1) as f32 * CODON_GAP;
+        let base_pitch = if bases > 1 {
+            ((span - gaps) / (bases - 1) as f32).clamp(14.0, 26.0)
+        } else {
+            0.0
+        };
+        let ref_y = stage.max.y - 10.0;
+        let var_y = ref_y - 28.0;
+        let acid_y = var_y - 26.0;
+        let index_y = acid_y - 24.0;
+        // The card starts a clear line under the numbers, then runs down in
+        // even steps: labels, triplets, acids, sites, split, two paths.
+        let head_y = index_y - 32.0;
+        let label_y = head_y - 30.0;
+        let codon_y = label_y - 34.0;
+        let card_x = stage.min.x + (stage.width() - CARD_W).max(0.0) * 0.5;
         Self {
-            seq_x: -752.0,
-            base_pitch: 18.0,
-            codon_gap: 10.0,
-            ref_y: 336.0,
-            var_y: 306.0,
-            acid_y: 276.0,
-            index_y: 252.0,
-            band_y: 296.0,
-            card_x: -752.0,
-            head_y: 240.0,
-            codon_y: 178.0,
+            seq_x: stage.min.x + SEQ_INSET + base_pitch * 0.5,
+            base_pitch,
+            codon_gap: CODON_GAP,
+            ref_y,
+            var_y,
+            acid_y,
+            index_y,
+            band_y: (ref_y + acid_y) * 0.5,
+            band_height: (ref_y - acid_y + 22.0).max(40.0),
+            card_x,
+            legend_x: stage.max.x - 286.0,
+            head_y,
+            label_y,
+            codon_y,
             codon_gap_x: 200.0,
-            card_acid_y: 138.0,
-            sites_y: 96.0,
-            split_y: 60.0,
+            card_acid_y: codon_y - 32.0,
+            sites_y: codon_y - 64.0,
+            split_y: codon_y - 96.0,
             split_x: 200.0,
-            path_y: 20.0,
-            path_gap: 24.0,
-            ledger_x: 40.0,
-            site_x: 300.0,
-            change_x: 440.0,
-            ledger_head_y: 202.0,
-            ledger_rule_y: 186.0,
-            ledger_top: 158.0,
+            path_y: codon_y - 126.0,
+            path_gap: 22.0,
+            ledger_x: rail.min.x,
+            site_x: rail.min.x + 150.0,
+            change_x: rail.min.x + 320.0,
+            ledger_head_y: head_y,
+            ledger_rule_y: head_y - 16.0,
+            ledger_top: head_y - 42.0,
             ledger_gap: 38.0,
-            sum_y: 90.0,
-            proportion_y: 50.0,
-            distance_y: 16.0,
-            omega_y: -28.0,
-            naive_y: -74.0,
-            note_y: -150.0,
-            closing_y: -192.0,
+            sum_y: head_y - 108.0,
+            proportion_y: head_y - 144.0,
+            distance_y: head_y - 178.0,
+            omega_y: head_y - 214.0,
+            naive_line: frame.foot.strip,
+            note_line: frame.foot.note,
+            closing_line: frame.foot.closing,
+            label_x: frame.left(),
         }
     }
 
@@ -217,7 +270,9 @@ impl State {
         let index = 0;
         let trace = dnds::trace(dnds::EXAMPLES[index]);
         let window = Vec2::new(1600.0, 900.0);
-        let board = Board::compute(window);
+        let example = dnds::EXAMPLES[index];
+        let board =
+            Board::compute(&Frame::of(window, SHEET), example.bases(), example.codons());
         Self {
             index,
             trace,
@@ -235,7 +290,12 @@ impl State {
     /// Rebuilds the run after the example changed.
     fn rebuild(&mut self) {
         self.trace = dnds::trace(self.example());
-        self.board = Board::compute(self.window);
+        let example = self.example();
+        self.board = Board::compute(
+            &Frame::of(self.window, SHEET),
+            example.bases(),
+            example.codons(),
+        );
         self.revision += 1;
     }
 }
@@ -381,7 +441,12 @@ impl Driver for State {
 
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.window = ctx.window;
-        self.board = Board::compute(ctx.window);
+        let example = self.example();
+        self.board = Board::compute(
+            &Frame::of(ctx.window, SHEET),
+            example.bases(),
+            example.codons(),
+        );
         draw(ctx, self);
     }
 
@@ -795,7 +860,18 @@ pub enum Part {
     Closing,
 }
 
+/// Which face a label is set in.
+fn face(mono: bool) -> Face {
+    if mono { Face::Mono } else { Face::Ui }
+}
+
+/// The baseline of a line given by its vertical middle.
+fn line(at: Vec2, mono: bool, size: f32) -> Vec2 {
+    Vec2::new(at.x, textgfx::baseline_of_middle(at.y, face(mono), size))
+}
+
 /// Spawns one line the sync system rewrites.
+#[allow(clippy::too_many_arguments)]
 fn spawn_text(
     ctx: &mut BuildCtx,
     mono: bool,
@@ -805,24 +881,12 @@ fn spawn_text(
     at: Vec2,
     part: Part,
 ) {
-    let font = if mono {
-        ctx.mono.clone()
-    } else {
-        ctx.font.clone()
-    };
-    ctx.commands.spawn((
-        Text2d::new(String::new()),
-        TextFont {
-            font: font.into(),
-            font_size: size.into(),
-            ..default()
-        },
-        TextColor(color),
+    Run::new("", face(mono), size, color).draw(
+        ctx,
+        line(at, mono, size),
         anchor,
-        Transform::from_xyz(at.x, at.y, 1.0),
-        part,
-        ViewMarker::Dnds,
-    ));
+        (part, ViewMarker::Dnds),
+    );
 }
 
 /// Spawns a fixed label the sync system never touches.
@@ -835,23 +899,12 @@ fn spawn_label(
     anchor: Anchor,
     at: Vec2,
 ) {
-    let font = if mono {
-        ctx.mono.clone()
-    } else {
-        ctx.font.clone()
-    };
-    ctx.commands.spawn((
-        Text2d::new(body.to_owned()),
-        TextFont {
-            font: font.into(),
-            font_size: size.into(),
-            ..default()
-        },
-        TextColor(color),
+    Run::new(body, face(mono), size, color).draw(
+        ctx,
+        line(at, mono, size),
         anchor,
-        Transform::from_xyz(at.x, at.y, 1.0),
         ViewMarker::Dnds,
-    ));
+    );
 }
 
 fn draw(ctx: &mut BuildCtx, state: &State) {
@@ -863,7 +916,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
     ctx.commands.spawn((
         Sprite {
             color: Color::NONE,
-            custom_size: Some(Vec2::new(board.band_width(), 112.0)),
+            custom_size: Some(Vec2::new(board.band_width(), board.band_height)),
             ..default()
         },
         Transform::from_xyz(board.codon_x(0), board.band_y, 0.5),
@@ -883,7 +936,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
                 true,
                 24.0,
                 theme::TEXT_SECONDARY,
-                Anchor::CENTER,
+                Anchor::Center,
                 Vec2::new(board.base_x(index), y),
                 part,
             );
@@ -895,7 +948,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
             true,
             15.0,
             theme::TEXT_DIM,
-            Anchor::CENTER,
+            Anchor::Center,
             Vec2::new(board.codon_x(codon), board.acid_y),
             Part::Acid(codon),
         );
@@ -906,7 +959,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
                 true,
                 11.0,
                 theme::TEXT_DIM.with_alpha(0.7),
-                Anchor::CENTER,
+                Anchor::Center,
                 Vec2::new(board.codon_x(codon), board.index_y),
             );
         }
@@ -922,8 +975,8 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
         false,
         14.0,
         theme::TEXT_DIM,
-        Anchor::CENTER_LEFT,
-        Vec2::new(248.0, board.ref_y),
+        Anchor::West,
+        Vec2::new(board.legend_x, board.head_y),
     );
 
     // The card: heading, the two triplets, the two amino acids.
@@ -932,7 +985,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
         false,
         15.0,
         theme::TEXT_DIM,
-        Anchor::CENTER_LEFT,
+        Anchor::West,
         Vec2::new(board.card_x, board.head_y),
         Part::CardHead,
     );
@@ -945,8 +998,8 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
             false,
             13.0,
             theme::TEXT_DIM.with_alpha(0.8),
-            Anchor::CENTER_LEFT,
-            Vec2::new(board.card_x + x, board.codon_y + 38.0),
+            Anchor::West,
+            Vec2::new(board.card_x + x, board.label_y),
             part,
         );
     }
@@ -955,7 +1008,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
         true,
         46.0,
         theme::TEXT,
-        Anchor::CENTER_LEFT,
+        Anchor::West,
         Vec2::new(board.card_x, board.codon_y),
         Part::CardRef,
     );
@@ -964,7 +1017,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
         true,
         28.0,
         theme::TEXT_DIM,
-        Anchor::CENTER,
+        Anchor::Center,
         Vec2::new(
             board.card_x + board.codon_gap_x / 2.0 + 4.0,
             board.codon_y + 6.0,
@@ -976,7 +1029,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
         true,
         46.0,
         theme::TEXT,
-        Anchor::CENTER_LEFT,
+        Anchor::West,
         Vec2::new(board.card_x + board.codon_gap_x, board.codon_y),
         Part::CardVar,
     );
@@ -985,7 +1038,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
         true,
         22.0,
         theme::TEXT_SECONDARY,
-        Anchor::CENTER_LEFT,
+        Anchor::West,
         Vec2::new(board.card_x, board.card_acid_y),
         Part::CardRefAcid,
     );
@@ -994,7 +1047,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
         true,
         22.0,
         theme::WARM,
-        Anchor::CENTER_LEFT,
+        Anchor::West,
         Vec2::new(board.card_x + board.codon_gap_x, board.card_acid_y),
         Part::CardVarAcid,
     );
@@ -1003,7 +1056,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
         false,
         19.0,
         theme::TEXT_SECONDARY,
-        Anchor::CENTER_LEFT,
+        Anchor::West,
         Vec2::new(board.card_x, board.sites_y),
         Part::Sites,
     );
@@ -1012,7 +1065,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
         false,
         20.0,
         theme::MATCH,
-        Anchor::CENTER_LEFT,
+        Anchor::West,
         Vec2::new(board.card_x, board.split_y),
         Part::SplitSyn,
     );
@@ -1021,7 +1074,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
         false,
         20.0,
         theme::MISS,
-        Anchor::CENTER_LEFT,
+        Anchor::West,
         Vec2::new(board.card_x + board.split_x, board.split_y),
         Part::SplitNon,
     );
@@ -1031,7 +1084,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
             false,
             16.0,
             theme::TEXT_DIM,
-            Anchor::CENTER_LEFT,
+            Anchor::West,
             Vec2::new(board.card_x, board.path_y - index as f32 * board.path_gap),
             part,
         );
@@ -1043,7 +1096,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
         false,
         15.0,
         theme::TEXT_DIM,
-        Anchor::CENTER_LEFT,
+        Anchor::West,
         Vec2::new(board.ledger_x, board.head_y),
         Part::LedgerHead,
     );
@@ -1054,7 +1107,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
             false,
             13.0,
             theme::TEXT_DIM,
-            Anchor::CENTER,
+            Anchor::Center,
             Vec2::new(x, board.ledger_head_y),
         );
     }
@@ -1065,7 +1118,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
             false,
             19.0,
             theme::TEXT_SECONDARY,
-            Anchor::CENTER_LEFT,
+            Anchor::West,
             Vec2::new(
                 board.ledger_x,
                 board.ledger_top - index as f32 * board.ledger_gap,
@@ -1116,7 +1169,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
             true,
             24.0,
             color,
-            Anchor::CENTER,
+            Anchor::Center,
             Vec2::new(x, y),
             part,
         );
@@ -1126,7 +1179,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
         false,
         13.0,
         theme::TEXT_DIM,
-        Anchor::CENTER_LEFT,
+        Anchor::West,
         Vec2::new(board.ledger_x, board.sum_y),
         Part::SitesSum,
     );
@@ -1139,7 +1192,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
             true,
             20.0,
             theme::TEXT_SECONDARY,
-            Anchor::CENTER_LEFT,
+            Anchor::West,
             Vec2::new(board.ledger_x, y),
             part,
         );
@@ -1149,7 +1202,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
         true,
         32.0,
         theme::ACCENT,
-        Anchor::CENTER_LEFT,
+        Anchor::West,
         Vec2::new(board.ledger_x, board.omega_y),
         Part::Omega,
     );
@@ -1158,7 +1211,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
         false,
         20.0,
         theme::ACCENT,
-        Anchor::CENTER_LEFT,
+        Anchor::West,
         Vec2::new(board.ledger_x + 250.0, board.omega_y),
         Part::Verdict,
     );
@@ -1167,23 +1220,23 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
         false,
         16.0,
         theme::WARM,
-        Anchor::CENTER_LEFT,
-        Vec2::new(board.ledger_x, board.naive_y),
+        Anchor::West,
+        Vec2::new(board.label_x, board.naive_line),
         Part::Naive,
     );
 
     // The two lines at the foot of the screen.
     for (part, y, color) in [
-        (Part::Note, board.note_y, theme::TEXT_SECONDARY),
-        (Part::Closing, board.closing_y, theme::TEXT_DIM),
+        (Part::Note, board.note_line, theme::TEXT_SECONDARY),
+        (Part::Closing, board.closing_line, theme::TEXT_DIM),
     ] {
         spawn_text(
             ctx,
             false,
             17.0,
             color,
-            Anchor::CENTER_LEFT,
-            Vec2::new(board.card_x, y),
+            Anchor::West,
+            Vec2::new(board.label_x, y),
             part,
         );
     }
@@ -1196,7 +1249,10 @@ pub fn sync(
     playback: Res<Playback>,
     loc: Res<Loc>,
     mut shapes: Query<(&Shape, &mut Sprite, &mut Transform)>,
-    mut parts: Query<(&Part, &mut Text2d, &mut TextColor), Without<Shape>>,
+    mut parts: Query<
+        (&Part, &mut Text2d, &mut TextColor, &mut Transform),
+        Without<Shape>,
+    >,
 ) {
     let Some(state) = demo.driver::<State>() else {
         return;
@@ -1230,7 +1286,7 @@ pub fn sync(
         }
     }
 
-    for (part, mut text, mut color) in &mut parts {
+    for (part, mut text, mut color, mut transform) in &mut parts {
         match *part {
             Part::RefBase(index) | Part::VarBase(index) => {
                 let first = example.reference[index / 3].as_bytes()[index % 3] as char;
@@ -1301,6 +1357,22 @@ pub fn sync(
                 if text.0 != wanted {
                     text.0 = wanted.to_owned();
                 }
+                // Empty on the first frame, so its width moves the middle.
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Mono,
+                    line(
+                        Vec2::new(
+                            board.card_x + board.codon_gap_x / 2.0 + 4.0,
+                            board.codon_y + 6.0,
+                        ),
+                        true,
+                        28.0,
+                    ),
+                    Anchor::Center,
+                    28.0,
+                );
             }
             Part::CardRef | Part::CardVar => {
                 let wanted = match codon {
@@ -1422,6 +1494,28 @@ pub fn sync(
                 if text.0 != wanted {
                     text.0 = wanted;
                 }
+                // Centred under its heading, and born empty: the value's width
+                // decides its left edge, so it goes back on the column every
+                // frame.
+                let row = if matches!(*part, Part::CellSynSites | Part::CellSynChanges) {
+                    board.ledger_top
+                } else {
+                    board.ledger_top - board.ledger_gap
+                };
+                let column = if matches!(*part, Part::CellSynSites | Part::CellNonSites)
+                {
+                    board.site_x
+                } else {
+                    board.change_x
+                };
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Mono,
+                    line(Vec2::new(column, row), true, 24.0),
+                    Anchor::Center,
+                    24.0,
+                );
             }
             Part::SitesSum => {
                 let wanted = sum_text(step.tally, lang);
@@ -1612,13 +1706,39 @@ mod tests {
 
     #[test]
     fn the_band_covers_the_codon_it_is_reading() {
-        let board = Board::compute(Vec2::new(1600.0, 900.0));
-        // The first codon starts at the left margin, the last one stays well
-        // inside the statistics card on the right.
-        assert!((board.base_x(0) - board.seq_x).abs() < f32::EPSILON);
-        assert!(board.base_x(44) < 500.0);
-        // And the band is wider than the three bases it covers, so the gaps
-        // inside a codon are inside the band too.
+        let example = &EXAMPLES[0];
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let board = Board::compute(&frame, example.bases(), example.codons());
+        // The band spans the stage, first base to last.
+        assert!(board.base_x(0) > frame.stage.min.x);
+        assert!(board.base_x(example.bases() - 1) < frame.stage.max.x);
+        // And it is wider than the three bases it covers, so the gaps inside a
+        // codon are inside the band too.
         assert!(board.band_width() > board.base_pitch * 2.0);
+    }
+
+    /// The two columns keep to their regions: nothing under the band is drawn
+    /// across the rail, nothing in the rail crosses into the stage.
+    #[test]
+    fn the_card_and_the_ledger_keep_to_their_columns() {
+        let example = &EXAMPLES[0];
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let board = Board::compute(&frame, example.bases(), example.codons());
+        let rail = frame.rail.expect("a board has a rail");
+        // The card sits inside the stage, the ledger inside the rail.
+        assert!(board.card_x >= frame.stage.min.x);
+        assert!(board.card_x + CARD_W <= frame.stage.max.x);
+        assert!(board.ledger_x >= rail.min.x);
+        // Both values columns and the verdict stay inside the rail's right
+        // edge, where the statistics card above them ends.
+        assert!(board.change_x + 40.0 < rail.max.x, "{}", board.change_x);
+        assert!(board.ledger_x + 250.0 + 90.0 < rail.max.x);
+        // The picture stops above the arithmetic line, and the three lines
+        // sit on the frame's footer.
+        let bottom = board.path_y - board.path_gap - 10.0;
+        assert!(bottom > frame.foot.strip, "{bottom}");
+        assert!(board.omega_y - 20.0 > frame.foot.strip);
+        assert!((board.naive_line - frame.foot.strip).abs() < 1e-4);
+        assert!((board.closing_line - frame.foot.closing).abs() < 1e-4);
     }
 }

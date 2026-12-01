@@ -15,14 +15,20 @@
 use std::any::Any;
 
 use bevy::prelude::*;
-use bevy::sprite::Anchor;
 use helixplay_core::blosum::{self, Counts, Example, LETTERS, ROWS, SIDE, Stage, Trace};
+use helixsvg::Anchor;
 
 use crate::cli::Options;
+use crate::layout::{Frame, Sheet};
 use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
+use crate::textgfx::{self, Face, Run};
 use crate::theme;
+
+/// The block and the table it feeds are one picture in two panels, side by
+/// side and centred, so one sheet with nothing in a right column.
+const SHEET: Sheet = Sheet::Stage;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -33,7 +39,7 @@ pub static META: Meta = Meta {
         "分数是比随机多多少，不是数了多少",
         "a score says how much more often than chance, not how often",
     ),
-    sheet: crate::layout::Sheet::Board,
+    sheet: SHEET,
     category: Category::Pairwise,
     aliases: &["blosum", "log-odds", "logodds", "blosum62", "scoring"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
@@ -65,6 +71,14 @@ const HANDOUT_3: Phrase = Phrase::new(
     "Three steps: count, divide by chance, take 2·log2. One time over is 0, twice over +2. The real table counts hundreds of thousands of blocks, clustered above 62% first - unclustered, the diagonal swamps all (second example).",
 );
 
+/// Room left of the 4x4 grid for the letters naming its rows.
+const LABEL_PAD: f32 = 56.0;
+/// Gap between the two panels.
+const PANEL_GAP: f32 = 120.0;
+/// Distance between block columns: wide enough that ten of them read as ten
+/// columns rather than one run of letters, narrow enough to stay a block.
+const BLOCK_STEP: f32 = 76.0;
+
 /// Geometry of the block and the grid.
 #[derive(Clone, Copy)]
 pub struct Board {
@@ -86,16 +100,18 @@ pub struct Board {
     pub grid_gap: f32,
     /// Size of one grid cell.
     pub cell: Vec2,
-    /// Height of the two panel headings.
-    pub heading_y: f32,
-    /// Height of the column numbers and the grid's column headings.
-    pub header_y: f32,
-    /// Height of the arithmetic line.
-    pub strip_y: f32,
-    /// Height of the line under it.
-    pub note_y: f32,
-    /// Height of the closing line.
-    pub closing_y: f32,
+    /// Left edge of every full-width line: the footers.
+    pub label_x: f32,
+    /// Baseline of the two panel headings.
+    pub heading_line: f32,
+    /// Baseline of the column numbers and the grid's column headings.
+    pub header_line: f32,
+    /// Baseline of the arithmetic line.
+    pub strip_line: f32,
+    /// Baseline of the line under it.
+    pub note_line: f32,
+    /// Baseline of the closing line.
+    pub closing_line: f32,
     /// Font size for grid numbers.
     pub number: f32,
     /// Font size for labels and captions.
@@ -105,23 +121,41 @@ pub struct Board {
 }
 
 impl Board {
-    /// Places the block and the grid, clear of the title and statistics cards.
-    pub fn compute(_window: Vec2) -> Self {
+    /// Centres the two panels in the stage and puts the three lines on the
+    /// frame's footer.
+    ///
+    /// Neither panel grows to fill the width: the block is ten columns of
+    /// letters and the grid is four of numbers, and both get harder to read
+    /// when they are spread apart. So the pair is laid out at its own size and
+    /// the whole of it centred, which leaves equal margins instead of one
+    /// stranded band on the right.
+    pub fn compute(frame: &Frame, columns: usize) -> Self {
+        let stage = frame.stage;
+        let heading_line = frame.head;
+        let header_line = heading_line - 30.0;
+        let top = header_line - 38.0;
+        let grid_step = 100.0;
+        let cell = Vec2::new(96.0, 62.0);
+        let block_w = (columns.max(2) as f32 - 1.0) * BLOCK_STEP + 34.0;
+        let grid_w = LABEL_PAD + 3.0 * grid_step + cell.x;
+        let total = block_w + PANEL_GAP + grid_w;
+        let left = stage.min.x + (stage.width() - total).max(0.0) * 0.5;
         Self {
-            block_left: -715.0,
-            block_step: 50.0,
-            block_top: 254.0,
-            block_gap: 34.0,
-            grid_left: 88.0,
-            grid_step: 100.0,
-            grid_top: 254.0,
-            grid_gap: 62.0,
-            cell: Vec2::new(96.0, 58.0),
-            heading_y: 322.0,
-            header_y: 292.0,
-            strip_y: -30.0,
-            note_y: -72.0,
-            closing_y: -120.0,
+            block_left: left + 17.0,
+            block_step: BLOCK_STEP,
+            block_top: top,
+            block_gap: 44.0,
+            grid_left: left + block_w + PANEL_GAP + LABEL_PAD + cell.x * 0.5,
+            grid_step,
+            grid_top: top - 2.0,
+            grid_gap: 70.0,
+            cell,
+            label_x: frame.left(),
+            heading_line,
+            header_line,
+            strip_line: frame.foot.strip,
+            note_line: frame.foot.note,
+            closing_line: frame.foot.closing,
             number: 20.0,
             text: 15.0,
             small: 12.0,
@@ -136,6 +170,17 @@ impl Board {
     /// Centre of one block row.
     pub fn block_y(&self, row: usize) -> f32 {
         self.block_top - row as f32 * self.block_gap
+    }
+
+    /// Height of the band marking the column being counted: the six rows plus
+    /// the letters' own height, not six whole gaps.
+    pub fn band(&self) -> f32 {
+        (ROWS as f32 - 1.0) * self.block_gap + 30.0
+    }
+
+    /// Middle of the block, where the band sits.
+    pub fn band_y(&self) -> f32 {
+        self.block_top - (ROWS as f32 - 1.0) * self.block_gap * 0.5
     }
 
     /// Centre of one grid column.
@@ -164,7 +209,8 @@ impl State {
         let index = 0;
         let trace = blosum::trace(blosum::EXAMPLES[index]);
         let window = Vec2::new(1600.0, 900.0);
-        let board = Board::compute(window);
+        let board =
+            Board::compute(&Frame::of(window, SHEET), blosum::EXAMPLES[index].columns());
         Self {
             index,
             trace,
@@ -182,7 +228,8 @@ impl State {
     /// Rebuilds the run after the example changed.
     fn rebuild(&mut self) {
         self.trace = blosum::trace(self.example());
-        self.board = Board::compute(self.window);
+        self.board =
+            Board::compute(&Frame::of(self.window, SHEET), self.example().columns());
         self.revision += 1;
     }
 
@@ -481,7 +528,8 @@ impl Driver for State {
 
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.window = ctx.window;
-        self.board = Board::compute(ctx.window);
+        self.board =
+            Board::compute(&Frame::of(ctx.window, SHEET), self.example().columns());
         draw(ctx, self);
     }
 
@@ -576,175 +624,158 @@ pub enum Part {
 
 fn draw(ctx: &mut BuildCtx, state: &State) {
     let board = state.board;
-    let font = ctx.font;
-    let mono = ctx.mono;
-    let commands = &mut *ctx.commands;
     let example = state.example();
     let lang = ctx.lang;
     let columns = example.columns();
 
-    // Panel headings.
+    // Panel headings, each over the left edge of its own panel.
     for (x, phrase) in [
-        (board.block_left, BLOCK_HEAD),
-        (board.grid_left, TABLE_HEAD),
+        (board.block_left - 17.0, BLOCK_HEAD),
+        (board.grid_left - LABEL_PAD, TABLE_HEAD),
     ] {
-        commands.spawn((
-            Text2d::new(phrase.get(lang)),
-            TextFont {
-                font: font.clone().into(),
-                font_size: board.text.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(x - 24.0, board.heading_y, 1.0),
+        Run::new(phrase.get(lang), Face::Ui, board.text, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::new(x, board.heading_line),
+            Anchor::West,
             ViewMarker::Blosum,
-        ));
+        );
     }
 
     // The band that follows the column being counted, drawn first so the
     // letters sit on top of it.
-    commands.spawn((
+    ctx.commands.spawn((
         Sprite {
             color: Color::NONE,
-            custom_size: Some(Vec2::new(44.0, board.block_gap * ROWS as f32)),
+            custom_size: Some(Vec2::new(44.0, board.band())),
             ..default()
         },
-        Transform::from_xyz(
-            board.block_x(0),
-            board.block_top - 1.5 * board.block_gap,
-            0.4,
-        ),
+        Transform::from_xyz(board.block_x(0), board.band_y(), 0.4),
         Shape::Cursor,
         ViewMarker::Blosum,
     ));
 
     // Column numbers, then the block itself.
+    let letter_size = board.number * 0.85;
     for column in 0..columns {
-        commands.spawn((
-            Text2d::new((column + 1).to_string()),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: board.small.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER,
-            Transform::from_xyz(board.block_x(column), board.header_y, 1.0),
+        Run::new(
+            &(column + 1).to_string(),
+            Face::Mono,
+            board.small,
+            theme::TEXT_DIM,
+        )
+        .draw(
+            ctx,
+            Vec2::new(
+                board.block_x(column),
+                textgfx::baseline_of_middle(board.header_line, Face::Mono, board.small),
+            ),
+            Anchor::Center,
             ViewMarker::Blosum,
-        ));
+        );
         for row in 0..ROWS {
-            commands.spawn((
-                Text2d::new(example.letter(row, column).to_string()),
-                TextFont {
-                    font: mono.clone().into(),
-                    font_size: (board.number * 0.85).into(),
-                    ..default()
-                },
-                TextColor(theme::TEXT_SECONDARY),
-                Anchor::CENTER,
-                Transform::from_xyz(board.block_x(column), board.block_y(row), 1.0),
-                Part::Letter { column },
-                ViewMarker::Blosum,
-            ));
+            let y = board.block_y(row);
+            Run::new(
+                &example.letter(row, column).to_string(),
+                Face::Mono,
+                letter_size,
+                theme::TEXT_SECONDARY,
+            )
+            .draw(
+                ctx,
+                Vec2::new(
+                    board.block_x(column),
+                    textgfx::baseline_of_middle(y, Face::Mono, letter_size),
+                ),
+                Anchor::Center,
+                (Part::Letter { column }, ViewMarker::Blosum),
+            );
         }
     }
 
     // The grid: four columns and four rows of pairs, header letters on the
     // top and the left, and the numbers in between.
     for (index, letter) in LETTERS.iter().enumerate() {
-        commands.spawn((
-            Text2d::new(letter.to_string()),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: board.text.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_SECONDARY),
-            Anchor::CENTER_RIGHT,
-            Transform::from_xyz(board.grid_x(0) - 56.0, board.grid_y(index), 1.0),
+        Run::new(
+            &letter.to_string(),
+            Face::Mono,
+            board.text,
+            theme::TEXT_SECONDARY,
+        )
+        .draw(
+            ctx,
+            Vec2::new(
+                board.grid_left - LABEL_PAD,
+                textgfx::baseline_of_middle(board.grid_y(index), Face::Mono, board.text),
+            ),
+            Anchor::East,
             ViewMarker::Blosum,
-        ));
-        commands.spawn((
-            Text2d::new(letter.to_string()),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: board.text.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_SECONDARY),
-            Anchor::CENTER,
-            Transform::from_xyz(board.grid_x(index), board.header_y, 1.0),
-            Part::ColumnHead { index },
-            ViewMarker::Blosum,
-        ));
+        );
         for other in 0..SIDE {
-            commands.spawn((
+            let at = Vec2::new(board.grid_x(other), board.grid_y(index));
+            ctx.commands.spawn((
                 Sprite {
                     color: theme::NEUTRAL,
                     custom_size: Some(board.cell),
                     ..default()
                 },
-                Transform::from_xyz(board.grid_x(other), board.grid_y(index), 0.5),
+                Transform::from_xyz(at.x, at.y, 0.5),
                 Shape::Cell { x: other, y: index },
                 ViewMarker::Blosum,
             ));
-            commands.spawn((
-                Text2d::new("0"),
-                TextFont {
-                    font: mono.clone().into(),
-                    font_size: board.number.into(),
-                    ..default()
-                },
-                TextColor(theme::TEXT),
-                Anchor::CENTER,
-                Transform::from_xyz(board.grid_x(other), board.grid_y(index), 2.0),
-                Part::Value { x: other, y: index },
-                ViewMarker::Blosum,
-            ));
+            Run::new("0", Face::Mono, board.number, theme::TEXT).draw(
+                ctx,
+                Vec2::new(
+                    at.x,
+                    textgfx::baseline_of_middle(at.y, Face::Mono, board.number),
+                ),
+                Anchor::Center,
+                (Part::Value { x: other, y: index }, ViewMarker::Blosum),
+            );
         }
+    }
+    // The four letters naming the grid's columns: one each, over the cells,
+    // and they grow a frequency beside themselves at the division.
+    for (index, letter) in LETTERS.iter().enumerate() {
+        Run::new(
+            &letter.to_string(),
+            Face::Mono,
+            board.text,
+            theme::TEXT_SECONDARY,
+        )
+        .draw(
+            ctx,
+            Vec2::new(
+                board.grid_x(index),
+                textgfx::baseline_of_middle(board.header_line, Face::Mono, board.text),
+            ),
+            Anchor::Center,
+            (Part::ColumnHead { index }, ViewMarker::Blosum),
+        );
     }
 
     // The arithmetic line under the two panels, its hint, and the closing line.
-    commands.spawn((
-        Text2d::new(String::new()),
-        TextFont {
-            font: font.clone().into(),
-            font_size: board.text.into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_SECONDARY),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.block_left - 24.0, board.strip_y, 1.0),
-        Part::Strip,
-        ViewMarker::Blosum,
-    ));
-    commands.spawn((
-        Text2d::new(String::new()),
-        TextFont {
-            font: font.clone().into(),
-            font_size: (board.text * 0.93).into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.block_left - 24.0, board.note_y, 1.0),
-        Part::Note,
-        ViewMarker::Blosum,
-    ));
-    commands.spawn((
-        Text2d::new(String::new()),
-        TextFont {
-            font: font.clone().into(),
-            font_size: (board.text * 0.93).into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.block_left - 24.0, board.closing_y, 1.0),
-        Part::Closing,
-        ViewMarker::Blosum,
-    ));
+    for (part, line, size, color) in [
+        (
+            Part::Strip,
+            board.strip_line,
+            board.text * 1.05,
+            theme::TEXT_SECONDARY,
+        ),
+        (Part::Note, board.note_line, board.text, theme::TEXT_DIM),
+        (
+            Part::Closing,
+            board.closing_line,
+            board.text,
+            theme::TEXT_DIM,
+        ),
+    ] {
+        Run::new("", Face::Ui, size, color).draw(
+            ctx,
+            Vec2::new(board.label_x, line),
+            Anchor::West,
+            (part, ViewMarker::Blosum),
+        );
+    }
 }
 
 /// Recolours the cells and rewrites the numbers as the replay advances.
@@ -753,7 +784,10 @@ pub fn sync(
     playback: Res<Playback>,
     loc: Res<Loc>,
     mut shapes: Query<(&Shape, &mut Sprite, &mut Transform)>,
-    mut parts: Query<(&Part, &mut Text2d, &mut TextColor), Without<Shape>>,
+    mut parts: Query<
+        (&Part, &mut Text2d, &mut TextColor, &mut Transform),
+        Without<Shape>,
+    >,
 ) {
     let Some(state) = demo.driver::<State>() else {
         return;
@@ -800,9 +834,9 @@ pub fn sync(
             Shape::Cursor => {
                 if step.stage == Stage::Count {
                     transform.translation.x = board.block_x(step.counted - 1);
+                    transform.translation.y = board.band_y();
                     sprite.color = theme::ACCENT.with_alpha(0.09);
-                    sprite.custom_size =
-                        Some(Vec2::new(44.0, board.block_gap * ROWS as f32));
+                    sprite.custom_size = Some(Vec2::new(44.0, board.band()));
                 } else {
                     sprite.color = Color::NONE;
                 }
@@ -810,7 +844,7 @@ pub fn sync(
         }
     }
 
-    for (part, mut text, mut color) in &mut parts {
+    for (part, mut text, mut color, mut transform) in &mut parts {
         match *part {
             Part::Letter { column } => {
                 let counted = column < step.counted;
@@ -825,6 +859,23 @@ pub fn sync(
                 if text.0 != wanted {
                     text.0 = wanted;
                 }
+                // Centred, and the numbers grow: `0` to `+0.9` to `-inf` moves
+                // the run's middle, so it is put back on the cell every frame.
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Mono,
+                    Vec2::new(
+                        board.grid_x(x),
+                        textgfx::baseline_of_middle(
+                            board.grid_y(y),
+                            Face::Mono,
+                            board.number,
+                        ),
+                    ),
+                    Anchor::Center,
+                    board.number,
+                );
                 color.0 = match step.stage {
                     Stage::Ask | Stage::Count => theme::TEXT,
                     Stage::Share => theme::TEXT_SECONDARY,
@@ -847,6 +898,22 @@ pub fn sync(
                 if text.0 != wanted {
                     text.0 = wanted;
                 }
+                // Grows a frequency beside itself: same reason as the cells.
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Mono,
+                    Vec2::new(
+                        board.grid_x(index),
+                        textgfx::baseline_of_middle(
+                            board.header_line,
+                            Face::Mono,
+                            board.text,
+                        ),
+                    ),
+                    Anchor::Center,
+                    board.text,
+                );
             }
             Part::Strip => {
                 let wanted = strip_text(&counts, step.stage, state, lang);
@@ -1070,6 +1137,29 @@ mod tests {
         assert_eq!(state.phase(columns), Phase::Tally);
         assert_eq!(state.phase(columns + 1), Phase::Score);
         assert_eq!(state.phase(columns + 3), Phase::Score);
+    }
+
+    /// The pair of panels is centred in the stage and the three lines are on
+    /// the frame's footer, so the screen does not sit against one edge.
+    #[test]
+    fn the_two_panels_are_centred_and_the_lines_are_on_the_footer() {
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let board = Board::compute(&frame, 10);
+        let left = board.block_x(0) - 24.0;
+        let right = board.grid_x(SIDE - 1) + board.cell.x * 0.5;
+        assert!(left > frame.stage.min.x);
+        assert!(right < frame.stage.max.x);
+        // Equal margins either side, to within a letter's width.
+        let before = left - frame.stage.min.x;
+        let after = frame.stage.max.x - right;
+        assert!((before - after).abs() < 30.0, "{before} vs {after}");
+        // The grid's last row stops above the arithmetic line, and the three
+        // lines sit on the footer's own baselines.
+        let bottom = board.grid_y(SIDE - 1) - board.cell.y * 0.5;
+        assert!(bottom > frame.foot.strip, "{bottom}");
+        assert!((board.strip_line - frame.foot.strip).abs() < 1e-4);
+        assert!((board.note_line - frame.foot.note).abs() < 1e-4);
+        assert!((board.closing_line - frame.foot.closing).abs() < 1e-4);
     }
 
     #[test]

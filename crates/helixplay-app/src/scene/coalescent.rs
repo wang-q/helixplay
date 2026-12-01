@@ -14,14 +14,20 @@
 use std::any::Any;
 
 use bevy::prelude::*;
-use bevy::sprite::Anchor;
 use helixplay_core::coalescent::{self, Example, Stage, Trace};
+use helixsvg::Anchor;
 
 use crate::cli::Options;
+use crate::layout::{Frame, Sheet};
 use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
+use crate::textgfx::{self, Face, Run};
 use crate::theme;
+
+/// The tree on the left, what every merge cost on the right: a picture and the
+/// record it wrote, so a board.
+const SHEET: Sheet = Sheet::Board;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -32,7 +38,7 @@ pub static META: Meta = Meta {
         "一个群内部的祖先，不是物种起源",
         "a genealogy is not a species tree",
     ),
-    sheet: crate::layout::Sheet::Board,
+    sheet: SHEET,
     category: Category::Population,
     aliases: &["coalescent", "kingman", "genealogy", "mrca"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
@@ -93,21 +99,38 @@ pub struct Board {
 }
 
 impl Board {
-    /// Places the tree, the ledger and the bills, clear of the HUD.
-    pub fn compute(_window: Vec2) -> Self {
+    /// Places the tree, the ledger and the bills on the frame.
+    ///
+    /// The tree is the picture a fixed pitch of samples needs, so it is centred
+    /// in the stage rather than stretched to its width; the ledger of merges
+    /// goes in the rail, where its rows line up as a column of their own; the
+    /// two bills and the sentence under them take the frame's footer, which
+    /// leaves the tree the stage's whole height.
+    pub fn compute(frame: &Frame) -> Self {
+        let stage = frame.stage;
+        let rail = frame.rail.unwrap_or(stage);
+        // The two ends of the time axis stand at the page's left edge, so the
+        // tree is centred in what is left of the stage after them.
+        let area_left = stage.min.x + 96.0;
+        let span = (stage.width() - 136.0).clamp(160.0, 520.0);
+        let bottom_y = frame.foot.strip + 60.0;
+        let panel_top = frame.head - 32.0;
         Self {
-            center_x: -330.0,
-            span: 520.0,
-            bottom_y: -120.0,
-            height: 350.0,
-            panel_x: 130.0,
-            panel_top: 262.0,
+            center_x: (area_left + stage.max.x) * 0.5,
+            span,
+            bottom_y,
+            // The deepest node stands on the line the axis ends at, which is
+            // the first ledger row's own line: the tree then starts under the
+            // two headings instead of running into them.
+            height: (panel_top - bottom_y).max(80.0),
+            panel_x: rail.min.x,
+            panel_top,
             panel_gap: 42.0,
-            axis_x: -690.0,
-            bill_y: -206.0,
-            note_y: -262.0,
-            closing_y: -318.0,
-            label_x: -756.0,
+            axis_x: frame.left(),
+            bill_y: frame.foot.strip,
+            note_y: frame.foot.note,
+            closing_y: frame.foot.closing,
+            label_x: frame.left(),
             number: 17.0,
             text: 15.0,
         }
@@ -149,7 +172,7 @@ impl State {
         let index = 0;
         let trace = coalescent::trace(&coalescent::EXAMPLES[index]);
         let window = Vec2::new(1600.0, 900.0);
-        let board = Board::compute(window);
+        let board = Board::compute(&Frame::of(window, SHEET));
         let deepest = trace.step(trace.timeline_len() - 1).depth;
         let spots = layout(&trace, board, deepest);
         Self {
@@ -171,7 +194,7 @@ impl State {
     /// Rebuilds the run after the example changed.
     fn rebuild(&mut self) {
         self.trace = coalescent::trace(self.example());
-        self.board = Board::compute(self.window);
+        self.board = Board::compute(&Frame::of(self.window, SHEET));
         self.deepest = self.trace.step(self.trace.timeline_len() - 1).depth;
         self.spots = layout(&self.trace, self.board, self.deepest);
         self.revision += 1;
@@ -231,58 +254,98 @@ pub enum Part {
     Closing,
 }
 
+/// Which face a label is set in.
+fn face(mono: bool) -> Face {
+    if mono { Face::Mono } else { Face::Ui }
+}
+
+/// The baseline of a line given by its vertical middle.
+fn line(at: Vec2, mono: bool, size: f32) -> Vec2 {
+    Vec2::new(at.x, textgfx::baseline_of_middle(at.y, face(mono), size))
+}
+
+/// Spawns one line the sync system fills in later.
+#[allow(clippy::too_many_arguments)]
+fn spawn_text(
+    ctx: &mut BuildCtx,
+    mono: bool,
+    size: f32,
+    color: Color,
+    anchor: Anchor,
+    at: Vec2,
+    part: Part,
+) {
+    Run::new("", face(mono), size, color).draw(
+        ctx,
+        line(at, mono, size),
+        anchor,
+        (part, ViewMarker::Coalescent),
+    );
+}
+
+/// Spawns a label the sync system never touches.
+#[allow(clippy::too_many_arguments)]
+fn spawn_label(
+    ctx: &mut BuildCtx,
+    body: &str,
+    mono: bool,
+    size: f32,
+    color: Color,
+    anchor: Anchor,
+    at: Vec2,
+) {
+    Run::new(body, face(mono), size, color).draw(
+        ctx,
+        line(at, mono, size),
+        anchor,
+        ViewMarker::Coalescent,
+    );
+}
+
 fn draw(ctx: &mut BuildCtx, state: &State) {
     let board = state.board;
     let trace = &state.trace;
     let example = trace.example;
-    let font = ctx.font;
-    let mono = ctx.mono;
-    let commands = &mut *ctx.commands;
     let lang = ctx.lang;
+    let text = board.text;
 
     // Headings and the two ends of the time axis.
-    for (x, y, phrase) in [
-        (board.label_x, board.panel_top + 34.0, TREE_HEAD),
-        (board.panel_x, board.panel_top + 34.0, LEDGER_HEAD),
-    ] {
-        commands.spawn((
-            Text2d::new(phrase.get(lang)),
-            TextFont {
-                font: font.clone().into(),
-                font_size: board.text.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(x, y, 1.0),
-            ViewMarker::Coalescent,
-        ));
-    }
-    commands.spawn((
-        Text2d::new(NOW.get(lang)),
-        TextFont {
-            font: font.clone().into(),
-            font_size: (board.text * 0.9).into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.axis_x, board.bottom_y - 4.0, 1.0),
-        ViewMarker::Coalescent,
-    ));
-    commands.spawn((
-        Text2d::new(String::new()),
-        TextFont {
-            font: font.clone().into(),
-            font_size: (board.text * 0.9).into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.axis_x, board.bottom_y + board.height + 10.0, 1.0),
+    spawn_label(
+        ctx,
+        TREE_HEAD.get(lang),
+        false,
+        text,
+        theme::TEXT_DIM,
+        Anchor::West,
+        Vec2::new(board.label_x, board.panel_top + 34.0),
+    );
+    spawn_label(
+        ctx,
+        LEDGER_HEAD.get(lang),
+        false,
+        text,
+        theme::TEXT_DIM,
+        Anchor::West,
+        Vec2::new(board.panel_x, board.panel_top + 34.0),
+    );
+    spawn_label(
+        ctx,
+        NOW.get(lang),
+        false,
+        text * 0.9,
+        theme::TEXT_DIM,
+        Anchor::West,
+        Vec2::new(board.axis_x, board.bottom_y - 4.0),
+    );
+    spawn_text(
+        ctx,
+        false,
+        text * 0.9,
+        theme::TEXT_DIM,
+        Anchor::West,
+        Vec2::new(board.axis_x, board.panel_top),
         Part::Depth,
-        ViewMarker::Coalescent,
-    ));
+    );
 
     // Trunks first, then the joins, then the dots.
     for (node, spot) in state.spots.iter().enumerate() {
@@ -290,7 +353,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
             continue;
         };
         let up = state.spots[parent];
-        commands.spawn((
+        ctx.commands.spawn((
             Sprite {
                 color: theme::NEUTRAL,
                 custom_size: Some(Vec2::new(2.0, (up.y - spot.y).abs())),
@@ -304,7 +367,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
     for merge in example.merges {
         let left = state.spots[merge.left];
         let right = state.spots[merge.right];
-        commands.spawn((
+        ctx.commands.spawn((
             Sprite {
                 color: theme::NEUTRAL,
                 custom_size: Some(Vec2::new((right.x - left.x).abs().max(2.0), 2.0)),
@@ -320,7 +383,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
         ));
     }
     for (node, spot) in state.spots.iter().enumerate() {
-        commands.spawn((
+        ctx.commands.spawn((
             Sprite {
                 color: theme::NEUTRAL,
                 custom_size: Some(Vec2::splat(if node < example.sample {
@@ -338,66 +401,60 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
 
     // Sample names under the axis.
     for node in 0..example.sample {
-        commands.spawn((
-            Text2d::new(name(example, node)),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: board.number.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_SECONDARY),
-            Anchor::CENTER,
-            Transform::from_xyz(state.spots[node].x, board.bottom_y - 26.0, 1.0),
-            Part::Sample { node },
-            ViewMarker::Coalescent,
-        ));
+        Run::new(
+            &name(example, node),
+            Face::Mono,
+            board.number,
+            theme::TEXT_SECONDARY,
+        )
+        .draw(
+            ctx,
+            line(
+                Vec2::new(state.spots[node].x, board.bottom_y - 26.0),
+                true,
+                board.number,
+            ),
+            Anchor::Center,
+            (Part::Sample { node }, ViewMarker::Coalescent),
+        );
     }
 
     // The ledger: one row per merge, empty until it happens.
     for index in 0..example.merges.len() {
-        commands.spawn((
-            Text2d::new(String::new()),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: board.text.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(
+        spawn_text(
+            ctx,
+            true,
+            text,
+            theme::TEXT_DIM,
+            Anchor::West,
+            Vec2::new(
                 board.panel_x,
                 board.panel_top - index as f32 * board.panel_gap,
-                1.0,
             ),
             Part::Record { merge: index },
-            ViewMarker::Coalescent,
-        ));
+        );
     }
 
     // The two bills, the line under them, and the closing line.
     for (y, part, size) in [
-        (board.bill_y, Part::Bill, board.text),
-        (board.note_y, Part::Note, board.text * 0.93),
-        (board.closing_y, Part::Closing, board.text * 0.93),
+        (board.bill_y, Part::Bill, text),
+        (board.note_y, Part::Note, text * 0.93),
+        (board.closing_y, Part::Closing, text * 0.93),
     ] {
         let color = if matches!(part, Part::Bill) {
             theme::TEXT_SECONDARY
         } else {
             theme::TEXT_DIM
         };
-        commands.spawn((
-            Text2d::new(String::new()),
-            TextFont {
-                font: font.clone().into(),
-                font_size: size.into(),
-                ..default()
-            },
-            TextColor(color),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(board.label_x, y, 1.0),
+        spawn_text(
+            ctx,
+            false,
+            size,
+            color,
+            Anchor::West,
+            Vec2::new(board.label_x, y),
             part,
-            ViewMarker::Coalescent,
-        ));
+        );
     }
 }
 
@@ -747,7 +804,7 @@ impl Driver for State {
 
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.window = ctx.window;
-        self.board = Board::compute(ctx.window);
+        self.board = Board::compute(&Frame::of(ctx.window, SHEET));
         self.deepest = self.trace.step(self.trace.timeline_len() - 1).depth;
         self.spots = layout(&self.trace, self.board, self.deepest);
         draw(ctx, self);
@@ -828,6 +885,29 @@ mod tests {
         assert!(rows[1].contains("1"), "{}", rows[1]);
         assert!(rows[2].contains("1.19N"), "{}", rows[2]);
         assert!(rows[3].contains("1.75N"), "{}", rows[3]);
+    }
+
+    #[test]
+    fn the_tree_and_the_ledger_keep_to_their_columns() {
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let board = Board::compute(&frame);
+        let rail = frame.rail.expect("a board has a rail");
+        // Eight samples spread over the stage, clear of the axis labels at its
+        // left edge.
+        assert!(board.sample_x(0, 8) > frame.left() + 60.0);
+        assert!(board.sample_x(7, 8) < frame.stage.max.x);
+        // The deepest node stands on the first ledger row's line, and the
+        // sample names stand above the arithmetic.
+        assert!((board.bottom_y + board.height - board.panel_top).abs() < 1e-3);
+        assert!(board.bottom_y - 26.0 > board.bill_y + 10.0);
+        // The ledger starts in the rail and its last row clears the footer.
+        assert!(board.panel_x >= rail.min.x);
+        let last = board.panel_top - 6.0 * board.panel_gap;
+        assert!(last > frame.foot.strip, "{last}");
+        // The three lines are the frame's.
+        assert!((board.bill_y - frame.foot.strip).abs() < 1e-4);
+        assert!((board.note_y - frame.foot.note).abs() < 1e-4);
+        assert!((board.closing_y - frame.foot.closing).abs() < 1e-4);
     }
 
     #[test]

@@ -10,15 +10,20 @@
 //! them on separate ticks would invent an order that is not in the algorithm.
 
 use bevy::prelude::*;
-use bevy::sprite::Anchor;
+use helixsvg::Anchor;
 
 use helixplay_core::hmm::{EXAMPLES, STATES, Stage, Trace, trace};
 
 use crate::cli::Options;
+use crate::layout::{Frame, Sheet};
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Demo, Driver, Meta, Phase, Scene, ViewMarker};
+use crate::textgfx::{self, Face, Run};
 use crate::theme;
+
+/// One band of columns, one row per state: a single picture, so one sheet.
+const SHEET: Sheet = Sheet::Stage;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -29,7 +34,7 @@ pub static META: Meta = Meta {
         "看不见的状态，靠一串证据反推",
         "A hidden state, recovered from a run of evidence",
     ),
-    sheet: crate::layout::Sheet::Board,
+    sheet: SHEET,
     category: crate::scene::Category::Probability,
     aliases: &["hmm", "viterbi", "markov", "hidden-markov"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
@@ -108,16 +113,27 @@ impl Default for Layout {
 }
 
 impl Layout {
-    /// Centres the block in the band between the title and the transport bar.
-    pub fn compute(window: Vec2, columns: usize) -> Self {
+    /// Centres the band in the stage: letters, two rows, the verdict strip and
+    /// its legend, all of it one block.
+    ///
+    /// The band is as tall as the cells are, and the cells are as wide as the
+    /// stage allows, so a twelve-column example and a twenty-three-column one
+    /// are the same picture at two densities — and neither one drifts up or
+    /// down between examples.
+    pub fn compute(frame: &Frame, columns: usize) -> Self {
         let columns = columns.max(1) as f32;
-        let cell = ((window.x - 360.0) / columns).clamp(CELL_MIN, CELL_MAX);
+        let room = (frame.stage.width() - LABEL_PAD).max(CELL_MIN);
+        let cell = (room / columns).clamp(CELL_MIN, CELL_MAX);
         let block = LETTER_PAD + 2.0 * cell + ROW_GAP + STRIP_GAP + STRIP + LEGEND_GAP;
-        let top = -25.0 + block * 0.5;
         let width = columns * cell;
-        let left = ((window.x - width) * 0.5 + 30.0).max(LABEL_PAD);
+        // Centred when the cells are capped and the band is narrower than the
+        // stage; pushed off the left margin when a long sequence fills it, so
+        // the row labels still have somewhere to hang.
+        let left =
+            frame.stage.min.x + ((frame.stage.width() - width) * 0.5).max(LABEL_PAD);
+        let top = frame.stage.max.y - (frame.stage.height() - block).max(0.0) * 0.5;
         Self {
-            origin: Vec2::new(-window.x * 0.5 + left, top),
+            origin: Vec2::new(left, top - LETTER_PAD),
             cell,
         }
     }
@@ -393,7 +409,8 @@ impl Driver for State {
     }
 
     fn build(&mut self, ctx: &mut BuildCtx) {
-        self.layout = Layout::compute(ctx.window, self.trace.columns());
+        let frame = Frame::of(ctx.window, SHEET);
+        self.layout = Layout::compute(&frame, self.trace.columns());
         render(ctx, self.layout, &self.trace, self.names());
     }
 
@@ -447,28 +464,20 @@ fn summary(trace: &Trace, names: [Phrase; 2], lang: Lang) -> String {
 /// Spawns the grid, the letters, the arrows and the strip.
 fn render(ctx: &mut BuildCtx, layout: Layout, trace: &Trace, names: [Phrase; 2]) {
     let lang = ctx.lang;
-    let font = ctx.font.clone();
-    let mono = ctx.mono.clone();
     let columns = trace.columns();
     let cell_font = (layout.cell * 0.22).clamp(11.0, 18.0);
 
     for (state, name) in names.iter().enumerate() {
-        ctx.commands.spawn((
-            Text2d::new(name.get(lang)),
-            TextFont {
-                font: font.clone().into(),
-                font_size: 14.0.into(),
-                ..default()
-            },
-            TextColor(state_colour(state)),
-            Anchor::CENTER_RIGHT,
-            Transform::from_xyz(
+        let middle = layout.cell_center(0, state).y;
+        Run::new(name.get(lang), Face::Ui, 14.0, state_colour(state)).draw(
+            ctx,
+            Vec2::new(
                 layout.left() - 14.0,
-                layout.cell_center(0, state).y,
-                2.0,
+                textgfx::baseline_of_middle(middle, Face::Ui, 14.0),
             ),
+            Anchor::East,
             ViewMarker::Hmm,
-        ));
+        );
     }
 
     for column in 0..columns {
@@ -480,36 +489,31 @@ fn render(ctx: &mut BuildCtx, layout: Layout, trace: &Trace, names: [Phrase; 2])
                 Cell { column, state },
                 ViewMarker::Hmm,
             ));
-            ctx.commands.spawn((
-                Text2d::new(""),
-                TextFont {
-                    font: mono.clone().into(),
-                    font_size: cell_font.into(),
-                    ..default()
-                },
-                TextColor(theme::TEXT),
-                Anchor::CENTER,
-                Transform::from_xyz(at.x, at.y, 2.0),
-                CellText { column, state },
-                ViewMarker::Hmm,
-            ));
+            Run::new("", Face::Mono, cell_font, theme::TEXT).draw(
+                ctx,
+                Vec2::new(
+                    at.x,
+                    textgfx::baseline_of_middle(at.y, Face::Mono, cell_font),
+                ),
+                Anchor::Center,
+                (CellText { column, state }, ViewMarker::Hmm),
+            );
         }
 
         let symbol = trace.symbols()[column] as char;
         let at = layout.letter(column);
-        ctx.commands.spawn((
-            Text2d::new(symbol.to_string()),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: 16.0.into(),
-                ..default()
-            },
-            TextColor(symbol_colour(trace.symbols()[column])),
-            Anchor::CENTER,
-            Transform::from_xyz(at.x, at.y, 2.0),
-            Letter(column),
-            ViewMarker::Hmm,
-        ));
+        Run::new(
+            &symbol.to_string(),
+            Face::Mono,
+            16.0,
+            symbol_colour(trace.symbols()[column]),
+        )
+        .draw(
+            ctx,
+            Vec2::new(at.x, textgfx::baseline_of_middle(at.y, Face::Mono, 16.0)),
+            Anchor::Center,
+            (Letter(column), ViewMarker::Hmm),
+        );
 
         let spot = layout.spot(column);
         let side = Vec2::new(layout.cell * 0.62, STRIP);
@@ -553,18 +557,15 @@ fn render(ctx: &mut BuildCtx, layout: Layout, trace: &Trace, names: [Phrase; 2])
     }
 
     let legend = layout.spot(0) - Vec2::new(layout.cell * 0.5, 26.0);
-    ctx.commands.spawn((
-        Text2d::new(LEGEND.get(lang)),
-        TextFont {
-            font: font.clone().into(),
-            font_size: 12.5.into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(legend.x, legend.y, 2.0),
+    Run::new(LEGEND.get(lang), Face::Ui, 12.5, theme::TEXT_DIM).draw(
+        ctx,
+        Vec2::new(
+            legend.x,
+            textgfx::baseline_of_middle(legend.y, Face::Ui, 12.5),
+        ),
+        Anchor::West,
         ViewMarker::Hmm,
-    ));
+    );
 }
 
 /// Builds the bundle for one straight run between two points.
@@ -611,7 +612,10 @@ pub fn sync(
     playback: Res<Playback>,
     loc: Res<crate::loc::Loc>,
     mut cells: Query<(&Cell, &mut Sprite), (Without<Arrow>, Without<Spot>)>,
-    mut numbers: Query<(&CellText, &mut Text2d, &mut TextColor), Without<Letter>>,
+    mut numbers: Query<
+        (&CellText, &mut Text2d, &mut TextColor, &mut Transform),
+        Without<Letter>,
+    >,
     mut arrows: Query<(&Arrow, &mut Sprite), (Without<Cell>, Without<Spot>)>,
     mut spots: Query<(&Spot, &mut Sprite), (Without<Cell>, Without<Arrow>)>,
     mut letters: Query<(&Letter, &mut TextColor), Without<CellText>>,
@@ -655,7 +659,8 @@ pub fn sync(
         };
     }
 
-    for (cell, mut text, mut colour) in &mut numbers {
+    let cell_font = (state.layout.cell * 0.22).clamp(11.0, 18.0);
+    for (cell, mut text, mut colour, mut transform) in &mut numbers {
         let line = if cell.column < filled {
             format!("{:.1}", trace.delta(cell.column, cell.state).unwrap_or(0.0))
         } else {
@@ -664,6 +669,20 @@ pub fn sync(
         if text.0 != line {
             text.0 = line;
         }
+        // Centred, and born empty: an empty run measures zero wide, so the
+        // digits have to be put back on the cell's middle every time.
+        let at = state.layout.cell_center(cell.column, cell.state);
+        textgfx::place(
+            &mut transform,
+            &text.0,
+            Face::Mono,
+            Vec2::new(
+                at.x,
+                textgfx::baseline_of_middle(at.y, Face::Mono, cell_font),
+            ),
+            Anchor::Center,
+            cell_font,
+        );
         *colour = TextColor(
             if final_tick && path.get(cell.column) == Some(&cell.state) {
                 state_colour(cell.state)
@@ -775,19 +794,35 @@ mod tests {
         assert!(last.contains("岛 9-18"), "{last}");
     }
 
-    /// Every column has to stay inside the window and above the transport bar,
-    /// at both the narrowest and the widest example.
+    /// Every column has to stay inside the stage and clear of the footer, at
+    /// both the narrowest and the widest example.
     #[test]
-    fn the_grid_fits_the_default_window() {
+    fn the_band_fits_the_stage() {
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
         for columns in [12, 23] {
-            let layout = Layout::compute(Vec2::new(1600.0, 900.0), columns);
+            let layout = Layout::compute(&frame, columns);
             let last = layout.cell_center(columns - 1, 1);
-            assert!(last.x < 800.0, "{columns}: {last:?}");
-            assert!(last.x > -800.0);
-            assert!(layout.spot(0).y > -250.0, "{columns}");
-            assert!(layout.letter(0).y < 340.0, "{columns}");
-            assert!(layout.left() + 800.0 >= LABEL_PAD, "{columns}");
+            assert!(last.x < frame.stage.max.x, "{columns}: {last:?}");
+            assert!(layout.left() > frame.stage.min.x, "{columns}");
+            // The legend under the strip is the band's last line.
+            assert!(layout.spot(0).y - 26.0 > frame.foot.strip, "{columns}");
+            // The letters are the first, under the top of the safe area.
+            assert!(layout.letter(0).y < frame.stage.max.y, "{columns}");
+            // The row label hangs to the left of the first cell, inside the
+            // safe area and clear of the cell it names.
+            let label = textgfx::width("公平", Face::Ui, 14.0);
+            assert!(
+                layout.left() - 14.0 - label > frame.safe.min.x,
+                "{columns}: {}",
+                layout.left()
+            );
         }
+        // Both examples put the band at the same height: the picture does not
+        // jump when E is pressed.
+        let twelve = Layout::compute(&frame, 12);
+        let twenty_three = Layout::compute(&frame, 23);
+        let mid = |layout: &Layout| (layout.letter(0).y + layout.spot(0).y) * 0.5;
+        assert!((mid(&twelve) - mid(&twenty_three)).abs() < 40.0);
     }
 
     #[test]
