@@ -19,14 +19,19 @@
 //! Iterating is the whole lesson.
 
 use bevy::prelude::*;
-use bevy::sprite::Anchor;
 use helixplay_core::quant::{self, Example, QuantTrace};
+use helixsvg::Anchor;
 
 use crate::cli::Options;
+use crate::layout::{Frame, Sheet};
 use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Demo, Driver, Meta, Phase, Scene, ViewMarker};
+use crate::textgfx::{self, Face, Run};
 use crate::theme;
+
+/// The table and the bars share one column: the bars are what the table feeds.
+const SHEET: Sheet = Sheet::Stage;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -37,7 +42,7 @@ pub static META: Meta = Meta {
         "不知道谁多，就一轮轮把份额挪过去",
         "Split, count, repeat until the split stops moving",
     ),
-    sheet: crate::layout::Sheet::Board,
+    sheet: SHEET,
     category: crate::scene::Category::Probability,
     aliases: &["quant", "em", "abundance", "rnaseq", "rsem"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
@@ -137,23 +142,77 @@ pub struct Board {
 }
 
 impl Board {
-    /// Fits the table and the bars into the window, clear of the stats panel.
-    pub fn compute(_window: Vec2) -> Self {
+    /// Places the table down the left of the stage and the bars to its right.
+    ///
+    /// The old numbers were a fixed frame: the rows ran 64 px apart, which put
+    /// the table's own caption 182 px below the safe area, and the bars reached
+    /// 22 px past the stage. Now the rows are spaced to fit the stage, and the
+    /// bars take whatever width is left once their label and their number have
+    /// room.
+    pub fn compute(frame: &Frame) -> Self {
+        // This screen writes nothing under the picture, so its table and bars
+        // take the whole canvas rather than stopping at the footer's line.
+        let canvas = frame.canvas;
+        let table_left = canvas.min.x;
+        // The column heads are the screen's first line: they sit on the
+        // frame's heading baseline like every other screen's.
+        let table_top = frame.head - 34.0;
+        let bar_left = table_left + 670.0;
         Self {
-            table_left: -710.0,
-            table_top: 250.0,
+            table_left,
+            table_top,
             row_gap: 64.0,
-            columns: [-690.0, -540.0, -450.0],
-            first_isoform: -330.0,
+            columns: [table_left + 20.0, table_left + 170.0, table_left + 260.0],
+            first_isoform: table_left + 380.0,
             isoform_gap: 100.0,
-            bar_left: -60.0,
-            bar_width: 420.0,
+            bar_left,
+            bar_width: (canvas.max.x - bar_left - 90.0).max(120.0),
             unit: 6.2,
-            bars: [200.0, 86.0, -28.0],
+            bars: [table_top - 50.0, table_top - 164.0, table_top - 278.0],
             bar_height: 28.0,
             number: 16.0,
             text: 15.0,
         }
+    }
+
+    /// Baseline of the table's column heads.
+    pub fn head_line(&self) -> f32 {
+        textgfx::baseline_of_middle(self.table_top + 34.0, Face::Ui, self.text * 0.85)
+    }
+
+    /// Baseline of table row `row`, shared by its label, its copies and its fits.
+    pub fn row_line(&self, row: usize) -> f32 {
+        textgfx::baseline_of_middle(self.row_y(row), Face::Mono, self.number)
+    }
+
+    /// Baseline of the totals row.
+    pub fn total_line(&self) -> f32 {
+        textgfx::baseline_of_middle(self.total_y(), Face::Mono, self.number * 0.85)
+    }
+
+    /// Baseline of the caption under the table.
+    pub fn caption_line(&self) -> f32 {
+        textgfx::baseline_of_middle(self.total_y() - 34.0, Face::Ui, self.text * 0.85)
+    }
+
+    /// Baseline of an isoform's row on the right: its label and its abundance.
+    pub fn bar_line(&self, isoform: usize) -> f32 {
+        textgfx::baseline_of_middle(self.bars[isoform], Face::Mono, self.text * 1.05)
+    }
+
+    /// Baseline of the exon names on the strip above a bar.
+    pub fn exon_line(&self, isoform: usize) -> f32 {
+        textgfx::baseline_of_middle(
+            self.bars[isoform] + 32.0,
+            Face::Mono,
+            self.text * 0.72,
+        )
+    }
+
+    /// Baseline of the two lines under the last bar.
+    pub fn under_bar_line(&self, which: usize) -> f32 {
+        let middle = self.bars[2] - 52.0 - which as f32 * 30.0;
+        textgfx::baseline_of_middle(middle, Face::Ui, self.text * 0.85)
     }
 
     /// Centre of table row `row`.
@@ -192,7 +251,7 @@ impl State {
         let index = 0;
         let trace = quant::trace(&quant::EXAMPLES[index]);
         let window = Vec2::new(1600.0, 900.0);
-        let board = Board::compute(window);
+        let board = Board::compute(&Frame::of(window, SHEET));
         Self {
             index,
             trace,
@@ -210,7 +269,7 @@ impl State {
     /// Rebuilds the run after the example changed.
     fn rebuild(&mut self) {
         self.trace = quant::trace(self.example());
-        self.board = Board::compute(self.window);
+        self.board = Board::compute(&Frame::of(self.window, SHEET));
         self.revision += 1;
     }
 
@@ -394,7 +453,7 @@ impl Driver for State {
 
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.window = ctx.window;
-        self.board = Board::compute(self.window);
+        self.board = Board::compute(&Frame::of(self.window, SHEET));
         draw(ctx, self);
     }
 
@@ -461,184 +520,155 @@ fn settled_line(trace: &QuantTrace, example: &Example, lang: Lang) -> String {
 /// Spawns the table, the exon strips and one bar per isoform.
 fn draw(ctx: &mut BuildCtx, state: &State) {
     let board = state.board;
-    let font = ctx.font;
-    let mono = ctx.mono;
-    let commands = &mut *ctx.commands;
     let trace = &state.trace;
     let example = state.example();
     let lang = ctx.lang;
 
-    // Column heads.
+    // Column heads. The isoform ids over the share columns are on the same
+    // line, so they take this baseline rather than their own middle.
+    let line = board.head_line();
     let heads = [
-        (POSITION.get(lang), board.columns[0], Anchor::CENTER_LEFT),
-        (COPIES.get(lang), board.columns[1], Anchor::CENTER),
-        (FITS.get(lang), board.columns[2], Anchor::CENTER),
+        (POSITION.get(lang), board.columns[0], Anchor::West),
+        (COPIES.get(lang), board.columns[1], Anchor::Center),
+        (FITS.get(lang), board.columns[2], Anchor::Center),
     ];
     for (text, x, anchor) in heads {
-        commands.spawn((
-            Text2d::new(text),
-            TextFont {
-                font: font.clone().into(),
-                font_size: (board.text * 0.85).into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
+        Run::new(text, Face::Ui, board.text * 0.85, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::new(x, line),
             anchor,
-            Transform::from_xyz(x, board.table_top + 34.0, 1.0),
             ViewMarker::Quant,
-        ));
+        );
     }
     for isoform in 0..example.isoforms.len() {
-        commands.spawn((
-            Text2d::new(example.isoforms[isoform].id),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: (board.text * 0.95).into(),
-                ..default()
-            },
-            TextColor(isoform_color(isoform)),
-            Anchor::CENTER,
-            Transform::from_xyz(board.isoform_x(isoform), board.table_top + 34.0, 1.0),
+        Run::new(
+            example.isoforms[isoform].id,
+            Face::Mono,
+            board.text * 0.95,
+            isoform_color(isoform),
+        )
+        .draw(
+            ctx,
+            Vec2::new(board.isoform_x(isoform), line),
+            Anchor::Center,
             ViewMarker::Quant,
-        ));
+        );
     }
 
-    // One row per read class: where it sits, how many, which isoforms fit it,
-    // then the cells the replay fills with fractions.
+    // One row per distinct read: its label, its copies, its fits, and the
+    // share it hands to each isoform.
     for (read, reading) in trace.readings().iter().enumerate() {
         let y = board.row_y(read);
-        commands.spawn((
-            Text2d::new(reading.label),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: (board.number * 0.9).into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_SECONDARY),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(board.columns[0], y, 1.0),
+        let line = board.row_line(read);
+        Run::new(
+            reading.label,
+            Face::Mono,
+            board.number * 0.9,
+            theme::TEXT_SECONDARY,
+        )
+        .draw(
+            ctx,
+            Vec2::new(board.columns[0], line),
+            Anchor::West,
             ViewMarker::Quant,
-        ));
-        commands.spawn((
-            Text2d::new(format!("x{}", reading.count)),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: (board.number * 0.85).into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER,
-            Transform::from_xyz(board.columns[1], y, 1.0),
+        );
+        Run::new(
+            &format!("x{}", reading.count),
+            Face::Mono,
+            board.number * 0.85,
+            theme::TEXT_DIM,
+        )
+        .draw(
+            ctx,
+            Vec2::new(board.columns[1], line),
+            Anchor::Center,
             ViewMarker::Quant,
-        ));
+        );
         let fits: String = reading
             .fits
             .iter()
             .map(|&isoform| example.isoforms[isoform].id)
             .collect();
-        commands.spawn((
-            Text2d::new(fits),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: (board.number * 0.85).into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER,
-            Transform::from_xyz(board.columns[2], y, 1.0),
+        Run::new(&fits, Face::Mono, board.number * 0.85, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::new(board.columns[2], line),
+            Anchor::Center,
             ViewMarker::Quant,
-        ));
+        );
         for isoform in 0..example.isoforms.len() {
-            commands.spawn((
-                Text2d::new(""),
-                TextFont {
-                    font: mono.clone().into(),
-                    font_size: board.number.into(),
-                    ..default()
-                },
-                TextColor(isoform_color(isoform)),
-                Anchor::CENTER,
-                Transform::from_xyz(board.isoform_x(isoform), y, 1.0),
-                Part::Share { read, isoform },
-                ViewMarker::Quant,
-            ));
+            Run::new("", Face::Mono, board.number, isoform_color(isoform)).draw(
+                ctx,
+                Vec2::new(board.isoform_x(isoform), line),
+                Anchor::Center,
+                (Part::Share { read, isoform }, ViewMarker::Quant),
+            );
         }
+        let _ = y;
     }
 
     // Totals: the reads sequenced, and the reads credited to each isoform.
     let y = board.total_y();
-    commands.spawn((
-        Text2d::new(TOTAL.get(lang)),
-        TextFont {
-            font: font.clone().into(),
-            font_size: (board.text * 0.9).into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_SECONDARY),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.columns[0], y, 1.0),
+    let line = board.total_line();
+    Run::new(
+        TOTAL.get(lang),
+        Face::Ui,
+        board.text * 0.9,
+        theme::TEXT_SECONDARY,
+    )
+    .draw(
+        ctx,
+        Vec2::new(board.columns[0], line),
+        Anchor::West,
         ViewMarker::Quant,
-    ));
-    commands.spawn((
-        Text2d::new(format!("{}", trace.total())),
-        TextFont {
-            font: mono.clone().into(),
-            font_size: (board.number * 0.85).into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER,
-        Transform::from_xyz(board.columns[1], y, 1.0),
+    );
+    Run::new(
+        &format!("{}", trace.total()),
+        Face::Mono,
+        board.number * 0.85,
+        theme::TEXT_DIM,
+    )
+    .draw(
+        ctx,
+        Vec2::new(board.columns[1], line),
+        Anchor::Center,
         ViewMarker::Quant,
-    ));
+    );
     for isoform in 0..example.isoforms.len() {
-        commands.spawn((
-            Text2d::new(""),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: (board.number * 0.85).into(),
-                ..default()
-            },
-            TextColor(isoform_color(isoform)),
-            Anchor::CENTER,
-            Transform::from_xyz(board.isoform_x(isoform), y, 1.0),
-            Part::Expected { isoform },
-            ViewMarker::Quant,
-        ));
+        Run::new("", Face::Mono, board.number * 0.85, isoform_color(isoform)).draw(
+            ctx,
+            Vec2::new(board.isoform_x(isoform), line),
+            Anchor::Center,
+            (Part::Expected { isoform }, ViewMarker::Quant),
+        );
     }
-    commands.spawn((
-        Text2d::new(TABLE_CAPTION.get(lang)),
-        TextFont {
-            font: font.clone().into(),
-            font_size: (board.text * 0.85).into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.table_left, y - 40.0, 1.0),
+    Run::new(
+        TABLE_CAPTION.get(lang),
+        Face::Ui,
+        board.text * 0.85,
+        theme::TEXT_DIM,
+    )
+    .draw(
+        ctx,
+        Vec2::new(board.table_left, board.caption_line()),
+        Anchor::West,
         ViewMarker::Quant,
-    ));
+    );
+    let _ = y;
 
     // One row per isoform: the exons it keeps, its track and its bar.
     for (isoform, spec) in example.isoforms.iter().enumerate() {
         let base = board.bars[isoform];
         let color = isoform_color(isoform);
-        commands.spawn((
-            Text2d::new(spec.id),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: (board.text * 1.05).into(),
-                ..default()
-            },
-            TextColor(color),
-            Anchor::CENTER_RIGHT,
-            Transform::from_xyz(board.bar_left - 14.0, base, 1.0),
+        Run::new(spec.id, Face::Mono, board.text * 1.05, color).draw(
+            ctx,
+            Vec2::new(board.bar_left - 14.0, board.bar_line(isoform)),
+            Anchor::East,
             ViewMarker::Quant,
-        ));
+        );
         let mut x = board.bar_left;
         for &exon in spec.exons {
             let width = board.exon_width(example.exons[exon].seq.len());
-            commands.spawn((
+            ctx.commands.spawn((
                 Sprite::from_color(
                     theme::mix(theme::BG, color, 0.34),
                     Vec2::new(width - 2.0, 13.0),
@@ -646,21 +676,21 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
                 Transform::from_xyz(x + width * 0.5, base + 32.0, 0.4),
                 ViewMarker::Quant,
             ));
-            commands.spawn((
-                Text2d::new(example.exons[exon].label),
-                TextFont {
-                    font: mono.clone().into(),
-                    font_size: (board.text * 0.72).into(),
-                    ..default()
-                },
-                TextColor(theme::mix(theme::TEXT_SECONDARY, theme::TEXT_DIM, 0.4)),
-                Anchor::CENTER,
-                Transform::from_xyz(x + width * 0.5, base + 32.0, 1.0),
+            Run::new(
+                example.exons[exon].label,
+                Face::Mono,
+                board.text * 0.72,
+                theme::mix(theme::TEXT_SECONDARY, theme::TEXT_DIM, 0.4),
+            )
+            .draw(
+                ctx,
+                Vec2::new(x + width * 0.5, board.exon_line(isoform)),
+                Anchor::Center,
                 ViewMarker::Quant,
-            ));
+            );
             x += width;
         }
-        commands.spawn((
+        ctx.commands.spawn((
             Sprite::from_color(
                 theme::mix(theme::BG, theme::TEXT_DIM, 0.16),
                 Vec2::new(board.bar_width, board.bar_height),
@@ -669,51 +699,40 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
             Shape::Track,
             ViewMarker::Quant,
         ));
-        commands.spawn((
+        ctx.commands.spawn((
             Sprite::from_color(theme::mix(theme::BG, color, 0.85), Vec2::ZERO),
             Transform::from_xyz(board.bar_left, base, 0.3),
             Shape::Bar { isoform },
             ViewMarker::Quant,
         ));
-        commands.spawn((
-            Text2d::new(""),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: (board.number * 0.9).into(),
-                ..default()
-            },
-            TextColor(color),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(board.bar_left + board.bar_width + 10.0, base, 1.0),
-            Part::Abundance { isoform },
-            ViewMarker::Quant,
-        ));
+        Run::new("", Face::Mono, board.number * 0.9, color).draw(
+            ctx,
+            Vec2::new(
+                board.bar_left + board.bar_width + 10.0,
+                board.bar_line(isoform),
+            ),
+            Anchor::West,
+            (Part::Abundance { isoform }, ViewMarker::Quant),
+        );
     }
-    commands.spawn((
-        Text2d::new(BAR_CAPTION.get(lang)),
-        TextFont {
-            font: font.clone().into(),
-            font_size: (board.text * 0.85).into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.bar_left, board.bars[2] - 52.0, 1.0),
+    Run::new(
+        BAR_CAPTION.get(lang),
+        Face::Ui,
+        board.text * 0.85,
+        theme::TEXT_DIM,
+    )
+    .draw(
+        ctx,
+        Vec2::new(board.bar_left, board.under_bar_line(0)),
+        Anchor::West,
         ViewMarker::Quant,
-    ));
-    commands.spawn((
-        Text2d::new(""),
-        TextFont {
-            font: font.clone().into(),
-            font_size: (board.text * 0.85).into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_SECONDARY),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.bar_left, board.bars[2] - 82.0, 1.0),
-        Part::Naive,
-        ViewMarker::Quant,
-    ));
+    );
+    Run::new("", Face::Ui, board.text * 0.85, theme::TEXT_SECONDARY).draw(
+        ctx,
+        Vec2::new(board.bar_left, board.under_bar_line(1)),
+        Anchor::West,
+        (Part::Naive, ViewMarker::Quant),
+    );
 }
 
 /// Repaints the cells and the bars for the current tick.
@@ -754,6 +773,16 @@ pub fn sync(
                 if text.0 != wanted {
                     text.0 = wanted;
                 }
+                // A share starts as an empty run; a centred one would sit half
+                // a number to the right once it is filled in.
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Mono,
+                    Vec2::new(board.isoform_x(isoform), board.row_line(read)),
+                    Anchor::Center,
+                    board.number,
+                );
             }
             Part::Expected { isoform } => {
                 // Nothing has been handed out on the opening frame, so the row
@@ -766,6 +795,14 @@ pub fn sync(
                 if text.0 != wanted {
                     text.0 = wanted;
                 }
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Mono,
+                    Vec2::new(board.isoform_x(isoform), board.total_line()),
+                    Anchor::Center,
+                    board.number * 0.85,
+                );
             }
             Part::Abundance { isoform } => {
                 let wanted = state.abundance(tick, isoform);
@@ -775,7 +812,17 @@ pub fn sync(
                 // Sit the number just past the end of the bar, so a short bar
                 // cannot be read as a long one with its label inside.
                 let width = board.bar_width * trace.round(tick).theta[isoform] as f32;
-                transform.translation.x = board.bar_left + width.max(1.0) + 10.0;
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Mono,
+                    Vec2::new(
+                        board.bar_left + width.max(1.0) + 10.0,
+                        board.bar_line(isoform),
+                    ),
+                    Anchor::West,
+                    board.number * 0.9,
+                );
             }
             Part::Naive => {
                 let wanted = if tick == 0 {
@@ -794,6 +841,14 @@ pub fn sync(
                 if text.0 != wanted {
                     text.0 = wanted;
                 }
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Ui,
+                    Vec2::new(board.bar_left, board.under_bar_line(1)),
+                    Anchor::West,
+                    board.text * 0.85,
+                );
             }
         }
     }

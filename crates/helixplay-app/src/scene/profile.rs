@@ -146,13 +146,14 @@ impl Board {
     /// short of the right margin.
     pub fn compute(frame: &Frame) -> Self {
         let stage = frame.stage;
-        let top = frame.safe.max.y;
         let row_gap = 40.0;
-        let heading_y = top;
+        // The heading sits on the frame's heading baseline, not on the edge of
+        // the safe area: every other screen puts its first line there.
+        let heading_y = frame.head;
         let header_y = heading_y - 34.0;
         let block_top = header_y - 34.0;
         let block_bottom = block_top - (ROWS as f32 - 1.0) * row_gap;
-        let ladder_y = block_bottom - 78.0;
+        let ladder_y = block_bottom - 60.0;
         let card_x = stage.max.x - CARD_W;
         let bar_x = card_x + 110.0;
         Self {
@@ -173,7 +174,7 @@ impl Board {
             mark_x: card_x + 280.0,
             mark_gap: 140.0,
             ladder_y,
-            query_y: [ladder_y - 40.0, ladder_y - 82.0],
+            query_y: [ladder_y - 38.0, ladder_y - 76.0],
             total_x: card_x,
             bar_x,
             bar_len: stage.max.x - bar_x - 8.0,
