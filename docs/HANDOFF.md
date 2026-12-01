@@ -12,21 +12,24 @@
 五十一屏、十类、每屏一张讲义卡；`fmt` / `clippy -D warnings` / 全量测试三条闸门全绿，
 屏上的数字与讲义里的事实按 `trace` 逐条对过一遍（2026-12-01 收口那一轮）。**讲义这一轴走完了**：
 十九讲读完，四个教学点全部落地（`REFERENCE.md` §2.15）；`pgr` 与 `nwr` 里能搬的都搬完了
-（清单在 §1.1 末段）。网页包在版式这一轮之后重编过（`tools/build_wasm.ps1 -Release`，
-2026-12-02，含版式层与已迁的那批屏，编得过，双击 `dist-web/serve.cmd` 即可）。浏览器里用户
-已手工看过几屏，不逐屏验收——场景还在完善，网页验收排在场景之后（§1.2 第一条）。
+（清单在 §1.1 末段）。**画图的底子这一轴正在走**：版式层已覆盖十九屏，还剩三十二屏是硬编码
+坐标（清单与判据见 §1.0 末段）。网页包 `dist-web/` 是 2026-12-02 02:35 编的
+（`tools/build_wasm.ps1 -Release`），编到 `lambda` 为止；之后六屏（`phred` / `phase` / `hwe` /
+`bwt` / `permutation` / `linkage`）的改动还没进包。浏览器里用户已手工看过几屏，不逐屏验收——
+场景还在完善，网页验收排在场景之后（§1.2 第一条）。
 
 **重心换了（2026-12-01，用户定）**：下一步不是再开算法屏，是先把画图的底子补上——图元、
 上下标、数学公式、演化树的画法。为此新开通用 crate `helixsvg` 与命令行 `hxs`，见 §1.0。
 
-**最近三笔**：`2567120 Add helixsvg: a figure language, an SVG writer, and a Bevy ink layer`
-（第三块 crate + `ink` + `mathgfx`，§1.0）、`c379645 Add the linkage-disequilibrium screen and
-the assembly skeleton view`（`ld` 屏 + `sbh` 的第三格旋钮，一次提交——两者共用
-`scene/mod.rs` / `loc.rs` / `trace.rs` 与字体子集，拆开就没有能编译的中间态）与
-`031a18c Add the permutation and Hardy-Weinberg screens`。再往前 `eaf3496`（三屏）、
-`64f198d`（多模式 / 树似然 / 溯祖）、`d4d3b0f`（群体分化）、`dbf0fca`（每列一张表）。
-`2567120` 之上还有一版**未提交**的树的布局（`newick.rs` / `tree.rs` / `tree` 语句，§1.0）。
-仓库没有 remote，只到本地，没有推送这一步。
+**最近三笔是版式这一批**：`34b4942`（`bwt`）、`8a05bfd`（`permutation`）与 `ce7e9d0`
+（`linkage`）；同一批往前是 `0657ff4`（`phred` 与 `phase`）、`5eecb3f`（`hwe`）与 `ffe3962`
+（`lambda`）。图元那一层是三笔：`2567120 Add helixsvg: a figure language, an SVG writer, and a
+Bevy ink layer`（第三块 crate + `ink` + `mathgfx`，§1.0）、`c379645 Add the
+linkage-disequilibrium screen and the assembly skeleton view`（`ld` 屏 + `sbh` 的第三格旋钮，
+一次提交——两者共用 `scene/mod.rs` / `loc.rs` / `trace.rs` 与字体子集，拆开就没有能编译的
+中间态）与 `0556da0 Add a tree statement, and move the NJ tree onto the mesh`。再往前
+`031a18c`（新增 `permutation` 与 `hwe` 两屏）、`eaf3496`（三屏）、`64f198d`（多模式 / 树似然 /
+溯祖）、`d4d3b0f`（群体分化）、`dbf0fca`（每列一张表）。仓库没有 remote，只到本地，没有推送这一步。
 
 **每一屏为什么切、与哪几屏咬合，看 `PLAN.md` §5 的驳论与 `README.md` 的条目，本文不重抄。**
 需要一句话的分界时记这两层：早一批补的是"这个词全项目还没出现过"（`blosum` 的价目表从哪来、
@@ -150,6 +153,15 @@ the assembly skeleton view`（`ld` 屏 + `sbh` 的第三格旋钮，一次提交
     整个屏幕上，与 `hwe` 是同一个毛病。组名与第一格的间距按英文最长的 `control` 量，
     `LESSONS.md` §73）、`linkage`（染色体条与四个配子的两段方块改成共用端点——同一个量画两遍
     就该对得上，见 `LESSONS.md` §74；推导那一列从右边缘往回量 660 px，因为不能压的是它）。
+    **已迁十九屏，余三十二屏**（`automaton`、`blosum`、`chain`、`cluster`、`coalescent`、`codon`、
+    `cover`、`digest`、`dnds`、`dotplot`、`evalue`、`fdr`、`frames`、`hmm`、`kmer`、`ld`、
+    `likelihood`、`magic`、`matrix`、`microbe`、`motif`、`msa`、`net`、`poa`、`reversal`、`rna`、
+    `sbh`、`sketch`、`spectrum`、`taxonomy`、`tree`、`wave`）。点名用
+    `grep -L "Frame::of" crates/helixplay-app/src/scene/*.rs`，但 `table.rs` 的四个客户
+    （`dp` / `edit` / `align` / `splice`）要看 `table.rs` 那一行，别据文件名判。
+    下一批优先 `fdr`（图 + 账本）、`likelihood`（树 + 打分表）与 `evalue`（柱 + 两块统计面板，
+    两条线必须是 `Sprite`）——共同点是"两半各贴一边、中间才是主图"，正好用 `Board` 的舞台 +
+    右栏，不必再造版式。
     其余屏的 `META.sheet` 是初判，迁到那一屏时再定。`--outline` 画区域边框，量的时候用；
     参考线只画两端 44 px（整屏线会压在字上，像删除线）。判据在 `LESSONS.md` §65。
   - `helixsvg/src/font.rs` + `assets/fonts/metrics.tsv`：正文的**字宽与升降部**从字体表来，
@@ -169,8 +181,8 @@ the assembly skeleton view`（`ld` 屏 + `sbh` 的第三格旋钮，一次提交
   `a_row_puts_its_label_and_its_values_on_one_line` 里，都不必靠截图判断对错。
 - 下一步顺序：**逐屏把 `Text2d` 换成 `textgfx`，同时把这一屏接到版式上**（`fitch`、`nj`、
   `dispersion`、比对表的四屏、`change`、`tour`、`profile`、`fst`、`quant`、`lambda`、`phred`、
-  `phase`、`hwe`、`bwt`、`permutation` 与 `linkage` 已通，见上；剩下的屏一屏一屏来，
-  `Run::draw` 换 `Text2d`
+  `phase`、`hwe`、`bwt`、`permutation` 与 `linkage` 已通，见上；剩下的三十二屏一屏一屏来，
+  点名与建议见上一段），`Run::draw` 换 `Text2d`
   之后按 `--screenshot` 核一遍——包围盒中心换成基线，文字整体上移 `(ascent − descent)/2` em，
   正文 0.4、等宽 0.335）→ tidy-tree / chronogram 两种布局。迁移时有三件事顺手一起做：
   ① "字号是不是按格子比例猜的"——`nj` 那种"格子宽 × 0.42"在数字有五位时就装不下，字号该由
@@ -273,9 +285,10 @@ the assembly skeleton view`（`ld` 屏 + `sbh` 的第三格旋钮，一次提交
 ### 1.2 可选，优先级低
 
 - **浏览器里看一眼（不用再跑）。** 场景还在完善，**别把 WebGPU 验收排在场景前面**
-  （用户 2026-11-30 明确）。`dist-web/` 在收口之后重编过（`tools/build_wasm.ps1 -Release`，
-  2026-12-01，含 `ld` 与骨架画法），双击 `dist-web/serve.cmd` 就能开；下次动过画布、字体或
-  新场景再跑一次同样的命令。浏览器里用户已经手工看过几屏，不逐屏验收。真要一看，值得留意的
+  （用户 2026-11-30 明确）。`dist-web/` 是 2026-12-02 02:35 重编的（`tools/build_wasm.ps1
+  -Release`），含到 `lambda` 的版式；`phred` 之后六屏的改动还没进去。双击 `dist-web/serve.cmd`
+  就能开；下次动过画布、字体或新场景再跑一次同样的命令。浏览器里用户已经手工看过几屏，不逐屏
+  验收。真要一看，值得留意的
   是 WebGPU 上的文字渲染与按钮命中区（`frames` 那条收起的控制条、静止屏只剩自己的旋钮），
   与桌面不一致就记进 §3，别急着改布局。
 - **每屏各留了一处没搬，都不挡路。** 想动任何一条，先问它给读者多看清了什么：
