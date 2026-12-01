@@ -21,6 +21,7 @@ pub mod coalescent;
 pub mod codon;
 pub mod cover;
 pub mod digest;
+pub mod dispersion;
 pub mod dnds;
 pub mod dotplot;
 pub mod dp;
@@ -32,7 +33,9 @@ pub mod frames;
 pub mod fst;
 pub mod hmm;
 pub mod kmer;
+pub mod lambda;
 pub mod likelihood;
+pub mod linkage;
 pub mod magic;
 pub mod matrix;
 pub mod microbe;
@@ -149,6 +152,10 @@ pub enum Scene {
     Fdr,
     /// How many reads came from each isoform: split, count, repeat.
     Quant,
+    /// Repeats: how far a count wobbles, and what one gene cannot measure.
+    Dispersion,
+    /// Where the constant in the E value comes from: the root of the table.
+    Lambda,
     /// How much a base is worth: the score behind every letter.
     Phred,
     /// Which copy of the chromosome each heterozygous allele came from.
@@ -159,6 +166,8 @@ pub enum Scene {
     Fst,
     /// Where a sample's tree comes from: lineages merging backwards in time.
     Coalescent,
+    /// Two loci on one chromosome: how often a crossover splits them.
+    Linkage,
     /// How well a given tree explains the data, once branch lengths count.
     Likelihood,
 }
@@ -295,6 +304,8 @@ pub enum Phase {
     Correct,
     /// Dividing two running totals into the number the screen is about.
     Ratio,
+    /// Borrowing a pooled value so one noisy row can be read against it.
+    Pool,
 }
 
 /// What every scene publishes about itself: the gallery needs this without
@@ -324,7 +335,7 @@ impl Meta {
 }
 
 /// Every scene's metadata, in [`Scene::ALL`] order.
-pub static META: [&Meta; 45] = [
+pub static META: [&Meta; 48] = [
     &codon::META,
     &frames::META,
     &magic::META,
@@ -365,16 +376,19 @@ pub static META: [&Meta; 45] = [
     &evalue::META,
     &fdr::META,
     &quant::META,
+    &dispersion::META,
+    &lambda::META,
     &phred::META,
     &phase::META,
     &dnds::META,
     &fst::META,
     &coalescent::META,
+    &linkage::META,
 ];
 
 impl Scene {
     /// Every scene, in the order the gallery lists them.
-    pub const ALL: [Scene; 45] = [
+    pub const ALL: [Scene; 48] = [
         Scene::Codon,
         Scene::Frames,
         Scene::Magic,
@@ -415,11 +429,14 @@ impl Scene {
         Scene::Evalue,
         Scene::Fdr,
         Scene::Quant,
+        Scene::Dispersion,
+        Scene::Lambda,
         Scene::Phred,
         Scene::Phase,
         Scene::Dnds,
         Scene::Fst,
         Scene::Coalescent,
+        Scene::Linkage,
     ];
 
     /// Position in [`Scene::ALL`], which is also the driver index.
@@ -668,7 +685,7 @@ pub trait Driver: Send + Sync {
 #[derive(Resource)]
 pub struct Demo {
     scene: Scene,
-    drivers: [Box<dyn Driver>; 45],
+    drivers: [Box<dyn Driver>; 48],
     /// Example id from the command line that matched nothing.
     pub unknown_example: Option<String>,
     /// `--param` name no scene took, reported once at startup.
@@ -724,11 +741,14 @@ impl Demo {
                 Box::new(evalue::State::new(options)),
                 Box::new(fdr::State::new(options)),
                 Box::new(quant::State::new(options)),
+                Box::new(dispersion::State::new(options)),
+                Box::new(lambda::State::new(options)),
                 Box::new(phred::State::new(options)),
                 Box::new(phase::State::new(options)),
                 Box::new(dnds::State::new(options)),
                 Box::new(fst::State::new(options)),
                 Box::new(coalescent::State::new(options)),
+                Box::new(linkage::State::new(options)),
             ],
             unknown_example: None,
             unknown_param: None,
@@ -965,6 +985,10 @@ pub enum ViewMarker {
     Fdr,
     /// Entity belongs to the quantification table and bars.
     Quant,
+    /// Entity belongs to the count table and the mean-variance plot.
+    Dispersion,
+    /// Entity belongs to the scoring grid and the curve it defines.
+    Lambda,
     /// Entity belongs to the pileup and the belief panel.
     Phred,
     /// Entity belongs to the two haplotype rows and their read lines.
@@ -975,6 +999,8 @@ pub enum ViewMarker {
     Fst,
     /// Entity belongs to the genealogy walked backwards in time.
     Coalescent,
+    /// Entity belongs to the chromosome, the gamete rows and the derivation.
+    Linkage,
     /// Entity belongs to the tree being scored and its ledger.
     Likelihood,
 }
@@ -1061,9 +1087,18 @@ impl Plugin for ViewPlugin {
                 hmm::sync.run_if(in_hmm),
                 evalue::sync.run_if(in_evalue),
                 quant::sync.run_if(in_quant),
+                dispersion::sync.run_if(in_dispersion),
+                lambda::sync.run_if(in_lambda),
                 phred::sync.run_if(in_phred),
                 phase::sync.run_if(in_phase),
                 blosum::sync.run_if(in_blosum),
+            )
+                .in_set(Frame::Paint),
+        )
+        // ...and a third block once the tail itself reached twenty.
+        .add_systems(
+            Update,
+            (
                 profile::sync.run_if(in_profile),
                 cover::sync.run_if(in_cover),
                 fdr::sync.run_if(in_fdr),
@@ -1071,6 +1106,7 @@ impl Plugin for ViewPlugin {
                 fst::sync.run_if(in_fst),
                 coalescent::sync.run_if(in_coalescent),
                 likelihood::sync.run_if(in_likelihood),
+                linkage::sync.run_if(in_linkage),
             )
                 .in_set(Frame::Paint),
         );
@@ -1186,6 +1222,16 @@ fn in_quant(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Quant
 }
 
+/// True while the repeat table is open.
+fn in_dispersion(demo: Res<Demo>) -> bool {
+    demo.scene() == Scene::Dispersion
+}
+
+/// True while the scoring table is open.
+fn in_lambda(demo: Res<Demo>) -> bool {
+    demo.scene() == Scene::Lambda
+}
+
 /// True while the base-quality screen is open.
 fn in_phred(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Phred
@@ -1284,6 +1330,11 @@ fn in_coalescent(demo: Res<Demo>) -> bool {
 /// True while a tree is being scored.
 fn in_likelihood(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Likelihood
+}
+
+/// True while the chromosome and its gametes are open.
+fn in_linkage(demo: Res<Demo>) -> bool {
+    demo.scene() == Scene::Linkage
 }
 
 /// Loads the embedded subset font once.
@@ -1623,8 +1674,11 @@ mod tests {
                 Category::Probability,
                 Category::Probability,
                 Category::Probability,
+                Category::Probability,
+                Category::Probability,
                 Category::Variation,
                 Category::Variation,
+                Category::Population,
                 Category::Population,
                 Category::Population,
                 Category::Population,

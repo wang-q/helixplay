@@ -37,6 +37,10 @@ use helixplay_core::cover::{
     EXAMPLES as COVER_EXAMPLES, Stage as CoverStage, trace as cover_trace,
 };
 use helixplay_core::digest::{DigestTrace, EXAMPLES as DIGEST_EXAMPLES, StepKind};
+use helixplay_core::dispersion::{
+    EXAMPLES as DISPERSION_EXAMPLES, fixed as dispersion_fixed, show as dispersion_show,
+    trace as dispersion_trace,
+};
 use helixplay_core::dnds::{
     EXAMPLES as DNDS_EXAMPLES, Stage as DndsStage, trace as dnds_trace,
 };
@@ -63,9 +67,18 @@ use helixplay_core::hmm::{
     EXAMPLES as HMM_EXAMPLES, Example as HmmExample, trace as hmm_trace,
 };
 use helixplay_core::kmer::{EXAMPLES as KMER_EXAMPLES, KmerTrace, Params as KmerParams};
+use helixplay_core::lambda::{
+    CELLS as LAMBDA_CELLS, EXAMPLES as LAMBDA_EXAMPLES, LETTERS as LAMBDA_LETTERS,
+    Stage as LambdaStage, fixed as lambda_fixed, precise as lambda_precise,
+    show as lambda_show, trace as lambda_trace,
+};
 use helixplay_core::likelihood::{
     EXAMPLES as LIKELIHOOD_EXAMPLES, Stage as LikelihoodStage, TAXA as LIKELIHOOD_TAXA,
     TOPOLOGIES as LIKELIHOOD_TREES, nats as likelihood_nats, trace as likelihood_trace,
+};
+use helixplay_core::linkage::{
+    EXAMPLES as LINKAGE_EXAMPLES, Stage as LinkageStage, fixed as linkage_fixed,
+    show as linkage_show, trace as linkage_trace,
 };
 use helixplay_core::magic::{
     TRIPLETS, comma_free, cyclic_classes, is_comma_free, self_looping, upper_bound,
@@ -234,10 +247,37 @@ enum Command {
         #[arg(long)]
         steps: bool,
     },
+    /// Print a scoring table, the curve it defines, and the root of that curve.
+    Lambda {
+        /// Example id (see `examples`).
+        #[arg(long, default_value = "lambda-plain")]
+        example: String,
+        /// Print one line per tick.
+        #[arg(long)]
+        steps: bool,
+    },
+    /// Print two intervals of one chromosome, and the three ways to add them.
+    Linkage {
+        /// Example id (see `examples`).
+        #[arg(long, default_value = "linkage-hundred")]
+        example: String,
+        /// Print one line per tick.
+        #[arg(long)]
+        steps: bool,
+    },
     /// Print two pairings scored site by site, and the two verdicts.
     Likelihood {
         /// Example id (see `examples`).
         #[arg(long, default_value = "likelihood-long")]
+        example: String,
+        /// Print one line per tick.
+        #[arg(long)]
+        steps: bool,
+    },
+    /// Print a count table with repeats, and the two error bars it implies.
+    Dispersion {
+        /// Example id (see `examples`).
+        #[arg(long, default_value = "dispersion-repeats")]
         example: String,
         /// Print one line per tick.
         #[arg(long)]
@@ -665,12 +705,33 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .ok_or_else(|| format!("unknown example '{example}'"))?;
             print_coalescent(entry, steps);
         }
+        Command::Lambda { example, steps } => {
+            let entry = LAMBDA_EXAMPLES
+                .iter()
+                .find(|entry| entry.id == example)
+                .ok_or_else(|| format!("unknown example '{example}'"))?;
+            print_lambda(entry, steps);
+        }
+        Command::Linkage { example, steps } => {
+            let entry = LINKAGE_EXAMPLES
+                .iter()
+                .find(|entry| entry.id == example)
+                .ok_or_else(|| format!("unknown example '{example}'"))?;
+            print_linkage(entry, steps);
+        }
         Command::Likelihood { example, steps } => {
             let entry = LIKELIHOOD_EXAMPLES
                 .iter()
                 .find(|entry| entry.id == example)
                 .ok_or_else(|| format!("unknown example '{example}'"))?;
             print_likelihood(entry, steps);
+        }
+        Command::Dispersion { example, steps } => {
+            let entry = DISPERSION_EXAMPLES
+                .iter()
+                .find(|entry| entry.id == example)
+                .ok_or_else(|| format!("unknown example '{example}'"))?;
+            print_dispersion(entry, steps);
         }
         Command::Fdr { example, steps } => {
             let Some(entry) = FDR_EXAMPLES.iter().find(|entry| entry.id == example)
@@ -1543,6 +1604,59 @@ fn examples() {
             entry.merges.len(),
             coalescent_turns(last.depth),
             trace.histories()
+        );
+    }
+    println!("lambda examples");
+    for entry in LAMBDA_EXAMPLES {
+        let trace = lambda_trace(entry);
+        let last = trace.timeline_len() - 1;
+        match trace.bracket(last) {
+            Some((low, high)) => println!(
+                "  {:<16} {} / {:<26} expected {}, root in {} .. {}",
+                entry.id,
+                entry.zh,
+                entry.en,
+                lambda_show(entry.expected()),
+                lambda_fixed(low),
+                lambda_fixed(high)
+            ),
+            None => println!(
+                "  {:<16} {} / {:<26} expected {}, no positive root",
+                entry.id,
+                entry.zh,
+                entry.en,
+                lambda_show(entry.expected())
+            ),
+        }
+    }
+    println!("linkage examples");
+    for entry in LINKAGE_EXAMPLES {
+        let trace = linkage_trace(entry);
+        println!(
+            "  {:<18} {} / {:<26} {} gametes, {}/{}, sum {}, outer {}, LOD {}",
+            entry.id,
+            entry.zh,
+            entry.en,
+            entry.total(),
+            linkage_fixed(trace.theta_first()),
+            linkage_fixed(trace.theta_second()),
+            linkage_fixed(trace.naive()),
+            linkage_fixed(trace.theta_outer()),
+            linkage_show(trace.lod())
+        );
+    }
+    println!("dispersion examples");
+    for entry in DISPERSION_EXAMPLES {
+        let trace = dispersion_trace(entry);
+        println!(
+            "  {:<22} {} / {:<28} {} genes, phi {}, {} over the line before, {} after",
+            entry.id,
+            entry.zh,
+            entry.en,
+            trace.count(),
+            dispersion_fixed(trace.phi_thousandths()),
+            trace.passing_poisson(),
+            trace.passing_pooled()
         );
     }
     println!("likelihood examples");
@@ -4185,6 +4299,243 @@ fn print_likelihood(entry: &'static helixplay_core::likelihood::Example, steps: 
                 step.site,
                 likelihood_nats(step.running[0]),
                 likelihood_nats(step.running[1])
+            );
+        }
+    }
+}
+
+/// Prints the scoring table, the expected score, and the root the bisection
+/// finds.
+fn print_lambda(entry: &'static helixplay_core::lambda::Example, steps: bool) {
+    let trace = lambda_trace(entry);
+    let last = trace.timeline_len() - 1;
+    println!("example   {}  {}", entry.id, entry.en);
+    println!("question  {}", entry.question);
+    println!("          {}", entry.question_en);
+    println!();
+    print!("          ");
+    for letter in LAMBDA_LETTERS {
+        print!("{letter:>4}");
+    }
+    println!();
+    for (row, letter) in LAMBDA_LETTERS.iter().enumerate() {
+        print!("      {letter:<4}");
+        for column in 0..4 {
+            print!("{:>4}", entry.score(row * 4 + column));
+        }
+        println!();
+    }
+    println!();
+    println!(
+        "expected  {} over {} cells (a sixteenth each)",
+        lambda_show(entry.expected()),
+        LAMBDA_CELLS
+    );
+    print!("curve    ");
+    for point in [0.0, 0.5, 1.0, 1.5, 2.0] {
+        print!(" f({point}) {}", lambda_fixed(entry.curve(point)));
+    }
+    println!();
+    match trace.bracket(last) {
+        Some((low, high)) => {
+            println!(
+                "bisect    {} probes, bracket {} .. {}, width {}",
+                trace.probes(),
+                lambda_fixed(low),
+                lambda_fixed(high),
+                lambda_precise(trace.width(last))
+            );
+            println!(
+                "exact     lambda = ln 3 / {} = {}",
+                entry.step(),
+                lambda_fixed(trace.exact().unwrap_or(0.0))
+            );
+        }
+        None => println!("bisect    none: the expected score is not negative"),
+    }
+    if steps {
+        println!();
+        println!("ticks");
+        for tick in 0..trace.timeline_len() {
+            let step = trace.step(tick);
+            let stage = match step.stage {
+                LambdaStage::Ask => "ask",
+                LambdaStage::Score => "score",
+                LambdaStage::Solve => "probe",
+                LambdaStage::Report => "report",
+            };
+            println!(
+                "  {tick:<3} {stage:<7} cell {} sum {} point {} f {} bracket {} .. {}",
+                step.cell.map_or("-".to_owned(), |cell| cell.to_string()),
+                lambda_show(step.running),
+                step.probe
+                    .map_or("-".to_owned(), |_| lambda_fixed(step.point)),
+                lambda_fixed(step.value),
+                lambda_fixed(step.low),
+                lambda_fixed(step.high)
+            );
+        }
+    }
+}
+
+/// Prints the four classes, the three ways to add the two intervals, and the
+/// map that makes the third one agree with the second.
+fn print_linkage(entry: &'static helixplay_core::linkage::Example, steps: bool) {
+    let trace = linkage_trace(entry);
+    println!("example   {}  {}", entry.id, entry.en);
+    println!("question  {}", entry.question);
+    println!("          {}", entry.question_en);
+    println!();
+    println!("          {:<6} {:>6} {:>7}", "class", "count", "share");
+    for (index, name) in ["parental", "left", "right", "both"].iter().enumerate() {
+        println!(
+            "          {:<6} {:>6} {:>7}",
+            name,
+            trace.class(index),
+            linkage_fixed(trace.class(index) as f64 / entry.total() as f64)
+        );
+    }
+    println!("          {:<6} {:>6}", "total", entry.total());
+    println!();
+    println!(
+        "intervals first {} ({} of {})  second {} ({} of {})",
+        linkage_fixed(trace.theta_first()),
+        trace.recombinant_first(),
+        entry.total(),
+        linkage_fixed(trace.theta_second()),
+        trace.recombinant_second(),
+        entry.total()
+    );
+    if trace.naive() > 0.5 {
+        println!(
+            "sum       {}  <- past 1/2, so not a fraction",
+            linkage_fixed(trace.naive())
+        );
+    } else {
+        println!(
+            "sum       {}  <- under the ceiling, and still the wrong sum",
+            linkage_fixed(trace.naive())
+        );
+    }
+    println!(
+        "outer     counted {}  sum minus twice the doubles {}",
+        linkage_fixed(trace.theta_outer()),
+        linkage_fixed(trace.corrected())
+    );
+    println!(
+        "haldane   {} + {} = {} morgan, back to {}",
+        linkage_fixed(helixplay_core::linkage::Trace::distance(
+            trace.theta_first()
+        )),
+        linkage_fixed(helixplay_core::linkage::Trace::distance(
+            trace.theta_second()
+        )),
+        linkage_fixed(trace.distance_sum()),
+        linkage_fixed(trace.theta_mapped())
+    );
+    println!(
+        "doubles   {} observed, {:.1} expected without interference",
+        trace.class(helixplay_core::linkage::BOTH),
+        trace.expected_double() * f64::from(entry.total())
+    );
+    println!("lod       {}", linkage_show(trace.lod()));
+    if steps {
+        println!();
+        println!("ticks");
+        for tick in 0..trace.timeline_len() {
+            let step = trace.step(tick);
+            let stage = match step.stage {
+                LinkageStage::Ask => "ask",
+                LinkageStage::Count => "count",
+                LinkageStage::Estimate => "estimate",
+                LinkageStage::Convert => "convert",
+                LinkageStage::Report => "report",
+            };
+            println!(
+                "  {tick:<3} {stage:<9} class {} counted {} estimate {} convert {} tally {:?}",
+                step.class.map_or("-".to_owned(), |class| class.to_string()),
+                step.counted,
+                step.estimate
+                    .map_or("-".to_owned(), |which| which.to_string()),
+                step.convert
+                    .map_or("-".to_owned(), |which| which.to_string()),
+                step.tally
+            );
+        }
+    }
+}
+
+/// Prints the count table, both tallies, and what each gene's z becomes.
+fn print_dispersion(entry: &'static helixplay_core::dispersion::Example, steps: bool) {
+    let trace = dispersion_trace(entry);
+    let phi = trace.phi();
+    println!("example   {}  {}", entry.id, entry.en);
+    println!("question  {}", entry.question);
+    println!("          {}", entry.question_en);
+    println!();
+    println!(
+        "          {:<4} {:>9} {:>9} {:>6} {:>7} {:>7} {:>7}",
+        "gene", "A", "B", "m", "V", "V-m", "m^2"
+    );
+    for gene in entry.genes {
+        println!(
+            "          {:<4} {:>9} {:>9} {:>6} {:>7} {:>7} {:>7}",
+            gene.name,
+            format!("{:?}", gene.a).replace(['[', ']', ','], ""),
+            format!("{:?}", gene.b).replace(['[', ']', ','], ""),
+            dispersion_show(gene.mean()),
+            dispersion_show(gene.variance()),
+            dispersion_show(gene.excess()),
+            dispersion_show(gene.square())
+        );
+    }
+    let last = trace.step(trace.timeline_len() - 1);
+    println!();
+    println!(
+        "pooled    sum(V - m) {} / sum m^2 {} = phi {}  BCV {}",
+        dispersion_show(last.excess),
+        dispersion_show(last.square),
+        dispersion_fixed(trace.phi_thousandths()),
+        dispersion_show(trace.bcv())
+    );
+    println!(
+        "verdicts  {} genes over 1.96 under Poisson, {} with the pooled phi",
+        trace.passing_poisson(),
+        trace.passing_pooled()
+    );
+    println!();
+    println!(
+        "          {:<4} {:>6} {:>8} {:>8} {:>8} {:>8}",
+        "gene", "gap", "se,pois", "z,pois", "se,pool", "z,pool"
+    );
+    for gene in entry.genes {
+        println!(
+            "          {:<4} {:>6} {:>8} {:>8} {:>8} {:>8}",
+            gene.name,
+            dispersion_show(gene.gap()),
+            dispersion_show(gene.error_poisson()),
+            dispersion_show(gene.z_poisson()),
+            dispersion_show(gene.error_pooled(phi)),
+            dispersion_show(gene.z_pooled(phi))
+        );
+    }
+    if steps {
+        println!();
+        println!("ticks");
+        for tick in 0..trace.timeline_len() {
+            let step = trace.step(tick);
+            let stage = match step.stage {
+                helixplay_core::dispersion::Stage::Ask => "ask",
+                helixplay_core::dispersion::Stage::Measure => "measure",
+                helixplay_core::dispersion::Stage::Shrink => "shrink",
+                helixplay_core::dispersion::Stage::Report => "report",
+            };
+            println!(
+                "  {tick:<3} {stage:<8} gene {:?} measured {} shrunk {} sum(V-m) {}",
+                step.gene,
+                step.measured,
+                step.shrunk,
+                dispersion_show(step.excess)
             );
         }
     }
