@@ -16,6 +16,9 @@
 编得过，双击 `dist-web/serve.cmd` 即可）。浏览器里用户已手工看过几屏，不逐屏验收——场景还在
 完善，网页验收排在场景之后（§1.2 第一条）。
 
+**重心换了（2026-12-01，用户定）**：下一步不是再开算法屏，是先把画图的底子补上——图元、
+上下标、数学公式、演化树的画法。为此新开通用 crate `helixsvg` 与命令行 `hxs`，见 §1.0。
+
 **工作区是空的，一切都在 `c379645` 及之前。** 最后两笔：`c379645 Add the
 linkage-disequilibrium screen and the assembly skeleton view`（`ld` 屏 + `sbh` 的第三格旋钮，
 一次提交——两者共用 `scene/mod.rs` / `loc.rs` / `trace.rs` 与字体子集，拆开就没有能编译的
@@ -37,8 +40,9 @@ linkage-disequilibrium screen and the assembly skeleton view`（`ld` 屏 + `sbh`
 键盘里没有场景专属键，`M` / `A` / `I` 已经并进去了——它们在其余各屏都是假的，用户也记不住。
 
 **形状是硬的。** 一屏 = core 一个文件（算法 + `EXAMPLES` + `trace()`）+ app 一个文件
-（状态 / 文案 / 布局 / 绘制），`scene/mod.rs` 只有注册表与共享件；两个 crate 以"能不能
-不依赖 Bevy 就测"为界。唯一一处破例是 `microbe` 与 `spectrum`：同一个模型、同一套绘制，
+（状态 / 文案 / 布局 / 绘制），`scene/mod.rs` 只有注册表与共享件；crate 以"能不能
+不依赖 Bevy 就测"为界：`helixplay-core`（算法）、`helixsvg`（图形，通用、无项目前缀）、
+`helixplay-app`（视图）。唯一一处破例是 `microbe` 与 `spectrum`：同一个模型、同一套绘制，
 `microbe.rs` 只有 META 与讲义，`Reading::{Haploid, Diploid}` 决定标哪一处、说哪一句。
 
 时间轴的**二十八种形状**（格数 + 1 / 合并次数 + 1 / 格数本身 / 动作数 + 1 /
@@ -82,6 +86,34 @@ linkage-disequilibrium screen and the assembly skeleton view`（`ld` 屏 + `sbh`
 以上各有专篇，本文不再复述。
 
 ## 1. 下一轮从这里开始
+
+### 1.0 图形基础设施：`helixsvg`（排在选题之前）
+
+缺的不是更多算法屏，是**画图的基本工具**：图元（线 / 曲线 / 弧 / 箭头 / 虚线）、上下标、
+数学公式、演化树的画法。这一层单独成一个 crate，**名字里没有 `helixplay`**——把图画成矢量、
+把公式排出来是通用需求，本项目只是第一个用户。
+
+- 规格：`docs/HELIXSVG.md`（白名单的正式文本，改语法先改它）。
+- 已有：
+  - `helixsvg`：DSL 解析、IR、SVG 写出、`math` 走 `ratex`（KaTeX 兼容、纯 Rust、无 Node）。
+    一次排版同时给出包围盒与 `parts`（逐项字形 / 线 / 框 / 轮廓）。
+  - `helixplay-app/src/ink.rs`：`Figure` → **一个顶点色 mesh**（自己剖分，没引 lyon），
+    换图只覆盖 mesh 资产、不动实体。
+  - `helixplay-app/src/mathgfx.rs`：公式上屏。部件里只有字形不进 mesh，字形各自一个
+    `Text2d`（KaTeX 字面按名字注册）。定位按基线，`BASELINE_EM = 1.19` 是量出来的，
+    来历写在 `LESSONS.md` §57。
+  - `taxonomy` 的几何（枝条、点、环、括线、发丝线）已从 `Gizmos` 迁到 `ink`，按 tick 记脏；
+    `dispersion` 账本里的三行名字（`Σ(V−m)`、`Σm²`、`φ`）已换成真公式。
+- 验收：`cargo run -p helixsvg --bin hxs -- crates/helixsvg/figures/tree.fig shots/fig/tree.html -H`
+  出预览；`cargo run -- --scene taxonomy --tick 23` 看迁过去的那棵树；
+  `cargo run -- --scene dispersion --tick 9999` 看账本里的公式。
+- 下一步顺序：把 `Strip` 那行算式（每拍变，走"重建实体"而不是改 `Text2d`）换掉 →
+  `Text` 的基线锚（要字宽/升降部表，`text` 才能和 `math` 并排对齐）→ 树布局（tidy-tree /
+  phylogram，替掉四套各写一遍的布局）→ 逐屏迁移静态部分。
+- 别做的：别把场景知识塞进 `helixsvg`；别为了"以后可能要用"加语法，没有一屏真在用就不加；
+  也别说"迁完了"——标签还没进渲染端，`Text` 仍是各场景自己 spawn 的 `Text2d`。
+
+**在图形层接上之前不挑新屏**，下面 §1.1 的选题流程原地保留，等这一轮收口再走。
 
 ### 1.1 明确的空白
 

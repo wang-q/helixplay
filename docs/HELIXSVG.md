@@ -1,0 +1,448 @@
+# helixsvg：图形语言、IR 与两层契约
+
+> **状态：第一版已落地（原型）。** `crates/helixsvg` 里已经有解析器、IR、SVG 写出端和
+> `math` 的第一版，并带一个命令行 `hxs`：`figures/tree.fig` 编成一张带公式的树，浏览器
+> 直接打开就是验收。
+>
+> 这个 crate **不依赖 Bevy，也不依赖本仓库**（只依赖排版引擎）。它要解决的问题——"把图
+> 画成矢量、把公式排出来"——是通用的，本项目的 51 屏只是它的第一个用户。所以下文凡说
+> "渲染端"，指的是任意一个吃 IR 的渲染器，不是特指 `helixplay-app`。
+>
+> 这份文档仍是白名单的正式文本：解析器照它实现，测试照它查，超出范围的写法必须报错。
+> 与实现不一致的地方以本文档为准，改实现而不是改规则——除非规则本身错了。
+>
+> 相关：`ARCHITECTURE.md` §2（crate 边界）、§5（渲染）、`LESSONS.md` §39（Gizmos 的层次）。
+
+## 0. 为什么需要一层图形语言
+
+现在 51 屏的图是这样来的：每个场景自己算坐标，然后调 `Sprite` / `Gizmos` /
+`Text2d` 一条条铺。这套做法有三个已经发生过的后果：
+
+- **重复**。曲线在 `poa` / `sbh` / `rna` 各写一遍，签名还不一样；箭头有两处手搓
+  `target - barb`。
+- **不可读**。一张树、一张点阵图，形状只存在于几百行命令式代码里，改一个角度要读代码。
+- **不可验**。只有"起窗口拍一张图"一条验证路径，改错一个坐标只能用眼睛找。
+
+图形语言要解决的就是这三条：**图变成文本，文本可以 diff、可以单测、可以脱开 GPU 生成**。
+
+## 1. 不叫 TikZ，也不兼容 TikZ
+
+TikZ 的表达力毋庸置疑，但它的语法是 TeX 的副产品，不是为"被解析"设计的。四个具体的
+毛病，每一个都会真的咬人：
+
+| TikZ 的写法 | 问题 | 我们的做法 |
+| --- | --- | --- |
+| `\draw (0,0) -- (1,1) node[midway,above] {x};` | 一条语句里混了路径、位置、文字三件事，报错只能指着整段 | 画与标注分开：`line …;` / `text … anchor=…;` |
+| `[thick,->,dashed]` | 三个逗号三种含义（样式键、箭头方向、线型），省略写法还有隐式默认 | 一律 `键=值`，一个不省 |
+| `(0,0) circle (1cm)` | 单位与 DPI 纠缠，1.75 缩放下细线宽度会漂 | 无单位，1 单位 = 1 逻辑像素 |
+| `\foreach \i in {1,...,10}` | 靠 TeX 宏展开，`...` 是宏包的语法糖 | 没有变量、没有循环：坐标在 Rust 里算好再填进模板 |
+| 报错 | PGF 内部栈，经常只有"Undefined control sequence" | 行号、列号、最近的键名建议 |
+
+**保留的是语义分层，不是皮。** 坐标、路径、样式、作用域这四层是 TikZ 真正的价值，任何
+一个绘图语言都躲不开；反斜杠、分号位置、方括号这些是 TeX 的历史包袱，抄过来只会让解析器
+和报错都变难。
+
+先例给的位置很清楚：
+
+| 语言 | 体例 | 我们学什么 |
+| --- | --- | --- |
+| Pikchr | 一行一条语句，单遍扫描，自包含 | **体格**：短语句、可嵌进源码、错误局部化 |
+| CeTZ（Typst） | 函数调用 + 锚点 + 坐标系 | 锚点模型；调用式比命令式好解析（但我们不用宿主语言） |
+| TikZ | 四层语义 | 坐标 / 路径 / 样式 / 作用域的分层 |
+| DOT、D2 | 声明式、自动布局 | 只学可读性；自动布局不要，坐标必须精确 |
+| Asymptote | C 风格，带控制流 | 不要：我们要的是数据，不是程序 |
+
+一句话：**这门语言是数据，不是程序**。没有变量、没有循环、没有条件、没有宏。参数从 Rust
+里来，`format!` 填进模板。这条限制换来的是：解析器单遍、无状态、可以在任意线程跑、可以
+在测试里跑一百万次。
+
+## 2. 语法
+
+### 2.1 总体形状
+
+- 一行一条语句；**语句以 `;` 结尾**，可以一行写多条。
+- `//` 到行尾是注释。**不是 `#`**：`#rrggbb` 要用 `#`，两者共用一个字符迟早出人命
+  （`stroke=#ff0000` 会被读成"一个颜色加一段注释"）。
+- 标识符：`[A-Za-z_][A-Za-z0-9_]*`。
+- 数字：`-?[0-9]+(\.[0-9]+)?`。没有单位，没有表达式。
+- 坐标：`(12, 40)` 或 `(名字)`。**y 向上**，与 Bevy 世界空间一致。
+
+### 2.2 语句
+
+| 语句 | 形状 | 说明 |
+| --- | --- | --- |
+| `line` | `line <坐标> <坐标> [<坐标>…] [close] 键…;` | 折线；`close` 收口 |
+| `curve` | `curve <p0> <c1> <c2> <p1> 键…;` | 三次贝塞尔，四个点都要写 |
+| `bend` | `bend <起点> <终点> lift=<数> 键…;` | 二次弧：**弧顶**离弦 `lift`（控制点因此抬 2×`lift`） |
+| `arc` | `arc center=<坐标> r=<数> from=<度> to=<度> 键…;` | 圆弧，角度逆时针 |
+| `rect` | `rect <角> <角> [radius=<数>] 键…;` | 两角给出矩形；`radius` 圆角 |
+| `circle` | `circle <圆心> r=<数> 键…;` | |
+| `text` | `text <位置> "文本" 键…;` | 正文；横向锚点由 `anchor=` 给，纵向恒为基线 |
+| `math` | `math <位置> "LaTeX" 键…;` | 公式；引号内原样交给 LaTeX 排版，不做转义 |
+| `point` | `point <位置> name=<标识> [dot] 键…;` | 不可见坐标；`dot` 额外画一个点 |
+| `group` | `group [at=<坐标>] [rotate=<度>] [scale=<数>] { … }` | 作用域 + 变换 |
+| `style` | `style <标识> = 键…;` | 命名样式 |
+
+`line` 至少两个坐标，多于两个就是折线。`curve` 恰好四个坐标。`bend` 恰好两个。
+
+### 2.3 键
+
+| 键 | 取值 | 默认 |
+| --- | --- | --- |
+| `stroke` | 颜色或 `none` | `none` |
+| `fill` | 颜色或 `none` | `none` |
+| `width` | 数（逻辑像素） | `1.0` |
+| `dash` | `a,b`（段长,间隔）或 `solid` | `solid` |
+| `arrow` | `start` / `end` / `both` / `none` | `none` |
+| `cap` | `butt` / `round` | `butt` |
+| `opacity` | `0..1` | `1` |
+| `anchor` | `w` / `c` / `e`（仅 `text` `math`，只管横向） | `w` |
+| `size` | 数（仅 `text` `math`，字号） | `12` |
+| `color` | 颜色（仅 `text` `math`） | `text` |
+| `name` | 标识（仅 `point`） | 无 |
+| `style` | 命名样式的标识 | 无 |
+
+颜色只有两种写法：调色板名字，或 `#rrggbb` / `#rrggbbaa`。调色板共 18 个，逐个对应
+`theme.rs` 里的常量：`bg` `accent` `warm` `text` `text_secondary` `text_dim` `paper`
+`match` `miss` `gap` `neutral` `positive` `negative` `cold` `hot` `track` `border`，外加
+`none`（= 不画）。
+
+**没有** `red!70!black` 这种混合语法——要混色就在 `theme.rs` 里定义一个新常量，再把名字
+搬进 `palette.rs`。两份数字确实会漂，所以 `helixsvg` 的测试按名字查表、`app` 那边迟早要补
+一条对照测试（`HELIXSVG.md` §9 记着这件事）。
+
+### 2.4 作用域与命名
+
+- `point` 定义的名字**全局可见**，写在哪里都一样；坐标在定义时立刻解析，所以
+  `group` 的变换已经算进去了。
+- `group` 只做两件事：给内部的语句叠加一个变换，让内部的 `style` 定义不外泄。
+- `style` 定义在 `group` 外可见，在 `group` 内局部。
+- **键的合并顺序**：语句上的键 > 引用的 `style` > 默认值。样式可以引用样式
+  （`style leaf = size=12 color=text_dim anchor=w;`），深度不限，循环引用报错。
+- **`style` 先定义、后使用**：编译是单遍的，样式表按作用域顺序累积。这不是缺陷——
+  先定义后用的图，从上往下读就是它的求值顺序。
+
+### 2.5 文本与数学
+
+两种东西，两条语句，**没有第三种**。
+
+- `text <位置> "…"` 是正文，允许中文。渲染端用 `Text2d` 画，**不转轮廓**。
+- `math <位置> "…"` 是公式，引号里是 LaTeX。**数学只能出现在这条语句里**，`text` 里没有
+  `$…$`。
+
+#### 为什么不让 LaTeX 当宿主
+
+既然公式只能靠 LaTeX，那是不是该让 LaTeX 当语言本身、我们只加几个绘图命令？不行，三条
+都是硬约束：
+
+| 让 LaTeX 当宿主 | 后果 |
+| --- | --- |
+| 坐标要随窗口和样例重算 | TeX 的循环与宏在排版期展开，一张图改尺寸就得跑一遍 TeX——分钟级，不能当 rebuild |
+| 仓库要能 clone 下来直接编 | TeX Live 装不起来、版本漂移、字体不同，出的图会变 |
+| 报错要能指到行列 | TeX 报的是宏展开栈，`\draw` 少个分号指向 PGF 内部的未定义控制序列 |
+
+所以主从关系定死：
+
+> **DSL 决定盒子放在哪、多宽、什么颜色、什么线型；LaTeX 只决定盒子里面怎么排。
+> 盒子外的事，LaTeX 一个字都不许说。**
+
+#### 这条边界靠三件事执行
+
+1. **引号内不做任何转义**，读到下一个 `"` 即止。公式里不会有引号，规则一句话说完。
+   这也正是不用 `$…$` 的理由：`"$\bar p$"` 里那个 `\b` 属于谁的语法，没人记得住，而
+   `\b` 恰好是常见转义符。
+2. **颜色与字号只能由 DSL 给**。`\color`、`\Huge`、`\small` 一律报错；只给一个 `size`，
+   四档 script 比例由排版引擎内部算。主题色因此只在一处管。
+3. **位置以基线为准**。`anchor` 只管横向（`w` `c` `e`），纵向恒为基线——公式的 descent
+   比文字深（`\frac` 的分母会往下探），按包围盒对齐会让同一行的公式与文字错开半个行高，
+   这是排版上最刺眼的错。宽度、ascent、descent 取排版引擎的返回值，不许自己估。
+
+#### 盒子内允许什么
+
+| 认 | 不认 |
+| --- | --- |
+| `\frac` `\sqrt` `^` `_`、`\sum` `\prod` 与上下限、`\left( \right)`、希腊字母、`\mathrm` `\mathit`、`\max` `\log`、`\bar` `\hat` | `\color`、字号命令、`\text{中文}`（数学字体没有汉字，认了就是方块）、`\\`、`aligned`、矩阵以外的环境、`\mathbb` `\mathcal`（字体子集里没有这个面就报错，不静默退成正体） |
+
+判据比清单可靠：**凡是会改变盒子外东西的命令，都在白名单外。**
+
+一条 `text` 或 `math` 只有一段，不支持混排（"半径 r 的圆"这类拆成两条，坐标各自给）。
+另一条判据：**一行里只要有一个数学符号，整行改用 `math`**——`r² = 0.87` 整条是数学，
+不是在正文里塞一个 `²`。
+
+#### 失败怎么办
+
+编译期失败就是**错误**（带行列号与公式内的字节偏移），测试会拦住它进主干。运行期
+（`rebuild`）失败时这张图不画、控制台报一条，不许 `panic` 把窗口带崩；也**不降级成打印
+原文**——降级会让一个排版错误以"看起来还行"的样子活到截图里。
+
+### 2.6 明确不做
+
+下面这些**遇到就报错**，不做静默忽略：
+
+- 控制流：`foreach`、`if`、变量、宏、条件。
+- 单位：`cm` `pt` `em` `%`。
+- 表达式：`(2*\n, 0)`、`($(a)!0.5!(b)$)`。坐标在 Rust 里算。
+- clip、渐变、图案、透明度组、滤镜、`<use>`。
+- 装饰：snake、brace、箭头库的自定义 tip（只保留内置的两种 tip）。
+- 图形库：positioning、calc、fit、matrix、shapes、3D。
+- 相对坐标链 `++`、极坐标 `(30:2)`（需要再加，一次加一种，并且要有屏在用）。
+
+### 2.7 例子
+
+```text
+# 一棵三叶树：枝、叶名、内部节点的支持度
+style branch = stroke=accent width=1.4 cap=round;
+style leaf   = size=12 color=text_dim;
+style num    = size=10 color=text_dim anchor=c;
+
+point (0, 0)    name=root;
+point (-60, 80) name=a;
+point (60, 80)  name=b;
+point (0, 120)  name=tip;
+
+line root (0, 80) (60, 80) style=branch;
+line (0, 80) (-60, 80) style=branch;
+line (0, 80) tip style=branch;
+
+text a "Homo sapiens" style=leaf anchor=e;   # 基线落在尖端，字往左排
+text b "Pan" style=leaf anchor=w;            # 右边的叶名往右排
+text (4, 84) "72" style=num;                 # 支持度挂在枝上方 4px
+```
+
+```text
+# RNA 的一对碱基：bend 画弧，字挂在弧顶上方
+bend (120, 300) (200, 300) lift=26 stroke=warm width=1.2;
+text (160, 332) "A–U" size=11 color=text_dim anchor=c;
+```
+
+```text
+# 坐标轴刻度：Rust 里算好坐标，DSL 只负责画
+line (-40, 0) (40, 0) stroke=text_dim width=1;
+line (0, -20) (0, 20) stroke=text_dim width=1;
+```
+
+```text
+# 公式：位置就是基线，横向由 anchor 定
+math (120, 40) "F_{ST} = \frac{Var(p)}{\bar p\,\bar q}" size=22 color=text anchor=w;
+math (120, 10) "d_N/d_S = 1.42" size=14 color=text_dim anchor=w;
+```
+
+## 3. IR
+
+编译产物是一棵扁平的图元列表，坐标是**绝对坐标、y 向上**。渲染端与 SVG 写出端都只认它。
+
+```text
+Figure {
+    size: Vec2,               // 包围盒，编译时算出来
+    items: Vec<Item>,         // 绘制顺序 = 叠放顺序（画家算法）
+    names: BTreeMap<String, Vec2>,
+}
+
+Item =
+    Polyline { pts: Vec<Vec2>, closed: bool, style }
+  | Curve    { p0, c1, c2, p1: Vec2, style }
+  | Arc      { center: Vec2, r: f32, from: f32, to: f32, style }
+  | Rect     { min: Vec2, max: Vec2, radius: f32, style }
+  | Circle   { center: Vec2, r: f32, style }
+  | Text     { pos: Vec2, anchor: Anchor, text: String, size: f32, color: Color }
+  | Math     { pos: Vec2, anchor: Anchor, latex: String, size: f32, color: Color,
+               metrics: MathBox, parts: Vec<MathPart> }               // 见下
+  | Point    { pos: Vec2, name: String, dot: bool }                        // 不画，除非 dot
+
+MathPart =
+  | Glyph  { at, size, face: String, ch: char, color }   // 按自己的基线原点摆
+  | Rule   { at, width, thickness, color }               // 分式线、\bar，at 在中心线上
+  | Rect   { at, size, color }                           // at 是左下角
+  | Path   { cmds, fill, width, color }                  // Move/Line/Quad/Cubic/Close
+
+Style {
+    stroke: Option<Color>,
+    fill: Option<Color>,
+    width: f32,
+    dash: Option<(f32, f32)>,
+    arrow: Arrow,        // None / Start / End / Both
+    cap: Cap,            // Butt / Round
+    opacity: f32,
+}
+```
+
+三条不变量，测试会盯：
+
+1. `size` 是**所有可见图元**的包围盒，`point` 不算。
+2. `items` 的顺序就是叠放顺序，没有 z 字段；要压在上面就写在后面。
+3. `Text` 与 `Math` 的 `pos` 是**基线上的锚点**，不是包围盒中心；`anchor` 只影响横向。
+
+`Math` 是**复合项**，不是一堆 `Glyph`。`metrics` 在编译期就算好（宽度、基线到顶、基线到底），
+所以下游任何一步都不用再排版就能摆位——包围盒、锚点对齐、`Figure.size` 全都吃它。
+
+`parts` 是同一次排版的第二份输出：**逐项**的坐标与字号，坐标系是公式自己的（原点在基线上的
+锚点，y 向上，逻辑像素）。四条规矩：
+
+- **顺序稳定**。同一条 `math` 编译两次，索引一致，教学高亮才敢说"点亮分母"。
+- **字形带 `face` 与 `ch`**，不是轮廓。屏上的字形应当走文本管线（着色、抗锯齿、DPI 都归它），
+  轮廓是 SVG 写出端的事。`face` 是引擎给的名字（`Main-Regular`、`Math-Italic`、`Size3-Regular`），
+  `ch` 已经过数学字母数字的私有码映射——直接拿去喂字体就能拿到同一个字形。
+- **规则不是字形**。分式线、`\bar` 的上线是 `Rule`；`\sqrt` 的根号和伸缩括号却是字形
+  （`Size*` 字面），只有 `\overbrace` 这种才真的落成 `Path`。
+- **`Path` 是唯一需要填充器的形状**。没有它就画不了花括号；渲染端遇到它要么画，要么明说
+  画不了，不许留白。
+
+SVG 写出端仍走引擎自己的文档（字形转轮廓，预览文件不含任何外部字体），屏幕上的字形走
+`Text2d`。两条路的坐标都来自同一次排版，所以预览和屏幕上位置一致，只有字形的成像方式不同。
+
+## 4. SVG：只做写出端，第一版
+
+SVG 在这套体系里不是渲染通道，是**两种用途的序列化**：给人看（浏览器打开）、给回归测试
+比对（文本 diff）。运行期不经过它。
+
+### 4.1 白名单
+
+写出端只产出下面这些，读入端（后续才做）只接受这些：
+
+```text
+<svg viewBox="0 -H W H">
+<g transform="matrix(a b c d e f)">        <!-- 只在 group 用 -->
+<path d="M … L … C … Z" fill stroke stroke-width stroke-dasharray stroke-linecap opacity>
+<rect x y width height rx>
+<circle cx cy r>
+<text x y font-size text-anchor fill>…</text>
+```
+
+### 4.2 y 轴
+
+IR 是 y 向上，SVG 是 y 向下。**翻转只在写出端发生一次**：坐标写成 `(x, -y)`，
+`viewBox` 写成 `0 -H W H`，不用 `transform`。读入端取负还原。round-trip 测试专门盯这一条。
+
+**这是第一处翻转，不是唯一一处。** 公式排版引擎自己还有一套：ratex 的 `DisplayList` 用
+em 作单位、**y 向下、基线在布局空间 `y = height` 处**。那套换算必须在 `math` 适配器里
+就地做完（换成逻辑像素、y 翻上来、原点挪到基线左端），和 SVG 写出端这次翻转互不相干。
+两处分别测，别为了"只翻一次"把它们合并——合并的结果是改一处、另一处悄悄错。
+
+### 4.3 未知即报错
+
+读入端遇到白名单外的标签或属性，**必须报错并指出行号**，不许静默跳过。静默跳过的下一步
+就是有人塞进 `<filter>`，然后图上少一块，没人知道为什么。
+
+## 5. 与 Bevy 的接口
+
+### 5.1 谁在什么时候编译
+
+| 场合 | 做法 |
+| --- | --- |
+| 静态图（图例、示意图、坐标轴） | 编译一次，`Figure` 缓存，随场景重建复用 |
+| 参数化图（树随物种数变、格子随样例变） | 每次 `rebuild` 重新编译；坐标来自布局纯函数 |
+| 逐拍变化（指针、进度、生长中的树） | **不走文字入口**：在 Rust 里直接构造 `Figure`，交给同一个渲染端 repaint |
+
+判据一句话：**下一拍要改的，不写进字符串**——但可以进 `Figure`。区别在于字符串每拍要
+重新词法、语法、查名字，而 `Figure` 只是往 `Vec<Item>` 里推几条。
+
+### 5.2 渲染端
+
+落在 `helixplay-app/src/ink.rs`，一条路径、一个实体：
+
+- 全部几何进**一个顶点色 mesh**：`Mesh2d` + 一个 `MeshMaterial2d<ColorMaterial>`（材质底色
+  白，颜色在顶点里）。一张图一次 draw call，没有"每条线一个实体"。
+- 三角化自己写，不引 lyon。图形里的形状全是**凸**的（矩形、圆角矩形、圆、环、楔形），
+  从一点扇形剖分就是精确解；描边是每段一个四边形，圆头再补两个小圆；曲线按 12 段折线、
+  弧按 4° 一段采样。判据：真需要凹多边形那天，再谈三角化器。
+- `Text` / `Math` 的**形状**不进 mesh：`Text` 归文本管线，`Math` 只有 `Rule`/`Rect`/`Path`
+  三种部件进 mesh，字形各自一个 `Text2d`（`helixplay-app/src/mathgfx.rs`）。这批实体按公式
+  一次成型，不逐帧重搭——公式是按拍不变的东西，变的场景自己重建。
+- 更新只换资产：`ink::repaint` 就地覆盖已有 mesh，不为每一拍新建 handle，实体也不增不减。
+  谁在什么时候重画由场景自己记（`taxonomy::Drawn` 存着上次画过的 tick）。
+
+### 5.3 与过程式绘制的关系
+
+- `helixsvg`（文字入口）：声明式，写字符串，编译成 `Figure`。适合"形状一次定型"的东西。
+- `ink`（过程式入口）：在 Rust 里推 `Item`，同一个渲染端。适合逐拍变化的几何——`taxonomy`
+  的树就是每拍重算一遍再 repaint。
+
+两者产出同一套 `Item`，所以渲染端只有一条路径。**现在还缺第三件**：`paint` 那套笔
+（`line()` / `arc()` / `arrow()` 直接调用）是 `ink` 的糖，等有第二屏真的嫌 `Item` 啰嗦再写。
+
+## 6. 错误与诊断
+
+```text
+tree.fig:3:14  未知的键 `thickk`，是不是 `thick`？
+tree.fig:7:5   未知的语句 `node`。文字请用 `text <位置> "…" anchor=…;`
+tree.fig:9:1   `line` 至少需要两个坐标，这里只有 1 个
+tree.fig:12:1  样式 `leaf` 引用了自己
+tree.fig:15:1  公式第 12 字节：`\frac` 缺第二个参数
+tree.fig:16:1  公式里不许改字号：`\Huge`。字号请用 `size=` 给
+```
+
+规则：
+
+- 每个错误带**行列号**，指向出问题的那个 token，不是整行。
+- 文件名由**调用方**加（`hxs` 加、库的 `Diag` 不加），所以库能编一段没落到磁盘上的字符串。
+- 未知的键/语句给出**最近邻居**（编辑距离 ≤2 才算）。
+- 解析器的目标是"一次报出所有能报的错"，不是第一个就停——写图的时候没人愿意改一处跑一次。
+
+## 7. 测试
+
+| 层 | 测什么 | 在哪 |
+| --- | --- | --- |
+| 语法 / 语义 | 文本 → IR：命名点、样式优先级、作用域、键的报错 | `crates/helixsvg/tests/dsl.rs` |
+| 数学 | 公式 → 包围盒、基线、盒子外的命令被拒 | 同上 |
+| 公式的部件 | 上下标降半行、分式线在中间、每个字形不出盒、变量斜体算符正体、`\sqrt` 是字形而 `\overbrace` 是轮廓、字面名能查到字体文件 | `crates/helixsvg/tests/math.rs` |
+| 命令行 | `-o` 是文件还是目录、批量里一个失败不影响其余 | `src/bin/hxs.rs` 的 `tests` |
+| 三角化 | 一条线四顶点、虚线留缺口、点全在半径内、空图零索引 | `helixplay-app/src/ink.rs` 的 `tests` |
+| 序列化 | IR → SVG，与入库文件比对 | `tests/golden/*.svg`（还没做） |
+| 往返 | `svg(ir)` → 读入 → `ir'`，断言相等（浮点容差 1e-3） | `tests/roundtrip.rs`（读入端落地后） |
+| 视觉 | 画出来像不像 | `hxs` 出 HTML，浏览器看；Bevy 里是最终权威 |
+
+**全部不需要 GPU。** 这是分两半最大的回报：改一条语法，`cargo test` 就能判断对不对。
+
+### 7.1 命令行 `hxs`
+
+```text
+hxs figures/tree.fig                  # 就地写 figures/tree.svg
+hxs figures/tree.fig -o out/tree.html -H
+hxs figures/*.fig -o out              # 每个输入一个文件，目录自动建
+hxs figures/tree.fig -s > tree.svg    # 写到标准输出，只配一个输入
+```
+
+- `-o` 的路径带 `.svg` / `.html` 扩展名就当文件，否则当目录——`hxs *.fig -o out` 因此
+  不必再要一个"这是目录"的开关。
+- 批量里某个文件编译失败时，其余照常编完，退出码非零，诊断带文件名前缀。
+- `--html` 的页面底色取自调色板的 `bg`，不写死十六进制——换主题时预览跟着换。
+
+## 8. 分阶段
+
+1. ~~crate 骨架 + IR + 解析器 + SVG 写出端~~ **已完成**。`cargo run -p helixsvg --bin hxs
+   -- crates/helixsvg/figures/tree.fig shots/fig/tree.html -H`，浏览器打开就是验收。
+   y 轴、颜色、包围盒三件事已经钉住（基线留到 `Text` 进渲染端那天，见 §9）。
+2. ~~`math` 接排版引擎~~ **已完成**：宽度、ascent、descent 与 `parts`（逐项字形、线、框、
+   轮廓）都出自同一次排版，盒子外命令（`\color` `\Huge` `\\`）在编译期报错。
+3. **渲染端**：~~`Figure` → `Mesh2d`~~ **已通**（`app/src/ink.rs`，`taxonomy` 的枝条、点、环、
+   括线已迁过去）。~~`Math.parts`~~ 也接了：`app/src/mathgfx.rs` 把部件铺成"一个顶点色 mesh
+   ＋ 每个字形一个 `Text2d`"，`dispersion` 的账本行是第一个客户。还欠 `Text` 的基线锚——
+   没有字宽/升降部表之前，`ink` 不接 `Text`，标签仍由场景自己的 `Text2d` 负责。
+4. **树的布局**（tidy-tree / phylogram / chronogram）写在图元层上，迁 `nj` 与 `tree`。
+5. **SVG 读入端**：等真有"外来 SVG"要吃的场合再做，在那之前只写不读。
+
+代码位置：`crates/helixsvg/src/{parse,compile,ir,math,svg}.rs`，命令行在 `src/bin/hxs.rs`。
+规矩是 `parse` 只认 token、`compile` 只认 AST 与样式、`ir` 不含逻辑、`svg` 是 IR 的一个出口。
+`math.rs` 是唯一知道排版引擎存在的地方，换引擎只改它。
+
+## 9. 还没定的
+
+- **`Path` 没有填充器**：`\overbrace`、`\cases` 的大括号是轮廓，`ink` 只会画凸形状，遇到
+  这种部件现在只能明说画不了。真要用到那天，才谈"描边转填充"或引入三角化。
+- **`math` 能不能被引用**：`math eq1 "…";` 之后别的语句能不能取它的锚点（树与公式联动
+  会用到）。要，就得先定"名字空间不分种类"这条规则。
+- **`text` 迁移到基线锚的代价**：现在 348 处 `Text2d` 全是包围盒中心，改成基线后每屏文字
+  都会上下移，要逐屏核对。可以先给 `text`/`math` 加一个 `anchor=baseline|box` 的开关过渡，
+  迁完再删掉——但开关留着就一定会有人用。
+- **正文与公式混排**：现在拆成两条语句、坐标各自给。真要"半径 r 的圆"这种，得有一条
+  `row` 语句按顺序横排若干盒子，那时才有统一的行盒。
+- **调色板两份**：`helixsvg/src/palette.rs` 抄了 `theme.rs` 的数字，因为它不能依赖 app。
+  要不要把调色板搬进 `helixsvg`、让 `theme.rs` 反过来引用，等渲染端接上再定；先补一条
+  app 侧的对照测试最省事。
+- **`arrow` 的 tip 形状**：现在只留内置一种（实心三角）。要不要再要一档"细箭头"？
+- **`text` 换行**：暂不支持，一条 `text` 一行。多行拆多条。
+- **`line` 的折角**：`cap=round` 只管端头，折角现在按 miter 处理。要不要 `join=`？
+- **包围盒与 clip**：图超出 `size` 时现在不裁；渲染端按 `size` 摆位，超出部分自己溢出。
+  是否要 `clip`，等出现第一张溢出的图再定。
+- **文件扩展名**：现在是 `.fig`（`hxs` 认这个、`HELIXSVG.md` 的例子也用这个），与 XFig 撞名
+  但没人会同时打开两者。真要改就现在改，等仓库里出现几十个 `.fig` 再改就不划算了。

@@ -600,6 +600,8 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
     let lang = ctx.lang;
     let commands = &mut *ctx.commands;
     let count = state.trace.count();
+    // Rows whose name is an expression, drawn by the typesetter at the end.
+    let mut formulas: Vec<(&str, f32)> = Vec::new();
 
     commands.spawn((
         Text2d::new(match lang {
@@ -819,29 +821,36 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
         Transform::from_xyz(board.ledger_x, board.ledger_y + board.ledger_gap, 1.0),
         ViewMarker::Dispersion,
     ));
-    for (row, (phrase, part)) in [
-        (LEDGER_EXCESS, Part::Excess),
-        (LEDGER_SQUARE, Part::Square),
-        (LEDGER_PHI, Part::Phi),
-        (LEDGER_BCV, Part::Bcv),
-        (LEDGER_PASS, Part::Pass),
+    for (row, (phrase, latex, part)) in [
+        (LEDGER_EXCESS, "\\Sigma(V - m)", Part::Excess),
+        (LEDGER_SQUARE, "\\Sigma m^{2}", Part::Square),
+        (LEDGER_PHI, "\\varphi", Part::Phi),
+        (LEDGER_BCV, "", Part::Bcv),
+        (LEDGER_PASS, "", Part::Pass),
     ]
     .into_iter()
     .enumerate()
     {
         let y = board.ledger_y - row as f32 * board.ledger_gap;
-        commands.spawn((
-            Text2d::new(phrase.get(lang)),
-            TextFont {
-                font: font.clone().into(),
-                font_size: board.small.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(board.ledger_x, y, 1.0),
-            ViewMarker::Dispersion,
-        ));
+        // Three of the five rows name an expression rather than a word: those
+        // go through the typesetter at the end of `draw`, once the borrow on
+        // the entity commands is through. The other two stay plain text.
+        if latex.is_empty() {
+            commands.spawn((
+                Text2d::new(phrase.get(lang)),
+                TextFont {
+                    font: font.clone().into(),
+                    font_size: board.small.into(),
+                    ..default()
+                },
+                TextColor(theme::TEXT_DIM),
+                Anchor::CENTER_LEFT,
+                Transform::from_xyz(board.ledger_x, y, 1.0),
+                ViewMarker::Dispersion,
+            ));
+        } else {
+            formulas.push((latex, y));
+        }
         commands.spawn((
             Text2d::new(String::new()),
             TextFont {
@@ -881,6 +890,22 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
             part,
             ViewMarker::Dispersion,
         ));
+    }
+
+    // The rows whose name is an expression. They go in last because the
+    // typesetter needs the whole `BuildCtx`, not just the entity commands.
+    for (latex, y) in formulas {
+        crate::mathgfx::label(
+            ctx,
+            latex,
+            Vec2::new(
+                board.ledger_x,
+                y - crate::mathgfx::ROW_CENTRE_EM * board.small,
+            ),
+            board.small,
+            theme::TEXT_DIM,
+            ViewMarker::Dispersion,
+        );
     }
 }
 

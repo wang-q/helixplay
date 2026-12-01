@@ -1,0 +1,751 @@
+//! AST → IR: style resolution, group transforms, named points.
+
+use std::collections::BTreeMap;
+
+use crate::ir::{Anchor, Arrow, Bounds, Cap, Figure, Item, P, Rgba, Style, text_width};
+use crate::{math, palette, parse};
+use parse::{Coord, Diag, Key, Stmt, Value, nearest};
+
+/// Compiles a figure source into the IR. Reports every error it finds.
+pub fn compile(src: &str) -> Result<Figure, Vec<Diag>> {
+    let stmts = parse::parse(src)?;
+    let mut compiler = Compiler::default();
+    compiler.collect_names(&stmts, Xf::IDENTITY);
+    compiler.emit_all(&stmts, Xf::IDENTITY);
+    if !compiler.diags.is_empty() {
+        return Err(compiler.diags);
+    }
+    Ok(Figure {
+        items: compiler.items,
+        names: compiler.names,
+        bounds: compiler.bounds.unwrap_or(Bounds::point(P::new(0.0, 0.0))),
+    })
+}
+
+/// Translate, rotate and uniformly scale. Groups compose these; nothing else
+/// does, so a `circle` stays a circle.
+#[derive(Clone, Copy)]
+struct Xf {
+    tx: f32,
+    ty: f32,
+    cos: f32,
+    sin: f32,
+    s: f32,
+}
+
+impl Xf {
+    const IDENTITY: Xf = Xf {
+        tx: 0.0,
+        ty: 0.0,
+        cos: 1.0,
+        sin: 0.0,
+        s: 1.0,
+    };
+
+    fn apply(self, p: P) -> P {
+        let x = p.x * self.s;
+        let y = p.y * self.s;
+        P::new(
+            self.tx + x * self.cos - y * self.sin,
+            self.ty + x * self.sin + y * self.cos,
+        )
+    }
+
+    /// `self` first, then `outer`.
+    fn then(self, outer: Xf) -> Xf {
+        let t = outer.apply(P::new(self.tx, self.ty));
+        Xf {
+            tx: t.x,
+            ty: t.y,
+            cos: outer.cos * self.cos - outer.sin * self.sin,
+            sin: outer.sin * self.cos + outer.cos * self.sin,
+            s: outer.s * self.s,
+        }
+    }
+
+    fn degrees(self) -> f32 {
+        self.sin.atan2(self.cos).to_degrees()
+    }
+}
+
+#[derive(Default)]
+struct Compiler {
+    names: BTreeMap<String, P>,
+    styles: Vec<BTreeMap<String, Vec<Key>>>,
+    items: Vec<Item>,
+    bounds: Option<Bounds>,
+    diags: Vec<Diag>,
+}
+
+impl Compiler {
+    /// Pass one: every `point`, already in world space. Names are usable before
+    /// they are written, which is what makes a figure read top-down.
+    fn collect_names(&mut self, stmts: &[Stmt], xf: Xf) {
+        for stmt in stmts {
+            match stmt {
+                Stmt::Point { at, name, .. } => {
+                    let p = match at {
+                        Coord::Abs(x, y) => xf.apply(P::new(*x, *y)),
+                        Coord::Named(other) => match self.names.get(other).copied() {
+                            Some(p) => p,
+                            None => continue,
+                        },
+                    };
+                    self.names.insert(name.clone(), p);
+                }
+                Stmt::Group { keys, body } => {
+                    let mut sink = Vec::new();
+                    let mut k = Keys::new(keys.clone());
+                    let at = k.coord("at", &mut sink);
+                    let rotate = k.num("rotate", &mut sink).unwrap_or(0.0);
+                    let scale = k.num("scale", &mut sink).unwrap_or(1.0);
+                    let origin = match at {
+                        Some(Coord::Abs(x, y)) => xf.apply(P::new(x, y)),
+                        Some(Coord::Named(n)) => {
+                            self.names.get(&n).copied().unwrap_or(P::new(0.0, 0.0))
+                        }
+                        None => P::new(0.0, 0.0),
+                    };
+                    let inner = Xf {
+                        tx: origin.x,
+                        ty: origin.y,
+                        cos: rotate.to_radians().cos(),
+                        sin: rotate.to_radians().sin(),
+                        s: scale,
+                    };
+                    self.collect_names(body, inner.then(xf));
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn emit_all(&mut self, stmts: &[Stmt], xf: Xf) {
+        self.styles.push(BTreeMap::new());
+        for stmt in stmts {
+            self.emit(stmt, xf);
+        }
+        self.styles.pop();
+    }
+
+    fn emit(&mut self, stmt: &Stmt, xf: Xf) {
+        match stmt {
+            Stmt::Style { name, keys } => {
+                self.styles
+                    .last_mut()
+                    .expect("scope")
+                    .insert(name.clone(), keys.clone());
+            }
+            Stmt::Group { keys, body } => {
+                let mut keys = self.keys(keys.clone());
+                let at = keys.coord("at", &mut self.diags);
+                let rotate = keys.num("rotate", &mut self.diags).unwrap_or(0.0);
+                let scale = keys.num("scale", &mut self.diags).unwrap_or(1.0);
+                self.report_leftovers(&keys);
+                let origin = at.map_or(P::new(0.0, 0.0), |c| self.point(&c, xf));
+                let inner = Xf {
+                    tx: origin.x,
+                    ty: origin.y,
+                    cos: rotate.to_radians().cos(),
+                    sin: rotate.to_radians().sin(),
+                    s: scale,
+                };
+                self.emit_all(body, inner.then(xf));
+            }
+            Stmt::Point {
+                at,
+                name,
+                dot,
+                keys,
+            } => {
+                let p = self.point(at, xf);
+                let mut keys = self.keys(keys.clone());
+                let style = self.resolve_style(&mut keys);
+                self.report_leftovers(&keys);
+                self.names.insert(name.clone(), p);
+                if *dot {
+                    self.push(Item::Point {
+                        pos: p,
+                        name: name.clone(),
+                        dot: true,
+                        style,
+                    });
+                }
+            }
+            _ => self.emit_shape(stmt, xf),
+        }
+    }
+
+    fn emit_shape(&mut self, stmt: &Stmt, xf: Xf) {
+        match stmt {
+            Stmt::Line { pts, closed, keys } => {
+                let pts: Vec<P> = pts.iter().map(|c| self.point(c, xf)).collect();
+                let mut keys = self.keys(keys.clone());
+                let style = self.resolve_style(&mut keys);
+                self.report_leftovers(&keys);
+                self.push(Item::Line {
+                    pts,
+                    closed: *closed,
+                    style,
+                });
+            }
+            Stmt::Curve { pts, keys } => {
+                let p: Vec<P> = pts.iter().map(|c| self.point(c, xf)).collect();
+                let mut keys = self.keys(keys.clone());
+                let style = self.resolve_style(&mut keys);
+                self.report_leftovers(&keys);
+                self.push(Item::Curve {
+                    p0: p[0],
+                    c1: p[1],
+                    c2: p[2],
+                    p3: p[3],
+                    style,
+                });
+            }
+            Stmt::Bend {
+                from,
+                to,
+                lift,
+                keys,
+            } => {
+                let a = self.point(from, xf);
+                let b = self.point(to, xf);
+                let mut keys = self.keys(keys.clone());
+                let style = self.resolve_style(&mut keys);
+                self.report_leftovers(&keys);
+                // Quadratic control point, turned into a cubic so the IR has
+                // one curve type only. `lift` is the height of the arc above the
+                // chord, and a quadratic reaches half its control height, hence
+                // the factor of two.
+                let dx = b.x - a.x;
+                let dy = b.y - a.y;
+                let len = (dx * dx + dy * dy).sqrt().max(1e-4);
+                let ctrl = P::new(
+                    (a.x + b.x) * 0.5 - dy / len * lift * 2.0,
+                    (a.y + b.y) * 0.5 + dx / len * lift * 2.0,
+                );
+                let c1 = P::new(
+                    a.x + (ctrl.x - a.x) * 2.0 / 3.0,
+                    a.y + (ctrl.y - a.y) * 2.0 / 3.0,
+                );
+                let c2 = P::new(
+                    b.x + (ctrl.x - b.x) * 2.0 / 3.0,
+                    b.y + (ctrl.y - b.y) * 2.0 / 3.0,
+                );
+                self.push(Item::Curve {
+                    p0: a,
+                    c1,
+                    c2,
+                    p3: b,
+                    style,
+                });
+            }
+            Stmt::Arc {
+                center,
+                r,
+                from,
+                to,
+                keys,
+            } => {
+                let c = self.point(center, xf);
+                let mut keys = self.keys(keys.clone());
+                let style = self.resolve_style(&mut keys);
+                self.report_leftovers(&keys);
+                self.push(Item::Arc {
+                    center: c,
+                    r: r * xf.s,
+                    from: from + xf.degrees(),
+                    to: to + xf.degrees(),
+                    style,
+                });
+            }
+            Stmt::Rect { a, b, radius, keys } => {
+                let pa = self.point(a, xf);
+                let pb = self.point(b, xf);
+                let mut keys = self.keys(keys.clone());
+                let style = self.resolve_style(&mut keys);
+                self.report_leftovers(&keys);
+                self.push(Item::Rect {
+                    min: P::new(pa.x.min(pb.x), pa.y.min(pb.y)),
+                    max: P::new(pa.x.max(pb.x), pa.y.max(pb.y)),
+                    radius: radius * xf.s,
+                    style,
+                });
+            }
+            Stmt::Circle { center, r, keys } => {
+                let c = self.point(center, xf);
+                let mut keys = self.keys(keys.clone());
+                let style = self.resolve_style(&mut keys);
+                self.report_leftovers(&keys);
+                self.push(Item::Circle {
+                    center: c,
+                    r: r * xf.s,
+                    style,
+                });
+            }
+            Stmt::Text { at, text, keys } => {
+                let pos = self.point(at, xf);
+                let mut keys = self.keys(keys.clone());
+                let anchor = keys.anchor(&mut self.diags);
+                let size = keys.num("size", &mut self.diags).unwrap_or(12.0) * xf.s;
+                let color = keys
+                    .color("color", &mut self.diags)
+                    .flatten()
+                    .unwrap_or(Rgba::rgb(0.95, 0.97, 1.0));
+                let _style = self.resolve_style(&mut keys);
+                self.report_leftovers(&keys);
+                self.push(Item::Text {
+                    pos,
+                    anchor,
+                    text: text.clone(),
+                    size,
+                    color,
+                });
+            }
+            Stmt::Math { at, latex, keys } => {
+                let pos = self.point(at, xf);
+                let mut keys = self.keys(keys.clone());
+                let anchor = keys.anchor(&mut self.diags);
+                let size = keys.num("size", &mut self.diags).unwrap_or(12.0) * xf.s;
+                let color = keys
+                    .color("color", &mut self.diags)
+                    .flatten()
+                    .unwrap_or(Rgba::rgb(0.95, 0.97, 1.0));
+                let _style = self.resolve_style(&mut keys);
+                let line = keys.first_line();
+                self.report_leftovers(&keys);
+                match math::typeset(latex, size, color) {
+                    Ok(set) => self.push(Item::Math {
+                        pos,
+                        anchor,
+                        latex: latex.clone(),
+                        size,
+                        color,
+                        metrics: set.metrics,
+                        parts: set.parts,
+                    }),
+                    Err(err) => self.diags.push(Diag {
+                        line,
+                        col: 1,
+                        msg: format!("公式排版失败：{err}"),
+                    }),
+                }
+            }
+            Stmt::Group { .. } | Stmt::Point { .. } | Stmt::Style { .. } => {}
+        }
+    }
+
+    fn point(&mut self, c: &Coord, xf: Xf) -> P {
+        match c {
+            Coord::Abs(x, y) => xf.apply(P::new(*x, *y)),
+            Coord::Named(name) => match self.names.get(name) {
+                Some(p) => *p,
+                None => {
+                    self.diags.push(Diag {
+                        line: 0,
+                        col: 0,
+                        msg: format!("没有叫 `{name}` 的点"),
+                    });
+                    P::new(0.0, 0.0)
+                }
+            },
+        }
+    }
+
+    fn resolve_style(&mut self, keys: &mut Keys) -> Style {
+        let mut style = Style::default();
+        apply_style_keys(&mut style, keys, &mut self.diags);
+        style
+    }
+
+    /// Builds a key list, splicing the referenced styles in at the end so this
+    /// statement's own keys win: `take` always finds the first match.
+    fn keys(&mut self, items: Vec<Key>) -> Keys {
+        let mut keys = Keys::new(items);
+        self.expand_style(&mut keys, 0);
+        keys
+    }
+
+    fn expand_style(&mut self, keys: &mut Keys, depth: usize) {
+        let Some(k) = keys.take("style") else {
+            return;
+        };
+        let Some(Value::Ident(name)) = k.value else {
+            self.diags.push(Diag {
+                line: k.line,
+                col: k.col,
+                msg: "`style=` 后面要一个样式的名字".to_string(),
+            });
+            return;
+        };
+        if depth > 8 {
+            self.diags.push(Diag {
+                line: k.line,
+                col: k.col,
+                msg: format!("样式 `{name}` 引用了自己"),
+            });
+            return;
+        }
+        match self.lookup_style(&name).cloned() {
+            Some(def) => {
+                let mut inner = Keys::new(def);
+                self.expand_style(&mut inner, depth + 1);
+                keys.items.extend(inner.items);
+            }
+            None => self.diags.push(Diag {
+                line: k.line,
+                col: k.col,
+                msg: format!("没有叫 `{name}` 的样式"),
+            }),
+        }
+    }
+
+    fn lookup_style(&self, name: &str) -> Option<&Vec<Key>> {
+        self.styles.iter().rev().find_map(|scope| scope.get(name))
+    }
+
+    fn report_leftovers(&mut self, keys: &Keys) {
+        for k in &keys.items {
+            let hint = nearest(&k.name, &KEY_NAMES)
+                .map(|n| format!("，是不是 `{n}`？"))
+                .unwrap_or_default();
+            self.diags.push(Diag {
+                line: k.line,
+                col: k.col,
+                msg: format!("未知的键 `{}`{}", k.name, hint),
+            });
+        }
+    }
+
+    fn push(&mut self, item: Item) {
+        if let Some(b) = item_bounds(&item) {
+            match &mut self.bounds {
+                Some(acc) => {
+                    acc.include(b.min);
+                    acc.include(b.max);
+                }
+                None => self.bounds = Some(b),
+            }
+        }
+        self.items.push(item);
+    }
+}
+
+fn item_bounds(item: &Item) -> Option<Bounds> {
+    match item {
+        Item::Line { pts, style, .. } => {
+            let pad = style.width * 0.5;
+            let mut b = Bounds::point(pts.first().copied().unwrap_or(P::new(0.0, 0.0)));
+            for p in pts {
+                b.include(*p);
+            }
+            b.min = P::new(b.min.x - pad, b.min.y - pad);
+            b.max = P::new(b.max.x + pad, b.max.y + pad);
+            Some(b)
+        }
+        Item::Curve {
+            p0,
+            c1,
+            c2,
+            p3,
+            style,
+        } => {
+            let mut b = Bounds::point(*p0);
+            for i in 0..=16 {
+                let t = i as f32 / 16.0;
+                let q = bezier(*p0, *c1, *c2, *p3, t);
+                b.include(q);
+            }
+            let pad = style.width * 0.5;
+            b.min = P::new(b.min.x - pad, b.min.y - pad);
+            b.max = P::new(b.max.x + pad, b.max.y + pad);
+            Some(b)
+        }
+        Item::Arc {
+            center,
+            r,
+            from,
+            to,
+            ..
+        } => {
+            let mut b = Bounds::point(*center);
+            for i in 0..=24 {
+                let a = (from + (to - from) * i as f32 / 24.0).to_radians();
+                b.include(P::new(center.x + r * a.cos(), center.y + r * a.sin()));
+            }
+            Some(b)
+        }
+        Item::Rect { min, max, .. } => Some(Bounds {
+            min: *min,
+            max: *max,
+        }),
+        Item::Circle { center, r, .. } => Some(Bounds {
+            min: P::new(center.x - r, center.y - r),
+            max: P::new(center.x + r, center.y + r),
+        }),
+        Item::Text {
+            pos,
+            anchor,
+            text,
+            size,
+            ..
+        } => {
+            let w = text_width(text, *size);
+            let (x0, x1) = anchor_span(pos.x, w, *anchor);
+            Some(Bounds {
+                min: P::new(x0, pos.y - size * 0.22),
+                max: P::new(x1, pos.y + size * 0.78),
+            })
+        }
+        Item::Math {
+            pos,
+            anchor,
+            metrics,
+            ..
+        } => {
+            let (x0, x1) = anchor_span(pos.x, metrics.width, *anchor);
+            Some(Bounds {
+                min: P::new(x0, pos.y - metrics.descent),
+                max: P::new(x1, pos.y + metrics.ascent),
+            })
+        }
+        Item::Point { pos, dot: true, .. } => Some(Bounds {
+            min: P::new(pos.x - 2.0, pos.y - 2.0),
+            max: P::new(pos.x + 2.0, pos.y + 2.0),
+        }),
+        Item::Point { .. } => None,
+    }
+}
+
+fn anchor_span(x: f32, w: f32, anchor: Anchor) -> (f32, f32) {
+    match anchor {
+        Anchor::West => (x, x + w),
+        Anchor::Center => (x - w * 0.5, x + w * 0.5),
+        Anchor::East => (x - w, x),
+    }
+}
+
+fn bezier(p0: P, c1: P, c2: P, p3: P, t: f32) -> P {
+    let u = 1.0 - t;
+    let a = u * u * u;
+    let b = 3.0 * u * u * t;
+    let c = 3.0 * u * t * t;
+    let d = t * t * t;
+    P::new(
+        a * p0.x + b * c1.x + c * c2.x + d * p3.x,
+        a * p0.y + b * c1.y + c * c2.y + d * p3.y,
+    )
+}
+
+/// Every key the language accepts, for the "did you mean" hint.
+pub const KEY_NAMES: [&str; 16] = [
+    "stroke", "fill", "width", "dash", "arrow", "cap", "opacity", "anchor", "size",
+    "color", "name", "style", "at", "rotate", "scale", "radius",
+];
+
+struct Keys {
+    items: Vec<Key>,
+}
+
+impl Keys {
+    fn new(items: Vec<Key>) -> Self {
+        Self { items }
+    }
+
+    fn first_line(&self) -> u32 {
+        self.items.first().map(|k| k.line).unwrap_or(1)
+    }
+
+    /// Removes every entry with this name and returns the first, so a key can be
+    /// repeated by a style without the copy showing up as "unknown key". First
+    /// wins, which is what makes statement keys override a referenced style.
+    fn take(&mut self, name: &str) -> Option<Key> {
+        let mut found = None;
+        self.items.retain(|k| {
+            if k.name != name {
+                return true;
+            }
+            if found.is_none() {
+                found = Some(k.clone());
+            }
+            false
+        });
+        found
+    }
+
+    fn num(&mut self, name: &str, diags: &mut Vec<Diag>) -> Option<f32> {
+        let k = self.take(name)?;
+        match k.value {
+            Some(Value::Num(n)) => Some(n),
+            _ => {
+                diags.push(Diag {
+                    line: k.line,
+                    col: k.col,
+                    msg: format!("键 `{name}` 要一个数"),
+                });
+                None
+            }
+        }
+    }
+
+    fn coord(&mut self, name: &str, diags: &mut Vec<Diag>) -> Option<Coord> {
+        let k = self.take(name)?;
+        match k.value {
+            Some(Value::Coord(c)) => Some(c),
+            _ => {
+                diags.push(Diag {
+                    line: k.line,
+                    col: k.col,
+                    msg: format!("键 `{name}` 要一个坐标"),
+                });
+                None
+            }
+        }
+    }
+
+    fn anchor(&mut self, diags: &mut Vec<Diag>) -> Anchor {
+        let Some(k) = self.take("anchor") else {
+            return Anchor::West;
+        };
+        match k.value {
+            Some(Value::Ident(name)) => match name.as_str() {
+                "w" => Anchor::West,
+                "c" => Anchor::Center,
+                "e" => Anchor::East,
+                _ => {
+                    diags.push(Diag {
+                        line: k.line,
+                        col: k.col,
+                        msg: format!("`anchor={name}` 不认识，只有 `w` `c` `e`"),
+                    });
+                    Anchor::West
+                }
+            },
+            _ => {
+                diags.push(Diag {
+                    line: k.line,
+                    col: k.col,
+                    msg: "`anchor=` 要 `w` `c` 或 `e`".to_string(),
+                });
+                Anchor::West
+            }
+        }
+    }
+
+    fn color(&mut self, name: &str, diags: &mut Vec<Diag>) -> Option<Option<Rgba>> {
+        let k = self.take(name)?;
+        color_of(&k, diags)
+    }
+}
+
+fn color_of(k: &Key, diags: &mut Vec<Diag>) -> Option<Option<Rgba>> {
+    match &k.value {
+        Some(Value::Color(c)) => Some(Some(*c)),
+        Some(Value::Ident(name)) => {
+            if name == "none" {
+                return Some(None);
+            }
+            match palette::get(name) {
+                Some(c) => Some(Some(c)),
+                None => {
+                    let hint = nearest(name, &palette::NAMES)
+                        .map(|n| format!("，是不是 `{n}`？"))
+                        .unwrap_or_default();
+                    diags.push(Diag {
+                        line: k.line,
+                        col: k.col,
+                        msg: format!("没有叫 `{name}` 的颜色{hint}"),
+                    });
+                    None
+                }
+            }
+        }
+        _ => {
+            diags.push(Diag {
+                line: k.line,
+                col: k.col,
+                msg: format!("键 `{}` 要一个颜色", k.name),
+            });
+            None
+        }
+    }
+}
+
+fn apply_style_keys(style: &mut Style, keys: &mut Keys, diags: &mut Vec<Diag>) {
+    if let Some(k) = keys.take("stroke")
+        && let Some(c) = color_of(&k, diags)
+    {
+        style.stroke = c;
+    }
+    if let Some(k) = keys.take("fill")
+        && let Some(c) = color_of(&k, diags)
+    {
+        style.fill = c;
+    }
+    if let Some(n) = keys.num("width", diags) {
+        style.width = n;
+    }
+    if let Some(k) = keys.take("dash") {
+        match k.value {
+            Some(Value::Pair(a, b)) => style.dash = Some((a, b)),
+            Some(Value::Ident(ref s)) if s == "solid" => style.dash = None,
+            _ => diags.push(Diag {
+                line: k.line,
+                col: k.col,
+                msg: "`dash=` 要 `段长,间隔` 或 `solid`".to_string(),
+            }),
+        }
+    }
+    if let Some(k) = keys.take("arrow") {
+        style.arrow = match k.value {
+            Some(Value::Ident(ref s)) => match s.as_str() {
+                "start" => Arrow::Start,
+                "end" => Arrow::End,
+                "both" => Arrow::Both,
+                "none" => Arrow::No,
+                _ => {
+                    diags.push(Diag {
+                        line: k.line,
+                        col: k.col,
+                        msg: format!(
+                            "`arrow={s}` 不认识，只有 `start` `end` `both` `none`"
+                        ),
+                    });
+                    Arrow::No
+                }
+            },
+            _ => Arrow::No,
+        };
+    }
+    if let Some(k) = keys.take("cap") {
+        style.cap = match k.value {
+            Some(Value::Ident(ref s)) if s == "round" => Cap::Round,
+            Some(Value::Ident(ref s)) if s == "butt" => Cap::Butt,
+            _ => {
+                diags.push(Diag {
+                    line: k.line,
+                    col: k.col,
+                    msg: "`cap=` 要 `round` 或 `butt`".to_string(),
+                });
+                Cap::Butt
+            }
+        };
+    }
+    if let Some(k) = keys.take("opacity") {
+        if let Some(Value::Num(n)) = k.value {
+            let a = n.clamp(0.0, 1.0);
+            if let Some(c) = style.stroke {
+                style.stroke = Some(Rgba::with_alpha(c.r, c.g, c.b, c.a * a));
+            }
+            if let Some(c) = style.fill {
+                style.fill = Some(Rgba::with_alpha(c.r, c.g, c.b, c.a * a));
+            }
+        } else {
+            diags.push(Diag {
+                line: k.line,
+                col: k.col,
+                msg: "`opacity=` 要一个 0 到 1 的数".to_string(),
+            });
+        }
+    }
+}

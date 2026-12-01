@@ -1,0 +1,575 @@
+//! Draws a `helixsvg` figure into the world as one vertex-coloured mesh.
+//!
+//! A figure is a fixed list of items, so the cheapest shape is one buffer per
+//! figure and one draw call: no per-line entity, no per-line transform, and
+//! nothing to spawn or despawn when the drawing changes. A tree that grows a
+//! branch replaces the mesh asset; the entity stays.
+//!
+//! Text is deliberately *not* in the mesh — glyphs come from the text pipeline,
+//! and putting them in a mesh would mean carrying a font rasteriser here. A
+//! figure's `Text` and `Math` items are skipped by [`mesh`]; scenes that want
+//! labels spawn `Text2d` themselves, which is what every scene already does.
+//!
+//! Colours arrive as sRGB and are converted to linear once, at the vertex.
+
+use bevy::asset::RenderAssetUsages;
+use bevy::mesh::{Indices, Mesh, PrimitiveTopology};
+use bevy::prelude::*;
+use helixsvg::{Arrow, Cap, Figure, Item, P, Rgba, Style};
+
+/// A cubic Bézier is cut into this many straight pieces. Twelve is enough at
+/// the widths we draw: the error at a 200 px chord is under a tenth of a pixel.
+const CURVE_STEPS: usize = 12;
+/// An arc is cut at one piece per this many degrees.
+const ARC_STEP_DEGREES: f32 = 4.0;
+/// Segments in a full circle.
+const CIRCLE_STEPS: usize = 40;
+/// Radius of a named point's dot. Same number as the SVG writer's `<circle r>`,
+/// so a figure looks the same in the browser and on the glass.
+const DOT_RADIUS: f32 = 2.0;
+
+/// Builds the mesh for a figure, in the figure's own coordinates.
+pub fn mesh(figure: &Figure) -> Mesh {
+    let mut verts = Verts::default();
+    for item in &figure.items {
+        draw(&mut verts, item);
+    }
+    verts.into_mesh()
+}
+
+/// Points the entity's mesh at `figure`, reusing the asset when there is one.
+///
+/// The handle changes only on the first call; after that the existing mesh is
+/// overwritten in place, so a per-tick figure does not leave a trail of assets
+/// behind it.
+pub fn repaint(meshes: &mut Assets<Mesh>, handle: &mut Handle<Mesh>, figure: &Figure) {
+    let built = mesh(figure);
+    if let Some(mut slot) = meshes.get_mut(&*handle) {
+        *slot = built;
+        return;
+    }
+    *handle = meshes.add(built);
+}
+
+/// A stroked style, in the theme's colours.
+pub fn stroke(color: Color, width: f32) -> Style {
+    Style {
+        stroke: Some(tone(color)),
+        width,
+        ..Style::default()
+    }
+}
+
+/// A filled style, in the theme's colours.
+pub fn fill(color: Color) -> Style {
+    Style {
+        fill: Some(tone(color)),
+        ..Style::default()
+    }
+}
+
+/// The IR's colour type, from a theme colour.
+///
+/// The two are the same numbers by construction (`helixsvg::palette` mirrors
+/// `theme.rs`); going through Bevy's own conversion keeps one of them honest
+/// instead of duplicating the sRGB→linear curve here.
+pub fn tone(color: Color) -> Rgba {
+    let c = color.to_srgba();
+    Rgba::with_alpha(c.red, c.green, c.blue, c.alpha)
+}
+
+// ---------------------------------------------------------------------------
+// Vertex buffer
+// ---------------------------------------------------------------------------
+
+#[derive(Default)]
+struct Verts {
+    pos: Vec<[f32; 3]>,
+    col: Vec<[f32; 4]>,
+    idx: Vec<u32>,
+}
+
+impl Verts {
+    fn push(&mut self, p: P, color: Rgba) -> u32 {
+        let index = self.pos.len() as u32;
+        self.pos.push([p.x, p.y, 0.0]);
+        let linear = Color::srgba(color.r, color.g, color.b, color.a).to_linear();
+        self.col.push(linear.to_f32_array());
+        index
+    }
+
+    fn tri(&mut self, a: u32, b: u32, c: u32) {
+        self.idx.extend_from_slice(&[a, b, c]);
+    }
+
+    /// Four points in order around the quad.
+    fn quad(&mut self, pts: [P; 4], color: Rgba) {
+        let i: Vec<u32> = pts.iter().map(|p| self.push(*p, color)).collect();
+        self.tri(i[0], i[1], i[2]);
+        self.tri(i[0], i[2], i[3]);
+    }
+
+    fn into_mesh(self) -> Mesh {
+        let mut mesh = Mesh::new(
+            PrimitiveTopology::TriangleList,
+            RenderAssetUsages::default(),
+        );
+        mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, self.pos);
+        mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, self.col);
+        mesh.insert_indices(Indices::U32(self.idx));
+        mesh
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Items
+// ---------------------------------------------------------------------------
+
+fn draw(v: &mut Verts, item: &Item) {
+    match item {
+        Item::Line { pts, closed, style } => {
+            if *closed && let Some(fill) = style.fill {
+                polygon(v, pts, fill);
+            }
+            if let Some(color) = style.stroke {
+                path(v, pts, *closed, color, style);
+            }
+            heads(v, pts, *closed, style);
+        }
+        Item::Curve {
+            p0,
+            c1,
+            c2,
+            p3,
+            style,
+        } => {
+            let pts = flatten(*p0, *c1, *c2, *p3);
+            if let Some(fill) = style.fill {
+                polygon(v, &pts, fill);
+            }
+            if let Some(color) = style.stroke {
+                path(v, &pts, false, color, style);
+            }
+            heads(v, &pts, false, style);
+        }
+        Item::Arc {
+            center,
+            r,
+            from,
+            to,
+            style,
+        } => {
+            let pts = arc_points(*center, *r, *from, *to);
+            if let Some(fill) = style.fill {
+                // A wedge: the centre closes the fan.
+                let mut wedge = vec![*center];
+                wedge.extend_from_slice(&pts);
+                polygon(v, &wedge, fill);
+            }
+            if let Some(color) = style.stroke {
+                path(v, &pts, false, color, style);
+            }
+            heads(v, &pts, false, style);
+        }
+        Item::Rect {
+            min,
+            max,
+            radius,
+            style,
+        } => {
+            let pts = rect_points(*min, *max, *radius);
+            if let Some(fill) = style.fill {
+                polygon(v, &pts, fill);
+            }
+            if let Some(color) = style.stroke {
+                path(v, &pts, true, color, style);
+            }
+        }
+        Item::Circle { center, r, style } => {
+            let pts = circle_points(*center, *r, CIRCLE_STEPS);
+            if let Some(fill) = style.fill {
+                polygon(v, &pts, fill);
+            }
+            if let Some(color) = style.stroke {
+                ring(v, &pts, color, style.width);
+            }
+        }
+        Item::Point {
+            pos,
+            dot: true,
+            style,
+            ..
+        } => {
+            let color = style
+                .fill
+                .or(style.stroke)
+                .unwrap_or(Rgba::rgb(0.45, 0.85, 1.0));
+            polygon(v, &circle_points(*pos, DOT_RADIUS, 12), color);
+        }
+        // No geometry: the text pipeline owns glyphs, and a formula has no
+        // outline in the IR yet (see the module note).
+        Item::Text { .. } | Item::Math { .. } | Item::Point { dot: false, .. } => {}
+    }
+}
+
+/// Fills a convex polygon by fanning from its first point. Every shape the IR
+/// produces — rectangle, rounded rectangle, circle, wedge — is convex, so the
+/// fan is exact rather than merely close.
+fn polygon(v: &mut Verts, pts: &[P], color: Rgba) {
+    if pts.len() < 3 {
+        return;
+    }
+    let first = v.push(pts[0], color);
+    let mut prev = v.push(pts[1], color);
+    for p in &pts[2..] {
+        let next = v.push(*p, color);
+        v.tri(first, prev, next);
+        prev = next;
+    }
+}
+
+/// Strokes a polyline: one quad per segment, plus round caps on the free ends.
+fn path(v: &mut Verts, pts: &[P], closed: bool, color: Rgba, style: &Style) {
+    let width = style.width.max(0.3);
+    let runs = match style.dash {
+        Some((on, off)) => chop(pts, closed, on, off),
+        None => {
+            let mut one = pts.to_vec();
+            if closed && one.len() > 1 {
+                one.push(one[0]);
+            }
+            vec![one]
+        }
+    };
+    for run in &runs {
+        for pair in run.windows(2) {
+            segment(v, pair[0], pair[1], color, width);
+        }
+        if matches!(style.cap, Cap::Round) && !closed {
+            for end in [run.first(), run.last()].into_iter().flatten() {
+                polygon(v, &circle_points(*end, width * 0.5, 12), color);
+            }
+        }
+    }
+}
+
+/// One straight piece of a stroke, as a quad of `width` centred on the segment.
+fn segment(v: &mut Verts, a: P, b: P, color: Rgba, width: f32) {
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let len = (dx * dx + dy * dy).sqrt();
+    if len < 1e-4 {
+        // A degenerate segment would produce a zero-area quad; a dot is what
+        // the caller meant.
+        polygon(v, &circle_points(a, width * 0.5, 10), color);
+        return;
+    }
+    let (nx, ny) = (-dy / len * width * 0.5, dx / len * width * 0.5);
+    v.quad(
+        [
+            P::new(a.x + nx, a.y + ny),
+            P::new(b.x + nx, b.y + ny),
+            P::new(b.x - nx, b.y - ny),
+            P::new(a.x - nx, a.y - ny),
+        ],
+        color,
+    );
+}
+
+/// Strokes a closed point ring as a band between `r - w/2` and `r + w/2`.
+fn ring(v: &mut Verts, pts: &[P], color: Rgba, width: f32) {
+    let half = width.max(0.3) * 0.5;
+    let n = pts.len();
+    for i in 0..n {
+        let a = pts[i];
+        let b = pts[(i + 1) % n];
+        let (dx, dy) = (b.x - a.x, b.y - a.y);
+        let len = (dx * dx + dy * dy).sqrt().max(1e-4);
+        let (nx, ny) = (-dy / len * half, dx / len * half);
+        v.quad(
+            [
+                P::new(a.x + nx, a.y + ny),
+                P::new(b.x + nx, b.y + ny),
+                P::new(b.x - nx, b.y - ny),
+                P::new(a.x - nx, a.y - ny),
+            ],
+            color,
+        );
+    }
+}
+
+/// Cuts a polyline into dashes. `on` and `off` are lengths in logical pixels;
+/// a walk that starts and ends exactly on a dash boundary yields one fewer run.
+fn chop(pts: &[P], closed: bool, on: f32, off: f32) -> Vec<Vec<P>> {
+    let (on, off) = (on.max(0.1), off.max(0.1));
+    let mut walk = pts.to_vec();
+    if closed && walk.len() > 1 {
+        walk.push(walk[0]);
+    }
+    let mut runs = Vec::new();
+    let mut current: Vec<P> = Vec::new();
+    let mut drawing = true;
+    let mut left = on;
+    for pair in walk.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        let (dx, dy) = (b.x - a.x, b.y - a.y);
+        let len = (dx * dx + dy * dy).sqrt();
+        if len < 1e-6 {
+            continue;
+        }
+        let (ux, uy) = (dx / len, dy / len);
+        let mut walked = 0.0;
+        while walked < len - 1e-6 {
+            let step = left.min(len - walked);
+            let from = P::new(a.x + ux * walked, a.y + uy * walked);
+            let to = P::new(a.x + ux * (walked + step), a.y + uy * (walked + step));
+            if drawing {
+                if current.is_empty() {
+                    current.push(from);
+                }
+                current.push(to);
+            }
+            walked += step;
+            left -= step;
+            if left <= 1e-6 {
+                if drawing && current.len() > 1 {
+                    runs.push(std::mem::take(&mut current));
+                } else {
+                    current.clear();
+                }
+                drawing = !drawing;
+                left = if drawing { on } else { off };
+            }
+        }
+    }
+    if current.len() > 1 {
+        runs.push(current);
+    }
+    runs
+}
+
+/// Arrow heads, drawn from the direction of the first or last segment. The head
+/// is the same size the SVG writer uses, so the two channels agree on the shape.
+fn heads(v: &mut Verts, pts: &[P], closed: bool, style: &Style) {
+    let Some(color) = style.stroke.or(style.fill) else {
+        return;
+    };
+    if closed || pts.len() < 2 {
+        return;
+    }
+    let size = 6.0 + style.width * 2.0;
+    if matches!(style.arrow, Arrow::End | Arrow::Both) {
+        let tip = pts[pts.len() - 1];
+        let from = pts[pts.len() - 2];
+        v.triangle_head(tip, from, size, color);
+    }
+    if matches!(style.arrow, Arrow::Start | Arrow::Both) {
+        let tip = pts[0];
+        let from = pts[1];
+        v.triangle_head(tip, from, size, color);
+    }
+}
+
+impl Verts {
+    /// A solid triangle pointing at `tip`, `size` long, aimed away from `from`.
+    fn triangle_head(&mut self, tip: P, from: P, size: f32, color: Rgba) {
+        let (dx, dy) = (tip.x - from.x, tip.y - from.y);
+        let len = (dx * dx + dy * dy).sqrt();
+        if len < 1e-4 {
+            return;
+        }
+        let (ux, uy) = (dx / len, dy / len);
+        let base = P::new(tip.x - ux * size, tip.y - uy * size);
+        let half = size * 0.42;
+        let i = [
+            self.push(tip, color),
+            self.push(P::new(base.x - uy * half, base.y + ux * half), color),
+            self.push(P::new(base.x + uy * half, base.y - ux * half), color),
+        ];
+        self.tri(i[0], i[1], i[2]);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Shape sampling
+// ---------------------------------------------------------------------------
+
+/// Samples a cubic Bézier, endpoints included.
+fn flatten(p0: P, c1: P, c2: P, p3: P) -> Vec<P> {
+    (0..=CURVE_STEPS)
+        .map(|step| {
+            let t = step as f32 / CURVE_STEPS as f32;
+            let u = 1.0 - t;
+            let (a, b, c, d) = (u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t);
+            P::new(
+                a * p0.x + b * c1.x + c * c2.x + d * p3.x,
+                a * p0.y + b * c1.y + c * c2.y + d * p3.y,
+            )
+        })
+        .collect()
+}
+
+/// Samples an arc, counter-clockwise from `from` to `to` in degrees.
+fn arc_points(center: P, r: f32, from: f32, to: f32) -> Vec<P> {
+    let sweep = (to - from).abs().max(ARC_STEP_DEGREES);
+    let steps = ((sweep / ARC_STEP_DEGREES).ceil() as usize).clamp(2, 512);
+    (0..=steps)
+        .map(|step| {
+            let angle = (from + (to - from) * (step as f32 / steps as f32)).to_radians();
+            P::new(center.x + r * angle.cos(), center.y + r * angle.sin())
+        })
+        .collect()
+}
+
+/// Samples a circle, counter-clockwise from angle zero.
+fn circle_points(center: P, r: f32, steps: usize) -> Vec<P> {
+    (0..steps)
+        .map(|step| {
+            let angle = std::f32::consts::TAU * step as f32 / steps as f32;
+            P::new(center.x + r * angle.cos(), center.y + r * angle.sin())
+        })
+        .collect()
+}
+
+/// Corner points of a rectangle, rounded when `radius > 0`.
+fn rect_points(min: P, max: P, radius: f32) -> Vec<P> {
+    let r = radius
+        .min((max.x - min.x).abs() * 0.5)
+        .min((max.y - min.y).abs() * 0.5);
+    if r <= 0.0 {
+        return vec![min, P::new(max.x, min.y), max, P::new(min.x, max.y)];
+    }
+    // Four quarter arcs plus the straight runs between them, in one walk.
+    let corners = [
+        (P::new(max.x - r, min.y + r), 270.0f32),
+        (P::new(max.x - r, max.y - r), 0.0),
+        (P::new(min.x + r, max.y - r), 90.0),
+        (P::new(min.x + r, min.y + r), 180.0),
+    ];
+    let mut pts = Vec::with_capacity(4 * 8 + 4);
+    for (center, start) in corners {
+        pts.extend(arc_points(center, r, start, start + 90.0));
+    }
+    pts
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use helixsvg::Bounds;
+
+    fn figure(items: Vec<Item>) -> Figure {
+        Figure {
+            items,
+            names: Default::default(),
+            bounds: Bounds::ORIGIN,
+        }
+    }
+
+    fn positions(mesh: &Mesh) -> Vec<[f32; 3]> {
+        match mesh.attribute(Mesh::ATTRIBUTE_POSITION) {
+            Some(bevy::mesh::VertexAttributeValues::Float32x3(points)) => points.clone(),
+            _ => Vec::new(),
+        }
+    }
+
+    fn indices(mesh: &Mesh) -> usize {
+        mesh.indices().map_or(0, |i| i.len())
+    }
+
+    #[test]
+    fn one_segment_is_a_quad() {
+        let fig = figure(vec![Item::Line {
+            pts: vec![P::new(0.0, 0.0), P::new(10.0, 0.0)],
+            closed: false,
+            style: stroke(Color::WHITE, 1.0),
+        }]);
+        let mesh = mesh(&fig);
+        assert_eq!(positions(&mesh).len(), 4);
+        assert_eq!(indices(&mesh), 6);
+        // The quad straddles the segment by half the width on each side.
+        let ys: Vec<f32> = positions(&mesh).iter().map(|p| p[1]).collect();
+        assert!(ys.iter().all(|y| (y.abs() - 0.5).abs() < 1e-6), "{ys:?}");
+    }
+
+    #[test]
+    fn an_empty_figure_makes_an_empty_mesh() {
+        let mesh = mesh(&Figure::default());
+        assert_eq!(indices(&mesh), 0);
+        assert!(positions(&mesh).is_empty());
+    }
+
+    #[test]
+    fn text_and_math_leave_no_geometry() {
+        let fig = figure(vec![
+            Item::Text {
+                pos: P::new(0.0, 0.0),
+                anchor: helixsvg::Anchor::West,
+                text: "Homo".to_string(),
+                size: 12.0,
+                color: Rgba::rgb(1.0, 1.0, 1.0),
+            },
+            Item::Math {
+                pos: P::new(0.0, 0.0),
+                anchor: helixsvg::Anchor::West,
+                latex: "F_{ST}".to_string(),
+                size: 22.0,
+                color: Rgba::rgb(1.0, 1.0, 1.0),
+                metrics: helixsvg::MathBox::default(),
+                parts: Vec::new(),
+            },
+        ]);
+        assert_eq!(indices(&mesh(&fig)), 0);
+    }
+
+    #[test]
+    fn a_circle_stays_inside_its_radius() {
+        let fig = figure(vec![Item::Circle {
+            center: P::new(4.0, -2.0),
+            r: 10.0,
+            style: fill(Color::WHITE),
+        }]);
+        let mesh = mesh(&fig);
+        for p in positions(&mesh) {
+            let (dx, dy) = (p[0] - 4.0, p[1] + 2.0);
+            assert!((dx * dx + dy * dy).sqrt() <= 10.0 + 1e-4, "{p:?}");
+        }
+    }
+
+    #[test]
+    fn a_dashed_line_leaves_gaps() {
+        let fig = figure(vec![Item::Line {
+            pts: vec![P::new(0.0, 0.0), P::new(100.0, 0.0)],
+            closed: false,
+            style: Style {
+                dash: Some((10.0, 10.0)),
+                ..stroke(Color::WHITE, 2.0)
+            },
+        }]);
+        let mesh = mesh(&fig);
+        // Five dashes on 100 px of line, each a quad.
+        assert_eq!(indices(&mesh), 5 * 6);
+    }
+
+    #[test]
+    fn the_triangle_head_points_past_the_last_vertex() {
+        let fig = figure(vec![Item::Line {
+            pts: vec![P::new(0.0, 0.0), P::new(40.0, 0.0)],
+            closed: false,
+            style: Style {
+                arrow: Arrow::End,
+                ..stroke(Color::WHITE, 1.0)
+            },
+        }]);
+        let mesh = mesh(&fig);
+        let xs: Vec<f32> = positions(&mesh).iter().map(|p| p[0]).collect();
+        assert!(xs.iter().any(|x| (*x - 40.0).abs() < 1e-6), "{xs:?}");
+    }
+
+    #[test]
+    fn theme_colours_go_through_srgb_to_linear() {
+        let mid = tone(Color::srgb(0.5, 0.5, 0.5));
+        assert!((mid.r - 0.5).abs() < 1e-6);
+        let linear = Color::srgb(mid.r, mid.g, mid.b).to_linear();
+        assert!((linear.red - 0.2140).abs() < 1e-3, "{}", linear.red);
+    }
+}

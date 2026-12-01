@@ -520,6 +520,8 @@ pub struct BuildCtx<'a, 'w, 's> {
     pub font: &'a Handle<Font>,
     /// Embedded monospaced font, for residues and numbers only.
     pub mono: &'a Handle<Font>,
+    /// KaTeX faces, for formulas.
+    pub math: &'a crate::mathgfx::MathFonts,
     /// Logical window size.
     pub window: Vec2,
     /// Language the labels are built in; a language toggle rebuilds the scene.
@@ -1392,6 +1394,7 @@ fn load_font(mut commands: Commands, mut fonts: ResMut<Assets<Font>>) {
         text,
         mono: Handle::default(),
     });
+    commands.insert_resource(crate::mathgfx::MathFonts::load(&mut fonts));
 }
 
 /// Thickens gizmo lines: the default hairline vanishes on a 4K screen.
@@ -1406,6 +1409,7 @@ fn rebuild(
     mut commands: Commands,
     mut demo: ResMut<Demo>,
     font: Option<Res<UiFont>>,
+    math: Option<Res<crate::mathgfx::MathFonts>>,
     loc: Res<crate::loc::Loc>,
     windows: Query<&Window, With<PrimaryWindow>>,
     existing: Query<Entity, With<ViewMarker>>,
@@ -1414,6 +1418,9 @@ fn rebuild(
     mut materials: ResMut<Assets<ColorMaterial>>,
 ) {
     let Some(font) = font else {
+        return;
+    };
+    let Some(math) = math else {
         return;
     };
     let Ok(window) = windows.single() else {
@@ -1439,6 +1446,7 @@ fn rebuild(
         commands: &mut commands,
         font: &font.text,
         mono: &font.mono,
+        math: &math,
         window: window_size,
         lang: loc.lang,
         meshes: &mut meshes,

@@ -6,11 +6,15 @@
 //! third cuts across one rank; the fourth removes every one-child chain, which
 //! is why the picture on a poster has nothing left but forks and leaves.
 
+use bevy::mesh::{Mesh, Mesh2d};
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
+use bevy::sprite_render::{ColorMaterial, MeshMaterial2d};
 use helixplay_core::taxonomy::{EXAMPLES, Trace};
+use helixsvg::{Figure, Item, P};
 
 use crate::cli::Options;
+use crate::ink;
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
 use crate::scene::{
@@ -344,6 +348,9 @@ fn join_names(trace: &Trace, nodes: &[(usize, usize)], lang: Lang) -> String {
 // Geometry
 // ---------------------------------------------------------------------------
 
+/// Layer of the tree mesh: under the labels (z = 1), over the background.
+const TREE_Z: f32 = 0.9;
+
 /// Room on the left for the root, on the right for the leaf names.
 #[derive(Clone, Copy, Debug)]
 pub struct TaxLayout {
@@ -413,11 +420,33 @@ pub enum Part {
     Caption { slot: usize },
 }
 
+/// The one mesh the whole tree is drawn into.
+///
+/// The tick it was last drawn for is the dirty flag: the picture only changes
+/// when the clock does, and rebuilding a ~60-quad mesh every frame for a still
+/// image would be work with nothing to show for it.
+#[derive(Component)]
+pub struct Drawn {
+    tick: usize,
+}
+
 /// Spawns the text; positions and visibility are settled every frame by `sync`.
 ///
 /// Every node gets a name and a rank, because the one being explained is not
 /// always a fork: the climb frontier is a plain node of the chain.
 fn render(ctx: &mut BuildCtx, trace: &Trace) {
+    // The tree itself: one empty mesh that `sync` fills on the first frame.
+    // Everything drawn here sits below the labels, which live at z = 1.
+    let geometry = ctx.meshes.add(ink::mesh(&Figure::default()));
+    let material = ctx.materials.add(ColorMaterial::from_color(Color::WHITE));
+    ctx.commands.spawn((
+        Mesh2d(geometry),
+        MeshMaterial2d(material),
+        Transform::from_xyz(0.0, 0.0, TREE_Z),
+        Drawn { tick: usize::MAX },
+        ViewMarker::Taxonomy,
+    ));
+
     for id in 0..trace.node_count() {
         ctx.commands.spawn((
             empty_text(ctx.font, 12.5, theme::TEXT_SECONDARY),
@@ -469,7 +498,8 @@ pub fn sync(
     demo: Res<Demo>,
     playback: Res<Playback>,
     loc: Res<crate::loc::Loc>,
-    mut gizmos: Gizmos,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut drawn: Query<(&mut Mesh2d, &mut Drawn)>,
     mut parts: Query<(
         &Part,
         &mut Text2d,
@@ -680,14 +710,20 @@ pub fn sync(
     }
 
     // Edges: a vertical bar at the parent spanning its children, then one
-    // horizontal line per child.
+    // horizontal line per child. Every piece of the tree goes into one figure,
+    // so the whole drawing is a single mesh and a single draw call.
+    let mut figure = Figure::default();
     for (parent, children) in kids.iter().enumerate() {
         if children.is_empty() {
             continue;
         }
         let x = x_of(parent);
         let warm = collapsed_edge == Some(parent);
-        let colour = if warm { theme::WARM } else { theme::TEXT_DIM };
+        let style = if warm {
+            ink::stroke(theme::WARM, 1.8)
+        } else {
+            ink::stroke(theme::TEXT_DIM, 1.4)
+        };
         let low = children
             .iter()
             .map(|child| y[*child])
@@ -697,14 +733,18 @@ pub fn sync(
             .map(|child| y[*child])
             .fold(f32::NEG_INFINITY, f32::max);
         if children.len() > 1 {
-            gizmos.line_2d(Vec2::new(x, low), Vec2::new(x, high), colour);
+            figure.items.push(Item::Line {
+                pts: vec![P::new(x, low), P::new(x, high)],
+                closed: false,
+                style,
+            });
         }
         for child in children {
-            gizmos.line_2d(
-                Vec2::new(x, y[*child]),
-                Vec2::new(x_of(*child), y[*child]),
-                colour,
-            );
+            figure.items.push(Item::Line {
+                pts: vec![P::new(x, y[*child]), P::new(x_of(*child), y[*child])],
+                closed: false,
+                style,
+            });
         }
     }
 
@@ -713,7 +753,6 @@ pub fn sync(
         if !screen.visible[id] {
             continue;
         }
-        let position = Vec2::new(x_of(id), y[id]);
         let colour = if Some(id) == focus {
             theme::ACCENT
         } else if kids[id].is_empty() {
@@ -722,7 +761,11 @@ pub fn sync(
             theme::TEXT_DIM
         };
         let radius = if Some(id) == focus { 5.0 } else { 3.0 };
-        gizmos.circle_2d(position, radius, colour).resolution(10);
+        figure.items.push(Item::Circle {
+            center: P::new(x_of(id), y[id]),
+            r: radius,
+            style: ink::fill(colour),
+        });
     }
 
     // The cut: ring every node of that rank and bracket the depths they span,
@@ -731,22 +774,27 @@ pub fn sync(
         && let (Some((first, _)), Some((last, _))) = (nodes.first(), nodes.last())
     {
         for (id, _) in nodes {
-            gizmos
-                .circle_2d(Vec2::new(x_of(*id), y[*id]), 9.0, theme::WARM)
-                .resolution(16);
+            figure.items.push(Item::Circle {
+                center: P::new(x_of(*id), y[*id]),
+                r: 9.0,
+                style: ink::stroke(theme::WARM, 1.2),
+            });
         }
         let y_cut = layout.bottom - 16.0;
-        gizmos.line_2d(
-            Vec2::new(x_of(*first), y_cut),
-            Vec2::new(x_of(*last), y_cut),
-            theme::WARM,
-        );
+        figure.items.push(Item::Line {
+            pts: vec![P::new(x_of(*first), y_cut), P::new(x_of(*last), y_cut)],
+            closed: false,
+            style: ink::stroke(theme::WARM, 1.2),
+        });
         for (id, _) in nodes {
-            gizmos.line_2d(
-                Vec2::new(x_of(*id), y_cut - 5.0),
-                Vec2::new(x_of(*id), y_cut + 5.0),
-                theme::WARM,
-            );
+            figure.items.push(Item::Line {
+                pts: vec![
+                    P::new(x_of(*id), y_cut - 5.0),
+                    P::new(x_of(*id), y_cut + 5.0),
+                ],
+                closed: false,
+                style: ink::stroke(theme::WARM, 1.2),
+            });
         }
     }
 
@@ -756,11 +804,22 @@ pub fn sync(
         && let Some(focus) = focus
     {
         let y_line = y[focus] - 26.0;
-        gizmos.line_2d(
-            Vec2::new(x_of(focus), y_line),
-            Vec2::new(x_of(climb_leaf), y_line),
-            theme::TEXT_DIM,
-        );
+        figure.items.push(Item::Line {
+            pts: vec![
+                P::new(x_of(focus), y_line),
+                P::new(x_of(climb_leaf), y_line),
+            ],
+            closed: false,
+            style: ink::stroke(theme::TEXT_DIM, 1.0),
+        });
+    }
+
+    // One mesh for the whole tree, rebuilt only when the picture moves.
+    if let Some((mut mesh, mut marker)) = drawn.iter_mut().next()
+        && marker.tick != tick
+    {
+        ink::repaint(&mut meshes, &mut mesh.0, &figure);
+        marker.tick = tick;
     }
 }
 

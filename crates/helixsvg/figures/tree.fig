@@ -1,0 +1,46 @@
+// 一棵四叶树：矩形枝、支持度、叶名，外加两行公式。
+// 坐标是逻辑像素、y 向上；布局仍然由 Rust 算，这里只是把它写下来。
+
+style branch = stroke=text_secondary width=1.4 cap=round;
+style leaf   = size=13 color=text;
+style num    = size=10 color=text_dim anchor=c;
+
+// 根与两个内部节点
+point (40, 150)  name=root;
+line (root) (110, 150) style=branch;
+line (110, 90) (110, 210) style=branch;
+
+// 上半类群：A 的横枝、竖杆、两条叶枝
+line (110, 210) (170, 210) style=branch;
+line (170, 180) (170, 240) style=branch;
+line (170, 240) (240, 240) style=branch;
+line (170, 180) (240, 180) style=branch;
+
+// 下半类群
+line (110, 90) (170, 90) style=branch;
+line (170, 60) (170, 120) style=branch;
+line (170, 120) (240, 120) style=branch;
+line (170, 60) (240, 60) style=branch;
+
+// 叶名：基线落在枝端
+text (248, 240) "Homo sapiens" style=leaf;
+text (248, 180) "Pan troglodytes" style=leaf;
+text (248, 120) "Mus musculus" style=leaf;
+text (248, 60) "Danio rerio" style=leaf;
+
+// 支持度挂在枝上方一点
+text (205, 246) "98" style=num;
+text (205, 186) "72" style=num;
+text (140, 216) "84" style=num;
+text (140, 96) "61" style=num;
+
+// 根节点
+circle (40, 150) r=3 fill=accent;
+
+// 标尺：一条粗线加一个数字
+line (40, 12) (90, 12) stroke=text width=2.4 cap=round;
+text (96, 17) "0.05" size=11 color=text_dim;
+
+// 公式：位置是基线，anchor 只管横向
+math (40, 296) "F_{ST} = \frac{\mathrm{Var}(p)}{\bar p\,\bar q}" size=20 color=text;
+math (40, 262) "d_N/d_S = 1.42" size=14 color=text_dim;

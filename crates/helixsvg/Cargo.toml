@@ -1,0 +1,36 @@
+[package]
+name = "helixsvg"
+description = "A small declarative figure language: DSL to IR to SVG, with real math typesetting."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+
+[features]
+default = ["cli"]
+# The `hxs` binary. Switched off only for library consumers that do not want a
+# command-line parser linked in; the workspace always builds with it.
+cli = ["dep:clap"]
+
+[dependencies]
+clap = { workspace = true, optional = true }
+# Math typesetting only. Kept here because `Math` is an IR item, not a view
+# concern: the parser has to know a formula's width, ascent and descent.
+ratex-layout = "0.1.16"
+ratex-parser = "0.1.16"
+ratex-types = "0.1.16"
+# SVG export of the formula itself, so the preview file stays a plain vector
+# document. `embed-fonts` turns glyphs into outlines: no web font, no KaTeX CSS.
+ratex-svg = { version = "0.1.16", features = ["embed-fonts"] }
+# Which face a glyph comes from, and which character of that face it is: the
+# renderer needs both to ask for the same glyph the typesetter chose.
+ratex-font = "0.1.16"
+# The same KaTeX faces the preview embeds, handed to the renderer as bytes.
+ratex-katex-fonts = "0.1.16"
+
+[[bin]]
+name = "hxs"
+path = "src/bin/hxs.rs"
+required-features = ["cli"]

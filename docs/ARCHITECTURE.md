@@ -22,14 +22,18 @@
 | crate | 依赖 | 职责 | 进发布包 |
 | --- | --- | --- | --- |
 | `helixplay-core` | 无 | 序列、打分、比对、距离、聚类、内置样例 | 是（编译进去） |
-| `helixplay-app` | `bevy`、`clap`、core | 2D 视图、HUD、输入、回放时钟、截图 | 是 |
+| `helixsvg` | `ratex`、`clap`（仅 `cli`） | 图形语言的解析、IR、SVG 写出、公式桥、命令行 `hxs` | 是（等渲染端接上） |
+| `helixplay-app` | `bevy`、`core`、`helixsvg` | 2D 视图、HUD、输入、回放时钟、截图 | 是 |
 
 `core` 不依赖 Bevy 是硬约束：物理/算法的正确性不能靠"跑起来看看"。
 
-只有两个 crate。离线工具（`core/examples/trace.rs`）不再单独成包：它要的只是 core 加上
-一个参数解析器，而同一个包里的 example 只链接该包的依赖，所以"不碰 Bevy"照样成立，
-`clap` 走 `[dev-dependencies]`，`core` 的 `[dependencies]` 仍是空的。反过来，把工具塞进
-`app` 当第二个 bin 会让它连 Bevy 一起编，这正是当初分家想避免的。
+`helixsvg` 分出来是同一个理由的延伸，而且比 `core` 走得更远：它不认 Bevy、不认场景，**名字里
+也没有 `helixplay`**——把图画成矢量、把公式排出来是通用需求，本项目只是第一个用户。它只把
+一段 DSL 编成图元列表；规格与白名单在 `docs/HELIXSVG.md`。
+
+`core` 与 `helixsvg` 互不依赖，都只有 `app` 一个消费者。离线工具（`core/examples/trace.rs`、
+`helixsvg/src/bin/hxs.rs`）当各自包的工具就够：它们只链接自己包的依赖，"不碰 Bevy"照样成立。
+反过来，把工具塞进 `app` 当第二个 bin 会让它连 Bevy 一起编，这正是当初分家要避免的。
 
 ## 3. 数据模型
 
@@ -779,8 +783,14 @@ docs/STATUS.md      第一波交付快照：有什么、欠什么、故意没做
 **世界空间画场景，`bevy_ui` 画 HUD。** 两者不混：世界坐标（原点在窗口中心，`+y` 向上）
 只出现在 `scene/`，UI 坐标只出现在 `hud.rs`。
 
-- 矩形（单元格、节点）用 `Sprite`；带弧边的填充（密码子轮的扇区）用 `Mesh2d` +
-  `MeshMaterial2d<ColorMaterial>`；线、箭头用 `Gizmos`；文字用 `Text2d`。
+- 矩形（单元格、节点）用 `Sprite`；带弧边的填充（密码子轮的扇区）与**成组的矢量图**
+  用 `Mesh2d` + `MeshMaterial2d<ColorMaterial>`；零散线、箭头用 `Gizmos`；文字用 `Text2d`。
+- 成组的图走 `ink`（`app/src/ink.rs`）：一个 `Figure` 顶点色 mesh，一张图一个实体一次
+  draw call，换图只覆盖资产。`taxonomy` 的树是第一个用户；规矩是"几何成组就进 `ink`，
+  零散一两根调试线可以留着 `Gizmos`"。
+- 公式走 `mathgfx`（`app/src/mathgfx.rs`）：排版与逐项坐标出自 `helixsvg`，屏上是一个
+  mesh（分式线、框、轮廓）加**每个字形一个 `Text2d`**。定位一律按**基线**，不按包围盒
+  中心——分式的分母会往下探，按中心对齐就会和旁边的字错开半行。
 - 布局全是纯函数（`AlignLayout` / `TreeLayout` / `Wheel`），窗口尺寸变化时重算，
   不把像素写死。
 - 每个 `sync` 用 `run_if` 绑定到自己的场景。没有门控的系统会拿默认几何去画别人的场景

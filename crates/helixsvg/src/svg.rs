@@ -1,0 +1,278 @@
+//! SVG writer. One of two consumers of the IR; the other is the Bevy renderer.
+//!
+//! This is a *preview* channel: a figure written here is meant to be opened in a
+//! browser or diffed in a test, not read back. Text goes out as `<text>` with a
+//! system font stack, which the future SVG reader will not accept — that reader
+//! only needs the path geometry of things we generate.
+
+use crate::ir::{Anchor, Arrow, Cap, Figure, Item, P, Rgba, Style};
+use crate::math;
+
+const FONT_STACK: &str =
+    "Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif";
+
+/// Writes a figure as an SVG document.
+pub fn to_svg(fig: &Figure) -> String {
+    let b = fig.bounds;
+    let (w, h) = ((b.max.x - b.min.x).max(1.0), (b.max.y - b.min.y).max(1.0));
+    let mut out = String::new();
+    out.push_str(&format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"{} {} {} {}\" width=\"{w}\" height=\"{h}\">\n",
+        fmt(b.min.x),
+        fmt(-b.max.y),
+        fmt(w),
+        fmt(h)
+    ));
+    for item in &fig.items {
+        write_item(&mut out, item);
+    }
+    out.push_str("</svg>\n");
+    out
+}
+
+/// Writes a figure into a page whose background is the palette's `bg`, so the
+/// preview shows the same light-on-dark contrast the renderer will.
+pub fn to_html(fig: &Figure, title: &str) -> String {
+    let svg = to_svg(fig);
+    let bg = crate::palette::get("bg")
+        .unwrap_or(Rgba::rgb(0.0, 0.0, 0.0))
+        .hex();
+    format!(
+        "<!doctype html>\n<meta charset=\"utf-8\">\n<title>{}</title>\n\
+         <style>\n  body {{ margin: 0; background: {bg}; display: grid; place-items: center; min-height: 100vh; }}\n  \
+         svg {{ max-width: 96vw; max-height: 96vh; }}\n</style>\n{svg}",
+        escape(title)
+    )
+}
+
+fn write_item(out: &mut String, item: &Item) {
+    match item {
+        Item::Line { pts, closed, style } => {
+            if pts.len() < 2 {
+                return;
+            }
+            let mut d = format!("M {} {}", fmt(pts[0].x), fmt(-pts[0].y));
+            for p in &pts[1..] {
+                d.push_str(&format!(" L {} {}", fmt(p.x), fmt(-p.y)));
+            }
+            if *closed {
+                d.push_str(" Z");
+            }
+            out.push_str(&format!("<path d=\"{d}\" {}/>\n", paint(style)));
+            arrows(out, pts, style);
+        }
+        Item::Curve {
+            p0,
+            c1,
+            c2,
+            p3,
+            style,
+        } => {
+            let d = format!(
+                "M {} {} C {} {}, {} {}, {} {}",
+                fmt(p0.x),
+                fmt(-p0.y),
+                fmt(c1.x),
+                fmt(-c1.y),
+                fmt(c2.x),
+                fmt(-c2.y),
+                fmt(p3.x),
+                fmt(-p3.y)
+            );
+            out.push_str(&format!("<path d=\"{d}\" {}/>\n", paint(style)));
+            arrows(out, &[*p0, *p3], style);
+        }
+        Item::Arc {
+            center,
+            r,
+            from,
+            to,
+            style,
+        } => {
+            let mut delta = to - from;
+            while delta < 0.0 {
+                delta += 360.0;
+            }
+            let a0 = from.to_radians();
+            let a1 = to.to_radians();
+            let p0 = P::new(center.x + r * a0.cos(), center.y + r * a0.sin());
+            let p1 = P::new(center.x + r * a1.cos(), center.y + r * a1.sin());
+            let large = usize::from(delta > 180.0);
+            let d = format!(
+                "M {} {} A {} {} 0 {large} 0 {} {}",
+                fmt(p0.x),
+                fmt(-p0.y),
+                fmt(*r),
+                fmt(*r),
+                fmt(p1.x),
+                fmt(-p1.y)
+            );
+            out.push_str(&format!("<path d=\"{d}\" {}/>\n", paint(style)));
+        }
+        Item::Rect {
+            min,
+            max,
+            radius,
+            style,
+        } => {
+            out.push_str(&format!(
+                "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"{}\" {}/>\n",
+                fmt(min.x),
+                fmt(-max.y),
+                fmt(max.x - min.x),
+                fmt(max.y - min.y),
+                fmt(*radius),
+                paint(style)
+            ));
+        }
+        Item::Circle { center, r, style } => {
+            out.push_str(&format!(
+                "<circle cx=\"{}\" cy=\"{}\" r=\"{}\" {}/>\n",
+                fmt(center.x),
+                fmt(-center.y),
+                fmt(*r),
+                paint(style)
+            ));
+        }
+        Item::Text {
+            pos,
+            anchor,
+            text,
+            size,
+            color,
+        } => {
+            out.push_str(&format!(
+                "<text x=\"{}\" y=\"{}\" font-family=\"{FONT_STACK}\" font-size=\"{}\" fill=\"{}\" text-anchor=\"{}\">{}</text>\n",
+                fmt(pos.x),
+                fmt(-pos.y),
+                fmt(*size),
+                color.hex(),
+                anchor_name(*anchor),
+                escape(text)
+            ));
+        }
+        Item::Math {
+            pos,
+            anchor,
+            latex,
+            size,
+            color,
+            metrics,
+            ..
+        } => {
+            let Ok(frag) = math::fragment(latex, *size, *color) else {
+                return;
+            };
+            let x = match anchor {
+                Anchor::West => pos.x,
+                Anchor::Center => pos.x - metrics.width * 0.5,
+                Anchor::East => pos.x - metrics.width,
+            };
+            out.push_str(&format!(
+                "<svg x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" viewBox=\"{}\">{}</svg>\n",
+                fmt(x),
+                fmt(-pos.y - frag.ascent),
+                fmt(frag.width),
+                fmt(frag.height),
+                frag.view_box,
+                frag.body
+            ));
+        }
+        Item::Point {
+            pos,
+            dot: true,
+            style,
+            ..
+        } => {
+            let ink = style
+                .fill
+                .or(style.stroke)
+                .unwrap_or(Rgba::rgb(0.45, 0.85, 1.0));
+            out.push_str(&format!(
+                "<circle cx=\"{}\" cy=\"{}\" r=\"2\" fill=\"{}\"/>\n",
+                fmt(pos.x),
+                fmt(-pos.y),
+                ink.hex()
+            ));
+        }
+        Item::Point { .. } => {}
+    }
+}
+
+fn arrows(out: &mut String, pts: &[P], style: &Style) {
+    if matches!(style.arrow, Arrow::No) || pts.len() < 2 {
+        return;
+    }
+    let ink = style.stroke.unwrap_or(Rgba::rgb(0.45, 0.85, 1.0));
+    let size = 6.0 + style.width * 2.0;
+    if matches!(style.arrow, Arrow::End | Arrow::Both) {
+        let n = pts.len();
+        head(out, pts[n - 2], pts[n - 1], size, ink);
+    }
+    if matches!(style.arrow, Arrow::Start | Arrow::Both) {
+        head(out, pts[1], pts[0], size, ink);
+    }
+}
+
+fn head(out: &mut String, from: P, tip: P, size: f32, ink: Rgba) {
+    let dx = tip.x - from.x;
+    let dy = tip.y - from.y;
+    let len = (dx * dx + dy * dy).sqrt().max(1e-4);
+    let (ux, uy) = (dx / len, dy / len);
+    let (px, py) = (-uy, ux);
+    let back = P::new(tip.x - ux * size, tip.y - uy * size);
+    let left = P::new(back.x + px * size * 0.45, back.y + py * size * 0.45);
+    let right = P::new(back.x - px * size * 0.45, back.y - py * size * 0.45);
+    out.push_str(&format!(
+        "<path d=\"M {} {} L {} {} L {} {} Z\" fill=\"{}\"/>\n",
+        fmt(tip.x),
+        fmt(-tip.y),
+        fmt(left.x),
+        fmt(-left.y),
+        fmt(right.x),
+        fmt(-right.y),
+        ink.hex()
+    ));
+}
+
+fn paint(style: &Style) -> String {
+    let mut attrs = String::new();
+    match style.fill {
+        Some(c) => attrs.push_str(&format!("fill=\"{}\"", c.hex())),
+        None => attrs.push_str("fill=\"none\""),
+    }
+    if let Some(c) = style.stroke {
+        attrs.push_str(&format!(
+            " stroke=\"{}\" stroke-width=\"{}\"",
+            c.hex(),
+            fmt(style.width)
+        ));
+        if let Some((a, b)) = style.dash {
+            attrs.push_str(&format!(" stroke-dasharray=\"{} {}\"", fmt(a), fmt(b)));
+        }
+        if style.cap == Cap::Round {
+            attrs.push_str(" stroke-linecap=\"round\" stroke-linejoin=\"round\"");
+        }
+    }
+    attrs
+}
+
+fn anchor_name(anchor: Anchor) -> &'static str {
+    match anchor {
+        Anchor::West => "start",
+        Anchor::Center => "middle",
+        Anchor::East => "end",
+    }
+}
+
+fn fmt(v: f32) -> String {
+    let s = format!("{v:.2}");
+    s.trim_end_matches('0').trim_end_matches('.').to_string()
+}
+
+fn escape(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}

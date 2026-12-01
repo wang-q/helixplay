@@ -1,0 +1,146 @@
+//! `hxs` — compile `.fig` sources to SVG.
+//!
+//!     hxs figures/tree.fig                     # writes figures/tree.svg
+//!     hxs figures/tree.fig -o shots/tree.html -H
+//!     hxs figures/*.fig -o shots/fig            # one file per input
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use clap::Parser;
+use helixsvg::{compile, svg};
+
+/// Compile `.fig` figure sources to SVG.
+#[derive(Parser)]
+#[command(name = "hxs", version, about, long_about = None)]
+struct Cli {
+    /// Sources to compile.
+    #[arg(value_name = "INPUT", required = true)]
+    inputs: Vec<PathBuf>,
+
+    /// Output file (`tree.svg`, `tree.html`) or directory. Defaults to the
+    /// input's own directory.
+    #[arg(short, long, value_name = "PATH")]
+    out: Option<PathBuf>,
+
+    /// Write an HTML page instead of bare SVG.
+    #[arg(short = 'H', long)]
+    html: bool,
+
+    /// Write the result to stdout. Only with a single input.
+    #[arg(short, long)]
+    stdout: bool,
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    if cli.stdout && cli.inputs.len() > 1 {
+        eprintln!(
+            "hxs：--stdout 只能配一个输入，这里给了 {}",
+            cli.inputs.len()
+        );
+        return ExitCode::FAILURE;
+    }
+    let ext = if cli.html { "html" } else { "svg" };
+    let mut failed = false;
+    for input in &cli.inputs {
+        match one(input, &cli, ext) {
+            Ok(summary) => {
+                if !cli.stdout {
+                    println!("{summary}");
+                }
+            }
+            Err(msg) => {
+                eprintln!("{msg}");
+                failed = true;
+            }
+        }
+    }
+    if failed {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    }
+}
+
+/// Compiles one source. Every diagnostic is prefixed with the file it came from,
+/// in the usual `file:line:col` shape so an editor or `grep` can jump to it, and
+/// so a batch over many figures still says which one broke.
+fn one(input: &Path, cli: &Cli, ext: &str) -> Result<String, String> {
+    let src =
+        fs::read_to_string(input).map_err(|e| format!("{}: {e}", input.display()))?;
+    let figure = compile(&src).map_err(|diags| {
+        diags
+            .iter()
+            .map(|d| format!("{}:{}", input.display(), d))
+            .collect::<Vec<_>>()
+            .join("\n")
+    })?;
+    let body = if cli.html {
+        svg::to_html(&figure, &input.display().to_string())
+    } else {
+        svg::to_svg(&figure)
+    };
+    if cli.stdout {
+        print!("{body}");
+        return Ok(String::new());
+    }
+    let path = destination(input, cli.out.as_deref(), ext);
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir)
+            .map_err(|e| format!("建不了目录 {}：{e}", dir.display()))?;
+    }
+    fs::write(&path, body).map_err(|e| format!("写不了 {}：{e}", path.display()))?;
+    let (w, h) = figure.size();
+    Ok(format!(
+        "{}  {w:.0}×{h:.0}  {} 个图元",
+        path.display(),
+        figure.items.len()
+    ))
+}
+
+/// Where a source writes to. A `-o` with an `.svg` / `.html` extension names the
+/// file; anything else is a directory, which is what makes `hxs *.fig -o out/`
+/// do the obvious thing.
+fn destination(input: &Path, out: Option<&Path>, ext: &str) -> PathBuf {
+    let stem = input.file_stem().unwrap_or_default();
+    match out {
+        None => input.with_extension(ext),
+        Some(p) if is_file(p) => p.to_path_buf(),
+        Some(dir) => dir.join(stem).with_extension(ext),
+    }
+}
+
+fn is_file(p: &Path) -> bool {
+    p.extension().is_some_and(|e| e == "svg" || e == "html")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn without_out_the_extension_changes_in_place() {
+        assert_eq!(
+            destination(Path::new("figures/tree.fig"), None, "svg"),
+            PathBuf::from("figures/tree.svg")
+        );
+    }
+
+    #[test]
+    fn an_out_with_an_extension_names_the_file() {
+        assert_eq!(
+            destination(Path::new("a.fig"), Some(Path::new("shots/a.html")), "html"),
+            PathBuf::from("shots/a.html")
+        );
+    }
+
+    #[test]
+    fn any_other_out_is_a_directory() {
+        assert_eq!(
+            destination(Path::new("a.fig"), Some(Path::new("shots/fig")), "svg"),
+            PathBuf::from("shots/fig/a.svg")
+        );
+    }
+}

@@ -789,7 +789,7 @@ cargo install trunk                     # 只需一次
 powershell -ExecutionPolicy Bypass -File tools/build_wasm.ps1 -Release
 ```
 
-产物在 `dist-web/`（wasm 38 MB，gzip 后 12 MB），进入该目录双击 `serve.cmd` 即可
+产物在 `dist-web/`（wasm 42 MB，gzip 后 14 MB），进入该目录双击 `serve.cmd` 即可
 （`file://` 不能加载 wasm）。开发时直接 `trunk serve` 有热重载。这个数是 wasm-bindgen
 之后、**没过 wasm-opt** 的体积：`[profile.release]` 里的 `strip = "symbols"` 会让
 wasm-bindgen 丢掉 `target_features` 段，Trunk 于是跳过 wasm-opt。想再瘦一圈就去掉
@@ -817,6 +817,8 @@ python tools/make_font_subset.py
 ```text
 crates/helixplay-core/   纯算法：序列、打分、比对、距离、聚类、分类树、sketch、内置样例
   examples/trace.rs      离线工具：轨迹转文本（cargo run -p helixplay-core --example trace）
+crates/helixsvg/         通用图形层：DSL → IR → SVG，公式排版（与 Bevy 无关，名字无项目前缀）
+  src/bin/hxs.rs         命令行：.fig 编成 .svg / .html
 crates/helixplay-app/    Bevy 2D 视图、HUD、输入、回放
 web/                     Trunk 的网页壳（canvas、引导、静态服务器）
 assets/fonts/            内嵌的 Noto Sans SC 子集（等宽的 Fira Mono 来自 Bevy，无单独文件）
@@ -833,6 +835,7 @@ tools/                   字体子集、网页打包脚本
 | [`docs/REFERENCE.md`](docs/REFERENCE.md) | 参考文献清单：讲义站点、章节到场景的映射、引用键 |
 | [`docs/AMINO-ACIDS.md`](docs/AMINO-ACIDS.md) | 从 Flash 课件里解出来的 20 种氨基酸数值与 17 套密码表 |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | 架构决策、时间轴语义、扩展清单 |
+| [`docs/HELIXSVG.md`](docs/HELIXSVG.md) | 图形语言 `helixsvg` 的语法、IR、SVG 契约与命令行 `hxs` |
 | [`docs/HANDOFF.md`](docs/HANDOFF.md) | 当前状态、剩余空白与下一轮优先级（接手先读这篇） |
 | [`docs/STATUS.md`](docs/STATUS.md) | 第一波交付快照：有什么、验到什么程度、故意没做的 |
 | [`docs/LESSONS.md`](docs/LESSONS.md) | 工程教训：踩过的坑、验收判据、别再这么改 |
