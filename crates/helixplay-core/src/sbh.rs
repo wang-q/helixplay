@@ -264,6 +264,121 @@ impl SbhTrace {
     pub fn finished_at(&self, tick: usize) -> bool {
         tick + 1 >= self.timeline_len()
     }
+
+    /// How many reads arrive at, and how many leave, each node.
+    pub fn degrees(&self) -> (Vec<usize>, Vec<usize>) {
+        let mut incoming = vec![0; self.nodes.len()];
+        let mut outgoing = vec![0; self.nodes.len()];
+        for edge in &self.edges {
+            outgoing[edge.from] += 1;
+            incoming[edge.to] += 1;
+        }
+        (incoming, outgoing)
+    }
+
+    /// The nodes where the walk has a choice, or where two runs meet: anything
+    /// that is not entered once and left once.
+    pub fn junctions(&self) -> Vec<bool> {
+        let (incoming, outgoing) = self.degrees();
+        (0..self.nodes.len())
+            .map(|node| incoming[node] > 1 || outgoing[node] > 1)
+            .collect()
+    }
+
+    /// The graph cut into runs the walk has no choice about: from a junction
+    /// (or an end) along every node that is entered once and left once, to the
+    /// next junction. Each read lands in exactly one run.
+    ///
+    /// These are the contigs a real assembler hands back: where a run ends is
+    /// where the answer stops being forced.
+    pub fn unitigs(&self) -> Vec<Vec<usize>> {
+        let (incoming, outgoing) = self.degrees();
+        let forced = |node: usize| incoming[node] == 1 && outgoing[node] == 1;
+        let mut leaving = vec![Vec::new(); self.nodes.len()];
+        for (index, edge) in self.edges.iter().enumerate() {
+            leaving[edge.from].push(index);
+        }
+        let mut taken = vec![false; self.edges.len()];
+        let mut runs = Vec::new();
+        // Two passes: a graph that is forced all the way round has no junction
+        // to start from, so the second pass opens the ring wherever it likes.
+        for pass in 0..2 {
+            for start in 0..self.edges.len() {
+                if taken[start] {
+                    continue;
+                }
+                let head = self.edges[start].from;
+                if pass == 0 && forced(head) {
+                    continue;
+                }
+                let mut run = vec![start];
+                taken[start] = true;
+                let mut at = self.edges[start].to;
+                while forced(at) && !taken[leaving[at][0]] {
+                    let next = leaving[at][0];
+                    run.push(next);
+                    taken[next] = true;
+                    at = self.edges[next].to;
+                }
+                runs.push(run);
+            }
+        }
+        runs
+    }
+
+    /// Reads the walk has no choice about, as a count: one per contig.
+    pub fn contigs(&self) -> usize {
+        self.unitigs().len()
+    }
+}
+
+/// One junction splitting and rejoining: two or more runs that leave a node
+/// and meet at another, with nothing to choose between them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Bubble {
+    /// Node every side leaves.
+    pub from: usize,
+    /// Node every side arrives at.
+    pub to: usize,
+    /// Indices into [`SbhTrace::unitigs`].
+    pub sides: Vec<usize>,
+}
+
+impl SbhTrace {
+    /// Every split that rejoins, as `(from, to, sides)`.
+    pub fn bubbles(&self) -> Vec<Bubble> {
+        let runs = self.unitigs();
+        let mut ends = Vec::with_capacity(runs.len());
+        for run in &runs {
+            let first = self.edges[run[0]];
+            let last = self.edges[*run.last().unwrap()];
+            ends.push((first.from, last.to));
+        }
+        let mut bubbles: Vec<Bubble> = Vec::new();
+        for (index, (from, to)) in ends.iter().enumerate() {
+            if from == to {
+                continue;
+            }
+            match bubbles
+                .iter_mut()
+                .find(|bubble| bubble.from == *from && bubble.to == *to)
+            {
+                Some(bubble) => bubble.sides.push(index),
+                None => bubbles.push(Bubble {
+                    from: *from,
+                    to: *to,
+                    sides: vec![index],
+                }),
+            }
+        }
+        bubbles.retain(|bubble| bubble.sides.len() > 1);
+        bubbles
+    }
+
+    /// How many places the graph splits and rejoins.
+    pub fn bubble_count(&self) -> usize {
+        self.bubbles().len()
+    }
 }
 
 /// The examples on the `E` key: a chain, a unique answer, and an ambiguous one.
@@ -522,5 +637,146 @@ mod tests {
         assert!(trace.paths().is_empty());
         assert!(trace.string_at(0).is_empty());
         assert!(trace.node_at(0).is_none());
+    }
+
+    #[test]
+    fn every_read_lands_in_exactly_one_run() {
+        for entry in EXAMPLES {
+            let trace = entry.trace();
+            let mut seen: Vec<usize> =
+                trace.unitigs().iter().flatten().copied().collect();
+            seen.sort_unstable();
+            assert_eq!(
+                seen,
+                (0..trace.edges().len()).collect::<Vec<_>>(),
+                "{} split a read into two runs or lost one",
+                entry.id
+            );
+        }
+    }
+
+    /// A run may only pass through a node that is entered once and left once;
+    /// every stop is either a junction or an end of the graph.
+    #[test]
+    fn a_run_only_stops_where_the_choice_is() {
+        for entry in EXAMPLES {
+            let trace = entry.trace();
+            let (incoming, outgoing) = trace.degrees();
+            let junction = trace.junctions();
+            for run in trace.unitigs() {
+                for pair in run.windows(2) {
+                    let node = trace.edges()[pair[0]].to;
+                    assert_eq!(
+                        (incoming[node], outgoing[node]),
+                        (1, 1),
+                        "{} ran through a junction at {node}",
+                        entry.id
+                    );
+                }
+                for end in [
+                    trace.edges()[run[0]].from,
+                    trace.edges()[*run.last().unwrap()].to,
+                ] {
+                    assert!(
+                        junction[end] || incoming[end] != outgoing[end],
+                        "{} stopped at {end} for no reason",
+                        entry.id
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_run_is_a_walk_of_reads_that_overlap() {
+        for entry in EXAMPLES {
+            let trace = entry.trace();
+            for run in trace.unitigs() {
+                for pair in run.windows(2) {
+                    assert_eq!(
+                        trace.edges()[pair[0]].to,
+                        trace.edges()[pair[1]].from,
+                        "{} joined two reads that do not overlap",
+                        entry.id
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_two_unambiguous_examples_are_one_run() {
+        for entry in &EXAMPLES[..2] {
+            let trace = entry.trace();
+            assert_eq!(trace.unitigs().len(), 1, "{}", entry.id);
+            assert_eq!(trace.contigs(), 1, "{}", entry.id);
+            assert_eq!(trace.unitigs()[0].len(), trace.reads().len());
+            assert!(trace.junctions().iter().all(|flag| !flag), "{}", entry.id);
+            assert!(trace.bubbles().is_empty(), "{}", entry.id);
+        }
+    }
+
+    /// The point of the third knob: the same eight reads give five contigs,
+    /// not one, and the number of answers is neither of those two numbers.
+    #[test]
+    fn the_ambiguous_example_breaks_into_five_runs() {
+        let trace = EXAMPLES[2].trace();
+        assert_eq!(trace.reads().len(), 8);
+        assert_eq!(trace.unitigs().len(), 5);
+        assert_eq!(trace.paths().len(), 2);
+        let junctions: Vec<usize> = (0..trace.nodes().len())
+            .filter(|node| trace.junctions()[*node])
+            .collect();
+        assert_eq!(junctions.len(), 2);
+        let names: Vec<&str> = junctions.iter().map(|node| trace.node(*node)).collect();
+        assert_eq!(names, vec!["TG", "GC"]);
+    }
+
+    #[test]
+    fn the_ambiguous_example_has_one_split_that_rejoins() {
+        let trace = EXAMPLES[2].trace();
+        let bubbles = trace.bubbles();
+        assert_eq!(bubbles.len(), 1);
+        let bubble = &bubbles[0];
+        assert_eq!(trace.node(bubble.from), "TG");
+        assert_eq!(trace.node(bubble.to), "GC");
+        assert_eq!(bubble.sides.len(), 2);
+        let runs = trace.unitigs();
+        let lengths: Vec<usize> =
+            bubble.sides.iter().map(|side| runs[*side].len()).collect();
+        assert_eq!(lengths, vec![2, 1], "the two sides differ in length");
+        // Both sides really leave the same node and arrive at the same one.
+        for side in &bubble.sides {
+            let run = &runs[*side];
+            assert_eq!(trace.edges()[run[0]].from, bubble.from);
+            assert_eq!(trace.edges()[*run.last().unwrap()].to, bubble.to);
+        }
+    }
+
+    #[test]
+    fn a_ring_without_a_junction_is_still_one_run() {
+        // Two reads that close on each other: one base in, one base out, at
+        // both nodes, so nothing tells the walk where a run should start.
+        let trace = assemble(&["AT", "TA"]);
+        assert_eq!(trace.junctions(), vec![false, false]);
+        assert_eq!(trace.unitigs().len(), 1);
+        assert_eq!(trace.unitigs()[0].len(), 2);
+        assert_eq!(trace.string_of(&trace.unitigs()[0]), "ATA");
+    }
+
+    #[test]
+    fn a_junction_is_exactly_a_node_with_two_ways() {
+        for entry in EXAMPLES {
+            let trace = entry.trace();
+            let (incoming, outgoing) = trace.degrees();
+            for node in 0..trace.nodes().len() {
+                assert_eq!(
+                    trace.junctions()[node],
+                    incoming[node] > 1 || outgoing[node] > 1,
+                    "{} {node}",
+                    entry.id
+                );
+            }
+        }
     }
 }

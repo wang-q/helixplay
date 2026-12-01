@@ -76,6 +76,10 @@ use helixplay_core::lambda::{
     Stage as LambdaStage, fixed as lambda_fixed, precise as lambda_precise,
     show as lambda_show, trace as lambda_trace,
 };
+use helixplay_core::ld::{
+    EXAMPLES as LD_EXAMPLES, HAPLOTYPES as LD_HAPLOTYPES, Stage as LdStage,
+    fixed as ld_fixed, milli as ld_milli, signed as ld_signed, trace as ld_trace,
+};
 use helixplay_core::likelihood::{
     EXAMPLES as LIKELIHOOD_EXAMPLES, Stage as LikelihoodStage, TAXA as LIKELIHOOD_TAXA,
     TOPOLOGIES as LIKELIHOOD_TREES, nats as likelihood_nats, trace as likelihood_trace,
@@ -224,6 +228,15 @@ enum Command {
     Hwe {
         /// Example id (see `examples`).
         #[arg(long, default_value = "hwe-merged")]
+        example: String,
+        /// Print one line per tick.
+        #[arg(long)]
+        steps: bool,
+    },
+    /// Print a four-cell haplotype table, its residual, and the ceiling on r2.
+    Ld {
+        /// Example id (see `examples`).
+        #[arg(long, default_value = "ld-block")]
         example: String,
         /// Print one line per tick.
         #[arg(long)]
@@ -708,6 +721,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .find(|entry| entry.id == example)
                 .ok_or_else(|| format!("unknown example '{example}'"))?;
             print_hwe(entry, steps);
+        }
+        Command::Ld { example, steps } => {
+            let entry = LD_EXAMPLES
+                .iter()
+                .copied()
+                .find(|entry| entry.id == example)
+                .ok_or_else(|| format!("unknown example '{example}'"))?;
+            print_ld(entry, steps);
         }
         Command::Blosum { example, steps } => {
             let entry = BLOSUM_EXAMPLES
@@ -1714,6 +1735,25 @@ fn examples() {
             println!("                 parts:  {seen}");
         }
     }
+    println!("ld examples");
+    for entry in LD_EXAMPLES {
+        let share = |value: Option<f64>| match value {
+            Some(value) => ld_fixed(ld_milli(value)),
+            None => "-".to_owned(),
+        };
+        println!(
+            "  {:<12} {} / {:<16} cells {:?}, p_A {}, p_B {}, D {}, r2 {} of {}",
+            entry.id,
+            entry.zh,
+            entry.en,
+            entry.counts,
+            ld_fixed(ld_milli(entry.first())),
+            ld_fixed(ld_milli(entry.second())),
+            ld_signed(ld_milli(entry.residual())),
+            share(entry.r2()),
+            share(entry.ceiling())
+        );
+    }
     println!("lambda examples");
     for entry in LAMBDA_EXAMPLES {
         let trace = lambda_trace(entry);
@@ -1842,6 +1882,41 @@ fn print_sbh(trace: &SbhTrace) {
             "  walk {index}   {} edges   {}",
             path.len(),
             trace.string_of(path)
+        );
+    }
+    let junctions: Vec<&str> = (0..trace.nodes().len())
+        .filter(|node| trace.junctions()[*node])
+        .map(|node| trace.node(node))
+        .collect();
+    println!(
+        "\n  {} run(s)   junction(s) [{}]   {} bubble(s)",
+        trace.contigs(),
+        if junctions.is_empty() {
+            "none".to_owned()
+        } else {
+            junctions.join(" ")
+        },
+        trace.bubble_count()
+    );
+    for (index, run) in trace.unitigs().iter().enumerate() {
+        let reads: Vec<&str> = run.iter().map(|edge| trace.read(*edge)).collect();
+        let first = trace.edges()[run[0]];
+        let last = trace.edges()[*run.last().unwrap()];
+        let bubble = trace
+            .bubbles()
+            .iter()
+            .position(|bubble| bubble.sides.contains(&index));
+        println!(
+            "  run {}   {:<22} {} -> {}   {}{}",
+            index + 1,
+            reads.join(" "),
+            trace.node(first.from),
+            trace.node(last.to),
+            trace.string_of(run),
+            match bubble {
+                Some(side) => format!("   bubble {}", side + 1),
+                None => String::new(),
+            }
         );
     }
 }
@@ -4577,6 +4652,102 @@ fn print_hwe(entry: &'static helixplay_core::hwe::Example, steps: bool) {
                 step.part.map_or("-".to_owned(), |part| part.to_string()),
                 trace.rows_read(tick),
                 trace.parts_open(tick)
+            );
+        }
+    }
+}
+
+/// Prints the four cells, the residual, the ratio and the ceiling it is
+/// measured against.
+fn print_ld(entry: &'static helixplay_core::ld::Example, steps: bool) {
+    let trace = ld_trace(entry);
+    let total = entry.total();
+    println!("{} ({}) - {}", entry.zh, entry.id, entry.en);
+    println!("    {total} haplotypes, four cells");
+    println!();
+    println!("             {:>6} {:>10} {:>14}", "B", "b", "");
+    for (row, label) in ["A", "a"].into_iter().enumerate() {
+        let left = row * 2;
+        let right = left + 1;
+        let edge = if row == 0 {
+            format!("p_A {}", ld_fixed(ld_milli(entry.first())))
+        } else {
+            String::new()
+        };
+        println!(
+            "        {label}  {:>6} {:>10} {:>14}",
+            format!(
+                "{} {}",
+                entry.counts[left],
+                ld_fixed(ld_milli(entry.frequency(left)))
+            ),
+            format!(
+                "{} {}",
+                entry.counts[right],
+                ld_fixed(ld_milli(entry.frequency(right)))
+            ),
+            edge
+        );
+    }
+    println!(
+        "                 p_B {}",
+        ld_fixed(ld_milli(entry.second()))
+    );
+    println!();
+    println!(
+        "  D       = f_AB - p_A p_B = {} - {} = {}",
+        ld_fixed(ld_milli(entry.frequency(helixplay_core::ld::BOTH))),
+        ld_fixed(ld_milli(entry.expected())),
+        ld_signed(ld_milli(entry.residual()))
+    );
+    let denominator =
+        entry.first() * (1.0 - entry.first()) * entry.second() * (1.0 - entry.second());
+    let ratio = entry.r2();
+    println!(
+        "  r^2     = D^2 / (p_A q_A p_B q_B) = {:.4} / {:.4} = {}",
+        entry.residual() * entry.residual(),
+        denominator,
+        match ratio {
+            Some(value) => ld_fixed(ld_milli(value)),
+            None => "-".to_owned(),
+        }
+    );
+    println!(
+        "  ceiling = {} {}",
+        match entry.ceiling() {
+            Some(value) => ld_fixed(ld_milli(value)),
+            None => "-".to_owned(),
+        },
+        if entry.at_ceiling() {
+            "(the table is sitting on it)"
+        } else {
+            ""
+        }
+    );
+    let empty: Vec<usize> = (0..LD_HAPLOTYPES)
+        .filter(|cell| entry.counts[*cell] == 0)
+        .collect();
+    println!("  empty   = {} of {} cells", empty.len(), LD_HAPLOTYPES);
+    if steps {
+        println!();
+        println!("ticks");
+        for tick in 0..trace.timeline_len() {
+            let stage = match trace.stage(tick) {
+                LdStage::Ask => "ask",
+                LdStage::Table => "table",
+                LdStage::Edges => "edges",
+                LdStage::Residual => "residual",
+                LdStage::Ratio => "ratio",
+                LdStage::Ceiling => "ceiling",
+                LdStage::Report => "report",
+            };
+            println!(
+                "  {tick:<3} {stage:<9} cells {} edges {} residual {} ratio {} ceiling {}",
+                trace.cells_shown(tick),
+                trace.edges_shown(tick),
+                trace.residual_shown(tick),
+                trace.ratio_shown(tick),
+                trace.ceiling_shown(tick)
             );
         }
     }

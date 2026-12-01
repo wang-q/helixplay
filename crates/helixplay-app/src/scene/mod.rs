@@ -35,6 +35,7 @@ pub mod hmm;
 pub mod hwe;
 pub mod kmer;
 pub mod lambda;
+pub mod ld;
 pub mod likelihood;
 pub mod linkage;
 pub mod magic;
@@ -176,6 +177,8 @@ pub enum Scene {
     Linkage,
     /// How well a given tree explains the data, once branch lengths count.
     Likelihood,
+    /// Two loci on one chromosome: whether the alleles travel together.
+    Ld,
 }
 
 /// Gallery section.
@@ -343,7 +346,7 @@ impl Meta {
 }
 
 /// Every scene's metadata, in [`Scene::ALL`] order.
-pub static META: [&Meta; 50] = [
+pub static META: [&Meta; 51] = [
     &codon::META,
     &frames::META,
     &magic::META,
@@ -394,11 +397,12 @@ pub static META: [&Meta; 50] = [
     &fst::META,
     &coalescent::META,
     &linkage::META,
+    &ld::META,
 ];
 
 impl Scene {
     /// Every scene, in the order the gallery lists them.
-    pub const ALL: [Scene; 50] = [
+    pub const ALL: [Scene; 51] = [
         Scene::Codon,
         Scene::Frames,
         Scene::Magic,
@@ -449,6 +453,7 @@ impl Scene {
         Scene::Fst,
         Scene::Coalescent,
         Scene::Linkage,
+        Scene::Ld,
     ];
 
     /// Position in [`Scene::ALL`], which is also the driver index.
@@ -697,7 +702,7 @@ pub trait Driver: Send + Sync {
 #[derive(Resource)]
 pub struct Demo {
     scene: Scene,
-    drivers: [Box<dyn Driver>; 50],
+    drivers: [Box<dyn Driver>; 51],
     /// Example id from the command line that matched nothing.
     pub unknown_example: Option<String>,
     /// `--param` name no scene took, reported once at startup.
@@ -763,6 +768,7 @@ impl Demo {
                 Box::new(fst::State::new(options)),
                 Box::new(coalescent::State::new(options)),
                 Box::new(linkage::State::new(options)),
+                Box::new(ld::State::new(options)),
             ],
             unknown_example: None,
             unknown_param: None,
@@ -1019,6 +1025,8 @@ pub enum ViewMarker {
     Coalescent,
     /// Entity belongs to the chromosome, the gamete rows and the derivation.
     Linkage,
+    /// Entity belongs to the haplotype table, the formula and the ceiling plot.
+    Ld,
     /// Entity belongs to the tree being scored and its ledger.
     Likelihood,
 }
@@ -1127,6 +1135,7 @@ impl Plugin for ViewPlugin {
                 coalescent::sync.run_if(in_coalescent),
                 likelihood::sync.run_if(in_likelihood),
                 linkage::sync.run_if(in_linkage),
+                ld::sync.run_if(in_ld),
             )
                 .in_set(Frame::Paint),
         );
@@ -1365,6 +1374,11 @@ fn in_likelihood(demo: Res<Demo>) -> bool {
 /// True while the chromosome and its gametes are open.
 fn in_linkage(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Linkage
+}
+
+/// True while the haplotype table and the ceiling plot are open.
+fn in_ld(demo: Res<Demo>) -> bool {
+    demo.scene() == Scene::Ld
 }
 
 /// Loads the embedded subset font once.
@@ -1710,6 +1724,7 @@ mod tests {
                 Category::Variation,
                 Category::Variation,
                 Category::Variation,
+                Category::Population,
                 Category::Population,
                 Category::Population,
                 Category::Population,

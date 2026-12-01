@@ -9,19 +9,19 @@
 
 ## 0. 一句话状态
 
-五十屏、十类、每屏一张讲义卡；`fmt` / `clippy -D warnings` / 全量测试三条闸门全绿，
-屏上的数字与讲义里的事实按 `trace` 逐条对过一遍（2026-12-01，`permutation` 与 `hwe`
+五十一屏、十类、每屏一张讲义卡；`fmt` / `clippy -D warnings` / 全量测试三条闸门全绿，
+屏上的数字与讲义里的事实按 `trace` 逐条对过一遍（2026-12-01，`permutation` / `hwe` / `ld`
 落地那一轮）。**讲义这一轴走完了**：十九讲读完，四个教学点全部落地（`REFERENCE.md` §2.15）；
 `pgr` 与 `nwr` 里能搬的都搬完了（清单在 §1.1 末段）。网页包在这一轮之后重编过一次
-（`tools/build_wasm.ps1 -Release`，2026-12-01，编得过，含三屏，双击 `dist-web/serve.cmd`
+（`tools/build_wasm.ps1 -Release`，2026-12-01，编得过，含五屏，双击 `dist-web/serve.cmd`
 即可）。浏览器里用户已手工看过几屏，不逐屏验收——场景还在完善，网页验收排在场景之后
 （§1.2 第一条）。
 
-**`permutation` 与 `hwe` 都已落地、都还没提交。** 工作区里是这两屏的六个新文件与九份文档改动。
-上一次提交是 `eaf3496 Add the dispersion, linkage and lambda screens`
-（三屏 + 三份 `REFERENCE.md` 新节 + 三节新教案 + README 三张配图，一次提交而不是三次：
-它们共用 `scene/mod.rs` / `loc.rs` / `trace.rs` 与 `BASICS.md` 的重编号，拆开就没有能编译的
-中间态）。再上一次是 `64f198d Add the multi-pattern, tree-likelihood and coalescent screens`
+**`permutation` 与 `hwe` 已提交（`031a18c`）；`ld` 与 `sbh` 的骨架画法都已落地、都没提交。**
+工作区里是 `ld` 的两个新文件（core 与场景各一）与一张新配图，加上本轮对 `sbh` 的改动
+（core 加 `unitigs` / `junctions` / `bubbles`，场景加第三格旋钮与骨架排布），再加八份文档。`031a18c Add the permutation and Hardy-Weinberg screens` 是两屏
+一次提交：它们共用 `scene/mod.rs` / `loc.rs` / `trace.rs` 与 `BASICS.md` 的重编号，拆开就没有
+能编译的中间态。再上一次是 `64f198d Add the multi-pattern, tree-likelihood and coalescent screens`
 （三屏 + 八份文档 + 六行样例表）。再往前两屏：`d4d3b0f Add the population-differentiation
 screen`（含引文修正与十三类并成十类）与 `dbf0fca Add the per-column price table screen`。
 仓库没有 remote，只到本地，没有推送这一步。
@@ -114,7 +114,7 @@ Haldane 1919 与 Morton 1955（`REFERENCE.md` §32–§34），教案 `BASICS.md
 不依赖 Bevy 就测"为界。唯一一处破例是 `microbe` 与 `spectrum`：同一个模型、同一套绘制，
 `microbe.rs` 只有 META 与讲义，`Reading::{Haploid, Diploid}` 决定标哪一处、说哪一句。
 
-时间轴的**二十七种形状**（格数 + 1 / 合并次数 + 1 / 格数本身 / 动作数 + 1 /
+时间轴的**二十八种形状**（格数 + 1 / 合并次数 + 1 / 格数本身 / 动作数 + 1 /
 扫行 + 段 + 3 / 四段拼接（`poa`、`taxonomy`、`sketch`）/ 两遍各扫一遍（`chain`）/ 波次 + 1
 （`wave`）/ 列数 + 1 + 列数（`hmm`）/ 列数 × 6 + 2（`fitch`）/ 模式长度 + 2（`bwt`）/
 链数 + 2（`net`）/ 轮数 + 1（`quant`）/ read 数 + 2（`phase` 逐条连边、`phred` 逐条更新
@@ -131,7 +131,8 @@ Haldane 1919 与 Morton 1955（`REFERENCE.md` §32–§34），教案 `BASICS.md
 不存在）/ 4 + 3 + 2 + 2（`linkage` 四类配子、三个重组率、两次换算）/
 1 + 洗牌次数 + 2（`permutation` 一拍一次重抽样，零分布是数出来的，末两拍分开放"数完"与
 "报账"）/ 行数 + 亚群数 + 3（`hwe` 一行期望只算一次，再逐行读偏离，最后拆亚群；第二个样例
-没有亚群可拆，且期望各算各的））
+没有亚群可拆，且期望各算各的）/ 六幕固定 = 6 + 1（`ld` 不计任何东西，每拍换一个口径看同一
+张四格表：计数 → 边缘 → 残差 → 标准差化 → 它的上限 → 报账））
 写在 `ARCHITECTURE.md` §3.7——改
 `tick` 语义前先读那一节，"填表最后一格与回溯第一格共用一个 tick"是这一层最容易出的错。
 **七屏没有时间轴**（`timeline_len = 1`，`replayable()` 为假）：两张频谱、密码子轮盘、
@@ -140,7 +141,7 @@ Haldane 1919 与 Morton 1955（`REFERENCE.md` §32–§34），教案 `BASICS.md
 没有、整块不画；显著性那屏只有库大小一格）。
 对照表（原来逐拍给什么 → 静止后靠什么说话）在 `ARCHITECTURE.md` §3.7，别在这里重抄一遍。
 
-**十类五十屏**：遗传密码子（密码子轮、六种读框、为什么是二十）、基础（换零钱、曼哈顿游客）、
+**十类五十一屏**：遗传密码子（密码子轮、六种读框、为什么是二十）、基础（换零钱、曼哈顿游客）、
 双序列比对（动态编程、编辑距离、打分矩阵、对数优势、每列一张表、序列比对、剪接联配、k-mer 种子、
 一次扫完、点阵与种子延伸、链化、net 层级、波前）、图谱与重排（部分酶切、
 排序反转、测序拼接）、
@@ -148,7 +149,7 @@ Haldane 1919 与 Morton 1955（`REFERENCE.md` §32–§34），教案 `BASICS.md
 基因组调查（细菌的频谱、k-mer 频谱）、概率模型（隐马氏、比对显著性、多重检验、
 转录本定量、重复之间的抖动、λ 从哪来、一个差算不算大）、变异与个体（碱基质量、单倍型定相、
 杂合子为什么少了）、
-进化与群体（同义与非同义、群体分化、树的来历、连锁与重组）。
+进化与群体（同义与非同义、群体分化、树的来历、连锁与重组、两个位点在不在一起）。
 每屏在教什么、为什么这么切，看 `README.md` 的场景条目与 `BASICS.md` 的对应小节；从 Lopresti
 那套幻灯片里挑出来的几屏，选题依据与"取了哪几页、没取什么"在 `REFERENCE.md` §2.6–§2.14。
 以上各有专篇，本文不再复述。
@@ -171,8 +172,8 @@ Haldane 1919 与 Morton 1955（`REFERENCE.md` §32–§34），教案 `BASICS.md
 三条已随 `eaf3496` 提交，三屏放一个提交：它们共用 `scene/mod.rs` / `loc.rs` / `trace.rs` 与
 `BASICS.md` 的重编号。
 
-**下一批两条都已落地、都还没提交。** 驳论在 `PLAN.md` §5、素材在 `REFERENCE.md` §35–§36、
-教案 `BASICS.md` §46–§47：
+**`permutation` / `hwe` 已随 `031a18c` 提交；`ld` 与 `sbh` 的骨架画法都已落地、还没提交。**
+驳论在 `PLAN.md` §5、素材在 `REFERENCE.md` §35–§38、教案 `BASICS.md` §14.1 与 §46–§48：
 
 - `permutation`（一个差算不算大）：Phipson & Smyth 2010。补"p 值的分母"——`fdr` 拿到一列 p
   就截，没人演过那一列的第一个数。**多重检验没搬**（那是 `fdr`），成对 / 分层数据怎么洗也没
@@ -181,11 +182,23 @@ Haldane 1919 与 Morton 1955（`REFERENCE.md` §32–§34），教案 `BASICS.md
   补"一个位点的三格频率"——变异与个体那一类此前只有 `phred` 与 `phase`。**`χ²` 只当读数**，
   精确检验没搬；多位点合并也没搬（那是 `fst`）。**期望只算一拍**（三行共用），第二个样例
   反过来讲"偏多"，顺带把"p 定了三格才定"讲全（全员杂合 ⇒ p = 0.500 ⇒ 期望 `(50, 100, 50)`）。
-- `jc69`（替换模型）判了缓：教学点与刚落地的 `linkage` 是同一个母题（反函数把会饱和的量变成
-  可加的），连着第四屏讲"修正"会腻。理由写在 `PLAN.md` §5 缓做那一条。
+- `ld`（两个位点在不在一起）：Lewontin & Kojima 1960 / Hill & Robertson 1968 / VanLiere &
+  Rosenberg 2008 + Slatkin 2008。补"两个位点的四格表"——全项目只有一位点的三格（`hwe`）与
+  一次减数分裂的重组率（`linkage`）。**不做独立性检验**（p 随样本量涨、`r²` 不涨），
+  多位点衰减曲线与 haplotype block 也没搬（要与 `linkage` 的横轴抢位置）。末句里的空格数
+  写死过一次（三份样例有的空两格、有的空一格），已改成数一遍——`LESSONS.md` §53 的第二次。
+- `sbh` 的第三格旋钮「画法」（2026-12-01，不是新屏）：核心是 `SbhTrace::unitigs()` 与
+  `junctions()` / `bubbles()`——把图切成"没得选的一段"与"有岔口的点"。素材 Pevzner 2001 /
+  Zerbino & Birney 2008 / Miller 2010（`REFERENCE.md` §38），教案 `BASICS.md` §14.1。
+  这一格连着修了两个"看起来像布局"的错：缺字（字体子集没重跑）与标签按边中点定位
+  （`CGT` 与 `GCA` 中点重合）——`LESSONS.md` §55。
+- `jc69`（替换模型）**判了不做**（2026-12-01 重判）：原来判缓的依据有一条是错的——`tree`
+  就是从序列算距离的（`p_distance` / `jukes_cantor` / `distance_matrix`），控制条还能切 p
+  与 JC，`BASICS.md` §6.1 把 `0.75` 饱和写完，读者在树屏上按一下就看见。没有洞，理由与
+  教训在 `PLAN.md` §5 与 `LESSONS.md` §54。
 
 上一屏 `profile` 的技巧仍在：HMMER 的 `globins4.sto` 取 18 列，驳论在 `PLAN.md` §5，
-依据是 Durbin–Eddy–Krogh–Mitchison 1998 第 5 章，它补的是 `BASICS.md` §49 留的那条空白。
+依据是 Durbin–Eddy–Krogh–Mitchison 1998 第 5 章，它补的是 `BASICS.md` §50 留的那条空白。
 
 **别名撞车这一次真踩到了。** `motif` 原来占着 `profile`，而 `Scene::from_option` 取第一个
 命中、撞车不报错——`every_scene_answers_its_own_example_list`（"场景名小写必须是自己的别名"）
@@ -203,10 +216,11 @@ Haldane 1919 与 Morton 1955（`REFERENCE.md` §32–§34），教案 `BASICS.md
   "数据不是序列"这个角度另找替代。
 - **bootstrap：没有能被一眼推翻的错办法。** 屏上只能看见"数字变了"，而"为什么要重采样"没有
   一张图能讲；时间轴也套不进去——重采样之间没有先后，谁先谁后都不影响结果。
-- **de Bruijn：不是新场景。** `sbh` 已经用欧拉路讲了同一课：那张图的点就是 (l−1)-mer、边就是
-  读串，再开一屏是同一张图、同一条路、同一个结论。真要做是给 `sbh` 加第三格旋钮（`knobs::MAX`
-  还空一格），前提是先找到"分支与气泡"那种非看不可的样例——拦住它的是样例与默认那张图差得
-  不够远，不是控制条。
+- **de Bruijn：不是新场景，2026-12-01 补成 `sbh` 的第三格旋钮（已落地，未提交）。** 同一张图
+  换个问法：前两格追"那条串怎么走"，这一格问"这张图的形状"——每条 unitig 压成一条线、只有
+  岔口留框，于是 `sbh-two` 从"一堆拱弧"变成"五条线加两个框"，右上角直接写「段 5 / 岔口 2」。
+  它讲的是前两格没有的事：拼装软件交出来的是 contig 一堆，不是一条基因组。`knobs::MAX` 这一格
+  现在占满，再要加得先改布局。细节见 `REFERENCE.md` §38、`PLAN.md` §5。
 
 **再往下仍然只能去读没读过的论文。** `quant`、`phase`、`phred`、`blosum`、`cover`、`fdr`、
 `dnds`、`fst`、`profile`、`automaton`、`likelihood`、`coalescent` 这十二屏走的就是这条路
@@ -341,7 +355,7 @@ Durbin 第 5 章与 HMMER、Aho & Corasick、Felsenstein、Kingman），素材�
    `cargo test --workspace` 三条全绿再动手。
 3. 画面核对是先看数字、再看图。要看画面就一次拍全，别一屏一条命令手跑（不是每轮必做）：
    ```powershell
-   powershell -ExecutionPolicy Bypass -File tools/shoot.ps1            # 五十屏终态 + 每屏讲义卡 + 画廊 → shots/review/
+   powershell -ExecutionPolicy Bypass -File tools/shoot.ps1            # 五十一屏终态 + 每屏讲义卡 + 画廊 → shots/review/
    powershell -ExecutionPolicy Bypass -File tools/shoot.ps1 -Set docs  # 刷新 docs/img/ 里 README 的配图
    powershell -ExecutionPolicy Bypass -File tools/shoot.ps1 -Set docs -Scene frames,kmer   # 只重拍变了的
    powershell -ExecutionPolicy Bypass -File tools/shoot.ps1 -Scene align,tree -En -NoBuild
@@ -508,7 +522,7 @@ Durbin 第 5 章与 HMMER、Aho & Corasick、Felsenstein、Kingman），素材�
   （或把 `next()` 改成两态切换）会让 `the_price_list_decides_whether_the_two_deletions_merge`
   与 app 侧那条同名测试一起失败，那是有意的。
 - **多格旋钮只有三屏**：`spectrum`（深度 + 错误率 + 重复率，三格占满）、`align`（模式 + 空位
-  价目）与 `sbh`（走法 + 顶点）。其余屏只返自己那一个旋钮，或一个都没有。这是"按钮只声明存在
+  价目）与 `sbh`（走法 + 顶点 + 画法，三格占满）。其余屏只返自己那一个旋钮，或一个都没有。这是"按钮只声明存在
   过的东西"的结果——早先 `A` 在二十二屏都会被读到，十六屏没有反应。
 - **结构图是位图**：2D 线稿黑墨透明底，垫 `theme::PAPER` 浅色纸才看得见；3D 是浅球黑底，
   底板置 `Color::NONE` 融进玻璃面板。换图别把这两个底色规则搞混，否则要么看不见要么一块黑。
@@ -571,10 +585,10 @@ Durbin 第 5 章与 HMMER、Aho & Corasick、Felsenstein、Kingman），素材�
   画面停在开场的 30 倍，统计面板却报 45 倍（第一版 45 倍截图里那座"双峰"就是这么来的）。
   现在先试 `current()` 再全表找，`the_view_finds_the_state_the_bar_edits` 钉住它。凡是"同一
   类型出现两次"的注册表，都要用这条路径取。
-- **画廊在 900 高度下要滚动**：五十屏加十个分类标题已经超过抽屉的列表高度（`content_height`
+- **画廊在 900 高度下要滚动**：五十一屏加十个分类标题已经超过抽屉的列表高度（`content_height`
   > `drawer.list`），`Drawer::fit` 于是贴着可用带封顶，列表靠滚轮与"打开时滚到当前行"来够
   最后一屏。`gallery` 的测试现在允许这两种情形（内容装得下就贴着内容长，装不下就封顶），
-  别再改回"必须不滚动"。行高与标题高是 starwhirl 那套（34 / 34），不要为了塞下五十屏去调。
+  别再改回"必须不滚动"。行高与标题高是 starwhirl 那套（34 / 34），不要为了塞下五十一屏去调。
 - **断点的"相邻"不分正反**：`reversal::gap_is_break` 用 `abs_diff != 1`。写成 `next == prev
   + 1` 会让递减的一段整段算断点，"距离 ≥ b/2"当场失效。测试已钉住，别在"简化"时改回去；
   来龙去脉见 `LESSONS.md` §16。

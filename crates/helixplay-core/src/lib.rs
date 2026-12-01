@@ -30,6 +30,7 @@ pub mod hmm;
 pub mod hwe;
 pub mod kmer;
 pub mod lambda;
+pub mod ld;
 pub mod likelihood;
 pub mod linkage;
 pub mod magic;

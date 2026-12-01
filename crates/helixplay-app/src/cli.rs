@@ -72,7 +72,8 @@ pub struct Options {
     #[arg(long)]
     pub no_hud: bool,
     /// Assembly graph: `edges` for reads as edges (Euler), `vertices` for
-    /// reads as vertices (Hamiltonian).
+    /// reads as vertices (Hamiltonian), `skeleton` for the same Euler graph
+    /// pressed flat with only the junctions boxed.
     #[arg(long)]
     pub view: Option<String>,
     /// Codon card drawing: `2d` for the skeletal formula, `3d` for the model.

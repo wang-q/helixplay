@@ -1,8 +1,8 @@
 //! Sequencing by hybridization: a spectrum of reads walked back into a genome.
 //!
 //! The one screen in here whose subject is a graph rather than a table or a
-//! tree. Two graphs can be drawn from the same pile of reads, and the button on
-//! the bar switches between them:
+//! tree. Two graphs can be drawn from the same pile of reads, and one of the
+//! bar's buttons switches between them:
 //!
 //! * **reads as edges** — each read runs between the `(l-1)`-mer it starts with
 //!   and the one it ends with, so the genome is a walk crossing every edge once
@@ -15,6 +15,13 @@
 //! Either way the nodes sit on one line in the order the walk first meets them:
 //! forward arcs bow above it, the ones that double back bow below, and the
 //! assembled string grows along the bottom.
+//!
+//! The third button stops asking about the walk and asks about the shape. It
+//! presses the same Euler graph flat: every stretch the walk has no choice
+//! about becomes one straight ridge, only the junctions keep a box, and a
+//! junction that splits and rejoins shows its two sides bowing apart. The
+//! picture then says what an assembler actually hands back — five contigs, not
+//! one genome — and where the answers stop being forced.
 
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
@@ -72,6 +79,11 @@ const DONE_MANY: Phrase = Phrase::new(
     "每条边走过一次，得到这条串；同一堆读串还有别的走法，用控制条上的「走法」换一条",
     "every edge crossed once, giving this string; the same reads support another walk - switch it in the bar",
 );
+/// The skeleton's opening: the same graph, asked about its shape.
+const OPENING_RUNS: Phrase = Phrase::new(
+    "问：不看这一条串怎么走，只看这张图的形状——哪些地方没得选，哪些地方有岔口？",
+    "Q: forget the walk for a moment and look at the shape of the graph — where is there no choice, and where does it split?",
+);
 
 /// Reads on the table.
 const READS: Phrase = Phrase::new("读串", "reads");
@@ -93,6 +105,16 @@ const VERTEX: Phrase = Phrase::new("顶点", "vertex");
 const EDGE_VIEW: Phrase = Phrase::new("前后缀", "prefixes");
 /// Reads as vertices: the arcs are the overlaps.
 const POINT_VIEW: Phrase = Phrase::new("读串", "reads");
+/// The button that presses the graph flat.
+const DRAWING: Phrase = Phrase::new("画法", "picture");
+/// Every node with a box around it.
+const WHOLE: Phrase = Phrase::new("全图", "full");
+/// Only the junctions boxed, the forced runs pressed into one line.
+const RUNS: Phrase = Phrase::new("骨架", "skeleton");
+/// Runs the graph falls into.
+const CONTIGS: Phrase = Phrase::new("段", "runs");
+/// Nodes with a choice.
+const JUNCTIONS: Phrase = Phrase::new("岔口", "junctions");
 
 const HANDOUT_1: Phrase = Phrase::new(
     "测序把基因组打成很多短串，芯片只报出这些短串本身，顺序全丢了。要还原的是最短的、能把它们全包进去的那条串——最短超串问题，NP-hard。",
@@ -115,16 +137,45 @@ pub enum View {
     Edges,
     /// Reads are vertices, overlaps are edges: the Hamiltonian picture.
     Vertices,
+    /// The same Euler graph, pressed flat: forced runs become one ridge line
+    /// and only the junctions keep a box.
+    Skeleton,
 }
 
 impl View {
-    /// The other picture.
-    fn flip(self) -> Self {
+    /// Whether the vertices in the picture are `(l-1)`-mers rather than reads.
+    fn reads_are_edges(self) -> bool {
+        !matches!(self, View::Vertices)
+    }
+
+    /// Switches what a read is, dropping the skeleton if it is on: the flat
+    /// picture only exists for the Euler graph.
+    fn flip_points(self) -> Self {
         match self {
-            View::Edges => View::Vertices,
+            View::Edges | View::Skeleton => View::Vertices,
             View::Vertices => View::Edges,
         }
     }
+
+    /// Presses the Euler graph flat, or lets it back out.
+    fn flip_skeleton(self) -> Self {
+        match self {
+            View::Skeleton => View::Edges,
+            _ => View::Skeleton,
+        }
+    }
+}
+
+/// What one arc of the drawn graph is: nothing special, a forced stretch of the
+/// ridge, or one side of a bubble.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ArcKind {
+    /// Drawn the way the default picture draws every arc.
+    Plain,
+    /// Part of a run with no choice in it.
+    Ridge,
+    /// Side of a bubble; `0` bows up, `1` bows down.
+    Side(u8),
 }
 
 /// One arc of the drawn graph: where it leaves, where it lands, what it says.
@@ -132,6 +183,23 @@ struct Arc {
     from: usize,
     to: usize,
     label: String,
+    kind: ArcKind,
+}
+
+/// Where a read sits on a bubble: the whole side is one arc, and each read is
+/// a label part-way along it rather than a bow of its own.
+#[derive(Clone, Copy, Debug)]
+struct Span {
+    /// Node the side leaves.
+    from: usize,
+    /// Node the side arrives at.
+    to: usize,
+    /// How far the side bows; negative bows down.
+    lift: f32,
+    /// Where this read's label sits, from `0` at the start to `1` at the end.
+    at: f32,
+    /// First read of the side: this is the one that draws the arc.
+    head: bool,
 }
 
 /// What is drawn: node labels, arcs, where each node sits, and the arc order
@@ -144,14 +212,25 @@ pub struct Picture {
     slots: Vec<usize>,
     /// Arc indices in the order the replay crosses them.
     walk: Vec<usize>,
+    /// Nodes the picture keeps a box around. Every node in the two full
+    /// pictures; only the junctions once the graph is pressed flat.
+    boxed: Vec<bool>,
+    /// Where each arc sits when it is part of a bubble side; `None` for the
+    /// arcs that bow on their own.
+    spans: Vec<Option<Span>>,
 }
 
 impl Picture {
     /// Builds the picture for `view` out of the same trace.
     fn build(trace: &SbhTrace, view: View) -> Self {
         let (nodes, arcs, walk): (Vec<String>, Vec<Arc>, Vec<usize>) = match view {
-            View::Edges => {
+            View::Edges | View::Skeleton => {
                 let nodes = trace.nodes().to_vec();
+                let kinds = if view == View::Skeleton {
+                    skeleton_kinds(trace)
+                } else {
+                    vec![ArcKind::Plain; trace.edges().len()]
+                };
                 let arcs = trace
                     .edges()
                     .iter()
@@ -160,6 +239,7 @@ impl Picture {
                         from: edge.from,
                         to: edge.to,
                         label: trace.read(index).to_owned(),
+                        kind: kinds[index],
                     })
                     .collect();
                 (nodes, arcs, trace.walk().to_vec())
@@ -175,6 +255,7 @@ impl Picture {
                         // Two reads overlap on exactly the bases the Euler
                         // edge would have crossed: the shared `(l-1)`-mer.
                         label: trace.node(trace.edges()[*earlier].to).to_owned(),
+                        kind: ArcKind::Plain,
                     })
                     .collect();
                 let walk = trace
@@ -188,11 +269,21 @@ impl Picture {
             }
         };
         let slots = visit_order(&arcs, &walk, nodes.len());
+        let boxed = match view {
+            View::Skeleton => trace.junctions(),
+            _ => vec![true; nodes.len()],
+        };
+        let spans = match view {
+            View::Skeleton => skeleton_spans(trace, &slots),
+            _ => vec![None; arcs.len()],
+        };
         Self {
             nodes,
             arcs,
             slots,
             walk,
+            boxed,
+            spans,
         }
     }
 
@@ -241,6 +332,7 @@ impl State {
     pub fn new(options: &Options) -> Self {
         let view = match options.view.as_deref() {
             Some("vertices" | "points" | "tsp" | "ssp") => View::Vertices,
+            Some("skeleton" | "runs" | "contigs") => View::Skeleton,
             _ => View::Edges,
         };
         let trace = sbh::EXAMPLES[0].trace();
@@ -278,6 +370,28 @@ impl State {
     fn clamp(&self, tick: usize) -> usize {
         tick.min(self.trace.timeline_len().saturating_sub(1))
     }
+
+    /// Which run the walk meets first, second, ...: `edge`'s number in that
+    /// order, counted from 0. Numbering by the walk keeps the picture's runs in
+    /// the order the reader meets them, not in edge order.
+    fn run_of(&self, edge: usize) -> Option<usize> {
+        let runs = self.trace.unitigs();
+        let walk = self.trace.walk();
+        let mut order: Vec<(usize, usize)> = runs
+            .iter()
+            .enumerate()
+            .map(|(index, run)| {
+                let first = walk
+                    .iter()
+                    .position(|step| run.contains(step))
+                    .unwrap_or(usize::MAX);
+                (first, index)
+            })
+            .collect();
+        order.sort_unstable();
+        let here = runs.iter().position(|run| run.contains(&edge))?;
+        order.iter().position(|(_, index)| *index == here)
+    }
 }
 
 /// Numbers the nodes in the order the walk first meets them: the walk then runs
@@ -303,6 +417,58 @@ fn visit_order(arcs: &[Arc], walk: &[usize], nodes: usize) -> Vec<usize> {
     slots
 }
 
+/// Marks every read that sits inside a bubble; everything else is a stretch of
+/// ridge the walk has no choice about.
+fn skeleton_kinds(trace: &SbhTrace) -> Vec<ArcKind> {
+    let runs = trace.unitigs();
+    let mut kinds = vec![ArcKind::Ridge; trace.edges().len()];
+    for bubble in trace.bubbles() {
+        for (side, run) in bubble.sides.iter().enumerate() {
+            for edge in &runs[*run] {
+                kinds[*edge] = ArcKind::Side((side % 2) as u8);
+            }
+        }
+    }
+    kinds
+}
+
+/// Lays every run out as one line: which node it leaves, which it arrives at,
+/// which way it goes, and where along it each read's label sits.
+///
+/// A run that heads right stays on the ridge; one that doubles back is bowed
+/// underneath, so the two runs leaving the same junction do not print over
+/// each other. A bubble's sides are bowed apart, one up one down.
+fn skeleton_spans(trace: &SbhTrace, slots: &[usize]) -> Vec<Option<Span>> {
+    let runs = trace.unitigs();
+    let bubbles = trace.bubbles();
+    let mut spans = vec![None; trace.edges().len()];
+    for (index, run) in runs.iter().enumerate() {
+        let from = trace.edges()[run[0]].from;
+        let to = trace.edges()[*run.last().unwrap()].to;
+        let side = bubbles
+            .iter()
+            .find_map(|bubble| bubble.sides.iter().position(|side| *side == index));
+        let lift = match side {
+            Some(side) if side % 2 == 0 => BUBBLE_LIFT,
+            Some(_) => -BUBBLE_LIFT * 0.75,
+            // No bubble: only a run that walks back needs room of its own.
+            None if slots[from] > slots[to] => -BUBBLE_LIFT * 1.8,
+            None => 0.0,
+        };
+        let count = run.len() as f32;
+        for (step, edge) in run.iter().enumerate() {
+            spans[*edge] = Some(Span {
+                from,
+                to,
+                lift,
+                at: (step as f32 + 1.0) / (count + 1.0),
+                head: step == 0,
+            });
+        }
+    }
+    spans
+}
+
 impl Driver for State {
     fn scene(&self) -> Scene {
         Scene::Sbh
@@ -319,23 +485,32 @@ impl Driver for State {
 
     fn stats(&self, tick: usize, lang: Lang) -> Vec<String> {
         let tick = self.clamp(tick);
-        vec![
-            format!("{} {}", READS.get(lang), self.trace.reads().len()),
-            format!("{} {}", NODES.get(lang), self.picture.node_count()),
-            format!(
-                "{} {}/{}",
-                WALKED.get(lang),
-                self.picture.walked_at(tick),
-                self.picture.arc_count()
-            ),
-            format!("{} {}", BASES.get(lang), self.trace.string_at(tick).len()),
-            format!(
-                "{} {}/{}",
-                WALKS.get(lang),
-                self.trace.chosen() + 1,
-                self.trace.paths().len()
-            ),
-        ]
+        let mut rows = vec![format!("{} {}", READS.get(lang), self.trace.reads().len())];
+        if self.view == View::Skeleton {
+            let junctions = self.trace.junctions().iter().filter(|flag| **flag).count();
+            rows.push(format!("{} {}", CONTIGS.get(lang), self.trace.contigs()));
+            rows.push(format!("{} {junctions}", JUNCTIONS.get(lang)));
+        } else {
+            rows.push(format!("{} {}", NODES.get(lang), self.picture.node_count()));
+        }
+        rows.push(format!(
+            "{} {}/{}",
+            WALKED.get(lang),
+            self.picture.walked_at(tick),
+            self.picture.arc_count()
+        ));
+        rows.push(format!(
+            "{} {}",
+            BASES.get(lang),
+            self.trace.string_at(tick).len()
+        ));
+        rows.push(format!(
+            "{} {}/{}",
+            WALKS.get(lang),
+            self.trace.chosen() + 1,
+            self.trace.paths().len()
+        ));
+        rows
     }
 
     fn narration(&self, tick: usize, lang: Lang) -> String {
@@ -345,6 +520,7 @@ impl Driver for State {
             return match self.view {
                 View::Edges => OPENING,
                 View::Vertices => OPENING_POINTS,
+                View::Skeleton => OPENING_RUNS,
             }
             .get(lang)
             .to_owned();
@@ -355,26 +531,48 @@ impl Driver for State {
         let from = self.trace.node(self.trace.edges()[edge].from);
         let to = self.trace.node(self.trace.edges()[edge].to);
         let read = self.trace.read(edge);
-        let body = if tick == 1 {
+        let step = if tick == 1 {
             format!("{} {}   {from} → {to}", FIRST_EDGE.get(lang), read)
         } else {
             let base = to.chars().next_back().unwrap_or('?');
             format!("{} {}   {from} → {to}   +{base}", NEXT_EDGE.get(lang), read)
         };
-        if tick == last {
-            let done = if self.trace.paths().len() > 1 {
-                DONE_MANY
-            } else {
-                DONE_ONE
-            };
-            format!(
-                "{body}   {}   {}",
-                done.get(lang),
-                self.trace.string_at(tick)
-            )
-        } else {
-            body
+        // The skeleton counts its runs instead of naming the step, because on
+        // that picture the run is what the eye can follow.
+        let body = match self.view {
+            View::Skeleton => match self.run_of(edge) {
+                Some(run) => {
+                    let number = run + 1;
+                    match lang {
+                        Lang::Zh => format!("第 {number} 段脊   {step}"),
+                        Lang::En => format!("run {number}   {step}"),
+                    }
+                }
+                None => step,
+            },
+            _ => step,
+        };
+        if tick != last {
+            return body;
         }
+        let done = match self.view {
+            View::Skeleton => {
+                let runs = self.trace.contigs();
+                let junctions =
+                    self.trace.junctions().iter().filter(|flag| **flag).count();
+                match lang {
+                    Lang::Zh => format!(
+                        "这张图断成 {runs} 段、{junctions} 个岔口；没有岔口的地方只有一条路，岔口才是答案分家的地方"
+                    ),
+                    Lang::En => format!(
+                        "the graph falls into {runs} runs with {junctions} junctions; away from a junction there is one way, and a junction is where the answers part"
+                    ),
+                }
+            }
+            _ if self.trace.paths().len() > 1 => DONE_MANY.get(lang).to_owned(),
+            _ => DONE_ONE.get(lang).to_owned(),
+        };
+        format!("{body}   {done}   {}", self.trace.string_at(tick))
     }
 
     fn example_name(&self, lang: Lang) -> String {
@@ -406,15 +604,24 @@ impl Driver for State {
             };
             Knob::new(WALKS, value)
         };
-        let vertices = match self.view {
-            View::Edges => EDGE_VIEW,
-            View::Vertices => POINT_VIEW,
+        let vertices = if self.view.reads_are_edges() {
+            EDGE_VIEW
+        } else {
+            POINT_VIEW
         };
-        vec![walks, Knob::new(VERTEX, vertices.get(lang))]
+        let drawing = match self.view {
+            View::Skeleton => RUNS,
+            _ => WHOLE,
+        };
+        vec![
+            walks,
+            Knob::new(VERTEX, vertices.get(lang)),
+            Knob::new(DRAWING, drawing.get(lang)),
+        ]
     }
 
     /// First button walks the graph the other way round; second swaps which
-    /// thing is a vertex.
+    /// thing is a vertex; third presses the graph flat.
     fn turn(&mut self, index: usize) {
         match index {
             0 if self.trace.paths().len() > 1 => {
@@ -423,7 +630,11 @@ impl Driver for State {
                 self.redraw();
             }
             1 => {
-                self.view = self.view.flip();
+                self.view = self.view.flip_points();
+                self.redraw();
+            }
+            2 => {
+                self.view = self.view.flip_skeleton();
                 self.redraw();
             }
             _ => {}
@@ -644,16 +855,21 @@ fn render(ctx: &mut BuildCtx, picture: &Picture, layout: SbhLayout, chars: usize
 /// Points sampled along one edge: a quadratic curve bowed off the line.
 const SEGMENTS: usize = 20;
 
+/// How far the two sides of a bubble bow apart on the skeleton.
+const BUBBLE_LIFT: f32 = 96.0;
+
 /// Samples the curve between two node centres, lifted by `lift`.
 fn curve(from: Vec2, to: Vec2, lift: f32) -> Vec<Vec2> {
-    let control = Vec2::new((from.x + to.x) * 0.5, (from.y + to.y) * 0.5 + lift);
     (0..=SEGMENTS)
-        .map(|step| {
-            let t = step as f32 / SEGMENTS as f32;
-            let rest = 1.0 - t;
-            from * (rest * rest) + control * (2.0 * rest * t) + to * (t * t)
-        })
+        .map(|step| curve_at(from, to, lift, step as f32 / SEGMENTS as f32))
         .collect()
+}
+
+/// One point on that curve, `t` running from 0 at the start to 1 at the end.
+fn curve_at(from: Vec2, to: Vec2, lift: f32, t: f32) -> Vec2 {
+    let control = Vec2::new((from.x + to.x) * 0.5, (from.y + to.y) * 0.5 + lift);
+    let rest = 1.0 - t;
+    from * (rest * rest) + control * (2.0 * rest * t) + to * (t * t)
 }
 
 /// Draws one edge and an arrowhead at its far end.
@@ -670,6 +886,30 @@ fn edge_arc(gizmos: &mut Gizmos, points: &[Vec2], color: Color) {
         let barb = Vec2::from_angle(turn).rotate(heading) * 11.0;
         gizmos.line_2d(*target, *target - barb, color);
     }
+}
+
+/// Pulls an arc's ends back to the edge of a boxed node, so the line stops at
+/// the box instead of running through the label inside it.
+fn trim(
+    picture: &Picture,
+    from: usize,
+    to: usize,
+    a: Vec2,
+    b: Vec2,
+    half: f32,
+) -> (Vec2, Vec2) {
+    let direction = if b.x >= a.x { 1.0 } else { -1.0 };
+    let a = if picture.boxed.get(from).copied().unwrap_or(false) {
+        Vec2::new(a.x + direction * half, a.y)
+    } else {
+        a
+    };
+    let b = if picture.boxed.get(to).copied().unwrap_or(false) {
+        Vec2::new(b.x - direction * half, b.y)
+    } else {
+        b
+    };
+    (a, b)
 }
 
 /// Repaints the arcs, the node boxes, the labels and the assembled string.
@@ -697,13 +937,31 @@ pub fn sync(
         used[*arc] = true;
     }
 
+    let skeleton = state.view == View::Skeleton;
     let arcs: Vec<(Vec2, Vec2, f32)> = picture
         .arcs
         .iter()
-        .map(|arc| {
-            let (from, to) =
-                layout.anchors(picture.slots[arc.from], picture.slots[arc.to]);
-            (from, to, layout.lift(from, to))
+        .enumerate()
+        .map(|(index, arc)| match arc.kind {
+            // The two full pictures bow every arc so its label clears the line.
+            ArcKind::Plain => {
+                let (from, to) =
+                    layout.anchors(picture.slots[arc.from], picture.slots[arc.to]);
+                (from, to, layout.lift(from, to))
+            }
+            // On the skeleton every run is one line: the reads inside it share
+            // the run's arc instead of bowing one by one.
+            ArcKind::Ridge | ArcKind::Side(_) => {
+                let (head, tail) = match picture.spans[index] {
+                    Some(span) => (span.from, span.to),
+                    None => (arc.from, arc.to),
+                };
+                let lift = picture.spans[index].map_or(0.0, |span| span.lift);
+                let a = layout.node_pos(picture.slots[head]);
+                let b = layout.node_pos(picture.slots[tail]);
+                let (a, b) = trim(picture, head, tail, a, b, layout.node.x * 0.5);
+                (a, b, lift)
+            }
         })
         .collect();
 
@@ -713,9 +971,17 @@ pub fn sync(
             theme::WARM
         } else if used[index] {
             theme::MATCH
+        } else if skeleton {
+            // The skeleton is read for its shape, so the stretches not walked
+            // yet still have to be visible.
+            theme::mix(theme::BG, theme::GAP, 0.55)
         } else {
             theme::mix(theme::BG, theme::GAP, 0.8)
         };
+        // One arc per bubble side: only the side's first read draws it.
+        if !picture.spans[index].is_none_or(|span| span.head) {
+            continue;
+        }
         if arc.from == arc.to {
             // No span to bow: a self-loop becomes a small circle above its node.
             gizmos.circle_2d(
@@ -729,7 +995,13 @@ pub fn sync(
     }
 
     for node in 0..picture.node_count() {
+        if !picture.boxed.get(node).copied().unwrap_or(true) {
+            continue;
+        }
         let center = layout.node_pos(picture.slots[node]);
+        // The box is filled even on the skeleton: the ridge and both sides of a
+        // bubble meet at the node, and the label has to sit on top of them
+        // rather than under three lines at once.
         gizmos.rect_2d(
             center,
             layout.node,
@@ -747,6 +1019,8 @@ pub fn sync(
             corners,
             if current_node == Some(node) {
                 theme::ACCENT
+            } else if skeleton {
+                theme::WARM
             } else {
                 theme::GLASS_BORDER
             },
@@ -759,7 +1033,13 @@ pub fn sync(
                 let Some(slot) = picture.slots.get(index) else {
                     continue;
                 };
-                let line = picture.nodes[index].to_owned();
+                // Only the junctions keep a name once the graph is pressed
+                // flat: the rest of the line is one continuous stretch.
+                let line = if picture.boxed.get(index).copied().unwrap_or(true) {
+                    picture.nodes[index].to_owned()
+                } else {
+                    String::new()
+                };
                 if label.0 != line {
                     label.0 = line;
                 }
@@ -778,8 +1058,21 @@ pub fn sync(
                 if label.0 != line {
                     label.0 = line;
                 }
-                let apex = curve(from, to, lift)[SEGMENTS / 2];
-                let away = if lift >= 0.0 { 11.0 } else { -11.0 };
+                // A read on a bubble side sits part-way along that side's arc;
+                // everything else sits at the top of its own bow.
+                let apex = match picture.spans.get(index).and_then(|span| *span) {
+                    Some(span) => curve_at(from, to, lift, span.at),
+                    None => curve(from, to, lift)[SEGMENTS / 2],
+                };
+                // A flat run has no bow to hang the label under, so it sits
+                // clear above the line and its boxes instead.
+                let away = if lift > 0.0 {
+                    11.0
+                } else if lift < 0.0 {
+                    -11.0
+                } else {
+                    30.0
+                };
                 transform.translation = (apex + Vec2::new(0.0, away)).extend(2.0);
                 color.0 = if current_edge == Some(index) {
                     theme::WARM
@@ -982,14 +1275,150 @@ mod tests {
     #[test]
     fn the_stat_panel_holds_a_full_block() {
         let mut demo = demo("sbh", "sbh-five");
-        for _view in 0..2 {
+        for _view in 0..3 {
             for tick in [0, demo.timeline_len() / 2, demo.timeline_len() - 1] {
                 let stats = demo.stats(tick, Lang::Zh);
                 assert!(!stats.is_empty());
                 assert!(stats.len() <= crate::hud::STAT_LINES);
                 assert!(stats.iter().all(|row| !row.trim().is_empty()));
             }
-            demo.turn(1);
+            demo.turn(2);
         }
+    }
+
+    /// The third button is about the shape, not the walk: the graph keeps every
+    /// node and every read, but only the junctions keep a box.
+    #[test]
+    fn the_skeleton_boxes_only_the_junctions() {
+        let trace = sbh::EXAMPLES[2].trace();
+        let picture = Picture::build(&trace, View::Skeleton);
+        assert_eq!(picture.node_count(), trace.nodes().len());
+        assert_eq!(picture.arc_count(), trace.reads().len());
+        assert_eq!(picture.boxed.iter().filter(|boxed| **boxed).count(), 2);
+        let chain = Picture::build(&sbh::EXAMPLES[0].trace(), View::Skeleton);
+        assert!(
+            chain.boxed.iter().all(|boxed| !*boxed),
+            "a straight chain has no junction to box"
+        );
+    }
+
+    /// One bubble, two sides: two reads going one way round and one going the
+    /// other, so the picture has something to bow apart.
+    #[test]
+    fn the_skeleton_marks_the_two_sides_of_a_bubble() {
+        let trace = sbh::EXAMPLES[2].trace();
+        let picture = Picture::build(&trace, View::Skeleton);
+        let count =
+            |kind: ArcKind| picture.arcs.iter().filter(|arc| arc.kind == kind).count();
+        assert_eq!(count(ArcKind::Side(0)), 2);
+        assert_eq!(count(ArcKind::Side(1)), 1);
+        assert_eq!(count(ArcKind::Ridge), 5);
+        assert_eq!(count(ArcKind::Plain), 0);
+        // The side markers really are the bubble's reads.
+        let bubble = &trace.bubbles()[0];
+        let runs = trace.unitigs();
+        for (side, run) in bubble.sides.iter().enumerate() {
+            for edge in &runs[*run] {
+                assert_eq!(picture.arcs[*edge].kind, ArcKind::Side(side as u8));
+            }
+        }
+        // One line per run: only the first read of a run draws it, so the
+        // picture has as many lines as there are contigs.
+        let heads: Vec<Span> = picture
+            .spans
+            .iter()
+            .flatten()
+            .copied()
+            .filter(|span| span.head)
+            .collect();
+        assert_eq!(heads.len(), trace.contigs());
+        let lifts: Vec<f32> = heads.iter().map(|head| head.lift).collect();
+        assert!(lifts.iter().any(|lift| *lift > 0.0), "{lifts:?}");
+        assert!(
+            lifts.iter().filter(|lift| **lift < 0.0).count() >= 2,
+            "one for the lower bubble side, one for the run that doubles back: {lifts:?}"
+        );
+        // The two sides of the bubble leave the same node and arrive at the
+        // same one, from opposite directions.
+        let pair: Vec<&Span> = heads
+            .iter()
+            .filter(|head| (head.from, head.to) == (bubble.from, bubble.to))
+            .collect();
+        assert_eq!(pair.len(), 2);
+        assert_ne!(pair[0].lift.signum(), pair[1].lift.signum());
+        // Reads are spread along their run rather than piled on its apex.
+        for span in picture.spans.iter().flatten() {
+            assert!(span.at > 0.0 && span.at < 1.0, "{span:?}");
+        }
+    }
+
+    #[test]
+    fn the_drawing_button_presses_the_graph_flat() {
+        let mut demo = demo("sbh", "sbh-two");
+        assert_eq!(demo.knobs(Lang::Zh)[2].value, "全图");
+        let len = demo.timeline_len();
+        demo.turn(2);
+        assert_eq!(demo.knobs(Lang::Zh)[2].value, "骨架");
+        assert_eq!(demo.timeline_len(), len, "the picture changed the clock");
+        let last = len - 1;
+        let flat = demo.narration(last, Lang::Zh);
+        assert!(flat.contains("5 段"), "{flat}");
+        assert!(flat.contains("2 个岔口"), "{flat}");
+        demo.turn(2);
+        assert_eq!(demo.knobs(Lang::Zh)[2].value, "全图");
+        assert!(!demo.narration(last, Lang::Zh).contains("5 段"));
+    }
+
+    /// The flat picture only exists for the Euler graph, so asking for reads as
+    /// vertices has to let it go rather than draw a skeleton out of overlaps.
+    #[test]
+    fn the_vertex_button_leaves_the_skeleton() {
+        let mut demo = demo("sbh", "sbh-two");
+        demo.turn(2);
+        assert_eq!(demo.knobs(Lang::Zh)[2].value, "骨架");
+        demo.turn(1);
+        assert_eq!(demo.knobs(Lang::Zh)[1].value, "读串");
+        assert_eq!(demo.knobs(Lang::Zh)[2].value, "全图");
+        demo.turn(2);
+        assert_eq!(demo.knobs(Lang::Zh)[1].value, "前后缀");
+        assert_eq!(demo.knobs(Lang::Zh)[2].value, "骨架");
+    }
+
+    #[test]
+    fn the_skeleton_names_the_run_each_read_falls_in() {
+        let mut demo = demo("sbh", "sbh-two");
+        demo.turn(2);
+        let zh = demo.narration(1, Lang::Zh);
+        assert!(zh.contains("第 1 段脊"), "{zh}");
+        let en = demo.narration(1, Lang::En);
+        assert!(en.contains("run 1"), "{en}");
+    }
+
+    #[test]
+    fn the_skeleton_panel_reports_runs_and_junctions() {
+        let mut many = demo("sbh", "sbh-two");
+        many.turn(2);
+        let stats = many.stats(0, Lang::Zh);
+        assert!(stats.iter().any(|row| row == "段 5"), "{stats:?}");
+        assert!(stats.iter().any(|row| row == "岔口 2"), "{stats:?}");
+        let mut chain = demo("sbh", "sbh-five");
+        chain.turn(2);
+        let stats = chain.stats(0, Lang::Zh);
+        assert!(stats.iter().any(|row| row == "段 1"), "{stats:?}");
+        assert!(stats.iter().any(|row| row == "岔口 0"), "{stats:?}");
+    }
+
+    /// `--view skeleton` is a starting position, like `--view vertices`.
+    #[test]
+    fn the_view_flag_opens_on_the_skeleton() {
+        let mut demo = Demo::new(&Options {
+            scene: Some("sbh".to_owned()),
+            example: Some("sbh-two".to_owned()),
+            view: Some("skeleton".to_owned()),
+            ..Default::default()
+        });
+        assert_eq!(demo.knobs(Lang::Zh)[2].value, "骨架");
+        demo.turn(2);
+        assert_eq!(demo.knobs(Lang::Zh)[2].value, "全图");
     }
 }
