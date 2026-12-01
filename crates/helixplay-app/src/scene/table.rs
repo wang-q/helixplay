@@ -8,11 +8,22 @@
 
 use bevy::prelude::*;
 use helixplay_core::align::{AlignTrace, StepFrom};
+use helixsvg::Anchor;
 
+use crate::layout::{Frame, Sheet};
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Demo, ViewMarker};
+use crate::textgfx::{self, Face, Run};
 use crate::theme;
+
+/// All four scenes that draw a table fill the width: the grid is the picture.
+const SHEET: Sheet = Sheet::Stage;
+
+/// The frame a table scene is set on, at `window`.
+pub fn frame_of(window: Vec2) -> Frame {
+    Frame::of(window, SHEET)
+}
 
 /// The table one scene is showing: its trace and where it sits.
 pub struct Table {
@@ -20,26 +31,27 @@ pub struct Table {
     pub trace: AlignTrace,
     /// Grid geometry for the current window.
     pub layout: AlignLayout,
-    /// Logical window size, needed for the result rows.
-    pub window: Vec2,
+    /// The regions the grid was fitted into.
+    pub frame: Frame,
 }
 
 impl Table {
     /// Builds a table for `trace` in a default window.
     pub fn new(trace: AlignTrace) -> Self {
-        let layout =
-            AlignLayout::compute(Vec2::new(1600.0, 900.0), trace.rows, trace.cols);
+        let frame = frame_of(Vec2::new(1600.0, 900.0));
+        let layout = AlignLayout::compute(&frame, trace.rows, trace.cols);
         Self {
             trace,
             layout,
-            window: Vec2::new(1600.0, 900.0),
+            frame,
         }
     }
 
     /// Fits the table to a new window.
     pub fn resize(&mut self, window: Vec2) {
-        self.window = window;
-        self.layout = AlignLayout::compute(window, self.trace.rows, self.trace.cols);
+        self.frame = frame_of(window);
+        self.layout =
+            AlignLayout::compute(&self.frame, self.trace.rows, self.trace.cols);
     }
 
     /// Number of replayable states: fill, then traceback.
@@ -51,7 +63,7 @@ impl Table {
     pub fn reset(&mut self, trace: AlignTrace) {
         self.trace = trace;
         self.layout =
-            AlignLayout::compute(self.window, self.trace.rows, self.trace.cols);
+            AlignLayout::compute(&self.frame, self.trace.rows, self.trace.cols);
     }
 }
 
@@ -104,7 +116,7 @@ const DONE_ALIGN: Phrase = Phrase::new(
 
 /// Builds a table and draws it.
 pub fn render(ctx: &mut BuildCtx, table: &Table) {
-    draw(ctx.commands, &table.trace, ctx.mono, table.layout);
+    draw(ctx, &table.trace, table.layout);
 }
 
 /// One line of commentary for the table at `tick`; empty when there is none.
@@ -236,8 +248,11 @@ fn reason_of(trace: &AlignTrace, from: StepFrom, row: usize, col: usize) -> Phra
 // Drawing
 // ---------------------------------------------------------------------------
 
-/// Gap between the title block and the transport bar, in pixels.
-const GRID_CENTER_Y: f32 = 40.0;
+/// Room left under the grid for the two result rows, plus the gap above them.
+const RESULT_ROOM: f32 = 96.0;
+
+/// Baseline of the top result row, above the bottom of the canvas.
+const RESULT_INSET: f32 = 62.0;
 
 /// Vertical step between the two result rows; the match bar sits at half of it.
 const RESULT_STEP: f32 = 27.0;
@@ -251,6 +266,8 @@ pub struct AlignLayout {
     pub text: f32,
     /// Top-left corner of the whole block, headers included.
     pub origin: Vec2,
+    /// Baseline of the top result row.
+    pub result_top: f32,
     /// Table height in cells, `a.len() + 1`.
     pub rows: usize,
     /// Table width in cells, `b.len() + 1`.
@@ -259,28 +276,46 @@ pub struct AlignLayout {
 
 impl Default for AlignLayout {
     fn default() -> Self {
-        Self::compute(Vec2::new(1600.0, 900.0), 2, 2)
+        Self::compute(&frame_of(Vec2::new(1600.0, 900.0)), 2, 2)
     }
 }
 
 impl AlignLayout {
-    /// Fits the block into the window, keeping the sequence headers visible.
-    pub fn compute(window: Vec2, rows: usize, cols: usize) -> Self {
-        use crate::scene::{BOTTOM_GUTTER, TOP_GUTTER};
-        let avail_w = (window.x - 180.0).max(120.0);
-        let avail_h = (window.y - TOP_GUTTER - BOTTOM_GUTTER).max(120.0);
+    /// Fits the block into the frame's canvas, keeping room for the two result
+    /// rows underneath.
+    ///
+    /// The grid is centred in what is left above those rows rather than in the
+    /// whole screen: a short table then sits in the middle of its own space
+    /// instead of hugging the heading, and the results keep one height on every
+    /// table scene.
+    pub fn compute(frame: &Frame, rows: usize, cols: usize) -> Self {
+        let canvas = frame.canvas;
+        let avail_w = canvas.width().max(120.0);
+        let avail_h = (canvas.height() - RESULT_ROOM).max(120.0);
         let cell = (avail_w / (cols as f32 + 2.0))
             .min(avail_h / (rows as f32 + 2.0))
             .clamp(20.0, 110.0);
         let block_w = (cols as f32 + 1.0) * cell;
         let block_h = (rows as f32 + 1.0) * cell;
+        let mid = (canvas.min.y + RESULT_ROOM + canvas.max.y) * 0.5;
         Self {
             cell,
             text: (cell * 0.40).clamp(10.0, 18.0),
-            origin: Vec2::new(-block_w * 0.5, GRID_CENTER_Y + block_h * 0.5),
+            origin: Vec2::new(canvas.center().x - block_w * 0.5, mid + block_h * 0.5),
+            result_top: canvas.min.y + RESULT_INSET,
             rows,
             cols,
         }
+    }
+
+    /// Baseline of a run centred in the band whose middle is `middle`.
+    fn line(&self, middle: f32, face: Face, size: f32) -> f32 {
+        textgfx::baseline_of_middle(middle, face, size)
+    }
+
+    /// Baseline of the number inside cell `(row, col)`.
+    pub fn cell_baseline(&self, row: usize, col: usize) -> f32 {
+        self.line(self.cell_center(row, col).y, Face::Mono, self.text)
     }
 
     /// Centre of a table cell; `(0, 0)` is the corner border cell.
@@ -307,16 +342,10 @@ impl AlignLayout {
         )
     }
 
-    /// Centre of glyph `index` of `total` in the aligned result; `line` 0 is
+    /// Baseline of glyph `index` of `total` in the aligned result; `line` 0 is
     /// the top row. The rows are centred under the table, so they stay readable
     /// when the alignment is wider than the table.
-    pub fn result_cell(
-        &self,
-        index: usize,
-        total: usize,
-        line: usize,
-        window: Vec2,
-    ) -> Vec2 {
+    pub fn result_cell(&self, index: usize, total: usize, line: usize) -> Vec2 {
         // Centre on the data columns, not on the block: the row-label gutter
         // would otherwise pull the result rows left of the numbers they belong to.
         let block_center = self.origin.x + (self.cols as f32 + 2.0) * self.cell * 0.5;
@@ -324,7 +353,7 @@ impl AlignLayout {
         let start = block_center - width * 0.5 + self.cell * 0.5;
         Vec2::new(
             start + index as f32 * self.cell,
-            -window.y * 0.5 + 158.0 - line as f32 * RESULT_STEP,
+            self.result_top - line as f32 * RESULT_STEP,
         )
     }
 }
@@ -378,94 +407,86 @@ fn spans(trace: &AlignTrace) -> (i32, i32) {
 /// Spawns every entity of the table.
 ///
 /// The whole table is monospaced: a `-1` next to a `0` has to read as one
-/// column, and a gap has to occupy the same cell as a residue.
-fn draw(
-    commands: &mut Commands,
-    trace: &AlignTrace,
-    mono: &Handle<Font>,
-    layout: AlignLayout,
-) {
+/// column, and a gap has to occupy the same cell as a residue. Every run is
+/// placed by a baseline — the numbers in a row share the line the row was
+/// given, so a header at a different size does not tilt the row it names.
+fn draw(ctx: &mut BuildCtx, trace: &AlignTrace, layout: AlignLayout) {
     let size = Vec2::splat(layout.cell * INSET);
+    let head = layout.text * 1.05;
 
     for row in 0..layout.rows {
         for col in 0..layout.cols {
             let center = layout.cell_center(row, col);
-            commands.spawn((
+            ctx.commands.spawn((
                 Sprite::from_color(UNFILLED, size),
                 Transform::from_xyz(center.x, center.y, 0.0),
                 Shape::Cell { row, col },
                 ViewMarker::Table,
             ));
-            commands.spawn((
-                Text2d::new(""),
-                TextFont {
-                    font: mono.clone().into(),
-                    font_size: layout.text.into(),
-                    ..default()
-                },
-                TextColor(theme::TEXT),
-                Transform::from_xyz(center.x, center.y, 1.0),
-                Part::CellText { row, col },
-                ViewMarker::Table,
-            ));
+            Run::new("", Face::Mono, layout.text, theme::TEXT).draw(
+                ctx,
+                Vec2::new(center.x, layout.cell_baseline(row, col)),
+                Anchor::Center,
+                (Part::CellText { row, col }, ViewMarker::Table),
+            );
         }
     }
 
     // Both headers count from the empty prefix, so the corner carries the same
     // `-` the result rows use; textbooks write the headers as `-ABBA`.
     let corner = layout.col_label(0);
-    commands.spawn((
-        Text2d::new("-"),
-        TextFont {
-            font: mono.clone().into(),
-            font_size: (layout.text * 1.05).into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Transform::from_xyz(corner.x, corner.y, 1.0),
-        Part::Corner,
-        ViewMarker::Table,
-    ));
+    Run::new("-", Face::Mono, head, theme::TEXT_DIM).draw(
+        ctx,
+        Vec2::new(corner.x, layout.line(corner.y, Face::Mono, head)),
+        Anchor::Center,
+        (Part::Corner, ViewMarker::Table),
+    );
 
     for col in 1..layout.cols {
         let label = layout.col_label(col);
-        commands.spawn((
-            Text2d::new((trace.b.residue(col - 1) as char).to_string()),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: (layout.text * 1.05).into(),
-                ..default()
-            },
-            TextColor(theme::ACCENT),
-            Transform::from_xyz(label.x, label.y, 1.0),
-            Part::Header {
-                col_side: true,
-                index: col,
-            },
-            ViewMarker::Table,
-        ));
+        Run::new(
+            &(trace.b.residue(col - 1) as char).to_string(),
+            Face::Mono,
+            head,
+            theme::ACCENT,
+        )
+        .draw(
+            ctx,
+            Vec2::new(label.x, layout.line(label.y, Face::Mono, head)),
+            Anchor::Center,
+            (
+                Part::Header {
+                    col_side: true,
+                    index: col,
+                },
+                ViewMarker::Table,
+            ),
+        );
     }
     for row in 1..layout.rows {
         let label = layout.row_label(row);
-        commands.spawn((
-            Text2d::new((trace.a.residue(row - 1) as char).to_string()),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: (layout.text * 1.05).into(),
-                ..default()
-            },
-            TextColor(theme::ACCENT),
-            Transform::from_xyz(label.x, label.y, 1.0),
-            Part::Header {
-                col_side: false,
-                index: row,
-            },
-            ViewMarker::Table,
-        ));
+        Run::new(
+            &(trace.a.residue(row - 1) as char).to_string(),
+            Face::Mono,
+            head,
+            theme::ACCENT,
+        )
+        .draw(
+            ctx,
+            Vec2::new(label.x, layout.line(label.y, Face::Mono, head)),
+            Anchor::Center,
+            (
+                Part::Header {
+                    col_side: false,
+                    index: row,
+                },
+                ViewMarker::Table,
+            ),
+        );
     }
 
     for side in 0..4u8 {
-        commands.spawn((
+        ctx.commands.spawn((
             Sprite::from_color(theme::ACCENT, Vec2::splat(2.0)),
             Transform::from_xyz(0.0, 0.0, 2.0),
             Shape::Edge(side),
@@ -475,53 +496,42 @@ fn draw(
 
     for index in 0..trace.columns.len() {
         for line in 0..2usize {
-            commands.spawn((
-                Text2d::new(""),
-                TextFont {
-                    font: mono.clone().into(),
-                    font_size: (layout.text * 1.15).into(),
-                    ..default()
-                },
-                TextColor(theme::TEXT),
-                Transform::from_xyz(0.0, 0.0, 1.0),
-                Part::Glyph { index, line },
-                Visibility::Hidden,
-                ViewMarker::Table,
-            ));
+            Run::new("", Face::Mono, layout.text * 1.15, theme::TEXT).draw(
+                ctx,
+                Vec2::ZERO,
+                Anchor::Center,
+                (
+                    Part::Glyph { index, line },
+                    Visibility::Hidden,
+                    ViewMarker::Table,
+                ),
+            );
         }
         // The match bar sits between the two rows, the way textbooks draw it:
         // same size class as the row tags, so it reads as a mark, not a letter.
-        commands.spawn((
-            Text2d::new("|"),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: (layout.text * 0.55).into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Transform::from_xyz(0.0, 0.0, 1.0),
-            Part::Bar { index },
-            Visibility::Hidden,
-            ViewMarker::Table,
-        ));
+        Run::new("|", Face::Mono, layout.text * 0.55, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::ZERO,
+            Anchor::Center,
+            (Part::Bar { index }, Visibility::Hidden, ViewMarker::Table),
+        );
     }
 
     // The result rows are the two sequences; without a letter the reader
     // cannot tell which line came from which side of the table.
     for line in 0..2usize {
-        commands.spawn((
-            Text2d::new(if line == 0 { "A" } else { "B" }),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: (layout.text * 0.85).into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Transform::from_xyz(0.0, 0.0, 1.0),
-            Part::RowTag { line },
-            Visibility::Hidden,
-            ViewMarker::Table,
-        ));
+        Run::new(
+            if line == 0 { "A" } else { "B" },
+            Face::Mono,
+            layout.text * 0.85,
+            theme::TEXT_DIM,
+        )
+        .draw(
+            ctx,
+            Vec2::ZERO,
+            Anchor::Center,
+            (Part::RowTag { line }, Visibility::Hidden, ViewMarker::Table),
+        );
     }
 }
 
@@ -550,7 +560,6 @@ pub fn sync(
     };
     let trace = &table.trace;
     let layout = table.layout;
-    let window = table.window;
     let tick = playback.tick();
     let fill_steps = trace.fill_steps();
     let (positive, negative) = spans(trace);
@@ -613,6 +622,21 @@ pub fn sync(
                 if text.0 != wanted {
                     text.0 = wanted;
                 }
+                // The string decides the width, so the centre has to be
+                // recomputed after the text changes — an empty run measures
+                // zero and would sit a run's width off.
+                let at = Vec2::new(
+                    layout.cell_center(row, col).x,
+                    layout.cell_baseline(row, col),
+                );
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Mono,
+                    at,
+                    Anchor::Center,
+                    layout.text,
+                );
                 let tone = if !filled || trace.value(row, col) >= 0 {
                     theme::TEXT
                 } else {
@@ -661,9 +685,15 @@ pub fn sync(
                         theme::MISS
                     };
                     let total = trace.columns.len();
-                    let pos = layout.result_cell(index, total, line, window);
-                    transform.translation.x = pos.x;
-                    transform.translation.y = pos.y;
+                    let pos = layout.result_cell(index, total, line);
+                    textgfx::place(
+                        &mut transform,
+                        &text.0,
+                        Face::Mono,
+                        pos,
+                        Anchor::Center,
+                        layout.text * 1.15,
+                    );
                     *visibility = Visibility::Visible;
                 } else {
                     *visibility = Visibility::Hidden;
@@ -672,9 +702,16 @@ pub fn sync(
             Part::Bar { index } => {
                 if index < shown_columns && trace.columns[index].is_match() {
                     let total = trace.columns.len();
-                    let upper = layout.result_cell(index, total, 0, window);
-                    transform.translation.x = upper.x;
-                    transform.translation.y = upper.y - RESULT_STEP * 0.5;
+                    let upper = layout.result_cell(index, total, 0);
+                    let at = Vec2::new(upper.x, upper.y - RESULT_STEP * 0.5);
+                    textgfx::place(
+                        &mut transform,
+                        &text.0,
+                        Face::Mono,
+                        at,
+                        Anchor::Center,
+                        layout.text * 0.55,
+                    );
                     *visibility = Visibility::Visible;
                 } else {
                     *visibility = Visibility::Hidden;
@@ -684,9 +721,16 @@ pub fn sync(
             Part::RowTag { line } => {
                 if shown_columns > 0 {
                     let total = trace.columns.len();
-                    let first = layout.result_cell(0, total, line, window);
-                    transform.translation.x = first.x - layout.cell * 0.95;
-                    transform.translation.y = first.y;
+                    let first = layout.result_cell(0, total, line);
+                    let at = Vec2::new(first.x - layout.cell * 0.95, first.y);
+                    textgfx::place(
+                        &mut transform,
+                        &text.0,
+                        Face::Mono,
+                        at,
+                        Anchor::Center,
+                        layout.text * 0.85,
+                    );
                     *visibility = Visibility::Visible;
                 } else {
                     *visibility = Visibility::Hidden;
@@ -747,9 +791,13 @@ pub fn sync(
 mod tests {
     use super::*;
 
+    fn frame(window: Vec2) -> Frame {
+        frame_of(window)
+    }
+
     #[test]
     fn cells_are_a_uniform_grid() {
-        let layout = AlignLayout::compute(Vec2::new(1600.0, 900.0), 8, 9);
+        let layout = AlignLayout::compute(&frame(Vec2::new(1600.0, 900.0)), 8, 9);
         let a = layout.cell_center(2, 3);
         let b = layout.cell_center(2, 4);
         let c = layout.cell_center(3, 3);
@@ -760,7 +808,7 @@ mod tests {
 
     #[test]
     fn the_header_row_sits_above_the_table() {
-        let layout = AlignLayout::compute(Vec2::new(1200.0, 800.0), 6, 7);
+        let layout = AlignLayout::compute(&frame(Vec2::new(1200.0, 800.0)), 6, 7);
         assert!(layout.col_label(1).y > layout.cell_center(0, 1).y);
         assert!(layout.row_label(1).x < layout.cell_center(1, 0).x);
     }
@@ -768,24 +816,52 @@ mod tests {
     #[test]
     fn a_bigger_grid_still_fits_the_window() {
         let window = Vec2::new(900.0, 600.0);
-        let layout = AlignLayout::compute(window, 24, 24);
+        let frame = frame(window);
+        let layout = AlignLayout::compute(&frame, 24, 24);
         let block_w = (layout.cols as f32 + 1.0) * layout.cell;
         let block_bottom = layout.origin.y - (layout.rows as f32 + 1.0) * layout.cell;
-        assert!(block_w <= window.x);
+        assert!(block_w <= frame.canvas.width());
         assert!(layout.cell >= 20.0);
         assert!(block_bottom > -window.y * 0.5);
     }
 
     #[test]
     fn result_rows_stay_below_the_block_and_above_the_transport_bar() {
-        let window = Vec2::new(1600.0, 900.0);
-        let layout = AlignLayout::compute(window, 8, 9);
+        let frame = frame(Vec2::new(1600.0, 900.0));
+        let layout = AlignLayout::compute(&frame, 8, 9);
         let block_bottom = layout.origin.y - (layout.rows as f32 + 1.0) * layout.cell;
-        let top = layout.result_cell(1, 8, 0, window);
-        let bottom = layout.result_cell(1, 8, 1, window);
+        let top = layout.result_cell(1, 8, 0);
+        let bottom = layout.result_cell(1, 8, 1);
         assert!(top.y > bottom.y);
         assert!(top.y < block_bottom);
-        assert!(bottom.y > -window.y * 0.5 + 100.0);
+        assert!(bottom.y > frame.canvas.min.y);
+    }
+
+    #[test]
+    fn the_result_rows_land_at_one_height_whatever_the_table_size() {
+        // The rows are the answer, not part of the grid: a 4x5 table and a
+        // 24x24 one put them on the same line, so stepping between the table
+        // scenes does not move the output down.
+        let frame = frame(Vec2::new(1600.0, 900.0));
+        let small = AlignLayout::compute(&frame, 4, 5);
+        let large = AlignLayout::compute(&frame, 24, 24);
+        assert!((small.result_top - large.result_top).abs() < 1e-4);
+        assert!((small.result_top - (frame.canvas.min.y + RESULT_INSET)).abs() < 1e-4);
+    }
+
+    #[test]
+    fn one_row_puts_its_numbers_on_one_line() {
+        // The number in a cell is centred in its band by its baseline, not its
+        // box: every column in a row then lands on the same line.
+        let layout = AlignLayout::compute(&frame(Vec2::new(1600.0, 900.0)), 8, 9);
+        let first = layout.cell_baseline(2, 1);
+        for col in 2..layout.cols {
+            assert!((layout.cell_baseline(2, col) - first).abs() < 1e-4);
+        }
+        // And it is the baseline of the band, not its middle: Fira Mono reaches
+        // 0.935 em up and 0.265 down, so the line sits 0.335 em above the middle.
+        let middle = layout.cell_center(2, 1).y;
+        assert!((first - (middle - 0.335 * layout.text)).abs() < 1e-3);
     }
 
     #[test]

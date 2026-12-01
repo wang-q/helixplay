@@ -128,8 +128,10 @@ the assembly skeleton view`（`ld` 屏 + `sbh` 的第三格旋钮，一次提交
     （`stage`）、右栏、页脚三行的节距，`Sheet::{Stage, Board}` 决定有没有右栏、主区多宽
     （`Board` 左 72%）。场景只决定区域**内部**怎么排。为什么：十五个屏的底部三行各写各的
     （`-60/-70`、`-126/-130/-118`、`-184/-190/-194`），左边距四种（`-770/-756/-752/-656`），
-    连翻两屏看得出整个画面在跳。已迁三屏：`fitch`、`nj`（`Stage`，用 `canvas` 到安全区底）
-    与 `dispersion`（`Board`，表贴左、图贴主区右、账本填右栏、三行取版式页脚）。
+    连翻两屏看得出整个画面在跳。已迁：`fitch`、`nj`（`Stage`，用 `canvas` 到安全区底）、
+    `dispersion`（`Board`，表贴左、图贴主区右、账本填右栏、三行取版式页脚），以及
+    **比对表的四个场景**（`dp` / `edit` / `align` 共用 `table.rs`，`splice` 借同一份
+    `AlignLayout`）——表下那两行按画布底定位，四种表尺寸的答案落在同一高度（`LESSONS` §66）。
     其余屏的 `META.sheet` 是初判，迁到那一屏时再定。`--outline` 画区域边框，量的时候用；
     参考线只画两端 44 px（整屏线会压在字上，像删除线）。判据在 `LESSONS.md` §65。
   - `helixsvg/src/font.rs` + `assets/fonts/metrics.tsv`：正文的**字宽与升降部**从字体表来，
@@ -148,8 +150,8 @@ the assembly skeleton view`（`ld` 屏 + `sbh` 的第三格旋钮，一次提交
   共用基线"在 `scene/nj.rs` 的 `a_value_fits_inside_its_cell` 与
   `a_row_puts_its_label_and_its_values_on_one_line` 里，都不必靠截图判断对错。
 - 下一步顺序：**逐屏把 `Text2d` 换成 `textgfx`，同时把这一屏接到版式上**（`fitch`、`nj`、
-  `dispersion` 已通，见上；剩下的屏一屏一屏来，`Run::draw` 换 `Text2d` 之后按 `--screenshot`
-  核一遍——包围盒中心换成基线，文字整体上移 `(ascent − descent)/2` em，正文 0.4、等宽
+  `dispersion` 与比对表的四屏已通，见上；剩下的屏一屏一屏来，`Run::draw` 换 `Text2d` 之后按
+  `--screenshot` 核一遍——包围盒中心换成基线，文字整体上移 `(ascent − descent)/2` em，正文 0.4、等宽
   0.335）→ tidy-tree / chronogram 两种布局。迁移时有三件事顺手一起做：
   ① "字号是不是按格子比例猜的"——`nj` 那种"格子宽 × 0.42"在数字有五位时就装不下，字号该由
   `textgfx::width` 反推；

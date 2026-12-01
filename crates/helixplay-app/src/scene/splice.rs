@@ -13,7 +13,7 @@ use helixplay_core::splice::{self, Model, SpliceTrace};
 use crate::cli::Options;
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
-use crate::scene::table::AlignLayout;
+use crate::scene::table::{self, AlignLayout};
 use crate::scene::{BuildCtx, Demo, Driver, Knob, Meta, Phase, Scene, ViewMarker};
 use crate::theme;
 
@@ -114,7 +114,8 @@ impl State {
         let model = Model::Plain;
         let trace = splice::trace(&splice::EXAMPLES[index], model);
         let window = Vec2::new(1600.0, 900.0);
-        let layout = AlignLayout::compute(window, trace.rows, trace.cols);
+        let layout =
+            AlignLayout::compute(&table::frame_of(window), trace.rows, trace.cols);
         Self {
             index,
             model,
@@ -133,8 +134,11 @@ impl State {
     /// Rebuilds the table after the example or the model changed.
     fn rebuild(&mut self) {
         self.trace = splice::trace(self.example(), self.model);
-        self.layout =
-            AlignLayout::compute(self.window, self.trace.rows, self.trace.cols);
+        self.layout = AlignLayout::compute(
+            &table::frame_of(self.window),
+            self.trace.rows,
+            self.trace.cols,
+        );
         self.revision += 1;
     }
 
@@ -269,8 +273,11 @@ impl Driver for State {
 
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.window = ctx.window;
-        self.layout =
-            AlignLayout::compute(self.window, self.trace.rows, self.trace.cols);
+        self.layout = AlignLayout::compute(
+            &table::frame_of(self.window),
+            self.trace.rows,
+            self.trace.cols,
+        );
         draw(ctx, self);
     }
 
@@ -687,7 +694,7 @@ pub fn sync(
                         theme::MISS
                     };
                     let total = trace.columns.len();
-                    let pos = layout.result_cell(index, total, line, state.window);
+                    let pos = layout.result_cell(index, total, line);
                     transform.translation.x = pos.x;
                     transform.translation.y = pos.y;
                     *visibility = Visibility::Visible;
@@ -698,7 +705,7 @@ pub fn sync(
             Part::RowTag { line } => {
                 if shown > 0 {
                     let total = trace.columns.len();
-                    let first = layout.result_cell(0, total, line, state.window);
+                    let first = layout.result_cell(0, total, line);
                     transform.translation.x = first.x - layout.cell * 0.95;
                     transform.translation.y = first.y;
                     *visibility = Visibility::Visible;
