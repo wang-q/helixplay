@@ -17,13 +17,13 @@
 即可）。浏览器里用户已手工看过几屏，不逐屏验收——场景还在完善，网页验收排在场景之后
 （§1.2 第一条）。
 
-**这一轮的三屏还没提交，工作区有改动。** `dispersion` / `linkage` / `lambda` 三屏加三份
-`REFERENCE.md` 新节、三节新教案、README 三张配图，都在工作区里等一句"提交"。上一次提交是
-`64f198d Add the multi-pattern, tree-likelihood and coalescent screens`（三屏 + 八份文档 +
-六行样例表，一次提交而不是三次：它们共用 `scene/mod.rs` / `loc.rs` / `trace.rs` 与
-`BASICS.md` 的重编号，拆开就没有能编译的中间态）。再往前两屏：`d4d3b0f Add the
-population-differentiation screen`（含引文修正与十三类并成十类）与 `dbf0fca Add the per-column
-price table screen`。仓库没有 remote，只到本地，没有推送这一步。
+**三屏都已提交，工作区干净**：`eaf3496 Add the dispersion, linkage and lambda screens`
+（三屏 + 三份 `REFERENCE.md` 新节 + 三节新教案 + README 三张配图，同样一次提交而不是三次：
+它们共用 `scene/mod.rs` / `loc.rs` / `trace.rs` 与 `BASICS.md` 的重编号，拆开就没有能编译的
+中间态）。上一次提交是 `64f198d Add the multi-pattern, tree-likelihood and coalescent screens`
+（三屏 + 八份文档 + 六行样例表）。再往前两屏：`d4d3b0f Add the population-differentiation
+screen`（含引文修正与十三类并成十类）与 `dbf0fca Add the per-column price table screen`。
+仓库没有 remote，只到本地，没有推送这一步。
 
 **最近十屏都是"补一类"，不是"把旧课讲第二遍"**，所以每条都有一句现成的理由。`hmm`
 （隐马氏）补的是格子里装概率而不是代价：素材既不在 `ref/` 也不在 `pgr`，是 Jones & Pevzner
@@ -163,8 +163,8 @@ Haldane 1919 与 Morton 1955（`REFERENCE.md` §32–§34），教案 `BASICS.md
 - `lambda`（λ 从哪来）：Karlin & Altschul 1990。补"表有没有资格"——`evalue` 把 λ 当已知常数。
   **K 值没算**，牛顿法也没做（用二分是为了每一步都能在纸上核对）。
 
-三条都**没提交**，`git status --short` 里能看到改动。提交时三屏放一个提交：它们共用
-`scene/mod.rs` / `loc.rs` / `trace.rs` 与 `BASICS.md` 的重编号。
+三条已随 `eaf3496` 提交，三屏放一个提交：它们共用 `scene/mod.rs` / `loc.rs` / `trace.rs` 与
+`BASICS.md` 的重编号。
 
 上一屏 `profile` 的技巧仍在：HMMER 的 `globins4.sto` 取 18 列，驳论在 `PLAN.md` §5，
 依据是 Durbin–Eddy–Krogh–Mitchison 1998 第 5 章，它补的是 `BASICS.md` §47 留的那条空白。
