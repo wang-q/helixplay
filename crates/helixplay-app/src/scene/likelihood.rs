@@ -14,13 +14,15 @@
 use std::any::Any;
 
 use bevy::prelude::*;
-use bevy::sprite::Anchor;
 use helixplay_core::likelihood::{self, Example, Stage, TOPOLOGIES, Trace};
+use helixsvg::Anchor;
 
 use crate::cli::Options;
+use crate::layout::{Frame, Sheet};
 use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
+use crate::textgfx::{self, Face, Run};
 use crate::theme;
 
 /// The two group nodes and the root, after the four taxa.
@@ -29,6 +31,9 @@ const GROUPS: usize = 4;
 const ROOT: usize = 6;
 /// How many nodes the picture has: four tips, two group nodes, one root.
 const NODES: usize = 7;
+
+/// The tree on the stage, the ledger in the rail.
+const SHEET: Sheet = Sheet::Board;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -39,7 +44,7 @@ pub static META: Meta = Meta {
         "数变更看不见枝长，似然看得见",
         "counting cannot see a branch length; likelihood can",
     ),
-    sheet: crate::layout::Sheet::Board,
+    sheet: SHEET,
     category: Category::Phylogeny,
     aliases: &["likelihood", "ml", "felsenstein", "pruning"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
@@ -95,24 +100,26 @@ pub struct Board {
     pub root_y: f32,
     /// Left edge of the ledger.
     pub panel_x: f32,
-    /// Height of both headings.
-    pub head_y: f32,
-    /// Height of the two pairing names over the ledger.
-    pub name_y: f32,
-    /// Height of the column headings.
-    pub col_y: f32,
-    /// Height of the first ledger row.
+    /// Baseline of both headings.
+    pub title_line: f32,
+    /// Baseline of the legend under the tree heading.
+    pub legend_line: f32,
+    /// Baseline of the two pairing names over the ledger.
+    pub name_line: f32,
+    /// Baseline of the column headings.
+    pub col_line: f32,
+    /// Baseline of the first ledger row.
     pub row_top: f32,
     /// Distance between ledger rows.
     pub row_gap: f32,
-    /// Height of the totals row.
-    pub sum_y: f32,
-    /// Height of the bill.
-    pub bill_y: f32,
-    /// Height of the line under it.
-    pub note_y: f32,
-    /// Height of the verdict.
-    pub closing_y: f32,
+    /// Baseline of the totals row.
+    pub sum_line: f32,
+    /// Baseline of the bill.
+    pub bill_line: f32,
+    /// Baseline of the line under it.
+    pub note_line: f32,
+    /// Baseline of the verdict.
+    pub closing_line: f32,
     /// Left edge of every full-width line.
     pub label_x: f32,
     /// Font size for the tip letters.
@@ -122,25 +129,35 @@ pub struct Board {
 }
 
 impl Board {
-    /// Places the tree, the ledger and the bills, clear of the HUD.
-    pub fn compute(_window: Vec2) -> Self {
+    /// Places the tree on the stage, the ledger in the rail and the three
+    /// lines on the frame's footer.
+    pub fn compute(frame: &Frame, sites: usize) -> Self {
+        let stage = frame.stage;
+        let rail = frame.rail.unwrap_or(stage);
+        let title_line = frame.head;
+        let row_top = title_line - 76.0;
+        let row_gap = 30.0;
         Self {
-            center_x: -400.0,
-            span: 540.0,
-            tip_y: -60.0,
-            join_y: 70.0,
-            root_y: 200.0,
-            panel_x: 130.0,
-            head_y: 262.0,
-            name_y: 232.0,
-            col_y: 206.0,
-            row_top: 176.0,
-            row_gap: 30.0,
-            sum_y: -66.0,
-            bill_y: -182.0,
-            note_y: -238.0,
-            closing_y: -294.0,
-            label_x: -756.0,
+            center_x: (stage.min.x + stage.max.x) / 2.0,
+            // Two thirds of the stage: a wider tree flattens its branches
+            // until the two pairings stop looking like two pairings.
+            span: stage.width() * 0.62,
+            tip_y: -6.0,
+            join_y: 112.0,
+            root_y: 238.0,
+            panel_x: rail.min.x,
+            title_line,
+            legend_line: title_line - 26.0,
+            name_line: title_line - 26.0,
+            col_line: title_line - 48.0,
+            row_top,
+            row_gap,
+            // The totals row stands a little clear of the rows it adds up.
+            sum_line: row_top - row_gap * sites as f32 - 8.0,
+            bill_line: frame.foot.strip,
+            note_line: frame.foot.note,
+            closing_line: frame.foot.closing,
+            label_x: frame.left(),
             number: 16.0,
             text: 15.0,
         }
@@ -152,11 +169,26 @@ impl Board {
     }
 
     /// Left edge of column `column` of the ledger, in pixels. The row strings
-    /// put the six fields at these character offsets, and the mono font is nine
-    /// pixels wide at `text` size.
+    /// put the six fields at these character offsets, and the mono advance is
+    /// six tenths of an em — the same number the format string is built on.
     pub fn column_x(&self, column: usize) -> f32 {
         const OFFSET: [f32; 6] = [0.0, 5.0, 12.0, 17.0, 26.0, 31.0];
-        self.panel_x + OFFSET[column] * 9.0
+        self.panel_x + OFFSET[column] * textgfx::width("0", Face::Mono, self.text)
+    }
+
+    /// Baseline of the letter under a tip.
+    pub fn tip_line(&self) -> f32 {
+        self.tip_y - 24.0
+    }
+
+    /// Baseline of the two partials beside a group node.
+    pub fn partial_line(&self) -> f32 {
+        textgfx::baseline_of_middle(self.join_y, Face::Mono, self.text * 0.87)
+    }
+
+    /// Baseline of the probability printed beside the root.
+    pub fn root_line(&self) -> f32 {
+        textgfx::baseline_of_middle(self.root_y, Face::Mono, self.number)
     }
 }
 
@@ -176,7 +208,7 @@ impl State {
         let index = 0;
         let trace = likelihood::trace(&likelihood::EXAMPLES[index]);
         let window = Vec2::new(1600.0, 900.0);
-        let board = Board::compute(window);
+        let board = Board::compute(&Frame::of(window, SHEET), trace.sites());
         let spots = layout(board);
         Self {
             index,
@@ -196,7 +228,7 @@ impl State {
     /// Rebuilds the run after the example changed.
     fn rebuild(&mut self) {
         self.trace = likelihood::trace(self.example());
-        self.board = Board::compute(self.window);
+        self.board = Board::compute(&Frame::of(self.window, SHEET), self.trace.sites());
         self.spots = layout(self.board);
         self.revision += 1;
     }
@@ -277,57 +309,48 @@ pub enum Part {
 fn draw(ctx: &mut BuildCtx, state: &State) {
     let board = state.board;
     let trace = &state.trace;
-    let font = ctx.font;
-    let mono = ctx.mono;
-    let commands = &mut *ctx.commands;
     let lang = ctx.lang;
 
     // Headings, the legend under the tree, and the two pairing names.
     for (x, y, phrase, size) in [
-        (board.label_x, board.head_y, TREE_HEAD, board.text),
-        (board.panel_x, board.head_y, LEDGER_HEAD, board.text),
-        (board.label_x, board.tip_y - 60.0, LEGEND, board.text * 0.87),
+        (board.label_x, board.title_line, TREE_HEAD, board.text),
+        (board.panel_x, board.title_line, LEDGER_HEAD, board.text),
+        (board.label_x, board.legend_line, LEGEND, board.text * 0.87),
     ] {
-        commands.spawn((
-            Text2d::new(phrase.get(lang)),
-            TextFont {
-                font: font.clone().into(),
-                font_size: size.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(x, y, 1.0),
+        Run::new(phrase.get(lang), Face::Ui, size, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::new(x, y),
+            Anchor::West,
             ViewMarker::Likelihood,
-        ));
+        );
     }
     for (index, topology) in TOPOLOGIES.iter().enumerate() {
-        commands.spawn((
-            Text2d::new(topology.zh),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: (board.text * 0.93).into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_SECONDARY),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(board.column_x(2 + 2 * index), board.name_y, 1.0),
+        Run::new(
+            topology.zh,
+            Face::Mono,
+            board.text * 0.93,
+            theme::TEXT_SECONDARY,
+        )
+        .draw(
+            ctx,
+            Vec2::new(board.column_x(2 + 2 * index), board.name_line),
+            Anchor::West,
             ViewMarker::Likelihood,
-        ));
+        );
     }
     for (column, phrase) in COLUMNS.iter().enumerate() {
-        commands.spawn((
-            Text2d::new(phrase.get(lang)),
-            TextFont {
-                font: font.clone().into(),
-                font_size: (board.text * 0.87).into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(board.column_x(column), board.col_y, 1.0),
+        Run::new(
+            phrase.get(lang),
+            Face::Ui,
+            board.text * 0.87,
+            theme::TEXT_DIM,
+        )
+        .draw(
+            ctx,
+            Vec2::new(board.column_x(column), board.col_line),
+            Anchor::West,
             ViewMarker::Likelihood,
-        ));
+        );
     }
 
     // Edges first, then the dots on top of them.
@@ -335,7 +358,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
         for taxon in 0..4 {
             let from = spots[taxon];
             let to = spots[GROUPS + group_of(topology, taxon)];
-            commands.spawn((
+            ctx.commands.spawn((
                 edge(from, to, 1.5),
                 Shape::Stem { taxon },
                 ViewMarker::Likelihood,
@@ -344,7 +367,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
         for group in 0..2 {
             let from = spots[GROUPS + group];
             let to = spots[ROOT];
-            commands.spawn((
+            ctx.commands.spawn((
                 edge(from, to, 1.5),
                 Shape::Arm { group },
                 ViewMarker::Likelihood,
@@ -352,7 +375,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
         }
     }
     for node in 0..NODES {
-        commands.spawn((
+        ctx.commands.spawn((
             Sprite {
                 color: theme::NEUTRAL,
                 custom_size: Some(Vec2::splat(if node < GROUPS { 8.0 } else { 10.0 })),
@@ -364,118 +387,72 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
         ));
     }
 
-    // A letter under every tip, the partials under the group nodes, the result
-    // over the root.
+    // A letter under every tip, the partials beside the group nodes, the
+    // result beside the root.
     for taxon in 0..4 {
-        commands.spawn((
-            Text2d::new(String::new()),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: board.number.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_SECONDARY),
-            Anchor::CENTER,
-            Transform::from_xyz(state.spots[0][taxon].x, board.tip_y - 26.0, 1.0),
-            Part::Tip { taxon },
-            ViewMarker::Likelihood,
-        ));
+        Run::new("", Face::Mono, board.number, theme::TEXT_SECONDARY).draw(
+            ctx,
+            Vec2::new(state.spots[0][taxon].x, board.tip_line()),
+            Anchor::Center,
+            (Part::Tip { taxon }, ViewMarker::Likelihood),
+        );
     }
     for group in 0..2 {
         // Outside the V of its two stems, so neither the stems nor the arm to
         // the root run through the numbers.
         let node = state.spots[0][GROUPS + group];
         let (anchor, shift) = if group == 0 {
-            (Anchor::CENTER_RIGHT, -12.0)
+            (Anchor::East, -12.0)
         } else {
-            (Anchor::CENTER_LEFT, 12.0)
+            (Anchor::West, 12.0)
         };
-        commands.spawn((
-            Text2d::new(String::new()),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: (board.text * 0.87).into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_SECONDARY),
+        Run::new("", Face::Mono, board.text * 0.87, theme::TEXT_SECONDARY).draw(
+            ctx,
+            Vec2::new(node.x + shift, board.partial_line()),
             anchor,
-            Transform::from_xyz(node.x + shift, node.y, 1.0),
-            Part::Partial { group },
-            ViewMarker::Likelihood,
-        ));
+            (Part::Partial { group }, ViewMarker::Likelihood),
+        );
     }
-    commands.spawn((
-        Text2d::new(String::new()),
-        TextFont {
-            font: mono.clone().into(),
-            font_size: board.number.into(),
-            ..default()
-        },
-        TextColor(theme::WARM),
-        Anchor::CENTER,
-        Transform::from_xyz(board.center_x, board.root_y + 28.0, 1.0),
-        Part::Root,
-        ViewMarker::Likelihood,
-    ));
+    Run::new("", Face::Mono, board.number, theme::WARM).draw(
+        ctx,
+        Vec2::new(board.center_x + 14.0, board.root_line()),
+        Anchor::West,
+        (Part::Root, ViewMarker::Likelihood),
+    );
 
     // The ledger: one row per site, then the totals.
     for site in 0..trace.sites() {
-        commands.spawn((
-            Text2d::new(String::new()),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: board.text.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_SECONDARY),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(
-                board.panel_x,
-                board.row_top - site as f32 * board.row_gap,
-                1.0,
-            ),
-            Part::Row { site },
-            ViewMarker::Likelihood,
-        ));
+        Run::new("", Face::Mono, board.text, theme::TEXT_SECONDARY).draw(
+            ctx,
+            Vec2::new(board.panel_x, board.row_top - site as f32 * board.row_gap),
+            Anchor::West,
+            (Part::Row { site }, ViewMarker::Likelihood),
+        );
     }
-    commands.spawn((
-        Text2d::new(String::new()),
-        TextFont {
-            font: mono.clone().into(),
-            font_size: board.text.into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.panel_x, board.sum_y, 1.0),
-        Part::Total,
-        ViewMarker::Likelihood,
-    ));
+    Run::new("", Face::Mono, board.text, theme::TEXT_DIM).draw(
+        ctx,
+        Vec2::new(board.panel_x, board.sum_line),
+        Anchor::West,
+        (Part::Total, ViewMarker::Likelihood),
+    );
 
     // The bill, the line under it, and the verdict.
     for (y, part, size) in [
-        (board.bill_y, Part::Bill, board.text),
-        (board.note_y, Part::Note, board.text * 0.93),
-        (board.closing_y, Part::Closing, board.text * 0.93),
+        (board.bill_line, Part::Bill, board.text),
+        (board.note_line, Part::Note, board.text * 0.93),
+        (board.closing_line, Part::Closing, board.text * 0.93),
     ] {
         let color = if matches!(part, Part::Bill) {
             theme::TEXT_SECONDARY
         } else {
             theme::TEXT_DIM
         };
-        commands.spawn((
-            Text2d::new(String::new()),
-            TextFont {
-                font: font.clone().into(),
-                font_size: size.into(),
-                ..default()
-            },
-            TextColor(color),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(board.label_x, y, 1.0),
-            part,
-            ViewMarker::Likelihood,
-        ));
+        Run::new("", Face::Ui, size, color).draw(
+            ctx,
+            Vec2::new(board.label_x, y),
+            Anchor::West,
+            (part, ViewMarker::Likelihood),
+        );
     }
 }
 
@@ -561,6 +538,7 @@ pub fn sync(
     };
     let tick = playback.tick();
     let trace = &state.trace;
+    let board = state.board;
     let step = trace.step(tick);
     let example = trace.example;
     let lang = loc.lang;
@@ -617,7 +595,6 @@ pub fn sync(
         match *part {
             Part::Tip { taxon } => {
                 let spot = spots[taxon];
-                transform.translation.x = spot.x;
                 let wanted = if step.stage == Stage::Ask {
                     likelihood::TAXA[taxon].to_owned()
                 } else {
@@ -627,10 +604,24 @@ pub fn sync(
                     text.0 = wanted;
                 }
                 color.0 = theme::TEXT_SECONDARY;
+                // Centred under a tip that moves between pairings: the run
+                // grows from one letter to three, so re-seat it.
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Mono,
+                    Vec2::new(spot.x, board.tip_line()),
+                    Anchor::Center,
+                    board.number,
+                );
             }
             Part::Partial { group } => {
                 let spot = spots[GROUPS + group];
-                transform.translation.x = spot.x + if group == 0 { -12.0 } else { 12.0 };
+                let (anchor, shift) = if group == 0 {
+                    (Anchor::East, -12.0)
+                } else {
+                    (Anchor::West, 12.0)
+                };
                 let wanted = if step.stage == Stage::Ask {
                     String::new()
                 } else {
@@ -643,6 +634,14 @@ pub fn sync(
                     text.0 = wanted;
                 }
                 color.0 = theme::TEXT_DIM;
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Mono,
+                    Vec2::new(spot.x + shift, board.partial_line()),
+                    anchor,
+                    board.text * 0.87,
+                );
             }
             Part::Root => {
                 let wanted = if step.stage == Stage::Ask {
@@ -955,7 +954,7 @@ impl Driver for State {
 
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.window = ctx.window;
-        self.board = Board::compute(ctx.window);
+        self.board = Board::compute(&Frame::of(ctx.window, SHEET), self.trace.sites());
         self.spots = layout(self.board);
         draw(ctx, self);
     }
@@ -1084,5 +1083,37 @@ mod tests {
         assert_eq!(state.phase(0), Phase::Rise);
         assert_eq!(state.phase(1), Phase::Rise);
         assert_eq!(state.phase(state.timeline_len() - 1), Phase::Score);
+    }
+
+    #[test]
+    fn the_tree_and_the_ledger_keep_to_their_columns() {
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let board = Board::compute(&frame, 8);
+        // Heading first, then the legend, then the tree: the legend explains
+        // the two numbers at the join, so it sits above the root, not below
+        // the tips where it would land on the bill.
+        assert!((board.title_line - frame.head).abs() < 1e-4);
+        assert!(board.legend_line < board.title_line);
+        assert!(board.root_line() < board.legend_line);
+        assert!(board.root_y > board.join_y);
+        assert!(board.join_y > board.tip_y);
+        // The tip letters clear the bill, and the bill is the frame's own.
+        assert!(board.tip_y - board.tip_line() > 12.0);
+        assert!(board.tip_line() - board.bill_line > 12.0);
+        assert!((board.bill_line - frame.foot.strip).abs() < 1e-4);
+        assert!((board.closing_line - frame.foot.closing).abs() < 1e-4);
+        // Four tips inside the stage, the ledger inside the rail.
+        assert!(board.tip_x(0) > frame.stage.min.x);
+        assert!(board.tip_x(3) < frame.stage.max.x);
+        let rail = frame.rail.expect("a board has a rail");
+        assert_eq!(board.panel_x, rail.min.x);
+        let sum = textgfx::width("00000000", Face::Mono, board.text);
+        assert!(
+            board.column_x(5) + sum < rail.max.x,
+            "the last column runs past the rail"
+        );
+        // Rows, then the total, both above the bottom of the rail.
+        assert!(board.row_top - board.row_gap * 7.0 > board.sum_line);
+        assert!(board.sum_line > rail.min.y);
     }
 }

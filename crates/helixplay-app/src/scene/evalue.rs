@@ -15,18 +15,22 @@
 //! a sequence. Dragging the dial is the demonstration.
 
 use bevy::prelude::*;
-use bevy::sprite::Anchor;
 use helixplay_core::evalue::{
     BIN, COLUMNS, EXAMPLES, FIRST_SCORE, Params, SIGNIFICANT, Tail, example as lookup,
 };
+use helixsvg::Anchor;
 
 use crate::cli::Options;
+use crate::layout::{Frame, Sheet};
 use crate::loc::{Lang, Phrase};
 use crate::scene::{
-    BOTTOM_GUTTER, BuildCtx, Category, Demo, Driver, Knob, Meta, Phase, Scene,
-    TOP_GUTTER, ViewMarker,
+    BuildCtx, Category, Demo, Driver, Knob, Meta, Phase, Scene, ViewMarker,
 };
+use crate::textgfx::{self, Face, Run};
 use crate::theme;
+
+/// One picture with no table beside it: the bars own the whole canvas.
+const SHEET: Sheet = Sheet::Stage;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -40,7 +44,7 @@ pub static META: Meta = Meta {
         "同样的 24 分，在小库里是证据，在大库里是噪音",
         "The same 24 points: evidence in a small library, noise in a large one",
     ),
-    sheet: crate::layout::Sheet::Stage,
+    sheet: SHEET,
     category: Category::Probability,
     aliases: &["evalue", "e-value", "significance", "blast", "karlin"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3, HANDOUT_4],
@@ -263,7 +267,7 @@ impl Driver for State {
     }
 
     fn build(&mut self, ctx: &mut BuildCtx) {
-        self.layout = Layout::compute(ctx.window, COLUMNS);
+        self.layout = Layout::compute(&Frame::of(ctx.window, SHEET), COLUMNS);
         render(ctx, &self.tail, self.layout);
     }
 
@@ -334,12 +338,6 @@ fn scientific(value: f64) -> String {
 /// Room left of the plot for the decade labels.
 const AXIS_GUTTER: f32 = 108.0;
 
-/// Room below the axis for the score numbers and the readout line.
-const FOOT_GUTTER: f32 = 62.0;
-
-/// Room above the plot for the label naming the observed score.
-const HEAD_GUTTER: f32 = 30.0;
-
 /// Ends of the log axis, in powers of ten.
 ///
 /// Ten at the top: the tallest bar is a chance hit at eight points in the
@@ -362,23 +360,38 @@ pub struct Layout {
     pub base: f32,
     /// Height of the plot area.
     pub height: f32,
+    /// Baseline of the scores and the axis name, under the axis.
+    pub tick_line: f32,
+    /// Baseline of the verdict, the picture's own last line.
+    pub readout_line: f32,
+    /// Left edge of the verdict: the frame's, like every other screen's last
+    /// line, even though the plot area starts further right.
+    pub readout_x: f32,
 }
 
 impl Default for Layout {
     fn default() -> Self {
-        Self::compute(Vec2::new(1600.0, 900.0), COLUMNS)
+        Self::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET), COLUMNS)
     }
 }
 
 impl Layout {
-    /// Fits `columns` columns between the gutters.
-    pub fn compute(window: Vec2, columns: usize) -> Self {
-        let left = -window.x * 0.5 + AXIS_GUTTER + 16.0;
-        let right = window.x * 0.5 - 110.0;
+    /// Fits `columns` columns into the frame's canvas.
+    ///
+    /// The canvas, not the stage: this screen has no arithmetic or note line,
+    /// and its axis has to sit above the verdict anyway. The verdict itself is
+    /// the frame's closing line — the same height the previous screen puts its
+    /// last sentence on, so stepping between the two does not move the words.
+    pub fn compute(frame: &Frame, columns: usize) -> Self {
+        let canvas = frame.canvas;
+        let left = canvas.min.x + AXIS_GUTTER;
+        let right = canvas.max.x - 110.0;
         let width = (right - left).max(200.0);
-        let base = -window.y * 0.5 + BOTTOM_GUTTER + FOOT_GUTTER;
-        let top = window.y * 0.5 - TOP_GUTTER - HEAD_GUTTER;
-        let height = (top - base).max(160.0);
+        let readout_line = frame.foot.closing;
+        let base = readout_line + 62.0;
+        // A little air above the plot for the name of the y axis, which sits
+        // in the corner the tallest bar does not reach.
+        let height = (canvas.max.y - 14.0 - base).max(160.0);
         let column = width / columns.max(1) as f32;
         Self {
             left,
@@ -386,6 +399,9 @@ impl Layout {
             bar: (column * 0.72).max(4.0),
             base,
             height,
+            tick_line: base - 20.0,
+            readout_line,
+            readout_x: frame.left(),
         }
     }
 
@@ -447,6 +463,7 @@ pub enum Part {
 fn render(ctx: &mut BuildCtx, tail: &Tail, layout: Layout) {
     let columns = tail.columns();
     let tick_text = (layout.column * 0.24).clamp(9.0, 13.0);
+    let lang = ctx.lang;
 
     for column in 0..columns {
         ctx.commands.spawn((
@@ -461,88 +478,71 @@ fn render(ctx: &mut BuildCtx, tail: &Tail, layout: Layout) {
     // 40. Eight and forty-eight are the ends of the axis and carry the title
     // instead of a number, since a label there would hang off the plot.
     for score in (16..48).step_by(8) {
-        ctx.commands.spawn((
-            Text2d::new(score.to_string()),
-            TextFont {
-                font: ctx.mono.clone().into(),
-                font_size: tick_text.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_SECONDARY),
-            Anchor::TOP_CENTER,
-            Transform::from_xyz(layout.score_x(score as f64), layout.base - 10.0, 1.0),
+        let label = score.to_string();
+        Run::new(&label, Face::Mono, tick_text, theme::TEXT_SECONDARY).draw(
+            ctx,
+            Vec2::new(layout.score_x(score as f64), layout.tick_line),
+            Anchor::Center,
             ViewMarker::Evalue,
-        ));
+        );
     }
 
-    ctx.commands.spawn((
-        Text2d::new(AXIS_X.get(ctx.lang)),
-        TextFont {
-            font: ctx.font.clone().into(),
-            font_size: 13.0.into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Anchor::TOP_RIGHT,
-        Transform::from_xyz(layout.right(columns), layout.base - 8.0, 1.0),
-        ViewMarker::Evalue,
-    ));
-
     // Both axes name themselves: counts down the side, scores under the bars.
-    ctx.commands.spawn((
-        Text2d::new(AXIS_Y.get(ctx.lang)),
-        TextFont {
-            font: ctx.font.clone().into(),
-            font_size: 13.0.into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Anchor::BOTTOM_LEFT,
-        Transform::from_xyz(
-            layout.left - AXIS_GUTTER * 0.92,
-            layout.base + layout.height + 10.0,
-            1.0,
-        ),
+    // The names share the score line and the first decade's baseline, so the
+    // figure's two captions sit on rows of their own rather than drifting.
+    Run::new(AXIS_X.get(lang), Face::Ui, 13.0, theme::TEXT_DIM).draw(
+        ctx,
+        Vec2::new(layout.right(columns), layout.tick_line),
+        Anchor::East,
         ViewMarker::Evalue,
-    ));
+    );
+    Run::new(AXIS_Y.get(lang), Face::Ui, 13.0, theme::TEXT_DIM).draw(
+        ctx,
+        Vec2::new(
+            layout.left - AXIS_GUTTER * 0.92,
+            layout.base + layout.height + 2.0,
+        ),
+        Anchor::West,
+        ViewMarker::Evalue,
+    );
 
     // Every third power of ten: eight labels read; twenty-two would not.
     for power in (FLOOR_POWER..TOP_POWER).step_by(3) {
-        let text = if power == 0 {
+        let label = if power == 0 {
             "1".to_owned()
         } else {
             format!("1e{power}")
         };
-        ctx.commands.spawn((
-            Text2d::new(text),
-            TextFont {
-                font: ctx.mono.clone().into(),
-                font_size: 11.0.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER_RIGHT,
-            Transform::from_xyz(layout.left - 10.0, layout.grid_y(power), 1.0),
+        Run::new(&label, Face::Mono, 11.0, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::new(
+                layout.left - 10.0,
+                textgfx::baseline_of_middle(layout.grid_y(power), Face::Mono, 11.0),
+            ),
+            Anchor::East,
             ViewMarker::Evalue,
-        ));
+        );
     }
 
     // The cut, across the whole plot, labelled at its quiet end: the right
     // side is stubs at the floor, so a label there sits on nothing.
     let cut_y = layout.top_of(SIGNIFICANT);
     dashed_horizontal(ctx, layout, cut_y, theme::WARM);
-    ctx.commands.spawn((
-        Text2d::new(format!("{} {}", THRESHOLD.get(ctx.lang), "0.001")),
-        TextFont {
-            font: ctx.font.clone().into(),
-            font_size: 12.5.into(),
-            ..default()
-        },
-        TextColor(theme::WARM),
-        Anchor::CENTER_RIGHT,
-        Transform::from_xyz(layout.right(columns) - 4.0, cut_y + 14.0, 1.0),
+    Run::new(
+        &format!("{} {}", THRESHOLD.get(lang), "0.001"),
+        Face::Ui,
+        12.5,
+        theme::WARM,
+    )
+    .draw(
+        ctx,
+        Vec2::new(
+            layout.right(columns) - 4.0,
+            textgfx::baseline_of_middle(cut_y + 14.0, Face::Ui, 12.5),
+        ),
+        Anchor::East,
         ViewMarker::Evalue,
-    ));
+    );
 
     // The score in hand, from the axis to the top of the plot. Its label sits
     // at the head of the line: above the bars, which are already falling away
@@ -550,33 +550,19 @@ fn render(ctx: &mut BuildCtx, tail: &Tail, layout: Layout) {
     let score = tail.score();
     let x = layout.score_x(score);
     dashed_vertical(ctx, layout, x, theme::ACCENT);
-    ctx.commands.spawn((
-        Text2d::new(""),
-        TextFont {
-            font: ctx.font.clone().into(),
-            font_size: 13.0.into(),
-            ..default()
-        },
-        TextColor(theme::ACCENT),
-        Anchor::BOTTOM_CENTER,
-        Transform::from_xyz(x, layout.base + layout.height - 4.0, 1.0),
-        Part::Observed,
-        ViewMarker::Evalue,
-    ));
+    Run::new("", Face::Ui, 13.0, theme::ACCENT).draw(
+        ctx,
+        Vec2::new(x, layout.base + layout.height - 2.0),
+        Anchor::Center,
+        (Part::Observed, ViewMarker::Evalue),
+    );
 
-    ctx.commands.spawn((
-        Text2d::new(""),
-        TextFont {
-            font: ctx.font.clone().into(),
-            font_size: 15.0.into(),
-            ..default()
-        },
-        TextColor(theme::ACCENT),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(layout.left, layout.base - 52.0, 1.0),
-        Part::Readout,
-        ViewMarker::Evalue,
-    ));
+    Run::new("", Face::Ui, 15.0, theme::ACCENT).draw(
+        ctx,
+        Vec2::new(layout.readout_x, layout.readout_line),
+        Anchor::West,
+        (Part::Readout, ViewMarker::Evalue),
+    );
 }
 
 /// Bars sit at 0.4 and text at 1.0; the two rules go between, so they are drawn
@@ -686,7 +672,16 @@ pub fn sync(
                 if text.0 != wanted {
                     text.0 = wanted;
                 }
-                transform.translation.x = layout.score_x(score);
+                // Centred over a line that moves with the dial, and the label
+                // grows from "观测" to "观测 24": re-seat it on both.
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Ui,
+                    Vec2::new(layout.score_x(score), layout.base + layout.height - 2.0),
+                    Anchor::Center,
+                    13.0,
+                );
             }
             Part::Readout => {
                 let margin = score as i64 - needed as i64;
@@ -815,16 +810,25 @@ mod tests {
         assert_eq!(scientific(SIGNIFICANT), "0.001");
     }
 
-    /// Nothing is drawn outside the window, and the score's own line is inside
+    /// Nothing is drawn outside the frame, and the score's own line is inside
     /// the plot it divides.
     #[test]
-    fn the_plot_fits_inside_the_window() {
-        let window = Vec2::new(1600.0, 900.0);
-        let layout = Layout::compute(window, COLUMNS);
-        assert!(layout.left > -window.x * 0.5);
-        assert!(layout.right(COLUMNS) < window.x * 0.5);
-        assert!(layout.base > -window.y * 0.5);
-        assert!(layout.base + layout.height < window.y * 0.5);
+    fn the_plot_fits_inside_the_frame() {
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let layout = Layout::compute(&frame, COLUMNS);
+        assert!(layout.left > frame.canvas.min.x);
+        assert!(layout.right(COLUMNS) < frame.canvas.max.x);
+        assert!(layout.base > frame.canvas.min.y);
+        assert!(layout.base + layout.height < frame.canvas.max.y);
+        // The verdict is the frame's closing line, above the narration, and it
+        // starts where every other screen's last line starts.
+        assert!((layout.readout_line - frame.foot.closing).abs() < 1e-4);
+        assert!((layout.readout_x - frame.left()).abs() < 1e-4);
+        assert!(layout.readout_line < layout.base);
+        assert!(layout.readout_line > frame.canvas.min.y);
+        // The score numbers sit under the axis and clear the readout.
+        assert!(layout.tick_line < layout.base);
+        assert!(layout.tick_line > layout.readout_line + 10.0);
         let x = layout.score_x(24.0);
         assert!(x > layout.left && x < layout.right(COLUMNS));
         // And the cut's line falls between the top and the floor.
@@ -836,7 +840,7 @@ mod tests {
     /// decades and the smallest is the stub at the floor.
     #[test]
     fn the_scale_is_logarithmic() {
-        let layout = Layout::compute(Vec2::new(1600.0, 900.0), COLUMNS);
+        let layout = Layout::default();
         assert!(layout.ratio(1e-12) < 0.01);
         assert!(layout.ratio(1e10) > 0.99);
         assert!(layout.ratio(1e4) > 0.7 && layout.ratio(1e4) < 0.8);

@@ -17,14 +17,19 @@
 use std::any::Any;
 
 use bevy::prelude::*;
-use bevy::sprite::Anchor;
 use helixplay_core::fdr::{self, ALPHA, Example, Rule, Stage};
+use helixsvg::Anchor;
 
 use crate::cli::Options;
+use crate::layout::{Frame, Sheet};
 use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
+use crate::textgfx::{self, Face, Run};
 use crate::theme;
+
+/// The list, its axis and the answer column are one picture, so one sheet.
+const SHEET: Sheet = Sheet::Stage;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -35,7 +40,7 @@ pub static META: Meta = Meta {
         "0.05 管的是每一次检验，不是这张单子",
         "five percent is a promise per test, not per list",
     ),
-    sheet: crate::layout::Sheet::Board,
+    sheet: SHEET,
     category: Category::Probability,
     aliases: &[
         "fdr",
@@ -88,26 +93,28 @@ pub struct Board {
     pub id_x: f32,
     /// Right edge shared by the p-value column.
     pub p_x: f32,
-    /// Centre of the truth column.
+    /// Centre of the truth column, on the frame's right edge.
     pub truth_x: f32,
     /// Where `p = 1e-4` sits.
     pub plot_left: f32,
     /// Where `p = 1` sits.
     pub plot_right: f32,
-    /// Height of the panel heading.
-    pub head_y: f32,
-    /// Height of the column headings and the log ruler.
-    pub axis_y: f32,
+    /// Baseline of the screen's own heading.
+    pub title_line: f32,
+    /// Baseline of the column headings and the log ruler.
+    pub head_line: f32,
+    /// Baseline of the two cutoffs named on the axis, above the ruler.
+    pub cutoff_line: f32,
     /// Centre of the first row.
     pub top_y: f32,
     /// Distance between rows.
     pub row_gap: f32,
-    /// Height of the arithmetic line.
-    pub strip_y: f32,
-    /// Height of the line under it.
-    pub note_y: f32,
-    /// Height of the closing line.
-    pub closing_y: f32,
+    /// Baseline of the arithmetic line.
+    pub strip_line: f32,
+    /// Baseline of the line under it.
+    pub note_line: f32,
+    /// Baseline of the closing line.
+    pub closing_line: f32,
     /// Font size for ids, p-values and the truth column.
     pub text: f32,
     /// Font size for the rank and the ruler.
@@ -115,22 +122,44 @@ pub struct Board {
 }
 
 impl Board {
-    /// Places the list and the axis, clear of the title and statistics cards.
-    pub fn compute(_window: Vec2) -> Self {
+    /// Places the list and its axis on the stage, the three lines on the
+    /// frame's footer.
+    ///
+    /// One sheet, not two: the dots and the truth column are two more columns
+    /// of the same twenty rows, read left to right, so the axis takes every
+    /// pixel between the p column and the answer. Twenty rows is what decides
+    /// the pitch — the list is given the stage's whole height and the rows are
+    /// spread over it.
+    pub fn compute(frame: &Frame, count: usize) -> Self {
+        let stage = frame.stage;
+        let title_line = frame.head;
+        let head_line = title_line - 28.0;
+        let top_y = head_line - 24.0;
+        // The last row stops a clear line above the arithmetic: at 12 px of
+        // type on a 15 px pitch, anything closer reads as one more row.
+        let bottom = frame.foot.strip + 32.0;
+        let row_gap = if count > 1 {
+            ((top_y - bottom) / (count - 1) as f32).clamp(12.0, 21.0)
+        } else {
+            0.0
+        };
+        let truth_x = frame.safe.max.x - 26.0;
+        let plot_left = stage.min.x + 156.0;
         Self {
-            rank_x: -752.0,
-            id_x: -716.0,
-            p_x: -614.0,
-            truth_x: 556.0,
-            plot_left: -600.0,
-            plot_right: 470.0,
-            head_y: 322.0,
-            axis_y: 296.0,
-            top_y: 264.0,
-            row_gap: 19.0,
-            strip_y: -134.0,
-            note_y: -166.0,
-            closing_y: -204.0,
+            rank_x: stage.min.x,
+            id_x: stage.min.x + 54.0,
+            p_x: plot_left - 16.0,
+            truth_x,
+            plot_left,
+            plot_right: truth_x - 96.0,
+            title_line,
+            head_line,
+            cutoff_line: head_line + 16.0,
+            top_y,
+            row_gap,
+            strip_line: frame.foot.strip,
+            note_line: frame.foot.note,
+            closing_line: frame.foot.closing,
             text: 12.0,
             small: 11.0,
         }
@@ -139,6 +168,11 @@ impl Board {
     /// Centre of a row, counting ranks from one.
     pub fn row_y(&self, rank: usize) -> f32 {
         self.top_y - (rank - 1) as f32 * self.row_gap
+    }
+
+    /// Baseline of a row, shared by its rank, id, p and truth cell.
+    pub fn row_line(&self, rank: usize) -> f32 {
+        textgfx::baseline_of_middle(self.row_y(rank), Face::Mono, self.text)
     }
 
     /// Where a p-value sits on the log axis.
@@ -164,7 +198,7 @@ impl State {
         let index = 0;
         let trace = fdr::trace(fdr::EXAMPLES[index]);
         let window = Vec2::new(1600.0, 900.0);
-        let board = Board::compute(window);
+        let board = Board::compute(&Frame::of(window, SHEET), trace.count());
         Self {
             index,
             trace,
@@ -182,7 +216,7 @@ impl State {
     /// Rebuilds the run after the example changed.
     fn rebuild(&mut self) {
         self.trace = fdr::trace(self.example());
-        self.board = Board::compute(self.window);
+        self.board = Board::compute(&Frame::of(self.window, SHEET), self.trace.count());
         self.revision += 1;
     }
 }
@@ -346,7 +380,7 @@ impl Driver for State {
 
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.window = ctx.window;
-        self.board = Board::compute(ctx.window);
+        self.board = Board::compute(&Frame::of(ctx.window, SHEET), self.trace.count());
         draw(ctx, self);
     }
 
@@ -536,47 +570,38 @@ pub enum Part {
 
 fn draw(ctx: &mut BuildCtx, state: &State) {
     let board = state.board;
-    let font = ctx.font;
-    let mono = ctx.mono;
-    let commands = &mut *ctx.commands;
     let trace = &state.trace;
     let lang = ctx.lang;
     let count = trace.count();
 
     // Panel heading and column headings.
-    commands.spawn((
-        Text2d::new(match lang {
+    Run::new(
+        match lang {
             Lang::Zh => "二十个检验，按 p 排队",
             Lang::En => "twenty tests, queued by p",
-        }),
-        TextFont {
-            font: font.clone().into(),
-            font_size: (board.text * 1.15).into(),
-            ..default()
         },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.rank_x - 4.0, board.head_y, 1.0),
+        Face::Ui,
+        board.text * 1.15,
+        theme::TEXT_DIM,
+    )
+    .draw(
+        ctx,
+        Vec2::new(board.rank_x, board.title_line),
+        Anchor::West,
         ViewMarker::Fdr,
-    ));
+    );
     for (x, phrase, anchor) in [
-        (board.rank_x, RANK_HEAD, Anchor::CENTER_LEFT),
-        (board.id_x, TEST_HEAD, Anchor::CENTER_LEFT),
-        (board.p_x, P_HEAD, Anchor::CENTER_RIGHT),
-        (board.truth_x, TRUTH_HEAD, Anchor::CENTER),
+        (board.rank_x, RANK_HEAD, Anchor::West),
+        (board.id_x, TEST_HEAD, Anchor::West),
+        (board.p_x, P_HEAD, Anchor::East),
+        (board.truth_x, TRUTH_HEAD, Anchor::Center),
     ] {
-        commands.spawn((
-            Text2d::new(phrase.get(lang)),
-            TextFont {
-                font: font.clone().into(),
-                font_size: board.small.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
+        Run::new(phrase.get(lang), Face::Ui, board.small, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::new(x, board.head_line),
             anchor,
-            Transform::from_xyz(x, board.axis_y, 1.0),
             ViewMarker::Fdr,
-        ));
+        );
     }
 
     // The log ruler: one label per decade, plus the two flat cutoffs where
@@ -584,38 +609,36 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
     // them, so they are named on the axis and dotted down the rows.
     for power in 0..=4 {
         let value = 10f64.powi(LOG_MIN as i32 + power);
-        commands.spawn((
-            Text2d::new(format!("1e{}", LOG_MIN as i32 + power)),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: board.small.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM.with_alpha(0.8)),
+        let label = format!("1e{}", LOG_MIN as i32 + power);
+        Run::new(
+            &label,
+            Face::Mono,
+            board.small,
+            theme::TEXT_DIM.with_alpha(0.8),
+        )
+        .draw(
+            ctx,
+            Vec2::new(board.x_of(value), board.head_line),
+            // The first decade sits against the p column, so it grows to the
+            // right instead of running back over the last p-value.
             if power == 0 {
-                Anchor::CENTER_LEFT
+                Anchor::West
             } else {
-                Anchor::CENTER
+                Anchor::Center
             },
-            Transform::from_xyz(board.x_of(value), board.axis_y, 1.0),
             ViewMarker::Fdr,
-        ));
+        );
     }
     for (value, color) in [(trace.bonferroni(), theme::WARM), (ALPHA, theme::MISS)] {
-        commands.spawn((
-            Text2d::new(fdr::show_p(value)),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: board.small.into(),
-                ..default()
-            },
-            TextColor(color),
-            Anchor::CENTER,
-            Transform::from_xyz(board.x_of(value), board.axis_y - 15.0, 1.0),
+        let label = fdr::show_p(value);
+        Run::new(&label, Face::Mono, board.small, color).draw(
+            ctx,
+            Vec2::new(board.x_of(value), board.cutoff_line),
+            Anchor::Center,
             ViewMarker::Fdr,
-        ));
+        );
         for rank in 1..=count {
-            commands.spawn((
+            ctx.commands.spawn((
                 Sprite {
                     color,
                     custom_size: Some(Vec2::new(1.6, board.row_gap * 0.52)),
@@ -635,7 +658,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
         let b = Vec2::new(board.x_of(trace.cutoff_at(rank + 1)), board.row_y(rank + 1));
         let length = a.distance(b);
         let angle = (b.y - a.y).atan2(b.x - a.x);
-        commands.spawn((
+        ctx.commands.spawn((
             Sprite {
                 color: theme::ACCENT,
                 custom_size: Some(Vec2::new(length + 1.2, 1.8)),
@@ -648,84 +671,49 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
     }
 
     // The block behind the kept rows, and the band over the rank being tried.
-    commands.spawn((
-        Sprite {
-            color: Color::NONE,
-            custom_size: Some(Vec2::new(
-                board.plot_right - board.plot_left + 28.0,
-                board.row_gap,
-            )),
-            ..default()
-        },
-        Transform::from_xyz(
-            (board.plot_left + board.plot_right) / 2.0,
-            board.row_y(1),
-            0.35,
-        ),
-        Shape::Kept,
-        ViewMarker::Fdr,
-    ));
-    commands.spawn((
-        Sprite {
-            color: Color::NONE,
-            custom_size: Some(Vec2::new(
-                board.plot_right - board.plot_left + 28.0,
-                board.row_gap,
-            )),
-            ..default()
-        },
-        Transform::from_xyz(
-            (board.plot_left + board.plot_right) / 2.0,
-            board.row_y(1),
-            0.5,
-        ),
-        Shape::Cursor,
-        ViewMarker::Fdr,
-    ));
+    // Both start on the first row and are moved by `sync`.
+    let band = board.plot_right - board.plot_left + 28.0;
+    for (shape, z) in [(Shape::Kept, 0.35), (Shape::Cursor, 0.5)] {
+        ctx.commands.spawn((
+            Sprite {
+                color: Color::NONE,
+                custom_size: Some(Vec2::new(band, board.row_gap)),
+                ..default()
+            },
+            Transform::from_xyz(
+                (board.plot_left + board.plot_right) / 2.0,
+                board.row_y(1),
+                z,
+            ),
+            shape,
+            ViewMarker::Fdr,
+        ));
+    }
 
-    // The twenty rows: rank, id, p, marker, truth.
+    // The twenty rows: rank, id, p, marker, truth. One baseline per row, so
+    // the rank at 11 px and the values at 12 px sit on the same line.
     for rank in 1..=count {
         let y = board.row_y(rank);
-        commands.spawn((
-            Text2d::new(rank.to_string()),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: board.small.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(board.rank_x, y, 1.0),
-            Part::Rank { rank },
-            ViewMarker::Fdr,
-        ));
-        commands.spawn((
-            Text2d::new(String::new()),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: board.text.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_SECONDARY),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(board.id_x, y, 1.0),
-            Part::Id { rank },
-            ViewMarker::Fdr,
-        ));
-        commands.spawn((
-            Text2d::new(String::new()),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: board.text.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER_RIGHT,
-            Transform::from_xyz(board.p_x, y, 1.0),
-            Part::P { rank },
-            ViewMarker::Fdr,
-        ));
-        commands.spawn((
+        let line = board.row_line(rank);
+        Run::new(&rank.to_string(), Face::Mono, board.small, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::new(board.rank_x, line),
+            Anchor::West,
+            (Part::Rank { rank }, ViewMarker::Fdr),
+        );
+        Run::new("", Face::Mono, board.text, theme::TEXT_SECONDARY).draw(
+            ctx,
+            Vec2::new(board.id_x, line),
+            Anchor::West,
+            (Part::Id { rank }, ViewMarker::Fdr),
+        );
+        Run::new("", Face::Mono, board.text, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::new(board.p_x, line),
+            Anchor::East,
+            (Part::P { rank }, ViewMarker::Fdr),
+        );
+        ctx.commands.spawn((
             Sprite {
                 color: theme::TEXT_SECONDARY,
                 custom_size: Some(Vec2::new(8.0, 8.0)),
@@ -735,45 +723,37 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
             Shape::Dot { rank },
             ViewMarker::Fdr,
         ));
-        commands.spawn((
-            Text2d::new(String::new()),
-            TextFont {
-                font: font.clone().into(),
-                font_size: board.text.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_SECONDARY),
-            Anchor::CENTER,
-            Transform::from_xyz(board.truth_x, y, 1.0),
-            Part::Truth { rank },
-            ViewMarker::Fdr,
-        ));
+        Run::new("", Face::Ui, board.text, theme::TEXT_SECONDARY).draw(
+            ctx,
+            Vec2::new(board.truth_x, line),
+            Anchor::Center,
+            (Part::Truth { rank }, ViewMarker::Fdr),
+        );
     }
 
-    // The arithmetic line, its note, and the closing line.
+    // The arithmetic line, its note, and the closing line, on the frame's own
+    // footer so they sit where every other screen puts them.
     for (part, y, size, color) in [
         (
             Part::Strip,
-            board.strip_y,
+            board.strip_line,
             board.text * 1.08,
             theme::TEXT_SECONDARY,
         ),
-        (Part::Note, board.note_y, board.text, theme::TEXT_DIM),
-        (Part::Closing, board.closing_y, board.text, theme::TEXT_DIM),
+        (Part::Note, board.note_line, board.text, theme::TEXT_DIM),
+        (
+            Part::Closing,
+            board.closing_line,
+            board.text,
+            theme::TEXT_DIM,
+        ),
     ] {
-        commands.spawn((
-            Text2d::new(String::new()),
-            TextFont {
-                font: font.clone().into(),
-                font_size: size.into(),
-                ..default()
-            },
-            TextColor(color),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(board.rank_x - 4.0, y, 1.0),
-            part,
-            ViewMarker::Fdr,
-        ));
+        Run::new("", Face::Ui, size, color).draw(
+            ctx,
+            Vec2::new(board.rank_x, y),
+            Anchor::West,
+            (part, ViewMarker::Fdr),
+        );
     }
 }
 
@@ -783,7 +763,10 @@ pub fn sync(
     playback: Res<Playback>,
     loc: Res<Loc>,
     mut shapes: Query<(&Shape, &mut Sprite, &mut Transform)>,
-    mut parts: Query<(&Part, &mut Text2d, &mut TextColor), Without<Shape>>,
+    mut parts: Query<
+        (&Part, &mut Text2d, &mut TextColor, &mut Transform),
+        Without<Shape>,
+    >,
 ) {
     let Some(state) = demo.driver::<State>() else {
         return;
@@ -848,7 +831,7 @@ pub fn sync(
         }
     }
 
-    for (part, mut text, mut color) in &mut parts {
+    for (part, mut text, mut color, mut transform) in &mut parts {
         match *part {
             Part::Rank { rank } => {
                 color.0 = if stage == Stage::Walk && rank == step.examined {
@@ -882,6 +865,17 @@ pub fn sync(
                 } else {
                     theme::TEXT_DIM
                 };
+                // Right-aligned and born empty: an empty run measures zero
+                // wide, so a filled one would hang out past its column. Put it
+                // back on its edge every time it holds digits.
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Mono,
+                    Vec2::new(board.p_x, board.row_line(rank)),
+                    Anchor::East,
+                    board.text,
+                );
             }
             Part::Truth { rank } => {
                 let wanted = if stage == Stage::Report {
@@ -903,6 +897,16 @@ pub fn sync(
                 } else {
                     theme::MISS
                 };
+                // Centred, and empty until the report: same reason as the p
+                // column, in the other direction.
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Ui,
+                    Vec2::new(board.truth_x, board.row_line(rank)),
+                    Anchor::Center,
+                    board.text,
+                );
             }
             Part::Strip => {
                 let wanted = strip_text(trace, step, stage, lang);
@@ -1055,11 +1059,42 @@ mod tests {
 
     #[test]
     fn the_axis_puts_small_p_on_the_left() {
-        let board = Board::compute(Vec2::new(1600.0, 900.0));
+        let board = Board::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET), 20);
         assert!((board.x_of(1e-4) - board.plot_left).abs() < 0.01);
         assert!((board.x_of(1.0) - board.plot_right).abs() < 0.01);
         assert!(board.x_of(0.0025) < board.x_of(0.05));
         // A p-value smaller than the axis floor clamps instead of running off.
         assert!((board.x_of(1e-9) - board.plot_left).abs() < 0.01);
+    }
+
+    #[test]
+    fn the_rows_and_the_three_lines_do_not_collide() {
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let board = Board::compute(&frame, 20);
+        // The heading is the frame's first line, the columns are under it.
+        assert!((board.title_line - frame.head).abs() < 1e-4);
+        assert!(board.head_line < board.title_line);
+        // The cutoffs are named above the ruler they belong to, not on it.
+        assert!(board.cutoff_line > board.head_line);
+        assert!(board.row_y(1) < board.head_line);
+        // Twenty rows down to the frame's first footer line, every one of them
+        // above it: the last row's box must clear the arithmetic.
+        assert!(board.row_y(20) < board.row_y(1));
+        assert!(
+            board.row_line(20) - board.text > board.strip_line,
+            "the last row ({}) runs into the strip ({})",
+            board.row_line(20),
+            board.strip_line
+        );
+        assert!(board.strip_line > board.note_line);
+        assert!(board.note_line > board.closing_line);
+        assert!((board.closing_line - frame.foot.closing).abs() < 1e-4);
+        // The list starts on the frame's left edge and the answer column ends
+        // near its right one, with the axis taking what is between them.
+        assert!((board.rank_x - frame.left()).abs() < 1e-4);
+        assert!(frame.safe.max.x - board.truth_x < 40.0);
+        assert!(board.plot_right < board.truth_x);
+        assert!(board.plot_left > board.p_x);
+        assert!(board.plot_left < board.plot_right);
     }
 }
