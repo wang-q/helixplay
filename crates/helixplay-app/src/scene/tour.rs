@@ -7,12 +7,18 @@
 
 use bevy::prelude::*;
 use helixplay_core::tour::{EXAMPLES, TourFrom, TourTrace};
+use helixsvg::Anchor;
 
 use crate::cli::Options;
+use crate::layout::{Frame, Sheet};
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Demo, Driver, Meta, Phase, Scene, ViewMarker};
+use crate::textgfx::{self, Face, Run};
 use crate::theme;
+
+/// The grid is the picture: it takes the whole canvas.
+const SHEET: Sheet = Sheet::Stage;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -236,8 +242,12 @@ impl Driver for State {
     }
 
     fn build(&mut self, ctx: &mut BuildCtx) {
-        self.layout = TourLayout::compute(ctx.window, self.trace.rows, self.trace.cols);
-        render(ctx.commands, &self.trace, ctx.mono, self.layout);
+        self.layout = TourLayout::compute(
+            &Frame::of(ctx.window, SHEET),
+            self.trace.rows,
+            self.trace.cols,
+        );
+        render(ctx, &self.trace, self.layout);
     }
 
     fn as_any(&self) -> &dyn std::any::Any {
@@ -260,31 +270,49 @@ pub struct TourLayout {
 
 impl Default for TourLayout {
     fn default() -> Self {
-        Self::compute(Vec2::new(1600.0, 900.0), 3, 3)
+        Self::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET), 3, 3)
     }
 }
 
 impl TourLayout {
-    /// Centres the grid in the band left free by the HUD.
+    /// Centres the grid in the frame's canvas.
     ///
-    /// The band top clears the title block (26 + ~104 tall) and the stats panel,
-    /// the bottom clears the narrator and transport bar; `step` is capped by the
-    /// band so the whole grid — not just its first row — stays inside it.
-    pub fn compute(window: Vec2, rows: usize, cols: usize) -> Self {
+    /// `step` is capped by the canvas — width as well as height, with room under
+    /// the last row for its street weights — so the whole grid stays inside it.
+    pub fn compute(frame: &Frame, rows: usize, cols: usize) -> Self {
+        let canvas = frame.canvas;
         let rows = rows.max(1);
         let cols = cols.max(1);
-        let band_top = window.y * 0.5 - 145.0;
-        let band_bottom = -window.y * 0.5 + 200.0;
-        let band_h = (band_top - band_bottom).max(120.0);
-        let step = ((window.x - 240.0) / (cols - 1).max(1) as f32)
-            .min(band_h / ((rows - 1) as f32 + 0.36))
+        let step = (canvas.width() / (cols - 1).max(1) as f32)
+            .min(canvas.height() / ((rows - 1) as f32 + 0.36))
             .clamp(64.0, 200.0);
         let grid_h = step * (rows - 1) as f32;
-        let center_y = (band_top + band_bottom) * 0.5;
         Self {
             step,
-            source: Vec2::new(-step * (cols - 1) as f32 * 0.5, center_y + grid_h * 0.5),
+            source: Vec2::new(
+                canvas.center().x - step * (cols - 1) as f32 * 0.5,
+                canvas.center().y + grid_h * 0.5,
+            ),
         }
+    }
+
+    /// Size of the score written inside a vertex box.
+    pub fn score_text(&self) -> f32 {
+        (self.vertex_size() * 0.38).clamp(10.0, 17.0)
+    }
+
+    /// Size of a street weight.
+    pub fn label_text(&self) -> f32 {
+        (self.step * 0.12).clamp(9.0, 13.0)
+    }
+
+    /// Baseline of the score in vertex `(row, col)`.
+    pub fn score_line(&self, row: usize, col: usize) -> f32 {
+        textgfx::baseline_of_middle(
+            self.vertex(row, col).y,
+            Face::Mono,
+            self.score_text(),
+        )
     }
 
     /// Centre of vertex `(row, col)`.
@@ -341,84 +369,83 @@ const GREEDY_ROUTE: Color = Color::srgb(1.0, 0.36, 0.30);
 const STREET: Color = Color::srgba(0.50, 0.55, 0.65, 0.28);
 
 /// Spawns every entity of the tourist scene.
-fn render(
-    commands: &mut Commands,
-    trace: &TourTrace,
-    mono: &Handle<Font>,
-    layout: TourLayout,
-) {
+///
+/// Street weights hang off the middle of a street, score boxes are centred on
+/// their vertex; both are placed by a baseline, so a weight and a score at
+/// different sizes still sit on the line they were given.
+fn render(ctx: &mut BuildCtx, trace: &TourTrace, layout: TourLayout) {
     let box_size = layout.vertex_size();
-    let score_font = (box_size * 0.38).clamp(10.0, 17.0);
-    let label_font = (layout.step * 0.12).clamp(9.0, 13.0);
+    let score_font = layout.score_text();
+    let label_font = layout.label_text();
 
     for row in 0..trace.rows {
         for col in 0..trace.cols.saturating_sub(1) {
             let from = layout.vertex(row, col);
-            commands.spawn((
+            ctx.commands.spawn((
                 Sprite::from_color(STREET, Vec2::new(layout.step, 2.0)),
                 Transform::from_xyz(from.x + layout.step * 0.5, from.y, 0.0),
                 ViewMarker::Tour,
             ));
             let at = layout.east_label(row, col);
-            commands.spawn((
-                Text2d::new(trace.east[row * (trace.cols - 1) + col].to_string()),
-                TextFont {
-                    font: mono.clone().into(),
-                    font_size: label_font.into(),
-                    ..default()
-                },
-                TextColor(theme::TEXT_DIM),
-                Transform::from_xyz(at.x, at.y, 1.0),
-                Part::East(row, col),
-                ViewMarker::Tour,
-            ));
+            Run::new(
+                &trace.east[row * (trace.cols - 1) + col].to_string(),
+                Face::Mono,
+                label_font,
+                theme::TEXT_DIM,
+            )
+            .draw(
+                ctx,
+                Vec2::new(
+                    at.x,
+                    textgfx::baseline_of_middle(at.y, Face::Mono, label_font),
+                ),
+                Anchor::Center,
+                (Part::East(row, col), ViewMarker::Tour),
+            );
         }
     }
     for row in 0..trace.rows.saturating_sub(1) {
         for col in 0..trace.cols {
             let from = layout.vertex(row, col);
-            commands.spawn((
+            ctx.commands.spawn((
                 Sprite::from_color(STREET, Vec2::new(2.0, layout.step)),
                 Transform::from_xyz(from.x, from.y - layout.step * 0.5, 0.0),
                 ViewMarker::Tour,
             ));
             let at = layout.south_label(row, col);
-            commands.spawn((
-                Text2d::new(trace.south[row * trace.cols + col].to_string()),
-                TextFont {
-                    font: mono.clone().into(),
-                    font_size: label_font.into(),
-                    ..default()
-                },
-                TextColor(theme::TEXT_DIM),
-                Transform::from_xyz(at.x, at.y, 1.0),
-                Part::South(row, col),
-                ViewMarker::Tour,
-            ));
+            Run::new(
+                &trace.south[row * trace.cols + col].to_string(),
+                Face::Mono,
+                label_font,
+                theme::TEXT_DIM,
+            )
+            .draw(
+                ctx,
+                Vec2::new(
+                    at.x,
+                    textgfx::baseline_of_middle(at.y, Face::Mono, label_font),
+                ),
+                Anchor::Center,
+                (Part::South(row, col), ViewMarker::Tour),
+            );
         }
     }
 
     for row in 0..trace.rows {
         for col in 0..trace.cols {
             let center = layout.vertex(row, col);
-            commands.spawn((
+            ctx.commands.spawn((
                 Sprite::from_color(UNFILLED, Vec2::splat(box_size)),
                 Transform::from_xyz(center.x, center.y, 1.0),
                 Shape::Vertex(row, col),
                 ViewMarker::Tour,
             ));
-            commands.spawn((
-                Text2d::new(""),
-                TextFont {
-                    font: mono.clone().into(),
-                    font_size: score_font.into(),
-                    ..default()
-                },
-                TextColor(theme::TEXT),
-                Transform::from_xyz(center.x, center.y, 2.0),
-                Part::Score(row, col),
-                ViewMarker::Tour,
-            ));
+            Run::new("", Face::Mono, score_font, theme::TEXT).draw(
+                ctx,
+                Vec2::new(center.x, layout.score_line(row, col)),
+                Anchor::Center,
+                (Part::Score(row, col), ViewMarker::Tour),
+            );
         }
     }
 }
@@ -429,7 +456,7 @@ pub fn sync(
     playback: Res<Playback>,
     mut gizmos: Gizmos,
     mut shapes: Query<(&Shape, &mut Sprite)>,
-    mut parts: Query<(&Part, &mut Text2d, &mut TextColor)>,
+    mut parts: Query<(&Part, &mut Text2d, &mut TextColor, &mut Transform)>,
 ) {
     let Some(state) = demo.driver::<State>() else {
         return;
@@ -461,7 +488,7 @@ pub fn sync(
         };
     }
 
-    for (part, mut text, mut color) in &mut parts {
+    for (part, mut text, mut color, mut transform) in &mut parts {
         match *part {
             Part::Score(row, col) => {
                 let filled = trace.step_of(row, col) <= tick;
@@ -473,6 +500,16 @@ pub fn sync(
                 if text.0 != wanted {
                     text.0 = wanted;
                 }
+                // A score starts as an empty run, which measures zero wide; the
+                // centre has to be recomputed once the number is in.
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Mono,
+                    Vec2::new(layout.vertex(row, col).x, layout.score_line(row, col)),
+                    Anchor::Center,
+                    layout.score_text(),
+                );
                 let tone = if !filled {
                     theme::TEXT_DIM
                 } else if Some((row, col)) == current {
@@ -609,25 +646,32 @@ mod tests {
         assert!(last.contains("贪心 8"), "{last}");
     }
 
+    fn frame() -> Frame {
+        Frame::of(Vec2::new(1600.0, 900.0), SHEET)
+    }
+
     #[test]
-    fn the_grid_stays_between_the_hud_and_the_narrator() {
-        let window = Vec2::new(1600.0, 900.0);
+    fn the_grid_stays_inside_the_canvas() {
+        let frame = frame();
         for (rows, cols) in [(3, 3), (4, 3)] {
-            let layout = TourLayout::compute(window, rows, cols);
+            let layout = TourLayout::compute(&frame, rows, cols);
             let half = layout.vertex_size() * 0.5;
             let top = layout.vertex(0, 0).y + half;
             let bottom = layout.vertex(rows - 1, cols - 1).y - half;
-            let case = format!("{window:?} {rows}x{cols}");
-            // The title block ends 130 px below the top edge.
-            assert!(top <= window.y * 0.5 - 130.0, "{case} top {top}");
-            assert!(bottom >= -window.y * 0.5 + 190.0, "{case} bottom {bottom}");
+            let left = layout.vertex(0, 0).x - half;
+            let right = layout.vertex(0, cols - 1).x + half;
+            let case = format!("{rows}x{cols}");
+            assert!(top <= frame.canvas.max.y, "{case} top {top}");
+            assert!(bottom >= frame.canvas.min.y, "{case} bottom {bottom}");
+            assert!(left >= frame.canvas.min.x, "{case} left {left}");
+            assert!(right <= frame.canvas.max.x, "{case} right {right}");
             assert!(layout.step >= 64.0, "{case} step {}", layout.step);
         }
     }
 
     #[test]
     fn street_labels_sit_between_their_vertices() {
-        let layout = TourLayout::compute(Vec2::new(1600.0, 900.0), 3, 3);
+        let layout = TourLayout::compute(&frame(), 3, 3);
         let east = layout.east_label(0, 0);
         assert!(east.x > layout.vertex(0, 0).x);
         assert!(east.x < layout.vertex(0, 1).x);

@@ -132,7 +132,8 @@ the assembly skeleton view`（`ld` 屏 + `sbh` 的第三格旋钮，一次提交
     `dispersion`（`Board`，表贴左、图贴主区右、账本填右栏、三行取版式页脚）、
     **比对表的四个场景**（`dp` / `edit` / `align` 共用 `table.rs`，`splice` 借同一份
     `AlignLayout`）——表下那两行按画布底定位，四种表尺寸的答案落在同一高度（`LESSONS` §66），
-    以及 `change`（金额行 + 阶梯 + 币盘算一块，居中在画布上）。
+    以及 `change`（金额行 + 阶梯 + 币盘算一块，居中在画布上）、`tour`（网格居中在画布上，
+    街上的权重挂在自己的基线上）。
     其余屏的 `META.sheet` 是初判，迁到那一屏时再定。`--outline` 画区域边框，量的时候用；
     参考线只画两端 44 px（整屏线会压在字上，像删除线）。判据在 `LESSONS.md` §65。
   - `helixsvg/src/font.rs` + `assets/fonts/metrics.tsv`：正文的**字宽与升降部**从字体表来，
