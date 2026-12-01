@@ -9,18 +9,19 @@
 
 ## 0. 一句话状态
 
-四十八屏、十类、每屏一张讲义卡；`fmt` / `clippy -D warnings` / 全量测试三条闸门全绿，
-屏上的数字与讲义里的事实按 `trace` 逐条对过一遍（2026-12-01，`dispersion` / `linkage` /
-`lambda` 落地那一轮）。**讲义这一轴走完了**：十九讲读完，四个教学点全部落地（`REFERENCE.md` §2.15）；
+五十屏、十类、每屏一张讲义卡；`fmt` / `clippy -D warnings` / 全量测试三条闸门全绿，
+屏上的数字与讲义里的事实按 `trace` 逐条对过一遍（2026-12-01，`permutation` 与 `hwe`
+落地那一轮）。**讲义这一轴走完了**：十九讲读完，四个教学点全部落地（`REFERENCE.md` §2.15）；
 `pgr` 与 `nwr` 里能搬的都搬完了（清单在 §1.1 末段）。网页包在这一轮之后重编过一次
 （`tools/build_wasm.ps1 -Release`，2026-12-01，编得过，含三屏，双击 `dist-web/serve.cmd`
 即可）。浏览器里用户已手工看过几屏，不逐屏验收——场景还在完善，网页验收排在场景之后
 （§1.2 第一条）。
 
-**三屏都已提交，工作区干净**：`eaf3496 Add the dispersion, linkage and lambda screens`
-（三屏 + 三份 `REFERENCE.md` 新节 + 三节新教案 + README 三张配图，同样一次提交而不是三次：
+**`permutation` 与 `hwe` 都已落地、都还没提交。** 工作区里是这两屏的六个新文件与九份文档改动。
+上一次提交是 `eaf3496 Add the dispersion, linkage and lambda screens`
+（三屏 + 三份 `REFERENCE.md` 新节 + 三节新教案 + README 三张配图，一次提交而不是三次：
 它们共用 `scene/mod.rs` / `loc.rs` / `trace.rs` 与 `BASICS.md` 的重编号，拆开就没有能编译的
-中间态）。上一次提交是 `64f198d Add the multi-pattern, tree-likelihood and coalescent screens`
+中间态）。再上一次是 `64f198d Add the multi-pattern, tree-likelihood and coalescent screens`
 （三屏 + 八份文档 + 六行样例表）。再往前两屏：`d4d3b0f Add the population-differentiation
 screen`（含引文修正与十三类并成十类）与 `dbf0fca Add the per-column price table screen`。
 仓库没有 remote，只到本地，没有推送这一步。
@@ -113,7 +114,7 @@ Haldane 1919 与 Morton 1955（`REFERENCE.md` §32–§34），教案 `BASICS.md
 不依赖 Bevy 就测"为界。唯一一处破例是 `microbe` 与 `spectrum`：同一个模型、同一套绘制，
 `microbe.rs` 只有 META 与讲义，`Reading::{Haploid, Diploid}` 决定标哪一处、说哪一句。
 
-时间轴的**二十五种形状**（格数 + 1 / 合并次数 + 1 / 格数本身 / 动作数 + 1 /
+时间轴的**二十七种形状**（格数 + 1 / 合并次数 + 1 / 格数本身 / 动作数 + 1 /
 扫行 + 段 + 3 / 四段拼接（`poa`、`taxonomy`、`sketch`）/ 两遍各扫一遍（`chain`）/ 波次 + 1
 （`wave`）/ 列数 + 1 + 列数（`hmm`）/ 列数 × 6 + 2（`fitch`）/ 模式长度 + 2（`bwt`）/
 链数 + 2（`net`）/ 轮数 + 1（`quant`）/ read 数 + 2（`phase` 逐条连边、`phred` 逐条更新
@@ -127,7 +128,10 @@ Haldane 1919 与 Morton 1955（`REFERENCE.md` §32–§34），教案 `BASICS.md
 合并次数 + 2（`coalescent` 一次合并一拍，倒着走）/
 基因数 × 2 + 2（`dispersion` 先逐行量、再逐行读，共同值要等六行都量完）/
 格数 + 探测数 + 2（`lambda` 十六格各一拍，随后每拍把区间对折一次；没有正根时后半段整段
-不存在）/ 4 + 3 + 2 + 2（`linkage` 四类配子、三个重组率、两次换算））
+不存在）/ 4 + 3 + 2 + 2（`linkage` 四类配子、三个重组率、两次换算）/
+1 + 洗牌次数 + 2（`permutation` 一拍一次重抽样，零分布是数出来的，末两拍分开放"数完"与
+"报账"）/ 行数 + 亚群数 + 3（`hwe` 一行期望只算一次，再逐行读偏离，最后拆亚群；第二个样例
+没有亚群可拆，且期望各算各的））
 写在 `ARCHITECTURE.md` §3.7——改
 `tick` 语义前先读那一节，"填表最后一格与回溯第一格共用一个 tick"是这一层最容易出的错。
 **七屏没有时间轴**（`timeline_len = 1`，`replayable()` 为假）：两张频谱、密码子轮盘、
@@ -136,13 +140,14 @@ Haldane 1919 与 Morton 1955（`REFERENCE.md` §32–§34），教案 `BASICS.md
 没有、整块不画；显著性那屏只有库大小一格）。
 对照表（原来逐拍给什么 → 静止后靠什么说话）在 `ARCHITECTURE.md` §3.7，别在这里重抄一遍。
 
-**十类四十八屏**：遗传密码子（密码子轮、六种读框、为什么是二十）、基础（换零钱、曼哈顿游客）、
+**十类五十屏**：遗传密码子（密码子轮、六种读框、为什么是二十）、基础（换零钱、曼哈顿游客）、
 双序列比对（动态编程、编辑距离、打分矩阵、对数优势、每列一张表、序列比对、剪接联配、k-mer 种子、
 一次扫完、点阵与种子延伸、链化、net 层级、波前）、图谱与重排（部分酶切、
 排序反转、测序拼接）、
 距离、树与聚类（sketch 距离、系统发生树、邻接法、小简约、给树打分、k 均值、分类树）、多序列与结构（渐进式合并、共同 motif、部分序比对、RNA 二级结构）、
 基因组调查（细菌的频谱、k-mer 频谱）、概率模型（隐马氏、比对显著性、多重检验、
-转录本定量、重复之间的抖动、λ 从哪来）、变异与个体（碱基质量、单倍型定相）、
+转录本定量、重复之间的抖动、λ 从哪来、一个差算不算大）、变异与个体（碱基质量、单倍型定相、
+杂合子为什么少了）、
 进化与群体（同义与非同义、群体分化、树的来历、连锁与重组）。
 每屏在教什么、为什么这么切，看 `README.md` 的场景条目与 `BASICS.md` 的对应小节；从 Lopresti
 那套幻灯片里挑出来的几屏，选题依据与"取了哪几页、没取什么"在 `REFERENCE.md` §2.6–§2.14。
@@ -166,8 +171,21 @@ Haldane 1919 与 Morton 1955（`REFERENCE.md` §32–§34），教案 `BASICS.md
 三条已随 `eaf3496` 提交，三屏放一个提交：它们共用 `scene/mod.rs` / `loc.rs` / `trace.rs` 与
 `BASICS.md` 的重编号。
 
+**下一批两条都已落地、都还没提交。** 驳论在 `PLAN.md` §5、素材在 `REFERENCE.md` §35–§36、
+教案 `BASICS.md` §46–§47：
+
+- `permutation`（一个差算不算大）：Phipson & Smyth 2010。补"p 值的分母"——`fdr` 拿到一列 p
+  就截，没人演过那一列的第一个数。**多重检验没搬**（那是 `fdr`），成对 / 分层数据怎么洗也没
+  搬。讲义里真跑过一次：第 19 讲 p41–p43 的 Haig & Hurst 把密码子表洗一万次。
+- `hwe`（杂合子为什么少了）：Hardy 1908 / Weinberg 1908 / Wahlund 1928 + Wigginton 2005。
+  补"一个位点的三格频率"——变异与个体那一类此前只有 `phred` 与 `phase`。**`χ²` 只当读数**，
+  精确检验没搬；多位点合并也没搬（那是 `fst`）。**期望只算一拍**（三行共用），第二个样例
+  反过来讲"偏多"，顺带把"p 定了三格才定"讲全（全员杂合 ⇒ p = 0.500 ⇒ 期望 `(50, 100, 50)`）。
+- `jc69`（替换模型）判了缓：教学点与刚落地的 `linkage` 是同一个母题（反函数把会饱和的量变成
+  可加的），连着第四屏讲"修正"会腻。理由写在 `PLAN.md` §5 缓做那一条。
+
 上一屏 `profile` 的技巧仍在：HMMER 的 `globins4.sto` 取 18 列，驳论在 `PLAN.md` §5，
-依据是 Durbin–Eddy–Krogh–Mitchison 1998 第 5 章，它补的是 `BASICS.md` §47 留的那条空白。
+依据是 Durbin–Eddy–Krogh–Mitchison 1998 第 5 章，它补的是 `BASICS.md` §49 留的那条空白。
 
 **别名撞车这一次真踩到了。** `motif` 原来占着 `profile`，而 `Scene::from_option` 取第一个
 命中、撞车不报错——`every_scene_answers_its_own_example_list`（"场景名小写必须是自己的别名"）
@@ -323,7 +341,7 @@ Durbin 第 5 章与 HMMER、Aho & Corasick、Felsenstein、Kingman），素材�
    `cargo test --workspace` 三条全绿再动手。
 3. 画面核对是先看数字、再看图。要看画面就一次拍全，别一屏一条命令手跑（不是每轮必做）：
    ```powershell
-   powershell -ExecutionPolicy Bypass -File tools/shoot.ps1            # 四十八屏终态 + 每屏讲义卡 + 画廊 → shots/review/
+   powershell -ExecutionPolicy Bypass -File tools/shoot.ps1            # 五十屏终态 + 每屏讲义卡 + 画廊 → shots/review/
    powershell -ExecutionPolicy Bypass -File tools/shoot.ps1 -Set docs  # 刷新 docs/img/ 里 README 的配图
    powershell -ExecutionPolicy Bypass -File tools/shoot.ps1 -Set docs -Scene frames,kmer   # 只重拍变了的
    powershell -ExecutionPolicy Bypass -File tools/shoot.ps1 -Scene align,tree -En -NoBuild
@@ -553,10 +571,10 @@ Durbin 第 5 章与 HMMER、Aho & Corasick、Felsenstein、Kingman），素材�
   画面停在开场的 30 倍，统计面板却报 45 倍（第一版 45 倍截图里那座"双峰"就是这么来的）。
   现在先试 `current()` 再全表找，`the_view_finds_the_state_the_bar_edits` 钉住它。凡是"同一
   类型出现两次"的注册表，都要用这条路径取。
-- **画廊在 900 高度下要滚动**：四十八屏加十个分类标题已经超过抽屉的列表高度（`content_height`
+- **画廊在 900 高度下要滚动**：五十屏加十个分类标题已经超过抽屉的列表高度（`content_height`
   > `drawer.list`），`Drawer::fit` 于是贴着可用带封顶，列表靠滚轮与"打开时滚到当前行"来够
   最后一屏。`gallery` 的测试现在允许这两种情形（内容装得下就贴着内容长，装不下就封顶），
-  别再改回"必须不滚动"。行高与标题高是 starwhirl 那套（34 / 34），不要为了塞下四十八屏去调。
+  别再改回"必须不滚动"。行高与标题高是 starwhirl 那套（34 / 34），不要为了塞下五十屏去调。
 - **断点的"相邻"不分正反**：`reversal::gap_is_break` 用 `abs_diff != 1`。写成 `next == prev
   + 1` 会让递减的一段整段算断点，"距离 ≥ b/2"当场失效。测试已钉住，别在"简化"时改回去；
   来龙去脉见 `LESSONS.md` §16。

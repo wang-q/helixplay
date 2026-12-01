@@ -32,6 +32,7 @@ pub mod fitch;
 pub mod frames;
 pub mod fst;
 pub mod hmm;
+pub mod hwe;
 pub mod kmer;
 pub mod lambda;
 pub mod likelihood;
@@ -43,6 +44,7 @@ pub mod motif;
 pub mod msa;
 pub mod net;
 pub mod nj;
+pub mod permutation;
 pub mod phase;
 pub mod phred;
 pub mod poa;
@@ -156,6 +158,10 @@ pub enum Scene {
     Dispersion,
     /// Where the constant in the E value comes from: the root of the table.
     Lambda,
+    /// Whether a gap between two groups is a finding or a property of the split.
+    Permutation,
+    /// Why a genotype table can be short of heterozygotes for two reasons.
+    Hwe,
     /// How much a base is worth: the score behind every letter.
     Phred,
     /// Which copy of the chromosome each heterozygous allele came from.
@@ -306,6 +312,8 @@ pub enum Phase {
     Ratio,
     /// Borrowing a pooled value so one noisy row can be read against it.
     Pool,
+    /// Handing the labels out again to see what the gap would have been.
+    Draw,
 }
 
 /// What every scene publishes about itself: the gallery needs this without
@@ -335,7 +343,7 @@ impl Meta {
 }
 
 /// Every scene's metadata, in [`Scene::ALL`] order.
-pub static META: [&Meta; 48] = [
+pub static META: [&Meta; 50] = [
     &codon::META,
     &frames::META,
     &magic::META,
@@ -378,8 +386,10 @@ pub static META: [&Meta; 48] = [
     &quant::META,
     &dispersion::META,
     &lambda::META,
+    &permutation::META,
     &phred::META,
     &phase::META,
+    &hwe::META,
     &dnds::META,
     &fst::META,
     &coalescent::META,
@@ -388,7 +398,7 @@ pub static META: [&Meta; 48] = [
 
 impl Scene {
     /// Every scene, in the order the gallery lists them.
-    pub const ALL: [Scene; 48] = [
+    pub const ALL: [Scene; 50] = [
         Scene::Codon,
         Scene::Frames,
         Scene::Magic,
@@ -431,8 +441,10 @@ impl Scene {
         Scene::Quant,
         Scene::Dispersion,
         Scene::Lambda,
+        Scene::Permutation,
         Scene::Phred,
         Scene::Phase,
+        Scene::Hwe,
         Scene::Dnds,
         Scene::Fst,
         Scene::Coalescent,
@@ -685,7 +697,7 @@ pub trait Driver: Send + Sync {
 #[derive(Resource)]
 pub struct Demo {
     scene: Scene,
-    drivers: [Box<dyn Driver>; 48],
+    drivers: [Box<dyn Driver>; 50],
     /// Example id from the command line that matched nothing.
     pub unknown_example: Option<String>,
     /// `--param` name no scene took, reported once at startup.
@@ -743,8 +755,10 @@ impl Demo {
                 Box::new(quant::State::new(options)),
                 Box::new(dispersion::State::new(options)),
                 Box::new(lambda::State::new(options)),
+                Box::new(permutation::State::new(options)),
                 Box::new(phred::State::new(options)),
                 Box::new(phase::State::new(options)),
+                Box::new(hwe::State::new(options)),
                 Box::new(dnds::State::new(options)),
                 Box::new(fst::State::new(options)),
                 Box::new(coalescent::State::new(options)),
@@ -989,6 +1003,10 @@ pub enum ViewMarker {
     Dispersion,
     /// Entity belongs to the scoring grid and the curve it defines.
     Lambda,
+    /// Entity belongs to the value table and the strip of draws.
+    Permutation,
+    /// Entity belongs to the genotype table and the split panel.
+    Hwe,
     /// Entity belongs to the pileup and the belief panel.
     Phred,
     /// Entity belongs to the two haplotype rows and their read lines.
@@ -1089,6 +1107,8 @@ impl Plugin for ViewPlugin {
                 quant::sync.run_if(in_quant),
                 dispersion::sync.run_if(in_dispersion),
                 lambda::sync.run_if(in_lambda),
+                permutation::sync.run_if(in_permutation),
+                hwe::sync.run_if(in_hwe),
                 phred::sync.run_if(in_phred),
                 phase::sync.run_if(in_phase),
                 blosum::sync.run_if(in_blosum),
@@ -1230,6 +1250,16 @@ fn in_dispersion(demo: Res<Demo>) -> bool {
 /// True while the scoring table is open.
 fn in_lambda(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Lambda
+}
+
+/// True while the value table and its strip of draws are open.
+fn in_permutation(demo: Res<Demo>) -> bool {
+    demo.scene() == Scene::Permutation
+}
+
+/// True while the genotype table and its split panel are open.
+fn in_hwe(demo: Res<Demo>) -> bool {
+    demo.scene() == Scene::Hwe
 }
 
 /// True while the base-quality screen is open.
@@ -1676,6 +1706,8 @@ mod tests {
                 Category::Probability,
                 Category::Probability,
                 Category::Probability,
+                Category::Probability,
+                Category::Variation,
                 Category::Variation,
                 Category::Variation,
                 Category::Population,

@@ -66,6 +66,10 @@ use helixplay_core::fst::{
 use helixplay_core::hmm::{
     EXAMPLES as HMM_EXAMPLES, Example as HmmExample, trace as hmm_trace,
 };
+use helixplay_core::hwe::{
+    EXAMPLES as HWE_EXAMPLES, GENOTYPES as HWE_GENOTYPES, Population as HwePopulation,
+    Stage as HweStage, count as hwe_count, fixed as hwe_fixed, trace as hwe_trace,
+};
 use helixplay_core::kmer::{EXAMPLES as KMER_EXAMPLES, KmerTrace, Params as KmerParams};
 use helixplay_core::lambda::{
     CELLS as LAMBDA_CELLS, EXAMPLES as LAMBDA_EXAMPLES, LETTERS as LAMBDA_LETTERS,
@@ -92,6 +96,11 @@ use helixplay_core::motif::{
 use helixplay_core::msa::{EXAMPLES as MSA_EXAMPLES, MsaTrace};
 use helixplay_core::net::{EXAMPLES as NET_EXAMPLES, trace as net_trace};
 use helixplay_core::nj::{EXAMPLES as NJ_EXAMPLES, NjTrace};
+use helixplay_core::permutation::{
+    DRAWS as PERMUTATION_DRAWS, EXAMPLES as PERMUTATION_EXAMPLES,
+    GROUP as PERMUTATION_GROUP, Stage as PermutationStage, fixed as permutation_fixed,
+    signed as permutation_signed, trace as permutation_trace,
+};
 use helixplay_core::phase::{EXAMPLES as PHASE_EXAMPLES, trace as phase_trace};
 use helixplay_core::phred::{
     BASES as PHRED_BASES, EXAMPLES as PHRED_EXAMPLES, trace as phred_trace,
@@ -211,6 +220,15 @@ enum Command {
         #[arg(long, default_value = "phred-poll")]
         example: String,
     },
+    /// Print three populations at one allele frequency, and what each is short of.
+    Hwe {
+        /// Example id (see `examples`).
+        #[arg(long, default_value = "hwe-merged")]
+        example: String,
+        /// Print one line per tick.
+        #[arg(long)]
+        steps: bool,
+    },
     /// Print a block, the pairs counted in it, and the scores they give.
     Blosum {
         /// Example id (see `examples`).
@@ -242,6 +260,15 @@ enum Command {
     Coalescent {
         /// Example id (see `examples`).
         #[arg(long, default_value = "coalescent-eight")]
+        example: String,
+        /// Print one line per tick.
+        #[arg(long)]
+        steps: bool,
+    },
+    /// Print a permutation test: the draws, the count, and both denominators.
+    Permutation {
+        /// Example id (see `examples`).
+        #[arg(long, default_value = "permutation-separated")]
         example: String,
         /// Print one line per tick.
         #[arg(long)]
@@ -675,6 +702,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .ok_or_else(|| format!("unknown example '{example}'"))?;
             print_phred(entry);
         }
+        Command::Hwe { example, steps } => {
+            let entry = HWE_EXAMPLES
+                .iter()
+                .find(|entry| entry.id == example)
+                .ok_or_else(|| format!("unknown example '{example}'"))?;
+            print_hwe(entry, steps);
+        }
         Command::Blosum { example, steps } => {
             let entry = BLOSUM_EXAMPLES
                 .iter()
@@ -704,6 +738,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .find(|entry| entry.id == example)
                 .ok_or_else(|| format!("unknown example '{example}'"))?;
             print_coalescent(entry, steps);
+        }
+        Command::Permutation { example, steps } => {
+            let entry = PERMUTATION_EXAMPLES
+                .iter()
+                .find(|entry| entry.id == example)
+                .ok_or_else(|| format!("unknown example '{example}'"))?;
+            print_permutation(entry, steps);
         }
         Command::Lambda { example, steps } => {
             let entry = LAMBDA_EXAMPLES
@@ -1605,6 +1646,73 @@ fn examples() {
             coalescent_turns(last.depth),
             trace.histories()
         );
+    }
+    println!("permutation examples");
+    for entry in PERMUTATION_EXAMPLES {
+        let trace = permutation_trace(entry);
+        let last = trace.timeline_len() - 1;
+        let (all, reach) = trace.splits();
+        println!(
+            "  {:<22} {} / {:<26} gap {}, {} of {} reached, p {} vs {} (all {} splits: {})",
+            entry.id,
+            entry.zh,
+            entry.en,
+            permutation_signed(entry.observed()),
+            trace.reaching(last),
+            PERMUTATION_DRAWS,
+            permutation_fixed(trace.naive(last)),
+            permutation_fixed(trace.exact(last)),
+            all,
+            permutation_fixed(trace.enumerated())
+        );
+        let _ = reach;
+    }
+    println!("hwe examples");
+    for entry in &HWE_EXAMPLES {
+        let trace = hwe_trace(entry);
+        let first = &entry.rows[0];
+        println!(
+            "  {:<14} {} / {:<24} p {}, expected het {}, deficits {}",
+            entry.id,
+            entry.zh,
+            entry.en,
+            hwe_fixed(first.frequency() as i32),
+            hwe_count(first.expected_hetero()),
+            entry
+                .rows
+                .iter()
+                .map(|row| hwe_fixed(row.deficit()))
+                .collect::<Vec<_>>()
+                .join(" ")
+        );
+        if let Some(row) = trace.merged() {
+            let Some(parts) = row.parts else { continue };
+            let seen = parts
+                .iter()
+                .map(|counts| {
+                    let part = HwePopulation {
+                        zh: "",
+                        en: "",
+                        counts: *counts,
+                        parts: None,
+                    };
+                    format!(
+                        "{} (het {} short {}, chi2 {})",
+                        hwe_fixed(part.frequency() as i32),
+                        hwe_count(part.expected_hetero()),
+                        hwe_fixed(part.deficit()),
+                        hwe_fixed(part.chi_square() as i32)
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(" + ");
+            println!(
+                "                 pooled: deficit {} = F_ST {}",
+                hwe_fixed(row.deficit()),
+                hwe_fixed(row.between().unwrap_or(0) as i32)
+            );
+            println!("                 parts:  {seen}");
+        }
     }
     println!("lambda examples");
     for entry in LAMBDA_EXAMPLES {
@@ -4299,6 +4407,176 @@ fn print_likelihood(entry: &'static helixplay_core::likelihood::Example, steps: 
                 step.site,
                 likelihood_nats(step.running[0]),
                 likelihood_nats(step.running[1])
+            );
+        }
+    }
+}
+
+/// Prints the two group sums, every drawn gap, and both denominators.
+fn print_permutation(entry: &'static helixplay_core::permutation::Example, steps: bool) {
+    let trace = permutation_trace(entry);
+    let last = trace.timeline_len() - 1;
+    println!("example   {}  {}", entry.id, entry.en);
+    println!("question  {}", entry.question);
+    println!("          {}", entry.question_en);
+    println!();
+    let half = PERMUTATION_GROUP;
+    println!(
+        "groups    {} vs {}  ({} values each)",
+        entry.sum_first(),
+        entry.sum_second(),
+        half
+    );
+    println!("gap       {}", permutation_signed(entry.observed()));
+    print!("draws     ");
+    for index in 0..PERMUTATION_DRAWS {
+        print!("{} ", permutation_signed(trace.value_of(index)));
+    }
+    println!();
+    println!(
+        "reached   {} of {} draws",
+        trace.reaching(last),
+        PERMUTATION_DRAWS
+    );
+    println!(
+        "p         k/B = {}/{} = {}",
+        trace.reaching(last),
+        PERMUTATION_DRAWS,
+        permutation_fixed(trace.naive(last))
+    );
+    println!(
+        "          (k+1)/(B+1) = {}/{} = {}",
+        trace.reaching(last) + 1,
+        PERMUTATION_DRAWS + 1,
+        permutation_fixed(trace.exact(last))
+    );
+    println!(
+        "floor     {} draws cannot report below {}",
+        PERMUTATION_DRAWS,
+        permutation_fixed(trace.floor())
+    );
+    let (all, reach) = trace.splits();
+    println!(
+        "all       {} splits, {} reach the gap: {}/{} = {}",
+        all,
+        reach,
+        reach,
+        all,
+        permutation_fixed(trace.enumerated())
+    );
+    if steps {
+        println!();
+        println!("ticks");
+        for tick in 0..trace.timeline_len() {
+            let step = trace.step(tick);
+            let stage = match step.stage {
+                PermutationStage::Ask => "ask",
+                PermutationStage::Shuffle => "draw",
+                PermutationStage::Count => "count",
+                PermutationStage::Report => "report",
+            };
+            println!(
+                "  {tick:<3} {stage:<7} draw {} gap {} taken {} reached {}",
+                step.draw.map_or("-".to_owned(), |draw| draw.to_string()),
+                permutation_signed(step.value),
+                step.taken,
+                step.reaching
+            );
+        }
+    }
+}
+
+/// Prints the three genotype tables, the row they are all measured against, and
+/// the split when there is one.
+fn print_hwe(entry: &'static helixplay_core::hwe::Example, steps: bool) {
+    let trace = hwe_trace(entry);
+    let last = trace.timeline_len() - 1;
+    println!("example   {}  {}", entry.id, entry.en);
+    println!("question  {}", entry.question);
+    println!("          {}", entry.question_en);
+    println!();
+    println!(
+        "          {:<14} {:>5} {:>5} {:>5}  {:>5} {:>5} {:>7}",
+        "", "AA", "Aa", "aa", "p", "2pqn", "chi2"
+    );
+    for row in &entry.rows {
+        println!(
+            "          {:<14} {:>5} {:>5} {:>5}  {:>5} {:>5} {:>7}",
+            row.zh,
+            hwe_count(row.counts[0] as usize),
+            hwe_count(row.counts[1] as usize),
+            hwe_count(row.counts[2] as usize),
+            hwe_fixed(row.frequency() as i32),
+            hwe_count(row.expected_hetero()),
+            hwe_fixed(row.chi_square() as i32)
+        );
+    }
+    println!();
+    println!(
+        "expected  all three predict {} heterozygotes (2pq n, the same for a shared p)",
+        hwe_count(trace.reference().expected_hetero())
+    );
+    println!(
+        "short     {}",
+        entry
+            .rows
+            .iter()
+            .map(|row| format!("{} {}", row.zh, hwe_fixed(row.deficit())))
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
+    if let Some(row) = trace.merged() {
+        let parts = row.parts.unwrap_or([[0; HWE_GENOTYPES]; 2]);
+        println!(
+            "merged    deficit {} = F_ST {} between the subpopulations",
+            hwe_fixed(row.deficit()),
+            hwe_fixed(row.between().unwrap_or(0) as i32)
+        );
+        for (index, counts) in parts.iter().enumerate() {
+            let part = HwePopulation {
+                zh: "",
+                en: "",
+                counts: *counts,
+                parts: None,
+            };
+            println!(
+                "  part {}   {:>5} {:>5} {:>5}   p {}, het {}, short {}, chi2 {}",
+                index + 1,
+                hwe_count(counts[0] as usize),
+                hwe_count(counts[1] as usize),
+                hwe_count(counts[2] as usize),
+                hwe_fixed(part.frequency() as i32),
+                hwe_count(part.expected_hetero()),
+                hwe_fixed(part.deficit()),
+                hwe_fixed(part.chi_square() as i32)
+            );
+        }
+    } else {
+        println!("merged    nothing was pooled in this dataset");
+    }
+    if steps {
+        println!();
+        println!(
+            "ticks     {} of them, ending with {} rows read and {} parts open",
+            trace.timeline_len(),
+            trace.rows_read(last),
+            trace.parts_open(last)
+        );
+        for tick in 0..trace.timeline_len() {
+            let step = trace.step(tick);
+            let stage = match step.stage {
+                HweStage::Ask => "ask",
+                HweStage::Expect => "expect",
+                HweStage::Deviate => "read",
+                HweStage::Split => "split",
+                HweStage::Report => "report",
+            };
+            println!(
+                "  {tick:<3} {stage:<7} row {} part {} rows read {} parts open {}",
+                step.row.map_or("-".to_owned(), |row| row.to_string()),
+                step.part.map_or("-".to_owned(), |part| part.to_string()),
+                trace.rows_read(tick),
+                trace.parts_open(tick)
             );
         }
     }

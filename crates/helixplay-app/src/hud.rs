@@ -325,6 +325,7 @@ fn phase_text(demo: &Demo, tick: usize, len: usize, loc: &Loc) -> String {
         Phase::Score => loc.text(Key::PhaseScore),
         Phase::Spread => loc.text(Key::PhaseSpread),
         Phase::Seen => loc.text(Key::PhaseSeen),
+        Phase::Draw => loc.text(Key::PhaseDraw),
         Phase::Order => loc.text(Key::PhaseOrder),
         Phase::Classify => loc.text(Key::PhaseClassify),
         Phase::Correct => loc.text(Key::PhaseCorrect),

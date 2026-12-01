@@ -32,7 +32,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $exe = Join-Path $root 'target/debug/helixplay.exe'
 $clock = [System.Diagnostics.Stopwatch]::StartNew()
 
-$scenes = @('codon', 'frames', 'magic', 'change', 'tour', 'dp', 'edit', 'matrix', 'blosum', 'profile', 'align', 'splice', 'kmer', 'bwt', 'automaton', 'dotplot', 'chain', 'net', 'wave', 'digest', 'reversal', 'sbh', 'sketch', 'tree', 'nj', 'fitch', 'likelihood', 'cluster', 'taxonomy', 'motif', 'msa', 'poa', 'rna', 'cover', 'microbe', 'spectrum', 'hmm', 'evalue', 'quant', 'dispersion', 'lambda', 'fdr', 'dnds', 'fst', 'phred', 'phase', 'coalescent', 'linkage')
+$scenes = @('codon', 'frames', 'magic', 'change', 'tour', 'dp', 'edit', 'matrix', 'blosum', 'profile', 'align', 'splice', 'kmer', 'bwt', 'automaton', 'dotplot', 'chain', 'net', 'wave', 'digest', 'reversal', 'sbh', 'sketch', 'tree', 'nj', 'fitch', 'likelihood', 'cluster', 'taxonomy', 'motif', 'msa', 'poa', 'rna', 'cover', 'microbe', 'spectrum', 'hmm', 'evalue', 'quant', 'dispersion', 'lambda', 'permutation', 'hwe', 'fdr', 'dnds', 'fst', 'phred', 'phase', 'coalescent', 'linkage')
 $end = '9999'
 
 # README images. The align entry stops at tick 48, the last step of the filling
@@ -76,6 +76,8 @@ $docs = @(
     @{ File = 'dispersion.jpg'; Scene = 'dispersion'; Tick = $end }
     @{ File = 'lambda.jpg'; Scene = 'lambda'; Tick = $end }
     @{ File = 'linkage.jpg'; Scene = 'linkage'; Tick = $end }
+    @{ File = 'permutation.jpg'; Scene = 'permutation'; Tick = $end }
+    @{ File = 'hwe.jpg'; Scene = 'hwe'; Tick = $end }
     @{ File = 'motif.jpg'; Scene = 'motif'; Tick = $end }
     @{ File = 'sbh.jpg'; Scene = 'sbh'; Example = 'sbh-two'; Tick = $end }
     @{ File = 'edit.jpg'; Scene = 'edit'; Tick = $end }
