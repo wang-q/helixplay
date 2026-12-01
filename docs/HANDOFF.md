@@ -137,7 +137,8 @@ the assembly skeleton view`（`ld` 屏 + `sbh` 的第三格旋钮，一次提交
     残基共用一条基线；`Sheet` 由 `Board` 改成 `Stage`，判据见 `LESSONS.md` §67）、
     `fst`（两条条形图占满舞台剩下的宽度，卡片与账本搬进右栏并摊成一列六行，
     `LESSONS.md` §68）、`quant`（表贴左、三条柱用画布剩下的宽度，标题行落在 `frame.head`；
-    第一行该落哪条线见 `LESSONS.md` §69）。
+    第一行该落哪条线见 `LESSONS.md` §69）、`lambda`（网格贴左、代数栏从右边界往回量，
+    曲线占中间剩下的宽度，三行取版式页脚）。
     其余屏的 `META.sheet` 是初判，迁到那一屏时再定。`--outline` 画区域边框，量的时候用；
     参考线只画两端 44 px（整屏线会压在字上，像删除线）。判据在 `LESSONS.md` §65。
   - `helixsvg/src/font.rs` + `assets/fonts/metrics.tsv`：正文的**字宽与升降部**从字体表来，
@@ -156,7 +157,7 @@ the assembly skeleton view`（`ld` 屏 + `sbh` 的第三格旋钮，一次提交
   共用基线"在 `scene/nj.rs` 的 `a_value_fits_inside_its_cell` 与
   `a_row_puts_its_label_and_its_values_on_one_line` 里，都不必靠截图判断对错。
 - 下一步顺序：**逐屏把 `Text2d` 换成 `textgfx`，同时把这一屏接到版式上**（`fitch`、`nj`、
-  `dispersion`、比对表的四屏、`change`、`tour`、`profile`、`fst` 与 `quant` 已通，见上；剩下的屏一屏一屏来，
+  `dispersion`、比对表的四屏、`change`、`tour`、`profile`、`fst`、`quant` 与 `lambda` 已通，见上；剩下的屏一屏一屏来，
   `Run::draw` 换 `Text2d`
   之后按 `--screenshot` 核一遍——包围盒中心换成基线，文字整体上移 `(ascent − descent)/2` em，
   正文 0.4、等宽 0.335）→ tidy-tree / chronogram 两种布局。迁移时有三件事顺手一起做：

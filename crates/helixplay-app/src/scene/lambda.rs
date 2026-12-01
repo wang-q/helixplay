@@ -19,15 +19,17 @@
 use std::any::Any;
 
 use bevy::prelude::*;
-use bevy::sprite::Anchor;
 use helixplay_core::lambda::{
     self, CELLS, Example, LETTERS, START, Stage, column_of, row_of,
 };
+use helixsvg::Anchor;
 
 use crate::cli::Options;
+use crate::layout::{Frame, Sheet};
 use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
+use crate::textgfx::{self, Face, Run};
 use crate::theme;
 
 /// What the gallery and the subtitle call this scene.
@@ -76,6 +78,11 @@ const STAT_WIDTH: Phrase = Phrase::new("区间宽", "width");
 fn is_match(cell: usize) -> bool {
     row_of(cell) == column_of(cell)
 }
+
+/// Three blocks across one stage: the grid, the curve it is a slope of, and the
+/// algebra that skips the loop. None of them is a side panel, so the sheet is
+/// a single wide column.
+const SHEET: Sheet = Sheet::Stage;
 
 /// Where the table, the curve, the algebra and the three lines sit.
 #[derive(Clone, Copy)]
@@ -131,34 +138,115 @@ pub struct Board {
 }
 
 impl Board {
-    /// Places everything from the window size.
-    pub fn compute(_window: Vec2) -> Self {
+    /// Places the table, the plot and the algebra across the stage.
+    ///
+    /// The block hangs from the frame's heading line, and its three parts are
+    /// measured off the stage's edges: the grid from the left, the algebra
+    /// column from the right, the plot in what is left between them. The three
+    /// lines at the bottom are the sheet's footers, not another set of numbers.
+    pub fn compute(frame: &Frame) -> Self {
+        let stage = frame.stage;
+        let head_y = frame.head;
+        let label_x = stage.min.x;
+        let grid_left = label_x + 40.0;
+        let grid_top = head_y - 48.0;
+        let plot_x = label_x + 330.0;
+        let alg_x = stage.max.x - 540.0;
         Self {
-            label_x: -770.0,
-            head_y: 330.0,
-            grid_left: -730.0,
-            grid_top: 282.0,
+            label_x,
+            head_y,
+            grid_left,
+            grid_top,
             cell: 52.0,
-            letter_y: 296.0,
-            row_letter_x: -752.0,
-            sum_y: 26.0,
-            plot_x: -440.0,
-            plot_y: 78.0,
-            plot_w: 600.0,
+            letter_y: head_y - 34.0,
+            row_letter_x: label_x + 18.0,
+            sum_y: head_y - 304.0,
+            plot_x,
+            plot_y: head_y - 252.0,
+            plot_w: alg_x - plot_x - 60.0,
             plot_h: 250.0,
-            tick_y: 50.0,
-            read_y: 26.0,
-            alg_x: 230.0,
-            alg_head_y: 316.0,
-            alg_top: 278.0,
+            tick_y: head_y - 280.0,
+            read_y: head_y - 304.0,
+            alg_x,
+            alg_head_y: head_y - 14.0,
+            alg_top: head_y - 52.0,
             alg_gap: 40.0,
-            bracket_y: 88.0,
-            strip_y: -90.0,
-            note_y: -150.0,
-            closing_y: -215.0,
+            bracket_y: head_y - 242.0,
+            strip_y: frame.foot.strip,
+            note_y: frame.foot.note,
+            closing_y: frame.foot.closing,
             text: 19.0,
             small: 15.0,
         }
+    }
+
+    /// Baseline of the sheet's heading.
+    pub fn head_line(&self) -> f32 {
+        textgfx::baseline_of_middle(self.head_y, Face::Ui, self.text * 1.15)
+    }
+
+    /// Baseline of a cell's score.
+    pub fn value_line(&self, cell: usize) -> f32 {
+        textgfx::baseline_of_middle(self.cell_y(cell), Face::Mono, self.text * 1.1)
+    }
+
+    /// Baseline of the column letters over the grid.
+    pub fn letter_line(&self) -> f32 {
+        textgfx::baseline_of_middle(self.letter_y, Face::Mono, self.small)
+    }
+
+    /// Baseline of the row letter beside row `row`.
+    pub fn row_letter_line(&self, row: usize) -> f32 {
+        textgfx::baseline_of_middle(
+            self.grid_top - self.cell * (row as f32 + 0.5),
+            Face::Mono,
+            self.small,
+        )
+    }
+
+    /// Baseline of the "expected score" label, and of the number under it.
+    pub fn sum_head_line(&self) -> f32 {
+        textgfx::baseline_of_middle(self.sum_y + 30.0, Face::Ui, self.small)
+    }
+
+    /// Baseline of the running total.
+    pub fn sum_line(&self) -> f32 {
+        textgfx::baseline_of_middle(self.sum_y, Face::Mono, self.text * 1.3)
+    }
+
+    /// Baseline of the "1" beside the line at one.
+    pub fn plot_one_line(&self) -> f32 {
+        textgfx::baseline_of_middle(self.plot_y_of(1.0), Face::Mono, self.small)
+    }
+
+    /// Baseline of the two numbers under the axis.
+    pub fn tick_line(&self) -> f32 {
+        textgfx::baseline_of_middle(self.tick_y, Face::Mono, self.small)
+    }
+
+    /// Baseline of the algebra heading.
+    pub fn alg_head_line(&self) -> f32 {
+        textgfx::baseline_of_middle(self.alg_head_y, Face::Ui, self.small)
+    }
+
+    /// Baseline of algebra line `line`.
+    pub fn alg_line(&self, line: usize) -> f32 {
+        textgfx::baseline_of_middle(self.alg_y(line), Face::Ui, self.text)
+    }
+
+    /// Baseline of the line about the bracket.
+    pub fn bracket_line(&self) -> f32 {
+        textgfx::baseline_of_middle(self.bracket_y, Face::Mono, self.text)
+    }
+
+    /// Baseline of its heading.
+    pub fn bracket_head_line(&self) -> f32 {
+        textgfx::baseline_of_middle(self.bracket_y + 30.0, Face::Ui, self.small)
+    }
+
+    /// Baseline of the reading line under the plot.
+    pub fn read_line(&self) -> f32 {
+        textgfx::baseline_of_middle(self.read_y, Face::Ui, self.small * 1.05)
     }
 
     /// Centre of one cell.
@@ -224,7 +312,7 @@ impl State {
         let index = 0;
         let trace = lambda::trace(lambda::EXAMPLES[index]);
         let window = Vec2::new(1600.0, 900.0);
-        let board = Board::compute(window);
+        let board = Board::compute(&Frame::of(window, SHEET));
         Self {
             index,
             trace,
@@ -242,7 +330,7 @@ impl State {
     /// Rebuilds the walk after the table changed.
     fn rebuild(&mut self) {
         self.trace = lambda::trace(self.example());
-        self.board = Board::compute(self.window);
+        self.board = Board::compute(&Frame::of(self.window, SHEET));
         self.revision += 1;
     }
 }
@@ -385,7 +473,7 @@ impl Driver for State {
 
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.window = ctx.window;
-        self.board = Board::compute(ctx.window);
+        self.board = Board::compute(&Frame::of(ctx.window, SHEET));
         draw(ctx, self);
     }
 
@@ -676,112 +764,84 @@ pub enum Part {
 
 fn draw(ctx: &mut BuildCtx, state: &State) {
     let board = state.board;
-    let font = ctx.font;
-    let mono = ctx.mono;
     let lang = ctx.lang;
-    let commands = &mut *ctx.commands;
     let example = state.example();
 
-    commands.spawn((
-        Text2d::new(match lang {
+    Run::new(
+        match lang {
             Lang::Zh => "一张 4×4 的得分表",
             Lang::En => "one 4x4 scoring table",
-        }),
-        TextFont {
-            font: font.clone().into(),
-            font_size: (board.text * 1.15).into(),
-            ..default()
         },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.label_x - 4.0, board.head_y, 1.0),
+        Face::Ui,
+        board.text * 1.15,
+        theme::TEXT_DIM,
+    )
+    .draw(
+        ctx,
+        Vec2::new(board.label_x - 4.0, board.head_line()),
+        Anchor::West,
         ViewMarker::Lambda,
-    ));
+    );
 
-    // The grid: sixteen boxes, the scores in them, letters on both edges.
+    // The sixteen cells and their scores.
     for cell in 0..CELLS {
-        commands.spawn((
+        let center = Vec2::new(board.cell_x(cell), board.cell_y(cell));
+        ctx.commands.spawn((
             Sprite {
                 color: theme::GAP.with_alpha(0.16),
                 custom_size: Some(Vec2::splat(board.cell - 4.0)),
                 ..default()
             },
-            Transform::from_xyz(board.cell_x(cell), board.cell_y(cell), 0.4),
+            Transform::from_xyz(center.x, center.y, 0.4),
             Shape::Cell { cell },
             ViewMarker::Lambda,
         ));
-        commands.spawn((
-            Text2d::new(format!("{:+}", example.score(cell))),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: (board.text * 1.1).into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_SECONDARY),
-            Anchor::CENTER,
-            Transform::from_xyz(board.cell_x(cell), board.cell_y(cell), 1.0),
-            Part::Value { cell },
-            ViewMarker::Lambda,
-        ));
+        Run::new(
+            &format!("{:+}", example.score(cell)),
+            Face::Mono,
+            board.text * 1.1,
+            theme::TEXT_SECONDARY,
+        )
+        .draw(
+            ctx,
+            Vec2::new(center.x, board.value_line(cell)),
+            Anchor::Center,
+            (Part::Value { cell }, ViewMarker::Lambda),
+        );
     }
     for (index, letter) in LETTERS.iter().enumerate() {
         let offset = board.cell * (index as f32 + 0.5);
-        commands.spawn((
-            Text2d::new(*letter),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: board.small.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER,
-            Transform::from_xyz(board.grid_left + offset, board.letter_y, 1.0),
+        Run::new(letter, Face::Mono, board.small, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::new(board.grid_left + offset, board.letter_line()),
+            Anchor::Center,
             ViewMarker::Lambda,
-        ));
-        commands.spawn((
-            Text2d::new(*letter),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: board.small.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER_RIGHT,
-            Transform::from_xyz(board.row_letter_x, board.grid_top - offset, 1.0),
+        );
+        Run::new(letter, Face::Mono, board.small, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::new(board.row_letter_x, board.row_letter_line(index)),
+            Anchor::East,
             ViewMarker::Lambda,
-        ));
+        );
     }
 
     // The running total under the grid.
-    commands.spawn((
-        Text2d::new(SUM_HEAD.get(lang)),
-        TextFont {
-            font: font.clone().into(),
-            font_size: board.small.into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.grid_left, board.sum_y + 30.0, 1.0),
+    Run::new(SUM_HEAD.get(lang), Face::Ui, board.small, theme::TEXT_DIM).draw(
+        ctx,
+        Vec2::new(board.grid_left, board.sum_head_line()),
+        Anchor::West,
         ViewMarker::Lambda,
-    ));
-    commands.spawn((
-        Text2d::new(String::new()),
-        TextFont {
-            font: mono.clone().into(),
-            font_size: (board.text * 1.3).into(),
-            ..default()
-        },
-        TextColor(theme::TEXT),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.grid_left, board.sum_y, 1.0),
-        Part::Sum,
-        ViewMarker::Lambda,
-    ));
+    );
+    Run::new("", Face::Mono, board.text * 1.3, theme::TEXT).draw(
+        ctx,
+        Vec2::new(board.grid_left, board.sum_line()),
+        Anchor::West,
+        (Part::Sum, ViewMarker::Lambda),
+    );
 
     // The plot: its floor, the line at one, the curve, the bracket and the
     // probe.
-    commands.spawn((
+    ctx.commands.spawn((
         Sprite {
             color: theme::GAP.with_alpha(0.35),
             custom_size: Some(Vec2::new(board.plot_w, 1.4)),
@@ -791,7 +851,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
         ViewMarker::Lambda,
     ));
     let one = board.plot_y_of(1.0);
-    commands.spawn((
+    ctx.commands.spawn((
         Sprite {
             color: theme::GAP.with_alpha(0.8),
             custom_size: Some(Vec2::new(board.plot_w, 1.6)),
@@ -800,46 +860,28 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
         Transform::from_xyz(board.plot_x + board.plot_w / 2.0, one, 0.6),
         ViewMarker::Lambda,
     ));
-    commands.spawn((
-        Text2d::new("1"),
-        TextFont {
-            font: mono.clone().into(),
-            font_size: board.small.into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER_RIGHT,
-        Transform::from_xyz(board.plot_x - 10.0, one, 1.0),
+    Run::new("1", Face::Mono, board.small, theme::TEXT_DIM).draw(
+        ctx,
+        Vec2::new(board.plot_x - 10.0, board.plot_one_line()),
+        Anchor::East,
         ViewMarker::Lambda,
-    ));
+    );
     for (value, label) in [(0.0, "0"), (START, "2")] {
-        commands.spawn((
-            Text2d::new(label),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: board.small.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER,
-            Transform::from_xyz(board.plot_x_of(value), board.tick_y, 1.0),
+        Run::new(label, Face::Mono, board.small, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::new(board.plot_x_of(value), board.tick_line()),
+            Anchor::Center,
             ViewMarker::Lambda,
-        ));
+        );
     }
-    commands.spawn((
-        Text2d::new(AXIS_X.get(lang)),
-        TextFont {
-            font: font.clone().into(),
-            font_size: board.small.into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.plot_x + board.plot_w + 26.0, board.tick_y, 1.0),
+    Run::new(AXIS_X.get(lang), Face::Ui, board.small, theme::TEXT_DIM).draw(
+        ctx,
+        Vec2::new(board.plot_x + board.plot_w + 26.0, board.tick_line()),
+        Anchor::West,
         ViewMarker::Lambda,
-    ));
+    );
     for index in 0..SEGMENTS {
-        commands.spawn((
+        ctx.commands.spawn((
             Sprite {
                 color: Color::NONE,
                 custom_size: Some(Vec2::new(1.0, 2.0)),
@@ -850,7 +892,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
             ViewMarker::Lambda,
         ));
     }
-    commands.spawn((
+    ctx.commands.spawn((
         Sprite {
             color: Color::NONE,
             custom_size: Some(Vec2::new(1.0, 2.0)),
@@ -860,7 +902,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
         Shape::Bracket,
         ViewMarker::Lambda,
     ));
-    commands.spawn((
+    ctx.commands.spawn((
         Sprite {
             color: Color::NONE,
             custom_size: Some(Vec2::new(2.0, 1.0)),
@@ -870,7 +912,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
         Shape::Probe,
         ViewMarker::Lambda,
     ));
-    commands.spawn((
+    ctx.commands.spawn((
         Sprite {
             color: Color::NONE,
             custom_size: Some(Vec2::splat(11.0)),
@@ -883,108 +925,56 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
     ));
 
     // The algebra column and the line about the bracket.
-    commands.spawn((
-        Text2d::new(ALG_HEAD.get(lang)),
-        TextFont {
-            font: font.clone().into(),
-            font_size: board.small.into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.alg_x, board.alg_head_y, 1.0),
+    Run::new(ALG_HEAD.get(lang), Face::Ui, board.small, theme::TEXT_DIM).draw(
+        ctx,
+        Vec2::new(board.alg_x, board.alg_head_line()),
+        Anchor::West,
         ViewMarker::Lambda,
-    ));
+    );
     for line in 0..4 {
-        commands.spawn((
-            Text2d::new(String::new()),
-            TextFont {
-                font: font.clone().into(),
-                font_size: board.text.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_SECONDARY),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(board.alg_x, board.alg_y(line), 1.0),
-            Part::Algebra { line },
-            ViewMarker::Lambda,
-        ));
+        Run::new("", Face::Ui, board.text, theme::TEXT_SECONDARY).draw(
+            ctx,
+            Vec2::new(board.alg_x, board.alg_line(line)),
+            Anchor::West,
+            (Part::Algebra { line }, ViewMarker::Lambda),
+        );
     }
-    commands.spawn((
-        Text2d::new(String::new()),
-        TextFont {
-            font: font.clone().into(),
-            font_size: board.small.into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.alg_x, board.bracket_y + 30.0, 1.0),
-        Part::BracketHead,
-        ViewMarker::Lambda,
-    ));
-    commands.spawn((
-        Text2d::new(String::new()),
-        TextFont {
-            font: mono.clone().into(),
-            font_size: board.text.into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_SECONDARY),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.alg_x, board.bracket_y, 1.0),
-        Part::Bracket,
-        ViewMarker::Lambda,
-    ));
+    Run::new("", Face::Ui, board.small, theme::TEXT_DIM).draw(
+        ctx,
+        Vec2::new(board.alg_x, board.bracket_head_line()),
+        Anchor::West,
+        (Part::BracketHead, ViewMarker::Lambda),
+    );
+    Run::new("", Face::Mono, board.text, theme::TEXT_SECONDARY).draw(
+        ctx,
+        Vec2::new(board.alg_x, board.bracket_line()),
+        Anchor::West,
+        (Part::Bracket, ViewMarker::Lambda),
+    );
 
     // The reading line under the plot, and the three lines at the bottom.
-    for (part, x, y, size, color, anchor) in [
-        (
-            Part::Read,
-            board.plot_x,
-            board.read_y,
-            board.small * 1.05,
-            theme::TEXT_SECONDARY,
-            Anchor::CENTER_LEFT,
-        ),
+    Run::new("", Face::Ui, board.small * 1.05, theme::TEXT_SECONDARY).draw(
+        ctx,
+        Vec2::new(board.plot_x, board.read_line()),
+        Anchor::West,
+        (Part::Read, ViewMarker::Lambda),
+    );
+    for (part, y, size, color) in [
         (
             Part::Strip,
-            board.label_x - 4.0,
             board.strip_y,
             board.text * 1.08,
             theme::TEXT_SECONDARY,
-            Anchor::CENTER_LEFT,
         ),
-        (
-            Part::Note,
-            board.label_x - 4.0,
-            board.note_y,
-            board.text,
-            theme::TEXT_DIM,
-            Anchor::CENTER_LEFT,
-        ),
-        (
-            Part::Closing,
-            board.label_x - 4.0,
-            board.closing_y,
-            board.text,
-            theme::TEXT_DIM,
-            Anchor::CENTER_LEFT,
-        ),
+        (Part::Note, board.note_y, board.text, theme::TEXT_DIM),
+        (Part::Closing, board.closing_y, board.text, theme::TEXT_DIM),
     ] {
-        commands.spawn((
-            Text2d::new(String::new()),
-            TextFont {
-                font: font.clone().into(),
-                font_size: size.into(),
-                ..default()
-            },
-            TextColor(color),
-            anchor,
-            Transform::from_xyz(x, y, 1.0),
-            part,
-            ViewMarker::Lambda,
-        ));
+        Run::new("", Face::Ui, size, color).draw(
+            ctx,
+            Vec2::new(board.label_x - 4.0, y),
+            Anchor::West,
+            (part, ViewMarker::Lambda),
+        );
     }
 }
 
@@ -994,7 +984,10 @@ pub fn sync(
     playback: Res<Playback>,
     loc: Res<Loc>,
     mut shapes: Query<(&Shape, &mut Sprite, &mut Transform)>,
-    mut parts: Query<(&Part, &mut Text2d, &mut TextColor), Without<Shape>>,
+    mut parts: Query<
+        (&Part, &mut Text2d, &mut TextColor, &mut Transform),
+        Without<Shape>,
+    >,
 ) {
     let Some(state) = demo.driver::<State>() else {
         return;
@@ -1094,7 +1087,7 @@ pub fn sync(
         }
     }
 
-    for (part, mut text, mut color) in &mut parts {
+    for (part, mut text, mut color, mut transform) in &mut parts {
         match *part {
             Part::Value { cell } => {
                 color.0 = if step.cell == Some(cell) {
@@ -1115,6 +1108,14 @@ pub fn sync(
                 } else {
                     theme::WARM
                 };
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Mono,
+                    Vec2::new(board.grid_left, board.sum_line()),
+                    Anchor::West,
+                    board.text * 1.3,
+                );
             }
             Part::Algebra { line } => {
                 let wanted = algebra_text(trace, tick, line, lang);
@@ -1128,6 +1129,14 @@ pub fn sync(
                 } else {
                     theme::TEXT_SECONDARY
                 };
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Ui,
+                    Vec2::new(board.alg_x, board.alg_line(line)),
+                    Anchor::West,
+                    board.text,
+                );
             }
             Part::Bracket => {
                 // Mono font, so this line can only ever hold ASCII. When no
@@ -1146,6 +1155,14 @@ pub fn sync(
                     text.0 = wanted;
                 }
                 color.0 = theme::TEXT;
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Mono,
+                    Vec2::new(board.alg_x, board.bracket_line()),
+                    Anchor::West,
+                    board.text,
+                );
             }
             Part::BracketHead => {
                 let wanted = if trace.bracket(tick).is_some() {
@@ -1156,24 +1173,56 @@ pub fn sync(
                 if text.0 != wanted {
                     text.0 = wanted;
                 }
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Ui,
+                    Vec2::new(board.alg_x, board.bracket_head_line()),
+                    Anchor::West,
+                    board.small,
+                );
             }
             Part::Read => {
                 let wanted = read_text(trace, tick, lang);
                 if text.0 != wanted {
                     text.0 = wanted;
                 }
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Ui,
+                    Vec2::new(board.plot_x, board.read_line()),
+                    Anchor::West,
+                    board.small * 1.05,
+                );
             }
             Part::Strip => {
                 let wanted = strip_text(trace, tick, lang);
                 if text.0 != wanted {
                     text.0 = wanted;
                 }
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Ui,
+                    Vec2::new(board.label_x - 4.0, board.strip_y),
+                    Anchor::West,
+                    board.text * 1.08,
+                );
             }
             Part::Note => {
                 let wanted = note_text(trace, tick, lang);
                 if text.0 != wanted {
                     text.0 = wanted;
                 }
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Ui,
+                    Vec2::new(board.label_x - 4.0, board.note_y),
+                    Anchor::West,
+                    board.text,
+                );
             }
             Part::Closing => {
                 let wanted = if stage == Stage::Report {
@@ -1311,7 +1360,7 @@ mod tests {
 
     #[test]
     fn the_plain_curve_fits_and_the_dip_shows() {
-        let board = Board::compute(Vec2::new(1600.0, 900.0));
+        let board = Board::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET));
         let plain = EXAMPLES[0];
         // Every sampled point of every table has to land inside the frame,
         // even the ones the clamp is not needed for.
@@ -1350,7 +1399,7 @@ mod tests {
 
     #[test]
     fn the_bracket_narrows_inside_the_axis() {
-        let board = Board::compute(Vec2::new(1600.0, 900.0));
+        let board = Board::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET));
         for index in [0, 1] {
             let trace = lambda::trace(EXAMPLES[index]);
             let (low, high) = trace.bracket(trace.timeline_len() - 1).unwrap();
@@ -1362,7 +1411,7 @@ mod tests {
 
     #[test]
     fn the_columns_clear_the_lines_under_them() {
-        let board = Board::compute(Vec2::new(1600.0, 900.0));
+        let board = Board::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET));
         // The grid sits between the heading and the running total.
         assert!(board.grid_top < board.head_y);
         assert!(board.cell_y(15) > board.sum_y);
