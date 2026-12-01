@@ -14,16 +14,21 @@
 use std::any::Any;
 
 use bevy::prelude::*;
-use bevy::sprite::Anchor;
 use helixplay_core::linkage::{
     self, BOTH, Example, FIRST_ONLY, PARENTAL, SECOND_ONLY, Stage,
 };
+use helixsvg::Anchor;
 
 use crate::cli::Options;
+use crate::layout::{Frame, Sheet};
 use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
+use crate::textgfx::{self, Face, Run};
 use crate::theme;
+
+/// One picture: the data on the left, the arithmetic hanging off the right.
+const SHEET: Sheet = Sheet::Stage;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -34,7 +39,7 @@ pub static META: Meta = Meta {
         "重组率不能相加，距离可以",
         "recombination fractions do not add up; distances do",
     ),
-    sheet: crate::layout::Sheet::Stage,
+    sheet: SHEET,
     category: Category::Population,
     aliases: &["linkage", "recombination", "haldane", "lod", "chiasma"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
@@ -68,13 +73,34 @@ const HANDOUT_3: Phrase = Phrase::new(
     "The doubles have to come out twice: once because each was counted in both intervals, once because a double restores the outer pair. Haldane turns theta into crossovers, adds those, and walks back to the same 0.42.",
 );
 
+/// Room the arithmetic needs on the right: its longest line is
+/// `A-C counted directly = ...` at 628 px, measured in both languages by
+/// `the_derivation_fits_inside_the_stage`.
+const STEP_WIDTH: f32 = 660.0;
+/// Room between the class labels and the first segment of a glyph.
+const LABEL_GUTTER: f32 = 110.0;
+/// Room between a glyph's last segment and its count.
+const COUNT_GUTTER: f32 = 54.0;
+/// Room under the chromosome bar for its two interval labels.
+const BAR_DROP: f32 = 36.0;
+/// One gamete row to the next.
+const ROW_PITCH: f32 = 50.0;
+/// One derivation line to the next.
+const STEP_PITCH: f32 = 44.0;
+
 /// Where the chromosome, the four rows and the derivation sit.
+///
+/// The chromosome bar spans exactly the two intervals of a gamete glyph: the
+/// two segments under "区间一 / 区间二" are the same two stretches as the bar
+/// above them, and a reader can drop a vertical line from either. Before, the
+/// glyphs started 100 px right of where the bar did, so the two pictures were
+/// only related by the labels between them.
 #[derive(Clone, Copy)]
 pub struct Board {
     /// Left edge of the row labels and the heading.
-    pub label_x: f32,
-    /// Height of the heading.
-    pub head_y: f32,
+    pub left: f32,
+    /// Baseline of the screen's heading and of `算下来`.
+    pub head_line: f32,
     /// Height of the chromosome bar.
     pub chrome_y: f32,
     /// Left end of the chromosome.
@@ -97,16 +123,14 @@ pub struct Board {
     pub count_x: f32,
     /// Left edge of the derivation.
     pub step_x: f32,
-    /// Height of the derivation's first line.
+    /// Baseline of the derivation's first line.
     pub step_top: f32,
-    /// Distance between derivation lines.
-    pub step_gap: f32,
-    /// Height of the commentary line.
-    pub strip_y: f32,
-    /// Height of the line under it.
-    pub note_y: f32,
-    /// Height of the closing line.
-    pub closing_y: f32,
+    /// Baseline of the commentary line.
+    pub strip_line: f32,
+    /// Baseline of the line under it.
+    pub note_line: f32,
+    /// Baseline of the closing line.
+    pub closing_line: f32,
     /// Font size for values.
     pub text: f32,
     /// Font size for labels.
@@ -114,27 +138,43 @@ pub struct Board {
 }
 
 impl Board {
-    /// Places the chromosome, the rows and the lines under them.
-    pub fn compute(_window: Vec2) -> Self {
+    /// Places the chromosome, the rows and the lines under them from the frame.
+    pub fn compute(frame: &Frame) -> Self {
+        let stage = frame.stage;
+        let left = stage.min.x;
+        let right = stage.max.x;
+        // The arithmetic is measured from the right edge, because it is the
+        // block that cannot be squeezed: pin it to the left and its longest
+        // line runs off the end of the stage in English.
+        let step_x = (right - STEP_WIDTH).max(left);
+        let count_x = step_x - 60.0;
+        let glyph_left = left + LABEL_GUTTER;
+        // The glyphs and the bar share these two ends, so the intervals line
+        // up above and below the labels.
+        let glyph_right = (count_x - COUNT_GUTTER).max(glyph_left + 160.0);
+        let glyph_width = (glyph_right - glyph_left) * 0.5;
+
+        let chrome_y = frame.head - 60.0;
+        let interval_y = chrome_y - BAR_DROP;
+
         Self {
-            label_x: -770.0,
-            head_y: 330.0,
-            chrome_y: 250.0,
-            chrome_left: -760.0,
-            chrome_right: -220.0,
-            locus_y: 278.0,
-            interval_y: 210.0,
-            glyph_left: -660.0,
-            glyph_width: 128.0,
-            row_top: 142.0,
-            row_gap: 50.0,
-            count_x: -350.0,
-            step_x: 20.0,
-            step_top: 250.0,
-            step_gap: 44.0,
-            strip_y: -90.0,
-            note_y: -150.0,
-            closing_y: -215.0,
+            left,
+            head_line: frame.head,
+            chrome_y,
+            chrome_left: glyph_left,
+            chrome_right: glyph_right,
+            locus_y: chrome_y + 28.0,
+            interval_y,
+            glyph_left,
+            glyph_width,
+            row_top: interval_y - 48.0,
+            row_gap: ROW_PITCH,
+            count_x,
+            step_x,
+            step_top: frame.head - 44.0,
+            strip_line: frame.foot.strip,
+            note_line: frame.foot.note,
+            closing_line: frame.foot.closing,
             text: 20.0,
             small: 15.0,
         }
@@ -145,15 +185,30 @@ impl Board {
         self.row_top - index as f32 * self.row_gap
     }
 
+    /// Baseline shared by a row's label and its count.
+    pub fn row_line(&self, index: usize) -> f32 {
+        textgfx::baseline_of_middle(self.row_y(index), Face::Mono, self.text)
+    }
+
     /// Centre of a locus on the chromosome.
     pub fn locus_x(&self, index: usize) -> f32 {
         let span = self.chrome_right - self.chrome_left;
         self.chrome_left + span * index as f32 / 2.0
     }
 
-    /// Height of a derivation line.
-    pub fn step_y(&self, line: usize) -> f32 {
-        self.step_top - line as f32 * self.step_gap
+    /// Baseline of the three locus letters over the bar.
+    pub fn locus_line(&self) -> f32 {
+        textgfx::baseline_of_middle(self.locus_y, Face::Mono, self.text * 1.1)
+    }
+
+    /// Baseline of the two interval labels under the bar.
+    pub fn interval_line(&self) -> f32 {
+        textgfx::baseline_of_middle(self.interval_y, Face::Ui, self.small)
+    }
+
+    /// Baseline of derivation line `line`.
+    pub fn step_line(&self, line: usize) -> f32 {
+        self.step_top - line as f32 * STEP_PITCH
     }
 
     /// Centre of the left end of interval `index` of a gamete glyph.
@@ -177,7 +232,7 @@ impl State {
         let index = 0;
         let trace = linkage::trace(linkage::EXAMPLES[index]);
         let window = Vec2::new(1600.0, 900.0);
-        let board = Board::compute(window);
+        let board = Board::compute(&Frame::of(window, SHEET));
         Self {
             index,
             trace,
@@ -195,7 +250,7 @@ impl State {
     /// Rebuilds the run after the example changed.
     fn rebuild(&mut self) {
         self.trace = linkage::trace(self.example());
-        self.board = Board::compute(self.window);
+        self.board = Board::compute(&Frame::of(self.window, SHEET));
         self.revision += 1;
     }
 }
@@ -365,7 +420,7 @@ impl Driver for State {
 
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.window = ctx.window;
-        self.board = Board::compute(ctx.window);
+        self.board = Board::compute(&Frame::of(ctx.window, SHEET));
         draw(ctx, self);
     }
 
@@ -631,63 +686,72 @@ fn marks(theta: f64) -> usize {
     ((theta * 10.0).round() as usize).clamp(1, 9)
 }
 
+/// Writes `value` into `slot` only when it changed, so the text layout is not
+/// rebuilt on every tick.
+fn set_value(slot: &mut String, value: &str) {
+    if slot != value {
+        slot.clear();
+        slot.push_str(value);
+    }
+}
+
 fn draw(ctx: &mut BuildCtx, state: &State) {
     let board = state.board;
-    let font = ctx.font;
-    let mono = ctx.mono;
     let lang = ctx.lang;
-    let commands = &mut *ctx.commands;
     let trace = &state.trace;
+    let view = ViewMarker::Linkage;
 
-    commands.spawn((
-        Text2d::new(match lang {
+    // Two headings on the frame's first line: the picture on the left, the
+    // arithmetic at the split.
+    Run::new(
+        match lang {
             Lang::Zh => "一条染色体，三个位点",
             Lang::En => "one chromosome, three loci",
-        }),
-        TextFont {
-            font: font.clone().into(),
-            font_size: (board.text * 1.15).into(),
-            ..default()
         },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.label_x - 4.0, board.head_y, 1.0),
-        ViewMarker::Linkage,
-    ));
+        Face::Ui,
+        board.text * 1.15,
+        theme::TEXT_DIM,
+    )
+    .draw(
+        ctx,
+        Vec2::new(board.left, board.head_line),
+        Anchor::West,
+        view,
+    );
+    Run::new(STEP_HEAD.get(lang), Face::Ui, board.small, theme::TEXT_DIM).draw(
+        ctx,
+        Vec2::new(board.step_x, board.head_line),
+        Anchor::West,
+        view,
+    );
 
     // The chromosome and its three loci.
     let span = board.chrome_right - board.chrome_left;
-    commands.spawn((
+    ctx.commands.spawn((
         Sprite {
             color: theme::GAP.with_alpha(0.45),
             custom_size: Some(Vec2::new(span, 8.0)),
             ..default()
         },
         Transform::from_xyz(board.chrome_left + span / 2.0, board.chrome_y, 0.5),
-        ViewMarker::Linkage,
+        view,
     ));
     for (index, name) in LOCUS_NAMES.iter().enumerate() {
         let x = board.locus_x(index);
-        commands.spawn((
-            Text2d::new(*name),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: (board.text * 1.1).into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_SECONDARY),
-            Anchor::CENTER,
-            Transform::from_xyz(x, board.locus_y, 1.0),
-            ViewMarker::Linkage,
-        ));
-        commands.spawn((
+        Run::new(name, Face::Mono, board.text * 1.1, theme::TEXT_SECONDARY).draw(
+            ctx,
+            Vec2::new(x, board.locus_line()),
+            Anchor::Center,
+            view,
+        );
+        ctx.commands.spawn((
             Sprite {
                 color: theme::TEXT_SECONDARY,
                 custom_size: Some(Vec2::new(2.0, 18.0)),
                 ..default()
             },
             Transform::from_xyz(x, board.chrome_y, 1.0),
-            ViewMarker::Linkage,
+            view,
         ));
     }
     for index in 0..2 {
@@ -696,23 +760,14 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
         } else {
             SECOND_INTERVAL
         };
-        commands.spawn((
-            Text2d::new(phrase.get(lang)),
-            TextFont {
-                font: font.clone().into(),
-                font_size: board.small.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER,
-            Transform::from_xyz(
-                (board.locus_x(index) + board.locus_x(index + 1)) / 2.0,
-                board.interval_y,
-                1.0,
-            ),
-            ViewMarker::Linkage,
-        ));
-        commands.spawn((
+        let middle = (board.locus_x(index) + board.locus_x(index + 1)) / 2.0;
+        Run::new(phrase.get(lang), Face::Ui, board.small, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::new(middle, board.interval_line()),
+            Anchor::Center,
+            view,
+        );
+        ctx.commands.spawn((
             Sprite {
                 color: Color::NONE,
                 custom_size: Some(Vec2::new(
@@ -721,13 +776,9 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
                 )),
                 ..default()
             },
-            Transform::from_xyz(
-                (board.locus_x(index) + board.locus_x(index + 1)) / 2.0,
-                board.chrome_y,
-                0.3,
-            ),
+            Transform::from_xyz(middle, board.chrome_y, 0.3),
             Shape::Stretch { interval: index },
-            ViewMarker::Linkage,
+            view,
         ));
         // One diamond per crossover in ten gametes, spread across the stretch.
         let theta = if index == 0 {
@@ -739,7 +790,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
             let fraction = (mark as f32 + 0.5) / marks(theta) as f32;
             let x = board.locus_x(index)
                 + (board.locus_x(index + 1) - board.locus_x(index)) * fraction;
-            commands.spawn((
+            ctx.commands.spawn((
                 Sprite {
                     color: theme::WARM.with_alpha(0.85),
                     custom_size: Some(Vec2::new(11.0, 11.0)),
@@ -748,7 +799,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
                 Transform::from_xyz(x, board.chrome_y + 18.0, 1.1)
                     .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_4)),
                 Shape::Mark { interval: index },
-                ViewMarker::Linkage,
+                view,
             ));
         }
     }
@@ -756,21 +807,15 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
     // The four gamete classes: a label, a two-segment glyph, a count.
     for (class, name) in CLASS_NAMES.iter().enumerate() {
         let y = board.row_y(class);
-        commands.spawn((
-            Text2d::new(name.get(lang)),
-            TextFont {
-                font: font.clone().into(),
-                font_size: board.small.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(board.label_x, y, 1.0),
-            Part::Label { class },
-            ViewMarker::Linkage,
-        ));
+        let line = board.row_line(class);
+        Run::new(name.get(lang), Face::Ui, board.small, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::new(board.left, line),
+            Anchor::West,
+            (Part::Label { class }, view),
+        );
         for interval in 0..2 {
-            commands.spawn((
+            ctx.commands.spawn((
                 Sprite {
                     color: theme::GAP.with_alpha(0.35),
                     custom_size: Some(Vec2::new(board.glyph_width - 6.0, 9.0)),
@@ -778,96 +823,68 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
                 },
                 Transform::from_xyz(board.segment_x(interval), y, 0.8),
                 Shape::Segment { class, interval },
-                ViewMarker::Linkage,
+                view,
             ));
         }
-        commands.spawn((
-            Text2d::new(String::new()),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: board.text.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_SECONDARY),
-            Anchor::CENTER_RIGHT,
-            Transform::from_xyz(board.count_x, y, 1.0),
-            Part::Count { class },
-            ViewMarker::Linkage,
-        ));
+        Run::new("", Face::Mono, board.text, theme::TEXT_SECONDARY).draw(
+            ctx,
+            Vec2::new(board.count_x, line),
+            Anchor::East,
+            (Part::Count { class }, view),
+        );
     }
 
     // The band over the class under the cursor.
-    commands.spawn((
+    ctx.commands.spawn((
         Sprite {
             color: Color::NONE,
             custom_size: Some(Vec2::new(
-                board.count_x - board.label_x + 16.0,
+                board.count_x - board.left + 16.0,
                 board.row_gap,
             )),
             ..default()
         },
         Transform::from_xyz(
-            (board.label_x + board.count_x) / 2.0 + 8.0,
+            (board.left + board.count_x) / 2.0 + 8.0,
             board.row_y(0),
             0.4,
         ),
         Shape::Cursor,
-        ViewMarker::Linkage,
+        view,
     ));
 
     // The derivation on the right, one line per step.
-    commands.spawn((
-        Text2d::new(STEP_HEAD.get(lang)),
-        TextFont {
-            font: font.clone().into(),
-            font_size: board.small.into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.step_x, board.step_y(0) + 36.0, 1.0),
-        ViewMarker::Linkage,
-    ));
     for line in 0..6 {
-        commands.spawn((
-            Text2d::new(String::new()),
-            TextFont {
-                font: font.clone().into(),
-                font_size: board.text.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_SECONDARY),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(board.step_x, board.step_y(line), 1.0),
-            Part::Step { line },
-            ViewMarker::Linkage,
-        ));
+        Run::new("", Face::Ui, board.text, theme::TEXT_SECONDARY).draw(
+            ctx,
+            Vec2::new(board.step_x, board.step_line(line)),
+            Anchor::West,
+            (Part::Step { line }, view),
+        );
     }
 
     // The commentary, its note, and the closing line.
-    for (part, y, size, color) in [
+    for (part, line, size, color) in [
         (
             Part::Strip,
-            board.strip_y,
+            board.strip_line,
             board.text * 1.08,
             theme::TEXT_SECONDARY,
         ),
-        (Part::Note, board.note_y, board.text, theme::TEXT_DIM),
-        (Part::Closing, board.closing_y, board.text, theme::TEXT_DIM),
+        (Part::Note, board.note_line, board.text, theme::TEXT_DIM),
+        (
+            Part::Closing,
+            board.closing_line,
+            board.text,
+            theme::TEXT_DIM,
+        ),
     ] {
-        commands.spawn((
-            Text2d::new(String::new()),
-            TextFont {
-                font: font.clone().into(),
-                font_size: size.into(),
-                ..default()
-            },
-            TextColor(color),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(board.label_x - 4.0, y, 1.0),
-            part,
-            ViewMarker::Linkage,
-        ));
+        Run::new("", Face::Ui, size, color).draw(
+            ctx,
+            Vec2::new(board.left, line),
+            Anchor::West,
+            (part, view),
+        );
     }
 }
 
@@ -877,7 +894,10 @@ pub fn sync(
     playback: Res<Playback>,
     loc: Res<Loc>,
     mut shapes: Query<(&Shape, &mut Sprite, &mut Transform)>,
-    mut parts: Query<(&Part, &mut Text2d, &mut TextColor), Without<Shape>>,
+    mut parts: Query<
+        (&Part, &mut Text2d, &mut TextColor, &mut Transform),
+        Without<Shape>,
+    >,
 ) {
     let Some(state) = demo.driver::<State>() else {
         return;
@@ -943,7 +963,7 @@ pub fn sync(
         }
     }
 
-    for (part, mut text, mut color) in &mut parts {
+    for (part, mut text, mut color, mut transform) in &mut parts {
         match *part {
             Part::Label { class } => {
                 color.0 = if step.class == Some(class) {
@@ -960,14 +980,21 @@ pub fn sync(
                 } else {
                     String::new()
                 };
-                if text.0 != wanted {
-                    text.0 = wanted;
-                }
+                set_value(&mut text.0, &wanted);
                 color.0 = if step.class == Some(class) {
                     theme::TEXT
                 } else {
                     theme::TEXT_SECONDARY
-                };
+                }; // Built as an empty run and right-aligned on its column: the
+                // digits would otherwise grow out past it.
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Mono,
+                    Vec2::new(board.count_x, board.row_line(class)),
+                    Anchor::East,
+                    board.text,
+                );
             }
             Part::Step { line } => {
                 let wanted = step_text(trace, tick, line, lang);
@@ -1030,6 +1057,10 @@ mod tests {
         state.index = index;
         state.rebuild();
         state
+    }
+
+    fn board() -> Board {
+        Board::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET))
     }
 
     #[test]
@@ -1137,11 +1168,71 @@ mod tests {
 
     #[test]
     fn the_glyphs_and_the_chromosome_read_left_to_right() {
-        let board = Board::compute(Vec2::new(1600.0, 900.0));
+        let board = board();
         assert!(board.locus_x(0) < board.locus_x(1));
         assert!(board.locus_x(1) < board.locus_x(2));
         assert!(board.segment_x(0) < board.segment_x(1));
-        assert!(board.row_y(3) > board.strip_y);
-        assert!(board.step_y(5) > board.strip_y);
+        assert!(board.row_y(3) > board.strip_line);
+        assert!(board.step_line(5) > board.strip_line);
+    }
+
+    #[test]
+    fn the_bar_covers_exactly_the_two_segments_of_a_glyph() {
+        // The two pictures have to line up: drop a vertical from either end of
+        // the bar and it has to land on the matching end of a gamete glyph, and
+        // the seam between the two intervals has to be the same seam.
+        let board = board();
+        assert!((board.chrome_left - board.glyph_left).abs() < 1e-4);
+        assert!(
+            (board.chrome_right - (board.glyph_left + board.glyph_width * 2.0)).abs()
+                < 1e-4,
+            "{} {}",
+            board.chrome_right,
+            board.glyph_left + board.glyph_width * 2.0
+        );
+        // The middle locus sits on the seam between the two glyph segments.
+        let seam = (board.segment_x(0) + board.segment_x(1)) / 2.0;
+        assert!((board.locus_x(1) - seam).abs() < 1e-4);
+    }
+
+    #[test]
+    fn the_derivation_fits_inside_the_stage() {
+        // The arithmetic is the block that cannot be squeezed, so its longest
+        // line decides the split. Measured in both languages: the English
+        // `A-C counted directly = ...` is the widest at 628 px.
+        let state = state(0);
+        let trace = &state.trace;
+        let last = trace.timeline_len() - 1;
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let board = Board::compute(&frame);
+        let widest = (0..6)
+            .flat_map(|line| {
+                [Lang::Zh, Lang::En].map(|lang| {
+                    textgfx::width(
+                        &step_text(trace, last, line, lang),
+                        Face::Ui,
+                        board.text,
+                    )
+                })
+            })
+            .fold(0.0_f32, f32::max);
+        assert!(
+            board.step_x + widest <= frame.stage.max.x,
+            "widest line {widest} ends at {}",
+            board.step_x + widest
+        );
+    }
+
+    #[test]
+    fn the_classes_clear_the_derivation() {
+        let board = board();
+        assert!(board.count_x < board.step_x);
+        // The widest class name still ends before the first glyph segment.
+        let widest = CLASS_NAMES
+            .iter()
+            .flat_map(|phrase| [phrase.get(Lang::Zh), phrase.get(Lang::En)])
+            .map(|name| textgfx::width(name, Face::Ui, board.small))
+            .fold(0.0_f32, f32::max);
+        assert!(board.left + widest + 12.0 <= board.glyph_left, "{widest}");
     }
 }

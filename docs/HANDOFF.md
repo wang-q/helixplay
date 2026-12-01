@@ -148,7 +148,8 @@ the assembly skeleton view`（`ld` 屏 + `sbh` 的第三格旋钮，一次提交
     先按 `Board` 排过一版，中间空 240 px，判据见 `LESSONS.md` §72）、`permutation`（表与点阵
     一上一下占舞台、数出来的账本进右栏，轴铺满舞台宽、两端刻度改为靠里挂；三条页脚原来居中在
     整个屏幕上，与 `hwe` 是同一个毛病。组名与第一格的间距按英文最长的 `control` 量，
-    `LESSONS.md` §73）。
+    `LESSONS.md` §73）、`linkage`（染色体条与四个配子的两段方块改成共用端点——同一个量画两遍
+    就该对得上，见 `LESSONS.md` §74；推导那一列从右边缘往回量 660 px，因为不能压的是它）。
     其余屏的 `META.sheet` 是初判，迁到那一屏时再定。`--outline` 画区域边框，量的时候用；
     参考线只画两端 44 px（整屏线会压在字上，像删除线）。判据在 `LESSONS.md` §65。
   - `helixsvg/src/font.rs` + `assets/fonts/metrics.tsv`：正文的**字宽与升降部**从字体表来，
@@ -168,7 +169,7 @@ the assembly skeleton view`（`ld` 屏 + `sbh` 的第三格旋钮，一次提交
   `a_row_puts_its_label_and_its_values_on_one_line` 里，都不必靠截图判断对错。
 - 下一步顺序：**逐屏把 `Text2d` 换成 `textgfx`，同时把这一屏接到版式上**（`fitch`、`nj`、
   `dispersion`、比对表的四屏、`change`、`tour`、`profile`、`fst`、`quant`、`lambda`、`phred`、
-  `phase`、`hwe`、`bwt` 与 `permutation` 已通，见上；剩下的屏一屏一屏来，
+  `phase`、`hwe`、`bwt`、`permutation` 与 `linkage` 已通，见上；剩下的屏一屏一屏来，
   `Run::draw` 换 `Text2d`
   之后按 `--screenshot` 核一遍——包围盒中心换成基线，文字整体上移 `(ascent − descent)/2` em，
   正文 0.4、等宽 0.335）→ tidy-tree / chronogram 两种布局。迁移时有三件事顺手一起做：
