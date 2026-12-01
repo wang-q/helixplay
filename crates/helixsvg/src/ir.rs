@@ -136,6 +136,28 @@ impl Default for Style {
     }
 }
 
+/// Which of TeX's two formula styles a formula is set in.
+///
+/// The symbols are the same size either way; what changes is the inside. In
+/// `Inline`, a fraction's numerator and denominator drop a script level and a
+/// `\sum`'s limits sit to the right of it — that is what keeps a formula from
+/// growing sideways and vertically when it shares a line with prose. In
+/// `Display`, they get the room TeX gives a formula that stands alone.
+///
+/// The default is `Display`, which is the opposite of TeX's own default and
+/// deliberate: a figure has no lines of prose to sit inside, so a formula here
+/// is almost always a thing standing on its own. `Inline` is for the case that
+/// does look like a line — a label set beside a value, where the formula has to
+/// keep the height of the text next to it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum MathStyle {
+    /// TeX's display style: full-size fractions, limits stacked over and under.
+    #[default]
+    Display,
+    /// TeX's text style: smaller fractions, limits pushed to the side.
+    Inline,
+}
+
 /// Metrics of a typeset formula, in logical pixels.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct MathBox {
@@ -305,6 +327,8 @@ pub enum Item {
         size: f32,
         /// Colour.
         color: Rgba,
+        /// Display or inline.
+        style: MathStyle,
         /// Measured box.
         metrics: MathBox,
         /// Drawable pieces, in the formula's own frame.
@@ -380,16 +404,4 @@ impl Figure {
     pub fn size(&self) -> (f32, f32) {
         self.bounds.size()
     }
-}
-
-/// Rough advance width of a string, in logical pixels.
-///
-/// A placeholder until `assets/fonts/advances.tsv` exists: East Asian characters
-/// are taken as one em wide, everything else as 0.55 em. Only used for bounding
-/// boxes, never for placing one run against another.
-pub fn text_width(text: &str, size: f32) -> f32 {
-    text.chars()
-        .map(|c| if c.is_ascii() { 0.55 } else { 1.0 })
-        .sum::<f32>()
-        * size
 }

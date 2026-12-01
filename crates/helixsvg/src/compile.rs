@@ -2,7 +2,8 @@
 
 use std::collections::BTreeMap;
 
-use crate::ir::{Anchor, Arrow, Bounds, Cap, Figure, Item, P, Rgba, Style, text_width};
+use crate::font::{self, text_width};
+use crate::ir::{Anchor, Arrow, Bounds, Cap, Figure, Item, MathStyle, P, Rgba, Style};
 use crate::{math, palette, parse};
 use parse::{Coord, Diag, Key, Stmt, Value, nearest};
 
@@ -311,16 +312,31 @@ impl Compiler {
                     .color("color", &mut self.diags)
                     .flatten()
                     .unwrap_or(Rgba::rgb(0.95, 0.97, 1.0));
-                let _style = self.resolve_style(&mut keys);
+                let inline = keys.flag("inline", &mut self.diags);
+                let display = keys.flag("display", &mut self.diags);
                 let line = keys.first_line();
+                let style = if inline && display {
+                    self.diags.push(Diag {
+                        line,
+                        col: 1,
+                        msg: "`inline` 与 `display` 只能写一个".into(),
+                    });
+                    MathStyle::Inline
+                } else if inline {
+                    MathStyle::Inline
+                } else {
+                    MathStyle::Display
+                };
+                let _style = self.resolve_style(&mut keys);
                 self.report_leftovers(&keys);
-                match math::typeset(latex, size, color) {
+                match math::typeset(latex, size, color, style) {
                     Ok(set) => self.push(Item::Math {
                         pos,
                         anchor,
                         latex: latex.clone(),
                         size,
                         color,
+                        style,
                         metrics: set.metrics,
                         parts: set.parts,
                     }),
@@ -464,13 +480,23 @@ impl Compiler {
 
     fn report_leftovers(&mut self, keys: &Keys) {
         for k in &keys.items {
-            let hint = nearest(&k.name, &KEY_NAMES)
-                .map(|n| format!("，是不是 `{n}`？"))
-                .unwrap_or_default();
+            // Two different mistakes, two different sentences: a misspelling
+            // wants the nearest name, while a real key that this statement does
+            // not take wants to be told it is real. Without the split,
+            // `line … color=border` answered "未知的键 `color`，是不是 `color`？"
+            // -- the hint pointing at the word itself.
+            let msg = if KEY_NAMES.contains(&k.name.as_str()) {
+                format!("键 `{}` 不能用在这条语句上", k.name)
+            } else {
+                let hint = nearest(&k.name, &KEY_NAMES)
+                    .map(|n| format!("，是不是 `{n}`？"))
+                    .unwrap_or_default();
+                format!("未知的键 `{}`{}", k.name, hint)
+            };
             self.diags.push(Diag {
                 line: k.line,
                 col: k.col,
-                msg: format!("未知的键 `{}`{}", k.name, hint),
+                msg,
             });
         }
     }
@@ -550,9 +576,12 @@ fn item_bounds(item: &Item) -> Option<Bounds> {
         } => {
             let w = text_width(text, *size);
             let (x0, x1) = anchor_span(pos.x, w, *anchor);
+            // The em box, not the ink: a figure reserves room for the font,
+            // which leaves a little air above a Latin capital and none above
+            // an ideograph.
             Some(Bounds {
-                min: P::new(x0, pos.y - size * 0.22),
-                max: P::new(x1, pos.y + size * 0.78),
+                min: P::new(x0, pos.y - font::descent() * size),
+                max: P::new(x1, pos.y + font::ascent() * size),
             })
         }
         Item::Math {
@@ -625,10 +654,10 @@ fn mapped(item: Item, xf: Xf) -> Item {
 }
 
 /// Every key the language accepts, for the "did you mean" hint.
-pub const KEY_NAMES: [&str; 20] = [
+pub const KEY_NAMES: [&str; 22] = [
     "stroke", "fill", "width", "dash", "arrow", "cap", "opacity", "anchor", "size",
     "color", "name", "style", "at", "rotate", "scale", "radius", "gap", "depth", "mode",
-    "support",
+    "support", "inline", "display",
 ];
 
 struct Keys {
@@ -647,6 +676,24 @@ impl Keys {
     /// Removes every entry with this name and returns the first, so a key can be
     /// repeated by a style without the copy showing up as "unknown key". First
     /// wins, which is what makes statement keys override a referenced style.
+    /// A bare flag, e.g. `inline` in `math … inline;`.
+    ///
+    /// A flag written with a value (`inline=true`) is worth naming: every other
+    /// key here takes `name=value`, so the habit is easy to fall into.
+    fn flag(&mut self, name: &str, diags: &mut Vec<Diag>) -> bool {
+        let Some(k) = self.take(name) else {
+            return false;
+        };
+        if k.value.is_some() {
+            diags.push(Diag {
+                line: k.line,
+                col: k.col,
+                msg: format!("`{name}` 是裸标志，不写值"),
+            });
+        }
+        true
+    }
+
     fn take(&mut self, name: &str) -> Option<Key> {
         let mut found = None;
         self.items.retain(|k| {

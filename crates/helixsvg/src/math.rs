@@ -8,7 +8,9 @@
 //! the baseline at `y = height`. That flip is done here, once, and has nothing
 //! to do with the flip the SVG writer does for the whole figure.
 
-use crate::ir::{MathBox, MathPart, P, PathCmd, Rgba};
+use ratex_types::MathStyle as Engine;
+
+use crate::ir::{MathBox, MathPart, MathStyle, P, PathCmd, Rgba};
 
 /// A typeset formula, ready to be dropped into an SVG document.
 pub struct Fragment {
@@ -33,10 +35,23 @@ pub struct Typeset {
     pub parts: Vec<MathPart>,
 }
 
-fn box_of(latex: &str, ink: Rgba) -> Result<ratex_layout::LayoutBox, String> {
+fn box_of(
+    latex: &str,
+    ink: Rgba,
+    style: MathStyle,
+) -> Result<ratex_layout::LayoutBox, String> {
     check(latex)?;
     let nodes = ratex_parser::parse(latex).map_err(|e| format!("{e:?}"))?;
+    // The engine's `Text` is TeX's text style, which is the one an inline
+    // formula gets. Spelling the mapping here rather than re-exporting the
+    // engine's enum keeps the rest of the crate from learning eight style names
+    // it never uses.
+    let engine = match style {
+        MathStyle::Display => Engine::Display,
+        MathStyle::Inline => Engine::Text,
+    };
     let opts = ratex_layout::LayoutOptions::default()
+        .with_style(engine)
         .with_color(ratex_types::Color::new(ink.r, ink.g, ink.b, ink.a));
     Ok(ratex_layout::layout(&nodes, &opts))
 }
@@ -79,8 +94,13 @@ fn check(latex: &str) -> Result<(), String> {
 /// Measures a formula and cuts it into drawable pieces.
 ///
 /// One parse and one layout pass, so the box and the pieces can never disagree.
-pub fn typeset(latex: &str, size: f32, ink: Rgba) -> Result<Typeset, String> {
-    let b = box_of(latex, ink)?;
+pub fn typeset(
+    latex: &str,
+    size: f32,
+    ink: Rgba,
+    style: MathStyle,
+) -> Result<Typeset, String> {
+    let b = box_of(latex, ink, style)?;
     let list = ratex_layout::to_display_list(&b);
     // The engine works in em, y down, with the top of the box at y = 0. Our
     // frame is y up with the origin on the baseline.
@@ -185,19 +205,14 @@ pub fn typeset(latex: &str, size: f32, ink: Rgba) -> Result<Typeset, String> {
     })
 }
 
-/// Measures a formula.
-pub fn metrics(latex: &str, size: f32, ink: Rgba) -> Result<MathBox, String> {
-    let b = box_of(latex, ink)?;
-    Ok(MathBox {
-        width: b.width as f32 * size,
-        ascent: b.height as f32 * size,
-        descent: b.depth as f32 * size,
-    })
-}
-
 /// Typesets a formula into an SVG fragment.
-pub fn fragment(latex: &str, size: f32, ink: Rgba) -> Result<Fragment, String> {
-    let b = box_of(latex, ink)?;
+pub fn fragment(
+    latex: &str,
+    size: f32,
+    ink: Rgba,
+    style: MathStyle,
+) -> Result<Fragment, String> {
+    let b = box_of(latex, ink, style)?;
     let list = ratex_layout::to_display_list(&b);
     let opts = ratex_svg::SvgOptions {
         font_size: f64::from(size),
@@ -272,4 +287,52 @@ pub fn ttf_file(face: &str) -> Option<String> {
 pub fn font_bytes(face: &str) -> Option<Vec<u8>> {
     let name = ttf_file(face)?;
     ratex_katex_fonts::ttf_bytes(&name).map(std::borrow::Cow::into_owned)
+}
+
+/// A face's own vertical metrics, in em: `(ascent, descent)`.
+///
+/// Read from the file's `head` and `hhea` tables, because those are the numbers
+/// a text pipeline uses to put a baseline into a line box. They differ from face
+/// to face: `Main-Regular` is 0.903 / 0.272, `Math-Italic` 0.717 / 0.218. One
+/// number for all of them — which is what a renderer does by default — leaves
+/// the italic variable of `\varphi + 1` a third of a glyph below the digit
+/// beside it.
+///
+/// Plain `ttf` only: these files have no `ttcf` collection header.
+pub fn vertical(face: &str) -> Option<(f32, f32)> {
+    let bytes = font_bytes(face)?;
+    let upm = f32::from(u16_at(table(&bytes, b"head")?, 18)?);
+    let hhea = table(&bytes, b"hhea")?;
+    let ascent = f32::from(i16_at(hhea, 4)?);
+    let descent = f32::from(i16_at(hhea, 6)?);
+    if upm <= 0.0 {
+        return None;
+    }
+    Some((ascent / upm, -descent / upm))
+}
+
+/// Bytes of one table of an sfnt file.
+fn table<'a>(font: &'a [u8], tag: &[u8; 4]) -> Option<&'a [u8]> {
+    let count = u16_at(font, 4)? as usize;
+    for i in 0..count {
+        let record = 12 + i * 16;
+        if font.get(record..record + 4)? == tag.as_slice() {
+            let offset = u32_at(font, record + 8)? as usize;
+            let length = u32_at(font, record + 12)? as usize;
+            return font.get(offset..offset + length);
+        }
+    }
+    None
+}
+
+fn u16_at(b: &[u8], at: usize) -> Option<u16> {
+    Some(u16::from_be_bytes(b.get(at..at + 2)?.try_into().ok()?))
+}
+
+fn i16_at(b: &[u8], at: usize) -> Option<i16> {
+    Some(i16::from_be_bytes(b.get(at..at + 2)?.try_into().ok()?))
+}
+
+fn u32_at(b: &[u8], at: usize) -> Option<u32> {
+    Some(u32::from_be_bytes(b.get(at..at + 4)?.try_into().ok()?))
 }

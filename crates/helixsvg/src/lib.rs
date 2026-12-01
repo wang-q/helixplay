@@ -8,6 +8,7 @@
 //!
 //! Command line: `hxs`. Spec: `docs/HELIXSVG.md`. Renderer: `helixplay-app`.
 
+pub mod font;
 pub mod ir;
 pub mod math;
 pub mod newick;
@@ -19,7 +20,8 @@ pub mod tree;
 mod compile;
 
 pub use compile::{KEY_NAMES, compile};
+pub use font::text_width;
 pub use ir::{
-    Anchor, Arrow, Bounds, Cap, Figure, Item, MathBox, P, Rgba, Style, text_width,
+    Anchor, Arrow, Bounds, Cap, Figure, Item, MathBox, MathStyle, P, Rgba, Style,
 };
 pub use parse::{Diag, STATEMENTS};

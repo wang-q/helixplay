@@ -898,10 +898,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
         crate::mathgfx::label(
             ctx,
             latex,
-            Vec2::new(
-                board.ledger_x,
-                y - crate::mathgfx::ROW_CENTRE_EM * board.small,
-            ),
+            Vec2::new(board.ledger_x, y),
             board.small,
             theme::TEXT_DIM,
             ViewMarker::Dispersion,

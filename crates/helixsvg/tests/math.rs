@@ -5,6 +5,7 @@
 //! list of pieces with positions. These tests pin that list: which pieces, where,
 //! how big, and which face.
 
+use helixsvg::MathStyle;
 use helixsvg::ir::{MathPart, Rgba};
 use helixsvg::math;
 
@@ -22,7 +23,7 @@ fn glyphs(parts: &[MathPart]) -> Vec<(char, f32, f32, f32)> {
 
 #[test]
 fn subscripts_shrink_and_stay_on_the_baseline() {
-    let set = math::typeset("F_{ST}", 20.0, INK).expect("typeset");
+    let set = math::typeset("F_{ST}", 20.0, INK, MathStyle::Display).expect("typeset");
     let g = glyphs(&set.parts);
     assert_eq!(g.len(), 3, "{g:?}");
 
@@ -42,7 +43,8 @@ fn subscripts_shrink_and_stay_on_the_baseline() {
 
 #[test]
 fn a_fraction_has_a_bar_and_two_halves() {
-    let set = math::typeset(r"\frac{Var(p)}{2}", 20.0, INK).expect("typeset");
+    let set = math::typeset(r"\frac{Var(p)}{2}", 20.0, INK, MathStyle::Display)
+        .expect("typeset");
     let bars: Vec<_> = set
         .parts
         .iter()
@@ -80,7 +82,7 @@ fn pieces_stay_inside_the_measured_box() {
         r"10^{-50}",
         r"\Sigma m^{2}",
     ] {
-        let set = math::typeset(latex, size, INK).expect(latex);
+        let set = math::typeset(latex, size, INK, MathStyle::Display).expect(latex);
         assert!(set.metrics.width > 0.0 && set.metrics.ascent > 0.0);
         for part in &set.parts {
             let MathPart::Glyph { at, .. } = part else {
@@ -103,7 +105,8 @@ fn pieces_stay_inside_the_measured_box() {
 fn variables_are_italic_and_operators_are_not() {
     // The reason formulas cannot be set in the UI font: `Var` is upright, the
     // `p` inside it is not, and `=` is neither.
-    let set = math::typeset(r"\mathrm{Var}(p) = 1", 18.0, INK).expect("typeset");
+    let set = math::typeset(r"\mathrm{Var}(p) = 1", 18.0, INK, MathStyle::Display)
+        .expect("typeset");
     let faces: Vec<(char, String)> = set
         .parts
         .iter()
@@ -149,7 +152,8 @@ fn every_face_has_an_embedded_file() {
 fn a_part_can_be_an_outline() {
     // Braces really are outlines — 400-odd path commands of them — so the piece
     // list has to carry that shape even though most formulas never need it.
-    let set = math::typeset(r"\overbrace{1+2}", 18.0, INK).expect("typeset");
+    let set = math::typeset(r"\overbrace{1+2}", 18.0, INK, MathStyle::Display)
+        .expect("typeset");
     let paths = set
         .parts
         .iter()
@@ -162,7 +166,8 @@ fn a_part_can_be_an_outline() {
 fn a_radical_is_a_glyph_and_a_rule() {
     // Worth pinning: `\sqrt` is *not* an outline, so a renderer with no path
     // filler still draws it. The overbar is a rule, which is the only extra.
-    let set = math::typeset(r"\sqrt{2}", 18.0, INK).expect("typeset");
+    let set =
+        math::typeset(r"\sqrt{2}", 18.0, INK, MathStyle::Display).expect("typeset");
     let g = glyphs(&set.parts);
     assert!(g.iter().any(|(ch, _, _, _)| *ch == '√'), "根号字形: {g:?}");
     let bars = set
@@ -175,7 +180,8 @@ fn a_radical_is_a_glyph_and_a_rule() {
 
 #[test]
 fn a_stretchy_delimiter_picks_a_bigger_face() {
-    let set = math::typeset(r"\left(\frac{1}{2}\right)", 18.0, INK).expect("typeset");
+    let set = math::typeset(r"\left(\frac{1}{2}\right)", 18.0, INK, MathStyle::Display)
+        .expect("typeset");
     let faces: Vec<String> = set
         .parts
         .iter()
@@ -194,7 +200,102 @@ fn a_stretchy_delimiter_picks_a_bigger_face() {
 #[test]
 fn the_box_outside_is_still_the_figures_business() {
     for bad in [r"\color{red} x", r"\Huge x", r"\text{x}"] {
-        let err = math::typeset(bad, 12.0, INK).expect_err(bad);
+        let err = math::typeset(bad, 12.0, INK, MathStyle::Display).expect_err(bad);
         assert!(err.contains("公式"), "{bad}: {err}");
     }
+}
+
+/// The measured box of the first (and only) formula a source compiles to.
+fn boxed(src: &str) -> helixsvg::MathBox {
+    let figure = helixsvg::compile(src).unwrap_or_else(|d| panic!("{src}: {d:?}"));
+    match figure.items.first() {
+        Some(helixsvg::Item::Math { metrics, .. }) => *metrics,
+        other => panic!("expected one formula, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_sum_stacks_its_limits_only_when_it_stands_alone() {
+    // Display style puts the limits over and under the operator; text style
+    // pushes them to its right. So the standing formula is taller and the
+    // inline one is wider — the same formula, two shapes.
+    let display = boxed(r#"math (0, 0) "\sum_{i=1}^{n} x_{i}" size=20;"#);
+    let inline = boxed(r#"math (0, 0) "\sum_{i=1}^{n} x_{i}" inline size=20;"#);
+    assert!(
+        display.ascent > inline.ascent + 2.0,
+        "display {} vs inline {}",
+        display.ascent,
+        inline.ascent
+    );
+    assert!(
+        display.width < inline.width - 1.0,
+        "display {} vs inline {}",
+        display.width,
+        inline.width
+    );
+}
+
+#[test]
+fn a_fraction_is_full_size_when_display_and_cramped_when_inline() {
+    let display = boxed(r#"math (0, 0) "\frac{a}{b}" size=20;"#);
+    let inline = boxed(r#"math (0, 0) "\frac{a}{b}" inline size=20;"#);
+    assert!(
+        display.ascent > inline.ascent + 1.0,
+        "display {} vs inline {}",
+        display.ascent,
+        inline.ascent
+    );
+    assert!(
+        display.descent > inline.descent + 1.0,
+        "display {} vs inline {}",
+        display.descent,
+        inline.descent
+    );
+}
+
+#[test]
+fn a_formula_stands_alone_unless_it_asks_for_inline() {
+    // The default is display, which is the opposite of TeX's own default: a
+    // figure has no prose line to sit inside.
+    let plain = boxed(r#"math (0, 0) "\sum_{i=1}^{n} x_{i}";"#);
+    let explicit = boxed(r#"math (0, 0) "\sum_{i=1}^{n} x_{i}" display;"#);
+    assert!((plain.ascent - explicit.ascent).abs() < 1e-6);
+    assert!((plain.descent - explicit.descent).abs() < 1e-6);
+    assert!((plain.width - explicit.width).abs() < 1e-6);
+    let inline = boxed(r#"math (0, 0) "\sum_{i=1}^{n} x_{i}" inline;"#);
+    assert!(plain.ascent > inline.ascent + 2.0);
+}
+
+#[test]
+fn inline_and_display_together_are_named() {
+    let diags =
+        helixsvg::compile(r#"math (0, 0) "x" inline display;"#).expect_err("both");
+    assert!(
+        diags.iter().any(|d| d.msg.contains("只能写一个")),
+        "{diags:?}"
+    );
+}
+
+#[test]
+fn a_flag_with_a_value_is_not_a_key() {
+    let diags = helixsvg::compile(r#"math (0, 0) "x" inline=true;"#).expect_err("value");
+    assert!(diags.iter().any(|d| d.msg.contains("裸标志")), "{diags:?}");
+}
+
+#[test]
+fn each_face_states_its_own_baseline() {
+    // `hhea`, in em. Two faces, two different numbers — which is the whole
+    // reason one `BASELINE_EM` for the family was wrong: an italic variable and
+    // a roman digit do not sit on the same line when they share it.
+    let (ascent, descent) =
+        helixsvg::math::vertical("Main-Regular").expect("Main-Regular");
+    assert!((ascent - 0.903).abs() < 1e-4, "{ascent}");
+    assert!((descent - 0.272).abs() < 1e-4, "{descent}");
+    let (ascent, descent) =
+        helixsvg::math::vertical("Math-Italic").expect("Math-Italic");
+    assert!((ascent - 0.717).abs() < 1e-4, "{ascent}");
+    assert!((descent - 0.218).abs() < 1e-4, "{descent}");
+    // A name with no embedded file has no metrics, and says so rather than
+    // borrowing another face's.
+    assert!(helixsvg::math::vertical("Cjk-Regular").is_none());
 }

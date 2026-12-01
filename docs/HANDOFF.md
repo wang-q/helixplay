@@ -98,26 +98,42 @@ the assembly skeleton view`（`ld` 屏 + `sbh` 的第三格旋钮，一次提交
 - 规格：`docs/HELIXSVG.md`（白名单的正式文本，改语法先改它）。
 - 已有：
   - `helixsvg`：DSL 解析、IR、SVG 写出、`math` 走 `ratex`（KaTeX 兼容、纯 Rust、无 Node）。
-    一次排版同时给出包围盒与 `parts`（逐项字形 / 线 / 框 / 轮廓）。
+    一次排版同时给出包围盒与 `parts`（逐项字形 / 线 / 框 / 轮廓）。`math` 有 `display`
+    （默认）与 `inline` 两种形式：前者上下限叠在正上下、分式满号，后者挂到右边、分式降一级。
+    图里默认 display，因为公式不在一行文字里；账本那种与数值并排的写 `inline`。
   - `helixsvg/src/newick.rs` + `tree.rs` + `tree` 语句：一棵树是一行 Newick，
     `phylogram` / `cladogram` 两种 `mode` 共用一个布局（六条契约在 `HELIXSVG.md` §2.6）。
     `hxs` 因此能直接出树图，样例就是 `figures/tree.fig`。
   - `helixplay-app/src/ink.rs`：`Figure` → **一个顶点色 mesh**（自己剖分，没引 lyon），
     换图只覆盖 mesh 资产、不动实体。
   - `helixplay-app/src/mathgfx.rs`：公式上屏。部件里只有字形不进 mesh，字形各自一个
-    `Text2d`（KaTeX 字面按名字注册）。定位按基线，`BASELINE_EM = 1.19` 是量出来的，
-    来历写在 `LESSONS.md` §57。
+    `Text2d`（KaTeX 字面按名字注册）。定位按基线：每个字面的基线补量从它自己的 `hhea` 推
+    （`(1.2 − asc − desc)/2 + asc`），`Main-Regular` 0.916 em、`Math-Italic` 0.850 em，
+    一个家族一个常数的老写法（1.19）是错的，来历与量法在 `LESSONS.md` §62。
   - `taxonomy` 的几何（枝条、点、环、括线、发丝线）已从 `Gizmos` 迁到 `ink`，按 tick 记脏；
     `dispersion` 账本里的三行名字（`Σ(V−m)`、`Σm²`、`φ`）已换成真公式。
   - `nj` 的树也迁到 `ink`：一棵**每拍都在长**的树用同一个 mesh 反复覆盖（`Drawn { tick }`），
     所以"每拍变"这条路径是验过的。`Gizmos` 干不了这个活：没有填充、宽度写死 1 px、不看 z。
+  - `helixsvg/src/font.rs` + `assets/fonts/metrics.tsv`：正文的**字宽与升降部**从字体表来，
+    不再是 "ASCII 0.55 em / 其它 1 em" 的估计。表由 `tools/make_font_subset.py` 从同一份子集
+    写出（advance 不因子集而变），所以 `anchor=e` 正好落在给的点上，包围盒是行盒。汉字与
+    全角标点在这个字面里同宽，表只写一条 `default` 加少数例外；`default` 是脚本数出来的，
+    换字体会跟着变。
+    `dispersion` 账本里那个手调的 `ROW_CENTRE_EM` 没了，公式按**自己的** metrics 居中。
 - 验收：`cargo run -p helixsvg --bin hxs -- crates/helixsvg/figures/tree.fig -o shots/fig/tree.html -H`
   出预览（`-o` 不能省：省了就把那个 html 当成第二个输入去解析）；`cargo run -- --scene taxonomy
   --tick 23` 看迁过去的那棵树；`cargo run -- --scene nj --tick 3` 看每拍重画的那棵；
-  `cargo run -- --scene dispersion --tick 9999` 看账本里的公式。
-  树的坐标全在 `crates/helixsvg/tests/tree.rs` 里按数字断言，不必靠截图判断对错。
-- 下一步顺序：`Strip` 那行算式（每拍变）→ `Text` 的基线锚（要字宽/升降部表，`text` 才能和
-  `math` 并排对齐，`ROW_CENTRE_EM` 才能删）→ tidy-tree / chronogram 两种布局。
+  `cargo run -- --scene dispersion --tick 9999` 看账本里的公式（三行的墨迹中心与右侧数值在
+  同一行，改基线之前公式整整高 6 物理像素）。
+  树的坐标全在 `crates/helixsvg/tests/tree.rs` 里按数字断言，字宽在 `tests/metrics.rs` 里、
+  字面的 hhea 与基线补量在 `tests/math.rs` 与 `mathgfx` 的单测里，都不必靠截图判断对错。
+- 下一步顺序：**把 `Text` 接进渲染端**（数已经齐了：基线规则写在 `HELIXSVG.md` §5.4，
+  正文 1.000、等宽 0.935、两个 KaTeX 字面 0.916 / 0.850，都是实测；缺的是入口——`ink`/`textgfx`
+  读 `Item::Text`，各场景再把三百多处自己 spawn 的 `Text2d` 换过去，那一步会让全屏文字上下动
+  零点几 em，要逐屏核对）→ tidy-tree / chronogram 两种布局。
+- **`text` 不做上下标**，别再加 `sub=` / `sup=` 这类键：带上下标的标签写 `math "V_{max}"`。
+  位置与缩比只有排版引擎算得准，自己给的常数在 `\frac` 一深时就会露出两套比例。
+  `HELIXSVG.md` §2.4 的那条判据（一行里有一个数学符号，整行改用 `math`）就管到这里。
 - **`nj` `tree` 两屏没有改成调 `tree.rs`**，这是想过之后放弃的，别当欠账：两屏的树都是逐拍
   长出来的，`nj` 中途是一片**森林**而不是一棵树（`tree::draw` 只吃一个根），`tree` 屏的节点 `x`
   取后代叶的均值、是三角状的那个味道，而 `tree.rs` 只会画矩形枝。要复用就得先给 `tree.rs` 加

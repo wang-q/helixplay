@@ -183,3 +183,20 @@ fn bend_lifts_the_midpoint_off_the_chord() {
     assert!(c1.y > 10.0 && c2.y > 10.0, "控制点要抬到弦上方");
     assert!(fig.bounds.max.y > 25.0, "弧顶应该接近 lift");
 }
+
+#[test]
+fn a_real_key_in_the_wrong_statement_is_not_a_typo() {
+    // `color` exists -- for text and math -- but a line takes `stroke`. Saying
+    // "unknown key `color`, did you mean `color`?" was the hint pointing at the
+    // word itself; the two cases have to be told apart.
+    let diags =
+        helixsvg::compile("line (0, 0) (10, 10) color=accent;").expect_err("color");
+    let msg = &diags[0].msg;
+    assert!(msg.contains("不能用在这条语句上"), "{msg}");
+    assert!(!msg.contains("是不是"), "{msg}");
+
+    let diags =
+        helixsvg::compile("line (0, 0) (10, 10) strok=accent;").expect_err("typo");
+    let msg = &diags[0].msg;
+    assert!(msg.contains("是不是 `stroke`"), "{msg}");
+}

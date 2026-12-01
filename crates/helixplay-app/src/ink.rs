@@ -514,6 +514,7 @@ mod tests {
                 latex: "F_{ST}".to_string(),
                 size: 22.0,
                 color: Rgba::rgb(1.0, 1.0, 1.0),
+                style: helixsvg::MathStyle::Display,
                 metrics: helixsvg::MathBox::default(),
                 parts: Vec::new(),
             },

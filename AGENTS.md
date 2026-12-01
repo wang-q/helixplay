@@ -219,8 +219,10 @@
 
 - 界面外壳文案（帮助、画廊、提示行）走 `loc.rs` 的 `Key`；场景文案是场景文件里的
   `Phrase`，`Phrase::new` 在编译期就拒绝空的一半。两种都有测试兜底。
-- 字体内嵌 Noto Sans SC 子集，由 `python tools/make_font_subset.py` 从源码字符集生成。
-  **改了界面文案（新增汉字/符号）后要重新生成**，否则缺字。
+- 字体内嵌 Noto Sans SC 子集，由 `python tools/make_font_subset.py` 从源码与 `.fig` 的
+  字符集生成，同一次还会写出 `assets/fonts/metrics.tsv`（字宽与升降部）。
+  **改了文案或图里的字（新增汉字/符号）后要重新生成**，否则缺字，而且 `helixsvg` 会退回
+  "按一个全角字宽估"。
 - 两套字体，按内容分：纯 ASCII 的残基、分数、距离走 `UiFont::mono`（Bevy 自带 Fira Mono
   子集，靠 `bevy/default_font` 特性注册在 `Handle::default()`，没有自带字体文件）；中文与
   混排文案走 `UiFont::text`。**mono 没有汉字**，给中文用它等于画空。等宽的意义只在"一个字
@@ -265,7 +267,7 @@ cargo run -p helixplay-core --example trace -- align --example dna-global --step
 cargo run -p helixplay-core --example trace -- tree --example apes           # 距离矩阵 + 合并顺序
 cargo run -p helixplay-core --example trace -- change --example change-greedy   # min + 贪心对照
 cargo run -p helixplay-core --example trace -- tour --example tour-lecture --steps
-python tools/make_font_subset.py                             # 重新生成字体子集
+python tools/make_font_subset.py                             # 重新生成字体子集与字宽表
 powershell -ExecutionPolicy Bypass -File tools/build_wasm.ps1 -Release   # 网页包（需 trunk）
 trunk serve                                                  # 网页版热重载
 ```

@@ -806,7 +806,8 @@ cargo test --workspace        # 算法 + 布局 + 文案 + 着色器校验，全
 cargo run -p helixplay-app -- --screenshot shots/a.png --tick 45 --scene align
 ```
 
-改了界面文案（新增汉字或符号）后要重跑字体子集：
+改了界面文案（新增汉字或符号）后要重跑字体子集（同时刷新 `assets/fonts/metrics.tsv`，
+`helixsvg` 靠它量字宽）：
 
 ```bash
 python tools/make_font_subset.py

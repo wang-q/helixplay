@@ -34,8 +34,8 @@ pub static META: Meta = Meta {
 };
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "两条三 G 的基因组差不了多少，可比对表有 10¹⁸ 格。一格一格填，内存先爆——而表里绝大多数格子，最后都不在最优路径上。",
-    "Two 3 G genomes differ little, yet the table holds 10¹⁸ cells. Filling it one cell at a time runs out of memory first, and most of those cells never lie on the best path.",
+    "两条三 G 的基因组差不了多少，可比对表有 10^18 格。一格一格填，内存先爆——而表里绝大多数格子，最后都不在最优路径上。",
+    "Two 3 G genomes differ little, yet the table holds 10^18 cells. Filling it one cell at a time runs out of memory first, and most of those cells never lie on the best path.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
     "最直白的错办法是照比对那几屏按行填：第 i 行只依赖第 i−1 行，内存能省下来，但要填的格数还是长乘宽。",

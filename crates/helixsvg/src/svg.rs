@@ -157,10 +157,11 @@ fn write_item(out: &mut String, item: &Item) {
             latex,
             size,
             color,
+            style,
             metrics,
             ..
         } => {
-            let Ok(frag) = math::fragment(latex, *size, *color) else {
+            let Ok(frag) = math::fragment(latex, *size, *color, *style) else {
                 return;
             };
             let x = match anchor {
