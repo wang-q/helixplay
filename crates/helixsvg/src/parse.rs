@@ -171,6 +171,15 @@ pub enum Stmt {
         /// Options.
         keys: Vec<Key>,
     },
+    /// `tree at "newick" keys;`
+    Tree {
+        /// Where the root sits, vertically at the middle of the tips.
+        at: Coord,
+        /// The tree, in Newick.
+        newick: String,
+        /// Options.
+        keys: Vec<Key>,
+    },
     /// `group [at=… rotate=… scale=…] { … }`
     Group {
         /// Options.
@@ -992,6 +1001,18 @@ fn build_stmt(word: &str, atoms: Vec<Atom>, line: u32, col: u32) -> Result<Stmt,
                 })
             }
         }
+        "tree" => {
+            if coords.len() != 1 || strings.len() != 1 {
+                return Err(bad(
+                    "`tree` 写成 `tree (x, y) \"((A,B),C);\"` 键…;".to_string()
+                ));
+            }
+            Ok(Stmt::Tree {
+                at: coords.remove(0),
+                newick: strings.remove(0),
+                keys,
+            })
+        }
         "point" => {
             if coords.len() != 1 {
                 return Err(bad("`point` 要一个坐标".to_string()));
@@ -1031,9 +1052,9 @@ fn build_stmt(word: &str, atoms: Vec<Atom>, line: u32, col: u32) -> Result<Stmt,
 }
 
 /// Statement names, for the "did you mean" hint.
-pub const STATEMENTS: [&str; 11] = [
-    "line", "curve", "bend", "arc", "rect", "circle", "text", "math", "point", "group",
-    "style",
+pub const STATEMENTS: [&str; 12] = [
+    "line", "curve", "bend", "arc", "rect", "circle", "text", "math", "point", "tree",
+    "group", "style",
 ];
 
 fn nearest_suffix(word: &str, candidates: &[&str]) -> String {

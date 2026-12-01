@@ -80,6 +80,7 @@ TikZ 的表达力毋庸置疑，但它的语法是 TeX 的副产品，不是为"
 | `text` | `text <位置> "文本" 键…;` | 正文；横向锚点由 `anchor=` 给，纵向恒为基线 |
 | `math` | `math <位置> "LaTeX" 键…;` | 公式；引号内原样交给 LaTeX 排版，不做转义 |
 | `point` | `point <位置> name=<标识> [dot] 键…;` | 不可见坐标；`dot` 额外画一个点 |
+| `tree` | `tree <位置> "Newick" depth=<数> 键…;` | 一棵树；`<位置>` 是根，y 上是叶子的中点 |
 | `group` | `group [at=<坐标>] [rotate=<度>] [scale=<数>] { … }` | 作用域 + 变换 |
 | `style` | `style <标识> = 键…;` | 命名样式 |
 
@@ -101,6 +102,10 @@ TikZ 的表达力毋庸置疑，但它的语法是 TeX 的副产品，不是为"
 | `color` | 颜色（仅 `text` `math`） | `text` |
 | `name` | 标识（仅 `point`） | 无 |
 | `style` | 命名样式的标识 | 无 |
+| `gap` | 数（仅 `tree`，相邻两叶的纵向距离） | `40` |
+| `depth` | 数（仅 `tree`，根到最深叶的横向距离） | 必写 |
+| `mode` | `phylogram` / `cladogram`（仅 `tree`） | `phylogram` |
+| `support` | 数（仅 `tree`，内部节点标注的字号；`0` 不画） | `0` |
 
 颜色只有两种写法：调色板名字，或 `#rrggbb` / `#rrggbbaa`。调色板共 18 个，逐个对应
 `theme.rs` 里的常量：`bg` `accent` `warm` `text` `text_secondary` `text_dim` `paper`
@@ -175,7 +180,38 @@ TikZ 的表达力毋庸置疑，但它的语法是 TeX 的副产品，不是为"
 （`rebuild`）失败时这张图不画、控制台报一条，不许 `panic` 把窗口带崩；也**不降级成打印
 原文**——降级会让一个排版错误以"看起来还行"的样子活到截图里。
 
-### 2.6 明确不做
+### 2.6 树
+
+一棵树是**布局**，不是一堆枝。所以它是一条语句，吃一个 Newick 字符串：
+
+```text
+tree (40, 150) "(('Homo sapiens':0.06,'Pan troglodytes':0.07)98:0.05,
+                 ('Mus musculus':0.09,'Danio rerio':0.13)72:0.04);"
+     style=branch depth=170 gap=60 size=13 support=10;
+```
+
+契约只有六条，其余都是这六条推出来的：
+
+1. **位置是根**。叶子在 `y` 上一字排开、整体以这个点的 `y` 居中，相邻两叶相距 `gap`。
+   叶序就是文件里的书写顺序——截图能跟源串逐行对读，这是排查布局问题时唯一好用的锚。
+2. **`x` 由 `mode` 决定**。`phylogram` 按枝长从根累计，最深的那条正好落在 `depth`；
+   `cladogram` 不看枝长，按层级把 `depth` 均分。
+3. **没有枝长的枝按 1 算**（`newick::DEFAULT_LENGTH`）。全为 0 时退回 cladogram：
+   一棵一个长度都没有的树是"就这几组"，不是"它们同时分化"，塌成一根竖线是错的。
+4. **内部节点的 `y` 是首尾两个子节点的中点**，不是子节点的均值。三叉以上时均值会把
+   节点拉向子孙多的那一侧，画出来像斜的。
+5. **叶名基线落在叶上**，向右 0.6 em；`size=0` 不画叶名。
+6. **支持度只画在非根的内部节点上**：父节点竖线右侧 4 px、枝上方 0.45 em。
+   根的名字不画——根没有入枝，把 `84` 挂在半空里比不画更误导。
+
+字体颜色两件事：`size` `color` 管叶名与支持度，`stroke` `width` `dash` `cap` 管枝。
+两种标注共用一个颜色，所以支持度靠字号区分轻重，不靠颜色。
+
+只产出 `line` 与 `text` 两种图元，缩放到 `group` 里跟着走。**不做**：斜枝、圆角枝、
+节点圈、色带、无根树摆平、按支持度剪枝。要这些自己用 `line` 画——这条语句省的是
+"算坐标"，不是"画得花"。
+
+### 2.7 明确不做
 
 下面这些**遇到就报错**，不做静默忽略：
 
@@ -187,10 +223,10 @@ TikZ 的表达力毋庸置疑，但它的语法是 TeX 的副产品，不是为"
 - 图形库：positioning、calc、fit、matrix、shapes、3D。
 - 相对坐标链 `++`、极坐标 `(30:2)`（需要再加，一次加一种，并且要有屏在用）。
 
-### 2.7 例子
+### 2.8 例子
 
 ```text
-# 一棵三叶树：枝、叶名、内部节点的支持度
+// 一棵三叶树，坐标自己算：枝、叶名、内部节点的支持度
 style branch = stroke=accent width=1.4 cap=round;
 style leaf   = size=12 color=text_dim;
 style num    = size=10 color=text_dim anchor=c;
@@ -204,25 +240,32 @@ line root (0, 80) (60, 80) style=branch;
 line (0, 80) (-60, 80) style=branch;
 line (0, 80) tip style=branch;
 
-text a "Homo sapiens" style=leaf anchor=e;   # 基线落在尖端，字往左排
-text b "Pan" style=leaf anchor=w;            # 右边的叶名往右排
-text (4, 84) "72" style=num;                 # 支持度挂在枝上方 4px
+text a "Homo sapiens" style=leaf anchor=e;   // 基线落在尖端，字往左排
+text b "Pan" style=leaf anchor=w;            // 右边的叶名往右排
+text (4, 84) "72" style=num;                 // 支持度挂在枝上方 4px
 ```
 
 ```text
-# RNA 的一对碱基：bend 画弧，字挂在弧顶上方
+// 同一棵树，交给布局：枝、叶名、支持度的位置全由 Newick 推出来
+tree (0, 0) "(('Homo sapiens':0.06,'Pan troglodytes':0.07)98:0.05,
+              ('Mus musculus':0.09,'Danio rerio':0.13)72:0.04);"
+     depth=170 gap=60 size=13 support=10 stroke=accent width=1.4 cap=round;
+```
+
+```text
+// RNA 的一对碱基：bend 画弧，字挂在弧顶上方
 bend (120, 300) (200, 300) lift=26 stroke=warm width=1.2;
 text (160, 332) "A–U" size=11 color=text_dim anchor=c;
 ```
 
 ```text
-# 坐标轴刻度：Rust 里算好坐标，DSL 只负责画
+// 坐标轴刻度：Rust 里算好坐标，DSL 只负责画
 line (-40, 0) (40, 0) stroke=text_dim width=1;
 line (0, -20) (0, 20) stroke=text_dim width=1;
 ```
 
 ```text
-# 公式：位置就是基线，横向由 anchor 定
+// 公式：位置就是基线，横向由 anchor 定
 math (120, 40) "F_{ST} = \frac{Var(p)}{\bar p\,\bar q}" size=22 color=text anchor=w;
 math (120, 10) "d_N/d_S = 1.42" size=14 color=text_dim anchor=w;
 ```
@@ -418,12 +461,16 @@ hxs figures/tree.fig -s > tree.svg    # 写到标准输出，只配一个输入
    括线已迁过去）。~~`Math.parts`~~ 也接了：`app/src/mathgfx.rs` 把部件铺成"一个顶点色 mesh
    ＋ 每个字形一个 `Text2d`"，`dispersion` 的账本行是第一个客户。还欠 `Text` 的基线锚——
    没有字宽/升降部表之前，`ink` 不接 `Text`，标签仍由场景自己的 `Text2d` 负责。
-4. **树的布局**（tidy-tree / phylogram / chronogram）写在图元层上，迁 `nj` 与 `tree`。
+4. ~~树的布局~~ **矩形那半已通**：`src/newick.rs` 读 Newick、`src/tree.rs` 出坐标，接在
+   `tree` 语句上（`figures/tree.fig` 就是例子）。`phylogram` 与 `cladogram` 两种 `mode`
+   共用一个布局。还欠：tidy-tree（不规则的叶距）、chronogram（时间轴等距刻度），以及把
+   `nj` `tree` 两屏的坐标改由它算——这两屏现在各写一遍。
 5. **SVG 读入端**：等真有"外来 SVG"要吃的场合再做，在那之前只写不读。
 
-代码位置：`crates/helixsvg/src/{parse,compile,ir,math,svg}.rs`，命令行在 `src/bin/hxs.rs`。
-规矩是 `parse` 只认 token、`compile` 只认 AST 与样式、`ir` 不含逻辑、`svg` 是 IR 的一个出口。
-`math.rs` 是唯一知道排版引擎存在的地方，换引擎只改它。
+代码位置：`crates/helixsvg/src/{parse,compile,ir,math,newick,tree,svg}.rs`，命令行在
+`src/bin/hxs.rs`。规矩是 `parse` 只认 token、`compile` 只认 AST 与样式、`ir` 不含逻辑、
+`svg` 是 IR 的一个出口。`math.rs` 是唯一知道排版引擎存在的地方，换引擎只改它；
+`newick.rs` 只认格式、`tree.rs` 只算坐标，两者都不画。
 
 ## 9. 还没定的
 

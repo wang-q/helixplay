@@ -6,11 +6,15 @@
 //! phylogram: leaves end at different distances from the root, which is exactly
 //! what UPGMA's equal-rate assumption forbids.
 
+use bevy::mesh::Mesh2d;
 use bevy::prelude::*;
+use bevy::sprite_render::{ColorMaterial, MeshMaterial2d};
 use helixplay_core::nj::{EXAMPLES, NjTrace};
 use helixplay_core::tree::DistanceModel;
+use helixsvg::{Figure, Item, P};
 
 use crate::cli::Options;
+use crate::ink;
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Demo, Driver, Knob, Meta, Phase, Scene, ViewMarker};
@@ -403,6 +407,9 @@ impl NjLayout {
     }
 }
 
+/// Where the tree's mesh sits: under the labels, which are at z = 1.
+const TREE_Z: f32 = 0.9;
+
 /// A matrix value, a row label, a row sum, a header, or a leaf name.
 #[derive(Component)]
 pub enum Part {
@@ -418,9 +425,31 @@ pub enum Part {
     Leaf { leaf: usize },
 }
 
-/// Spawns the matrix text and the leaf names; the tree is drawn each frame with
-/// gizmos, because it changes shape on every tick.
+/// Which tick the tree mesh was built for.
+///
+/// The tree changes on every join, so it is rebuilt rather than edited; the
+/// tick is what keeps a still frame from rebuilding the same mesh each frame.
+#[derive(Component)]
+pub struct Drawn {
+    tick: usize,
+}
+
+/// Spawns the matrix text, the leaf names, and one empty mesh for the tree.
+///
+/// The tree itself is a single vertex-coloured mesh filled in by `sync`: it
+/// changes shape on every tick, so the drawing is rebuilt and the entity is
+/// not. `Gizmos` cannot do this job — it has no fill, no width, and no z.
 fn render(ctx: &mut BuildCtx, trace: &NjTrace, layout: NjLayout) {
+    let geometry = ctx.meshes.add(ink::mesh(&Figure::default()));
+    let material = ctx.materials.add(ColorMaterial::from_color(Color::WHITE));
+    ctx.commands.spawn((
+        Mesh2d(geometry),
+        MeshMaterial2d(material),
+        Transform::from_xyz(0.0, 0.0, TREE_Z),
+        Drawn { tick: usize::MAX },
+        ViewMarker::Nj,
+    ));
+
     for row in 0..layout.n {
         for col in 0..row {
             let pos = layout.matrix_cell(row, col);
@@ -525,7 +554,8 @@ fn cluster_label(trace: &NjTrace, node: usize) -> String {
 pub fn sync(
     demo: Res<Demo>,
     playback: Res<Playback>,
-    mut gizmos: Gizmos,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut drawn: Query<(&mut Mesh2d, &mut Drawn)>,
     mut parts: Query<(
         &Part,
         &mut Text2d,
@@ -701,6 +731,9 @@ pub fn sync(
         }
     }
 
+    // Branches and tips, as one figure. A join is warm while it is the thing
+    // being explained, dim once it is history.
+    let mut figure = Figure::default();
     for node in 0..visible {
         let (Some(left), Some(right)) =
             (trace.nodes[node].left, trace.nodes[node].right)
@@ -709,33 +742,48 @@ pub fn sync(
         };
         let x = x_of(trace.nodes[node].depth);
         let current = tick >= 1 && tick <= steps && trace.steps[tick - 1].node == node;
-        let colour = if current {
-            theme::WARM
+        let style = if current {
+            ink::stroke(theme::WARM, 1.8)
         } else {
-            theme::TEXT_DIM
+            ink::stroke(theme::TEXT_DIM, 1.4)
         };
-        gizmos.line_2d(Vec2::new(x, y[left]), Vec2::new(x, y[right]), colour);
-        gizmos.line_2d(
-            Vec2::new(x, y[left]),
-            Vec2::new(x_of(trace.nodes[left].depth), y[left]),
-            colour,
-        );
-        gizmos.line_2d(
-            Vec2::new(x, y[right]),
-            Vec2::new(x_of(trace.nodes[right].depth), y[right]),
-            colour,
-        );
+        figure.items.push(Item::Line {
+            pts: vec![P::new(x, y[left]), P::new(x, y[right])],
+            closed: false,
+            style,
+        });
+        for child in [left, right] {
+            figure.items.push(Item::Line {
+                pts: vec![
+                    P::new(x, y[child]),
+                    P::new(x_of(trace.nodes[child].depth), y[child]),
+                ],
+                closed: false,
+                style,
+            });
+        }
     }
     // Tip dots make the unequal leaf depths easy to compare; a leaf still
     // waiting for its join gets a faint one.
     for leaf in 0..n {
-        let pos = Vec2::new(x_of(trace.nodes[leaf].depth), y[leaf]);
         let colour = if linked[leaf] {
             theme::ACCENT
         } else {
             theme::TEXT_DIM
         };
-        gizmos.circle_2d(pos, 2.5, colour).resolution(10);
+        figure.items.push(Item::Circle {
+            center: P::new(x_of(trace.nodes[leaf].depth), y[leaf]),
+            r: 2.5,
+            style: ink::fill(colour),
+        });
+    }
+
+    // One mesh for the whole tree, rebuilt only when the picture moves.
+    if let Some((mut mesh, mut marker)) = drawn.iter_mut().next()
+        && marker.tick != tick
+    {
+        ink::repaint(&mut meshes, &mut mesh.0, &figure);
+        marker.tick = tick;
     }
 }
 

@@ -10,9 +10,11 @@
 
 pub mod ir;
 pub mod math;
+pub mod newick;
 pub mod palette;
 pub mod parse;
 pub mod svg;
+pub mod tree;
 
 mod compile;
 

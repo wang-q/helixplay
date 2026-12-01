@@ -22,7 +22,7 @@
 | crate | 依赖 | 职责 | 进发布包 |
 | --- | --- | --- | --- |
 | `helixplay-core` | 无 | 序列、打分、比对、距离、聚类、内置样例 | 是（编译进去） |
-| `helixsvg` | `ratex`、`clap`（仅 `cli`） | 图形语言的解析、IR、SVG 写出、公式桥、命令行 `hxs` | 是（等渲染端接上） |
+| `helixsvg` | `ratex`、`clap`（仅 `cli`） | 图形语言的解析、IR、SVG 写出、公式桥、树的布局（Newick）、命令行 `hxs` | 是（等渲染端接上） |
 | `helixplay-app` | `bevy`、`core`、`helixsvg` | 2D 视图、HUD、输入、回放时钟、截图 | 是 |
 
 `core` 不依赖 Bevy 是硬约束：物理/算法的正确性不能靠"跑起来看看"。

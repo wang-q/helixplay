@@ -19,11 +19,13 @@
 **重心换了（2026-12-01，用户定）**：下一步不是再开算法屏，是先把画图的底子补上——图元、
 上下标、数学公式、演化树的画法。为此新开通用 crate `helixsvg` 与命令行 `hxs`，见 §1.0。
 
-**工作区是空的，一切都在 `c379645` 及之前。** 最后两笔：`c379645 Add the
-linkage-disequilibrium screen and the assembly skeleton view`（`ld` 屏 + `sbh` 的第三格旋钮，
-一次提交——两者共用 `scene/mod.rs` / `loc.rs` / `trace.rs` 与字体子集，拆开就没有能编译的
-中间态）与 `031a18c Add the permutation and Hardy-Weinberg screens`。再往前 `eaf3496`（三屏）、
+**最近三笔**：`2567120 Add helixsvg: a figure language, an SVG writer, and a Bevy ink layer`
+（第三块 crate + `ink` + `mathgfx`，§1.0）、`c379645 Add the linkage-disequilibrium screen and
+the assembly skeleton view`（`ld` 屏 + `sbh` 的第三格旋钮，一次提交——两者共用
+`scene/mod.rs` / `loc.rs` / `trace.rs` 与字体子集，拆开就没有能编译的中间态）与
+`031a18c Add the permutation and Hardy-Weinberg screens`。再往前 `eaf3496`（三屏）、
 `64f198d`（多模式 / 树似然 / 溯祖）、`d4d3b0f`（群体分化）、`dbf0fca`（每列一张表）。
+`2567120` 之上还有一版**未提交**的树的布局（`newick.rs` / `tree.rs` / `tree` 语句，§1.0）。
 仓库没有 remote，只到本地，没有推送这一步。
 
 **每一屏为什么切、与哪几屏咬合，看 `PLAN.md` §5 的驳论与 `README.md` 的条目，本文不重抄。**
@@ -97,6 +99,9 @@ linkage-disequilibrium screen and the assembly skeleton view`（`ld` 屏 + `sbh`
 - 已有：
   - `helixsvg`：DSL 解析、IR、SVG 写出、`math` 走 `ratex`（KaTeX 兼容、纯 Rust、无 Node）。
     一次排版同时给出包围盒与 `parts`（逐项字形 / 线 / 框 / 轮廓）。
+  - `helixsvg/src/newick.rs` + `tree.rs` + `tree` 语句：一棵树是一行 Newick，
+    `phylogram` / `cladogram` 两种 `mode` 共用一个布局（六条契约在 `HELIXSVG.md` §2.6）。
+    `hxs` 因此能直接出树图，样例就是 `figures/tree.fig`。
   - `helixplay-app/src/ink.rs`：`Figure` → **一个顶点色 mesh**（自己剖分，没引 lyon），
     换图只覆盖 mesh 资产、不动实体。
   - `helixplay-app/src/mathgfx.rs`：公式上屏。部件里只有字形不进 mesh，字形各自一个
@@ -104,12 +109,20 @@ linkage-disequilibrium screen and the assembly skeleton view`（`ld` 屏 + `sbh`
     来历写在 `LESSONS.md` §57。
   - `taxonomy` 的几何（枝条、点、环、括线、发丝线）已从 `Gizmos` 迁到 `ink`，按 tick 记脏；
     `dispersion` 账本里的三行名字（`Σ(V−m)`、`Σm²`、`φ`）已换成真公式。
-- 验收：`cargo run -p helixsvg --bin hxs -- crates/helixsvg/figures/tree.fig shots/fig/tree.html -H`
-  出预览；`cargo run -- --scene taxonomy --tick 23` 看迁过去的那棵树；
+  - `nj` 的树也迁到 `ink`：一棵**每拍都在长**的树用同一个 mesh 反复覆盖（`Drawn { tick }`），
+    所以"每拍变"这条路径是验过的。`Gizmos` 干不了这个活：没有填充、宽度写死 1 px、不看 z。
+- 验收：`cargo run -p helixsvg --bin hxs -- crates/helixsvg/figures/tree.fig -o shots/fig/tree.html -H`
+  出预览（`-o` 不能省：省了就把那个 html 当成第二个输入去解析）；`cargo run -- --scene taxonomy
+  --tick 23` 看迁过去的那棵树；`cargo run -- --scene nj --tick 3` 看每拍重画的那棵；
   `cargo run -- --scene dispersion --tick 9999` 看账本里的公式。
-- 下一步顺序：把 `Strip` 那行算式（每拍变，走"重建实体"而不是改 `Text2d`）换掉 →
-  `Text` 的基线锚（要字宽/升降部表，`text` 才能和 `math` 并排对齐）→ 树布局（tidy-tree /
-  phylogram，替掉四套各写一遍的布局）→ 逐屏迁移静态部分。
+  树的坐标全在 `crates/helixsvg/tests/tree.rs` 里按数字断言，不必靠截图判断对错。
+- 下一步顺序：`Strip` 那行算式（每拍变）→ `Text` 的基线锚（要字宽/升降部表，`text` 才能和
+  `math` 并排对齐，`ROW_CENTRE_EM` 才能删）→ tidy-tree / chronogram 两种布局。
+- **`nj` `tree` 两屏没有改成调 `tree.rs`**，这是想过之后放弃的，别当欠账：两屏的树都是逐拍
+  长出来的，`nj` 中途是一片**森林**而不是一棵树（`tree::draw` 只吃一个根），`tree` 屏的节点 `x`
+  取后代叶的均值、是三角状的那个味道，而 `tree.rs` 只会画矩形枝。要复用就得先给 `tree.rs` 加
+  "森林"与"三角"两种形态，为一个屏加两个形态不划算。**`tree.rs` 服务的是写死的图（`hxs`），
+  不是动画屏**——这句话以后别再试着推翻。
 - 别做的：别把场景知识塞进 `helixsvg`；别为了"以后可能要用"加语法，没有一屏真在用就不加；
   也别说"迁完了"——标签还没进渲染端，`Text` 仍是各场景自己 spawn 的 `Text2d`。
 

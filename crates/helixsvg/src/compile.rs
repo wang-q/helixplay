@@ -331,6 +331,64 @@ impl Compiler {
                     }),
                 }
             }
+            Stmt::Tree { at, newick, keys } => {
+                let mut keys = self.keys(keys.clone());
+                let style = self.resolve_style(&mut keys);
+                let size = keys.num("size", &mut self.diags).unwrap_or(12.0);
+                let color = keys
+                    .color("color", &mut self.diags)
+                    .flatten()
+                    .unwrap_or(Rgba::rgb(0.95, 0.97, 1.0));
+                let support = keys.num("support", &mut self.diags).unwrap_or(0.0);
+                let gap = keys.num("gap", &mut self.diags).unwrap_or(40.0);
+                let depth = keys.num("depth", &mut self.diags);
+                let mode = keys.mode(&mut self.diags);
+                let line = keys.first_line();
+                self.report_leftovers(&keys);
+                let Some(depth) = depth else {
+                    self.diags.push(Diag {
+                        line,
+                        col: 1,
+                        msg: "`tree` 要一个 `depth=`：根到最深那片叶的横向距离"
+                            .to_string(),
+                    });
+                    return;
+                };
+                let root = match crate::newick::parse(newick) {
+                    Ok(root) => root,
+                    Err(msg) => {
+                        self.diags.push(Diag {
+                            line,
+                            col: 1,
+                            msg: format!("这棵树没能读进来：{msg}"),
+                        });
+                        return;
+                    }
+                };
+                let options = crate::tree::Options {
+                    gap,
+                    depth,
+                    mode,
+                    label: size,
+                    label_color: color,
+                    support,
+                    branch: style,
+                };
+                // The layout works around the root at the origin; `place` puts
+                // that origin where the statement said, and carries the group's
+                // rotation and scale along with it.
+                let origin = self.point(at, xf);
+                let place = Xf {
+                    tx: origin.x,
+                    ty: origin.y,
+                    cos: xf.cos,
+                    sin: xf.sin,
+                    s: xf.s,
+                };
+                for item in crate::tree::draw(&root, &options) {
+                    self.push(mapped(item, place));
+                }
+            }
             Stmt::Group { .. } | Stmt::Point { .. } | Stmt::Style { .. } => {}
         }
     }
@@ -537,10 +595,40 @@ fn bezier(p0: P, c1: P, c2: P, p3: P, t: f32) -> P {
     )
 }
 
+/// Moves one of the items a sub-layout produced into the statement's frame.
+///
+/// `tree` only emits lines and text; anything else would mean a sub-layout grew
+/// a new kind of output without this function being told, so it is passed
+/// through untouched rather than silently mangled.
+fn mapped(item: Item, xf: Xf) -> Item {
+    match item {
+        Item::Line { pts, closed, style } => Item::Line {
+            pts: pts.into_iter().map(|p| xf.apply(p)).collect(),
+            closed,
+            style,
+        },
+        Item::Text {
+            pos,
+            anchor,
+            text,
+            size,
+            color,
+        } => Item::Text {
+            pos: xf.apply(pos),
+            anchor,
+            text,
+            size: size * xf.s,
+            color,
+        },
+        other => other,
+    }
+}
+
 /// Every key the language accepts, for the "did you mean" hint.
-pub const KEY_NAMES: [&str; 16] = [
+pub const KEY_NAMES: [&str; 20] = [
     "stroke", "fill", "width", "dash", "arrow", "cap", "opacity", "anchor", "size",
-    "color", "name", "style", "at", "rotate", "scale", "radius",
+    "color", "name", "style", "at", "rotate", "scale", "radius", "gap", "depth", "mode",
+    "support",
 ];
 
 struct Keys {
@@ -635,6 +723,38 @@ impl Keys {
     fn color(&mut self, name: &str, diags: &mut Vec<Diag>) -> Option<Option<Rgba>> {
         let k = self.take(name)?;
         color_of(&k, diags)
+    }
+
+    /// `mode=` for `tree`: which axis carries the information.
+    fn mode(&mut self, diags: &mut Vec<Diag>) -> crate::tree::Mode {
+        use crate::tree::Mode;
+        let Some(k) = self.take("mode") else {
+            return Mode::Phylogram;
+        };
+        match k.value {
+            Some(Value::Ident(name)) => match name.as_str() {
+                "phylogram" => Mode::Phylogram,
+                "cladogram" => Mode::Cladogram,
+                _ => {
+                    diags.push(Diag {
+                        line: k.line,
+                        col: k.col,
+                        msg: format!(
+                            "`mode={name}` 不认识，只有 `phylogram` `cladogram`"
+                        ),
+                    });
+                    Mode::Phylogram
+                }
+            },
+            _ => {
+                diags.push(Diag {
+                    line: k.line,
+                    col: k.col,
+                    msg: "`mode=` 要 `phylogram` 或 `cladogram`".to_string(),
+                });
+                Mode::Phylogram
+            }
+        }
     }
 }
 
