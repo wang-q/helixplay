@@ -114,6 +114,13 @@ the assembly skeleton view`（`ld` 屏 + `sbh` 的第三格旋钮，一次提交
     `dispersion` 账本里的三行名字（`Σ(V−m)`、`Σm²`、`φ`）已换成真公式。
   - `nj` 的树也迁到 `ink`：一棵**每拍都在长**的树用同一个 mesh 反复覆盖（`Drawn { tick }`），
     所以"每拍变"这条路径是验过的。`Gizmos` 干不了这个活：没有填充、宽度写死 1 px、不看 z。
+  - `helixplay-app/src/textgfx.rs`：**上屏文字的唯一入口**。`Run::new(text, Face, size, color)
+    .draw(ctx, at, Anchor, extra)` 按基线摆字，`Face::{Ui, Mono}` 各带自己的 `hhea` 与步进
+    (`ui` 查 `metrics.tsv`，等宽是 Bevy 的 Fira Mono：0.935 / 0.265 / 0.6 em)，`place()` 给
+    每拍改位置的实体用，`width()` 量宽度。第一条客户是 `nj` 的距离矩阵：数值原来按
+    `cell × 0.42` 定字号，五字符的 `0.125` 横跨 58 px 而格子只有 54 px，相邻两格叠印；
+    现在字号由 `width` 反推，行标题、数值与行和共用 `row_baseline`。判据写在 `HELIXSVG.md`
+    §5.4。
   - `helixsvg/src/font.rs` + `assets/fonts/metrics.tsv`：正文的**字宽与升降部**从字体表来，
     不再是 "ASCII 0.55 em / 其它 1 em" 的估计。表由 `tools/make_font_subset.py` 从同一份子集
     写出（advance 不因子集而变），所以 `anchor=e` 正好落在给的点上，包围盒是行盒。汉字与
@@ -126,11 +133,15 @@ the assembly skeleton view`（`ld` 屏 + `sbh` 的第三格旋钮，一次提交
   `cargo run -- --scene dispersion --tick 9999` 看账本里的公式（三行的墨迹中心与右侧数值在
   同一行，改基线之前公式整整高 6 物理像素）。
   树的坐标全在 `crates/helixsvg/tests/tree.rs` 里按数字断言，字宽在 `tests/metrics.rs` 里、
-  字面的 hhea 与基线补量在 `tests/math.rs` 与 `mathgfx` 的单测里，都不必靠截图判断对错。
-- 下一步顺序：**把 `Text` 接进渲染端**（数已经齐了：基线规则写在 `HELIXSVG.md` §5.4，
-  正文 1.000、等宽 0.935、两个 KaTeX 字面 0.916 / 0.850，都是实测；缺的是入口——`ink`/`textgfx`
-  读 `Item::Text`，各场景再把三百多处自己 spawn 的 `Text2d` 换过去，那一步会让全屏文字上下动
-  零点几 em，要逐屏核对）→ tidy-tree / chronogram 两种布局。
+  字面的 hhea 与基线补量在 `tests/math.rs` 与 `mathgfx` 的单测里；`nj` 的矩阵字号与"一行
+  共用基线"在 `scene/nj.rs` 的 `a_value_fits_inside_its_cell` 与
+  `a_row_puts_its_label_and_its_values_on_one_line` 里，都不必靠截图判断对错。
+- 下一步顺序：**逐屏把 `Text2d` 换成 `textgfx`**（入口与第一屏 `nj` 已通，见上；剩下的屏
+  一屏一屏来，`Run::draw` 换 `Text2d` 之后按 `--screenshot` 核一遍——包围盒中心换成基线，
+  文字整体上移 `(ascent − descent)/2` em，正文 0.4、等宽 0.335）→ tidy-tree / chronogram
+  两种布局。迁移时顺手查一遍
+  "字号是不是按格子比例猜的"：`nj` 那种"格子宽 × 0.42"的写法在数字有五位时就装不下，
+  字号该由 `textgfx::width` 反推。
 - **`text` 不做上下标**，别再加 `sub=` / `sup=` 这类键：带上下标的标签写 `math "V_{max}"`。
   位置与缩比只有排版引擎算得准，自己给的常数在 `\frac` 一深时就会露出两套比例。
   `HELIXSVG.md` §2.4 的那条判据（一行里有一个数学符号，整行改用 `math`）就管到这里。

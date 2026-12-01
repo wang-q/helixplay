@@ -11,13 +11,14 @@ use bevy::prelude::*;
 use bevy::sprite_render::{ColorMaterial, MeshMaterial2d};
 use helixplay_core::nj::{EXAMPLES, NjTrace};
 use helixplay_core::tree::DistanceModel;
-use helixsvg::{Figure, Item, P};
+use helixsvg::{Anchor, Figure, Item, P};
 
 use crate::cli::Options;
 use crate::ink;
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Demo, Driver, Knob, Meta, Phase, Scene, ViewMarker};
+use crate::textgfx::{Face, Run};
 use crate::theme;
 
 /// What the gallery and the subtitle call this scene.
@@ -280,13 +281,29 @@ impl Driver for State {
 /// Width of the row-label gutter.
 const GUTTER: f32 = 104.0;
 
+/// Air left between a matrix value and its cell edge, in pixels.
+const CELL_PAD: f32 = 8.0;
+
+/// The widest a matrix value gets: three decimals behind a leading zero.
+///
+/// Sizing the numbers as a fraction of the cell — the old `text * 0.9` — put
+/// `0.125` at 58 px across a 54 px cell, so it ran into `0.275` beside it. A
+/// value is measured, not guessed: five characters in the mono face are three
+/// ems, and the cell decides the size.
+const VALUE_SHAPE: &str = "0.125";
+
 /// Geometry: lower-triangle matrix on the left, phylogram on the right.
 #[derive(Clone, Copy, Debug)]
 pub struct NjLayout {
     /// Edge length of one matrix cell.
     pub cell: f32,
-    /// Font size for matrix values.
+    /// Font size for row labels, headers and leaf names.
     pub text: f32,
+    /// Font size for matrix values and row sums.
+    ///
+    /// Its own number because it is bounded from the other side: the row label
+    /// may be as big as the cell allows, but a value has to *fit* the cell.
+    pub value: f32,
     /// Left edge of the matrix block, labels included.
     pub matrix_left: f32,
     /// Top edge of the first matrix row.
@@ -320,9 +337,14 @@ impl NjLayout {
         let matrix_top = n as f32 * cell * 0.5 + 10.0;
         let block_w = GUTTER + n as f32 * cell + 64.0;
         let height = (window.y * 0.55).min(430.0);
+        let text = (cell * 0.42).clamp(10.0, 20.0);
+        let value = ((cell - CELL_PAD)
+            / crate::textgfx::width(VALUE_SHAPE, crate::textgfx::Face::Mono, 1.0))
+        .min(text);
         Self {
             cell,
-            text: (cell * 0.42).clamp(10.0, 20.0),
+            text,
+            value,
             matrix_left,
             matrix_top,
             n,
@@ -356,6 +378,23 @@ impl NjLayout {
             self.matrix_left + GUTTER + self.n as f32 * self.cell + 26.0,
             self.matrix_top - (row as f32 + 0.5) * self.cell,
         )
+    }
+
+    /// Baseline every run on matrix row `row` sits on: its label, its values
+    /// and its sum.
+    ///
+    /// The row label is the biggest thing on the row, so it sets the line; the
+    /// smaller mono values land on that baseline instead of being centred on
+    /// their own boxes. Centring each would leave the row's numbers a couple of
+    /// pixels above its label, which reads as a wobbling table.
+    pub fn row_baseline(&self, row: usize) -> f32 {
+        let middle = self.matrix_top - (row as f32 + 0.5) * self.cell;
+        crate::textgfx::baseline_of_middle(middle, crate::textgfx::Face::Ui, self.text)
+    }
+
+    /// Size of a leaf name: a touch smaller than the row labels.
+    pub fn leaf_text(&self) -> f32 {
+        self.text * 0.95
     }
 
     /// Header over the first distance column.
@@ -451,29 +490,33 @@ fn render(ctx: &mut BuildCtx, trace: &NjTrace, layout: NjLayout) {
     ));
 
     for row in 0..layout.n {
+        // One baseline for the whole row; every run on it is placed by that
+        // line rather than by its own box, so sizes may differ without the row
+        // tilting.
+        let base = layout.row_baseline(row);
         for col in 0..row {
             let pos = layout.matrix_cell(row, col);
-            ctx.commands.spawn((
-                empty_text(ctx.mono, layout.text, theme::TEXT_SECONDARY),
-                Transform::from_xyz(pos.x, pos.y, 1.0),
-                Part::Distance { row, col },
-                ViewMarker::Nj,
-            ));
+            Run::new("", Face::Mono, layout.value, theme::TEXT_SECONDARY).draw(
+                ctx,
+                Vec2::new(pos.x, base),
+                Anchor::Center,
+                (Part::Distance { row, col }, ViewMarker::Nj),
+            );
         }
         let label = layout.row_label(row);
-        ctx.commands.spawn((
-            empty_text(ctx.font, layout.text, theme::ACCENT),
-            Transform::from_xyz(label.x, label.y, 1.0),
-            Part::Label { row },
-            ViewMarker::Nj,
-        ));
+        Run::new("", Face::Ui, layout.text, theme::ACCENT).draw(
+            ctx,
+            Vec2::new(label.x, base),
+            Anchor::Center,
+            (Part::Label { row }, ViewMarker::Nj),
+        );
         let sum = layout.row_sum(row);
-        ctx.commands.spawn((
-            empty_text(ctx.mono, layout.text * 0.9, theme::TEXT_DIM),
-            Transform::from_xyz(sum.x, sum.y, 1.0),
-            Part::Sum { row },
-            ViewMarker::Nj,
-        ));
+        Run::new("", Face::Mono, layout.value, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::new(sum.x, base),
+            Anchor::Center,
+            (Part::Sum { row }, ViewMarker::Nj),
+        );
     }
 
     for (pos, phrase) in [
@@ -496,32 +539,27 @@ fn render(ctx: &mut BuildCtx, trace: &NjTrace, layout: NjLayout) {
 
     for leaf in 0..trace.leaves.len() {
         let y = layout.leaf_y(leaf, trace.leaves.len());
-        ctx.commands.spawn((
-            Text2d::new(trace.leaves[leaf].clone()),
-            TextFont {
-                font: ctx.font.clone().into(),
-                font_size: (layout.text * 0.95).into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_SECONDARY),
-            Transform::from_xyz(0.0, y, 1.0),
-            Part::Leaf { leaf },
-            ViewMarker::Nj,
-        ));
+        // Left edge at the tip, not the middle of the name: a five-character
+        // accession centred on a point 16 px past the tip reaches back over the
+        // branch.
+        Run::new(
+            &trace.leaves[leaf],
+            Face::Ui,
+            layout.leaf_text(),
+            theme::TEXT_SECONDARY,
+        )
+        .draw(
+            ctx,
+            Vec2::new(0.0, tip_baseline(&layout, y)),
+            Anchor::West,
+            (Part::Leaf { leaf }, ViewMarker::Nj),
+        );
     }
 }
 
-/// An empty text bundle at `size`, filled in by the repaint system.
-fn empty_text(font: &Handle<Font>, size: f32, colour: Color) -> impl Bundle {
-    (
-        Text2d::new(""),
-        TextFont {
-            font: font.clone().into(),
-            font_size: size.into(),
-            ..default()
-        },
-        TextColor(colour),
-    )
+/// Baseline of a leaf name, centred on its slot.
+fn tip_baseline(layout: &NjLayout, y: f32) -> f32 {
+    crate::textgfx::baseline_of_middle(y, Face::Ui, layout.leaf_text())
 }
 
 /// Name of one side of a join: the taxon, or every taxon in the cluster.
@@ -645,8 +683,14 @@ pub fn sync(
                     theme::TEXT_SECONDARY
                 };
                 let pos = layout.matrix_cell(row, col);
-                transform.translation.x = pos.x;
-                transform.translation.y = pos.y;
+                crate::textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Mono,
+                    Vec2::new(pos.x, layout.row_baseline(row)),
+                    Anchor::Center,
+                    layout.value,
+                );
             }
             Part::Label { row } => {
                 let Some((active, _, _)) = &round else {
@@ -669,8 +713,14 @@ pub fn sync(
                     theme::WARM
                 };
                 let pos = layout.row_label(row);
-                transform.translation.x = pos.x;
-                transform.translation.y = pos.y;
+                crate::textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Ui,
+                    Vec2::new(pos.x, layout.row_baseline(row)),
+                    Anchor::Center,
+                    layout.text,
+                );
             }
             Part::Sum { row } => {
                 let Some((active, matrix, _)) = &round else {
@@ -692,8 +742,14 @@ pub fn sync(
                     text.0 = wanted;
                 }
                 let pos = layout.row_sum(row);
-                transform.translation.x = pos.x;
-                transform.translation.y = pos.y;
+                crate::textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Mono,
+                    Vec2::new(pos.x, layout.row_baseline(row)),
+                    Anchor::Center,
+                    layout.value,
+                );
             }
             Part::Head => {
                 *visibility = if round.is_some() {
@@ -710,8 +766,14 @@ pub fn sync(
                 };
                 let x = x_of(trace.nodes[leaf].depth) + 16.0;
                 let y = layout.leaf_y(leaf, n);
-                transform.translation.x = x;
-                transform.translation.y = y;
+                crate::textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Ui,
+                    Vec2::new(x, tip_baseline(&layout, y)),
+                    Anchor::West,
+                    layout.leaf_text(),
+                );
             }
         }
     }
@@ -790,6 +852,67 @@ pub fn sync(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_value_fits_inside_its_cell() {
+        // The reason `value` is not `text`: at the label's size a five
+        // character value is wider than the cell, and the next one's digits
+        // land on top of it (`0.125` over `0.275`).
+        for (n, max_depth) in [(4, 0.9), (6, 0.9), (2, 0.4)] {
+            let layout = NjLayout::compute(Vec2::new(1600.0, 900.0), n, max_depth);
+            let widest = crate::textgfx::width(
+                VALUE_SHAPE,
+                crate::textgfx::Face::Mono,
+                layout.value,
+            );
+            assert!(
+                widest <= layout.cell - CELL_PAD + 1e-3,
+                "n={n}: {widest} in {}",
+                layout.cell
+            );
+            // And the numbers are not shrunk to nothing to get there.
+            assert!(layout.value >= 10.0, "n={n}: {}", layout.value);
+        }
+    }
+
+    #[test]
+    fn every_example_writes_five_character_values() {
+        // `VALUE_SHAPE` is the budget the cell was sized against; a longer
+        // number would silently overflow it again.
+        for entry in EXAMPLES {
+            for model in [DistanceModel::P, DistanceModel::JukesCantor] {
+                let trace = entry.trace(model);
+                for step in &trace.steps {
+                    for value in &step.matrix {
+                        let text = format!("{value:.3}");
+                        assert_eq!(text.chars().count(), 5, "{text} in {}", entry.id);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_row_puts_its_label_and_its_values_on_one_line() {
+        let layout = NjLayout::compute(Vec2::new(1600.0, 900.0), 4, 0.9);
+        let kit = crate::textgfx::Face::Ui;
+        let base = layout.row_baseline(2);
+        // The label's own box centre is where the row sits; its baseline is
+        // therefore the row's line, and the value is placed against that.
+        let label_middle = layout.row_label(2).y;
+        assert!((base - label_middle + 0.4 * layout.text).abs() < 1e-3);
+        assert!(
+            (base - crate::textgfx::baseline_of_middle(label_middle, kit, layout.text))
+                .abs()
+                < 1e-3
+        );
+        // A smaller value on that baseline has its middle *below* the row's.
+        let value_middle = base + (0.935 - 0.265) * 0.5 * layout.value;
+        assert!(value_middle < label_middle, "{value_middle} {label_middle}");
+        // How far below: the two half-heights differ, which is exactly what
+        // centring each box on its own would have hidden.
+        assert!((label_middle - value_middle - 2.6).abs() < 0.6);
+    }
 
     #[test]
     fn the_triangle_and_the_tree_do_not_overlap() {

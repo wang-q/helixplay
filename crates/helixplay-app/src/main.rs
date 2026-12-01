@@ -19,6 +19,7 @@ mod mathgfx;
 mod playback;
 mod render;
 mod scene;
+mod textgfx;
 mod theme;
 
 use cli::Options;

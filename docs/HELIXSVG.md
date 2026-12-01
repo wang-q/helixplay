@@ -417,9 +417,10 @@ em 作单位、**y 向下、基线在布局空间 `y = height` 处**。那套换
 - 三角化自己写，不引 lyon。图形里的形状全是**凸**的（矩形、圆角矩形、圆、环、楔形），
   从一点扇形剖分就是精确解；描边是每段一个四边形，圆头再补两个小圆；曲线按 12 段折线、
   弧按 4° 一段采样。判据：真需要凹多边形那天，再谈三角化器。
-- `Text` / `Math` 的**形状**不进 mesh：`Text` 归文本管线，`Math` 只有 `Rule`/`Rect`/`Path`
-  三种部件进 mesh，字形各自一个 `Text2d`（`helixplay-app/src/mathgfx.rs`）。这批实体按公式
-  一次成型，不逐帧重搭——公式是按拍不变的东西，变的场景自己重建。
+- `Text` / `Math` 的**形状**不进 mesh：`Text` 归文本管线（`helixplay-app/src/textgfx.rs`），
+  `Math` 只有 `Rule`/`Rect`/`Path` 三种部件进 mesh，字形各自一个 `Text2d`
+  （`helixplay-app/src/mathgfx.rs`）。这批实体按公式一次成型，不逐帧重搭——公式是按拍不变
+  的东西，变的场景自己重建。
 - 更新只换资产：`ink::repaint` 就地覆盖已有 mesh，不为每一拍新建 handle，实体也不增不减。
   谁在什么时候重画由场景自己记（`taxonomy::Drawn` 存着上次画过的 tick）。
 
@@ -455,6 +456,23 @@ em 作单位、**y 向下、基线在布局空间 `y = height` 处**。那套换
 `assets/fonts/metrics.tsv`（`ascent` / `descent` 两行，`font::ascent()/descent()` 读它）；
 等宽那套是 Bevy 自带的 Fira Mono 子集，表里没有，用到时补一行或按上表的 0.935。
 推导与量法见 `LESSONS.md` §62。
+
+规则和字宽一起落在 `app/src/textgfx.rs`，那是上屏文字唯一的入口：
+
+| 要什么 | 用法 |
+| --- | --- |
+| 一段文字落在某条基线上 | `Run::new(text, Face, size, color).draw(ctx, at, Anchor, extra)` |
+| 每拍改字/改位置 | `textgfx::place(&mut transform, text, Face, at, Anchor, size)` |
+| 一行里两种字号共用基线 | 先 `baseline_of_middle(row_centre, face, size)`，两者都按它摆 |
+| 右端对齐、算宽度 | `textgfx::width(text, Face, size)` |
+| 字号要"装进格子里" | 同上：`(cell − pad) / width(样例串, Mono, 1.0)` |
+
+`Face` 只有 `Ui` 与 `Mono` 两种，各自带自己的 `hhea` 与步进（等宽是 0.6 em 一格），
+所以"这个串多宽""基线在盒顶下多少"永远由字面回答，不是由格子比例猜。第一条客户是
+`nj` 的距离矩阵：五字符的 `0.125` 按 `cell × 0.42` 定字号时横跨 58 px，而格子只有 54 px，
+两个相邻的数字直接叠印；现在字号由 `width` 反推，行标题与数值共用 `row_baseline`。
+其余场景仍是各自 spawn 的 `Text2d`（三百多处），迁移时逐屏核对——它们现在按包围盒
+居中，换到基线锚会上下动零点几 em。
 
 ## 6. 错误与诊断
 
@@ -532,10 +550,11 @@ hxs figures/tree.fig -s > tree.svg    # 写到标准输出，只配一个输入
   这种部件现在只能明说画不了。真要用到那天，才谈"描边转填充"或引入三角化。
 - **`math` 能不能被引用**：`math eq1 "…";` 之后别的语句能不能取它的锚点（树与公式联动
   会用到）。要，就得先定"名字空间不分种类"这条规则。
-- **`text` 迁移到基线锚的代价**：现在三百多处 `Text2d` 全是包围盒中心，改成基线后每屏文字
-  都会上下移（正文那一族是 0.000 em 不动、等宽 0.065 em，见 §5.4 的表），要逐屏核对。
-  可以先给 `text`/`math` 加一个 `anchor=baseline|box` 的开关过渡，迁完再删掉——但开关留着
-  就一定会有人用。`math` 那边已经不需要开关：部件按字面各算各的，`at` 一直是基线。
+- **`text` 迁移到基线锚的代价**：入口已经有了（`textgfx`，见 §5.4），`nj` 是第一屏；
+  剩下三百多处 `Text2d` 还是包围盒中心，改成基线锚后文字整体上移 `(ascent − descent)/2`
+  em（正文 0.4、等宽 0.335），同一行里两种字面之间还会错开 0.065 em，所以每屏都要核一遍。可以给 `text`/`math` 加一个
+  `anchor=baseline|box` 的开关过渡，迁完再删掉——但开关留着就一定会有人用。
+  `math` 那边已经不需要开关：部件按字面各算各的，`at` 一直是基线。
 - **正文与公式混排**：现在拆成两条语句、坐标各自给。真要"半径 r 的圆"这种，得有一条
   `row` 语句按顺序横排若干盒子，那时才有统一的行盒。
 - **调色板两份**：`helixsvg/src/palette.rs` 抄了 `theme.rs` 的数字，因为它不能依赖 app。
