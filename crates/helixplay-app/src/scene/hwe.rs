@@ -12,14 +12,19 @@
 use std::any::Any;
 
 use bevy::prelude::*;
-use bevy::sprite::Anchor;
 use helixplay_core::hwe::{self, Example, GENOTYPES, HETERO, Stage};
+use helixsvg::Anchor;
 
 use crate::cli::Options;
+use crate::layout::{Frame, Sheet};
 use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
+use crate::textgfx::{self, Face, Run};
 use crate::theme;
+
+/// The table on the left, the row it opens up in the right column.
+const SHEET: Sheet = Sheet::Board;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -33,7 +38,7 @@ pub static META: Meta = Meta {
         "F_IS 说的是少了多少，不是为什么少",
         "F_IS says how much is missing, not why",
     ),
-    sheet: crate::layout::Sheet::Board,
+    sheet: SHEET,
     category: Category::Variation,
     aliases: &["hwe", "hardy-weinberg", "wahlund", "inbreeding"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
@@ -71,7 +76,9 @@ const HANDOUT_3: Phrase = Phrase::new(
 );
 
 /// How far the split panel's counts sit below their heading.
-const COUNT_DROP: f32 = 28.0;
+const COUNT_DROP: f32 = 30.0;
+/// Distance from one subpopulation's heading to the next.
+const SPLIT_PITCH: f32 = 90.0;
 
 /// Where the table, the split panel and the lines sit.
 #[derive(Clone, Copy)]
@@ -82,34 +89,35 @@ pub struct Board {
     pub count_x: [f32; 3],
     /// Right edge of the expected heterozygote column.
     pub expect_x: f32,
-    /// Right edge of the deficit column.
+    /// Right edge of the deficit column: the stage's own edge, so the finding
+    /// sits next to the panel that explains it.
     pub deficit_x: f32,
-    /// Height of the column headings.
-    pub head_y: f32,
+    /// Baseline of the screen's own heading.
+    pub title_line: f32,
+    /// Baseline of the column headings.
+    pub head_line: f32,
     /// Centre of the first row.
     pub top_y: f32,
     /// Distance between rows.
     pub row_gap: f32,
-    /// Height of the line under the table.
-    pub shared_y: f32,
+    /// Baseline of the line under the table.
+    pub shared_line: f32,
     /// Left edge of the split panel.
     pub split_x: f32,
     /// Right edge of the split panel's numbers.
     pub split_value_x: f32,
-    /// Height of the split panel's heading.
-    pub split_head_y: f32,
-    /// Centre of the split panel's first row.
-    pub split_top_y: f32,
-    /// Distance between the split rows.
+    /// Baseline of the split panel's heading.
+    pub split_head_line: f32,
+    /// Baseline of the first row of the panel.
+    pub split_top_line: f32,
+    /// Distance between the subpopulations.
     pub split_gap: f32,
-    /// Height of the line under the split panel.
-    pub split_note_y: f32,
-    /// Height of the arithmetic line.
-    pub strip_y: f32,
-    /// Height of the line under it.
-    pub note_y: f32,
-    /// Height of the closing line.
-    pub closing_y: f32,
+    /// Baseline of the line under the panel.
+    pub split_note_line: f32,
+    /// Baselines of the three lines under everything.
+    pub strip_line: f32,
+    pub note_line: f32,
+    pub closing_line: f32,
     /// Font size for values.
     pub text: f32,
     /// Font size for headings and labels.
@@ -117,26 +125,49 @@ pub struct Board {
 }
 
 impl Board {
-    /// Places the table, the split panel and the lines under them.
-    pub fn compute(_window: Vec2) -> Self {
+    /// Places the table on the stage, the split panel in the rail, and the
+    /// three lines on the frame's footer.
+    pub fn compute(frame: &Frame, rows: usize, parts: usize) -> Self {
+        let stage = frame.stage;
+        let rail = frame.rail.unwrap_or(stage);
+        let head = frame.head;
+
+        let label_x = stage.min.x;
+        let count_x = [label_x + 380.0, label_x + 470.0, label_x + 560.0];
+        let expect_x = label_x + 720.0;
+        let head_line = head - 34.0;
+        let top_y = head_line - 46.0;
+        // The rows take the band down to the shared line: three of them spread
+        // over the space instead of huddling under the headings with half a
+        // screen of nothing below.
+        let shared_line = frame.foot.strip + 70.0;
+        let row_gap = if rows > 1 {
+            ((top_y - (shared_line + 54.0)) / (rows - 1) as f32).clamp(46.0, 76.0)
+        } else {
+            0.0
+        };
+        let split_top_line = head - 46.0;
+        let split_note_line = split_top_line - SPLIT_PITCH * parts as f32 - 20.0;
+
         Self {
-            label_x: -770.0,
-            count_x: [-520.0, -452.0, -384.0],
-            expect_x: -250.0,
-            deficit_x: -110.0,
-            head_y: 300.0,
-            top_y: 258.0,
-            row_gap: 46.0,
-            shared_y: 122.0,
-            split_x: 366.0,
-            split_value_x: 686.0,
-            split_head_y: 300.0,
-            split_top_y: 258.0,
-            split_gap: 62.0,
-            split_note_y: 122.0,
-            strip_y: -60.0,
-            note_y: -126.0,
-            closing_y: -194.0,
+            label_x,
+            count_x,
+            expect_x,
+            deficit_x: stage.max.x,
+            title_line: head,
+            head_line,
+            top_y,
+            row_gap,
+            shared_line,
+            split_x: rail.min.x,
+            split_value_x: rail.max.x,
+            split_head_line: head,
+            split_top_line,
+            split_gap: SPLIT_PITCH,
+            split_note_line,
+            strip_line: frame.foot.strip,
+            note_line: frame.foot.note,
+            closing_line: frame.foot.closing,
             text: 20.0,
             small: 15.0,
         }
@@ -147,9 +178,19 @@ impl Board {
         self.top_y - row as f32 * self.row_gap
     }
 
-    /// Centre of a split row.
-    pub fn split_y(&self, part: usize) -> f32 {
-        self.split_top_y - part as f32 * self.split_gap
+    /// Baseline of a table row, shared by its label and its four numbers.
+    pub fn row_line(&self, row: usize) -> f32 {
+        textgfx::baseline_of_middle(self.row_y(row), Face::Mono, self.text)
+    }
+
+    /// Baseline of a subpopulation's heading.
+    pub fn split_line(&self, part: usize) -> f32 {
+        self.split_top_line - part as f32 * self.split_gap
+    }
+
+    /// Baseline of the three counts under that heading.
+    pub fn split_count_line(&self, part: usize) -> f32 {
+        self.split_line(part) - COUNT_DROP
     }
 }
 
@@ -168,7 +209,8 @@ impl State {
         let index = 0;
         let trace = hwe::trace(&hwe::EXAMPLES[index]);
         let window = Vec2::new(1600.0, 900.0);
-        let board = Board::compute(window);
+        let board =
+            Board::compute(&Frame::of(window, SHEET), rows_of(&trace), parts_of(&trace));
         Self {
             index,
             trace,
@@ -186,9 +228,25 @@ impl State {
     /// Rebuilds the run after the example changed.
     fn rebuild(&mut self) {
         self.trace = hwe::trace(self.example());
-        self.board = Board::compute(self.window);
+        self.board = Board::compute(
+            &Frame::of(self.window, SHEET),
+            rows_of(&self.trace),
+            parts_of(&self.trace),
+        );
         self.revision += 1;
     }
+}
+
+/// How many populations the table lists.
+fn rows_of(trace: &hwe::Trace) -> usize {
+    trace.example.rows.len()
+}
+
+/// How many subpopulations the split panel opens the last row into, if any.
+fn parts_of(trace: &hwe::Trace) -> usize {
+    trace
+        .merged()
+        .map_or(0, |merged| merged.parts.map_or(0, |parts| parts.len()))
 }
 
 impl Driver for State {
@@ -359,7 +417,11 @@ impl Driver for State {
 
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.window = ctx.window;
-        self.board = Board::compute(ctx.window);
+        self.board = Board::compute(
+            &Frame::of(ctx.window, SHEET),
+            rows_of(&self.trace),
+            parts_of(&self.trace),
+        );
         draw(ctx, self);
     }
 
@@ -620,28 +682,25 @@ pub enum Part {
 
 fn draw(ctx: &mut BuildCtx, state: &State) {
     let board = state.board;
-    let font = ctx.font;
-    let mono = ctx.mono;
     let lang = ctx.lang;
-    let commands = &mut *ctx.commands;
     let trace = &state.trace;
     let rows = &trace.example.rows;
 
-    commands.spawn((
-        Text2d::new(match lang {
+    Run::new(
+        match lang {
             Lang::Zh => "三种群体，同一个等位频率",
             Lang::En => "three populations, one allele frequency",
-        }),
-        TextFont {
-            font: font.clone().into(),
-            font_size: (board.text * 1.15).into(),
-            ..default()
         },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.label_x - 4.0, 336.0, 1.0),
+        Face::Ui,
+        board.text * 1.15,
+        theme::TEXT_DIM,
+    )
+    .draw(
+        ctx,
+        Vec2::new(board.label_x, board.title_line),
+        Anchor::West,
         ViewMarker::Hwe,
-    ));
+    );
 
     // Column headings.
     for (slot, phrase) in COLUMNS.iter().take(GENOTYPES + 1).enumerate() {
@@ -650,207 +709,132 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
         } else {
             board.count_x[slot - 1]
         };
-        commands.spawn((
-            Text2d::new(phrase.get(lang)),
-            TextFont {
-                font: font.clone().into(),
-                font_size: board.small.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(x, board.head_y, 1.0),
+        Run::new(phrase.get(lang), Face::Ui, board.small, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::new(x, board.head_line),
+            Anchor::West,
             ViewMarker::Hwe,
-        ));
+        );
     }
     for (x, phrase) in [
         (board.expect_x, COLUMNS[4]),
         (board.deficit_x, DEFICIT_HEAD),
     ] {
-        commands.spawn((
-            Text2d::new(phrase.get(lang)),
-            TextFont {
-                font: font.clone().into(),
-                font_size: board.small.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER_RIGHT,
-            Transform::from_xyz(x, board.head_y, 1.0),
+        Run::new(phrase.get(lang), Face::Ui, board.small, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::new(x, board.head_line),
+            Anchor::East,
             ViewMarker::Hwe,
-        ));
+        );
     }
 
     // The three rows.
     for (row, population) in rows.iter().enumerate() {
         let y = board.row_y(row);
-        commands.spawn((
+        let line = board.row_line(row);
+        ctx.commands.spawn((
             Sprite {
                 color: Color::NONE,
-                custom_size: Some(Vec2::new(
-                    board.deficit_x - board.label_x + 40.0,
-                    34.0,
-                )),
+                // Exactly the table's own width: a highlight that pokes out
+                // past the last column makes the row look wider than it is.
+                custom_size: Some(Vec2::new(board.deficit_x - board.label_x, 34.0)),
                 ..default()
             },
             Transform::from_xyz((board.label_x + board.deficit_x) / 2.0, y, 0.6),
             Shape::Cursor,
             ViewMarker::Hwe,
         ));
-        commands.spawn((
-            Text2d::new(match lang {
+        Run::new(
+            match lang {
                 Lang::Zh => population.zh,
                 Lang::En => population.en,
-            }),
-            TextFont {
-                font: font.clone().into(),
-                font_size: board.text.into(),
-                ..default()
             },
-            TextColor(theme::TEXT),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(board.label_x, y, 1.0),
+            Face::Ui,
+            board.text,
+            theme::TEXT,
+        )
+        .draw(
+            ctx,
+            Vec2::new(board.label_x, line),
+            Anchor::West,
             ViewMarker::Hwe,
-        ));
+        );
         for slot in 0..GENOTYPES {
-            commands.spawn((
-                Text2d::new(String::new()),
-                TextFont {
-                    font: mono.clone().into(),
-                    font_size: board.text.into(),
-                    ..default()
-                },
-                TextColor(theme::TEXT_SECONDARY),
-                Anchor::CENTER_RIGHT,
-                Transform::from_xyz(board.count_x[slot], y, 1.0),
-                Part::Cell { row, slot },
-                ViewMarker::Hwe,
-            ));
+            Run::new("", Face::Mono, board.text, theme::TEXT_SECONDARY).draw(
+                ctx,
+                Vec2::new(board.count_x[slot], line),
+                Anchor::East,
+                (Part::Cell { row, slot }, ViewMarker::Hwe),
+            );
         }
-        commands.spawn((
-            Text2d::new(String::new()),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: board.text.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER_RIGHT,
-            Transform::from_xyz(board.expect_x, y, 1.0),
-            Part::Expect { row },
-            ViewMarker::Hwe,
-        ));
-        commands.spawn((
-            Text2d::new(String::new()),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: board.text.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT),
-            Anchor::CENTER_RIGHT,
-            Transform::from_xyz(board.deficit_x, y, 1.0),
-            Part::Deficit { row },
-            ViewMarker::Hwe,
-        ));
+        Run::new("", Face::Mono, board.text, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::new(board.expect_x, line),
+            Anchor::East,
+            (Part::Expect { row }, ViewMarker::Hwe),
+        );
+        Run::new("", Face::Mono, board.text, theme::TEXT).draw(
+            ctx,
+            Vec2::new(board.deficit_x, line),
+            Anchor::East,
+            (Part::Deficit { row }, ViewMarker::Hwe),
+        );
     }
 
-    commands.spawn((
-        Text2d::new(String::new()),
-        TextFont {
-            font: font.clone().into(),
-            font_size: board.small.into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.label_x, board.shared_y, 1.0),
-        Part::Shared,
-        ViewMarker::Hwe,
-    ));
+    Run::new("", Face::Ui, board.small, theme::TEXT_DIM).draw(
+        ctx,
+        Vec2::new(board.label_x, board.shared_line),
+        Anchor::West,
+        (Part::Shared, ViewMarker::Hwe),
+    );
 
     // The split panel.
     if let Some(merged) = trace.merged() {
-        commands.spawn((
-            Text2d::new(SPLIT_HEAD.get(lang)),
-            TextFont {
-                font: font.clone().into(),
-                font_size: board.small.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(board.split_x, board.split_head_y, 1.0),
+        Run::new(SPLIT_HEAD.get(lang), Face::Ui, board.small, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::new(board.split_x, board.split_head_line),
+            Anchor::West,
             ViewMarker::Hwe,
-        ));
+        );
         for part in 0..merged.parts.map_or(0, |parts| parts.len()) {
-            let y = board.split_y(part);
-            commands.spawn((
-                Text2d::new(String::new()),
-                TextFont {
-                    font: font.clone().into(),
-                    font_size: board.small.into(),
-                    ..default()
-                },
-                TextColor(theme::TEXT),
-                Anchor::CENTER_LEFT,
-                Transform::from_xyz(board.split_x, y, 1.0),
-                Part::SubHead { part },
-                ViewMarker::Hwe,
-            ));
+            Run::new("", Face::Ui, board.small, theme::TEXT).draw(
+                ctx,
+                Vec2::new(board.split_x, board.split_line(part)),
+                Anchor::West,
+                (Part::SubHead { part }, ViewMarker::Hwe),
+            );
             for slot in 0..GENOTYPES {
-                commands.spawn((
-                    Text2d::new(String::new()),
-                    TextFont {
-                        font: mono.clone().into(),
-                        font_size: board.text.into(),
-                        ..default()
-                    },
-                    TextColor(theme::TEXT_SECONDARY),
-                    Anchor::CENTER_RIGHT,
-                    Transform::from_xyz(
+                Run::new("", Face::Mono, board.text, theme::TEXT_SECONDARY).draw(
+                    ctx,
+                    Vec2::new(
                         board.split_value_x - (GENOTYPES - 1 - slot) as f32 * 62.0,
-                        y - COUNT_DROP,
-                        1.0,
+                        board.split_count_line(part),
                     ),
-                    Part::SubCell { part, slot },
-                    ViewMarker::Hwe,
-                ));
+                    Anchor::East,
+                    (Part::SubCell { part, slot }, ViewMarker::Hwe),
+                );
             }
         }
-        commands.spawn((
-            Text2d::new(SPLIT_NOTE.get(lang)),
-            TextFont {
-                font: font.clone().into(),
-                font_size: board.small.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(board.split_x, board.split_note_y, 1.0),
+        Run::new(SPLIT_NOTE.get(lang), Face::Ui, board.small, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::new(board.split_x, board.split_note_line),
+            Anchor::West,
             ViewMarker::Hwe,
-        ));
+        );
     }
 
-    // The three lines under everything.
+    // The three lines under everything, on the frame's own footer.
     for (y, part) in [
-        (board.strip_y, Part::Strip),
-        (board.note_y, Part::Note),
-        (board.closing_y, Part::Closing),
+        (board.strip_line, Part::Strip),
+        (board.note_line, Part::Note),
+        (board.closing_line, Part::Closing),
     ] {
-        commands.spawn((
-            Text2d::new(String::new()),
-            TextFont {
-                font: font.clone().into(),
-                font_size: board.text.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_SECONDARY),
-            Anchor::CENTER,
-            Transform::from_xyz(0.0, y, 1.0),
-            part,
-            ViewMarker::Hwe,
-        ));
+        Run::new("", Face::Ui, board.text, theme::TEXT_SECONDARY).draw(
+            ctx,
+            Vec2::new(board.label_x, y),
+            Anchor::West,
+            (part, ViewMarker::Hwe),
+        );
     }
 }
 
@@ -860,7 +844,10 @@ pub fn sync(
     playback: Res<Playback>,
     loc: Res<Loc>,
     mut shapes: Query<(&Shape, &mut Sprite, &mut Transform)>,
-    mut parts: Query<(&Part, &mut Text2d, &mut TextColor), Without<Shape>>,
+    mut parts: Query<
+        (&Part, &mut Text2d, &mut TextColor, &mut Transform),
+        Without<Shape>,
+    >,
 ) {
     let Some(state) = demo.driver::<State>() else {
         return;
@@ -882,15 +869,34 @@ pub fn sync(
         }
     }
 
-    for (part, mut text, mut color) in &mut parts {
+    for (part, mut text, mut color, mut transform) in &mut parts {
         match *part {
             Part::Cell { row, slot } => {
                 let wanted = cell_text(trace, tick, row, slot);
                 set_value(&mut text.0, &wanted);
+                // Every number column is right-aligned and starts empty: an
+                // empty run is zero wide, so a finished one would run off its
+                // column to the right. Put it back once it holds digits.
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Mono,
+                    Vec2::new(board.count_x[slot], board.row_line(row)),
+                    Anchor::East,
+                    board.text,
+                );
             }
             Part::Expect { row } => {
                 let wanted = expect_text(trace, tick, row);
                 set_value(&mut text.0, &wanted);
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Mono,
+                    Vec2::new(board.expect_x, board.row_line(row)),
+                    Anchor::East,
+                    board.text,
+                );
             }
             Part::Deficit { row } => {
                 let wanted = deficit_text(trace, tick, row);
@@ -902,6 +908,14 @@ pub fn sync(
                 } else {
                     theme::TEXT
                 };
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Mono,
+                    Vec2::new(board.deficit_x, board.row_line(row)),
+                    Anchor::East,
+                    board.text,
+                );
             }
             Part::SubHead { part } => {
                 let wanted = part_head(trace, tick, part, lang);
@@ -910,6 +924,17 @@ pub fn sync(
             Part::SubCell { part, slot } => {
                 let wanted = part_cell(trace, tick, part, slot);
                 set_value(&mut text.0, &wanted);
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Mono,
+                    Vec2::new(
+                        board.split_value_x - (GENOTYPES - 1 - slot) as f32 * 62.0,
+                        board.split_count_line(part),
+                    ),
+                    Anchor::East,
+                    board.text,
+                );
             }
             Part::Shared => {
                 let wanted = shared_text(trace, tick, lang);
@@ -1098,14 +1123,22 @@ mod tests {
 
     #[test]
     fn the_rows_and_the_lines_below_them_do_not_collide() {
-        let board = Board::compute(Vec2::new(1600.0, 900.0));
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let board = Board::compute(&frame, 3, 2);
         assert!(board.row_y(0) > board.row_y(2));
-        assert!(board.row_y(2) > board.shared_y);
-        assert!(board.shared_y > board.strip_y);
-        assert!(board.strip_y > board.note_y);
-        assert!(board.note_y > board.closing_y);
-        assert!(board.deficit_x < board.split_x);
-        assert!(board.split_y(1) > board.split_note_y);
+        assert!(board.row_y(2) > board.shared_line);
+        assert!(board.shared_line > board.strip_line);
+        assert!(board.strip_line > board.note_line);
+        assert!(board.note_line > board.closing_line);
+        // The table's last column is the stage's own edge, and the panel it
+        // feeds starts at the rail's.
+        assert_eq!(board.deficit_x, frame.stage.max.x);
+        assert_eq!(board.split_x, frame.rail.expect("a board has a rail").min.x);
+        assert!(board.split_line(1) > board.split_note_line);
+        // The heading is the frame's first line and the columns are under it.
+        assert!((board.title_line - frame.head).abs() < 1e-4);
+        assert!(board.head_line < board.title_line);
+        assert!(board.split_note_line > frame.stage.min.y);
     }
 
     #[test]
