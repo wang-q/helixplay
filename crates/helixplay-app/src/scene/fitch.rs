@@ -8,7 +8,7 @@
 //! gap between the two rules is on screen rather than in a footnote.
 
 use bevy::prelude::*;
-use bevy::sprite::Anchor;
+use helixsvg::Anchor;
 
 use helixplay_core::fitch::{self, DOWN, LEAVES, NODES, ROOT, Stage, Trace, trace};
 
@@ -16,6 +16,7 @@ use crate::cli::Options;
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Demo, Driver, Meta, Phase, Scene, ViewMarker};
+use crate::textgfx::{self, Face, Run};
 use crate::theme;
 
 /// What the gallery and the subtitle call this scene.
@@ -73,6 +74,9 @@ const NAME_GAP: f32 = 8.0;
 /// Gap between a leaf box and its species name below it.
 const TAXON_GAP: f32 = 30.0;
 
+/// Size of a species name under a leaf.
+const TAXON_TEXT: f32 = 15.0;
+
 /// Where the tree sits for one window size.
 #[derive(Clone, Copy, Debug)]
 pub struct Layout {
@@ -111,7 +115,9 @@ impl Layout {
         // species names below are what the eye reads as the two ends, and they
         // are not the same depth.
         let above = INNER_BOX.y * 0.5 + NAME_GAP;
-        let below = LEAF_BOX.y * 0.5 + TAXON_GAP;
+        // Below the box: the gap, then the whole one-line block the name sits
+        // in (0.6 em either side of its middle), not just its baseline.
+        let below = LEAF_BOX.y * 0.5 + TAXON_GAP + TAXON_TEXT * 0.6;
         let leaf_y = canvas.center().y - pitch - (above - below) * 0.5;
         Self {
             leaf_x: std::array::from_fn(|index| -half + step * index as f32),
@@ -139,6 +145,35 @@ impl Layout {
     /// Half height of a node's box, used where the branches stop.
     pub fn box_half(node: usize) -> f32 {
         Self::box_size(node).y * 0.5
+    }
+
+    /// Size of the letters inside a node's box.
+    pub fn value_text(node: usize) -> f32 {
+        if node < LEAVES { 26.0 } else { 24.0 }
+    }
+
+    /// Baseline of those letters: the box is the cell, and a set `{A,G}` and a
+    /// single letter have to sit on the same line in it.
+    pub fn value_line(&self, node: usize) -> f32 {
+        textgfx::baseline_of_middle(
+            self.node(node).y,
+            Face::Mono,
+            Self::value_text(node),
+        )
+    }
+
+    /// Baseline of a name written beside a box, on the same line as its set.
+    pub fn name_line(&self, node: usize) -> f32 {
+        self.value_line(node)
+    }
+
+    /// Baseline of the species name under a leaf box.
+    pub fn taxon_line(&self, leaf: usize) -> f32 {
+        textgfx::baseline_of_middle(
+            self.node(leaf).y - Self::box_half(leaf) - TAXON_GAP,
+            Face::Ui,
+            TAXON_TEXT,
+        )
     }
 }
 
@@ -450,8 +485,6 @@ impl Driver for State {
 /// Spawns the boxes, the branches, the names and the letters.
 fn render(ctx: &mut BuildCtx, layout: Layout, example: &fitch::Example) {
     let lang = ctx.lang;
-    let font = ctx.font.clone();
-    let mono = ctx.mono.clone();
 
     // Branches first, so a box always covers their ends.
     for node in 0..NODES {
@@ -492,55 +525,47 @@ fn render(ctx: &mut BuildCtx, layout: Layout, example: &fitch::Example) {
             ViewMarker::Fitch,
         ));
         let inner = node >= LEAVES;
-        ctx.commands.spawn((
-            Text2d::new(""),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: if inner { 24.0 } else { 26.0 }.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT),
-            Anchor::CENTER,
-            Transform::from_xyz(at.x, at.y, 1.0),
-            if inner {
-                Label::Node(node)
-            } else {
-                Label::Leaf(node)
-            },
-            ViewMarker::Fitch,
-        ));
-        if inner {
-            ctx.commands.spawn((
-                Text2d::new(name_of(node, lang)),
-                TextFont {
-                    font: font.clone().into(),
-                    font_size: 13.0.into(),
-                    ..default()
+        Run::new("", Face::Mono, Layout::value_text(node), theme::TEXT).draw(
+            ctx,
+            Vec2::new(at.x, layout.value_line(node)),
+            Anchor::Center,
+            (
+                if inner {
+                    Label::Node(node)
+                } else {
+                    Label::Leaf(node)
                 },
-                TextColor(theme::TEXT_DIM),
-                // To the left of the box: the branch above it runs straight
-                // through the middle, and a centred name would be cut in two.
-                Anchor::CENTER_RIGHT,
-                Transform::from_xyz(at.x - size.x * 0.5 - NAME_GAP, at.y, 1.0),
                 ViewMarker::Fitch,
-            ));
+            ),
+        );
+        if inner {
+            // To the left of the box: the branch above it runs straight
+            // through the middle, and a centred name would be cut in two. The
+            // name shares the set's baseline, so the pair reads as one line
+            // even though one is set two steps smaller.
+            Run::new(name_of(node, lang), Face::Ui, 13.0, theme::TEXT_DIM).draw(
+                ctx,
+                Vec2::new(at.x - size.x * 0.5 - NAME_GAP, layout.name_line(node)),
+                Anchor::East,
+                ViewMarker::Fitch,
+            );
         } else {
             let (zh, en) = example.taxa[node];
-            ctx.commands.spawn((
-                Text2d::new(match lang {
+            Run::new(
+                match lang {
                     Lang::Zh => zh,
                     Lang::En => en,
-                }),
-                TextFont {
-                    font: font.clone().into(),
-                    font_size: 15.0.into(),
-                    ..default()
                 },
-                TextColor(theme::TEXT_SECONDARY),
-                Anchor::CENTER,
-                Transform::from_xyz(at.x, at.y - size.y * 0.5 - TAXON_GAP + 6.0, 1.0),
+                Face::Ui,
+                TAXON_TEXT,
+                theme::TEXT_SECONDARY,
+            )
+            .draw(
+                ctx,
+                Vec2::new(at.x, layout.taxon_line(node)),
+                Anchor::Center,
                 ViewMarker::Fitch,
-            ));
+            );
         }
     }
 }
@@ -581,7 +606,7 @@ pub fn sync(
     playback: Res<Playback>,
     loc: Res<crate::loc::Loc>,
     mut paints: Query<(&Paint, &mut Sprite)>,
-    mut labels: Query<(&Label, &mut Text2d, &mut TextColor)>,
+    mut labels: Query<(&Label, &mut Text2d, &mut TextColor, &mut Transform)>,
     mut frame: Local<Option<(usize, u64, Lang)>>,
 ) {
     let Some(state) = demo.driver::<State>() else {
@@ -643,7 +668,7 @@ pub fn sync(
         }
     }
 
-    for (label, mut text, mut colour) in &mut labels {
+    for (label, mut text, mut colour, mut transform) in &mut labels {
         match label {
             Label::Node(node) => {
                 let line = if progress.has_letter(*node) {
@@ -658,6 +683,20 @@ pub fn sync(
                 if text.0 != line {
                     text.0 = line;
                 }
+                // A set collapses to one letter as the column settles, and an
+                // empty run measures zero wide: the centre has to be asked for
+                // again after the string changes.
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Mono,
+                    Vec2::new(
+                        state.layout.node(*node).x,
+                        state.layout.value_line(*node),
+                    ),
+                    Anchor::Center,
+                    Layout::value_text(*node),
+                );
                 *colour = TextColor(if progress.has_letter(*node) {
                     if column.paid[*node] {
                         theme::WARM
@@ -674,6 +713,19 @@ pub fn sync(
                 if text.0 != line {
                     text.0 = line;
                 }
+                // The letter changes when the example does, and a run placed
+                // while it was empty would sit half a glyph to the right.
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Mono,
+                    Vec2::new(
+                        state.layout.node(*leaf).x,
+                        state.layout.value_line(*leaf),
+                    ),
+                    Anchor::Center,
+                    Layout::value_text(*leaf),
+                );
                 *colour = TextColor(base_colour(symbols[*leaf]));
             }
         }

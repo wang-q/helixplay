@@ -414,6 +414,21 @@ impl NjLayout {
         )
     }
 
+    /// Baseline of the two column headers, which sit one size class below the
+    /// row labels above the matrix.
+    pub fn head_baseline(&self) -> f32 {
+        crate::textgfx::baseline_of_middle(
+            self.matrix_top + 0.4 * self.cell,
+            Face::Ui,
+            self.head_text(),
+        )
+    }
+
+    /// Size of those headers: a touch below the row labels.
+    pub fn head_text(&self) -> f32 {
+        self.text * 0.8
+    }
+
     /// Header over the row sums.
     pub fn head_sum(&self) -> Vec2 {
         Vec2::new(
@@ -532,18 +547,18 @@ fn render(ctx: &mut BuildCtx, trace: &NjTrace, layout: NjLayout) {
         (layout.head_distance(), HEAD_D),
         (layout.head_sum(), HEAD_R),
     ] {
-        ctx.commands.spawn((
-            Text2d::new(phrase.get(ctx.lang)),
-            TextFont {
-                font: ctx.font.clone().into(),
-                font_size: (layout.text * 0.8).into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Transform::from_xyz(pos.x, pos.y, 1.0),
-            Part::Head,
-            ViewMarker::Nj,
-        ));
+        Run::new(
+            phrase.get(ctx.lang),
+            Face::Ui,
+            layout.head_text(),
+            theme::TEXT_DIM,
+        )
+        .draw(
+            ctx,
+            Vec2::new(pos.x, layout.head_baseline()),
+            Anchor::Center,
+            (Part::Head, ViewMarker::Nj),
+        );
     }
 
     for leaf in 0..trace.leaves.len() {

@@ -14,14 +14,26 @@
 use std::any::Any;
 
 use bevy::prelude::*;
-use bevy::sprite::Anchor;
 use helixplay_core::profile::{self, Example, QUERIES, ROWS, Stage, Trace};
+use helixsvg::Anchor;
 
 use crate::cli::Options;
+use crate::layout::{Frame, Sheet};
 use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
+use crate::textgfx::{self, Face, Run};
 use crate::theme;
+
+/// The block and the card share one wide column; neither is a side panel.
+const SHEET: Sheet = Sheet::Stage;
+
+/// Gap between the row labels and the first block column.
+const BLOCK_INSET: f32 = 96.0;
+/// Width the card needs: a residue, its vote bar, a count, a price and two
+/// marks, each in its own column. Taken from the right edge, so the card ends
+/// where the sheet does instead of leaving a strip of nothing on the right.
+const CARD_W: f32 = 480.0;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -35,7 +47,7 @@ pub static META: Meta = Meta {
         "分数依赖位置，不只是一张通用表",
         "a score can depend on where it lands",
     ),
-    sheet: crate::layout::Sheet::Board,
+    sheet: SHEET,
     category: Category::Pairwise,
     aliases: &["profile", "profile-hmm", "pssm", "phmm"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
@@ -109,11 +121,11 @@ pub struct Board {
     pub bar_x: f32,
     /// Length of the total bar.
     pub bar_len: f32,
-    /// Height of the arithmetic line.
+    /// Baseline of the arithmetic line.
     pub strip_y: f32,
-    /// Height of the line under it.
+    /// Baseline of the line under it.
     pub note_y: f32,
-    /// Height of the closing line.
+    /// Baseline of the closing line.
     pub closing_y: f32,
     /// Font size for residues.
     pub number: f32,
@@ -124,33 +136,50 @@ pub struct Board {
 }
 
 impl Board {
-    /// Places the block, the card and the query rows, clear of the HUD.
-    pub fn compute(_window: Vec2) -> Self {
+    /// Places the block from the left edge and the card from the right one,
+    /// with the three footers on the sheet's own lines.
+    ///
+    /// The block starts at the top of the safe area and grows down; the card
+    /// starts on the same line, so its first residue is level with the block's
+    /// first row. Both edges come from the frame: the old numbers were a set of
+    /// coordinates that only worked in one window, and the card sat 260 px
+    /// short of the right margin.
+    pub fn compute(frame: &Frame) -> Self {
+        let stage = frame.stage;
+        let top = frame.safe.max.y;
+        let row_gap = 40.0;
+        let heading_y = top;
+        let header_y = heading_y - 34.0;
+        let block_top = header_y - 34.0;
+        let block_bottom = block_top - (ROWS as f32 - 1.0) * row_gap;
+        let ladder_y = block_bottom - 78.0;
+        let card_x = stage.max.x - CARD_W;
+        let bar_x = card_x + 110.0;
         Self {
-            block_left: -660.0,
+            block_left: stage.min.x + BLOCK_INSET,
             step: 36.0,
-            block_top: 262.0,
-            row_gap: 40.0,
-            label_x: -756.0,
-            header_y: 296.0,
-            heading_y: 330.0,
-            card_x: 40.0,
-            card_top: 262.0,
+            block_top,
+            row_gap,
+            label_x: stage.min.x,
+            header_y,
+            heading_y,
+            card_x,
+            card_top: block_top,
             card_gap: 38.0,
-            vote_x: 78.0,
+            vote_x: card_x + 38.0,
             vote_slot: 26.0,
-            count_x: 200.0,
-            price_x: 250.0,
-            mark_x: 320.0,
+            count_x: card_x + 160.0,
+            price_x: card_x + 210.0,
+            mark_x: card_x + 280.0,
             mark_gap: 140.0,
-            ladder_y: 64.0,
-            query_y: [24.0, -18.0],
-            total_x: 40.0,
-            bar_x: 150.0,
-            bar_len: 400.0,
-            strip_y: -96.0,
-            note_y: -152.0,
-            closing_y: -210.0,
+            ladder_y,
+            query_y: [ladder_y - 40.0, ladder_y - 82.0],
+            total_x: card_x,
+            bar_x,
+            bar_len: stage.max.x - bar_x - 8.0,
+            strip_y: frame.foot.strip,
+            note_y: frame.foot.note,
+            closing_y: frame.foot.closing,
             number: 18.0,
             text: 15.0,
             small: 12.0,
@@ -171,6 +200,42 @@ impl Board {
     pub fn card_y(&self, row: usize) -> f32 {
         self.card_top - row as f32 * self.card_gap
     }
+
+    /// Size of a caption: headings, marks, the ladder, the footers.
+    pub fn caption(&self) -> f32 {
+        self.text * 0.93
+    }
+
+    /// Baseline of the panel headings.
+    pub fn heading_line(&self) -> f32 {
+        textgfx::baseline_of_middle(self.heading_y, Face::Ui, self.text)
+    }
+
+    /// Baseline of the column numbers over the block.
+    pub fn header_line(&self) -> f32 {
+        textgfx::baseline_of_middle(self.header_y, Face::Mono, self.small)
+    }
+
+    /// Baseline of block row `row`: its label, its four letters and, on the
+    /// card, the residue, the count and the price.
+    pub fn row_line(&self, row: usize) -> f32 {
+        textgfx::baseline_of_middle(self.row_y(row), Face::Mono, self.number)
+    }
+
+    /// Baseline of card row `row`.
+    pub fn card_line(&self, row: usize) -> f32 {
+        textgfx::baseline_of_middle(self.card_y(row), Face::Mono, self.number)
+    }
+
+    /// Baseline of query row `query`: its tag, its letters and its total.
+    pub fn query_line(&self, query: usize) -> f32 {
+        textgfx::baseline_of_middle(self.query_y[query], Face::Mono, self.number)
+    }
+
+    /// Baseline of the price ladder.
+    pub fn ladder_line(&self) -> f32 {
+        textgfx::baseline_of_middle(self.ladder_y, Face::Ui, self.caption())
+    }
 }
 
 /// Which example is on screen and what its block works out to.
@@ -188,7 +253,7 @@ impl State {
         let index = 0;
         let trace = profile::trace(profile::EXAMPLES[index]);
         let window = Vec2::new(1600.0, 900.0);
-        let board = Board::compute(window);
+        let board = Board::compute(&Frame::of(window, SHEET));
         Self {
             index,
             trace,
@@ -206,7 +271,7 @@ impl State {
     /// Rebuilds the run after the example changed.
     fn rebuild(&mut self) {
         self.trace = profile::trace(self.example());
-        self.board = Board::compute(self.window);
+        self.board = Board::compute(&Frame::of(self.window, SHEET));
         self.revision += 1;
     }
 
@@ -381,7 +446,7 @@ impl Driver for State {
 
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.window = ctx.window;
-        self.board = Board::compute(ctx.window);
+        self.board = Board::compute(&Frame::of(ctx.window, SHEET));
         draw(ctx, self);
     }
 
@@ -432,32 +497,23 @@ pub enum Part {
 
 fn draw(ctx: &mut BuildCtx, state: &State) {
     let board = state.board;
-    let font = ctx.font;
-    let mono = ctx.mono;
-    let commands = &mut *ctx.commands;
     let example = state.example();
     let lang = ctx.lang;
     let columns = example.columns();
 
     // Panel headings.
     for (x, phrase) in [(board.label_x, BLOCK_HEAD), (board.card_x, CARD_HEAD)] {
-        commands.spawn((
-            Text2d::new(phrase.get(lang)),
-            TextFont {
-                font: font.clone().into(),
-                font_size: board.text.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(x, board.heading_y, 1.0),
+        Run::new(phrase.get(lang), Face::Ui, board.text, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::new(x, board.heading_line()),
+            Anchor::West,
             ViewMarker::Profile,
-        ));
+        );
     }
 
     // The band that follows the column being read, drawn first so the letters
     // sit on top of it.
-    commands.spawn((
+    ctx.commands.spawn((
         Sprite {
             color: Color::NONE,
             custom_size: Some(Vec2::new(board.step - 6.0, board.row_gap * 4.0)),
@@ -472,82 +528,63 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
         ViewMarker::Profile,
     ));
 
-    // Row labels, then the column numbers and the block itself.
+    // Row labels, then the column numbers and the block itself. A label is set
+    // two steps below the letters it names and still sits on their baseline.
     for (row, name) in example.names.iter().enumerate() {
-        commands.spawn((
-            Text2d::new(*name),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: board.small.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(board.label_x, board.row_y(row), 1.0),
+        Run::new(name, Face::Mono, board.small, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::new(board.label_x, board.row_line(row)),
+            Anchor::West,
             ViewMarker::Profile,
-        ));
+        );
     }
     for column in 0..columns {
-        commands.spawn((
-            Text2d::new((column + 1).to_string()),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: board.small.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER,
-            Transform::from_xyz(board.column_x(column), board.header_y, 1.0),
+        Run::new(
+            &(column + 1).to_string(),
+            Face::Mono,
+            board.small,
+            theme::TEXT_DIM,
+        )
+        .draw(
+            ctx,
+            Vec2::new(board.column_x(column), board.header_line()),
+            Anchor::Center,
             ViewMarker::Profile,
-        ));
+        );
         for row in 0..example.rows.len() {
-            commands.spawn((
-                Text2d::new(example.letter(row, column).to_string()),
-                TextFont {
-                    font: mono.clone().into(),
-                    font_size: board.number.into(),
-                    ..default()
-                },
-                TextColor(theme::TEXT_SECONDARY),
-                Anchor::CENTER,
-                Transform::from_xyz(board.column_x(column), board.row_y(row), 1.0),
-                Part::BlockLetter { column },
-                ViewMarker::Profile,
-            ));
+            Run::new(
+                &example.letter(row, column).to_string(),
+                Face::Mono,
+                board.number,
+                theme::TEXT_SECONDARY,
+            )
+            .draw(
+                ctx,
+                Vec2::new(board.column_x(column), board.row_line(row)),
+                Anchor::Center,
+                (Part::BlockLetter { column }, ViewMarker::Profile),
+            );
         }
     }
 
     // The card: which column it is, then one line per residue it holds.
-    commands.spawn((
-        Text2d::new(String::new()),
-        TextFont {
-            font: font.clone().into(),
-            font_size: board.text.into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_SECONDARY),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.card_x, board.header_y, 1.0),
-        Part::ColumnTitle,
-        ViewMarker::Profile,
-    ));
+    Run::new("", Face::Ui, board.text, theme::TEXT_SECONDARY).draw(
+        ctx,
+        Vec2::new(board.card_x, board.header_line()),
+        Anchor::West,
+        (Part::ColumnTitle, ViewMarker::Profile),
+    );
     for row in 0..CARD_ROWS {
         let y = board.card_y(row);
-        commands.spawn((
-            Text2d::new(String::new()),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: board.number.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(board.card_x, y, 1.0),
-            Part::Residue { row },
-            ViewMarker::Profile,
-        ));
+        let line = board.card_line(row);
+        Run::new("", Face::Mono, board.number, theme::TEXT).draw(
+            ctx,
+            Vec2::new(board.card_x, line),
+            Anchor::West,
+            (Part::Residue { row }, ViewMarker::Profile),
+        );
         // The vote bar: one slot per row of the block that carries it.
-        commands.spawn((
+        ctx.commands.spawn((
             Sprite {
                 color: theme::NEUTRAL,
                 custom_size: Some(Vec2::new(board.vote_slot * 4.0, 12.0)),
@@ -557,7 +594,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
             Shape::Slot { row },
             ViewMarker::Profile,
         ));
-        commands.spawn((
+        ctx.commands.spawn((
             Sprite {
                 color: Color::NONE,
                 custom_size: Some(Vec2::new(0.0, 12.0)),
@@ -567,115 +604,74 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
             Shape::Vote { row },
             ViewMarker::Profile,
         ));
-        commands.spawn((
-            Text2d::new(String::new()),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: board.text.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_SECONDARY),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(board.count_x, y, 1.0),
-            Part::Count { row },
-            ViewMarker::Profile,
-        ));
-        commands.spawn((
-            Text2d::new(String::new()),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: board.text.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(board.price_x, y, 1.0),
-            Part::Price { row },
-            ViewMarker::Profile,
-        ));
+        Run::new("", Face::Mono, board.text, theme::TEXT_SECONDARY).draw(
+            ctx,
+            Vec2::new(board.count_x, line),
+            Anchor::West,
+            (Part::Count { row }, ViewMarker::Profile),
+        );
+        Run::new("", Face::Mono, board.text, theme::TEXT).draw(
+            ctx,
+            Vec2::new(board.price_x, line),
+            Anchor::West,
+            (Part::Price { row }, ViewMarker::Profile),
+        );
     }
 
     // One mark per query, parked beside the row its letter lands on.
     for query in 0..QUERIES {
-        commands.spawn((
-            Text2d::new(String::new()),
-            TextFont {
-                font: font.clone().into(),
-                font_size: (board.text * 0.93).into(),
-                ..default()
-            },
-            TextColor(theme::ACCENT),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(
+        Run::new("", Face::Ui, board.caption(), theme::ACCENT).draw(
+            ctx,
+            Vec2::new(
                 board.mark_x + board.mark_gap * query as f32,
-                board.card_y(0),
-                1.0,
+                board.card_line(0),
             ),
-            Part::Mark { query },
-            ViewMarker::Profile,
-        ));
+            Anchor::West,
+            (Part::Mark { query }, ViewMarker::Profile),
+        );
     }
 
     // The five prices, always on screen: the card shows one column's table,
     // this line shows the ladder every column draws its prices from.
-    commands.spawn((
-        Text2d::new(ladder(lang)),
-        TextFont {
-            font: font.clone().into(),
-            font_size: (board.text * 0.93).into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.card_x, board.ladder_y, 1.0),
+    Run::new(&ladder(lang), Face::Ui, board.caption(), theme::TEXT_DIM).draw(
+        ctx,
+        Vec2::new(board.card_x, board.ladder_line()),
+        Anchor::West,
         ViewMarker::Profile,
-    ));
+    );
 
     // The two query rows, aligned under the block columns so a changed letter
     // sits under the column it changes.
     for (query, entry) in example.queries.iter().enumerate() {
         let y = board.query_y[query];
-        commands.spawn((
-            Text2d::new(entry.tag),
-            TextFont {
-                font: font.clone().into(),
-                font_size: (board.text * 0.93).into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_SECONDARY),
-            Anchor::CENTER_RIGHT,
-            Transform::from_xyz(board.block_left - 14.0, y, 1.0),
+        let line = board.query_line(query);
+        Run::new(entry.tag, Face::Ui, board.caption(), theme::TEXT_SECONDARY).draw(
+            ctx,
+            Vec2::new(board.block_left - 14.0, line),
+            Anchor::East,
             ViewMarker::Profile,
-        ));
+        );
         for column in 0..columns {
-            commands.spawn((
-                Text2d::new(example.query_letter(query, column).to_string()),
-                TextFont {
-                    font: mono.clone().into(),
-                    font_size: board.number.into(),
-                    ..default()
-                },
-                TextColor(theme::TEXT_DIM),
-                Anchor::CENTER,
-                Transform::from_xyz(board.column_x(column), y, 1.0),
-                Part::QueryLetter { query, column },
-                ViewMarker::Profile,
-            ));
+            Run::new(
+                &example.query_letter(query, column).to_string(),
+                Face::Mono,
+                board.number,
+                theme::TEXT_DIM,
+            )
+            .draw(
+                ctx,
+                Vec2::new(board.column_x(column), line),
+                Anchor::Center,
+                (Part::QueryLetter { query, column }, ViewMarker::Profile),
+            );
         }
-        commands.spawn((
-            Text2d::new(String::new()),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: board.number.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(board.total_x, y, 1.0),
-            Part::TotalText { query },
-            ViewMarker::Profile,
-        ));
-        commands.spawn((
+        Run::new("", Face::Mono, board.number, theme::TEXT).draw(
+            ctx,
+            Vec2::new(board.total_x, line),
+            Anchor::West,
+            (Part::TotalText { query }, ViewMarker::Profile),
+        );
+        ctx.commands.spawn((
             Sprite {
                 color: theme::NEUTRAL,
                 custom_size: Some(Vec2::new(board.bar_len, 6.0)),
@@ -684,7 +680,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
             Transform::from_xyz(board.bar_x + board.bar_len / 2.0, y, 0.5),
             ViewMarker::Profile,
         ));
-        commands.spawn((
+        ctx.commands.spawn((
             Sprite {
                 color: Color::NONE,
                 custom_size: Some(Vec2::new(0.0, 6.0)),
@@ -696,30 +692,24 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
         ));
     }
 
-    // The arithmetic line, its hint, and the closing line.
+    // The arithmetic line, its hint, and the closing line. These three are
+    // given as baselines by the sheet, so they go straight in.
     for (y, part, size) in [
         (board.strip_y, Part::Strip, board.text),
-        (board.note_y, Part::Note, board.text * 0.93),
-        (board.closing_y, Part::Closing, board.text * 0.93),
+        (board.note_y, Part::Note, board.caption()),
+        (board.closing_y, Part::Closing, board.caption()),
     ] {
         let color = if matches!(part, Part::Strip) {
             theme::TEXT_SECONDARY
         } else {
             theme::TEXT_DIM
         };
-        commands.spawn((
-            Text2d::new(String::new()),
-            TextFont {
-                font: font.clone().into(),
-                font_size: size.into(),
-                ..default()
-            },
-            TextColor(color),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(board.label_x, y, 1.0),
-            part,
-            ViewMarker::Profile,
-        ));
+        Run::new("", Face::Ui, size, color).draw(
+            ctx,
+            Vec2::new(board.label_x, y),
+            Anchor::West,
+            (part, ViewMarker::Profile),
+        );
     }
 }
 
@@ -822,6 +812,14 @@ pub fn sync(
                 if text.0 != wanted {
                     text.0 = wanted;
                 }
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Ui,
+                    Vec2::new(board.card_x, board.header_line()),
+                    Anchor::West,
+                    board.text,
+                );
             }
             Part::Residue { row } => {
                 let wanted = rows
@@ -848,6 +846,16 @@ pub fn sync(
                     Some(_) => theme::WARM,
                     None => theme::TEXT,
                 };
+                // The card is rebuilt column by column, so a residue appears in
+                // a run whose string was empty a frame ago.
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Mono,
+                    Vec2::new(board.card_x, board.card_line(row)),
+                    Anchor::West,
+                    board.number,
+                );
             }
             Part::Count { row } => {
                 let wanted = rows
@@ -856,6 +864,14 @@ pub fn sync(
                 if text.0 != wanted {
                     text.0 = wanted;
                 }
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Mono,
+                    Vec2::new(board.count_x, board.card_line(row)),
+                    Anchor::West,
+                    board.text,
+                );
             }
             Part::Price { row } => {
                 let wanted = rows
@@ -872,6 +888,14 @@ pub fn sync(
                 } else {
                     theme::TEXT
                 };
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Mono,
+                    Vec2::new(board.price_x, board.card_line(row)),
+                    Anchor::West,
+                    board.text,
+                );
             }
             Part::Mark { query } => {
                 // The mark sits on the row its letter lands on, and only once
@@ -882,7 +906,6 @@ pub fn sync(
                         .map(|row| (row, column))
                 }) {
                     Some((row, _)) => {
-                        transform.translation.y = board.card_y(row);
                         let wanted = example.queries[query].tag.to_string();
                         if text.0 != wanted {
                             text.0 = wanted;
@@ -892,6 +915,19 @@ pub fn sync(
                         } else {
                             theme::WARM
                         };
+                        // The mark moves from row to row as the card fills, so
+                        // it is placed every time rather than nudged in y.
+                        textgfx::place(
+                            &mut transform,
+                            &text.0,
+                            Face::Ui,
+                            Vec2::new(
+                                board.mark_x + board.mark_gap * query as f32,
+                                board.card_line(row),
+                            ),
+                            Anchor::West,
+                            board.caption(),
+                        );
                     }
                     None => {
                         if !text.0.is_empty() {
@@ -921,18 +957,42 @@ pub fn sync(
                 if text.0 != wanted {
                     text.0 = wanted;
                 }
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Mono,
+                    Vec2::new(board.total_x, board.query_line(query)),
+                    Anchor::West,
+                    board.number,
+                );
             }
             Part::Strip => {
                 let wanted = strip_text(state, tick, lang);
                 if text.0 != wanted {
                     text.0 = wanted;
                 }
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Ui,
+                    Vec2::new(board.label_x, board.strip_y),
+                    Anchor::West,
+                    board.text,
+                );
             }
             Part::Note => {
                 let wanted = note_text(state, tick, lang);
                 if text.0 != wanted {
                     text.0 = wanted;
                 }
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Ui,
+                    Vec2::new(board.label_x, board.note_y),
+                    Anchor::West,
+                    board.caption(),
+                );
             }
             Part::Closing => {
                 // The bill waits for the last column: printed from the first
@@ -945,6 +1005,14 @@ pub fn sync(
                 if text.0 != wanted {
                     text.0 = wanted;
                 }
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Ui,
+                    Vec2::new(board.label_x, board.closing_y),
+                    Anchor::West,
+                    board.caption(),
+                );
             }
         }
     }
@@ -1184,6 +1252,58 @@ mod tests {
         assert!(rows[0].contains("18/18"), "{}", rows[0]);
         assert!(rows[2].contains("+19.86"), "{}", rows[2]);
         assert!(rows[3].contains("+22.18"), "{}", rows[3]);
+    }
+
+    fn frame() -> Frame {
+        Frame::of(Vec2::new(1600.0, 900.0), SHEET)
+    }
+
+    #[test]
+    fn the_block_and_the_card_hang_off_opposite_edges() {
+        let frame = frame();
+        let board = Board::compute(&frame);
+        // The row labels start the block; the card ends the sheet.
+        assert!((board.label_x - frame.stage.min.x).abs() < 1e-4);
+        assert!(
+            (board.card_x + CARD_W - frame.stage.max.x).abs() < 1e-4,
+            "{}",
+            board.card_x + CARD_W
+        );
+        // The last mark, plus the tag it prints, stays inside the canvas.
+        let last = board.mark_x
+            + board.mark_gap
+            + textgfx::width("P13→A", Face::Ui, board.caption());
+        assert!(last <= frame.stage.max.x, "{last}");
+        // And the whole block sits between the labels and the card.
+        let block_right = board.column_x(EXAMPLES[0].columns() - 1) + board.step * 0.5;
+        assert!(block_right < board.card_x, "{block_right}");
+    }
+
+    #[test]
+    fn the_three_footers_take_the_sheet_s_lines() {
+        let frame = frame();
+        let board = Board::compute(&frame);
+        assert!((board.strip_y - frame.foot.strip).abs() < 1e-4);
+        assert!((board.note_y - frame.foot.note).abs() < 1e-4);
+        assert!((board.closing_y - frame.foot.closing).abs() < 1e-4);
+    }
+
+    #[test]
+    fn a_row_puts_its_label_and_its_letters_on_one_line() {
+        // The label is set two steps below the letters; both use the row's
+        // baseline so the row does not tilt.
+        let board = Board::compute(&frame());
+        for row in 0..ROWS {
+            let middle = board.row_y(row);
+            let line = board.row_line(row);
+            assert!(line < middle, "{line} {middle}");
+            // Fira Mono's baseline sits 0.335 em under the middle of its box;
+            // the 12 px label is set two steps smaller but takes this line.
+            assert!(
+                (middle - line - 0.335 * board.number).abs() < 1e-3,
+                "{line}"
+            );
+        }
     }
 
     #[test]
