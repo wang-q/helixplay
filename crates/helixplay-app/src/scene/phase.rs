@@ -13,14 +13,20 @@
 //! each run of sites reaches.
 
 use bevy::prelude::*;
-use bevy::sprite::Anchor;
 use helixplay_core::phase::{self, Example, PhaseTrace};
+use helixsvg::Anchor;
 
 use crate::cli::Options;
+use crate::layout::{Frame, Sheet};
 use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
+use crate::textgfx::{self, Face, Run};
 use crate::theme;
+
+/// The site axis on the left, the block list it produces on the right. One
+/// picture across the canvas, and no footer of its own.
+const SHEET: Sheet = Sheet::Stage;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -31,7 +37,7 @@ pub static META: Meta = Meta {
         "定相块能连多长，取决于 read 跨多远",
         "A block reaches as far as the reads do",
     ),
-    sheet: crate::layout::Sheet::Board,
+    sheet: SHEET,
     category: Category::Variation,
     aliases: &["phase", "phasing", "haplotype", "diploid", "whatshap"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
@@ -98,14 +104,14 @@ pub struct Board {
     pub column_gap: f32,
     /// Size of one allele cell.
     pub cell: Vec2,
-    /// Centre height of each haplotype row.
+    /// Centre of each haplotype row.
     pub hap_y: [f32; 2],
     /// Height of the thin axis under the rows.
     pub axis_y: f32,
-    /// Height of the site names.
-    pub name_y: f32,
-    /// Height of the base positions.
-    pub pos_y: f32,
+    /// Baseline of the site names.
+    pub name_line: f32,
+    /// Baseline of the base positions.
+    pub pos_line: f32,
     /// Height of the block strips.
     pub band_y: f32,
     /// Centre of the first read line.
@@ -116,8 +122,8 @@ pub struct Board {
     pub label_x: f32,
     /// Left edge of the block list.
     pub list_x: f32,
-    /// Centre of the block list heading.
-    pub list_top: f32,
+    /// Baseline of the block list heading.
+    pub list_head: f32,
     /// Distance between block list rows.
     pub list_gap: f32,
     /// Font size for residues.
@@ -128,23 +134,63 @@ pub struct Board {
     pub small: f32,
 }
 
+/// Width the block list is given on the right, from the canvas edge.
+const LIST_W: f32 = 250.0;
+/// Left edge of the row labels, from the canvas's left edge.
+const LABEL_INSET: f32 = 96.0;
+/// Gap between a row label and the first site column.
+const FIRST_COLUMN: f32 = 74.0;
+
 impl Board {
-    /// Fits the rows and the list into the window, clear of the stats panel.
-    pub fn compute(_window: Vec2) -> Self {
+    /// Lays the site axis out across the canvas and the block list down its
+    /// right edge.
+    ///
+    /// This screen writes nothing under its picture, so the rows take the whole
+    /// canvas rather than stopping at the footer's first line — the seven read
+    /// lines alone need more than the stage's height.
+    pub fn compute(frame: &Frame, sites: usize, reads: usize) -> Self {
+        let canvas = frame.canvas;
+        let head = frame.head;
+
+        let label_x = canvas.min.x + LABEL_INSET;
+        let column_left = label_x + FIRST_COLUMN;
+        let list_x = canvas.max.x - LIST_W;
+        // The axis fills the room between the label column and the list: a site
+        // is a dot on a genome, so the gap between two of them is drawing, not
+        // decoration, and the reads below are read against it.
+        let room = (list_x - 40.0 - (column_left - 36.0)).max(120.0);
+        let column_gap = (room / (sites.max(2) - 1) as f32).clamp(90.0, 170.0);
+        let cell = Vec2::new((column_gap * 0.5).clamp(64.0, 110.0), 34.0);
+
+        let hap_y = [head, head - 48.0];
+        let axis_y = head - 90.0;
+        let name_line = axis_y - 30.0;
+        let pos_line = name_line - 22.0;
+        let band_y = pos_line - 30.0;
+        let read_top = band_y - 46.0;
+        // Seven reads fill the canvas; three spread out over it. A long read is
+        // a line, not a chip, so spacing them apart keeps every one its own
+        // statement — cramming them into the top third would not.
+        let read_gap = if reads > 1 {
+            ((read_top - (canvas.min.y + 60.0)) / (reads - 1) as f32).clamp(36.0, 150.0)
+        } else {
+            0.0
+        };
+
         Self {
-            column_left: -360.0,
-            column_gap: 100.0,
-            cell: Vec2::new(72.0, 34.0),
-            hap_y: [262.0, 214.0],
-            axis_y: 172.0,
-            name_y: 142.0,
-            pos_y: 120.0,
-            band_y: 92.0,
-            read_top: 24.0,
-            read_gap: 48.0,
-            label_x: -500.0,
-            list_x: 150.0,
-            list_top: 24.0,
+            column_left,
+            column_gap,
+            cell,
+            hap_y,
+            axis_y,
+            name_line,
+            pos_line,
+            band_y,
+            read_top,
+            read_gap,
+            label_x,
+            list_x,
+            list_head: read_top + 34.0,
             list_gap: 38.0,
             number: 17.0,
             text: 15.0,
@@ -162,9 +208,25 @@ impl Board {
         self.read_top - read as f32 * self.read_gap
     }
 
-    /// Centre of one row of the block list.
-    pub fn list_y(&self, row: usize) -> f32 {
-        self.list_top - row as f32 * self.list_gap
+    /// Baseline of one read line, shared by its label and the bases it saw.
+    pub fn read_line(&self, read: usize) -> f32 {
+        textgfx::baseline_of_middle(self.read_y(read), Face::Mono, self.small * 1.1)
+    }
+
+    /// Baseline of one row of the block list.
+    pub fn list_line(&self, row: usize) -> f32 {
+        let middle = self.read_top - row as f32 * self.list_gap;
+        textgfx::baseline_of_middle(middle, Face::Ui, self.text * 0.95)
+    }
+
+    /// Baseline of the block list heading.
+    pub fn list_head_line(&self) -> f32 {
+        textgfx::baseline_of_middle(self.list_head, Face::Ui, self.text * 0.85)
+    }
+
+    /// Baseline of the word printed in a haplotype cell.
+    pub fn allele_line(&self, copy: usize) -> f32 {
+        textgfx::baseline_of_middle(self.hap_y[copy], Face::Mono, self.number)
     }
 }
 
@@ -183,7 +245,12 @@ impl State {
         let index = 0;
         let trace = phase::trace(phase::EXAMPLES[index]);
         let window = Vec2::new(1600.0, 900.0);
-        let board = Board::compute(window);
+        let example = phase::EXAMPLES[index];
+        let board = Board::compute(
+            &Frame::of(window, SHEET),
+            example.sites.len(),
+            example.reads.len(),
+        );
         Self {
             index,
             trace,
@@ -201,7 +268,12 @@ impl State {
     /// Rebuilds the run after the example changed.
     fn rebuild(&mut self) {
         self.trace = phase::trace(self.example());
-        self.board = Board::compute(self.window);
+        let example = self.example();
+        self.board = Board::compute(
+            &Frame::of(self.window, SHEET),
+            example.sites.len(),
+            example.reads.len(),
+        );
         self.revision += 1;
     }
 
@@ -378,7 +450,12 @@ impl Driver for State {
 
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.window = ctx.window;
-        self.board = Board::compute(self.window);
+        let example = self.example();
+        self.board = Board::compute(
+            &Frame::of(self.window, SHEET),
+            example.sites.len(),
+            example.reads.len(),
+        );
         draw(ctx, self);
     }
 
@@ -448,33 +525,24 @@ fn closing_line(trace: &PhaseTrace, lang: Lang) -> String {
 /// Spawns the two haplotype rows, the axes, the read lines and the block list.
 fn draw(ctx: &mut BuildCtx, state: &State) {
     let board = state.board;
-    let font = ctx.font;
-    let mono = ctx.mono;
-    let commands = &mut *ctx.commands;
     let example = state.example();
     let lang = ctx.lang;
     let sites = example.sites.len();
 
     // Haplotype row labels.
     for (copy, label) in [FIRST_COPY, SECOND_COPY].into_iter().enumerate() {
-        commands.spawn((
-            Text2d::new(label),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: (board.text * 1.05).into(),
-                ..default()
-            },
-            TextColor(copy_color(copy as u8)),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(board.label_x, board.hap_y[copy], 2.0),
+        Run::new(label, Face::Mono, board.text * 1.05, copy_color(copy as u8)).draw(
+            ctx,
+            Vec2::new(board.label_x, board.allele_line(copy)),
+            Anchor::West,
             ViewMarker::Phase,
-        ));
+        );
     }
 
     // One cell per allele, with its base underneath the replay's control.
     for copy in 0..2u8 {
         for site in 0..sites {
-            commands.spawn((
+            ctx.commands.spawn((
                 Sprite {
                     color: theme::NEUTRAL,
                     custom_size: Some(board.cell),
@@ -488,30 +556,19 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
                 Shape::Cell { site, copy },
                 ViewMarker::Phase,
             ));
-            commands.spawn((
-                Text2d::new("?"),
-                TextFont {
-                    font: mono.clone().into(),
-                    font_size: board.number.into(),
-                    ..default()
-                },
-                TextColor(theme::TEXT_DIM),
-                Anchor::CENTER,
-                Transform::from_xyz(
-                    board.column_x(site),
-                    board.hap_y[copy as usize],
-                    2.0,
-                ),
-                Part::Allele { site, copy },
-                ViewMarker::Phase,
-            ));
+            Run::new("?", Face::Mono, board.number, theme::TEXT_DIM).draw(
+                ctx,
+                Vec2::new(board.column_x(site), board.allele_line(copy as usize)),
+                Anchor::Center,
+                (Part::Allele { site, copy }, ViewMarker::Phase),
+            );
         }
     }
 
     // The thin axis every site hangs from, with its name and position.
     let left = board.column_x(0) - board.column_gap * 0.42;
     let right = board.column_x(sites - 1) + board.column_gap * 0.42;
-    commands.spawn((
+    ctx.commands.spawn((
         Sprite {
             color: theme::TEXT_DIM.with_alpha(0.35),
             custom_size: Some(Vec2::new(right - left, 1.5)),
@@ -522,35 +579,35 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
     ));
     for site in 0..sites {
         let x = board.column_x(site);
-        commands.spawn((
-            Text2d::new(format!("v{site}")),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: board.small.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_SECONDARY),
-            Anchor::CENTER,
-            Transform::from_xyz(x, board.name_y, 1.0),
+        Run::new(
+            &format!("v{site}"),
+            Face::Mono,
+            board.small,
+            theme::TEXT_SECONDARY,
+        )
+        .draw(
+            ctx,
+            Vec2::new(x, board.name_line),
+            Anchor::Center,
             ViewMarker::Phase,
-        ));
-        commands.spawn((
-            Text2d::new(example.sites[site].pos.to_string()),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: (board.small * 0.9).into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER,
-            Transform::from_xyz(x, board.pos_y, 1.0),
+        );
+        Run::new(
+            &example.sites[site].pos.to_string(),
+            Face::Mono,
+            board.small * 0.9,
+            theme::TEXT_DIM,
+        )
+        .draw(
+            ctx,
+            Vec2::new(x, board.pos_line),
+            Anchor::Center,
             ViewMarker::Phase,
-        ));
+        );
     }
 
     // Block strips: one per site at most, hidden until a block exists.
     for block in 0..sites {
-        commands.spawn((
+        ctx.commands.spawn((
             Sprite {
                 color: Color::NONE,
                 custom_size: Some(Vec2::ZERO),
@@ -565,21 +622,22 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
     // One line per read: a label, a wire, and a square at every site it saw.
     for (read, entry) in example.reads.iter().enumerate() {
         let y = board.read_y(read);
-        commands.spawn((
-            Text2d::new(entry.id),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: (board.small * 1.05).into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_SECONDARY),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(board.label_x, y, 2.0),
+        let line = board.read_line(read);
+        Run::new(
+            entry.id,
+            Face::Mono,
+            board.small * 1.05,
+            theme::TEXT_SECONDARY,
+        )
+        .draw(
+            ctx,
+            Vec2::new(board.label_x, line),
+            Anchor::West,
             ViewMarker::Phase,
-        ));
+        );
         let from = board.column_x(entry.from);
         let to = board.column_x(entry.to);
-        commands.spawn((
+        ctx.commands.spawn((
             Sprite {
                 color: theme::TEXT_DIM.with_alpha(0.18),
                 custom_size: Some(Vec2::new(to - from, 2.0)),
@@ -590,7 +648,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
             ViewMarker::Phase,
         ));
         for site in entry.from..=entry.to {
-            commands.spawn((
+            ctx.commands.spawn((
                 Sprite {
                     color: theme::NEUTRAL,
                     custom_size: Some(Vec2::new(26.0, 26.0)),
@@ -600,63 +658,48 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
                 Shape::Dot { read },
                 ViewMarker::Phase,
             ));
-            commands.spawn((
-                Text2d::new(String::new()),
-                TextFont {
-                    font: mono.clone().into(),
-                    font_size: (board.small * 1.1).into(),
-                    ..default()
-                },
-                TextColor(theme::TEXT_DIM),
-                Anchor::CENTER,
-                Transform::from_xyz(board.column_x(site), y, 3.0),
-                Part::ReadBase { read, site },
-                ViewMarker::Phase,
-            ));
+            Run::new("", Face::Mono, board.small * 1.1, theme::TEXT_DIM).draw(
+                ctx,
+                Vec2::new(board.column_x(site), line),
+                Anchor::Center,
+                (Part::ReadBase { read, site }, ViewMarker::Phase),
+            );
         }
     }
 
-    // Block list, under the stats panel and clear of the read lines.
-    commands.spawn((
-        Text2d::new(BLOCKS.get(lang)),
-        TextFont {
-            font: font.clone().into(),
-            font_size: (board.text * 0.85).into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.list_x, board.list_top + 44.0, 1.0),
+    // Block list, down the right edge.
+    Run::new(
+        BLOCKS.get(lang),
+        Face::Ui,
+        board.text * 0.85,
+        theme::TEXT_DIM,
+    )
+    .draw(
+        ctx,
+        Vec2::new(board.list_x, board.list_head_line()),
+        Anchor::West,
         ViewMarker::Phase,
-    ));
+    );
     for block in 0..sites {
-        commands.spawn((
-            Text2d::new(String::new()),
-            TextFont {
-                font: font.clone().into(),
-                font_size: (board.text * 0.95).into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_SECONDARY),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(board.list_x, board.list_y(block), 1.0),
-            Part::Block { block },
-            ViewMarker::Phase,
-        ));
+        Run::new("", Face::Ui, board.text * 0.95, theme::TEXT_SECONDARY).draw(
+            ctx,
+            Vec2::new(board.list_x, board.list_line(block)),
+            Anchor::West,
+            (Part::Block { block }, ViewMarker::Phase),
+        );
     }
-    commands.spawn((
-        Text2d::new(NOTHING_YET.get(lang)),
-        TextFont {
-            font: font.clone().into(),
-            font_size: (board.text * 0.9).into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.list_x, board.list_y(0), 1.0),
-        Part::Empty,
-        ViewMarker::Phase,
-    ));
+    Run::new(
+        NOTHING_YET.get(lang),
+        Face::Ui,
+        board.text * 0.9,
+        theme::TEXT_DIM,
+    )
+    .draw(
+        ctx,
+        Vec2::new(board.list_x, board.list_line(0)),
+        Anchor::West,
+        (Part::Empty, ViewMarker::Phase),
+    );
 }
 
 /// Repaints the cells, the read lines and the block list for this tick.
@@ -759,6 +802,17 @@ pub fn sync(
                 } else {
                     theme::TEXT_DIM
                 };
+                // The cell starts as `?` and every allele is one character, so
+                // the run does not move — but it is centred, and the rule is
+                // that a centred run is put back once it is written.
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Mono,
+                    Vec2::new(board.column_x(site), board.allele_line(copy as usize)),
+                    Anchor::Center,
+                    board.number,
+                );
             }
             Part::ReadBase { read, site } => {
                 let entry = &example.reads[read];
@@ -772,6 +826,16 @@ pub fn sync(
                 } else {
                     theme::BG
                 };
+                // This one does start empty: an unwritten run measures zero
+                // wide, so a centred one would sit half a letter to the right.
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Mono,
+                    Vec2::new(board.column_x(site), board.read_line(read)),
+                    Anchor::Center,
+                    board.small * 1.1,
+                );
             }
             Part::Block { block } => {
                 let wanted = if block < step.blocks {
@@ -800,7 +864,6 @@ pub fn sync(
                     text.0 = wanted;
                 }
                 color.0 = block_color(block);
-                transform.translation.y = board.list_y(block);
             }
             Part::Empty => {
                 let wanted = if tick == 0 {
@@ -826,6 +889,54 @@ mod tests {
             scene: Some("phase".to_owned()),
             ..Default::default()
         })
+    }
+
+    fn frame() -> Frame {
+        Frame::of(Vec2::new(1600.0, 900.0), SHEET)
+    }
+
+    fn board(example: &Example) -> Board {
+        Board::compute(&frame(), example.sites.len(), example.reads.len())
+    }
+
+    #[test]
+    fn the_axis_stops_before_the_block_list() {
+        for example in phase::EXAMPLES {
+            let board = board(example);
+            let sites = example.sites.len();
+            let last = board.column_x(sites - 1) + board.cell.x * 0.5;
+            assert!(last < board.list_x - 20.0, "{}: {last}", example.id);
+            // And the axis starts inside the canvas, clear of its labels.
+            assert!(board.column_x(0) - board.cell.x * 0.5 > board.label_x);
+        }
+    }
+
+    #[test]
+    fn every_row_hangs_inside_the_canvas() {
+        let canvas = frame().canvas;
+        for example in phase::EXAMPLES {
+            let board = board(example);
+            // The haplotype cells, the axis and the strips are a fixed block at
+            // the top: they must all sit under the frame's heading.
+            assert!(board.hap_y[0] + board.cell.y * 0.5 < frame().head + 20.0);
+            assert!(board.band_y > board.read_top);
+            assert!(board.band_y < canvas.max.y);
+            // The read lines and the list run down to the canvas's bottom edge.
+            let last = example.reads.len() - 1;
+            assert!(
+                board.read_y(last) - 13.0 > canvas.min.y,
+                "{}: {}",
+                example.id,
+                board.read_y(last)
+            );
+            let rows = example.sites.len();
+            assert!(
+                board.list_line(rows - 1) > canvas.min.y,
+                "{}: {}",
+                example.id,
+                board.list_line(rows - 1)
+            );
+        }
     }
 
     #[test]

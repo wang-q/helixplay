@@ -12,14 +12,20 @@
 //! lesson.
 
 use bevy::prelude::*;
-use bevy::sprite::Anchor;
 use helixplay_core::phred::{self, BASES, Example, Step, Trace};
+use helixsvg::Anchor;
 
 use crate::cli::Options;
+use crate::layout::{Frame, Sheet};
 use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
+use crate::textgfx::{self, Face, Run};
 use crate::theme;
+
+/// One picture: the pileup on the left, the belief it feeds on the right. No
+/// footer of its own, so the two columns take the whole canvas.
+const SHEET: Sheet = Sheet::Stage;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -27,7 +33,7 @@ pub static META: Meta = Meta {
     name: Phrase::new("碱基质量", "Base quality"),
     subtitle: Phrase::new("字母后面还有一个分", "Every base carries a score"),
     tagline: Phrase::new("一条 Q30 顶得住两条 Q10", "One Q30 outweighs two Q10s"),
-    sheet: crate::layout::Sheet::Board,
+    sheet: SHEET,
     category: Category::Variation,
     aliases: &["phred", "quality", "consensus", "pileup", "baseq"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
@@ -111,36 +117,40 @@ pub struct Board {
     pub column_gap: f32,
     /// Size of one pileup cell.
     pub cell: Vec2,
-    /// Height of the position numbers.
-    pub pos_y: f32,
+    /// Baseline of the position numbers.
+    pub pos_line: f32,
     /// Height of the reference row.
-    pub ref_y: f32,
+    pub ref_line: f32,
     /// Centre of the first read row.
     pub read_top: f32,
     /// Distance between read rows.
     pub read_gap: f32,
-    /// Height of the consensus row.
-    pub consensus_y: f32,
+    /// Baseline of the consensus row.
+    pub consensus_line: f32,
+    /// Baseline of the caption under the consensus row.
+    pub caption_line: f32,
     /// Left edge of the belief bars.
     pub panel_left: f32,
     /// Right edge of the base labels, left of the bars.
     pub bar_label_x: f32,
     /// Width of a bar at probability one.
     pub bar_width: f32,
-    /// Centre height of the four bars.
-    pub bars: [f32; 4],
     /// Height of a bar.
     pub bar_height: f32,
-    /// Centre of the panel heading.
-    pub heading_y: f32,
-    /// Centre of the verdict.
-    pub verdict_y: f32,
-    /// Centre of the error rate under the verdict.
-    pub quality_y: f32,
-    /// Centre of the vote line.
-    pub vote_y: f32,
-    /// Centre of the comparison line.
-    pub note_y: f32,
+    /// Centre height of the four bars.
+    pub bars: [f32; 4],
+    /// Baseline of the panel heading.
+    pub heading_line: f32,
+    /// Baseline of the verdict.
+    pub verdict_line: f32,
+    /// Baseline of the error rate under the verdict.
+    pub quality_line: f32,
+    /// Baseline of the vote line.
+    pub vote_line: f32,
+    /// Baseline of the comparison line.
+    pub note_line: f32,
+    /// Baseline of the caption under the bars.
+    pub bar_caption_line: f32,
     /// Font size for residues and bars.
     pub number: f32,
     /// Font size for labels and captions.
@@ -149,29 +159,93 @@ pub struct Board {
     pub small: f32,
 }
 
+/// Narrowest a chip may get, and the widest the whole pileup is allowed to be.
+/// A chip is a box around one letter and its score, so its width is a property
+/// of the letter, not of the window.
+const CELL_W: f32 = 100.0;
+/// Gap between two chips on one row: enough that two neighbouring sites read as
+/// two cells rather than one long box.
+const CELL_GAP: f32 = 12.0;
+/// Left edge of the read labels, from the canvas's left edge.
+const LABEL_INSET: f32 = 96.0;
+/// From a read row's middle down to the rule above the consensus row: half a
+/// chip plus the gap that keeps the two from touching.
+const CLEARANCE: f32 = 62.0;
+
 impl Board {
-    /// Fits the pileup and the panel into the window, clear of the stats panel.
-    pub fn compute(_window: Vec2) -> Self {
+    /// Places the pileup on the left of the canvas and the belief panel on the
+    /// right.
+    ///
+    /// This screen writes nothing under its picture — the closing sentence is
+    /// the narration line, which the HUD draws outside the frame — so both
+    /// columns take the whole canvas instead of stopping at the footer's first
+    /// line. They start on the frame's heading and end on the canvas's bottom
+    /// edge together: that is what keeps the two halves from drifting apart
+    /// when an example has three reads instead of six.
+    pub fn compute(frame: &Frame, reads: usize) -> Self {
+        let canvas = frame.canvas;
+        let head = frame.head;
+
+        let label_x = canvas.min.x + LABEL_INSET;
+        let column_left = label_x + 58.0;
+        let ref_line = head - 28.0;
+        // The rows hang off the reference line — they are what it heads — and
+        // take the band's height between them, stopping a chip and a rule short
+        // of the consensus row. Six reads land on that rule; three spread out
+        // over the same band rather than leaving half the canvas empty.
+        let band_top = ref_line - 34.0;
+        let floor = canvas.min.y + 106.0;
+        // Above this a pileup stops reading as a stack of reads and starts
+        // reading as a list; a short example leaves the rest of the column
+        // empty rather than throwing its three rows to the four corners.
+        let read_gap = if reads > 1 {
+            ((band_top - floor - CLEARANCE) / (reads - 1) as f32).clamp(40.0, 130.0)
+        } else {
+            0.0
+        };
+        let read_top = band_top;
+        let last_read = band_top - read_gap * reads.saturating_sub(1) as f32;
+        let consensus_line = (last_read - CLEARANCE).max(floor);
+        let caption_line = consensus_line - 66.0;
+
+        // The panel hangs off the right edge: bars, then room for `0.00` past
+        // them, so the longest reading still lands inside the canvas.
+        let bar_width = (canvas.width() * 0.42).min(560.0);
+        let panel_left = canvas.max.x - 70.0 - bar_width;
+        let verdict_line = head - 36.0;
+        let quality_line = verdict_line - 28.0;
+        let vote_line = consensus_line + 34.0;
+        let first_bar = quality_line - 62.0;
+        let last_bar = vote_line + 70.0;
+        let bar_gap = ((first_bar - last_bar) / 3.0).max(30.0);
+
         Self {
-            label_x: -694.0,
-            column_left: -640.0,
-            column_gap: 100.0,
-            cell: Vec2::new(92.0, 36.0),
-            pos_y: 280.0,
-            ref_y: 250.0,
-            read_top: 220.0,
-            read_gap: 58.0,
-            consensus_y: -126.0,
-            panel_left: -140.0,
-            bar_label_x: -156.0,
-            bar_width: 400.0,
-            bars: [192.0, 146.0, 100.0, 54.0],
-            bar_height: 24.0,
-            heading_y: 280.0,
-            verdict_y: 252.0,
-            quality_y: 226.0,
-            vote_y: 8.0,
-            note_y: -26.0,
+            label_x,
+            column_left,
+            column_gap: CELL_W + CELL_GAP,
+            cell: Vec2::new(CELL_W, (read_gap * 0.62).clamp(30.0, 56.0)),
+            pos_line: head,
+            ref_line,
+            read_top,
+            read_gap,
+            consensus_line,
+            caption_line,
+            panel_left,
+            bar_label_x: panel_left - 26.0,
+            bar_width,
+            bar_height: 30.0,
+            bars: [
+                first_bar,
+                first_bar - bar_gap,
+                first_bar - 2.0 * bar_gap,
+                first_bar - 3.0 * bar_gap,
+            ],
+            heading_line: head,
+            verdict_line,
+            quality_line,
+            vote_line,
+            note_line: consensus_line,
+            bar_caption_line: caption_line,
             number: 17.0,
             text: 15.0,
             small: 12.0,
@@ -183,9 +257,25 @@ impl Board {
         self.column_left + site as f32 * self.column_gap
     }
 
-    /// Centre of one read row.
+    /// Centre of read row `read` — the middle of its chips.
     pub fn read_y(&self, read: usize) -> f32 {
         self.read_top - read as f32 * self.read_gap
+    }
+
+    /// Baseline of read row `read`, shared by its label, its base and its
+    /// score: three sizes on one line, so one line has one baseline.
+    pub fn read_line(&self, read: usize) -> f32 {
+        textgfx::baseline_of_middle(self.read_y(read), Face::Mono, self.number)
+    }
+
+    /// Baseline of a bar's letter and its value.
+    pub fn bar_line(&self, base: usize) -> f32 {
+        textgfx::baseline_of_middle(self.bars[base], Face::Mono, self.number * 1.05)
+    }
+
+    /// Height of the quality underline inside a read's chip.
+    pub fn gauge_y(&self, read: usize) -> f32 {
+        self.read_y(read) - self.cell.y * 0.38
     }
 }
 
@@ -204,7 +294,10 @@ impl State {
         let index = 0;
         let trace = phred::trace(phred::EXAMPLES[index]);
         let window = Vec2::new(1600.0, 900.0);
-        let board = Board::compute(window);
+        let board = Board::compute(
+            &Frame::of(window, SHEET),
+            phred::EXAMPLES[index].reads.len(),
+        );
         Self {
             index,
             trace,
@@ -222,7 +315,8 @@ impl State {
     /// Rebuilds the run after the example changed.
     fn rebuild(&mut self) {
         self.trace = phred::trace(self.example());
-        self.board = Board::compute(self.window);
+        self.board =
+            Board::compute(&Frame::of(self.window, SHEET), self.example().reads.len());
         self.revision += 1;
     }
 
@@ -385,7 +479,8 @@ impl Driver for State {
 
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.window = ctx.window;
-        self.board = Board::compute(self.window);
+        self.board =
+            Board::compute(&Frame::of(self.window, SHEET), self.example().reads.len());
         draw(ctx, self);
     }
 
@@ -450,9 +545,6 @@ fn closing_line(trace: &Trace, example: &Example, lang: Lang) -> String {
 /// Spawns the pileup, the consensus row and the belief panel.
 fn draw(ctx: &mut BuildCtx, state: &State) {
     let board = state.board;
-    let font = ctx.font;
-    let mono = ctx.mono;
-    let commands = &mut *ctx.commands;
     let example = state.example();
     let lang = ctx.lang;
     let sites = example.sites.len();
@@ -462,63 +554,64 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
     // compared against.
     for site in 0..sites {
         let x = board.column_x(site);
-        commands.spawn((
-            Text2d::new(example.sites[site].pos.to_string()),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: board.small.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER,
-            Transform::from_xyz(x, board.pos_y, 1.0),
+        Run::new(
+            &example.sites[site].pos.to_string(),
+            Face::Mono,
+            board.small,
+            theme::TEXT_DIM,
+        )
+        .draw(
+            ctx,
+            Vec2::new(x, board.pos_line),
+            Anchor::Center,
             ViewMarker::Phred,
-        ));
-        commands.spawn((
-            Text2d::new(example.sites[site].reference.to_string()),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: board.small.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_SECONDARY),
-            Anchor::CENTER,
-            Transform::from_xyz(x, board.ref_y, 1.0),
+        );
+        Run::new(
+            &example.sites[site].reference.to_string(),
+            Face::Mono,
+            board.small,
+            theme::TEXT_SECONDARY,
+        )
+        .draw(
+            ctx,
+            Vec2::new(x, board.ref_line),
+            Anchor::Center,
             ViewMarker::Phred,
-        ));
+        );
     }
-    commands.spawn((
-        Text2d::new(REFERENCE.get(lang)),
-        TextFont {
-            font: font.clone().into(),
-            font_size: (board.text * 0.75).into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER_RIGHT,
-        Transform::from_xyz(board.label_x, board.ref_y, 1.0),
+    Run::new(
+        REFERENCE.get(lang),
+        Face::Ui,
+        board.text * 0.75,
+        theme::TEXT_DIM,
+    )
+    .draw(
+        ctx,
+        Vec2::new(board.label_x, board.ref_line),
+        Anchor::East,
         ViewMarker::Phred,
-    ));
+    );
 
     // One row per read: its label, a cell per site it covers, and the score
     // printed inside that cell.
     for (read, entry) in example.reads.iter().enumerate() {
         let y = board.read_y(read);
-        commands.spawn((
-            Text2d::new(entry.id),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: (board.small * 1.1).into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_SECONDARY),
-            Anchor::CENTER_RIGHT,
-            Transform::from_xyz(board.label_x, y, 1.0),
+        let line = board.read_line(read);
+        Run::new(
+            entry.id,
+            Face::Mono,
+            board.small * 1.1,
+            theme::TEXT_SECONDARY,
+        )
+        .draw(
+            ctx,
+            Vec2::new(board.label_x, line),
+            Anchor::East,
             ViewMarker::Phred,
-        ));
+        );
         for site in entry.from..=entry.to {
             let x = board.column_x(site);
-            commands.spawn((
+            ctx.commands.spawn((
                 Sprite {
                     color: theme::NEUTRAL,
                     custom_size: Some(board.cell),
@@ -528,39 +621,25 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
                 Shape::Cell { read, site },
                 ViewMarker::Phred,
             ));
-            commands.spawn((
-                Text2d::new(String::new()),
-                TextFont {
-                    font: mono.clone().into(),
-                    font_size: board.number.into(),
-                    ..default()
-                },
-                TextColor(theme::TEXT),
-                Anchor::CENTER,
-                Transform::from_xyz(x - 18.0, y, 2.0),
-                Part::CellBase { read, site },
-                ViewMarker::Phred,
-            ));
-            commands.spawn((
-                Text2d::new(String::new()),
-                TextFont {
-                    font: mono.clone().into(),
-                    font_size: (board.small * 0.9).into(),
-                    ..default()
-                },
-                TextColor(theme::TEXT_DIM),
-                Anchor::CENTER,
-                Transform::from_xyz(x + 24.0, y, 2.0),
-                Part::CellQ { read, site },
-                ViewMarker::Phred,
-            ));
-            commands.spawn((
+            Run::new("", Face::Mono, board.number, theme::TEXT).draw(
+                ctx,
+                Vec2::new(x - 24.0, line),
+                Anchor::Center,
+                (Part::CellBase { read, site }, ViewMarker::Phred),
+            );
+            Run::new("", Face::Mono, board.small * 0.9, theme::TEXT_DIM).draw(
+                ctx,
+                Vec2::new(x + 22.0, line),
+                Anchor::Center,
+                (Part::CellQ { read, site }, ViewMarker::Phred),
+            );
+            ctx.commands.spawn((
                 Sprite {
                     color: Color::NONE,
                     custom_size: Some(Vec2::ZERO),
                     ..default()
                 },
-                Transform::from_xyz(x, y - 15.0, 2.0),
+                Transform::from_xyz(x, board.gauge_y(read), 2.0),
                 Shape::Gauge { read, site },
                 ViewMarker::Phred,
             ));
@@ -570,69 +649,62 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
     // A hairline, then the consensus row.
     let left = board.column_x(0) - board.column_gap * 0.45;
     let right = board.column_x(sites - 1) + board.column_gap * 0.45;
-    commands.spawn((
+    ctx.commands.spawn((
         Sprite {
             color: theme::TEXT_DIM.with_alpha(0.30),
             custom_size: Some(Vec2::new(right - left, 1.5)),
             ..default()
         },
-        Transform::from_xyz((left + right) * 0.5, board.consensus_y + 28.0, 0.5),
+        Transform::from_xyz((left + right) * 0.5, board.consensus_line + 30.0, 0.5),
         ViewMarker::Phred,
     ));
-    commands.spawn((
-        Text2d::new(CONSENSUS.get(lang)),
-        TextFont {
-            font: font.clone().into(),
-            font_size: (board.text * 0.85).into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER_RIGHT,
-        Transform::from_xyz(board.label_x, board.consensus_y, 1.0),
+    Run::new(
+        CONSENSUS.get(lang),
+        Face::Ui,
+        board.text * 0.85,
+        theme::TEXT_DIM,
+    )
+    .draw(
+        ctx,
+        Vec2::new(board.label_x, board.consensus_line),
+        Anchor::East,
         ViewMarker::Phred,
-    ));
+    );
     for site in 0..sites {
         let x = board.column_x(site);
-        commands.spawn((
-            Text2d::new("?"),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: (board.number * 1.15).into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER,
-            Transform::from_xyz(x, board.consensus_y, 1.0),
-            Part::Consensus { site },
-            ViewMarker::Phred,
-        ));
-        commands.spawn((
+        Run::new("?", Face::Mono, board.number * 1.15, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::new(x, board.consensus_line),
+            Anchor::Center,
+            (Part::Consensus { site }, ViewMarker::Phred),
+        );
+        ctx.commands.spawn((
             Sprite {
                 color: Color::NONE,
-                custom_size: Some(Vec2::new(58.0, 3.0)),
+                custom_size: Some(Vec2::new(board.cell.x * 0.55, 3.0)),
                 ..default()
             },
-            Transform::from_xyz(x, board.consensus_y - 22.0, 1.0),
+            Transform::from_xyz(x, board.consensus_line - 22.0, 1.0),
             Shape::Variant { site },
             ViewMarker::Phred,
         ));
     }
-    commands.spawn((
-        Text2d::new(CALL_CAPTION.get(lang)),
-        TextFont {
-            font: font.clone().into(),
-            font_size: (board.text * 0.8).into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.label_x, board.consensus_y - 62.0, 1.0),
+    Run::new(
+        CALL_CAPTION.get(lang),
+        Face::Ui,
+        board.text * 0.8,
+        theme::TEXT_DIM,
+    )
+    .draw(
+        ctx,
+        Vec2::new(board.label_x, board.caption_line),
+        Anchor::West,
         ViewMarker::Phred,
-    ));
+    );
 
     // The panel: what is believed at the disputed site, and what a vote says.
-    commands.spawn((
-        Text2d::new(match lang {
+    Run::new(
+        &match lang {
             Lang::Zh => format!(
                 "第 {} 位 · 参考 {}",
                 example.sites[focal].pos, example.sites[focal].reference
@@ -641,60 +713,47 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
                 "site {} · reference {}",
                 example.sites[focal].pos, example.sites[focal].reference
             ),
-        }),
-        TextFont {
-            font: font.clone().into(),
-            font_size: (board.text * 0.9).into(),
-            ..default()
         },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.panel_left, board.heading_y, 1.0),
+        Face::Ui,
+        board.text * 0.9,
+        theme::TEXT_DIM,
+    )
+    .draw(
+        ctx,
+        Vec2::new(board.panel_left, board.heading_line),
+        Anchor::West,
         ViewMarker::Phred,
-    ));
-    commands.spawn((
-        Text2d::new(String::new()),
-        TextFont {
-            font: font.clone().into(),
-            font_size: 24.0.into(),
-            ..default()
-        },
-        TextColor(theme::TEXT),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.panel_left, board.verdict_y, 1.0),
-        Part::Verdict,
-        ViewMarker::Phred,
-    ));
-    commands.spawn((
-        Text2d::new(String::new()),
-        TextFont {
-            font: font.clone().into(),
-            font_size: (board.small * 1.05).into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_SECONDARY),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.panel_left, board.quality_y, 1.0),
-        Part::Quality,
-        ViewMarker::Phred,
-    ));
+    );
+    Run::new("", Face::Ui, 24.0, theme::TEXT).draw(
+        ctx,
+        Vec2::new(board.panel_left, board.verdict_line),
+        Anchor::West,
+        (Part::Verdict, ViewMarker::Phred),
+    );
+    Run::new("", Face::Ui, board.small * 1.05, theme::TEXT_SECONDARY).draw(
+        ctx,
+        Vec2::new(board.panel_left, board.quality_line),
+        Anchor::West,
+        (Part::Quality, ViewMarker::Phred),
+    );
 
     // Four bars, one per base, with their tracks behind them.
     for (base, label) in BASES.iter().enumerate() {
         let y = board.bars[base];
-        commands.spawn((
-            Text2d::new(label.to_string()),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: (board.number * 1.05).into(),
-                ..default()
-            },
-            TextColor(base_color(*label)),
-            Anchor::CENTER_RIGHT,
-            Transform::from_xyz(board.bar_label_x, y, 1.0),
+        let line = board.bar_line(base);
+        Run::new(
+            &label.to_string(),
+            Face::Mono,
+            board.number * 1.05,
+            base_color(*label),
+        )
+        .draw(
+            ctx,
+            Vec2::new(board.bar_label_x, line),
+            Anchor::East,
             ViewMarker::Phred,
-        ));
-        commands.spawn((
+        );
+        ctx.commands.spawn((
             Sprite::from_color(
                 theme::mix(theme::BG, theme::TEXT_DIM, 0.16),
                 Vec2::new(board.bar_width, board.bar_height),
@@ -702,7 +761,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
             Transform::from_xyz(board.panel_left + board.bar_width * 0.5, y, 0.2),
             ViewMarker::Phred,
         ));
-        commands.spawn((
+        ctx.commands.spawn((
             Sprite::from_color(
                 theme::mix(theme::BG, base_color(*label), 0.85),
                 Vec2::ZERO,
@@ -711,59 +770,38 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
             Shape::Bar { base },
             ViewMarker::Phred,
         ));
-        commands.spawn((
-            Text2d::new(String::new()),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: (board.number * 0.9).into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_SECONDARY),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(board.panel_left + board.bar_width + 12.0, y, 1.0),
-            Part::BarValue { base },
-            ViewMarker::Phred,
-        ));
+        Run::new("", Face::Mono, board.number * 0.9, theme::TEXT_SECONDARY).draw(
+            ctx,
+            Vec2::new(board.panel_left + board.bar_width + 12.0, line),
+            Anchor::West,
+            (Part::BarValue { base }, ViewMarker::Phred),
+        );
     }
-    commands.spawn((
-        Text2d::new(BAR_CAPTION.get(lang)),
-        TextFont {
-            font: font.clone().into(),
-            font_size: (board.text * 0.8).into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.panel_left, board.note_y - 40.0, 1.0),
+    Run::new(
+        BAR_CAPTION.get(lang),
+        Face::Ui,
+        board.text * 0.8,
+        theme::TEXT_DIM,
+    )
+    .draw(
+        ctx,
+        Vec2::new(board.panel_left, board.bar_caption_line),
+        Anchor::West,
         ViewMarker::Phred,
-    ));
+    );
 
-    commands.spawn((
-        Text2d::new(String::new()),
-        TextFont {
-            font: font.clone().into(),
-            font_size: (board.text * 0.95).into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_SECONDARY),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.panel_left, board.vote_y, 1.0),
-        Part::Votes,
-        ViewMarker::Phred,
-    ));
-    commands.spawn((
-        Text2d::new(String::new()),
-        TextFont {
-            font: font.clone().into(),
-            font_size: (board.text * 0.95).into(),
-            ..default()
-        },
-        TextColor(theme::WARM),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.panel_left, board.note_y, 1.0),
-        Part::Note,
-        ViewMarker::Phred,
-    ));
+    Run::new("", Face::Ui, board.text * 0.95, theme::TEXT_SECONDARY).draw(
+        ctx,
+        Vec2::new(board.panel_left, board.vote_line),
+        Anchor::West,
+        (Part::Votes, ViewMarker::Phred),
+    );
+    Run::new("", Face::Ui, board.text * 0.95, theme::WARM).draw(
+        ctx,
+        Vec2::new(board.panel_left, board.note_line),
+        Anchor::West,
+        (Part::Note, ViewMarker::Phred),
+    );
 }
 
 /// Repaints the cells, the consensus row and the belief panel for this tick.
@@ -805,7 +843,7 @@ pub fn sync(
                     .call(read, site)
                     .expect("a gauge exists only where its read reaches");
                 let share = (f32::from(call.q) / 40.0).clamp(0.08, 1.0);
-                sprite.custom_size = Some(Vec2::new(78.0 * share, 2.5));
+                sprite.custom_size = Some(Vec2::new(board.cell.x * 0.82 * share, 2.5));
                 sprite.color = if folded(tick, read) {
                     base_color(call.base)
                 } else {
@@ -829,7 +867,7 @@ pub fn sync(
         }
     }
 
-    for (part, mut text, mut color, _transform) in &mut parts {
+    for (part, mut text, mut color, mut transform) in &mut parts {
         match *part {
             Part::CellBase { read, site } => {
                 let call = example
@@ -844,6 +882,17 @@ pub fn sync(
                 } else {
                     base_color(call.base).with_alpha(0.45)
                 };
+                // A cell starts as an empty run, and an empty run is zero wide:
+                // a centred one has to be put back on its column once it holds
+                // a letter.
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Mono,
+                    Vec2::new(board.column_x(site) - 24.0, board.read_line(read)),
+                    Anchor::Center,
+                    board.number,
+                );
             }
             Part::CellQ { read, site } => {
                 let call = example
@@ -858,6 +907,15 @@ pub fn sync(
                 } else {
                     theme::TEXT_DIM.with_alpha(0.35)
                 };
+                // `9` and `30` are not the same width either.
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Mono,
+                    Vec2::new(board.column_x(site) + 22.0, board.read_line(read)),
+                    Anchor::Center,
+                    board.small * 0.9,
+                );
             }
             Part::Consensus { site } => {
                 let wanted = match step.picks[site] {
@@ -871,6 +929,14 @@ pub fn sync(
                     Some(pick) => base_color(pick),
                     None => theme::TEXT_DIM,
                 };
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Mono,
+                    Vec2::new(board.column_x(site), board.consensus_line),
+                    Anchor::Center,
+                    board.number * 1.15,
+                );
             }
             Part::BarValue { base } => {
                 let wanted = format!("{:.2}", step.posterior[base]);
@@ -967,6 +1033,67 @@ mod tests {
             scene: Some("phred".to_owned()),
             ..Default::default()
         })
+    }
+
+    fn frame() -> Frame {
+        Frame::of(Vec2::new(1600.0, 900.0), SHEET)
+    }
+
+    fn board(example: &Example) -> Board {
+        Board::compute(&frame(), example.reads.len())
+    }
+
+    #[test]
+    fn the_last_read_row_clears_the_rule_above_the_consensus() {
+        // The first cut put the last row's middle on the consensus row's own
+        // line: the chips and the letters printed on top of each other, which
+        // is only visible in a screenshot. The rule under the grid sits 30 px
+        // above the consensus baseline, so half a chip has to fit between them.
+        for example in phred::EXAMPLES {
+            let board = board(example);
+            let last = board.read_y(example.reads.len() - 1);
+            assert!(
+                last - board.cell.y * 0.5 > board.consensus_line + 30.0,
+                "{}: chip bottom {} vs rule {}",
+                example.id,
+                last - board.cell.y * 0.5,
+                board.consensus_line + 30.0
+            );
+            // And the caption stays inside the canvas under it.
+            assert!(board.caption_line > frame().canvas.min.y);
+        }
+    }
+
+    #[test]
+    fn a_short_example_keeps_its_rows_a_stack() {
+        // Three reads must not be thrown to the four corners: the row gap is
+        // capped, and what is left over stays empty at the bottom.
+        let single = phred::EXAMPLES[1];
+        let short = board(single);
+        assert!(single.reads.len() < 5);
+        assert!(short.read_gap <= 130.0, "{}", short.read_gap);
+        assert!(short.consensus_line > frame().canvas.min.y + 110.0);
+        // The six-read example does reach the bottom of the canvas.
+        let long = board(phred::EXAMPLES[0]);
+        assert!(long.read_gap < short.read_gap);
+        assert!(long.consensus_line <= frame().canvas.min.y + 110.0);
+    }
+
+    #[test]
+    fn the_bars_and_their_values_stay_inside_the_canvas() {
+        let canvas = frame().canvas;
+        let board = board(phred::EXAMPLES[0]);
+        assert!(board.panel_left > board.label_x);
+        // `0.00` is the widest reading, printed just past the track.
+        let values_end = board.panel_left
+            + board.bar_width
+            + 12.0
+            + textgfx::width("0.00", Face::Mono, 15.3);
+        assert!(values_end <= canvas.max.x, "{values_end}");
+        // The pileup's last chip ends before the panel's letters begin.
+        let sites = phred::EXAMPLES[0].sites.len();
+        let last_chip = board.column_x(sites - 1) + board.cell.x * 0.5;
+        assert!(last_chip < board.bar_label_x, "{last_chip}");
     }
 
     #[test]
