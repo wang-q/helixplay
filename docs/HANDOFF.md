@@ -145,7 +145,10 @@ the assembly skeleton view`（`ld` 屏 + `sbh` 的第三格旋钮，一次提交
     少掉那一列落在舞台右边界上；三行页脚原来 `Anchor::CENTER` 居中在整个屏幕上，现在是
     `frame.left()` 左对齐——这一屏是"翻页时整块横移"最明显的一屏）、`bwt`（方块与 `C(c)` 面板
     是一幅图的两半，所以 `Sheet` 取 `Stage`、按 `indent + 方阵 + 缝 + 面板` 整体居中；
-    先按 `Board` 排过一版，中间空 240 px，判据见 `LESSONS.md` §72）。
+    先按 `Board` 排过一版，中间空 240 px，判据见 `LESSONS.md` §72）、`permutation`（表与点阵
+    一上一下占舞台、数出来的账本进右栏，轴铺满舞台宽、两端刻度改为靠里挂；三条页脚原来居中在
+    整个屏幕上，与 `hwe` 是同一个毛病。组名与第一格的间距按英文最长的 `control` 量，
+    `LESSONS.md` §73）。
     其余屏的 `META.sheet` 是初判，迁到那一屏时再定。`--outline` 画区域边框，量的时候用；
     参考线只画两端 44 px（整屏线会压在字上，像删除线）。判据在 `LESSONS.md` §65。
   - `helixsvg/src/font.rs` + `assets/fonts/metrics.tsv`：正文的**字宽与升降部**从字体表来，
@@ -165,7 +168,7 @@ the assembly skeleton view`（`ld` 屏 + `sbh` 的第三格旋钮，一次提交
   `a_row_puts_its_label_and_its_values_on_one_line` 里，都不必靠截图判断对错。
 - 下一步顺序：**逐屏把 `Text2d` 换成 `textgfx`，同时把这一屏接到版式上**（`fitch`、`nj`、
   `dispersion`、比对表的四屏、`change`、`tour`、`profile`、`fst`、`quant`、`lambda`、`phred`、
-  `phase`、`hwe` 与 `bwt` 已通，见上；剩下的屏一屏一屏来，
+  `phase`、`hwe`、`bwt` 与 `permutation` 已通，见上；剩下的屏一屏一屏来，
   `Run::draw` 换 `Text2d`
   之后按 `--screenshot` 核一遍——包围盒中心换成基线，文字整体上移 `(ascent − descent)/2` em，
   正文 0.4、等宽 0.335）→ tidy-tree / chronogram 两种布局。迁移时有三件事顺手一起做：

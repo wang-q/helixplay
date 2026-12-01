@@ -5,18 +5,27 @@
 //! of dots: each dot is one re-dealing of the twelve labels and the gap it
 //! produced. The real split sits off to the right as a line. How many dots
 //! reach it is `k`, and the whole screen is about what goes under `k`.
+//!
+//! The table and the strip share the stage, one above the other; the counted
+//! ledger takes the right column, because "how many reached it" is a reading of
+//! the same numbers, not a caption to the axis.
 
 use std::any::Any;
 
 use bevy::prelude::*;
-use bevy::sprite::Anchor;
 use helixplay_core::permutation::{self, DRAWS, Example, GROUP, Stage};
+use helixsvg::Anchor;
 
 use crate::cli::Options;
+use crate::layout::{Frame, Sheet};
 use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
+use crate::textgfx::{self, Face, Run};
 use crate::theme;
+
+/// The value table and its strip are one column; the ledger is the other one.
+const SHEET: Sheet = Sheet::Board;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -27,7 +36,7 @@ pub static META: Meta = Meta {
         "分母是 B+1，不是 B：原样不动那一份也在里面",
         "the denominator is B + 1, not B: the split you started with counts too",
     ),
-    sheet: crate::layout::Sheet::Board,
+    sheet: SHEET,
     category: Category::Probability,
     aliases: &[
         "permutation",
@@ -51,6 +60,8 @@ const LEDGER_REACH: Phrase = Phrase::new("追上的", "reached");
 const LEDGER_NAIVE: Phrase = Phrase::new("k / B", "k / B");
 const LEDGER_EXACT: Phrase = Phrase::new("(k+1)/(B+1)", "(k+1)/(B+1)");
 const LEDGER_ENOUGH: Phrase = Phrase::new("全部 924 种", "all 924 splits");
+/// The name that hangs over the line the real split draws.
+const OBSERVED: Phrase = Phrase::new("观察值", "the real gap");
 
 const STAT_VALUES: Phrase = Phrase::new("数", "values");
 const STAT_DRAWS: Phrase = Phrase::new("洗牌", "draws");
@@ -74,22 +85,51 @@ const GAP_MAX: i32 = 48;
 /// How many dots can stack before they run out of plot.
 const LEVELS: usize = 5;
 
+/// Right edge of the first value column, from the stage's left edge.
+///
+/// Wide enough for the widest of the four group names plus the two digits that
+/// end on this column: the names are `对照` / `处理` in Chinese and `control` /
+/// `treated` in English, and 66 px was enough for two Han characters and not
+/// for seven Latin ones.
+const FIRST_CELL: f32 = 92.0;
+/// Distance from one value column to the next: a little over two digits.
+const CELL_PITCH: f32 = 52.0;
+/// The running sum stands a column and a half past the last number.
+const SUM_GAP: f32 = 90.0;
+/// One baseline band: heading, group, group, gap.
+const ROW_PITCH: f32 = 44.0;
+/// Room between the gap line and the top of the strip, for the label that
+/// hangs over the real split's line.
+const PLOT_TOP_GAP: f32 = 50.0;
+/// Room under the strip for its axis labels.
+const AXIS_ROOM: f32 = 40.0;
+/// Distance from one ledger row to the next.
+const LEDGER_PITCH: f32 = 34.0;
+
 /// Where the data, the strip and the ledger sit.
+///
+/// Everything is measured off the frame: the table hangs from its heading, the
+/// strip fills the stage's width and sits on its bottom, and the ledger starts
+/// at the rail. The old numbers were a frame of their own — the headings sat
+/// 2 px *above* the safe area, and the three lines under the screen were
+/// centred on the window, so stepping to this scene and back moved the whole
+/// picture.
 #[derive(Clone, Copy)]
 pub struct Board {
-    /// Left edge of the group labels.
-    pub label_x: f32,
+    /// Left edge of the content: the table's labels, and the three lines under
+    /// everything.
+    pub left: f32,
     /// Right edge of each of the six value columns.
     pub cell_x: [f32; 6],
-    /// Left edge of the running sum.
+    /// Right edge of the running sum.
     pub sum_x: f32,
-    /// Height of the heading over the values.
-    pub head_y: f32,
+    /// Baseline of the three headings.
+    pub head_line: f32,
     /// Centre of the first group's row.
     pub row_a_y: f32,
     /// Centre of the second group's row.
     pub row_b_y: f32,
-    /// Height of the gap line.
+    /// Centre of the gap line.
     pub gap_y: f32,
     /// Left edge of the strip plot.
     pub plot_x: f32,
@@ -99,24 +139,22 @@ pub struct Board {
     pub plot_w: f32,
     /// Height of the strip plot.
     pub plot_h: f32,
-    /// Height of the plot's heading.
-    pub plot_head_y: f32,
-    /// Height of the axis labels.
-    pub axis_y: f32,
+    /// Baseline of the axis labels.
+    pub axis_line: f32,
+    /// Baseline of the name over the real split's line.
+    pub observed_line: f32,
     /// Left edge of the ledger labels.
     pub ledger_x: f32,
     /// Right edge of the ledger values.
     pub ledger_value_x: f32,
-    /// Height of the ledger's first row.
-    pub ledger_y: f32,
-    /// Distance between ledger rows.
-    pub ledger_gap: f32,
-    /// Height of the arithmetic line.
-    pub strip_y: f32,
-    /// Height of the line under it.
-    pub note_y: f32,
-    /// Height of the closing line.
-    pub closing_y: f32,
+    /// Centre of the ledger's first row.
+    pub ledger_top_y: f32,
+    /// Baseline of the arithmetic line.
+    pub strip_line: f32,
+    /// Baseline of the line under it.
+    pub note_line: f32,
+    /// Baseline of the closing line.
+    pub closing_line: f32,
     /// Font size for values.
     pub text: f32,
     /// Font size for headings and labels.
@@ -124,29 +162,44 @@ pub struct Board {
 }
 
 impl Board {
-    /// Places the data, the strip and the ledger.
-    pub fn compute(_window: Vec2) -> Self {
+    /// Places the data, the strip and the ledger from the frame.
+    pub fn compute(frame: &Frame) -> Self {
+        let stage = frame.stage;
+        // A window too narrow for two columns drops the rail, and the frame has
+        // already said so: the ledger then starts where the table does.
+        let rail = frame.rail.unwrap_or(stage);
+
+        let left = stage.min.x;
+        let cell_x =
+            [0, 1, 2, 3, 4, 5].map(|slot| left + FIRST_CELL + slot as f32 * CELL_PITCH);
+        let row_a_y = frame.head - ROW_PITCH;
+        let row_b_y = row_a_y - ROW_PITCH;
+        let gap_y = row_b_y - ROW_PITCH;
+        let plot_y = stage.min.y + AXIS_ROOM;
+        // The strip stops far enough below the gap line that the name over the
+        // real split does not touch it.
+        let plot_h = ((gap_y - PLOT_TOP_GAP) - plot_y).max(40.0);
+
         Self {
-            label_x: -770.0,
-            cell_x: [-704.0, -652.0, -600.0, -548.0, -496.0, -444.0],
-            sum_x: -382.0,
-            head_y: 332.0,
-            row_a_y: 288.0,
-            row_b_y: 242.0,
-            gap_y: 196.0,
-            plot_x: -770.0,
-            plot_y: 24.0,
-            plot_w: 858.0,
-            plot_h: 152.0,
-            plot_head_y: 332.0,
-            axis_y: 2.0,
-            ledger_x: 300.0,
-            ledger_value_x: 762.0,
-            ledger_y: 296.0,
-            ledger_gap: 34.0,
-            strip_y: -62.0,
-            note_y: -128.0,
-            closing_y: -196.0,
+            left,
+            cell_x,
+            sum_x: cell_x[5] + SUM_GAP,
+            head_line: frame.head,
+            row_a_y,
+            row_b_y,
+            gap_y,
+            plot_x: stage.min.x,
+            plot_y,
+            plot_w: stage.width(),
+            plot_h,
+            axis_line: plot_y - 22.0,
+            observed_line: plot_y + plot_h + 14.0,
+            ledger_x: rail.min.x,
+            ledger_value_x: rail.max.x,
+            ledger_top_y: frame.head - ROW_PITCH,
+            strip_line: frame.foot.strip,
+            note_line: frame.foot.note,
+            closing_line: frame.foot.closing,
             text: 20.0,
             small: 15.0,
         }
@@ -162,6 +215,34 @@ impl Board {
     pub fn dot_y(&self, level: usize) -> f32 {
         let height = self.plot_h / LEVELS as f32;
         self.plot_y + height * (level as f32 + 0.5)
+    }
+
+    /// Centre of group `group`'s row.
+    pub fn row_y(&self, group: usize) -> f32 {
+        if group == 0 {
+            self.row_a_y
+        } else {
+            self.row_b_y
+        }
+    }
+
+    /// Baseline shared by a row's label, its six numbers and its sum.
+    ///
+    /// The numbers are the tallest run in the row, so they set the line: set
+    /// each run on its own middle and the label sits 2.6 px off the digits.
+    pub fn row_line(&self, group: usize) -> f32 {
+        textgfx::baseline_of_middle(self.row_y(group), Face::Mono, self.text)
+    }
+
+    /// Baseline of the gap line.
+    pub fn gap_line(&self) -> f32 {
+        textgfx::baseline_of_middle(self.gap_y, Face::Ui, self.text)
+    }
+
+    /// Baseline of ledger row `row`.
+    pub fn ledger_line(&self, row: usize) -> f32 {
+        let middle = self.ledger_top_y - row as f32 * LEDGER_PITCH;
+        textgfx::baseline_of_middle(middle, Face::Mono, self.text)
     }
 }
 
@@ -180,7 +261,7 @@ impl State {
         let index = 0;
         let trace = permutation::trace(permutation::EXAMPLES[index]);
         let window = Vec2::new(1600.0, 900.0);
-        let board = Board::compute(window);
+        let board = Board::compute(&Frame::of(window, SHEET));
         Self {
             index,
             trace,
@@ -198,7 +279,7 @@ impl State {
     /// Rebuilds the run after the example changed.
     fn rebuild(&mut self) {
         self.trace = permutation::trace(self.example());
-        self.board = Board::compute(self.window);
+        self.board = Board::compute(&Frame::of(self.window, SHEET));
         self.revision += 1;
     }
 }
@@ -322,7 +403,7 @@ impl Driver for State {
 
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.window = ctx.window;
-        self.board = Board::compute(ctx.window);
+        self.board = Board::compute(&Frame::of(ctx.window, SHEET));
         draw(ctx, self);
     }
 
@@ -497,128 +578,105 @@ pub enum Part {
 
 fn draw(ctx: &mut BuildCtx, state: &State) {
     let board = state.board;
-    let font = ctx.font;
-    let mono = ctx.mono;
     let lang = ctx.lang;
-    let commands = &mut *ctx.commands;
+    let view = ViewMarker::Permutation;
     let trace = &state.trace;
 
-    commands.spawn((
-        Text2d::new(match lang {
+    // Three headings on one baseline: the table at the left edge, the strip's
+    // own name at the far end of the axis below it, the ledger over the rail.
+    Run::new(
+        match lang {
             Lang::Zh => "这十二个数，还能怎么分",
             Lang::En => "twelve numbers, and every other way to split them",
-        }),
-        TextFont {
-            font: font.clone().into(),
-            font_size: (board.text * 1.15).into(),
-            ..default()
         },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.label_x - 4.0, board.head_y, 1.0),
-        ViewMarker::Permutation,
-    ));
+        Face::Ui,
+        board.text * 1.15,
+        theme::TEXT_DIM,
+    )
+    .draw(
+        ctx,
+        Vec2::new(board.left, board.head_line),
+        Anchor::West,
+        view,
+    );
 
-    // Two rows: the group's name, its six numbers, its sum.
-    for (group, y, name) in [
-        (0usize, board.row_a_y, GROUP_ONE),
-        (1, board.row_b_y, GROUP_TWO),
-    ] {
-        commands.spawn((
-            Text2d::new(name.get(lang)),
-            TextFont {
-                font: font.clone().into(),
-                font_size: board.small.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(board.label_x, y, 1.0),
-            ViewMarker::Permutation,
-        ));
+    // Two rows: the group's name, its six numbers, its sum. All three take the
+    // row's baseline, so the label and the sum sit with the digits.
+    for (group, name) in [(0usize, GROUP_ONE), (1, GROUP_TWO)] {
+        let line = board.row_line(group);
+        Run::new(name.get(lang), Face::Ui, board.small, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::new(board.left, line),
+            Anchor::West,
+            view,
+        );
         for slot in 0..GROUP {
-            commands.spawn((
-                Text2d::new(cell_text(trace, group, slot)),
-                TextFont {
-                    font: mono.clone().into(),
-                    font_size: board.text.into(),
-                    ..default()
-                },
-                TextColor(theme::TEXT),
-                Anchor::CENTER_RIGHT,
-                Transform::from_xyz(board.cell_x[slot], y, 1.0),
-                Part::Cell { group, slot },
-                ViewMarker::Permutation,
-            ));
+            Run::new(
+                &cell_text(trace, group, slot),
+                Face::Mono,
+                board.text,
+                theme::TEXT,
+            )
+            .draw(
+                ctx,
+                Vec2::new(board.cell_x[slot], line),
+                Anchor::East,
+                (Part::Cell { group, slot }, view),
+            );
         }
-        commands.spawn((
-            Text2d::new(String::new()),
-            TextFont {
-                // The line reads "sum 92", so it carries a Han character and
-                // cannot use the monospaced face.
-                font: font.clone().into(),
-                font_size: board.text.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER_RIGHT,
-            Transform::from_xyz(board.sum_x, y, 1.0),
-            Part::Sum { group },
-            ViewMarker::Permutation,
-        ));
+        Run::new("", Face::Ui, board.text, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::new(board.sum_x, line),
+            Anchor::East,
+            (Part::Sum { group }, view),
+        );
     }
 
-    commands.spawn((
-        Text2d::new(gap_text(trace, lang)),
-        TextFont {
-            font: font.clone().into(),
-            font_size: board.text.into(),
-            ..default()
-        },
-        TextColor(theme::ACCENT),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.label_x, board.gap_y, 1.0),
-        Part::Gap,
-        ViewMarker::Permutation,
-    ));
+    Run::new(&gap_text(trace, lang), Face::Ui, board.text, theme::ACCENT).draw(
+        ctx,
+        Vec2::new(board.left, board.gap_line()),
+        Anchor::West,
+        (Part::Gap, view),
+    );
 
     // The strip: zero in the middle, then one dot per draw.
-    commands.spawn((
-        Text2d::new(PLOT_HEAD.get(lang)),
-        TextFont {
-            font: font.clone().into(),
-            font_size: board.small.into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.plot_x + board.plot_w, board.plot_head_y, 1.0),
-        ViewMarker::Permutation,
-    ));
-    for gap in [-GAP_MAX, 0, GAP_MAX] {
-        commands.spawn((
-            Text2d::new(permutation::signed(gap)),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: board.small.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER,
-            Transform::from_xyz(board.x_of(gap), board.axis_y, 1.0),
-            ViewMarker::Permutation,
-        ));
+    Run::new(PLOT_HEAD.get(lang), Face::Ui, board.small, theme::TEXT_DIM).draw(
+        ctx,
+        Vec2::new(board.plot_x + board.plot_w, board.head_line),
+        Anchor::East,
+        view,
+    );
+    // The axis now runs the stage's whole width, so its two end labels are
+    // hung inside the ends rather than centred on them: centred, half of `-48`
+    // sits out in the margin.
+    for (gap, anchor) in [
+        (-GAP_MAX, Anchor::West),
+        (0, Anchor::Center),
+        (GAP_MAX, Anchor::East),
+    ] {
+        Run::new(
+            &permutation::signed(gap),
+            Face::Mono,
+            board.small,
+            theme::TEXT_DIM,
+        )
+        .draw(
+            ctx,
+            Vec2::new(board.x_of(gap), board.axis_line),
+            anchor,
+            view,
+        );
     }
-    commands.spawn((
+    ctx.commands.spawn((
         Sprite {
             color: theme::GAP.with_alpha(0.45),
             custom_size: Some(Vec2::new(board.plot_w, 1.2)),
             ..default()
         },
         Transform::from_xyz(board.plot_x + board.plot_w / 2.0, board.plot_y - 2.0, 0.4),
-        ViewMarker::Permutation,
+        view,
     ));
-    commands.spawn((
+    ctx.commands.spawn((
         Sprite {
             color: theme::GAP.with_alpha(0.55),
             custom_size: Some(Vec2::new(1.4, board.plot_h + 8.0)),
@@ -626,9 +684,9 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
         },
         Transform::from_xyz(board.x_of(0), board.plot_y + board.plot_h / 2.0, 0.5),
         Shape::Zero,
-        ViewMarker::Permutation,
+        view,
     ));
-    commands.spawn((
+    ctx.commands.spawn((
         Sprite {
             color: theme::ACCENT.with_alpha(0.85),
             custom_size: Some(Vec2::new(2.0, board.plot_h + 18.0)),
@@ -640,27 +698,22 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
             0.7,
         ),
         Shape::Observed,
-        ViewMarker::Permutation,
+        view,
     ));
-    commands.spawn((
-        Text2d::new(Phrase::new("观察值", "the real gap").get(lang).to_owned()),
-        TextFont {
-            font: font.clone().into(),
-            font_size: board.small.into(),
-            ..default()
-        },
-        TextColor(theme::ACCENT.with_alpha(0.8)),
-        Anchor::CENTER,
-        Transform::from_xyz(
-            board.x_of(trace.example.observed()),
-            board.plot_y + board.plot_h + 12.0,
-            1.0,
-        ),
-        Part::Observed,
-        ViewMarker::Permutation,
-    ));
+    Run::new(
+        OBSERVED.get(lang),
+        Face::Ui,
+        board.small,
+        theme::ACCENT.with_alpha(0.8),
+    )
+    .draw(
+        ctx,
+        Vec2::new(board.x_of(trace.example.observed()), board.observed_line),
+        Anchor::Center,
+        (Part::Observed, view),
+    );
     for draw in 0..DRAWS {
-        commands.spawn((
+        ctx.commands.spawn((
             Sprite {
                 color: Color::NONE,
                 custom_size: Some(Vec2::splat(13.0)),
@@ -668,23 +721,23 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
             },
             Transform::from_xyz(board.plot_x, board.plot_y, 1.1),
             Shape::Dot { draw },
-            ViewMarker::Permutation,
+            view,
         ));
     }
 
     // The ledger and its numbers.
-    commands.spawn((
-        Text2d::new(LEDGER_HEAD.get(lang)),
-        TextFont {
-            font: font.clone().into(),
-            font_size: board.small.into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.ledger_x, board.head_y, 1.0),
-        ViewMarker::Permutation,
-    ));
+    Run::new(
+        LEDGER_HEAD.get(lang),
+        Face::Ui,
+        board.small,
+        theme::TEXT_DIM,
+    )
+    .draw(
+        ctx,
+        Vec2::new(board.ledger_x, board.head_line),
+        Anchor::West,
+        view,
+    );
     for (row, phrase) in [
         LEDGER_DRAWS,
         LEDGER_REACH,
@@ -695,53 +748,35 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
     .into_iter()
     .enumerate()
     {
-        let y = board.ledger_y - row as f32 * board.ledger_gap;
-        commands.spawn((
-            Text2d::new(phrase.get(lang)),
-            TextFont {
-                font: font.clone().into(),
-                font_size: board.small.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(board.ledger_x, y, 1.0),
-            ViewMarker::Permutation,
-        ));
-        commands.spawn((
-            Text2d::new(String::new()),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: board.text.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT),
-            Anchor::CENTER_RIGHT,
-            Transform::from_xyz(board.ledger_value_x, y, 1.0),
-            Part::Ledger { row },
-            ViewMarker::Permutation,
-        ));
+        let line = board.ledger_line(row);
+        Run::new(phrase.get(lang), Face::Ui, board.small, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::new(board.ledger_x, line),
+            Anchor::West,
+            view,
+        );
+        Run::new("", Face::Mono, board.text, theme::TEXT).draw(
+            ctx,
+            Vec2::new(board.ledger_value_x, line),
+            Anchor::East,
+            (Part::Ledger { row }, view),
+        );
     }
 
-    // The three lines under everything.
-    for (y, part) in [
-        (board.strip_y, Part::Strip),
-        (board.note_y, Part::Note),
-        (board.closing_y, Part::Closing),
+    // The three lines under everything, from the frame's own footers and
+    // left-aligned like every other screen's: centring them on the window made
+    // this the one scene whose sentences slid while the rest stood still.
+    for (line, part) in [
+        (board.strip_line, Part::Strip),
+        (board.note_line, Part::Note),
+        (board.closing_line, Part::Closing),
     ] {
-        commands.spawn((
-            Text2d::new(String::new()),
-            TextFont {
-                font: font.clone().into(),
-                font_size: board.text.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_SECONDARY),
-            Anchor::CENTER,
-            Transform::from_xyz(0.0, y, 1.0),
-            part,
-            ViewMarker::Permutation,
-        ));
+        Run::new("", Face::Ui, board.text, theme::TEXT_SECONDARY).draw(
+            ctx,
+            Vec2::new(board.left, line),
+            Anchor::West,
+            (part, view),
+        );
     }
 }
 
@@ -751,7 +786,10 @@ pub fn sync(
     playback: Res<Playback>,
     loc: Res<Loc>,
     mut shapes: Query<(&Shape, &mut Sprite, &mut Transform)>,
-    mut parts: Query<(&Part, &mut Text2d, &mut TextColor), Without<Shape>>,
+    mut parts: Query<
+        (&Part, &mut Text2d, &mut TextColor, &mut Transform),
+        Without<Shape>,
+    >,
 ) {
     let Some(state) = demo.driver::<State>() else {
         return;
@@ -802,11 +840,18 @@ pub fn sync(
         }
     }
 
-    for (part, mut text, mut color) in &mut parts {
+    for (part, mut text, mut color, mut transform) in &mut parts {
         match *part {
             Part::Cell { group, slot } => {
-                let wanted = cell_text(trace, group, slot);
-                set_value(&mut text.0, &wanted);
+                set_value(&mut text.0, &cell_text(trace, group, slot));
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Mono,
+                    Vec2::new(board.cell_x[slot], board.row_line(group)),
+                    Anchor::East,
+                    board.text,
+                );
             }
             Part::Sum { group } => {
                 let sum = if group == 0 {
@@ -815,15 +860,22 @@ pub fn sync(
                     trace.example.sum_second()
                 };
                 set_value(&mut text.0, &format!("{} {}", SUM.get(lang), sum));
+                // Built as an empty run and aimed at its right edge: without a
+                // second placement the words grow out past the column.
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Ui,
+                    Vec2::new(board.sum_x, board.row_line(group)),
+                    Anchor::East,
+                    board.text,
+                );
             }
             Part::Gap => {
-                if text.0 != gap_text(trace, lang) {
-                    text.0 = gap_text(trace, lang);
-                }
+                set_value(&mut text.0, &gap_text(trace, lang));
             }
             Part::Ledger { row } => {
-                let wanted = ledger_value(trace, tick, row);
-                set_value(&mut text.0, &wanted);
+                set_value(&mut text.0, &ledger_value(trace, tick, row));
                 color.0 = match row {
                     // The wrong one stays visible but goes quiet; the right one
                     // is the only bright number in the column.
@@ -835,37 +887,44 @@ pub fn sync(
                 if row == 4 && stage != Stage::Report {
                     color.0 = theme::TEXT_DIM;
                 }
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Mono,
+                    Vec2::new(board.ledger_value_x, board.ledger_line(row)),
+                    Anchor::East,
+                    board.text,
+                );
             }
             Part::Observed => {
                 // The line only means something once the draws exist.
                 let wanted = if stage == Stage::Ask {
-                    String::new()
+                    ""
                 } else {
-                    Phrase::new("观察值", "the real gap").get(lang).to_owned()
+                    OBSERVED.get(lang)
                 };
-                if text.0 != wanted {
-                    text.0 = wanted;
-                }
+                set_value(&mut text.0, wanted);
+                // Centred over the line, and emptied on the opening frame: the
+                // anchor has to be worked out again once there are words in it.
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Ui,
+                    Vec2::new(board.x_of(trace.example.observed()), board.observed_line),
+                    Anchor::Center,
+                    board.small,
+                );
             }
             Part::Strip => {
-                let wanted = strip_text(trace, tick);
-                if text.0 != wanted {
-                    text.0 = wanted;
-                }
+                set_value(&mut text.0, &strip_text(trace, tick));
                 color.0 = theme::TEXT;
             }
             Part::Note => {
-                let wanted = note_text(trace, tick, lang);
-                if text.0 != wanted {
-                    text.0 = wanted;
-                }
+                set_value(&mut text.0, &note_text(trace, tick, lang));
                 color.0 = theme::TEXT_SECONDARY;
             }
             Part::Closing => {
-                let wanted = closing_text(trace, tick, lang);
-                if text.0 != wanted {
-                    text.0 = wanted;
-                }
+                set_value(&mut text.0, &closing_text(trace, tick, lang));
                 color.0 = theme::ACCENT;
             }
         }
@@ -1006,9 +1065,13 @@ mod tests {
         );
     }
 
+    fn board() -> Board {
+        Board::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET))
+    }
+
     #[test]
     fn the_dots_stay_inside_the_strip() {
-        let board = Board::compute(Vec2::new(1600.0, 900.0));
+        let board = board();
         for gap in -GAP_MAX..=GAP_MAX {
             let x = board.x_of(gap);
             assert!(x >= board.plot_x - 0.01, "{gap}");
@@ -1023,19 +1086,89 @@ mod tests {
 
     #[test]
     fn the_rows_and_the_strip_clear_the_lines_under_them() {
-        let board = Board::compute(Vec2::new(1600.0, 900.0));
+        let board = board();
         assert!(board.row_a_y > board.row_b_y);
         assert!(board.row_b_y > board.gap_y);
-        assert!(board.plot_y > board.strip_y);
-        assert!(board.strip_y > board.note_y);
-        assert!(board.note_y > board.closing_y);
+        assert!(board.plot_y > board.strip_line);
+        assert!(board.strip_line > board.note_line);
+        assert!(board.note_line > board.closing_line);
     }
 
     #[test]
     fn the_ledger_sits_clear_of_the_value_table() {
-        let board = Board::compute(Vec2::new(1600.0, 900.0));
+        let board = board();
         assert!(board.sum_x < board.ledger_x);
         assert!(board.ledger_value_x < 800.0);
+    }
+
+    #[test]
+    fn the_table_hangs_from_the_frame_s_heading() {
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let board = Board::compute(&frame);
+        assert_eq!(board.head_line, frame.head);
+        // And the three lines under everything are the frame's, not this
+        // scene's: they used to be centred on the window instead.
+        assert_eq!(board.strip_line, frame.foot.strip);
+        assert_eq!(board.note_line, frame.foot.note);
+        assert_eq!(board.closing_line, frame.foot.closing);
+        assert_eq!(board.left, frame.safe.min.x);
+    }
+
+    #[test]
+    fn the_strip_fills_the_stage_and_the_ledger_opens_the_rail() {
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let board = Board::compute(&frame);
+        assert_eq!(board.plot_x, frame.stage.min.x);
+        assert!((board.plot_w - frame.stage.width()).abs() < 1e-4);
+        let rail = frame.rail.expect("a board has a right column");
+        assert_eq!(board.ledger_x, rail.min.x);
+        assert_eq!(board.ledger_value_x, rail.max.x);
+        // The table stops short of the rail, and the ledger starts after it.
+        assert!(board.sum_x < board.ledger_x);
+    }
+
+    #[test]
+    fn the_group_names_clear_the_first_number() {
+        // Measured, not guessed: the widest of the four names plus a seam has
+        // to end before the first number's box begins. 66 px held two Han
+        // characters and ran `control` straight into the `12`.
+        let board = board();
+        let widest = [GROUP_ONE, GROUP_TWO]
+            .iter()
+            .flat_map(|phrase| [phrase.get(Lang::Zh), phrase.get(Lang::En)])
+            .map(|name| textgfx::width(name, Face::Ui, board.small))
+            .fold(0.0_f32, f32::max);
+        let number = textgfx::width("00", Face::Mono, board.text);
+        assert!(
+            board.left + widest + 12.0 <= board.cell_x[0] - number,
+            "widest name {widest}"
+        );
+    }
+
+    #[test]
+    fn the_sum_clears_the_last_number() {
+        let board = board();
+        let widest = [Lang::Zh, Lang::En]
+            .into_iter()
+            .map(|lang| {
+                textgfx::width(&format!("{} 137", SUM.get(lang)), Face::Ui, board.text)
+            })
+            .fold(0.0_f32, f32::max);
+        // The last number ends on its column; the sum begins a seam after it.
+        assert!(
+            board.cell_x[5] + 12.0 <= board.sum_x - widest,
+            "widest sum {widest}"
+        );
+    }
+
+    #[test]
+    fn the_name_over_the_line_clears_the_gap_line() {
+        // On this sample the two land side by side, but only because the label
+        // is a row lower than the gap: a short gap line would put them in the
+        // same place, and the strip is what would stop being readable.
+        let board = board();
+        assert!(board.observed_line < board.gap_line() - 20.0);
+        assert!(board.observed_line > board.plot_y + board.plot_h);
     }
 
     #[test]
