@@ -16,14 +16,19 @@
 use std::any::Any;
 
 use bevy::prelude::*;
-use bevy::sprite::Anchor;
 use helixplay_core::fst::{self, Example, Stage, Summary, Verdict};
+use helixsvg::Anchor;
 
 use crate::cli::Options;
+use crate::layout::{Frame, Sheet};
 use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
+use crate::textgfx::{self, Face, Run};
 use crate::theme;
+
+/// Two bar columns on the left, the card and the ledger in the rail.
+const SHEET: Sheet = Sheet::Board;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -34,7 +39,7 @@ pub static META: Meta = Meta {
         "差多少要跟自己的上限比，不是跟 1 比",
         "the ratio has a ceiling, and it is not one",
     ),
-    sheet: crate::layout::Sheet::Board,
+    sheet: SHEET,
     category: Category::Population,
     aliases: &["fst", "gst", "differentiation", "population"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3, HANDOUT_4],
@@ -81,6 +86,15 @@ const HANDOUT_4: Phrase = Phrase::new(
     "Guess how large the ratio can get. Not one: while both samples still hold diversity the ceiling is only (1 - Hs) / (1 + Hs). So 0.14 can also mean a third of the way up.",
 );
 
+/// Width of the locus label column.
+const LABEL_W: f32 = 62.0;
+/// Width of the share column at the right end of the stage.
+const SPLIT_W: f32 = 92.0;
+/// Width of the gap column.
+const GAP_W: f32 = 74.0;
+/// Gap between the two samples' bars.
+const BAR_GAP: f32 = 26.0;
+
 /// Geometry of the two columns of bars, the card and the lines under them.
 #[derive(Clone, Copy)]
 pub struct Board {
@@ -108,12 +122,8 @@ pub struct Board {
     pub card_head_y: f32,
     /// Left edge of the card's labels and the right edge of their values.
     pub card_label_x: f32,
-    /// Right edge of the first value column.
+    /// Right edge of the value column.
     pub card_value_x: f32,
-    /// Left edge of the second label column.
-    pub card_label2_x: f32,
-    /// Right edge of the second value column.
-    pub card_value2_x: f32,
     /// Height of the first row of numbers.
     pub card_row_y: f32,
     /// Distance between the number rows.
@@ -137,35 +147,109 @@ pub struct Board {
 }
 
 impl Board {
-    /// Places the two columns, the card and the lines under them.
-    pub fn compute(_window: Vec2) -> Self {
+    /// Places the two bar columns in the stage and the card in the rail.
+    ///
+    /// The old numbers were a fixed frame that happened to work in one window:
+    /// the bars were 200 px wide whatever the stage had room for, and the card
+    /// started at x = 210 — inside the stage, printed over the split column,
+    /// with its second value column at 780, ten pixels past the right margin.
+    /// Now the bars take the width the stage has left once the label, the gap
+    /// and the split columns are cut out, and the card starts where the rail
+    /// starts.
+    pub fn compute(frame: &Frame, count: usize) -> Self {
+        let stage = frame.stage;
+        let rail = frame.rail.unwrap_or(frame.stage);
+        let head_y = frame.head;
+        let label_x = stage.min.x;
+        let split_x = stage.max.x;
+        let gap_x = split_x - SPLIT_W;
+        let bar2_right = gap_x - GAP_W;
+        let bar1_x = label_x + LABEL_W;
+        let bar_width = ((bar2_right - bar1_x - BAR_GAP) * 0.5).max(80.0);
+        let axis_y = head_y - 26.0;
+        let top_y = axis_y - 34.0;
+        // The rows fill what is left of the stage: the bar of the last locus
+        // used to reach four pixels into the footer line under it.
+        let row_gap =
+            ((top_y - stage.min.y - 24.0) / (count.max(1) - 1) as f32).clamp(16.0, 30.0);
         Self {
-            label_x: -770.0,
-            bar1_x: -712.0,
-            bar2_x: -286.0,
-            bar_width: 200.0,
-            gap_x: 46.0,
-            split_x: 176.0,
-            head_y: 330.0,
-            axis_y: 308.0,
-            top_y: 254.0,
-            row_gap: 26.0,
-            card_head_y: 262.0,
-            card_label_x: 210.0,
-            card_value_x: 500.0,
-            card_label2_x: 560.0,
-            card_value2_x: 780.0,
-            card_row_y: 200.0,
-            card_row_gap: 28.0,
-            ledger_head_y: 62.0,
-            ledger_row_y: 26.0,
-            count_y: -40.0,
-            strip_y: -130.0,
-            note_y: -170.0,
-            closing_y: -212.0,
+            label_x,
+            bar1_x,
+            bar2_x: bar1_x + bar_width + BAR_GAP,
+            bar_width,
+            gap_x,
+            split_x,
+            head_y,
+            axis_y,
+            top_y,
+            row_gap,
+            card_head_y: head_y,
+            card_label_x: rail.min.x,
+            card_value_x: rail.max.x,
+            card_row_y: head_y - 44.0,
+            card_row_gap: 30.0,
+            ledger_head_y: head_y - 216.0,
+            ledger_row_y: head_y - 250.0,
+            count_y: head_y - 300.0,
+            strip_y: frame.foot.strip,
+            note_y: frame.foot.note,
+            closing_y: frame.foot.closing,
             text: 20.0,
             small: 15.0,
         }
+    }
+
+    /// Baseline of the panel heading.
+    pub fn head_line(&self) -> f32 {
+        textgfx::baseline_of_middle(self.head_y, Face::Ui, self.text * 1.15)
+    }
+
+    /// Baseline of the two sample headings.
+    pub fn axis_line(&self) -> f32 {
+        textgfx::baseline_of_middle(self.axis_y, Face::Ui, self.small)
+    }
+
+    /// Baseline of the frequency ruler under them.
+    pub fn ruler_line(&self) -> f32 {
+        textgfx::baseline_of_middle(self.axis_y - 19.0, Face::Mono, self.small * 0.8)
+    }
+
+    /// Baseline of a bar row: its label, its gap and its share.
+    pub fn row_line(&self, index: usize) -> f32 {
+        textgfx::baseline_of_middle(self.row_y(index), Face::Mono, self.small)
+    }
+
+    /// Baseline of the card's heading.
+    pub fn card_head_line(&self) -> f32 {
+        textgfx::baseline_of_middle(self.card_head_y, Face::Ui, self.text * 0.9)
+    }
+
+    /// Baseline of card row `row`, shared by its label and its value.
+    pub fn card_line(&self, row: usize) -> f32 {
+        textgfx::baseline_of_middle(
+            self.card_row_y - row as f32 * self.card_row_gap,
+            Face::Mono,
+            self.text,
+        )
+    }
+
+    /// Baseline of the ledger's heading.
+    pub fn ledger_head_line(&self) -> f32 {
+        textgfx::baseline_of_middle(self.ledger_head_y, Face::Ui, self.text * 0.9)
+    }
+
+    /// Baseline of a ledger row.
+    pub fn ledger_line(&self, row: usize) -> f32 {
+        textgfx::baseline_of_middle(
+            self.ledger_row_y - row as f32 * 30.0,
+            Face::Mono,
+            self.text,
+        )
+    }
+
+    /// Baseline of the counted line.
+    pub fn counted_line(&self) -> f32 {
+        textgfx::baseline_of_middle(self.count_y, Face::Ui, self.small)
     }
 
     /// Centre of a row, counting loci from one.
@@ -199,7 +283,7 @@ impl State {
         let index = 0;
         let trace = fst::trace(fst::EXAMPLES[index]);
         let window = Vec2::new(1600.0, 900.0);
-        let board = Board::compute(window);
+        let board = Board::compute(&Frame::of(window, SHEET), trace.count());
         Self {
             index,
             trace,
@@ -217,7 +301,7 @@ impl State {
     /// Rebuilds the run after the example changed.
     fn rebuild(&mut self) {
         self.trace = fst::trace(self.example());
-        self.board = Board::compute(self.window);
+        self.board = Board::compute(&Frame::of(self.window, SHEET), self.trace.count());
         self.revision += 1;
     }
 }
@@ -373,7 +457,7 @@ impl Driver for State {
 
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.window = ctx.window;
-        self.board = Board::compute(ctx.window);
+        self.board = Board::compute(&Frame::of(ctx.window, SHEET), self.trace.count());
         draw(ctx, self);
     }
 
@@ -620,105 +704,83 @@ pub enum Part {
 
 fn draw(ctx: &mut BuildCtx, state: &State) {
     let board = state.board;
-    let font = ctx.font;
-    let mono = ctx.mono;
     let lang = ctx.lang;
-    let commands = &mut *ctx.commands;
     let count = state.trace.count();
 
     // Heading and the two column headings.
-    commands.spawn((
-        Text2d::new(match lang {
+    Run::new(
+        match lang {
             Lang::Zh => "同一个物种，两群，十二个位点",
             Lang::En => "one species, two samples, twelve loci",
-        }),
-        TextFont {
-            font: font.clone().into(),
-            font_size: (board.text * 1.15).into(),
-            ..default()
         },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.label_x - 4.0, board.head_y, 1.0),
+        Face::Ui,
+        board.text * 1.15,
+        theme::TEXT_DIM,
+    )
+    .draw(
+        ctx,
+        Vec2::new(board.label_x - 4.0, board.head_line()),
+        Anchor::West,
         ViewMarker::Fst,
-    ));
+    );
     for (x, phrase) in [(board.bar1_x, SAMPLE_ONE), (board.bar2_x, SAMPLE_TWO)] {
-        commands.spawn((
-            Text2d::new(phrase.get(lang)),
-            TextFont {
-                font: font.clone().into(),
-                font_size: board.small.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(x, board.axis_y, 1.0),
+        Run::new(phrase.get(lang), Face::Ui, board.small, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::new(x, board.axis_line()),
+            Anchor::West,
             ViewMarker::Fst,
-        ));
+        );
     }
-    for (x, phrase, anchor) in [
-        (board.gap_x, GAP_HEAD, Anchor::CENTER_RIGHT),
-        (board.split_x, SPLIT_HEAD, Anchor::CENTER_RIGHT),
-    ] {
-        commands.spawn((
-            Text2d::new(phrase.get(lang)),
-            TextFont {
-                font: font.clone().into(),
-                font_size: board.small.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            anchor,
-            Transform::from_xyz(x, board.axis_y, 1.0),
+    for (x, phrase) in [(board.gap_x, GAP_HEAD), (board.split_x, SPLIT_HEAD)] {
+        Run::new(phrase.get(lang), Face::Ui, board.small, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::new(x, board.axis_line()),
+            Anchor::East,
             ViewMarker::Fst,
-        ));
+        );
     }
 
     // The frequency ruler under each column: zero, half, one.
     for base in [board.bar1_x, board.bar2_x] {
         for (fraction, anchor) in [
-            (0.0, Anchor::CENTER_LEFT),
-            (0.5, Anchor::CENTER),
-            (1.0, Anchor::CENTER_RIGHT),
+            (0.0, Anchor::West),
+            (0.5, Anchor::Center),
+            (1.0, Anchor::East),
         ] {
-            commands.spawn((
-                Text2d::new(format!("{fraction:.1}")),
-                TextFont {
-                    font: mono.clone().into(),
-                    font_size: (board.small * 0.8).into(),
-                    ..default()
-                },
-                TextColor(theme::TEXT_DIM.with_alpha(0.75)),
+            Run::new(
+                &format!("{fraction:.1}"),
+                Face::Mono,
+                board.small * 0.8,
+                theme::TEXT_DIM.with_alpha(0.75),
+            )
+            .draw(
+                ctx,
+                Vec2::new(base + board.bar_width * fraction as f32, board.ruler_line()),
                 anchor,
-                Transform::from_xyz(
-                    base + board.bar_width * fraction as f32,
-                    board.axis_y - 19.0,
-                    1.0,
-                ),
                 ViewMarker::Fst,
-            ));
+            );
         }
     }
 
     // The rows: label, two tracks, two fills, the diagonal, and two numbers.
     for row in 1..=count {
         let y = board.row_y(row);
-        commands.spawn((
-            Text2d::new(format!("L{row:02}")),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: board.small.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(board.label_x, y, 1.0),
-            Part::Label { row },
-            ViewMarker::Fst,
-        ));
+        let line = board.row_line(row);
+        Run::new(
+            &format!("L{row:02}"),
+            Face::Mono,
+            board.small,
+            theme::TEXT_DIM,
+        )
+        .draw(
+            ctx,
+            Vec2::new(board.label_x, line),
+            Anchor::West,
+            (Part::Label { row }, ViewMarker::Fst),
+        );
         for (sample, base) in [(0, board.bar1_x), (1, board.bar2_x)] {
             let lift = if sample == 0 { 5.0 } else { -5.0 };
-            commands.spawn((
+            ctx.commands.spawn((
                 Sprite {
                     color: theme::TRACK,
                     custom_size: Some(Vec2::new(board.bar_width, 10.0)),
@@ -727,7 +789,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
                 Transform::from_xyz(base + board.bar_width / 2.0, y + lift, 0.6),
                 ViewMarker::Fst,
             ));
-            commands.spawn((
+            ctx.commands.spawn((
                 Sprite {
                     color: theme::GAP.with_alpha(0.55),
                     custom_size: Some(Vec2::new(1.0, 10.0)),
@@ -738,7 +800,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
                 ViewMarker::Fst,
             ));
         }
-        commands.spawn((
+        ctx.commands.spawn((
             Sprite {
                 color: Color::NONE,
                 custom_size: Some(Vec2::new(1.0, 1.8)),
@@ -748,36 +810,22 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
             Shape::Link { row },
             ViewMarker::Fst,
         ));
-        commands.spawn((
-            Text2d::new(String::new()),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: board.small.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER_RIGHT,
-            Transform::from_xyz(board.gap_x, y, 1.0),
-            Part::Gap { row },
-            ViewMarker::Fst,
-        ));
-        commands.spawn((
-            Text2d::new(String::new()),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: board.small.into(),
-                ..default()
-            },
-            TextColor(theme::ACCENT.with_alpha(0.85)),
-            Anchor::CENTER_RIGHT,
-            Transform::from_xyz(board.split_x, y, 1.0),
-            Part::Split { row },
-            ViewMarker::Fst,
-        ));
+        Run::new("", Face::Mono, board.small, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::new(board.gap_x, line),
+            Anchor::East,
+            (Part::Gap { row }, ViewMarker::Fst),
+        );
+        Run::new("", Face::Mono, board.small, theme::ACCENT.with_alpha(0.85)).draw(
+            ctx,
+            Vec2::new(board.split_x, line),
+            Anchor::East,
+            (Part::Split { row }, ViewMarker::Fst),
+        );
     }
 
     // The band over the locus under the cursor.
-    commands.spawn((
+    ctx.commands.spawn((
         Sprite {
             color: Color::NONE,
             custom_size: Some(Vec2::new(
@@ -796,149 +844,79 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
     ));
 
     // The card: heading, six labelled numbers.
-    commands.spawn((
-        Text2d::new(String::new()),
-        TextFont {
-            font: font.clone().into(),
-            font_size: (board.text * 0.9).into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_SECONDARY),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.card_label_x, board.card_head_y, 1.0),
-        Part::CardHead,
-        ViewMarker::Fst,
-    ));
+    Run::new("", Face::Ui, board.text * 0.9, theme::TEXT_SECONDARY).draw(
+        ctx,
+        Vec2::new(board.card_label_x, board.card_head_line()),
+        Anchor::West,
+        (Part::CardHead, ViewMarker::Fst),
+    );
     let labels = [
-        (
-            CARD_P1,
-            board.card_label_x,
-            board.card_value_x,
-            Part::CardP1,
-        ),
-        (
-            CARD_P2,
-            board.card_label_x,
-            board.card_value_x,
-            Part::CardP2,
-        ),
-        (
-            CARD_GAP,
-            board.card_label_x,
-            board.card_value_x,
-            Part::CardGap,
-        ),
-        (
-            CARD_HS,
-            board.card_label2_x,
-            board.card_value2_x,
-            Part::CardHs,
-        ),
-        (
-            CARD_HT,
-            board.card_label2_x,
-            board.card_value2_x,
-            Part::CardHt,
-        ),
-        (
-            CARD_BETWEEN,
-            board.card_label2_x,
-            board.card_value2_x,
-            Part::CardBetween,
-        ),
+        (CARD_P1, Part::CardP1),
+        (CARD_P2, Part::CardP2),
+        (CARD_GAP, Part::CardGap),
+        (CARD_HS, Part::CardHs),
+        (CARD_HT, Part::CardHt),
+        (CARD_BETWEEN, Part::CardBetween),
     ];
-    for (index, (phrase, label_x, value_x, part)) in labels.into_iter().enumerate() {
-        let column = index % 3;
-        let y = board.card_row_y - column as f32 * board.card_row_gap;
-        commands.spawn((
-            Text2d::new(phrase.get(lang)),
-            TextFont {
-                font: font.clone().into(),
-                font_size: board.small.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(label_x, y, 1.0),
+    for (row, (phrase, part)) in labels.into_iter().enumerate() {
+        let line = board.card_line(row);
+        Run::new(phrase.get(lang), Face::Ui, board.small, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::new(board.card_label_x, line),
+            Anchor::West,
             ViewMarker::Fst,
-        ));
-        commands.spawn((
-            Text2d::new(String::new()),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: board.text.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_SECONDARY),
-            Anchor::CENTER_RIGHT,
-            Transform::from_xyz(value_x, y, 1.0),
-            part,
-            ViewMarker::Fst,
-        ));
+        );
+        Run::new("", Face::Mono, board.text, theme::TEXT_SECONDARY).draw(
+            ctx,
+            Vec2::new(board.card_value_x, line),
+            Anchor::East,
+            (part, ViewMarker::Fst),
+        );
     }
 
     // The ledger: two totals and how many loci are in them.
-    commands.spawn((
-        Text2d::new(LEDGER_HEAD.get(lang)),
-        TextFont {
-            font: font.clone().into(),
-            font_size: (board.text * 0.9).into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.card_label_x, board.ledger_head_y, 1.0),
+    Run::new(
+        LEDGER_HEAD.get(lang),
+        Face::Ui,
+        board.text * 0.9,
+        theme::TEXT_DIM,
+    )
+    .draw(
+        ctx,
+        Vec2::new(board.card_label_x, board.ledger_head_line()),
+        Anchor::West,
         ViewMarker::Fst,
-    ));
-    for (index, (phrase, part)) in [
+    );
+    for (row, (phrase, part)) in [
         (LEDGER_BETWEEN, Part::LedgerBetween),
         (LEDGER_POOLED, Part::LedgerPooled),
     ]
     .into_iter()
     .enumerate()
     {
-        let y = board.ledger_row_y - index as f32 * 30.0;
-        commands.spawn((
-            Text2d::new(phrase.get(lang)),
-            TextFont {
-                font: font.clone().into(),
-                font_size: board.small.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(board.card_label_x, y, 1.0),
+        let line = board.ledger_line(row);
+        Run::new(phrase.get(lang), Face::Ui, board.small, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::new(board.card_label_x, line),
+            Anchor::West,
             ViewMarker::Fst,
-        ));
-        commands.spawn((
-            Text2d::new(String::new()),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: board.text.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT),
-            Anchor::CENTER_RIGHT,
-            Transform::from_xyz(board.card_value_x, y, 1.0),
-            part,
-            ViewMarker::Fst,
-        ));
+        );
+        Run::new("", Face::Mono, board.text, theme::TEXT).draw(
+            ctx,
+            Vec2::new(board.card_value_x, line),
+            Anchor::East,
+            (part, ViewMarker::Fst),
+        );
     }
-    commands.spawn((
-        Text2d::new(String::new()),
-        TextFont {
-            font: font.clone().into(),
-            font_size: board.small.into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.card_label_x, board.count_y, 1.0),
-        Part::Counted,
-        ViewMarker::Fst,
-    ));
+    Run::new("", Face::Ui, board.small, theme::TEXT_DIM).draw(
+        ctx,
+        Vec2::new(board.card_label_x, board.counted_line()),
+        Anchor::West,
+        (Part::Counted, ViewMarker::Fst),
+    );
 
-    // The division, its note, and the closing line.
+    // The division, its note, and the closing line. The sheet gives these as
+    // baselines, so they go straight in.
     for (part, y, size, color) in [
         (
             Part::Strip,
@@ -949,19 +927,12 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
         (Part::Note, board.note_y, board.text, theme::TEXT_DIM),
         (Part::Closing, board.closing_y, board.text, theme::TEXT_DIM),
     ] {
-        commands.spawn((
-            Text2d::new(String::new()),
-            TextFont {
-                font: font.clone().into(),
-                font_size: size.into(),
-                ..default()
-            },
-            TextColor(color),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(board.label_x - 4.0, y, 1.0),
-            part,
-            ViewMarker::Fst,
-        ));
+        Run::new("", Face::Ui, size, color).draw(
+            ctx,
+            Vec2::new(board.label_x - 4.0, y),
+            Anchor::West,
+            (part, ViewMarker::Fst),
+        );
     }
 }
 
@@ -971,7 +942,10 @@ pub fn sync(
     playback: Res<Playback>,
     loc: Res<Loc>,
     mut shapes: Query<(&Shape, &mut Sprite, &mut Transform)>,
-    mut parts: Query<(&Part, &mut Text2d, &mut TextColor), Without<Shape>>,
+    mut parts: Query<
+        (&Part, &mut Text2d, &mut TextColor, &mut Transform),
+        Without<Shape>,
+    >,
 ) {
     let Some(state) = demo.driver::<State>() else {
         return;
@@ -1035,7 +1009,7 @@ pub fn sync(
     }
 
     let values = card_values(trace, tick);
-    for (part, mut text, mut color) in &mut parts {
+    for (part, mut text, mut color, mut transform) in &mut parts {
         match *part {
             Part::Label { row } => {
                 color.0 = if step.locus == Some(row - 1) {
@@ -1056,6 +1030,14 @@ pub fn sync(
                 } else {
                     theme::TEXT_DIM
                 };
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Mono,
+                    Vec2::new(board.gap_x, board.row_line(row)),
+                    Anchor::East,
+                    board.small,
+                );
             }
             Part::Split { row } => {
                 let wanted = if row <= step.walked {
@@ -1071,30 +1053,66 @@ pub fn sync(
                 } else {
                     theme::ACCENT.with_alpha(0.7)
                 };
+                // The share is blank until the walk reaches the locus, and a
+                // blank right-aligned run measures zero wide.
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Mono,
+                    Vec2::new(board.split_x, board.row_line(row)),
+                    Anchor::East,
+                    board.small,
+                );
             }
             Part::CardHead => {
                 let wanted = card_head(trace, tick, lang);
                 if text.0 != wanted {
                     text.0 = wanted;
                 }
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Ui,
+                    Vec2::new(board.card_label_x, board.card_head_line()),
+                    Anchor::West,
+                    board.text * 0.9,
+                );
             }
-            Part::CardP1 => set_value(&mut text.0, &values[0]),
-            Part::CardP2 => set_value(&mut text.0, &values[1]),
+            Part::CardP1 => {
+                set_value(&mut text.0, &values[0]);
+                place_card(&mut transform, &text.0, &board, 0);
+            }
+            Part::CardP2 => {
+                set_value(&mut text.0, &values[1]);
+                place_card(&mut transform, &text.0, &board, 1);
+            }
             Part::CardGap => {
                 set_value(&mut text.0, &values[2]);
                 color.0 = theme::TEXT;
+                place_card(&mut transform, &text.0, &board, 2);
             }
-            Part::CardHs => set_value(&mut text.0, &values[3]),
-            Part::CardHt => set_value(&mut text.0, &values[4]),
+            Part::CardHs => {
+                set_value(&mut text.0, &values[3]);
+                place_card(&mut transform, &text.0, &board, 3);
+            }
+            Part::CardHt => {
+                set_value(&mut text.0, &values[4]);
+                place_card(&mut transform, &text.0, &board, 4);
+            }
             Part::CardBetween => {
                 set_value(&mut text.0, &values[5]);
                 color.0 = theme::ACCENT;
+                place_card(&mut transform, &text.0, &board, 5);
             }
             Part::LedgerBetween => {
                 set_value(&mut text.0, &fst::show(step.between));
                 color.0 = theme::ACCENT;
+                place_ledger(&mut transform, &text.0, &board, 0);
             }
-            Part::LedgerPooled => set_value(&mut text.0, &fst::show(step.pooled)),
+            Part::LedgerPooled => {
+                set_value(&mut text.0, &fst::show(step.pooled));
+                place_ledger(&mut transform, &text.0, &board, 1);
+            }
             Part::Counted => {
                 let wanted = format!(
                     "{} {}/{}",
@@ -1105,18 +1123,42 @@ pub fn sync(
                 if text.0 != wanted {
                     text.0 = wanted;
                 }
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Ui,
+                    Vec2::new(board.card_label_x, board.counted_line()),
+                    Anchor::West,
+                    board.small,
+                );
             }
             Part::Strip => {
                 let wanted = strip_text(trace, tick, lang);
                 if text.0 != wanted {
                     text.0 = wanted;
                 }
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Ui,
+                    Vec2::new(board.label_x - 4.0, board.strip_y),
+                    Anchor::West,
+                    board.text * 1.08,
+                );
             }
             Part::Note => {
                 let wanted = note_text(trace, tick, lang);
                 if text.0 != wanted {
                     text.0 = wanted;
                 }
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Ui,
+                    Vec2::new(board.label_x - 4.0, board.note_y),
+                    Anchor::West,
+                    board.text,
+                );
             }
             Part::Closing => {
                 let wanted = if stage == Stage::Report {
@@ -1132,9 +1174,42 @@ pub fn sync(
                 } else {
                     theme::TEXT_DIM
                 };
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Ui,
+                    Vec2::new(board.label_x - 4.0, board.closing_y),
+                    Anchor::West,
+                    board.text,
+                );
             }
         }
     }
+}
+
+/// Puts a card value on its row; the value column is right-aligned, and an
+/// empty run (before the card fills) measures zero wide.
+fn place_card(transform: &mut Transform, text: &str, board: &Board, row: usize) {
+    textgfx::place(
+        transform,
+        text,
+        Face::Mono,
+        Vec2::new(board.card_value_x, board.card_line(row)),
+        Anchor::East,
+        board.text,
+    );
+}
+
+/// Puts a ledger total on its row.
+fn place_ledger(transform: &mut Transform, text: &str, board: &Board, row: usize) {
+    textgfx::place(
+        transform,
+        text,
+        Face::Mono,
+        Vec2::new(board.card_value_x, board.ledger_line(row)),
+        Anchor::East,
+        board.text,
+    );
 }
 
 /// Writes `value` into `slot` only when it changed, so the text layout is not
@@ -1156,6 +1231,46 @@ mod tests {
         state.index = index;
         state.rebuild();
         state
+    }
+
+    fn frame() -> Frame {
+        Frame::of(Vec2::new(1600.0, 900.0), SHEET)
+    }
+
+    #[test]
+    fn the_bars_fill_the_stage_and_stop_before_the_share_column() {
+        let frame = frame();
+        let board = Board::compute(&frame, 12);
+        let stage = frame.stage;
+        assert!((board.label_x - stage.min.x).abs() < 1e-4);
+        assert!((board.split_x - stage.max.x).abs() < 1e-4);
+        // The second bar ends where the gap column starts, and the two bars
+        // share whatever the stage had left.
+        let bar2_end = board.bar2_x + board.bar_width;
+        assert!(
+            (bar2_end - (board.gap_x - GAP_W)).abs() < 1e-3,
+            "{bar2_end}"
+        );
+        assert!(board.bar_width > 200.0, "{}", board.bar_width);
+        // Every row stays inside the stage, above the first footer line.
+        let last = board.row_y(12);
+        assert!(last - 5.0 > stage.min.y, "{last}");
+        assert!(last > board.strip_y, "{last}");
+    }
+
+    #[test]
+    fn the_card_sits_in_the_rail_and_its_values_end_at_its_edge() {
+        let frame = frame();
+        let board = Board::compute(&frame, 12);
+        let rail = frame.rail.expect("a board has a rail");
+        assert!((board.card_label_x - rail.min.x).abs() < 1e-4);
+        assert!((board.card_value_x - rail.max.x).abs() < 1e-4);
+        // Six rows, one under another, and the ledger under them.
+        for row in 1..6 {
+            assert!(board.card_line(row) < board.card_line(row - 1));
+        }
+        assert!(board.ledger_head_line() < board.card_line(5));
+        assert!(board.counted_line() > frame.stage.min.y);
     }
 
     #[test]
@@ -1264,7 +1379,7 @@ mod tests {
 
     #[test]
     fn the_bands_sit_on_their_rows() {
-        let board = Board::compute(Vec2::new(1600.0, 900.0));
+        let board = Board::compute(&frame(), 12);
         assert!(board.row_y(1) > board.row_y(2));
         assert!((board.row_y(1) - board.top_y).abs() < 1e-6);
         // A bar at frequency one ends exactly at the track's end.
@@ -1274,7 +1389,7 @@ mod tests {
 
     #[test]
     fn the_rows_are_all_inside_the_frame() {
-        let board = Board::compute(Vec2::new(1600.0, 900.0));
+        let board = Board::compute(&frame(), 12);
         // The last row sits above the division line, and the first below the
         // column headings.
         assert!(board.row_y(12) > board.strip_y);
