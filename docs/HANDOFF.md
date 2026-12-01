@@ -13,7 +13,7 @@
 屏上的数字与讲义里的事实按 `trace` 逐条对过一遍（2026-12-01 收口那一轮）。**讲义这一轴走完了**：
 十九讲读完，四个教学点全部落地（`REFERENCE.md` §2.15）；`pgr` 与 `nwr` 里能搬的都搬完了
 （清单在 §1.1 末段）。网页包在版式这一轮之后重编过（`tools/build_wasm.ps1 -Release`，
-2026-12-02，含版式层与七个已迁的屏，编得过，双击 `dist-web/serve.cmd` 即可）。浏览器里用户
+2026-12-02，含版式层与已迁的那批屏，编得过，双击 `dist-web/serve.cmd` 即可）。浏览器里用户
 已手工看过几屏，不逐屏验收——场景还在完善，网页验收排在场景之后（§1.2 第一条）。
 
 **重心换了（2026-12-01，用户定）**：下一步不是再开算法屏，是先把画图的底子补上——图元、
@@ -143,7 +143,9 @@ the assembly skeleton view`（`ld` 屏 + `sbh` 的第三格旋钮，一次提交
     的算法在 `LESSONS.md` §70）、`phase`（同上是 `Stage`：位点轴铺满左边、定相块清单占右边界
     的 250 px，read 行按条数铺到画布底，同样见 §70）、`hwe`（表在舞台、拆开的那一行在右栏，
     少掉那一列落在舞台右边界上；三行页脚原来 `Anchor::CENTER` 居中在整个屏幕上，现在是
-    `frame.left()` 左对齐——这一屏是"翻页时整块横移"最明显的一屏）。
+    `frame.left()` 左对齐——这一屏是"翻页时整块横移"最明显的一屏）、`bwt`（方块与 `C(c)` 面板
+    是一幅图的两半，所以 `Sheet` 取 `Stage`、按 `indent + 方阵 + 缝 + 面板` 整体居中；
+    先按 `Board` 排过一版，中间空 240 px，判据见 `LESSONS.md` §72）。
     其余屏的 `META.sheet` 是初判，迁到那一屏时再定。`--outline` 画区域边框，量的时候用；
     参考线只画两端 44 px（整屏线会压在字上，像删除线）。判据在 `LESSONS.md` §65。
   - `helixsvg/src/font.rs` + `assets/fonts/metrics.tsv`：正文的**字宽与升降部**从字体表来，
@@ -162,8 +164,8 @@ the assembly skeleton view`（`ld` 屏 + `sbh` 的第三格旋钮，一次提交
   共用基线"在 `scene/nj.rs` 的 `a_value_fits_inside_its_cell` 与
   `a_row_puts_its_label_and_its_values_on_one_line` 里，都不必靠截图判断对错。
 - 下一步顺序：**逐屏把 `Text2d` 换成 `textgfx`，同时把这一屏接到版式上**（`fitch`、`nj`、
-  `dispersion`、比对表的四屏、`change`、`tour`、`profile`、`fst`、`quant`、`lambda`、`phred`
-  与 `phase` 已通，见上；剩下的屏一屏一屏来，
+  `dispersion`、比对表的四屏、`change`、`tour`、`profile`、`fst`、`quant`、`lambda`、`phred`、
+  `phase`、`hwe` 与 `bwt` 已通，见上；剩下的屏一屏一屏来，
   `Run::draw` 换 `Text2d`
   之后按 `--screenshot` 核一遍——包围盒中心换成基线，文字整体上移 `(ascent − descent)/2` em，
   正文 0.4、等宽 0.335）→ tidy-tree / chronogram 两种布局。迁移时有三件事顺手一起做：

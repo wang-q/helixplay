@@ -10,16 +10,20 @@
 //! question.
 
 use bevy::prelude::*;
-use bevy::sprite::Anchor;
 use helixplay_core::bwt::{self, Index, Search};
+use helixsvg::Anchor;
 
 use crate::cli::Options;
+use crate::layout::{Frame, Sheet};
 use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
-use crate::scene::{
-    BOTTOM_GUTTER, BuildCtx, Demo, Driver, Meta, Phase, Scene, TOP_GUTTER, ViewMarker,
-};
+use crate::scene::{BuildCtx, Demo, Driver, Meta, Phase, Scene, ViewMarker};
+use crate::textgfx::{self, Face, Run};
 use crate::theme;
+
+/// The square and the band it feeds, as one figure: they belong side by side,
+/// so the sheet has no rail to pull them apart.
+const SHEET: Sheet = Sheet::Stage;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -33,7 +37,7 @@ pub static META: Meta = Meta {
         "数出现次数，可以一次都不读原文",
         "Occurrences counted without reading the text",
     ),
-    sheet: crate::layout::Sheet::Board,
+    sheet: SHEET,
     category: crate::scene::Category::Pairwise,
     aliases: &["bwt", "fm", "fm-index", "burrows-wheeler"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
@@ -108,10 +112,11 @@ pub enum Part {
 /// Lines the panel can hold.
 pub const PANEL_SLOTS: usize = 5;
 
-/// Vertical centre the square is built around.
-const BOARD_Y: f32 = 64.0;
 /// Distance from the square to the panel.
 const PANEL_GAP: f32 = 64.0;
+/// Width the panel is allowed, measured from its longest line.
+const PANEL_W: f32 = 340.0;
+
 /// Where each panel line sits, measured in cells down from the square's top.
 const SLOT_DROP: [f32; PANEL_SLOTS] = [2.9, 4.3, 5.2, 6.9, 8.0];
 /// Cell inset, so the square reads as a grid.
@@ -135,18 +140,30 @@ pub struct Board {
 }
 
 impl Board {
-    /// Fits the square into the left half of the window, sentinel included.
-    pub fn compute(window: Vec2, rows: usize) -> Self {
-        let avail_w = (window.x * 0.46).max(280.0);
-        let avail_h = (window.y - TOP_GUTTER - BOTTOM_GUTTER).max(220.0);
-        let span = rows as f32 + 2.0;
-        let cell = (avail_w / span).min(avail_h / span).clamp(12.0, 40.0);
-        let height = cell * rows as f32;
+    /// Fits the square and its panel into the canvas, as one figure.
+    ///
+    /// This screen writes nothing on the footer, so the square may run from the
+    /// frame's heading down to the canvas's bottom edge. Two number columns sit
+    /// left of it — the rotation's start position and the row number — so the
+    /// figure is indented by both. What is left over is split evenly: a square
+    /// this size with a legend glued to one side cannot fill the width, and
+    /// pinning it to the left edge would leave one huge empty margin instead of
+    /// two small ones.
+    pub fn compute(frame: &Frame, rows: usize) -> Self {
+        let canvas = frame.canvas;
+        let span = rows as f32;
+        // Two label columns to the left, and a cell of air under the square for
+        // its caption.
+        let per_cell_h = ((frame.head - 24.0) - (canvas.min.y + 70.0)) / span;
+        let cell = per_cell_h.clamp(12.0, 40.0);
+        let height = cell * span;
+        let indent = cell * 2.1;
+        let figure = indent + height + PANEL_GAP + PANEL_W;
         Self {
             cell,
             text: (cell * 0.44).clamp(9.0, 17.0),
-            left: -window.x * 0.5 + 132.0,
-            top: BOARD_Y + height * 0.5,
+            left: canvas.center().x - figure * 0.5 + indent,
+            top: frame.head - 24.0,
             rows,
         }
     }
@@ -180,6 +197,47 @@ impl Board {
         self.left + self.cell * self.rows as f32 + PANEL_GAP
     }
 
+    /// Baseline of the pattern row: the label and the letters share it, so the
+    /// tall letters set the line rather than the small word beside them.
+    pub fn pattern_line(&self) -> f32 {
+        textgfx::baseline_of_middle(
+            self.top - self.cell * 0.5,
+            Face::Mono,
+            self.text * 1.5,
+        )
+    }
+
+    /// Baseline of the sentence under the pattern row.
+    pub fn hint_line(&self) -> f32 {
+        textgfx::baseline_of_middle(
+            self.top - self.cell * 1.35,
+            Face::Ui,
+            self.text * 0.85,
+        )
+    }
+
+    /// Baseline of the heading over the last column, just above the square.
+    pub fn last_column_line(&self) -> f32 {
+        self.top + self.cell * 0.34
+    }
+
+    /// Baseline of the caption under the square.
+    pub fn caption_line(&self) -> f32 {
+        let top = self.top - self.cell * self.rows as f32 - self.cell * 0.7;
+        top - textgfx::baseline(Face::Ui, self.text * 0.85)
+    }
+
+    /// Font size of one panel line: the band width is the headline.
+    pub fn slot_size(&self, slot: usize) -> f32 {
+        self.text * if slot == 0 { 1.25 } else { 1.0 }
+    }
+
+    /// Baseline of panel line `slot`.
+    pub fn slot_line(&self, slot: usize) -> f32 {
+        let middle = self.top - SLOT_DROP[slot] * self.cell;
+        textgfx::baseline_of_middle(middle, Face::Ui, self.slot_size(slot))
+    }
+
     /// Centre of pattern letter `index` of `total`, in reading order left to
     /// right; the rightmost letter is the one read first.
     pub fn pattern_cell(&self, index: usize, total: usize) -> Vec2 {
@@ -189,11 +247,6 @@ impl Board {
             start + index.min(total.saturating_sub(1)) as f32 * step,
             self.top - self.cell * 0.5,
         )
-    }
-
-    /// Centre of panel line `slot`.
-    pub fn slot_center(&self, slot: usize) -> Vec2 {
-        Vec2::new(self.panel_x(), self.top - SLOT_DROP[slot] * self.cell)
     }
 }
 
@@ -215,7 +268,7 @@ impl State {
         let square = Index::build(entry.text);
         let search = square.search(entry.pattern);
         let window = Vec2::new(1600.0, 900.0);
-        let board = Board::compute(window, square.len());
+        let board = Board::compute(&Frame::of(window, SHEET), square.len());
         Self {
             index,
             square,
@@ -236,7 +289,7 @@ impl State {
         let entry = self.example();
         self.square = Index::build(entry.text);
         self.search = self.square.search(entry.pattern);
-        self.board = Board::compute(self.window, self.square.len());
+        self.board = Board::compute(&Frame::of(self.window, SHEET), self.square.len());
         self.revision += 1;
     }
 
@@ -429,7 +482,7 @@ impl Driver for State {
 
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.window = ctx.window;
-        self.board = Board::compute(self.window, self.square.len());
+        self.board = Board::compute(&Frame::of(self.window, SHEET), self.square.len());
         draw(ctx, self);
     }
 
@@ -446,64 +499,57 @@ impl Driver for State {
 fn draw(ctx: &mut BuildCtx, state: &State) {
     let board = state.board;
     let rows = board.rows;
-    let mono = ctx.mono;
-    let font = ctx.font;
-    let commands = &mut *ctx.commands;
     let size = Vec2::splat(board.cell * INSET);
     let last = rows - 1;
 
     for row in 0..rows {
         for col in 0..rows {
             let center = board.cell_center(row, col);
-            commands.spawn((
+            ctx.commands.spawn((
                 Sprite::from_color(IDLE, size),
                 Transform::from_xyz(center.x, center.y, 0.0),
                 Shape::Cell { row, col },
                 ViewMarker::Bwt,
             ));
-            commands.spawn((
-                Text2d::new((state.square.cell(row, col) as char).to_string()),
-                TextFont {
-                    font: mono.clone().into(),
-                    font_size: board.text.into(),
-                    ..default()
-                },
-                TextColor(theme::TEXT),
-                Transform::from_xyz(center.x, center.y, 1.0),
-                Part::Letter { row, col },
-                ViewMarker::Bwt,
-            ));
+            Run::new(
+                &(state.square.cell(row, col) as char).to_string(),
+                Face::Mono,
+                board.text,
+                theme::TEXT,
+            )
+            .draw(
+                ctx,
+                center,
+                Anchor::Center,
+                (Part::Letter { row, col }, ViewMarker::Bwt),
+            );
         }
         let label = board.row_label(row);
-        commands.spawn((
-            Text2d::new(row.to_string()),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: (board.text * 0.78).into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Transform::from_xyz(label.x, label.y, 1.0),
-            ViewMarker::Bwt,
-        ));
+        Run::new(
+            &row.to_string(),
+            Face::Mono,
+            board.text * 0.78,
+            theme::TEXT_DIM,
+        )
+        .draw(ctx, label, Anchor::Center, ViewMarker::Bwt);
         // Where this rotation starts in the text: the row number is an index
         // into the square, which is not the same thing as a position.
         let start = board.start_label(row);
-        commands.spawn((
-            Text2d::new(state.square.row(row).to_string()),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: (board.text * 0.72).into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Transform::from_xyz(start.x, start.y, 1.0),
-            Part::Start { row },
-            ViewMarker::Bwt,
-        ));
+        Run::new(
+            &state.square.row(row).to_string(),
+            Face::Mono,
+            board.text * 0.72,
+            theme::TEXT_DIM,
+        )
+        .draw(
+            ctx,
+            start,
+            Anchor::Center,
+            (Part::Start { row }, ViewMarker::Bwt),
+        );
         // A hit marks the row whose rotation starts at that position.
         let gutter = Vec2::new(board.left - board.cell * 0.34, label.y);
-        commands.spawn((
+        ctx.commands.spawn((
             Sprite::from_color(theme::WARM, Vec2::new(3.0, board.cell * 0.7)),
             Transform::from_xyz(gutter.x, gutter.y, 0.5),
             Shape::Hit { row },
@@ -513,101 +559,89 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
     }
 
     // Headers: `L` over the last column, and the caption under the square.
-    let head = Vec2::new(board.cell_center(0, last).x, board.top + board.cell * 0.55);
-    commands.spawn((
-        Text2d::new(LAST_COLUMN.get(ctx.lang)),
-        TextFont {
-            font: font.clone().into(),
-            font_size: (board.text * 0.80).into(),
-            ..default()
-        },
-        TextColor(theme::ACCENT),
-        Anchor::BOTTOM_CENTER,
-        Transform::from_xyz(head.x, head.y, 1.0),
+    Run::new(
+        LAST_COLUMN.get(ctx.lang),
+        Face::Ui,
+        board.text * 0.80,
+        theme::ACCENT,
+    )
+    .draw(
+        ctx,
+        Vec2::new(board.cell_center(0, last).x, board.last_column_line()),
+        Anchor::Center,
         ViewMarker::Bwt,
-    ));
-    let caption = Vec2::new(
-        board.left + board.cell * rows as f32 * 0.5,
-        board.top - board.cell * rows as f32 - board.cell * 0.7,
     );
-    commands.spawn((
-        Text2d::new(CAPTION.get(ctx.lang)),
-        TextFont {
-            font: font.clone().into(),
-            font_size: (board.text * 0.85).into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Anchor::TOP_CENTER,
-        Transform::from_xyz(caption.x, caption.y, 1.0),
+    Run::new(
+        CAPTION.get(ctx.lang),
+        Face::Ui,
+        board.text * 0.85,
+        theme::TEXT_DIM,
+    )
+    .draw(
+        ctx,
+        Vec2::new(
+            board.left + board.cell * rows as f32 * 0.5,
+            board.caption_line(),
+        ),
+        Anchor::Center,
         ViewMarker::Bwt,
-    ));
+    );
 
     // The pattern row, and the sentence saying which end is read first.
-    let pattern = Vec2::new(board.panel_x(), board.top - board.cell * 0.5);
-    commands.spawn((
-        Text2d::new(PATTERN.get(ctx.lang)),
-        TextFont {
-            font: font.clone().into(),
-            font_size: (board.text * 1.1).into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_SECONDARY),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(pattern.x, pattern.y, 1.0),
+    Run::new(
+        PATTERN.get(ctx.lang),
+        Face::Ui,
+        board.text * 1.1,
+        theme::TEXT_SECONDARY,
+    )
+    .draw(
+        ctx,
+        Vec2::new(board.panel_x(), board.pattern_line()),
+        Anchor::West,
         ViewMarker::Bwt,
-    ));
+    );
     for index in 0..state.search.pattern().len() {
         let at = board.pattern_cell(index, state.search.pattern().len());
-        commands.spawn((
-            Text2d::new((state.search.pattern()[index] as char).to_string()),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: (board.text * 1.5).into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_SECONDARY),
-            Transform::from_xyz(at.x, at.y, 1.0),
-            Part::Pattern { index },
-            ViewMarker::Bwt,
-        ));
+        Run::new(
+            &(state.search.pattern()[index] as char).to_string(),
+            Face::Mono,
+            board.text * 1.5,
+            theme::TEXT_SECONDARY,
+        )
+        .draw(
+            ctx,
+            Vec2::new(at.x, board.pattern_line()),
+            Anchor::Center,
+            (Part::Pattern { index }, ViewMarker::Bwt),
+        );
     }
-    commands.spawn((
+    ctx.commands.spawn((
         Sprite::from_color(theme::ACCENT, Vec2::new(board.cell * 0.72, 2.0)),
         Transform::from_xyz(0.0, 0.0, 1.5),
         Shape::Under,
         Visibility::Hidden,
         ViewMarker::Bwt,
     ));
-    let hint = Vec2::new(board.panel_x(), board.top - board.cell * 1.35);
-    commands.spawn((
-        Text2d::new(READ_BACKWARDS.get(ctx.lang)),
-        TextFont {
-            font: font.clone().into(),
-            font_size: (board.text * 0.85).into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(hint.x, hint.y, 1.0),
+    Run::new(
+        READ_BACKWARDS.get(ctx.lang),
+        Face::Ui,
+        board.text * 0.85,
+        theme::TEXT_DIM,
+    )
+    .draw(
+        ctx,
+        Vec2::new(board.panel_x(), board.hint_line()),
+        Anchor::West,
         ViewMarker::Bwt,
-    ));
+    );
 
     for slot in 0..PANEL_SLOTS {
-        let at = board.slot_center(slot);
-        commands.spawn((
-            Text2d::new(""),
-            TextFont {
-                font: font.clone().into(),
-                font_size: (board.text * if slot == 0 { 1.25 } else { 1.0 }).into(),
-                ..default()
-            },
-            TextColor(theme::TEXT),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(at.x, at.y, 1.0),
-            Part::Line { slot },
-            ViewMarker::Bwt,
-        ));
+        Run::new("", Face::Ui, board.slot_size(slot), theme::TEXT).draw(
+            ctx,
+            Vec2::new(board.panel_x(), board.slot_line(slot)),
+            Anchor::West,
+            (Part::Line { slot }, ViewMarker::Bwt),
+        );
     }
 }
 
@@ -712,8 +746,14 @@ pub fn sync(
                     color.0 = tone;
                 }
                 let center = board.cell_center(row, col);
-                transform.translation.x = center.x;
-                transform.translation.y = center.y;
+                textgfx::place(
+                    &mut transform,
+                    &(square.cell(row, col) as char).to_string(),
+                    Face::Mono,
+                    center,
+                    Anchor::Center,
+                    board.text,
+                );
             }
             Part::Pattern { index } => {
                 let total = search.pattern().len();
@@ -731,8 +771,14 @@ pub fn sync(
                     color.0 = tone;
                 }
                 let at = board.pattern_cell(index, total);
-                transform.translation.x = at.x;
-                transform.translation.y = at.y;
+                textgfx::place(
+                    &mut transform,
+                    &(search.pattern()[index] as char).to_string(),
+                    Face::Mono,
+                    Vec2::new(at.x, board.pattern_line()),
+                    Anchor::Center,
+                    board.text * 1.5,
+                );
             }
             Part::Start { row } => {
                 let tone = if hit_rows.contains(&row) {
@@ -744,8 +790,14 @@ pub fn sync(
                     color.0 = tone;
                 }
                 let at = board.start_label(row);
-                transform.translation.x = at.x;
-                transform.translation.y = at.y;
+                textgfx::place(
+                    &mut transform,
+                    &square.row(row).to_string(),
+                    Face::Mono,
+                    at,
+                    Anchor::Center,
+                    board.text * 0.72,
+                );
             }
             Part::Line { slot } => {
                 let wanted = lines.get(slot).cloned().unwrap_or_default();
@@ -762,9 +814,16 @@ pub fn sync(
                 if color.0 != tone {
                     color.0 = tone;
                 }
-                let at = board.slot_center(slot);
-                transform.translation.x = at.x;
-                transform.translation.y = at.y;
+                // The line starts empty and a wide one is the point of the
+                // screen, so it is put back after every write.
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Ui,
+                    Vec2::new(board.panel_x(), board.slot_line(slot)),
+                    Anchor::West,
+                    board.slot_size(slot),
+                );
             }
         }
     }
@@ -780,6 +839,40 @@ mod tests {
             scene: Some("bwt".to_owned()),
             ..Default::default()
         })
+    }
+
+    #[test]
+    fn the_square_and_its_panel_fit_the_canvas() {
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let board = Board::compute(&frame, 13);
+        let canvas = frame.canvas;
+        // Two number columns left of the square, then the square, then the
+        // panel: the whole figure has to sit inside the canvas.
+        assert!(
+            board.left - board.cell * 2.1 > canvas.min.x,
+            "{}",
+            board.left
+        );
+        assert!(
+            board.panel_x() + PANEL_W <= canvas.max.x,
+            "{}",
+            board.panel_x()
+        );
+        // The heading over the last column stays under the safe area's top, and
+        // the caption under the square above the canvas's bottom.
+        assert!(board.last_column_line() < frame.safe.max.y);
+        assert!(board.caption_line() > canvas.min.y);
+        // The square's own bottom edge is above the caption.
+        let bottom = board.top - board.cell * 13.0;
+        assert!(bottom > board.caption_line(), "{bottom}");
+        // The figure is centred: the two margins are within a cell of each
+        // other, which is what stops a 13-row square from hugging one side.
+        let left_gap = board.left - board.cell * 2.1 - canvas.min.x;
+        let right_gap = canvas.max.x - (board.panel_x() + PANEL_W);
+        assert!(
+            (left_gap - right_gap).abs() < board.cell,
+            "{left_gap} {right_gap}"
+        );
     }
 
     #[test]
