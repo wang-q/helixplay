@@ -8,17 +8,23 @@
 //! greedy pass never priced costs it 54 points.
 
 use bevy::prelude::*;
-use bevy::sprite::Anchor;
+use helixsvg::Anchor;
 
 use helixplay_core::chain::{Block, Chain, EXAMPLES, GRID, Stage, Trace};
 
 use crate::cli::Options;
+use crate::layout::{Frame, Sheet};
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
-use crate::scene::{
-    BOTTOM_GUTTER, BuildCtx, Demo, Driver, Meta, Phase, Scene, TOP_GUTTER, ViewMarker,
-};
+use crate::scene::{BuildCtx, Demo, Driver, Meta, Phase, Scene, ViewMarker};
+use crate::textgfx::{self, Face, Run};
 use crate::theme;
+
+/// The plot has to be square and 560 px is what the blocks need, so the picture
+/// wants the whole canvas: a `board` would hand it a `stage` 370 px tall and the
+/// blocks would have to shrink by a third. The column is not a rail either - it
+/// belongs beside the plot, on the same centre line.
+const SHEET: Sheet = Sheet::Stage;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -29,7 +35,7 @@ pub static META: Meta = Meta {
         "一堆命中的块，哪些该接、按什么顺序",
         "A pile of hits: which joins pay, in what order",
     ),
-    sheet: crate::layout::Sheet::Stage,
+    sheet: SHEET,
     category: crate::scene::Category::Pairwise,
     aliases: &["chain", "chaining", "axtchain", "synteny", "blocks"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3, HANDOUT_4],
@@ -95,16 +101,37 @@ const BAR: f32 = 8.0;
 const DASH: f32 = 8.0;
 /// Dashes one connector may use; longer jumps space them out instead.
 const DASH_MAX: usize = 48;
-/// Height of the four rows of the right-hand column.
-const ROW: [f32; 4] = [70.0, 28.0, -10.0, -48.0];
 /// Gap between the plot and the right-hand column.
 const COLUMN_GAP: f32 = 64.0;
 /// Width the right-hand column is given when the block is centred.
 const COLUMN_WIDTH: f32 = 260.0;
 /// Steps between two ticks on either axis.
 const TICK: u32 = 20;
+/// From the column's heading down to the legend under the working.
+const COLUMN_HEIGHT: f32 = 264.0;
+/// Baselines inside the column, measured down from the heading's.
+const ROW_STEPS: [f32; 3] = [44.0, 38.0, 34.0];
+/// Distance from the last priced row to the first line of working.
+const NOTE_STEP: f32 = 48.0;
+/// Distance between two lines of working.
+const NOTE_GAP: f32 = 30.0;
+/// Distance from the last line of working down to the legend.
+const LEGEND_STEP: f32 = 60.0;
+/// Size of the numbers on the two axes.
+const TICK_SIZE: f32 = 11.0;
+/// Size of a block's letter and score.
+const LABEL_SIZE: f32 = 12.0;
+/// Size of the two axis names.
+const AXIS_SIZE: f32 = 13.0;
+/// Size of the column's heading.
+const HEAD_SIZE: f32 = 15.0;
+/// Size of the column's three priced rows: the last one is the reminder.
+const ROW_SIZE: [f32; 3] = [16.0, 16.0, 13.0];
+/// Size of a line of working, and of the legend under it.
+const NOTE_SIZE: f32 = 14.0;
+const LEGEND_SIZE: f32 = 13.0;
 
-/// Where everything sits for the current window.
+/// Where everything sits for the current frame.
 #[derive(Clone, Copy, Debug)]
 pub struct Layout {
     /// Bottom-left corner of the plot.
@@ -113,29 +140,60 @@ pub struct Layout {
     pub scale: f32,
     /// Left edge of the right-hand column.
     pub column: f32,
+    /// Baselines of the column's heading and its three priced rows.
+    pub rows: [f32; 4],
+    /// Baseline of the first line of working.
+    pub first_note: f32,
+    /// Distance between two lines of working.
+    pub note_gap: f32,
+    /// Baseline of the legend.
+    pub legend: f32,
 }
 
 impl Default for Layout {
     fn default() -> Self {
-        Self::compute(Vec2::new(1600.0, 900.0))
+        Self::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET))
     }
 }
 
 impl Layout {
-    /// Centres the plot plus the column, leaving the title block its corner.
-    pub fn compute(window: Vec2) -> Self {
-        let band = window.y - TOP_GUTTER - BOTTOM_GUTTER;
-        let side = SIDE.min(band - 40.0).min(window.x * 0.5 - 260.0).max(240.0);
+    /// Centres the plot plus the column inside the canvas.
+    ///
+    /// The square is cut from the canvas' height, so the picture keeps the
+    /// block's true shape and the whole group - square, gap, column - is
+    /// centred horizontally. The column hangs off the middle of the square
+    /// rather than off its top: the four lines of type are the caption of the
+    /// whole plot, and the plot has no other caption.
+    pub fn compute(frame: &Frame) -> Self {
+        let canvas = frame.canvas;
+        // The height is the binding constraint: a square 560 tall leaves the
+        // column its 260 px beside it with room to spare on both sides.
+        // 52 px of the height are the target axis' name and its breathing
+        // room: the square is centred, so anything taken off the top is taken
+        // off the bottom too.
+        let side = SIDE
+            .min(canvas.height() - 52.0)
+            .min(canvas.width() - COLUMN_GAP - COLUMN_WIDTH)
+            .max(240.0);
         let block = side + COLUMN_GAP + COLUMN_WIDTH;
-        let left = ((window.x - block) * 0.5).max(80.0);
-        let origin = Vec2::new(
-            -window.x * 0.5 + left,
-            -window.y * 0.5 + BOTTOM_GUTTER + 20.0,
-        );
+        let left = canvas.center().x - block * 0.5;
+        let origin = Vec2::new(left, canvas.center().y - side * 0.5);
+        let heading = origin.y + side * 0.5 + COLUMN_HEIGHT * 0.5;
+        let rows = [
+            heading,
+            heading - ROW_STEPS[0],
+            heading - ROW_STEPS[0] - ROW_STEPS[1],
+            heading - ROW_STEPS[0] - ROW_STEPS[1] - ROW_STEPS[2],
+        ];
+        let first_note = rows[3] - NOTE_STEP;
         Self {
             origin,
             scale: side / GRID as f32,
             column: origin.x + side + COLUMN_GAP,
+            rows,
+            first_note,
+            note_gap: NOTE_GAP,
+            legend: first_note - 2.0 * NOTE_GAP - LEGEND_STEP,
         }
     }
 
@@ -149,29 +207,43 @@ impl Layout {
         self.at((block.q0 + block.q1) / 2, (block.t0 + block.t1) / 2)
     }
 
+    /// Baseline of a block's letter and score: clear of the bar's upper end.
+    pub fn label_at(&self, block: &Block) -> Vec2 {
+        let at = self.block_centre(block) + Vec2::new(13.0, -14.0);
+        Vec2::new(
+            at.x,
+            textgfx::baseline_of_middle(at.y, Face::Mono, LABEL_SIZE),
+        )
+    }
+
     /// Length of a block's bar: its bases run one base right and one base up.
     pub fn bar_length(&self, block: &Block) -> f32 {
         block.len() as f32 * self.scale * std::f32::consts::SQRT_2
     }
 
-    /// Where the query-axis tick for `q` sits.
+    /// Baseline of the query-axis tick for `q`, hanging under the axis.
     pub fn query_tick(&self, q: u32) -> Vec2 {
-        self.at(q, 0) + Vec2::new(0.0, -14.0)
+        self.at(q, 0) - Vec2::new(0.0, 12.0)
     }
 
-    /// Where the target-axis tick for `t` sits.
+    /// Middle of the target-axis tick for `t`, left of the axis.
     pub fn target_tick(&self, t: u32) -> Vec2 {
         self.at(0, t) - Vec2::new(TARGET_BAND, 0.0)
     }
 
-    /// Where the query axis is named.
+    /// Baseline of the query axis' name.
     pub fn query_name(&self) -> Vec2 {
-        self.at(GRID / 2, 0) + Vec2::new(0.0, -38.0)
+        self.at(GRID / 2, 0) - Vec2::new(0.0, 36.0)
     }
 
-    /// Where the target axis is named.
+    /// Baseline of the target axis' name, right-aligned to the axis' top.
     pub fn target_name(&self) -> Vec2 {
-        self.at(0, GRID) + Vec2::new(-4.0, 20.0)
+        self.at(0, GRID) + Vec2::new(-4.0, 22.0)
+    }
+
+    /// Baseline of one line of working.
+    pub fn note_y(&self, index: usize) -> f32 {
+        self.first_note - index as f32 * self.note_gap
     }
 }
 
@@ -410,7 +482,7 @@ impl Driver for State {
     fn next_example(&mut self) {}
 
     fn build(&mut self, ctx: &mut BuildCtx) {
-        self.layout = Layout::compute(ctx.window);
+        self.layout = Layout::compute(&Frame::of(ctx.window, SHEET));
         render(ctx, self.layout, &self.trace);
         self.revision += 1;
     }
@@ -464,8 +536,6 @@ const DASH_MARK: &str = "—";
 
 /// Spawns the grid, the bars, the connectors and the column.
 fn render(ctx: &mut BuildCtx, layout: Layout, trace: &Trace) {
-    let mono = ctx.mono.clone();
-    let font = ctx.font.clone();
     let lang = ctx.lang;
 
     // Faint grid every ten bases, the two axes solid on top of it.
@@ -495,53 +565,46 @@ fn render(ctx: &mut BuildCtx, layout: Layout, trace: &Trace) {
         ));
     }
 
-    // Tick labels; the axis names come from the column so they follow a resize.
+    // Tick labels. The query row hangs under its axis, the target column stands
+    // left of its own, so one is given a baseline and the other a middle.
     for step in (0..=GRID).step_by(TICK as usize) {
-        for (at, align) in [
-            (layout.query_tick(step), Anchor::TOP_CENTER),
-            (layout.target_tick(step), Anchor::CENTER_RIGHT),
-        ] {
-            ctx.commands.spawn((
-                Text2d::new(step.to_string()),
-                TextFont {
-                    font: mono.clone().into(),
-                    font_size: 11.0.into(),
-                    ..default()
-                },
-                TextColor(theme::TEXT_DIM),
-                align,
-                Transform::from_xyz(at.x, at.y, 1.0),
-                ViewMarker::Chain,
-            ));
-        }
+        Run::new(&step.to_string(), Face::Mono, TICK_SIZE, theme::TEXT_DIM).draw(
+            ctx,
+            layout.query_tick(step),
+            Anchor::Center,
+            ViewMarker::Chain,
+        );
+        let at = layout.target_tick(step);
+        Run::new(&step.to_string(), Face::Mono, TICK_SIZE, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::new(
+                at.x,
+                textgfx::baseline_of_middle(at.y, Face::Mono, TICK_SIZE),
+            ),
+            Anchor::East,
+            ViewMarker::Chain,
+        );
     }
-    for (at, phrase, align, part) in [
+    for (at, anchor, phrase, part) in [
         (
             layout.query_name(),
+            Anchor::Center,
             QUERY_AXIS,
-            Anchor::TOP_CENTER,
             Part::QueryAxis,
         ),
         (
             layout.target_name(),
+            Anchor::East,
             TARGET_AXIS,
-            Anchor::BOTTOM_RIGHT,
             Part::TargetAxis,
         ),
     ] {
-        ctx.commands.spawn((
-            Text2d::new(phrase.get(lang)),
-            TextFont {
-                font: font.clone().into(),
-                font_size: 13.0.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_SECONDARY),
-            align,
-            Transform::from_xyz(at.x, at.y, 2.0),
-            part,
-            ViewMarker::Chain,
-        ));
+        Run::new(phrase.get(lang), Face::Ui, AXIS_SIZE, theme::TEXT_SECONDARY).draw(
+            ctx,
+            at,
+            anchor,
+            (part, ViewMarker::Chain),
+        );
     }
 
     // One bar per block, rotated onto the diagonal, with its letter and score.
@@ -554,19 +617,19 @@ fn render(ctx: &mut BuildCtx, layout: Layout, trace: &Trace) {
             Bar(index),
             ViewMarker::Chain,
         ));
-        let at = centre + Vec2::new(13.0, -14.0);
-        ctx.commands.spawn((
-            Text2d::new(format!("{} {}", letter(index), block.score())),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: 12.0.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Transform::from_xyz(at.x, at.y, 2.0),
-            Part::Label(index),
-            ViewMarker::Chain,
-        ));
+        let at = layout.label_at(block);
+        Run::new(
+            &format!("{} {}", letter(index), block.score()),
+            Face::Mono,
+            LABEL_SIZE,
+            theme::TEXT_DIM,
+        )
+        .draw(
+            ctx,
+            at,
+            Anchor::Center,
+            (Part::Label(index), ViewMarker::Chain),
+        );
     }
 
     // Connectors: the two chains, plus the duplicate band the verdict adds.
@@ -601,51 +664,36 @@ fn render(ctx: &mut BuildCtx, layout: Layout, trace: &Trace) {
         }
     }
 
-    // The right-hand column: heading, three priced rows, three lines of working.
+    // The right-hand column: heading, three priced rows, three lines of working,
+    // then the legend. Every line starts on the column's left edge - centring
+    // them rags them against each other, since the rows are not the same width.
     let column = layout.column;
     for (y, size, part) in [
-        (ROW[0], 15.0, Part::Heading),
-        (ROW[1], 16.0, Part::Row(0)),
-        (ROW[2], 16.0, Part::Row(1)),
-        (ROW[3], 13.0, Part::Row(2)),
+        (layout.rows[0], HEAD_SIZE, Part::Heading),
+        (layout.rows[1], ROW_SIZE[0], Part::Row(0)),
+        (layout.rows[2], ROW_SIZE[1], Part::Row(1)),
+        (layout.rows[3], ROW_SIZE[2], Part::Row(2)),
     ] {
-        ctx.commands.spawn((
-            Text2d::new(""),
-            TextFont {
-                font: font.clone().into(),
-                font_size: size.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_SECONDARY),
-            Transform::from_xyz(column, y, 2.0),
-            part,
-            ViewMarker::Chain,
-        ));
+        Run::new("", Face::Ui, size, theme::TEXT_SECONDARY).draw(
+            ctx,
+            Vec2::new(column, y),
+            Anchor::West,
+            (part, ViewMarker::Chain),
+        );
     }
-    ctx.commands.spawn((
-        Text2d::new(LEGEND.get(lang)),
-        TextFont {
-            font: font.clone().into(),
-            font_size: 13.0.into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Transform::from_xyz(column, ROW[3] - 168.0, 2.0),
+    Run::new(LEGEND.get(lang), Face::Ui, LEGEND_SIZE, theme::TEXT_DIM).draw(
+        ctx,
+        Vec2::new(column, layout.legend),
+        Anchor::West,
         ViewMarker::Chain,
-    ));
+    );
     for index in 0..3 {
-        ctx.commands.spawn((
-            Text2d::new(""),
-            TextFont {
-                font: font.clone().into(),
-                font_size: 14.0.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_SECONDARY),
-            Transform::from_xyz(column, ROW[3] - 54.0 - index as f32 * 30.0, 2.0),
-            Part::Note(index),
-            ViewMarker::Chain,
-        ));
+        Run::new("", Face::Ui, NOTE_SIZE, theme::TEXT_SECONDARY).draw(
+            ctx,
+            Vec2::new(column, layout.note_y(index)),
+            Anchor::West,
+            (Part::Note(index), ViewMarker::Chain),
+        );
     }
 }
 
@@ -740,10 +788,15 @@ pub fn sync(
     for (part, mut text, mut color, mut transform) in &mut parts {
         match part {
             Part::Label(index) => {
-                let at = state.layout.block_centre(state.trace.block(*index))
-                    + Vec2::new(13.0, -14.0);
-                transform.translation.x = at.x;
-                transform.translation.y = at.y;
+                let at = state.layout.label_at(state.trace.block(*index));
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Mono,
+                    at,
+                    Anchor::Center,
+                    LABEL_SIZE,
+                );
                 let paint = bar_colour(state, *index, tick, &greedy, &best, stage);
                 *color = TextColor(if paint == theme::NEUTRAL {
                     theme::TEXT_DIM
@@ -782,21 +835,15 @@ pub fn sync(
                 }
             },
             Part::QueryAxis | Part::TargetAxis => {
-                let at = if matches!(part, Part::QueryAxis) {
-                    state.layout.query_name()
+                let (at, anchor, phrase) = if matches!(part, Part::QueryAxis) {
+                    (state.layout.query_name(), Anchor::Center, QUERY_AXIS)
                 } else {
-                    state.layout.target_name()
-                };
-                transform.translation.x = at.x;
-                transform.translation.y = at.y;
-                let phrase = if matches!(part, Part::QueryAxis) {
-                    QUERY_AXIS
-                } else {
-                    TARGET_AXIS
+                    (state.layout.target_name(), Anchor::East, TARGET_AXIS)
                 };
                 if text.0 != phrase.get(loc.lang) {
                     text.0 = phrase.get(loc.lang).to_owned();
                 }
+                textgfx::place(&mut transform, &text.0, Face::Ui, at, anchor, AXIS_SIZE);
             }
         }
     }
@@ -972,18 +1019,32 @@ mod tests {
     }
 
     #[test]
-    fn the_plot_stays_inside_the_window() {
+    fn the_plot_stays_inside_the_canvas() {
         for window in [
             Vec2::new(1600.0, 900.0),
             Vec2::new(1280.0, 720.0),
             Vec2::new(1920.0, 1080.0),
         ] {
-            let layout = Layout::compute(window);
+            let frame = Frame::of(window, SHEET);
+            let layout = Layout::compute(&frame);
             let corner = layout.at(GRID, GRID);
-            assert!(corner.x < window.x * 0.5, "{window:?}");
-            assert!(corner.y < window.y * 0.5 - TOP_GUTTER, "{window:?}");
-            assert!(layout.origin.y > -window.y * 0.5 + BOTTOM_GUTTER - 40.0);
-            assert!(layout.origin.x > -window.x * 0.5);
+            // The plot is square, so the top-right corner is what would leave.
+            assert!(corner.x < frame.canvas.max.x, "{window:?}");
+            assert!(corner.y < frame.canvas.max.y, "{window:?}");
+            assert!(layout.origin.x > frame.canvas.min.x, "{window:?}");
+            assert!(layout.origin.y > frame.canvas.min.y, "{window:?}");
+            // The target axis is named above the top-left corner, and that name
+            // is the highest ink on the screen.
+            assert!(
+                layout.target_name().y < frame.canvas.max.y,
+                "the axis name reaches the title block: {window:?}"
+            );
+            // The column ends to the right of the plot and inside the canvas.
+            assert!(layout.column > corner.x, "{window:?}");
+            assert!(
+                layout.column + COLUMN_WIDTH <= frame.canvas.max.x,
+                "{window:?}"
+            );
         }
     }
 

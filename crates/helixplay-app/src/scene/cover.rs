@@ -10,14 +10,20 @@
 use std::any::Any;
 
 use bevy::prelude::*;
-use bevy::sprite::Anchor;
 use helixplay_core::cover::{self, Example, Stage, Step, Trace};
+use helixsvg::Anchor;
 
 use crate::cli::Options;
+use crate::layout::{Frame, Sheet};
 use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
+use crate::textgfx::{self, Face, Run};
 use crate::theme;
+
+/// Three bands stacked on one axis, three footer lines under them, nothing in
+/// a rail: one picture across the canvas.
+const SHEET: Sheet = Sheet::Stage;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -25,7 +31,7 @@ pub static META: Meta = Meta {
     name: Phrase::new("测序覆盖", "Coverage"),
     subtitle: Phrase::new("撒多少条才看得全", "how many reads see it all"),
     tagline: Phrase::new("1 倍测序只看到三分之二", "one fold sees only two thirds"),
-    sheet: crate::layout::Sheet::Stage,
+    sheet: SHEET,
     category: Category::Survey,
     aliases: &["cover", "lander", "waterman", "sequencing", "shotgun"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
@@ -54,6 +60,10 @@ const HANDOUT_3: Phrase = Phrase::new(
     "多深才够？三倍剩 5%，五倍剩 0.7%，八到十倍才算稳。测序项目都要报的那个「30×」不是行话，就是让 e 的负 c 次方小到可以忽略。",
     "How deep is enough? Three fold leaves 5%, five fold 0.7%, eight to ten is safe. The '30x' every project quotes is not jargon - it is exp(-c) pushed down until it stops mattering.",
 );
+
+/// Width of the column of band names, and the gap it keeps to the row.
+const LABEL_GUTTER: f32 = 56.0;
+const LABEL_GAP: f32 = 16.0;
 
 /// Geometry of the three bands.
 #[derive(Clone, Copy)]
@@ -95,34 +105,60 @@ pub struct Board {
 }
 
 impl Board {
-    /// Places the three bands clear of the title and statistics cards.
+    /// Places the three bands between the head line and the footer.
     ///
-    /// The read band keeps a fixed height: six reads then stand far apart and
-    /// eighteen pack together, but the row of bases and the bars under it sit
-    /// in the same place in both examples, so `E` does not make the picture
-    /// jump.
-    pub fn compute(_window: Vec2, reads: usize) -> Self {
-        let gap = 232.0 / (reads.max(2) - 1) as f32;
-        let read_gap = gap.clamp(12.0, 44.0);
+    /// The genome is the axis, so its pitch is whatever the canvas gives it:
+    /// thirty-six bases across 1400 px rather than a fixed twenty, which is
+    /// what left half the screen empty before. Everything below the reads -
+    /// the row of bases, the bars, the ruler - hangs off the footer, so the
+    /// two examples put them in the same place and `E` does not jump; only the
+    /// read strips pack closer when there are eighteen of them.
+    pub fn compute(frame: &Frame, reads: usize, genome: usize) -> Self {
+        let genome = genome.max(1);
+        // The band names sit in a gutter of their own, right against the row.
+        // The row starts half a step left of its first base's centre, so the
+        // gutter is measured to that edge - measuring to the centre leaves the
+        // names touching the first block, which is what `genome` did.
+        let row_left = frame.left() + LABEL_GUTTER + LABEL_GAP;
+        let usable = (frame.canvas.max.x - row_left - 20.0).max(120.0);
+        let step = usable / (genome as f32 + 0.5);
+        let base_left = row_left + step * 0.5;
+        let mark_y = frame.foot.strip + 44.0;
+        let unit = 14.0;
+        // Six units of depth plus the space the tallest bar needs above the
+        // ruler: the deepest column of the three-fold run comes within 18 px of
+        // the numbers, and it is the only bar that gets there.
+        let bar_top = mark_y + 6.0 * unit + 18.0;
+        let base_y = bar_top + 16.0;
+        let read_bottom = base_y + 26.0;
+        // The read band takes what is left under the head line; its pitch is
+        // the only thing that changes with the number of reads.
+        let room = (frame.head - 30.0 - read_bottom).max(40.0);
+        let read_gap = (room / (reads.max(2) - 1) as f32).clamp(8.0, 34.0);
         Self {
-            base_left: -350.0,
-            step: 20.0,
-            base_y: 20.0,
-            base: Vec2::new(17.0, 20.0),
-            bar_top: 4.0,
-            bar_width: 14.0,
-            unit: 16.0,
-            read_bottom: 46.0,
+            base_left,
+            step,
+            base_y,
+            base: Vec2::new((step * 0.85).min(34.0), 20.0),
+            bar_top,
+            bar_width: (step * 0.70).min(28.0),
+            unit,
+            read_bottom,
             read_gap,
-            read_height: (read_gap * 0.5).clamp(6.0, 10.0),
-            mark_y: -108.0,
-            heading_y: 322.0,
-            strip_y: -148.0,
-            note_y: -188.0,
-            closing_y: -228.0,
+            read_height: (read_gap * 0.5).clamp(4.0, 10.0),
+            mark_y,
+            heading_y: frame.head,
+            strip_y: frame.foot.strip,
+            note_y: frame.foot.note,
+            closing_y: frame.foot.closing,
             text: 15.0,
             small: 12.0,
         }
+    }
+
+    /// Where the band names are right-aligned, in the gutter.
+    pub fn label_x(&self) -> f32 {
+        self.base_left - self.step * 0.5 - LABEL_GAP
     }
 
     /// Centre of one base.
@@ -151,7 +187,9 @@ impl State {
         let index = 0;
         let trace = cover::trace(cover::EXAMPLES[index]);
         let window = Vec2::new(1600.0, 900.0);
-        let board = Board::compute(window, cover::EXAMPLES[index].reads());
+        let example = cover::EXAMPLES[index];
+        let board =
+            Board::compute(&Frame::of(window, SHEET), example.reads(), example.genome);
         Self {
             index,
             trace,
@@ -169,7 +207,12 @@ impl State {
     /// Rebuilds the run after the example changed.
     fn rebuild(&mut self) {
         self.trace = cover::trace(self.example());
-        self.board = Board::compute(self.window, self.example().reads());
+        let example = self.example();
+        self.board = Board::compute(
+            &Frame::of(self.window, SHEET),
+            example.reads(),
+            example.genome,
+        );
         self.revision += 1;
     }
 }
@@ -351,7 +394,12 @@ impl Driver for State {
 
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.window = ctx.window;
-        self.board = Board::compute(ctx.window, self.example().reads());
+        let example = self.example();
+        self.board = Board::compute(
+            &Frame::of(ctx.window, SHEET),
+            example.reads(),
+            example.genome,
+        );
         draw(ctx, self);
     }
 
@@ -400,53 +448,42 @@ pub enum Part {
 
 fn draw(ctx: &mut BuildCtx, state: &State) {
     let board = state.board;
-    let font = ctx.font;
-    let mono = ctx.mono;
-    let commands = &mut *ctx.commands;
     let example = state.example();
     let lang = ctx.lang;
 
-    // The heading over everything.
-    commands.spawn((
-        Text2d::new(String::new()),
-        TextFont {
-            font: font.clone().into(),
-            font_size: board.text.into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_SECONDARY),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.base_left - 26.0, board.heading_y, 1.0),
-        Part::Heading,
-        ViewMarker::Cover,
-    ));
+    // The heading over everything, on the frame's head line.
+    Run::new("", Face::Ui, board.text, theme::TEXT_SECONDARY).draw(
+        ctx,
+        Vec2::new(board.label_x(), board.heading_y),
+        Anchor::West,
+        (Part::Heading, ViewMarker::Cover),
+    );
 
-    // Band labels down the left edge.
+    // Band labels down the left edge: the read band at its middle, the genome
+    // row on its own line, the depth band just under the row - one unit down,
+    // so the name never floats away from the bars it is naming.
     for (y, phrase) in [
         (
             board.read_bottom + (example.reads() as f32 - 1.0) * board.read_gap * 0.5,
             READ_BAND,
         ),
         (board.base_y, GENOME_BAND),
-        (board.bar_top - 30.0, DEPTH_BAND),
+        (board.bar_top - board.unit * 0.6, DEPTH_BAND),
     ] {
-        commands.spawn((
-            Text2d::new(phrase.get(lang)),
-            TextFont {
-                font: font.clone().into(),
-                font_size: board.small.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER_RIGHT,
-            Transform::from_xyz(board.base_left - 26.0, y, 1.0),
+        Run::new(phrase.get(lang), Face::Ui, board.small, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::new(
+                board.label_x(),
+                textgfx::baseline_of_middle(y, Face::Ui, board.small),
+            ),
+            Anchor::East,
             ViewMarker::Cover,
-        ));
+        );
     }
 
     // One block per base, one bar under it, one strip per read.
     for index in 0..example.genome {
-        commands.spawn((
+        ctx.commands.spawn((
             Sprite {
                 color: theme::NEUTRAL,
                 custom_size: Some(board.base),
@@ -456,7 +493,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
             Shape::Base { index },
             ViewMarker::Cover,
         ));
-        commands.spawn((
+        ctx.commands.spawn((
             Sprite {
                 color: Color::NONE,
                 custom_size: Some(Vec2::new(board.bar_width, 0.0)),
@@ -468,25 +505,19 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
         ));
     }
     for index in (0..example.genome).step_by(10) {
-        commands.spawn((
-            Text2d::new(index.to_string()),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: board.small.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER,
-            Transform::from_xyz(board.base_x(index), board.mark_y, 1.0),
+        Run::new(&index.to_string(), Face::Mono, board.small, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::new(board.base_x(index), board.mark_y),
+            Anchor::Center,
             ViewMarker::Cover,
-        ));
+        );
     }
     for index in 0..example.reads() {
         let start = example.starts[index];
         let last = start + example.read_len - 1;
         let centre = (board.base_x(start) + board.base_x(last)) * 0.5;
         let width = example.read_len as f32 * board.step - 4.0;
-        commands.spawn((
+        ctx.commands.spawn((
             Sprite {
                 color: Color::NONE,
                 custom_size: Some(Vec2::new(width, board.read_height)),
@@ -498,7 +529,8 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
         ));
     }
 
-    // The arithmetic line, the note, and the closing line.
+    // The arithmetic line, the note, and the closing line: the frame's three
+    // footers, so they stand at the same height as on every other screen.
     for (y, part, size, color) in [
         (
             board.strip_y,
@@ -514,19 +546,12 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
             theme::TEXT_DIM,
         ),
     ] {
-        commands.spawn((
-            Text2d::new(String::new()),
-            TextFont {
-                font: font.clone().into(),
-                font_size: size.into(),
-                ..default()
-            },
-            TextColor(color),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(board.base_left - 26.0, y, 1.0),
-            part,
-            ViewMarker::Cover,
-        ));
+        Run::new("", Face::Ui, size, color).draw(
+            ctx,
+            Vec2::new(board.label_x(), y),
+            Anchor::West,
+            (part, ViewMarker::Cover),
+        );
     }
 }
 
@@ -634,13 +659,18 @@ mod tests {
 
     #[test]
     fn the_three_bands_fit_the_window() {
-        let board = Board::compute(Vec2::new(1600.0, 900.0), 6);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let board = Board::compute(&frame, 6, 36);
         let last = board.base_x(35);
         assert!(
-            last + board.step * 0.5 < 420.0,
-            "{last} runs into the stats"
+            last + board.step * 0.5 < frame.canvas.max.x,
+            "{last} runs off"
         );
-        assert!(board.base_x(0) > -420.0);
+        assert!(
+            board.base_x(0) > board.label_x(),
+            "the row runs into its names"
+        );
+        assert!(board.label_x() >= frame.left());
         // The tallest bar the examples reach must stay clear of the ruler.
         let floor = board.bar_top - 6.0 * board.unit;
         assert!(floor > board.mark_y, "{floor} sits on the ruler");
@@ -648,12 +678,19 @@ mod tests {
 
     #[test]
     fn every_read_strip_sits_on_the_reads_it_covers() {
-        let board = Board::compute(Vec2::new(1600.0, 900.0), 6);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let board = Board::compute(&frame, 6, 36);
         let example = cover::EXAMPLES[0];
         let start = example.starts[0];
-        let centre =
-            (board.base_x(start) + board.base_x(start + example.read_len - 1)) * 0.5;
-        assert!((centre - board.base_x(start)).abs() < 60.0, "{centre}");
+        let last = start + example.read_len - 1;
+        let centre = (board.base_x(start) + board.base_x(last)) * 0.5;
+        let width = example.read_len as f32 * board.step - 4.0;
+        // The strip covers its own bases and nothing else: two pixels in from
+        // the first base's left edge, two short of the last one's right edge.
+        let want_left = board.base_x(start) - board.step * 0.5;
+        let want_right = board.base_x(last) + board.step * 0.5;
+        assert!((centre - width * 0.5 - want_left - 2.0).abs() < 0.01);
+        assert!((centre + width * 0.5 - (want_right - 2.0)).abs() < 0.01);
     }
 
     #[test]

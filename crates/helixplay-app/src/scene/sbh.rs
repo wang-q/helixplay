@@ -24,16 +24,22 @@
 //! one genome — and where the answers stop being forced.
 
 use bevy::prelude::*;
-use bevy::sprite::Anchor;
 use helixplay_core::sbh::{self, SbhTrace};
+use helixsvg::Anchor;
 
 use crate::cli::Options;
+use crate::layout::{Frame, Sheet};
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
 use crate::scene::{
     BuildCtx, Category, Demo, Driver, Knob, Meta, Phase, Scene, ViewMarker,
 };
+use crate::textgfx::{self, Face, Run};
 use crate::theme;
+
+/// One line of boxes with arcs above it and the assembled string under them:
+/// one picture, no footer of its own, so the canvas is the whole room.
+const SHEET: Sheet = Sheet::Stage;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -44,7 +50,7 @@ pub static META: Meta = Meta {
         "一堆短串，拼回原来那条链",
         "A pile of short reads: what was the strand?",
     ),
-    sheet: crate::layout::Sheet::Stage,
+    sheet: SHEET,
     category: Category::Mapping,
     aliases: &["sbh", "assembly", "euler", "reads"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
@@ -653,8 +659,8 @@ impl Driver for State {
 
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.layout = SbhLayout::compute(
-            ctx.window,
-            self.picture.node_count(),
+            &Frame::of(ctx.window, SHEET),
+            &self.picture,
             self.trace.edges().len() + self.trace.stride(),
         );
         render(
@@ -701,14 +707,45 @@ pub struct SbhLayout {
 
 impl Default for SbhLayout {
     fn default() -> Self {
-        Self::compute(Vec2::new(1600.0, 900.0), 7, 10)
+        let trace = sbh::EXAMPLES[0].trace();
+        let picture = Picture::build(&trace, View::Edges);
+        Self::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET), &picture, 10)
     }
 }
 
+/// How far a forward bow reaches above the node line, label included.
+const ARC_UP: f32 = 252.0;
+/// How far the assembled string sits below the node line.
+const STRING_DROP: f32 = 255.0;
+/// Room the string's descenders need under its baseline.
+const STRING_TAIL: f32 = 18.0;
+
+/// How far an edge is lifted off the line: enough to clear the box for a short
+/// hop, capped so a long one stays inside the canvas.
+///
+/// Backward arcs get a lower ceiling: their labels must stay above the
+/// assembled string, which sits under the whole graph.
+fn lift_between(from_x: f32, to_x: f32) -> f32 {
+    let span = (to_x - from_x).abs();
+    let (cap, sign) = if to_x >= from_x {
+        (240.0, 1.0)
+    } else {
+        (170.0, -1.0)
+    };
+    (56.0 + 0.20 * span).min(cap) * sign
+}
+
 impl SbhLayout {
-    /// Spreads the nodes across the window; the arcs use the space above them.
-    pub fn compute(window: Vec2, nodes: usize, chars: usize) -> Self {
-        let span = (window.x * 0.68).clamp(320.0, 1040.0);
+    /// Spreads the nodes across the canvas and centres the whole stack in it.
+    ///
+    /// The figure is three layers - forward bows, the line of boxes, the string
+    /// under them - and it is the stack that is centred, not the line: putting
+    /// the line at a fixed height left a hand's width of nothing above the
+    /// tallest bow and a different one under the string.
+    pub fn compute(frame: &Frame, picture: &Picture, chars: usize) -> Self {
+        let canvas = frame.canvas;
+        let nodes = picture.node_count();
+        let span = (canvas.width() * 0.68).clamp(320.0, 1040.0);
         let node_step = if nodes > 1 {
             span / (nodes - 1) as f32
         } else {
@@ -716,18 +753,39 @@ impl SbhLayout {
         };
         let width = (node_step - 30.0).clamp(40.0, 74.0);
         let string_step = 24.0;
+        // How high the bows actually reach, measured from the examples' own
+        // arcs: two neighbouring nodes bow 90 px, two at the ends of the line
+        // bow the full 240. Reserving the cap for every example is what left
+        // this picture sitting low with an empty band over it.
+        let x_of = |slot: usize| {
+            -(nodes.saturating_sub(1) as f32) * node_step * 0.5 + slot as f32 * node_step
+        };
+        let mut up = 0.0_f32;
+        for arc in &picture.arcs {
+            let from = x_of(picture.slots[arc.from]);
+            let to = x_of(picture.slots[arc.to]);
+            up = up.max(lift_between(from, to).max(0.0));
+        }
+        let up = (up + 16.0).max(ARC_UP * 0.4);
+        let node_y = canvas.center().y - (up - STRING_DROP - STRING_TAIL) * 0.5;
         Self {
             nodes,
             node_step,
-            node_y: 80.0,
+            node_y,
             node: Vec2::new(width, 38.0),
             text: 18.0,
             edge_text: 14.0,
-            string_x: -(chars.max(1) as f32 - 1.0) * string_step * 0.5,
-            string_y: -175.0,
+            string_x: canvas.center().x
+                - (chars.max(1) as f32 - 1.0) * string_step * 0.5,
+            string_y: node_y - STRING_DROP,
             string_step,
             string_text: 32.0,
         }
+    }
+
+    /// Baseline of the caption over the assembled string.
+    pub fn caption_y(&self) -> f32 {
+        self.string_y + self.string_text * 1.25
     }
 
     /// Centre of the node at `slot`.
@@ -736,18 +794,9 @@ impl SbhLayout {
         Vec2::new(left + slot as f32 * self.node_step, self.node_y)
     }
 
-    /// How far an edge is lifted off the line: enough to clear the box for a
-    /// short hop, capped so a long one stays inside the window.
+    /// How far an edge is lifted off the line, from its two ends.
     pub fn lift(&self, from: Vec2, to: Vec2) -> f32 {
-        let span = (to.x - from.x).abs();
-        // Backward arcs get a lower ceiling: their labels must stay above the
-        // assembled string, which sits under the whole graph.
-        let (cap, sign) = if to.x >= from.x {
-            (240.0, 1.0)
-        } else {
-            (170.0, -1.0)
-        };
-        (56.0 + 0.20 * span).min(cap) * sign
+        lift_between(from.x, to.x)
     }
 
     /// The two box edges an arc runs between. An edge leaves the top of its
@@ -787,66 +836,48 @@ pub enum Part {
 
 /// Spawns the node labels, the arc labels, the string slots and its caption.
 fn render(ctx: &mut BuildCtx, picture: &Picture, layout: SbhLayout, chars: usize) {
-    let mono = ctx.mono.clone();
     for index in 0..picture.node_count() {
-        ctx.commands.spawn((
-            Text2d::new(""),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: layout.text.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_SECONDARY),
-            Transform::from_xyz(0.0, 0.0, 2.0),
-            Part::Node { index },
-            ViewMarker::Sbh,
-        ));
+        Run::new("", Face::Mono, layout.text, theme::TEXT_SECONDARY).draw(
+            ctx,
+            Vec2::new(
+                0.0,
+                textgfx::baseline_of_middle(0.0, Face::Mono, layout.text),
+            ),
+            Anchor::Center,
+            (Part::Node { index }, ViewMarker::Sbh),
+        );
     }
     for index in 0..picture.arc_count() {
-        ctx.commands.spawn((
-            Text2d::new(""),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: layout.edge_text.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Transform::from_xyz(0.0, 0.0, 2.0),
-            Part::Edge { index },
-            ViewMarker::Sbh,
-        ));
+        Run::new("", Face::Mono, layout.edge_text, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::new(
+                0.0,
+                textgfx::baseline_of_middle(0.0, Face::Mono, layout.edge_text),
+            ),
+            Anchor::Center,
+            (Part::Edge { index }, ViewMarker::Sbh),
+        );
     }
     // One slot per base the finished string can have: each read contributes its
     // first base and every later edge one more. The string is the same in both
     // pictures, so this count comes from the trace, not from the arcs drawn.
     for slot in 0..chars {
-        ctx.commands.spawn((
-            Text2d::new(""),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: layout.string_text.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(0.0, 0.0, 2.0),
-            Part::Char { slot },
-            ViewMarker::Sbh,
-        ));
+        Run::new("", Face::Mono, layout.string_text, theme::TEXT).draw(
+            ctx,
+            Vec2::new(
+                layout.string_x + slot as f32 * layout.string_step,
+                layout.string_y,
+            ),
+            Anchor::West,
+            (Part::Char { slot }, ViewMarker::Sbh),
+        );
     }
-    ctx.commands.spawn((
-        Text2d::new(""),
-        TextFont {
-            font: ctx.font.clone().into(),
-            font_size: 15.0.into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(0.0, 0.0, 2.0),
-        Part::Caption,
-        ViewMarker::Sbh,
-    ));
+    Run::new("", Face::Ui, 15.0, theme::TEXT_DIM).draw(
+        ctx,
+        Vec2::new(layout.string_x, layout.caption_y()),
+        Anchor::West,
+        (Part::Caption, ViewMarker::Sbh),
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -1044,7 +1075,18 @@ pub fn sync(
                 if label.0 != line {
                     label.0 = line;
                 }
-                transform.translation = layout.node_pos(*slot).extend(2.0);
+                let at = layout.node_pos(*slot);
+                textgfx::place(
+                    &mut transform,
+                    &label.0,
+                    Face::Mono,
+                    Vec2::new(
+                        at.x,
+                        textgfx::baseline_of_middle(at.y, Face::Mono, layout.text),
+                    ),
+                    Anchor::Center,
+                    layout.text,
+                );
                 color.0 = if current_node == Some(index) {
                     theme::ACCENT
                 } else {
@@ -1074,7 +1116,18 @@ pub fn sync(
                 } else {
                     30.0
                 };
-                transform.translation = (apex + Vec2::new(0.0, away)).extend(2.0);
+                let at = apex + Vec2::new(0.0, away);
+                textgfx::place(
+                    &mut transform,
+                    &label.0,
+                    Face::Mono,
+                    Vec2::new(
+                        at.x,
+                        textgfx::baseline_of_middle(at.y, Face::Mono, layout.edge_text),
+                    ),
+                    Anchor::Center,
+                    layout.edge_text,
+                );
                 color.0 = if current_edge == Some(index) {
                     theme::WARM
                 } else if used[index] {
@@ -1089,11 +1142,17 @@ pub fn sync(
                 if label.0 != line {
                     label.0 = line;
                 }
-                transform.translation = Vec2::new(
-                    layout.string_x + slot as f32 * layout.string_step,
-                    layout.string_y,
-                )
-                .extend(2.0);
+                textgfx::place(
+                    &mut transform,
+                    &label.0,
+                    Face::Mono,
+                    Vec2::new(
+                        layout.string_x + slot as f32 * layout.string_step,
+                        layout.string_y,
+                    ),
+                    Anchor::West,
+                    layout.string_text,
+                );
                 // The base just appended is warm, the rest of the string white:
                 // the growth is one character per tick and has to be findable.
                 color.0 = if base.is_some() && text.chars().count() == slot + 1 {
@@ -1112,11 +1171,14 @@ pub fn sync(
                 if label.0 != line {
                     label.0 = line;
                 }
-                transform.translation = Vec2::new(
-                    layout.string_x,
-                    layout.string_y + layout.string_text * 0.9,
-                )
-                .extend(2.0);
+                textgfx::place(
+                    &mut transform,
+                    &label.0,
+                    Face::Ui,
+                    Vec2::new(layout.string_x, layout.caption_y()),
+                    Anchor::West,
+                    15.0,
+                );
             }
         }
     }
@@ -1135,30 +1197,43 @@ mod tests {
     }
 
     #[test]
-    fn the_nodes_fit_inside_the_window() {
-        let window = Vec2::new(1600.0, 900.0);
+    fn the_nodes_fit_inside_the_canvas() {
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
         for entry in sbh::EXAMPLES {
             let trace = entry.trace();
             for view in [View::Edges, View::Vertices] {
                 let picture = Picture::build(&trace, view);
                 let nodes = picture.node_count();
                 let layout = SbhLayout::compute(
-                    window,
-                    nodes,
+                    &frame,
+                    &picture,
                     entry.reads.len() + trace.stride(),
                 );
                 let first = layout.node_pos(0).x - layout.node.x * 0.5;
                 let last = layout.node_pos(nodes - 1).x + layout.node.x * 0.5;
                 assert!(
-                    first >= -window.x * 0.5,
+                    first >= frame.canvas.min.x,
                     "{} {view:?} off the left",
                     entry.id
                 );
                 assert!(
-                    last <= window.x * 0.5,
+                    last <= frame.canvas.max.x,
                     "{} {view:?} off the right",
                     entry.id
                 );
+                // The stack is centred on the bows this picture actually
+                // draws, so both ends stay inside: the tallest bow, and the
+                // string's descenders under the line.
+                let mut reach = 0.0_f32;
+                for arc in &picture.arcs {
+                    let from = layout.node_pos(picture.slots[arc.from]).x;
+                    let to = layout.node_pos(picture.slots[arc.to]).x;
+                    reach = reach.max(lift_between(from, to).max(0.0));
+                }
+                let top = layout.node_y + reach;
+                let bottom = layout.string_y - STRING_TAIL;
+                assert!(top < frame.canvas.max.y, "{} {view:?}", entry.id);
+                assert!(bottom > frame.canvas.min.y, "{} {view:?}", entry.id);
             }
         }
     }
