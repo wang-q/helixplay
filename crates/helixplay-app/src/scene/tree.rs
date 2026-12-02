@@ -7,13 +7,15 @@
 //! the reader can flip between, the stats and the drawing.
 
 use bevy::prelude::*;
-use bevy::sprite::Anchor;
 use helixplay_core::tree::{DistanceModel, EXAMPLES, Linkage, TreeTrace};
+use helixsvg::Anchor;
 
 use crate::cli::Options;
+use crate::layout::{Frame, Sheet};
 use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Demo, Driver, Knob, Meta, Phase, Scene, ViewMarker};
+use crate::textgfx::{self, Face, Run};
 use crate::theme;
 
 /// What the gallery and the subtitle call this scene.
@@ -103,12 +105,19 @@ impl State {
             Some("complete") | Some("max") => Linkage::Complete,
             _ => Linkage::Average,
         };
+        let trace = EXAMPLES[0].trace(distance, linkage);
         Self {
             index: 0,
-            trace: EXAMPLES[0].trace(distance, linkage),
+            layout: TreeLayout::compute(
+                &Frame::of(Vec2::new(1600.0, 900.0), Sheet::Stage),
+                trace.leaves.len(),
+                trace.max_height(),
+                110.0,
+                60.0,
+            ),
+            trace,
             distance,
             linkage,
-            layout: TreeLayout::default(),
             revision: 0,
         }
     }
@@ -241,15 +250,14 @@ impl Driver for State {
     fn build(&mut self, ctx: &mut BuildCtx) {
         let leaves = self.trace.leaves.len();
         let max_height = self.trace.max_height();
-        self.layout = TreeLayout::compute(ctx.window, leaves, max_height);
-        render(
-            ctx.commands,
-            &self.trace,
-            ctx.font,
-            ctx.mono,
-            self.layout,
-            ctx.lang,
+        self.layout = TreeLayout::compute(
+            &Frame::of(ctx.window, Sheet::Stage),
+            leaves,
+            max_height,
+            gutter(&self.trace, ctx.lang),
+            leaf_room(&self.trace),
         );
+        render(ctx, &self.trace, self.layout);
     }
 
     fn as_any(&self) -> &dyn std::any::Any {
@@ -276,6 +284,8 @@ pub struct TreeLayout {
     pub bottom: f32,
     /// Top of the dendrogram, where the root sits.
     pub top: f32,
+    /// Baseline of the line naming the merge, which is the heading line.
+    pub caption_y: f32,
     /// Number of taxa.
     pub n: usize,
     /// Height that maps to `top`.
@@ -284,25 +294,54 @@ pub struct TreeLayout {
 
 impl Default for TreeLayout {
     fn default() -> Self {
-        Self::compute(Vec2::new(1600.0, 900.0), 4, 1.0)
+        Self::compute(
+            &Frame::of(Vec2::new(1600.0, 900.0), Sheet::Stage),
+            4,
+            1.0,
+            110.0,
+            60.0,
+        )
     }
 }
 
 impl TreeLayout {
-    /// Fits the matrix and the dendrogram side by side.
-    pub fn compute(window: Vec2, n: usize, max_height: f32) -> Self {
-        let cell = ((window.x * 0.26) / n.max(1) as f32).clamp(26.0, 68.0);
+    /// Fits the matrix and the dendrogram side by side on the canvas.
+    ///
+    /// The two are one picture, not a table and its product: the pair lit up in
+    /// the matrix is the pair the tree is merging, so they share a column. The
+    /// screen writes nothing under the picture, so the canvas is the height to
+    /// fit into. `gutter` is the room the row labels need to the left of the
+    /// matrix and the cell size is whichever limit bites first — the canvas
+    /// height after the column labels above the matrix, or a third of its
+    /// width once the gutter is taken out.
+    pub fn compute(
+        frame: &Frame,
+        n: usize,
+        max_height: f32,
+        gutter: f32,
+        leaf_room: f32,
+    ) -> Self {
+        let canvas = frame.canvas;
+        let n = n.max(1);
+        let usable = canvas.width() - gutter - leaf_room;
+        let by_height = (canvas.height() - 96.0) / n as f32;
+        let by_width = usable * 0.30 / n as f32;
+        let cell = by_height.min(by_width).clamp(26.0, 68.0);
         let block_h = cell * n as f32;
-        // Centred vertically, so the matrix sits beside the dendrogram instead
-        // of floating in a corner.
-        let matrix_topleft = Vec2::new(-window.x * 0.5 + 130.0, block_h * 0.5);
+        let matrix_topleft =
+            Vec2::new(frame.left() + gutter, canvas.center().y + block_h * 0.5);
+        let left = matrix_topleft.x + block_h + 84.0;
         Self {
             cell,
             matrix_topleft,
-            left: matrix_topleft.x + cell * n as f32 + 150.0,
-            right: window.x * 0.5 - 120.0,
-            bottom: -window.y * 0.5 + 200.0,
-            top: window.y * 0.5 - 150.0,
+            left,
+            right: canvas.max.x - leaf_room,
+            // The caption is this screen's heading, so it sits on the frame's
+            // heading line and the tree starts under it — not the other way
+            // round, which is what left the line floating over the branches.
+            caption_y: frame.head,
+            top: frame.head - 34.0,
+            bottom: canvas.min.y + 34.0,
             n,
             max_height: max_height.max(f32::EPSILON),
         }
@@ -330,11 +369,36 @@ impl TreeLayout {
         let t = (height / self.max_height).clamp(0.0, 1.0);
         self.bottom + t * (self.top - self.bottom)
     }
+
+    /// Font size of the values inside the cells.
+    pub fn number_size(&self) -> f32 {
+        (self.cell * 0.30).clamp(9.0, 14.0)
+    }
+
+    /// Font size of the row and column labels.
+    pub fn label_size(&self) -> f32 {
+        (self.cell * 0.28).clamp(9.0, 13.0)
+    }
 }
 
 /// Largest distance in the initial matrix, used to normalize the heat map.
 fn heat_span(trace: &TreeTrace) -> f32 {
     trace.initial.iter().copied().fold(0.0, f32::max).max(1e-6)
+}
+
+/// Baseline of a line given by the middle of its box.
+fn line(at: Vec2, face: Face, size: f32) -> Vec2 {
+    Vec2::new(at.x, textgfx::baseline_of_middle(at.y, face, size))
+}
+
+/// Baseline for a column label, which grows upward from the matrix top.
+///
+/// A two-line label (`A+\nB`) is two line boxes tall, and `place` hangs a box
+/// downward from the baseline it is given; without the extra line the second
+/// row would start on the matrix instead of above it.
+fn column_baseline(layout: &TreeLayout, text: &str, size: f32) -> f32 {
+    let extra = text.matches('\n').count() as f32;
+    layout.matrix_topleft.y + 8.0 + extra * 1.2 * size
 }
 
 /// A drawable rectangle: a matrix cell or a node dot.
@@ -367,6 +431,7 @@ type NumbersQuery<'w, 's> = Query<
         &'static MatrixNumber,
         &'static mut Text2d,
         &'static mut Visibility,
+        &'static mut Transform,
     ),
     (Without<Shape>, Without<Part>),
 >;
@@ -403,45 +468,58 @@ fn column_label(
     }
 }
 
+/// Room the row labels need to the left of the matrix.
+///
+/// A row label is right-anchored on the matrix edge, so its whole width sits
+/// outside the cells: measure the widest cluster name — `human+Drosophila` is
+/// nine times the width of `3 taxa` — instead of reserving a constant.
+fn gutter(trace: &TreeTrace, lang: Lang) -> f32 {
+    let widest = (0..trace.nodes.len())
+        .map(|node| textgfx::width(&cluster_name(trace, node, lang), Face::Ui, 13.0))
+        .fold(0.0, f32::max);
+    (widest + 16.0).clamp(64.0, 240.0)
+}
+
+/// Room the last leaf name needs to the right of its node.
+///
+/// Leaf names are centred under their node, so half of the widest one hangs
+/// past the right edge of the tree.
+fn leaf_room(trace: &TreeTrace) -> f32 {
+    let widest = trace
+        .leaves
+        .iter()
+        .map(|name| textgfx::width(name, Face::Ui, 13.0))
+        .fold(0.0, f32::max);
+    widest * 0.5 + 12.0
+}
+
 /// Spawns every entity of the tree scene.
-fn render(
-    commands: &mut Commands,
-    trace: &TreeTrace,
-    font: &Handle<Font>,
-    mono: &Handle<Font>,
-    layout: TreeLayout,
-    lang: Lang,
-) {
-    let _ = lang;
+fn render(ctx: &mut BuildCtx, trace: &TreeTrace, layout: TreeLayout) {
     let n = layout.n;
+    let number = layout.number_size();
+    let label = layout.label_size();
     let size = Vec2::splat(layout.cell * 0.9);
 
     for row in 0..n {
         for col in 0..n {
             let center = layout.matrix_cell(row, col);
-            commands.spawn((
+            ctx.commands.spawn((
                 Sprite::from_color(theme::COLD, size),
                 Transform::from_xyz(center.x, center.y, 0.0),
                 Shape::Matrix { row, col },
                 ViewMarker::Tree,
             ));
-            commands.spawn((
-                Text2d::new(""),
-                TextFont {
-                    font: mono.clone().into(),
-                    font_size: (layout.cell * 0.30).clamp(9.0, 14.0).into(),
-                    ..default()
-                },
-                TextColor(theme::TEXT),
-                Transform::from_xyz(center.x, center.y, 1.0),
-                MatrixNumber { row, col },
-                ViewMarker::Tree,
-            ));
+            Run::new("", Face::Mono, number, theme::TEXT).draw(
+                ctx,
+                line(center, Face::Mono, number),
+                Anchor::Center,
+                (MatrixNumber { row, col }, ViewMarker::Tree),
+            );
         }
     }
 
     for index in 0..trace.nodes.len() {
-        commands.spawn((
+        ctx.commands.spawn((
             Sprite::from_color(theme::ACCENT, Vec2::splat(9.0)),
             Transform::from_xyz(0.0, 0.0, 2.0),
             Shape::Node(index),
@@ -451,65 +529,41 @@ fn render(
 
     for index in 0..n {
         let y = layout.matrix_cell(index, 0).y;
-        commands.spawn((
-            Text2d::new(""),
-            TextFont {
-                font: font.clone().into(),
-                font_size: (layout.cell * 0.28).clamp(9.0, 13.0).into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER_RIGHT,
-            Transform::from_xyz(layout.matrix_topleft.x - 10.0, y, 1.0),
-            Part::RowLabel(index),
-            ViewMarker::Tree,
-        ));
+        Run::new("", Face::Ui, label, theme::TEXT_DIM).draw(
+            ctx,
+            line(
+                Vec2::new(layout.matrix_topleft.x - 10.0, y),
+                Face::Ui,
+                label,
+            ),
+            Anchor::East,
+            (Part::RowLabel(index), ViewMarker::Tree),
+        );
         let x = layout.matrix_cell(0, index).x;
-        commands.spawn((
-            Text2d::new(""),
-            TextFont {
-                font: font.clone().into(),
-                font_size: (layout.cell * 0.28).clamp(9.0, 13.0).into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::BOTTOM_CENTER,
-            Transform::from_xyz(x, layout.matrix_topleft.y + 8.0, 1.0),
-            Part::ColLabel(index),
-            ViewMarker::Tree,
-        ));
+        Run::new("", Face::Ui, label, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::new(x, layout.matrix_topleft.y + 8.0),
+            Anchor::Center,
+            (Part::ColLabel(index), ViewMarker::Tree),
+        );
     }
 
     for index in 0..n {
         let x = layout.node_x(index as f32);
-        commands.spawn((
-            Text2d::new(trace.leaves[index].clone()),
-            TextFont {
-                font: font.clone().into(),
-                font_size: 13.0.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::TOP_CENTER,
-            Transform::from_xyz(x, layout.bottom - 14.0, 1.0),
-            Part::LeafLabel(index),
-            ViewMarker::Tree,
-        ));
+        Run::new(&trace.leaves[index], Face::Ui, 13.0, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::new(x, layout.bottom - 18.0),
+            Anchor::Center,
+            (Part::LeafLabel(index), ViewMarker::Tree),
+        );
     }
 
-    commands.spawn((
-        Text2d::new(""),
-        TextFont {
-            font: font.clone().into(),
-            font_size: 14.0.into(),
-            ..default()
-        },
-        TextColor(theme::WARM),
-        Anchor::TOP_CENTER,
-        Transform::from_xyz((layout.left + layout.right) * 0.5, layout.top + 26.0, 1.0),
-        Part::Caption,
-        ViewMarker::Tree,
-    ));
+    Run::new("", Face::Ui, 14.0, theme::WARM).draw(
+        ctx,
+        Vec2::new((layout.left + layout.right) * 0.5, layout.caption_y),
+        Anchor::Center,
+        (Part::Caption, ViewMarker::Tree),
+    );
 }
 
 /// Numbers inside the matrix cells; kept apart so their colour can differ.
@@ -648,6 +702,7 @@ pub fn sync(
     }
 
     let name_of = |node: usize| cluster_name(trace, node, loc.lang);
+    let label_size = layout.label_size();
     for (part, mut text, mut color, mut transform, mut visibility) in &mut parts {
         match *part {
             Part::RowLabel(index) | Part::ColLabel(index) => {
@@ -659,7 +714,7 @@ pub fn sync(
                         _ => name_of(active[index]),
                     };
                     if text.0 != wanted {
-                        text.0 = wanted;
+                        text.0 = wanted.clone();
                     }
                     let chosen = match pair {
                         Some((Some(left), Some(right))) => {
@@ -669,6 +724,35 @@ pub fn sync(
                     };
                     color.0 = if chosen { theme::WARM } else { theme::TEXT_DIM };
                     *visibility = Visibility::Visible;
+                    match *part {
+                        Part::RowLabel(_) => {
+                            let y = layout.matrix_cell(index, 0).y;
+                            textgfx::place(
+                                &mut transform,
+                                &wanted,
+                                Face::Ui,
+                                line(
+                                    Vec2::new(layout.matrix_topleft.x - 10.0, y),
+                                    Face::Ui,
+                                    label_size,
+                                ),
+                                Anchor::East,
+                                label_size,
+                            );
+                        }
+                        _ => {
+                            let x = layout.matrix_cell(0, index).x;
+                            let y = column_baseline(&layout, &wanted, label_size);
+                            textgfx::place(
+                                &mut transform,
+                                &wanted,
+                                Face::Ui,
+                                Vec2::new(x, y),
+                                Anchor::Center,
+                                label_size,
+                            );
+                        }
+                    }
                 } else {
                     *visibility = Visibility::Hidden;
                 }
@@ -699,21 +783,38 @@ pub fn sync(
                     None => format!("{} {:.3}", ROOT.get(loc.lang), trace.max_height()),
                 };
                 if text.0 != wanted {
-                    text.0 = wanted;
+                    text.0 = wanted.clone();
                 }
-                let _ = &mut transform;
+                textgfx::place(
+                    &mut transform,
+                    &wanted,
+                    Face::Ui,
+                    Vec2::new((layout.left + layout.right) * 0.5, layout.caption_y),
+                    Anchor::Center,
+                    14.0,
+                );
             }
         }
     }
 
-    for (number, mut text, mut visibility) in &mut numbers {
+    let number_size = layout.number_size();
+    for (number, mut text, mut visibility, mut transform) in &mut numbers {
         if number.row < width && number.col < width {
             let value = matrix[number.row * width + number.col];
             let wanted = format!("{value:.2}");
             if text.0 != wanted {
-                text.0 = wanted;
+                text.0 = wanted.clone();
             }
             *visibility = Visibility::Visible;
+            let center = layout.matrix_cell(number.row, number.col);
+            textgfx::place(
+                &mut transform,
+                &wanted,
+                Face::Mono,
+                line(center, Face::Mono, number_size),
+                Anchor::Center,
+                number_size,
+            );
         } else {
             *visibility = Visibility::Hidden;
         }
@@ -790,18 +891,30 @@ mod tests {
 
     #[test]
     fn the_axis_maps_leaves_and_root() {
-        let layout = TreeLayout::compute(Vec2::new(1600.0, 900.0), 4, 0.5);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), Sheet::Stage);
+        let layout = TreeLayout::compute(&frame, 4, 0.5, 110.0, 60.0);
         assert!((layout.node_x(0.0) - layout.left).abs() < 1e-4);
         assert!((layout.node_x(3.0) - layout.right).abs() < 1e-4);
         assert!((layout.node_y(0.0) - layout.bottom).abs() < 1e-4);
         assert!((layout.node_y(0.5) - layout.top).abs() < 1e-4);
         assert!(layout.node_y(2.0) <= layout.top);
+        // The caption is the heading, and the tree hangs below it while the
+        // leaves sit above the canvas' bottom edge.
+        assert!((layout.caption_y - frame.head).abs() < 1e-4);
+        assert!(layout.top < layout.caption_y);
+        assert!(layout.bottom > frame.canvas.min.y);
     }
 
     #[test]
     fn matrix_cells_do_not_overlap_the_tree() {
-        let layout = TreeLayout::compute(Vec2::new(1600.0, 900.0), 6, 1.0);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), Sheet::Stage);
+        let layout = TreeLayout::compute(&frame, 6, 1.0, 110.0, 60.0);
         let last = layout.matrix_cell(0, 5);
         assert!(last.x + layout.cell * 0.5 <= layout.left);
+        // The gutter is outside the left edge of the screen, not on it: the
+        // row labels are anchored there.
+        assert!((layout.matrix_topleft.x - frame.left() - 110.0).abs() < 1e-4);
+        assert!(layout.matrix_topleft.y - layout.cell * 6.0 > frame.canvas.min.y);
+        assert!(layout.matrix_topleft.y + 16.0 < frame.canvas.max.y);
     }
 }

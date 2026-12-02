@@ -14,13 +14,15 @@
 //! is a normal outcome: a net records what could be placed, not what was offered.
 
 use bevy::prelude::*;
-use bevy::sprite::Anchor;
 use helixplay_core::net::{self, Block, Fill, NetTrace, Space};
+use helixsvg::Anchor;
 
 use crate::cli::Options;
+use crate::layout::{Frame, Sheet};
 use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Demo, Driver, Meta, Phase, Scene, ViewMarker};
+use crate::textgfx::{self, Face, Run};
 use crate::theme;
 
 /// What the gallery and the subtitle call this scene.
@@ -131,6 +133,10 @@ pub struct Board {
     pub rows: [f32; 3],
     /// Centre of the row holding rejected chains.
     pub reject_y: f32,
+    /// Baseline of the line explaining the nesting.
+    pub caption_y: f32,
+    /// Baseline of the list of free spaces.
+    pub spaces_y: f32,
     /// Centre of the queue of chips at the bottom.
     pub queue_y: f32,
     /// Height of a bar.
@@ -140,21 +146,31 @@ pub struct Board {
 }
 
 impl Board {
-    /// Fits the axis and its rows into the window, clear of the stats panel.
-    pub fn compute(window: Vec2) -> Self {
-        let left = -window.x * 0.5 + 104.0;
-        // The stats panel owns the top right corner, so the axis stops short of
-        // it rather than running under twelve lines of numbers.
-        let width = (window.x - 104.0 - 372.0).max(560.0);
-        let unit = width / net::REF as f32;
+    /// Fits the axis, its rows and the queue into the canvas.
+    ///
+    /// Nothing is written in the footer on this screen — the closing line is the
+    /// narration — so the picture takes the canvas and the level tags sit just
+    /// inside the page's left edge, where the axis begins.
+    pub fn compute(frame: &Frame) -> Self {
+        let canvas = frame.canvas;
+        let left = frame.left() + 76.0;
+        // The stack is a fixed shape: the axis on top, three rows one bar apart,
+        // then the turned-away row, the caption and the spaces. Anchoring it at
+        // the canvas centre keeps both ends off the edges whichever window it
+        // is drawn in; the queue is pinned to the bottom because it is the input
+        // the whole picture is about.
+        let axis_y = canvas.center().y + 246.0;
+        let width = (frame.stage.max.x - left).max(320.0);
         Self {
             left,
-            unit,
-            axis_y: 286.0,
-            rows: [212.0, 116.0, 20.0],
-            reject_y: -76.0,
-            queue_y: -238.0,
-            bar: 46.0,
+            unit: width / net::REF as f32,
+            axis_y,
+            rows: [axis_y - 72.0, axis_y - 158.0, axis_y - 244.0],
+            reject_y: axis_y - 310.0,
+            caption_y: axis_y - 356.0,
+            spaces_y: axis_y - 396.0,
+            queue_y: canvas.min.y + 80.0,
+            bar: 40.0,
             text: 15.0,
         }
     }
@@ -190,7 +206,7 @@ impl State {
         let index = 0;
         let trace = net::trace(&net::EXAMPLES[index]);
         let window = Vec2::new(1600.0, 900.0);
-        let board = Board::compute(window);
+        let board = Board::compute(&Frame::of(window, Sheet::Stage));
         Self {
             index,
             trace,
@@ -208,7 +224,7 @@ impl State {
     /// Rebuilds the net after the example changed.
     fn rebuild(&mut self) {
         self.trace = net::trace(self.example());
-        self.board = Board::compute(self.window);
+        self.board = Board::compute(&Frame::of(self.window, Sheet::Stage));
         self.revision += 1;
     }
 
@@ -351,7 +367,7 @@ impl Driver for State {
 
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.window = ctx.window;
-        self.board = Board::compute(self.window);
+        self.board = Board::compute(&Frame::of(self.window, Sheet::Stage));
         draw(ctx, self);
     }
 
@@ -499,14 +515,13 @@ fn closing_line(trace: &NetTrace, lang: Lang) -> String {
 /// Spawns the axis, the three rows and one bar per chain.
 fn draw(ctx: &mut BuildCtx, state: &State) {
     let board = state.board;
-    let mono = ctx.mono;
-    let font = ctx.font;
-    let commands = &mut *ctx.commands;
     let trace = &state.trace;
+    let lang = ctx.lang;
     let mid = board.x_of(net::REF / 2);
+    let small = board.text * 0.9;
 
     // The axis, its ticks and the level baselines.
-    commands.spawn((
+    ctx.commands.spawn((
         Sprite::from_color(theme::TEXT_DIM, Vec2::new(board.span(net::REF), 2.0)),
         Transform::from_xyz(mid, board.axis_y, 0.0),
         ViewMarker::Net,
@@ -514,40 +529,34 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
     for index in 0..=net::REF / 10 {
         let base = index * 10;
         let x = board.x_of(base);
-        commands.spawn((
+        ctx.commands.spawn((
             Sprite::from_color(theme::TEXT_DIM, Vec2::new(1.5, 8.0)),
             Transform::from_xyz(x, board.axis_y - 7.0, 0.0),
             ViewMarker::Net,
         ));
-        commands.spawn((
-            Text2d::new(base.to_string()),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: (board.text * 0.72).into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::TOP_CENTER,
-            Transform::from_xyz(x, board.axis_y - 14.0, 1.0),
+        Run::new(
+            &base.to_string(),
+            Face::Mono,
+            board.text * 0.72,
+            theme::TEXT_DIM,
+        )
+        .draw(
+            ctx,
+            Vec2::new(x, board.axis_y - 20.0),
+            Anchor::Center,
             ViewMarker::Net,
-        ));
+        );
     }
-    commands.spawn((
-        Text2d::new(REFERENCE.get(ctx.lang)),
-        TextFont {
-            font: font.clone().into(),
-            font_size: (board.text * 0.9).into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_SECONDARY),
-        Anchor::BOTTOM_LEFT,
-        Transform::from_xyz(board.left, board.axis_y + 12.0, 1.0),
+    Run::new(REFERENCE.get(lang), Face::Ui, small, theme::TEXT_SECONDARY).draw(
+        ctx,
+        Vec2::new(board.left, board.axis_y + 20.0),
+        Anchor::West,
         ViewMarker::Net,
-    ));
+    );
 
     for level in 1..=3 {
         let y = board.row_y(level);
-        commands.spawn((
+        ctx.commands.spawn((
             Sprite::from_color(
                 Color::srgba(0.45, 0.55, 0.70, 0.10),
                 Vec2::new(board.span(net::REF), 1.0),
@@ -555,19 +564,21 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
             Transform::from_xyz(mid, y - board.bar * 0.5 - 6.0, 0.0),
             ViewMarker::Net,
         ));
-        commands.spawn((
-            Text2d::new(format!("L{level}")),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: (board.text * 0.85).into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER_RIGHT,
-            Transform::from_xyz(board.left - 14.0, y, 1.0),
-            Part::LevelTag { level },
-            ViewMarker::Net,
-        ));
+        Run::new(
+            &format!("L{level}"),
+            Face::Mono,
+            board.text * 0.85,
+            theme::TEXT_DIM,
+        )
+        .draw(
+            ctx,
+            Vec2::new(
+                board.left - 14.0,
+                textgfx::baseline_of_middle(y, Face::Mono, board.text * 0.85),
+            ),
+            Anchor::East,
+            (Part::LevelTag { level }, ViewMarker::Net),
+        );
     }
 
     // One set of bars per chain, hidden until the chain is tried.
@@ -580,7 +591,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
         .max(1);
     for (chain, spec) in trace.chains().iter().enumerate() {
         let color = group_color(spec.group);
-        commands.spawn((
+        ctx.commands.spawn((
             Sprite::from_color(theme::mix(theme::BG, color, 0.30), Vec2::ZERO),
             Transform::from_xyz(0.0, 0.0, 0.1),
             Shape::Span { chain },
@@ -588,7 +599,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
             ViewMarker::Net,
         ));
         for index in 0..inner_count {
-            commands.spawn((
+            ctx.commands.spawn((
                 Sprite::from_color(color, Vec2::ZERO),
                 Transform::from_xyz(0.0, 0.0, 0.3),
                 Shape::Block { chain, index },
@@ -596,124 +607,104 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
                 ViewMarker::Net,
             ));
         }
-        commands.spawn((
-            Text2d::new(""),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: (board.text * 1.05).into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_SECONDARY),
-            Anchor::BOTTOM_CENTER,
-            Transform::from_xyz(0.0, 0.0, 1.0),
-            Part::FillLabel { chain },
-            ViewMarker::Net,
-        ));
+        Run::new("", Face::Mono, board.text * 1.05, theme::TEXT_SECONDARY).draw(
+            ctx,
+            Vec2::ZERO,
+            Anchor::Center,
+            (Part::FillLabel { chain }, ViewMarker::Net),
+        );
         // The rows below hold the chains that never got a place.
-        commands.spawn((
+        ctx.commands.spawn((
             Sprite::from_color(theme::mix(theme::BG, theme::MISS, 0.22), Vec2::ZERO),
             Transform::from_xyz(0.0, 0.0, 0.2),
             Shape::Rejected { chain },
             Visibility::Hidden,
             ViewMarker::Net,
         ));
-        commands.spawn((
-            Text2d::new(""),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: (board.text * 0.95).into(),
-                ..default()
-            },
-            TextColor(theme::MISS),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(0.0, 0.0, 1.0),
-            Part::RejectLabel { chain },
-            ViewMarker::Net,
-        ));
+        Run::new("", Face::Mono, board.text * 0.95, theme::MISS).draw(
+            ctx,
+            Vec2::ZERO,
+            Anchor::West,
+            (Part::RejectLabel { chain }, ViewMarker::Net),
+        );
     }
 
-    commands.spawn((
-        Text2d::new(NOT_IN_NET.get(ctx.lang)),
-        TextFont {
-            font: font.clone().into(),
-            font_size: (board.text * 0.9).into(),
-            ..default()
-        },
-        TextColor(theme::MISS),
-        Anchor::CENTER_RIGHT,
-        Transform::from_xyz(board.left - 14.0, board.reject_y, 1.0),
+    Run::new(NOT_IN_NET.get(lang), Face::Ui, small, theme::MISS).draw(
+        ctx,
+        Vec2::new(
+            board.left - 14.0,
+            textgfx::baseline_of_middle(board.reject_y, Face::Ui, small),
+        ),
+        Anchor::East,
         ViewMarker::Net,
-    ));
-    commands.spawn((
-        Text2d::new(SPACES.get(ctx.lang)),
-        TextFont {
-            font: font.clone().into(),
-            font_size: (board.text * 0.9).into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.left, board.reject_y - 96.0, 1.0),
+    );
+    Run::new(SPACES.get(lang), Face::Ui, small, theme::TEXT_DIM).draw(
+        ctx,
+        Vec2::new(
+            board.left,
+            textgfx::baseline_of_middle(board.spaces_y, Face::Ui, small),
+        ),
+        Anchor::West,
         ViewMarker::Net,
-    ));
-    commands.spawn((
-        Text2d::new(""),
-        TextFont {
-            font: mono.clone().into(),
-            font_size: (board.text * 0.95).into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_SECONDARY),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.left + 84.0, board.reject_y - 96.0, 1.0),
-        Part::Spaces,
+    );
+    // The list starts where the label ends rather than at a fixed indent: the
+    // label is `空位` in one language and `free` in the other.
+    let spaces_x = board.left + textgfx::width(SPACES.get(lang), Face::Ui, small) + 18.0;
+    Run::new("", Face::Mono, board.text * 0.95, theme::TEXT_SECONDARY).draw(
+        ctx,
+        Vec2::new(
+            spaces_x,
+            textgfx::baseline_of_middle(board.spaces_y, Face::Mono, board.text * 0.95),
+        ),
+        Anchor::West,
+        (Part::Spaces, ViewMarker::Net),
+    );
+    Run::new(
+        QUEUE.get(lang),
+        Face::Ui,
+        board.text * 0.85,
+        theme::TEXT_DIM,
+    )
+    .draw(
+        ctx,
+        Vec2::new(board.left, board.queue_y + CHIP_H * 0.5 + 10.0),
+        Anchor::West,
         ViewMarker::Net,
-    ));
-    commands.spawn((
-        Text2d::new(QUEUE.get(ctx.lang)),
-        TextFont {
-            font: font.clone().into(),
-            font_size: (board.text * 0.85).into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Anchor::BOTTOM_LEFT,
-        Transform::from_xyz(board.left, board.queue_y + CHIP_H * 0.5 + 8.0, 1.0),
-        ViewMarker::Net,
-    ));
+    );
     for (index, spec) in trace.chains().iter().enumerate() {
         let x = board.left + index as f32 * (CHIP_W + CHIP_GAP);
-        commands.spawn((
+        ctx.commands.spawn((
             Sprite::from_color(CHIP_IDLE, Vec2::new(CHIP_W, CHIP_H)),
             Transform::from_xyz(x + CHIP_W * 0.5, board.queue_y, 0.2),
             Shape::Chip { index },
             ViewMarker::Net,
         ));
-        commands.spawn((
-            Text2d::new(format!("{} {}", spec.id, spec.score)),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: (board.text * 0.78).into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Transform::from_xyz(x + CHIP_W * 0.5, board.queue_y, 1.0),
-            Part::ChipText { index },
-            ViewMarker::Net,
-        ));
+        Run::new(
+            &format!("{} {}", spec.id, spec.score),
+            Face::Mono,
+            board.text * 0.78,
+            theme::TEXT_DIM,
+        )
+        .draw(
+            ctx,
+            Vec2::new(
+                x + CHIP_W * 0.5,
+                textgfx::baseline_of_middle(
+                    board.queue_y,
+                    Face::Mono,
+                    board.text * 0.78,
+                ),
+            ),
+            Anchor::Center,
+            (Part::ChipText { index }, ViewMarker::Net),
+        );
     }
-    commands.spawn((
-        Text2d::new(CAPTION.get(ctx.lang)),
-        TextFont {
-            font: font.clone().into(),
-            font_size: (board.text * 0.9).into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(board.left, board.reject_y - 56.0, 1.0),
+    Run::new(CAPTION.get(lang), Face::Ui, small, theme::TEXT_DIM).draw(
+        ctx,
+        Vec2::new(board.left, board.caption_y),
+        Anchor::West,
         ViewMarker::Net,
-    ));
+    );
 }
 
 /// Repaints the bars and the labels for the current tick.
@@ -813,7 +804,7 @@ pub fn sync(
                     None => String::new(),
                 };
                 if text.0 != wanted {
-                    text.0 = wanted;
+                    text.0 = wanted.clone();
                 }
                 if let Some(fill) = fill {
                     // Above the widest block, not above the span: a label over
@@ -829,9 +820,18 @@ pub fn sync(
                             t1: fill.t1,
                         });
                     let width = board.span(widest.t1 - widest.t0);
-                    transform.translation.x = board.x_of(widest.t0) + width * 0.5;
-                    transform.translation.y =
-                        board.row_y(fill.level) + board.bar * 0.5 + 2.0;
+                    let at = Vec2::new(
+                        board.x_of(widest.t0) + width * 0.5,
+                        board.row_y(fill.level) + board.bar * 0.5 + 6.0,
+                    );
+                    textgfx::place(
+                        &mut transform,
+                        &wanted,
+                        Face::Mono,
+                        at,
+                        Anchor::Center,
+                        board.text * 1.05,
+                    );
                 }
             }
             Part::RejectLabel { chain } => {
@@ -844,12 +844,26 @@ pub fn sync(
                     String::new()
                 };
                 if text.0 != wanted {
-                    text.0 = wanted;
+                    text.0 = wanted.clone();
                 }
                 if shown {
                     let spec = trace.chain(chain);
-                    transform.translation.x = board.x_of(spec.t1) + 8.0;
-                    transform.translation.y = board.reject_y;
+                    let at = Vec2::new(
+                        board.x_of(spec.t1) + 8.0,
+                        textgfx::baseline_of_middle(
+                            board.reject_y,
+                            Face::Mono,
+                            board.text * 0.95,
+                        ),
+                    );
+                    textgfx::place(
+                        &mut transform,
+                        &wanted,
+                        Face::Mono,
+                        at,
+                        Anchor::West,
+                        board.text * 0.95,
+                    );
                 }
             }
             Part::ChipText { index } => {
@@ -878,8 +892,30 @@ pub fn sync(
                     wanted
                 };
                 if text.0 != wanted {
-                    text.0 = wanted;
+                    text.0 = wanted.clone();
                 }
+                // The list starts where the label ends, so it moves with the
+                // language: `空位` is two characters wide, `free` is four.
+                let small = board.text * 0.9;
+                let x = board.left
+                    + textgfx::width(SPACES.get(lang), Face::Ui, small)
+                    + 18.0;
+                let at = Vec2::new(
+                    x,
+                    textgfx::baseline_of_middle(
+                        board.spaces_y,
+                        Face::Mono,
+                        board.text * 0.95,
+                    ),
+                );
+                textgfx::place(
+                    &mut transform,
+                    &wanted,
+                    Face::Mono,
+                    at,
+                    Anchor::West,
+                    board.text * 0.95,
+                );
             }
             Part::LevelTag { level } => {
                 let tone = if trace.levels_at(tick) >= level {

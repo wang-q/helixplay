@@ -8,18 +8,19 @@
 
 use bevy::mesh::{Mesh, Mesh2d};
 use bevy::prelude::*;
-use bevy::sprite::Anchor;
 use bevy::sprite_render::{ColorMaterial, MeshMaterial2d};
 use helixplay_core::taxonomy::{EXAMPLES, Trace};
-use helixsvg::{Figure, Item, P};
+use helixsvg::{Anchor, Figure, Item, P};
 
 use crate::cli::Options;
 use crate::ink;
+use crate::layout::{Frame, Sheet};
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
 use crate::scene::{
     BuildCtx, Category, Demo, Driver, Knob, Meta, Phase, Scene, ViewMarker,
 };
+use crate::textgfx::{Face, Run};
 use crate::theme;
 
 /// What the gallery and the subtitle call this scene.
@@ -47,6 +48,13 @@ const PATHS: Phrase = Phrase::new("支路", "paths");
 const PRUNED: Phrase = Phrase::new("收掉", "pruned");
 /// Unit the climbing hairline counts in.
 const LEVELS: Phrase = Phrase::new("格", "levels");
+
+/// Type sizes. The spawn and the repaint both read them, because `place` has to
+/// measure the string in the size it was set in.
+const NAME_SIZE: f32 = 12.5;
+const RANK_SIZE: f32 = 10.5;
+const LEAF_SIZE: f32 = 13.0;
+const CAPTION_SIZE: f32 = 11.0;
 
 const HANDOUT_1: Phrase = Phrase::new(
     "你搜到两百条同源蛋白，第一件事是看它们落在哪些物种上；「给我这个属下面所有基因组」也是在这棵树上过滤。树先在那里，难的是读它。",
@@ -83,10 +91,13 @@ impl State {
     /// Builds the first example.
     pub fn new(_options: &Options) -> Self {
         let trace = Trace::build(&EXAMPLES[0]);
+        let window = Vec2::new(1600.0, 900.0);
+        let layout =
+            TaxLayout::compute(&Frame::of(window, Sheet::Stage), leaf_room(&trace));
         Self {
             index: 0,
             trace,
-            layout: TaxLayout::compute(Vec2::new(1600.0, 900.0)),
+            layout,
             revision: 0,
         }
     }
@@ -326,7 +337,10 @@ impl Driver for State {
     }
 
     fn build(&mut self, ctx: &mut BuildCtx) {
-        self.layout = TaxLayout::compute(ctx.window);
+        self.layout = TaxLayout::compute(
+            &Frame::of(ctx.window, Sheet::Stage),
+            leaf_room(&self.trace),
+        );
         render(ctx, &self.trace);
     }
 
@@ -352,6 +366,27 @@ fn join_names(trace: &Trace, nodes: &[(usize, usize)], lang: Lang) -> String {
 /// Layer of the tree mesh: under the labels (z = 1), over the background.
 const TREE_Z: f32 = 0.9;
 
+/// Width the longest leaf name needs to the right of its own node.
+///
+/// Measured, not guessed: a species name is the one string on this screen that
+/// can be longer than its column, and the gap a ringed leaf gets is the floor.
+fn leaf_room(trace: &Trace) -> f32 {
+    let widest = trace
+        .leaves()
+        .iter()
+        .map(|id| crate::textgfx::width(trace.node(*id).name, Face::Ui, LEAF_SIZE))
+        .fold(0.0, f32::max);
+    widest + 34.0
+}
+
+/// Baseline of a line given by the middle of its box.
+fn line(at: Vec2, size: f32) -> Vec2 {
+    Vec2::new(
+        at.x,
+        crate::textgfx::baseline_of_middle(at.y, Face::Ui, size),
+    )
+}
+
 /// Room on the left for the root, on the right for the leaf names.
 #[derive(Clone, Copy, Debug)]
 pub struct TaxLayout {
@@ -367,18 +402,25 @@ pub struct TaxLayout {
 
 impl Default for TaxLayout {
     fn default() -> Self {
-        Self::compute(Vec2::new(1600.0, 900.0))
+        Self::compute(&Frame::of(Vec2::new(1600.0, 900.0), Sheet::Stage), 150.0)
     }
 }
 
 impl TaxLayout {
-    /// Fits the tree between the title block and the transport bar.
-    pub fn compute(window: Vec2) -> Self {
+    /// Fits the tree on the canvas.
+    ///
+    /// Nothing is written under the picture on this screen — the closing line is
+    /// the narration — so the tree takes the canvas rather than the stage, and
+    /// `room` is what the longest leaf name needs to the right of its own node.
+    /// The top stops short of the title block by the height of the two labels
+    /// that hang above a fork; the bottom by the bracket the last act draws.
+    pub fn compute(frame: &Frame, room: f32) -> Self {
+        let canvas = frame.canvas;
         Self {
-            left: -window.x * 0.5 + 120.0,
-            right: window.x * 0.5 - 250.0,
-            top: 200.0,
-            bottom: -190.0,
+            left: frame.left(),
+            right: (canvas.max.x - room).max(frame.left() + 240.0),
+            top: canvas.max.y - 56.0,
+            bottom: canvas.min.y + 52.0,
         }
     }
 
@@ -449,49 +491,35 @@ fn render(ctx: &mut BuildCtx, trace: &Trace) {
     ));
 
     for id in 0..trace.node_count() {
-        ctx.commands.spawn((
-            empty_text(ctx.font, 12.5, theme::TEXT_SECONDARY),
-            Transform::from_xyz(0.0, 0.0, 1.0),
-            Part::Name { node: id },
-            ViewMarker::Taxonomy,
-        ));
-        ctx.commands.spawn((
-            empty_text(ctx.font, 10.5, theme::TEXT_DIM),
-            Transform::from_xyz(0.0, 0.0, 1.0),
-            Part::RankLabel { node: id },
-            ViewMarker::Taxonomy,
-        ));
+        Run::new("", Face::Ui, NAME_SIZE, theme::TEXT_SECONDARY).draw(
+            ctx,
+            Vec2::ZERO,
+            Anchor::Center,
+            (Part::Name { node: id }, ViewMarker::Taxonomy),
+        );
+        Run::new("", Face::Ui, RANK_SIZE, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::ZERO,
+            Anchor::Center,
+            (Part::RankLabel { node: id }, ViewMarker::Taxonomy),
+        );
     }
     for leaf in trace.leaves() {
-        ctx.commands.spawn((
-            empty_text(ctx.font, 13.0, theme::TEXT_SECONDARY),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(0.0, 0.0, 1.0),
-            Part::Leaf { node: *leaf },
-            ViewMarker::Taxonomy,
-        ));
+        Run::new("", Face::Ui, LEAF_SIZE, theme::TEXT_SECONDARY).draw(
+            ctx,
+            Vec2::ZERO,
+            Anchor::West,
+            (Part::Leaf { node: *leaf }, ViewMarker::Taxonomy),
+        );
     }
     for slot in 0..2 {
-        ctx.commands.spawn((
-            empty_text(ctx.font, 11.0, theme::TEXT_DIM),
-            Transform::from_xyz(0.0, 0.0, 1.0),
-            Part::Caption { slot },
-            ViewMarker::Taxonomy,
-        ));
+        Run::new("", Face::Ui, CAPTION_SIZE, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::ZERO,
+            Anchor::Center,
+            (Part::Caption { slot }, ViewMarker::Taxonomy),
+        );
     }
-}
-
-/// An empty text bundle at `size`, filled in by the repaint system.
-fn empty_text(font: &Handle<Font>, size: f32, colour: Color) -> impl Bundle {
-    (
-        Text2d::new(""),
-        TextFont {
-            font: font.clone().into(),
-            font_size: size.into(),
-            ..default()
-        },
-        TextColor(colour),
-    )
 }
 
 /// Repaints the tree for the current tick.
@@ -605,8 +633,15 @@ pub fn sync(
                 } else {
                     theme::TEXT_SECONDARY
                 };
-                transform.translation.x = x_of(node);
-                transform.translation.y = y[node] + 26.0;
+                let at = Vec2::new(x_of(node), y[node] + 26.0);
+                crate::textgfx::place(
+                    &mut transform,
+                    name,
+                    Face::Ui,
+                    line(at, NAME_SIZE),
+                    Anchor::Center,
+                    NAME_SIZE,
+                );
             }
             Part::RankLabel { node } => {
                 let shown = screen.visible[node] && labelled(node);
@@ -623,8 +658,15 @@ pub fn sync(
                     text.0 = rank.to_owned();
                 }
                 color.0 = theme::TEXT_DIM;
-                transform.translation.x = x_of(node);
-                transform.translation.y = y[node] + 13.0;
+                let at = Vec2::new(x_of(node), y[node] + 13.0);
+                crate::textgfx::place(
+                    &mut transform,
+                    rank,
+                    Face::Ui,
+                    line(at, RANK_SIZE),
+                    Anchor::Center,
+                    RANK_SIZE,
+                );
             }
             Part::Leaf { node } => {
                 *visibility = if screen.visible[node] {
@@ -644,8 +686,15 @@ pub fn sync(
                 // A ringed leaf keeps its name clear of the ring; the name is
                 // left-anchored, so the offset is where the text starts.
                 let gap = if ringed(node) { 26.0 } else { 14.0 };
-                transform.translation.x = x_of(node) + gap;
-                transform.translation.y = y[node];
+                let at = Vec2::new(x_of(node) + gap, y[node]);
+                crate::textgfx::place(
+                    &mut transform,
+                    name,
+                    Face::Ui,
+                    line(at, LEAF_SIZE),
+                    Anchor::West,
+                    LEAF_SIZE,
+                );
             }
             Part::Caption { slot } => {
                 let shown = if slot == 0 {
@@ -670,11 +719,19 @@ pub fn sync(
                         LEVELS.get(loc.lang)
                     );
                     if text.0 != wanted {
-                        text.0 = wanted;
+                        text.0 = wanted.clone();
                     }
                     color.0 = theme::TEXT_DIM;
-                    transform.translation.x = (x_of(node) + x_of(climb_leaf)) * 0.5;
-                    transform.translation.y = y[node] - 40.0;
+                    let at =
+                        Vec2::new((x_of(node) + x_of(climb_leaf)) * 0.5, y[node] - 40.0);
+                    crate::textgfx::place(
+                        &mut transform,
+                        &wanted,
+                        Face::Ui,
+                        line(at, CAPTION_SIZE),
+                        Anchor::Center,
+                        CAPTION_SIZE,
+                    );
                 } else {
                     let Some((rank, nodes)) = &cut else { continue };
                     if nodes.is_empty() {
@@ -700,11 +757,21 @@ pub fn sync(
                         }
                     };
                     if text.0 != wanted {
-                        text.0 = wanted;
+                        text.0 = wanted.clone();
                     }
                     color.0 = theme::WARM;
-                    transform.translation.x = (x_of(first) + x_of(last)) * 0.5;
-                    transform.translation.y = layout.bottom - 34.0;
+                    let at = Vec2::new(
+                        (x_of(first) + x_of(last)) * 0.5,
+                        layout.bottom - 34.0,
+                    );
+                    crate::textgfx::place(
+                        &mut transform,
+                        &wanted,
+                        Face::Ui,
+                        line(at, CAPTION_SIZE),
+                        Anchor::Center,
+                        CAPTION_SIZE,
+                    );
                 }
             }
         }
@@ -857,13 +924,17 @@ mod tests {
 
     #[test]
     fn the_root_is_on_the_left_and_the_deepest_leaf_on_the_right() {
-        let layout = TaxLayout::compute(Vec2::new(1600.0, 900.0));
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), Sheet::Stage);
+        let layout = TaxLayout::compute(&frame, 150.0);
         assert!((layout.x(0, 16) - layout.left).abs() < 1e-3);
         assert!((layout.x(16, 16) - layout.right).abs() < 1e-3);
         assert!(layout.x(3, 16) < layout.x(9, 16));
         assert!(layout.top > layout.bottom);
-        // The deepest leaf name still fits inside the frame.
-        assert!(layout.right + 160.0 < 800.0);
+        // The leaf names end where the canvas does, and the top label stays
+        // under the heading.
+        assert!(layout.right + 150.0 <= frame.canvas.max.x + 1e-3);
+        assert!(layout.top + 26.0 < frame.head, "{}", layout.top);
+        assert!(layout.bottom - 34.0 > frame.canvas.min.y);
     }
 
     #[test]
