@@ -24,8 +24,8 @@
 **重心换了（2026-12-01，用户定）**：下一步不是再开算法屏，是先把画图的底子补上——图元、
 上下标、数学公式、演化树的画法。为此新开通用 crate `helixsvg` 与命令行 `hxs`，见 §1.0。
 
-**最近一笔是版式这一批**：`chain` / `cover` / `sbh` 三屏（方格加一栏账、铺满整宽的覆盖图、
-一叠弧与串），还没 commit 的就是它；再往前是 `9fd9b0c`（`digest` / `automaton` / `poa`）、
+**最近一笔是版式这一批**：`57b5414` 的 `chain` / `cover` / `sbh` 三屏（方格加一栏账、
+铺满整宽的覆盖图、一叠弧与串）；再往前是 `9fd9b0c`（`digest` / `automaton` / `poa`）、
 `dc4b7ae`（`taxonomy` / `tree` / `net`）、`89d2c6f`（`motif` / `kmer` / `sketch`）、
 `159defa`（`cluster` / `dotplot` / `msa`）与 `2dfecb6`（`blosum` / `hmm` / `dnds` /
 `matrix` / `ld` / `coalescent`）、`56bb424`（`fdr` / `likelihood` / `evalue`）；同一批往前是
