@@ -9,18 +9,27 @@
 //! is there to show a run that stops in the wrong place.
 
 use bevy::prelude::*;
-use bevy::sprite::Anchor;
+use bevy::sprite::Anchor as SpriteAnchor;
 use bevy::sprite_render::{ColorMaterial, MeshMaterial2d};
 use helixplay_core::cluster::{self, Action, ClusterTrace, Point};
+use helixsvg::Anchor;
 
 use crate::cli::Options;
+use crate::layout::{Frame, Sheet};
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
 use crate::scene::{
-    BOTTOM_GUTTER, BuildCtx, Category, Demo, Driver, Knob, Meta, Phase, Scene,
-    TOP_GUTTER, ViewMarker,
+    BuildCtx, Category, Demo, Driver, Knob, Meta, Phase, Scene, ViewMarker,
 };
+use crate::textgfx::{self, Face, Run};
 use crate::theme;
+
+/// A square plot and the ladder it wrote: one picture, so one stage.
+const SHEET: Sheet = Sheet::Stage;
+
+/// Width reserved at the right for the statistics panel, which hangs over the
+/// top corner: the ladder stops short of that column rather than under it.
+const PANEL_CLEARANCE: f32 = 300.0;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -31,7 +40,7 @@ pub static META: Meta = Meta {
         "没有标签，只有位置：这些点该分成几组",
         "No labels, only positions: how many groups are in here?",
     ),
-    sheet: crate::layout::Sheet::Stage,
+    sheet: SHEET,
     category: Category::Phylogeny,
     aliases: &["cluster", "kmeans", "k-means", "clustering"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
@@ -273,7 +282,7 @@ impl Driver for State {
     }
 
     fn build(&mut self, ctx: &mut BuildCtx) {
-        self.layout = ClusterLayout::compute(ctx.window);
+        self.layout = ClusterLayout::compute(&Frame::of(ctx.window, SHEET));
         render(ctx, &self.trace, self.layout);
     }
 
@@ -298,8 +307,14 @@ pub struct ClusterLayout {
     pub dot: f32,
     /// Radius of a centre's ring.
     pub ring: f32,
-    /// Font size of the tick labels.
+    /// Font size of the tick numbers.
     pub tick: f32,
+    /// Font size of the two axis titles.
+    pub title: f32,
+    /// Font size of the number beside a centre.
+    pub label: f32,
+    /// Font size of the ladder's labels.
+    pub chart_text: f32,
     /// Bottom-left corner of the error ladder.
     pub panel: Vec2,
     /// Width and height of the error ladder.
@@ -346,38 +361,89 @@ impl ChartFrame {
 
 impl Default for ClusterLayout {
     fn default() -> Self {
-        Self::compute(Vec2::new(1600.0, 900.0))
+        Self::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET))
     }
 }
 
 impl ClusterLayout {
-    /// Centres a square plot between the title and the transport bar.
+    /// Sizes the plot square, then stacks the ladder beside it.
     ///
     /// Square on purpose: both axes are expression levels on the same `0..5`
     /// scale, and a stretched plot would misreport every distance the
-    /// algorithm compares.
-    pub fn compute(window: Vec2) -> Self {
-        let usable = (window.y - TOP_GUTTER - BOTTOM_GUTTER).max(300.0);
-        let side = (usable - 44.0).min(window.x * 0.42).clamp(240.0, 760.0);
-        let panel_size = Vec2::new(
-            (side * 0.52).clamp(150.0, 300.0),
-            (side * 0.78).min(usable - 70.0),
-        );
+    /// algorithm compares. The pair is then a group of fixed width, so it is
+    /// laid out from its right edge, against the column the statistics panel
+    /// occupies, instead of being stretched to the page.
+    pub fn compute(frame: &Frame) -> Self {
+        let canvas = frame.canvas;
+        // Room under the plot for the tick numbers and the x axis title.
+        let below = 56.0;
+        let side = (canvas.height() - below).clamp(240.0, 760.0);
         let gap = 70.0;
-        // The pair is centred as a group, so the plot sits left of centre and
-        // the ladder fills what used to be dead space on a 16:9 window.
-        let left = -(side + gap + panel_size.x) * 0.5;
-        let middle = (BOTTOM_GUTTER - TOP_GUTTER) * 0.5 + 10.0;
-        let origin = Vec2::new(left, middle - side * 0.5);
+        let panel_size = Vec2::new((side * 0.52).clamp(150.0, 300.0), side * 0.78);
+        let group = side + gap + panel_size.x;
+        let left = (frame.safe.max.x - PANEL_CLEARANCE - group).max(frame.left());
+        let bottom =
+            canvas.min.y + below + (canvas.height() - below - side).max(0.0) * 0.5;
+        let origin = Vec2::new(left, bottom);
         let dot = (side * 0.0155).clamp(5.0, 9.0);
+        let tick = (side * 0.023).clamp(11.0, 15.0);
         Self {
             origin,
             side,
             dot,
             ring: dot * 1.9,
-            tick: (side * 0.023).clamp(11.0, 15.0),
+            tick,
+            title: (tick * 0.95).clamp(11.0, 14.0),
+            label: (dot * 2.1).clamp(13.0, 19.0),
+            chart_text: (tick * 0.88).clamp(10.0, 13.0),
             panel: Vec2::new(origin.x + side + gap, origin.y),
             panel_size,
+        }
+    }
+
+    /// Baseline of the numbers under the x axis.
+    pub fn tick_line(&self) -> f32 {
+        let middle = self.origin.y - 12.0 - self.tick * 0.5;
+        textgfx::baseline_of_middle(middle, Face::Mono, self.tick)
+    }
+
+    /// Baseline of the x axis title, on the line under the numbers.
+    pub fn axis_line(&self) -> f32 {
+        let middle = self.origin.y - 34.0 - self.title * 0.5;
+        textgfx::baseline_of_middle(middle, Face::Ui, self.title)
+    }
+
+    /// Point the y axis title is centred on; it runs upwards through it.
+    pub fn upright_center(&self) -> Vec2 {
+        Vec2::new(self.origin.x - 34.0, self.origin.y + self.side * 0.5)
+    }
+
+    /// Where the ladder's label `slot` sits, and which edge of it that is.
+    pub fn chart_label(&self, chart: &ChartFrame, slot: usize) -> (Vec2, Anchor) {
+        let face = Face::Mono;
+        match slot {
+            0 => (
+                Vec2::new(chart.origin.x, chart.ceiling() + self.chart_text + 6.0),
+                Anchor::West,
+            ),
+            1 => (
+                Vec2::new(
+                    chart.origin.x - 6.0,
+                    textgfx::baseline_of_middle(chart.ceiling(), face, self.chart_text),
+                ),
+                Anchor::East,
+            ),
+            2 => (
+                Vec2::new(
+                    chart.origin.x - 6.0,
+                    textgfx::baseline_of_middle(chart.base(), face, self.chart_text),
+                ),
+                Anchor::East,
+            ),
+            _ => (
+                Vec2::new(chart.origin.x + chart.size.x, chart.base() - 12.0),
+                Anchor::East,
+            ),
         }
     }
 
@@ -430,10 +496,6 @@ pub enum Part {
         /// Which centre.
         index: usize,
     },
-    /// Tick label on the x axis; the number is fixed at build time.
-    TickX,
-    /// Tick label on the y axis.
-    TickY,
     /// The x axis title.
     AxisX,
     /// The y axis title.
@@ -469,91 +531,76 @@ fn render(ctx: &mut BuildCtx, trace: &ClusterTrace, layout: ClusterLayout) {
         ));
     }
 
-    let mono = ctx.mono.clone();
-    let label_size = (layout.dot * 2.1).clamp(13.0, 19.0);
+    // Centre numbers: born empty and rewritten every tick, so the first frame
+    // and every later one go through the same arithmetic.
     for index in 0..trace.k() {
-        ctx.commands.spawn((
-            Text2d::new(""),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: label_size.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(0.0, 0.0, 3.0),
+        spawn_text(
+            ctx,
+            "",
+            Face::Mono,
+            layout.label,
+            theme::TEXT,
+            Vec2::ZERO,
+            Anchor::West,
             Part::Center { index },
-            ViewMarker::Cluster,
-        ));
+        );
     }
 
     // Ticks and titles never move: the plot is the same square whatever the
     // data, so they are placed once and left alone.
-    let small = layout.tick;
     for value in 0..=5usize {
+        let label = value.to_string();
         let x = layout.origin.x + layout.side * value as f32 / 5.0;
-        ctx.commands.spawn((
-            Text2d::new(value.to_string()),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: small.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::TOP_CENTER,
-            Transform::from_xyz(x, layout.origin.y - 10.0, 1.0),
-            Part::TickX,
-            ViewMarker::Cluster,
-        ));
+        spawn_label(
+            ctx,
+            &label,
+            Face::Mono,
+            layout.tick,
+            theme::TEXT_DIM,
+            Vec2::new(x, layout.tick_line()),
+            Anchor::Center,
+        );
 
         let y = layout.origin.y + layout.side * value as f32 / 5.0;
-        ctx.commands.spawn((
-            Text2d::new(value.to_string()),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: small.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER_RIGHT,
-            Transform::from_xyz(layout.origin.x - 14.0, y, 1.0),
-            Part::TickY,
-            ViewMarker::Cluster,
-        ));
+        spawn_label(
+            ctx,
+            &label,
+            Face::Mono,
+            layout.tick,
+            theme::TEXT_DIM,
+            Vec2::new(
+                layout.origin.x - 12.0,
+                textgfx::baseline_of_middle(y, Face::Mono, layout.tick),
+            ),
+            Anchor::East,
+        );
     }
 
-    let title_size = (small * 0.95).clamp(11.0, 14.0);
-    ctx.commands.spawn((
-        Text2d::new(AXIS_X.zh),
-        TextFont {
-            font: ctx.font.clone().into(),
-            font_size: title_size.into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_SECONDARY),
-        Anchor::TOP_RIGHT,
-        Transform::from_xyz(layout.right(), layout.origin.y - 30.0, 1.0),
+    spawn_text(
+        ctx,
+        AXIS_X.zh,
+        Face::Ui,
+        layout.title,
+        theme::TEXT_SECONDARY,
+        Vec2::new(layout.right(), layout.axis_line()),
+        Anchor::East,
         Part::AxisX,
-        ViewMarker::Cluster,
-    ));
+    );
 
     // The y title runs up the left margin: putting it above the plot would
     // collide with the top tick and the title panel above that.
+    let corner = upright_corner(AXIS_Y.zh, layout.title, layout.upright_center());
     ctx.commands.spawn((
         Text2d::new(AXIS_Y.zh),
         TextFont {
             font: ctx.font.clone().into(),
-            font_size: title_size.into(),
+            font_size: layout.title.into(),
             ..default()
         },
         TextColor(theme::TEXT_SECONDARY),
-        Anchor::CENTER,
-        Transform::from_xyz(
-            layout.origin.x - 34.0,
-            layout.origin.y + layout.side * 0.5,
-            1.0,
-        )
-        .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)),
+        SpriteAnchor::TOP_LEFT,
+        Transform::from_xyz(corner.x, corner.y, 1.0)
+            .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)),
         Part::AxisY,
         ViewMarker::Cluster,
     ));
@@ -561,58 +608,79 @@ fn render(ctx: &mut BuildCtx, trace: &ClusterTrace, layout: ClusterLayout) {
     // The error ladder: a title over the scale, the two ends of the scale, and
     // the name of its horizontal axis.
     let chart = layout.chart(trace);
-    let chart_size = (small * 0.88).clamp(10.0, 13.0);
-    let labels: [(usize, String, Anchor, Vec2); 4] = [
-        (
-            0,
-            CHART_TITLE.zh.to_owned(),
-            Anchor::BOTTOM_LEFT,
-            Vec2::new(chart.origin.x, chart.ceiling() + 12.0),
-        ),
-        (
-            1,
-            format!("{:.0}", chart.max),
-            Anchor::CENTER_RIGHT,
-            Vec2::new(chart.origin.x - 4.0, chart.ceiling()),
-        ),
-        (
-            2,
-            "0".to_owned(),
-            Anchor::CENTER_RIGHT,
-            Vec2::new(chart.origin.x - 4.0, chart.base()),
-        ),
-        (
-            3,
-            CHART_TICK.zh.to_owned(),
-            Anchor::TOP_RIGHT,
-            Vec2::new(chart.origin.x + chart.size.x, chart.base() - 8.0),
-        ),
+    let labels = [
+        (0usize, CHART_TITLE.zh.to_owned()),
+        (1, format!("{:.0}", chart.max)),
+        (2, "0".to_owned()),
+        (3, CHART_TICK.zh.to_owned()),
     ];
-    for (slot, text, anchor, at) in labels {
-        let mono_font = slot == 1 || slot == 2;
-        ctx.commands.spawn((
-            Text2d::new(text),
-            TextFont {
-                font: if mono_font {
-                    mono.clone()
-                } else {
-                    ctx.font.clone()
-                }
-                .into(),
-                font_size: chart_size.into(),
-                ..default()
-            },
-            TextColor(if slot == 0 {
-                theme::TEXT_SECONDARY
-            } else {
-                theme::TEXT_DIM
-            }),
+    for (slot, body) in labels {
+        let (at, anchor) = layout.chart_label(&chart, slot);
+        let face = if slot == 1 || slot == 2 {
+            Face::Mono
+        } else {
+            Face::Ui
+        };
+        let color = if slot == 0 {
+            theme::TEXT_SECONDARY
+        } else {
+            theme::TEXT_DIM
+        };
+        spawn_text(
+            ctx,
+            &body,
+            face,
+            layout.chart_text,
+            color,
+            at,
             anchor,
-            Transform::from_xyz(at.x, at.y, 1.0),
             Part::Chart { slot },
-            ViewMarker::Cluster,
-        ));
+        );
     }
+}
+
+/// Spawns one line the sync system fills in later.
+#[allow(clippy::too_many_arguments)]
+fn spawn_text(
+    ctx: &mut BuildCtx,
+    body: &str,
+    face: Face,
+    size: f32,
+    color: Color,
+    at: Vec2,
+    anchor: Anchor,
+    part: Part,
+) {
+    Run::new(body, face, size, color).draw(ctx, at, anchor, (part, ViewMarker::Cluster));
+}
+
+/// Spawns a label the sync system never touches.
+fn spawn_label(
+    ctx: &mut BuildCtx,
+    body: &str,
+    face: Face,
+    size: f32,
+    color: Color,
+    at: Vec2,
+    anchor: Anchor,
+) {
+    Run::new(body, face, size, color).draw(ctx, at, anchor, ViewMarker::Cluster);
+}
+
+/// Corner of a run turned a quarter turn whose ink is centred on `at`.
+///
+/// `Run::draw` knows how to put a *horizontal* baseline on a point; after the
+/// turn the box runs upwards from its corner, so the corner has to be walked
+/// back by half the run's width, and sideways by the distance from the box top
+/// down to the middle of the ink.
+fn upright_corner(body: &str, size: f32, at: Vec2) -> Vec2 {
+    let face = Face::Ui;
+    let below_top =
+        textgfx::baseline(face, size) + textgfx::baseline_of_middle(0.0, face, size);
+    Vec2::new(
+        at.x - below_top,
+        at.y - textgfx::width(body, face, size) * 0.5,
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -697,29 +765,70 @@ pub fn sync(
         *painted = Some((tick, state.revision));
     }
 
+    let chart = layout.chart(trace);
     for (part, mut text, mut color, mut transform) in &mut parts {
         match *part {
             Part::Center { index } => {
                 let center = step.centers.get(index).copied();
-                let line = center.map_or_else(String::new, |_| (index + 1).to_string());
-                if text.0 != line {
-                    text.0 = line;
+                let body = center.map_or_else(String::new, |_| (index + 1).to_string());
+                if text.0 != body {
+                    text.0 = body;
                 }
                 color.0 = colour(index);
                 if let Some(center) = center {
                     let at = layout.at(center);
-                    transform.translation.x = at.x + layout.ring + 4.0;
-                    transform.translation.y = at.y - layout.dot * 0.6;
+                    textgfx::place(
+                        &mut transform,
+                        &text.0,
+                        Face::Mono,
+                        Vec2::new(
+                            at.x + layout.ring + 4.0,
+                            textgfx::baseline_of_middle(at.y, Face::Mono, layout.label),
+                        ),
+                        Anchor::West,
+                        layout.label,
+                    );
                 }
             }
-            Part::TickX | Part::TickY => {}
-            Part::AxisX => set(&mut text, AXIS_X.get(lang)),
-            Part::AxisY => set(&mut text, AXIS_Y.get(lang)),
-            Part::Chart { slot } => match slot {
-                0 => set(&mut text, CHART_TITLE.get(lang)),
-                3 => set(&mut text, CHART_TICK.get(lang)),
-                _ => {}
-            },
+            Part::AxisX => {
+                set(&mut text, AXIS_X.get(lang));
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Ui,
+                    Vec2::new(layout.right(), layout.axis_line()),
+                    Anchor::East,
+                    layout.title,
+                );
+            }
+            Part::AxisY => {
+                set(&mut text, AXIS_Y.get(lang));
+                let corner =
+                    upright_corner(&text.0, layout.title, layout.upright_center());
+                transform.translation.x = corner.x;
+                transform.translation.y = corner.y;
+            }
+            Part::Chart { slot } => {
+                if slot == 0 {
+                    set(&mut text, CHART_TITLE.get(lang));
+                } else if slot == 3 {
+                    set(&mut text, CHART_TICK.get(lang));
+                }
+                let (at, anchor) = layout.chart_label(&chart, slot);
+                let face = if slot == 1 || slot == 2 {
+                    Face::Mono
+                } else {
+                    Face::Ui
+                };
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    face,
+                    at,
+                    anchor,
+                    layout.chart_text,
+                );
+            }
         }
     }
 }
@@ -847,16 +956,21 @@ mod tests {
     #[test]
     fn the_plot_stays_clear_of_the_trim() {
         let window = Vec2::new(1600.0, 900.0);
-        let layout = ClusterLayout::compute(window);
-        let top = window.y * 0.5 - TOP_GUTTER;
-        let bottom = -window.y * 0.5 + BOTTOM_GUTTER;
-        assert!(layout.top() <= top, "the plot runs into the title");
+        let frame = Frame::of(window, SHEET);
+        let layout = ClusterLayout::compute(&frame);
         assert!(
-            layout.origin.y - layout.tick - 18.0 >= bottom,
-            "the tick labels run into the transport bar"
+            layout.top() <= frame.canvas.max.y,
+            "the plot runs into the title"
         );
-        assert!(layout.right() <= window.x * 0.5);
-        assert!(layout.origin.x >= -window.x * 0.5);
+        assert!(
+            layout.tick_line() >= frame.canvas.min.y,
+            "the x ticks run into the narration"
+        );
+        assert!(layout.right() <= frame.safe.max.x);
+        assert!(layout.origin.x >= frame.left());
+        // The ladder stops short of the column the statistics panel keeps.
+        let ladder = layout.panel.x + layout.panel_size.x;
+        assert!((ladder - (frame.safe.max.x - PANEL_CLEARANCE)).abs() < 0.01);
     }
 
     #[test]
@@ -866,7 +980,7 @@ mod tests {
             Vec2::new(1280.0, 720.0),
             Vec2::new(2560.0, 1440.0),
         ] {
-            let layout = ClusterLayout::compute(window);
+            let layout = ClusterLayout::compute(&Frame::of(window, SHEET));
             let a = layout.at(Point::new(0.0, 0.0));
             let b = layout.at(Point::new(5.0, 0.0));
             let c = layout.at(Point::new(0.0, 5.0));
@@ -876,7 +990,7 @@ mod tests {
 
     #[test]
     fn the_corners_of_the_data_square_land_on_the_plot_corners() {
-        let layout = ClusterLayout::compute(Vec2::new(1600.0, 900.0));
+        let layout = ClusterLayout::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET));
         assert!(layout.at(Point::new(0.0, 0.0)).distance(layout.origin) < 0.01);
         let top_right = Vec2::new(layout.right(), layout.top());
         assert!(layout.at(Point::new(5.0, 5.0)).distance(top_right) < 0.01);

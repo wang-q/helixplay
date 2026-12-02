@@ -8,12 +8,22 @@
 
 use bevy::prelude::*;
 use helixplay_core::msa::{EXAMPLES, MsaTrace};
+use helixsvg::Anchor;
 
 use crate::cli::Options;
+use crate::layout::{Frame, Sheet};
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Demo, Driver, Meta, Phase, Scene, ViewMarker};
+use crate::textgfx::{self, Face, Run};
 use crate::theme;
+
+/// One block of letters and the mark row under it: a stage.
+const SHEET: Sheet = Sheet::Stage;
+
+/// Width reserved at the right for the statistics panel: a twelve-column block
+/// would otherwise run under it.
+const PANEL_CLEARANCE: f32 = 300.0;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -27,7 +37,7 @@ pub static META: Meta = Meta {
         "已并好的一块按整体参与下一次比对",
         "A finished block is aligned as a whole, not row by row",
     ),
-    sheet: crate::layout::Sheet::Stage,
+    sheet: SHEET,
     category: crate::scene::Category::Multiple,
     aliases: &["msa", "multiple", "multi"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
@@ -73,6 +83,7 @@ pub struct State {
     index: usize,
     trace: MsaTrace,
     layout: MsaLayout,
+    window: Vec2,
     revision: u64,
 }
 
@@ -80,8 +91,9 @@ impl State {
     /// Builds the first example for the command line.
     pub fn new(_options: &Options) -> Self {
         let trace = EXAMPLES[0].trace(Default::default());
+        let window = Vec2::new(1600.0, 900.0);
         let layout = MsaLayout::compute(
-            Vec2::new(1600.0, 900.0),
+            &Frame::of(window, SHEET),
             trace.names.len(),
             trace.columns,
         );
@@ -89,6 +101,7 @@ impl State {
             index: 0,
             trace,
             layout,
+            window,
             revision: 0,
         }
     }
@@ -102,7 +115,7 @@ impl State {
     fn rebuild(&mut self) {
         self.trace = self.example().trace(Default::default());
         self.layout = MsaLayout::compute(
-            Vec2::new(1600.0, 900.0),
+            &Frame::of(self.window, SHEET),
             self.trace.names.len(),
             self.trace.columns,
         );
@@ -197,8 +210,12 @@ impl Driver for State {
     }
 
     fn build(&mut self, ctx: &mut BuildCtx) {
-        self.layout =
-            MsaLayout::compute(ctx.window, self.trace.names.len(), self.trace.columns);
+        self.window = ctx.window;
+        self.layout = MsaLayout::compute(
+            &Frame::of(ctx.window, SHEET),
+            self.trace.names.len(),
+            self.trace.columns,
+        );
         render(ctx, self.layout);
     }
 
@@ -302,33 +319,51 @@ pub struct MsaLayout {
 
 impl Default for MsaLayout {
     fn default() -> Self {
-        Self::compute(Vec2::new(1600.0, 900.0), 3, 12)
+        Self::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET), 3, 12)
     }
 }
 
 impl MsaLayout {
-    /// Fits the block into the window, leaving a row under it for the marks.
-    pub fn compute(window: Vec2, rows: usize, cols: usize) -> Self {
-        use crate::scene::{BOTTOM_GUTTER, TOP_GUTTER};
-        let avail_w = (window.x - GUTTER - 120.0).max(120.0);
-        let avail_h = (window.y - TOP_GUTTER - BOTTOM_GUTTER).max(120.0);
+    /// Fits the block into the canvas, leaving a row under it for the marks.
+    ///
+    /// The block is the picture, so it takes the canvas rather than the stage.
+    /// It stays centred on the page; the width it may take is bounded by what
+    /// is left of the statistics panel, and that bound is what stops a wide
+    /// block from running under it.
+    pub fn compute(frame: &Frame, rows: usize, cols: usize) -> Self {
+        let canvas = frame.canvas;
+        // Half the page, less the column the statistics panel keeps: the block
+        // is centred, so this is how far its edge may reach.
+        let half = (frame.safe.max.x - PANEL_CLEARANCE).max(120.0);
+        let avail_w = (2.0 * half).max(120.0);
+        let avail_h = canvas.height().max(120.0);
         let cell = (avail_w / cols.max(1) as f32)
             .min(avail_h / (rows as f32 + 2.0))
             .clamp(16.0, 80.0);
         let block_w = cols.max(1) as f32 * cell;
-        // Block plus its mark row, centred in the band between the title block
-        // and the caption, so a four-row scene does not float near the top. The
-        // mark row is drawn at `rows + 0.6` cells (see `mark_pos`), so anything
-        // taller than that is empty space the block pays for by moving up.
+        // Block plus its mark row, centred in the canvas, so a four-row scene
+        // does not float near the top. The mark row is drawn at `rows + 0.6`
+        // cells (see `mark_pos`), so anything taller than that is empty space
+        // the block pays for by moving up.
         let group_h = (rows.max(1) as f32 + 0.7) * cell;
         Self {
             cell,
             text: (cell * 0.50).clamp(9.0, 26.0),
-            left: -(block_w + GUTTER) * 0.5 + GUTTER,
-            top: window.y * 0.5 - TOP_GUTTER - (avail_h - group_h) * 0.5,
+            left: canvas.center().x - block_w * 0.5,
+            top: canvas.center().y + group_h * 0.5,
             rows: rows.max(1),
             cols: cols.max(1),
         }
+    }
+
+    /// Font size of a row name.
+    pub fn name_size(&self) -> f32 {
+        self.text * 0.85
+    }
+
+    /// Font size of a conservation mark.
+    pub fn mark_size(&self) -> f32 {
+        self.text * 0.9
     }
 
     /// Centre of the cell at `(row, col)`.
@@ -377,6 +412,11 @@ pub enum Part {
 /// Block fill, so the merged rows read as one shape.
 const CELL: Color = Color::srgba(0.075, 0.095, 0.130, 0.85);
 
+/// The baseline of a run whose ink is centred on `at`.
+fn centred(at: Vec2, face: Face, size: f32) -> Vec2 {
+    Vec2::new(at.x, textgfx::baseline_of_middle(at.y, face, size))
+}
+
 /// Spawns the block, the names, the mark row and the sweep bar.
 fn render(ctx: &mut BuildCtx, layout: MsaLayout) {
     let size = Vec2::splat(layout.cell * 0.92);
@@ -390,63 +430,47 @@ fn render(ctx: &mut BuildCtx, layout: MsaLayout) {
                 Cell { row, col },
                 ViewMarker::Msa,
             ));
-            ctx.commands.spawn((
-                Text2d::new(""),
-                TextFont {
-                    font: ctx.mono.clone().into(),
-                    font_size: layout.text.into(),
-                    ..default()
-                },
-                TextColor(theme::TEXT),
-                Transform::from_xyz(center.x, center.y, 1.0),
-                Part::Glyph { row, col },
-                ViewMarker::Msa,
-            ));
+            Run::new("", Face::Mono, layout.text, theme::TEXT).draw(
+                ctx,
+                centred(center, Face::Mono, layout.text),
+                Anchor::Center,
+                (Part::Glyph { row, col }, ViewMarker::Msa),
+            );
         }
         let name = layout.name_pos(row);
-        ctx.commands.spawn((
-            Text2d::new(""),
-            TextFont {
-                font: ctx.mono.clone().into(),
-                font_size: (layout.text * 0.85).into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_SECONDARY),
-            Transform::from_xyz(name.x, name.y, 1.0),
-            Part::Name { row },
-            ViewMarker::Msa,
-        ));
+        let name_size = layout.name_size();
+        Run::new("", Face::Mono, name_size, theme::TEXT_SECONDARY).draw(
+            ctx,
+            centred(name, Face::Mono, name_size),
+            Anchor::West,
+            (Part::Name { row }, ViewMarker::Msa),
+        );
     }
 
     for col in 0..layout.cols {
         let pos = layout.mark_pos(col);
-        ctx.commands.spawn((
-            Text2d::new(""),
-            TextFont {
-                font: ctx.mono.clone().into(),
-                font_size: (layout.text * 0.9).into(),
-                ..default()
-            },
-            TextColor(theme::MATCH),
-            Transform::from_xyz(pos.x, pos.y, 1.0),
-            Part::Mark { col },
-            ViewMarker::Msa,
-        ));
+        let mark_size = layout.mark_size();
+        Run::new("", Face::Ui, mark_size, theme::MATCH).draw(
+            ctx,
+            centred(pos, Face::Ui, mark_size),
+            Anchor::Center,
+            (Part::Mark { col }, ViewMarker::Msa),
+        );
     }
 
     // Name the mark row once, in the gutter it belongs to.
     let marks = layout.mark_pos(0);
-    ctx.commands.spawn((
-        Text2d::new(MARKS.get(ctx.lang)),
-        TextFont {
-            font: ctx.font.clone().into(),
-            font_size: (layout.text * 0.85).into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Transform::from_xyz(marks.x - GUTTER, marks.y, 1.0),
+    let name_size = layout.name_size();
+    Run::new(MARKS.get(ctx.lang), Face::Ui, name_size, theme::TEXT_DIM).draw(
+        ctx,
+        centred(
+            Vec2::new(marks.x - GUTTER + 8.0, marks.y),
+            Face::Ui,
+            name_size,
+        ),
+        Anchor::West,
         ViewMarker::Msa,
-    ));
+    );
 }
 
 /// Repaints the block for the current tick.
@@ -510,8 +534,14 @@ pub fn sync(
                     Some(_) => theme::TEXT,
                 };
                 let center = layout.cell_center(row, col);
-                transform.translation.x = center.x;
-                transform.translation.y = center.y;
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Mono,
+                    centred(center, Face::Mono, layout.text),
+                    Anchor::Center,
+                    layout.text,
+                );
             }
             Part::Name { row } => {
                 let wanted = trace.names.get(row).cloned().unwrap_or_default();
@@ -526,8 +556,15 @@ pub fn sync(
                     theme::TEXT_DIM
                 };
                 let pos = layout.name_pos(row);
-                transform.translation.x = pos.x;
-                transform.translation.y = pos.y;
+                let size = layout.name_size();
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Mono,
+                    centred(pos, Face::Mono, size),
+                    Anchor::West,
+                    size,
+                );
             }
             Part::Mark { col } => {
                 let shown = col < lit;
@@ -547,8 +584,17 @@ pub fn sync(
                     theme::TEXT_DIM
                 };
                 let pos = layout.mark_pos(col);
-                transform.translation.x = pos.x;
-                transform.translation.y = pos.y;
+                let size = layout.mark_size();
+                // The mark is `*` or a middle dot: the mono face has
+                // neither, so this row is set in the UI face.
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Ui,
+                    centred(pos, Face::Ui, size),
+                    Anchor::Center,
+                    size,
+                );
             }
         }
     }
@@ -573,39 +619,41 @@ mod tests {
 
     #[test]
     fn the_block_fits_the_window() {
-        let window = Vec2::new(1600.0, 900.0);
-        let layout = MsaLayout::compute(window, 4, 14);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let layout = MsaLayout::compute(&frame, 4, 14);
         let right = layout.left + layout.cols as f32 * layout.cell;
         let bottom = layout.top - layout.rows as f32 * layout.cell;
-        assert!(right - layout.left + GUTTER <= window.x);
-        assert!(right < window.x * 0.5);
+        assert!(right - layout.left + GUTTER <= frame.safe.width());
+        assert!(
+            right <= frame.safe.max.x - PANEL_CLEARANCE + 0.5,
+            "the block runs under the statistics panel"
+        );
+        assert!(layout.name_pos(0).x >= frame.left());
         assert!(layout.cell >= 16.0);
         assert!(layout.mark_pos(0).y < bottom);
         assert!(layout.name_pos(0).x < layout.left);
     }
 
-    /// The block and its mark row are centred in the band between the title and
-    /// the caption. Modelling the mark row taller than it is drawn would push
-    /// the whole block up by half a cell.
+    /// The block and its mark row are centred in the canvas. Modelling the mark
+    /// row taller than it is drawn would push the whole block up by half a cell.
     #[test]
-    fn the_block_sits_centred_between_the_title_and_the_caption() {
-        use crate::scene::{BOTTOM_GUTTER, TOP_GUTTER};
-
-        let band = (BOTTOM_GUTTER - TOP_GUTTER) * 0.5;
-        let window = Vec2::new(1600.0, 900.0);
-        for rows in [4, 5] {
-            let layout = MsaLayout::compute(window, rows, 11);
+    fn the_block_sits_centred_in_the_canvas() {
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let middle = frame.canvas.center().y;
+        for rows in [3, 4, 5] {
+            let layout = MsaLayout::compute(&frame, rows, 11);
             let centre = (layout.top + layout.mark_pos(0).y) * 0.5;
             assert!(
-                (centre - band).abs() < layout.cell * 0.15,
-                "{window:?} rows {rows}: group centre {centre} vs band centre {band}"
+                (centre - middle).abs() < layout.cell * 0.15,
+                "rows {rows}: group centre {centre} vs canvas centre {middle}"
             );
         }
     }
 
     #[test]
     fn columns_stay_in_order_and_rows_go_down() {
-        let layout = MsaLayout::compute(Vec2::new(1600.0, 900.0), 4, 12);
+        let layout =
+            MsaLayout::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET), 4, 12);
         assert!(layout.cell_center(0, 1).x > layout.cell_center(0, 0).x);
         assert!(layout.cell_center(1, 0).y < layout.cell_center(0, 0).y);
         assert!((layout.mark_pos(3).y - (layout.top - 4.6 * layout.cell)).abs() < 1e-3);

@@ -7,17 +7,20 @@
 //! alignment would have taken far longer to reach.
 
 use bevy::prelude::*;
+use helixsvg::Anchor;
 
 use helixplay_core::dotplot::{EXAMPLES, Example, MIN_SPAN, Params};
 
 use crate::cli::Options;
+use crate::layout::{Frame, Sheet};
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
-use crate::scene::{
-    BOTTOM_GUTTER, BuildCtx, Demo, Driver, Knob, Meta, Phase, Scene, TOP_GUTTER,
-    ViewMarker,
-};
+use crate::scene::{BuildCtx, Demo, Driver, Knob, Meta, Phase, Scene, ViewMarker};
+use crate::textgfx::{self, Face, Run};
 use crate::theme;
+
+/// One matrix with its two axes, and one line under it: a stage.
+const SHEET: Sheet = Sheet::Stage;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -31,7 +34,7 @@ pub static META: Meta = Meta {
         "两条序列当坐标轴，点连成线的地方才值得比",
         "Two sequences as axes: the dots that line up are worth aligning",
     ),
-    sheet: crate::layout::Sheet::Stage,
+    sheet: SHEET,
     category: crate::scene::Category::Pairwise,
     aliases: &["dotplot", "dot", "seed", "seeds", "blast"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3, HANDOUT_4],
@@ -73,11 +76,12 @@ const BEST: Phrase = Phrase::new("最好的一段", "the best stretch");
 const GAP: f32 = 3.0;
 /// Room above the matrix for the target's letters.
 const AXIS_BAND: f32 = 30.0;
-/// Room below the matrix for the caption.
+/// Space left of the matrix for the query's letters.
+const GUTTER: f32 = 60.0;
+/// Band under the matrix for the caption. The matrix reaches the bottom of the
+/// canvas, so this line stays inside the picture rather than on a footer the
+/// picture would have to leave room for.
 const CAPTION_BAND: f32 = 48.0;
-/// Extra shift left; the statistics panel only fills the top-right corner, so
-/// the matrix sits on the centre line.
-const PANEL_CLEARANCE: f32 = 0.0;
 
 /// Where everything sits for the current example.
 #[derive(Clone, Copy, Debug)]
@@ -90,31 +94,35 @@ pub struct Layout {
     pub first: Vec2,
     /// Font size of a residue.
     pub letter: f32,
-    /// Where the caption line sits.
+    /// Baseline of the caption line, at the page's left edge.
     pub caption: Vec2,
 }
 
 impl Default for Layout {
     fn default() -> Self {
-        Self::compute(Vec2::new(1600.0, 900.0), 20, 16)
+        Self::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET), 20, 16)
     }
 }
 
 impl Layout {
     /// Fits `rows` query bases against `columns` target bases.
-    pub fn compute(window: Vec2, rows: usize, columns: usize) -> Self {
-        let band = 450.0 - TOP_GUTTER + 450.0 - BOTTOM_GUTTER;
+    ///
+    /// The matrix is a picture whose height the rows set, so it takes the
+    /// canvas: the stage proper would leave it a third of the page too short
+    /// for the twenty rows the examples have.
+    pub fn compute(frame: &Frame, rows: usize, columns: usize) -> Self {
+        let canvas = frame.canvas;
         let rows = rows.max(1) as f32;
         let columns = columns.max(1) as f32;
-        let vertical = (band - AXIS_BAND - CAPTION_BAND) / rows;
-        let horizontal = (window.x - 300.0).clamp(320.0, 900.0) / columns;
+        let vertical = (canvas.height() - AXIS_BAND - CAPTION_BAND) / rows;
+        let horizontal = (canvas.width() - GUTTER) / columns;
         let step = vertical.min(horizontal).clamp(9.0, 32.0);
         let cell = Vec2::splat(step - GAP);
         let width = columns * step - GAP;
         let height = rows * step - GAP;
         let first = Vec2::new(
-            -width * 0.5 + cell.x * 0.5 - PANEL_CLEARANCE,
-            45.0 + height * 0.5 - cell.y * 0.5,
+            canvas.center().x - width * 0.5 + cell.x * 0.5,
+            canvas.min.y + CAPTION_BAND + height - cell.y * 0.5,
         );
         Self {
             cell,
@@ -122,8 +130,8 @@ impl Layout {
             first,
             letter: (cell.x * 0.62).clamp(9.0, 20.0),
             caption: Vec2::new(
-                first.x + width * 0.5 - cell.x,
-                first.y - height - CAPTION_BAND * 0.5,
+                first.x - cell.x * 0.5,
+                canvas.min.y + CAPTION_BAND * 0.5,
             ),
         }
     }
@@ -419,7 +427,7 @@ impl Driver for State {
 
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.layout = Layout::compute(
-            ctx.window,
+            &Frame::of(ctx.window, SHEET),
             self.trace.query().len(),
             self.trace.target().len(),
         );
@@ -465,27 +473,34 @@ fn scored(score: i32, lang: Lang) -> String {
     }
 }
 
+/// Font size of the caption line under the matrix.
+const CAPTION_TEXT: f32 = 16.0;
+
+/// The baseline of a letter whose ink is centred on `at`.
+fn letter_line(at: Vec2, size: f32) -> Vec2 {
+    Vec2::new(at.x, textgfx::baseline_of_middle(at.y, Face::Mono, size))
+}
+
 /// Spawns the matrix, its two axes and the caption.
 fn render(
     ctx: &mut BuildCtx,
     layout: Layout,
     trace: &helixplay_core::dotplot::DotTrace,
 ) {
-    let mono = ctx.mono.clone();
     for row in 0..trace.query().len() {
         let at = layout.query_label(row);
-        ctx.commands.spawn((
-            Text2d::new(String::from(trace.query()[row] as char)),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: layout.letter.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Transform::from_xyz(at.x, at.y, 2.0),
-            Part::Query(row),
-            ViewMarker::DotPlot,
-        ));
+        Run::new(
+            &String::from(trace.query()[row] as char),
+            Face::Mono,
+            layout.letter,
+            theme::TEXT_DIM,
+        )
+        .draw(
+            ctx,
+            letter_line(at, layout.letter),
+            Anchor::East,
+            (Part::Query(row), ViewMarker::DotPlot),
+        );
         for column in 0..trace.target().len() {
             let at = layout.cell_at(row, column);
             ctx.commands.spawn((
@@ -498,31 +513,25 @@ fn render(
     }
     for column in 0..trace.target().len() {
         let at = layout.target_label(column);
-        ctx.commands.spawn((
-            Text2d::new(String::from(trace.target()[column] as char)),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: layout.letter.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Transform::from_xyz(at.x, at.y, 2.0),
-            Part::Target(column),
-            ViewMarker::DotPlot,
-        ));
+        Run::new(
+            &String::from(trace.target()[column] as char),
+            Face::Mono,
+            layout.letter,
+            theme::TEXT_DIM,
+        )
+        .draw(
+            ctx,
+            letter_line(at, layout.letter),
+            Anchor::Center,
+            (Part::Target(column), ViewMarker::DotPlot),
+        );
     }
-    ctx.commands.spawn((
-        Text2d::new(""),
-        TextFont {
-            font: ctx.font.clone().into(),
-            font_size: 20.0.into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_SECONDARY),
-        Transform::from_xyz(0.0, 0.0, 2.0),
-        Part::Caption,
-        ViewMarker::DotPlot,
-    ));
+    Run::new("", Face::Ui, CAPTION_TEXT, theme::TEXT_SECONDARY).draw(
+        ctx,
+        layout.caption,
+        Anchor::West,
+        (Part::Caption, ViewMarker::DotPlot),
+    );
 }
 
 /// Repaints the dots, the pair bands and the caption.
@@ -549,21 +558,32 @@ pub fn sync(
     }
 
     let caption = caption(state, tick, loc.lang);
+    let layout = state.layout;
     for (part, mut text, mut color, mut transform) in &mut parts {
         match part {
             Part::Query(row) => {
-                let at = state.layout.query_label(*row);
-                transform.translation.x = at.x;
-                transform.translation.y = at.y;
+                let at = layout.query_label(*row);
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Mono,
+                    letter_line(at, layout.letter),
+                    Anchor::East,
+                    layout.letter,
+                );
             }
             Part::Target(column) => {
-                let at = state.layout.target_label(*column);
-                transform.translation.x = at.x;
-                transform.translation.y = at.y;
+                let at = layout.target_label(*column);
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Mono,
+                    letter_line(at, layout.letter),
+                    Anchor::Center,
+                    layout.letter,
+                );
             }
             Part::Caption => {
-                transform.translation.x = state.layout.caption.x;
-                transform.translation.y = state.layout.caption.y;
                 if text.0 != caption {
                     text.0 = caption.clone();
                 }
@@ -644,7 +664,7 @@ mod tests {
     use super::*;
 
     fn layout() -> Layout {
-        Layout::compute(Vec2::new(1600.0, 900.0), 20, 16)
+        Layout::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET), 20, 16)
     }
 
     #[test]
@@ -666,15 +686,16 @@ mod tests {
 
     #[test]
     fn the_matrix_stays_clear_of_the_panels() {
-        let layout = layout();
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let layout = Layout::compute(&frame, 20, 16);
         let left = layout.cell_at(0, 0).x - layout.cell.x * 0.5;
         let right = layout.cell_at(0, 15).x + layout.cell.x * 0.5;
         let top = layout.cell_at(0, 0).y + layout.cell.y * 0.5;
         let bottom = layout.cell_at(19, 0).y - layout.cell.y * 0.5;
         assert!(right < 520.0, "matrix runs under the statistics panel");
-        assert!(left > -800.0);
-        assert!(top < 450.0 - TOP_GUTTER + AXIS_BAND + 1.0);
-        assert!(bottom > -450.0 + BOTTOM_GUTTER - 1.0);
+        assert!(left > frame.left());
+        assert!(top + AXIS_BAND <= frame.canvas.max.y + 1.0);
+        assert!(bottom >= frame.canvas.min.y);
         assert!(layout.caption.y < bottom);
     }
 
