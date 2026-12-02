@@ -8,13 +8,15 @@
 //! the fragment chips underneath lose the lengths a bracket just consumed.
 
 use bevy::prelude::*;
-use bevy::sprite::Anchor;
 use helixplay_core::digest::{self, DigestTrace, StepKind};
+use helixsvg::Anchor;
 
 use crate::cli::Options;
+use crate::layout::{Frame, Sheet};
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
+use crate::textgfx::{self, Face, Run};
 use crate::theme;
 
 /// What the gallery and the subtitle call this scene.
@@ -253,9 +255,10 @@ impl Driver for State {
 
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.layout = DigestLayout::compute(
-            ctx.window,
+            &Frame::of(ctx.window, Sheet::Stage),
             self.trace.width,
             self.trace.fragments.len(),
+            self.trace.site_count(),
         );
         render(ctx, &self.trace, self.layout);
     }
@@ -302,31 +305,58 @@ pub struct DigestLayout {
 
 impl Default for DigestLayout {
     fn default() -> Self {
-        Self::compute(Vec2::new(1600.0, 900.0), 10, 10)
+        Self::compute(
+            &Frame::of(Vec2::new(1600.0, 900.0), Sheet::Stage),
+            10,
+            10,
+            4,
+        )
     }
 }
 
 impl DigestLayout {
-    /// Spans the strand across the window and stacks the readings around it.
-    pub fn compute(window: Vec2, width: u32, chips: usize) -> Self {
-        let span = (window.x * 0.74).clamp(320.0, 1180.0);
+    /// Spans the strand across the stage and stacks the readings around it.
+    ///
+    /// This screen does have something under the picture: the verdict on the
+    /// move and the running count, which are the two footer lines every other
+    /// screen writes there. So the picture takes the stage and the numbers stop
+    /// above the first of those lines.
+    pub fn compute(frame: &Frame, width: u32, chips: usize, sites: usize) -> Self {
+        let stage = frame.stage;
+        let left = frame.left() + 64.0;
+        let right = (stage.max.x - 64.0).max(left + 200.0);
+        let span = right - left;
         let scale = span / width.max(1) as f32;
-        let chip_step = (span / (chips + 1).max(2) as f32).min(66.0);
-        let chip_w = (chip_step - 8.0).clamp(24.0, 58.0);
-        let chip_block = chips.max(1) as f32 * chip_step - (chip_step - chip_w);
+        // The missing length gets a slot past the last chip, so the row is
+        // measured with one extra slot rather than discovered to overflow.
+        let slot_step = (span / (chips + 1).max(2) as f32).min(66.0);
+        let chip_w = (slot_step - 8.0).clamp(24.0, 58.0);
+        let row = chips.max(1) as f32 * slot_step + chip_w;
+        let centre = (left + right) * 0.5;
+        // The stack is chip row, number line, and one bracket per site above
+        // it. It is centred in the stage as a block, but the *line* is what
+        // stays put: the block height depends on how many sites the answer has,
+        // not on how many brackets this particular tick draws.
+        let above = 52.0 + sites.saturating_sub(2) as f32 * 26.0 + 20.0;
+        let below = 84.0;
+        let slack = (stage.height() - above - below).max(0.0);
+        let line_y = (stage.min.y + below + slack * 0.5).min(stage.max.y - above);
+        let chip_y = line_y - 52.0;
         Self {
-            origin_x: -span * 0.5,
+            origin_x: left,
             scale,
-            line_y: -10.0,
-            label_y: 24.0,
-            bar_y: 60.0,
+            line_y,
+            label_y: line_y + 26.0,
+            bar_y: line_y + 52.0,
             bar_step: 26.0,
             chip: Vec2::new(chip_w, 32.0),
-            chip_step,
-            chip_x: -chip_block * 0.5 + chip_w * 0.5,
-            chip_y: -110.0,
-            caption_y: -186.0,
-            caption_step: 32.0,
+            chip_step: slot_step,
+            chip_x: centre - row * 0.5 + chip_w * 0.5,
+            chip_y,
+            caption_y: frame.foot.strip,
+            // The two lines sit at the frame's first two footers: the verdict
+            // right under the picture, the running count under that.
+            caption_step: frame.foot.strip - frame.foot.note,
             text: (scale * 0.2).clamp(12.0, 22.0),
         }
     }
@@ -373,99 +403,84 @@ pub enum Part {
 
 /// Spawns the site labels, the bracket lengths, the chips and the captions.
 fn render(ctx: &mut BuildCtx, trace: &DigestTrace, layout: DigestLayout) {
-    let mono = ctx.mono.clone();
+    let site_size = layout.text;
+    let bar_size = (layout.text * 0.72).clamp(10.0, 15.0);
+    let chip_size = (layout.text * 0.78).clamp(11.0, 17.0);
+    let caption_size = (layout.text * 0.68).clamp(12.0, 18.0);
+
     for index in 0..trace.site_count() {
-        ctx.commands.spawn((
-            Text2d::new(""),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: layout.text.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_SECONDARY),
-            Transform::from_xyz(0.0, layout.label_y, 1.0),
-            Part::Site { index },
-            ViewMarker::Digest,
-        ));
-        ctx.commands.spawn((
-            Text2d::new(""),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: (layout.text * 0.72).clamp(10.0, 15.0).into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(0.0, 0.0, 1.0),
-            Part::Bar { index },
-            ViewMarker::Digest,
-        ));
+        Run::new("", Face::Mono, site_size, theme::TEXT_SECONDARY).draw(
+            ctx,
+            Vec2::new(
+                0.0,
+                textgfx::baseline_of_middle(layout.label_y, Face::Mono, site_size),
+            ),
+            Anchor::Center,
+            (Part::Site { index }, ViewMarker::Digest),
+        );
+        Run::new("", Face::Mono, bar_size, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::new(
+                0.0,
+                textgfx::baseline_of_middle(
+                    layout.bar_y + index as f32 * layout.bar_step + 10.0,
+                    Face::Mono,
+                    bar_size,
+                ),
+            ),
+            Anchor::West,
+            (Part::Bar { index }, ViewMarker::Digest),
+        );
     }
 
-    ctx.commands.spawn((
-        Text2d::new(""),
-        TextFont {
-            font: mono.clone().into(),
-            font_size: layout.text.into(),
-            ..default()
-        },
-        TextColor(theme::WARM),
-        Transform::from_xyz(0.0, layout.label_y, 1.0),
-        Part::Candidate,
-        ViewMarker::Digest,
-    ));
+    Run::new("", Face::Mono, site_size, theme::WARM).draw(
+        ctx,
+        Vec2::new(
+            0.0,
+            textgfx::baseline_of_middle(layout.label_y, Face::Mono, site_size),
+        ),
+        Anchor::Center,
+        (Part::Candidate, ViewMarker::Digest),
+    );
 
     for index in 0..trace.fragments.len() {
         let pos = layout.chip_pos(index);
-        ctx.commands.spawn((
-            Text2d::new(""),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: (layout.text * 0.78).clamp(11.0, 17.0).into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_SECONDARY),
-            Transform::from_xyz(pos.x, pos.y, 1.0),
-            Part::Chip { index },
-            ViewMarker::Digest,
-        ));
+        Run::new("", Face::Mono, chip_size, theme::TEXT_SECONDARY).draw(
+            ctx,
+            Vec2::new(
+                pos.x,
+                textgfx::baseline_of_middle(layout.chip_y, Face::Mono, chip_size),
+            ),
+            Anchor::Center,
+            (Part::Chip { index }, ViewMarker::Digest),
+        );
     }
 
-    ctx.commands.spawn((
-        Text2d::new(""),
-        TextFont {
-            font: mono.clone().into(),
-            font_size: (layout.text * 0.78).clamp(11.0, 17.0).into(),
-            ..default()
-        },
-        TextColor(theme::MISS),
-        Transform::from_xyz(0.0, layout.chip_y, 1.0),
-        Part::Gap,
-        ViewMarker::Digest,
-    ));
+    // `缺 1` is Chinese in the mono face, which has no CJK: the label is set in
+    // the UI face and sits above the slot, where the slot is too narrow to hold
+    // it (LESSONS §86).
+    Run::new("", Face::Ui, chip_size * 0.9, theme::MISS).draw(
+        ctx,
+        Vec2::new(0.0, layout.chip_y + 28.0),
+        Anchor::East,
+        (Part::Gap, ViewMarker::Digest),
+    );
 
     for slot in 0..2 {
-        ctx.commands.spawn((
-            Text2d::new(""),
-            TextFont {
-                font: ctx.font.clone().into(),
-                font_size: (layout.text * 0.68).clamp(12.0, 18.0).into(),
-                ..default()
-            },
-            TextColor(if slot == 0 {
-                theme::TEXT_SECONDARY
-            } else {
-                theme::TEXT_DIM
-            }),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(
+        let colour = if slot == 0 {
+            theme::TEXT_SECONDARY
+        } else {
+            theme::TEXT_DIM
+        };
+        Run::new("", Face::Ui, caption_size, colour).draw(
+            ctx,
+            Vec2::new(
                 layout.origin_x,
                 layout.caption_y - slot as f32 * layout.caption_step,
-                1.0,
             ),
-            Part::Caption { slot },
-            ViewMarker::Digest,
-        ));
+            Anchor::West,
+            (Part::Caption { slot }, ViewMarker::Digest),
+        );
     }
 }
 
@@ -665,6 +680,9 @@ pub fn sync(
 
     // Lengths this step handed back to the multiset, so their chips light up.
     let mut given_back = step.map(|step| step.taken.clone()).unwrap_or_default();
+    let site_size = layout.text;
+    let bar_size = (layout.text * 0.72).clamp(10.0, 15.0);
+    let chip_size = (layout.text * 0.78).clamp(11.0, 17.0);
 
     for (part, mut text, mut color, mut transform) in &mut parts {
         match *part {
@@ -672,10 +690,24 @@ pub fn sync(
                 let value = points.get(index).copied();
                 let line = value.map_or_else(String::new, |value| value.to_string());
                 if text.0 != line {
-                    text.0 = line;
+                    text.0 = line.clone();
                 }
                 if let Some(value) = value {
-                    transform.translation.x = layout.x_of(value);
+                    textgfx::place(
+                        &mut transform,
+                        &line,
+                        Face::Mono,
+                        Vec2::new(
+                            layout.x_of(value),
+                            textgfx::baseline_of_middle(
+                                layout.label_y,
+                                Face::Mono,
+                                site_size,
+                            ),
+                        ),
+                        Anchor::Center,
+                        site_size,
+                    );
                 }
                 color.0 = if step.map(|step| step.kind) == Some(StepKind::Place)
                     && step.and_then(|step| step.at) == value
@@ -689,24 +721,50 @@ pub fn sync(
                 let bar = bars.get(index);
                 let line = bar.map_or_else(String::new, |bar| bar.2.to_string());
                 if text.0 != line {
-                    text.0 = line;
+                    text.0 = line.clone();
                 }
                 if let Some((from, to, _, color_of, _)) = bar {
                     // Hug the left end of the bracket: every length then starts
                     // at the same column, so a stack of five stays readable.
-                    transform.translation.x = from.min(*to) + 5.0;
-                    transform.translation.y =
-                        layout.bar_y + index as f32 * layout.bar_step + 10.0;
+                    textgfx::place(
+                        &mut transform,
+                        &line,
+                        Face::Mono,
+                        Vec2::new(
+                            from.min(*to) + 5.0,
+                            textgfx::baseline_of_middle(
+                                layout.bar_y + index as f32 * layout.bar_step + 10.0,
+                                Face::Mono,
+                                bar_size,
+                            ),
+                        ),
+                        Anchor::West,
+                        bar_size,
+                    );
                     color.0 = *color_of;
                 }
             }
             Part::Candidate => {
                 let line = candidate.map_or_else(String::new, |at| at.to_string());
                 if text.0 != line {
-                    text.0 = line;
+                    text.0 = line.clone();
                 }
                 if let Some(at) = candidate {
-                    transform.translation.x = layout.x_of(at);
+                    textgfx::place(
+                        &mut transform,
+                        &line,
+                        Face::Mono,
+                        Vec2::new(
+                            layout.x_of(at),
+                            textgfx::baseline_of_middle(
+                                layout.label_y,
+                                Face::Mono,
+                                site_size,
+                            ),
+                        ),
+                        Anchor::Center,
+                        site_size,
+                    );
                 }
             }
             Part::Chip { index } => {
@@ -742,10 +800,17 @@ pub fn sync(
                     format!("{} {distance}", MISSING.get(lang))
                 });
                 if text.0 != line {
-                    text.0 = line;
+                    text.0 = line.clone();
                 }
                 if let Some((pos, _)) = gap_slot {
-                    transform.translation.x = pos.x;
+                    textgfx::place(
+                        &mut transform,
+                        &line,
+                        Face::Ui,
+                        Vec2::new(pos.x + layout.chip.x * 0.5, layout.chip_y + 28.0),
+                        Anchor::East,
+                        chip_size * 0.9,
+                    );
                 }
             }
             Part::Caption { slot } => {
@@ -771,15 +836,15 @@ mod tests {
 
     #[test]
     fn the_strand_spans_the_window_without_touching_the_edges() {
-        let window = Vec2::new(1600.0, 900.0);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), Sheet::Stage);
         for width in [6u32, 11, 20] {
-            let layout = DigestLayout::compute(window, width, 10);
+            let layout = DigestLayout::compute(&frame, width, 10, 4);
             assert_eq!(layout.x_of(0), layout.origin_x);
             let right = layout.x_of(width);
             assert!(right > layout.x_of(0), "width {width} runs backwards");
             assert!(
-                right <= window.x * 0.5,
-                "width {width} runs off the window: {right}"
+                right <= frame.stage.max.x,
+                "width {width} runs off the stage: {right}"
             );
             assert!(layout.x_of(1) > layout.x_of(0));
         }
@@ -787,21 +852,33 @@ mod tests {
 
     #[test]
     fn every_chip_slot_stays_inside_the_window() {
-        let window = Vec2::new(1600.0, 900.0);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), Sheet::Stage);
         for entry in digest::EXAMPLES {
-            let layout = DigestLayout::compute(window, 20, entry.fragments.len());
+            let layout = DigestLayout::compute(&frame, 20, entry.fragments.len(), 4);
             let last = layout.chip_pos(entry.fragments.len());
             assert!(
-                last.x + layout.chip.x * 0.5 <= window.x * 0.5,
+                last.x + layout.chip.x * 0.5 <= frame.stage.max.x,
                 "{} runs off the right edge",
                 entry.id
             );
             assert!(
-                layout.chip_pos(0).x - layout.chip.x * 0.5 >= -window.x * 0.5,
+                layout.chip_pos(0).x - layout.chip.x * 0.5 >= frame.left(),
                 "{} runs off the left edge",
                 entry.id
             );
         }
+    }
+
+    #[test]
+    fn the_verdict_and_the_count_are_the_frame_s_footer() {
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), Sheet::Stage);
+        let layout = DigestLayout::compute(&frame, 10, 10, 4);
+        assert!((layout.caption_y - frame.foot.strip).abs() < 1e-4);
+        assert!((layout.caption_y - layout.caption_step - frame.foot.note).abs() < 1e-4);
+        // The chips and their brackets all sit above the verdict.
+        assert!(layout.chip_y - layout.chip.y * 0.5 > layout.caption_y + 12.0);
+        assert!(layout.bar_y > layout.line_y);
+        assert!(layout.line_y > layout.chip_y);
     }
 
     #[test]

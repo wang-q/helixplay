@@ -12,19 +12,21 @@
 五十一屏、十类、每屏一张讲义卡；`fmt` / `clippy -D warnings` / 全量测试三条闸门全绿，
 屏上的数字与讲义里的事实按 `trace` 逐条对过一遍（2026-12-01 收口那一轮）。**讲义这一轴走完了**：
 十九讲读完，四个教学点全部落地（`REFERENCE.md` §2.15）；`pgr` 与 `nwr` 里能搬的都搬完了
-（清单在 §1.1 末段）。**画图的底子这一轴正在走**：版式层已覆盖三十七屏，还剩十四屏是硬编码
+（清单在 §1.1 末段）。**画图的底子这一轴正在走**：版式层已覆盖四十屏，还剩十一屏是硬编码
 坐标（清单与判据见 §1.0 末段）。网页包 `dist-web/` 是 2026-12-02 02:35 编的
-（`tools/build_wasm.ps1 -Release`），编到 `lambda` 为止；之后二十四屏（`phred` / `phase` /
+（`tools/build_wasm.ps1 -Release`），编到 `lambda` 为止；之后二十七屏（`phred` / `phase` /
 `hwe` / `bwt` / `permutation` / `linkage` / `fdr` / `likelihood` / `evalue` / `blosum` /
 `hmm` / `dnds` / `matrix` / `ld` / `coalescent` / `cluster` / `dotplot` / `msa` / `motif` /
-`kmer` / `sketch` / `taxonomy` / `tree` / `net`）的改动还没进包。浏览器里用户已手工看过几屏，
+`kmer` / `sketch` / `taxonomy` / `tree` / `net` / `digest` / `automaton` / `poa`）的改动
+还没进包。浏览器里用户已手工看过几屏，
 不逐屏验收——场景还在完善，网页验收排在场景之后（§1.2 第一条）。
 
 **重心换了（2026-12-01，用户定）**：下一步不是再开算法屏，是先把画图的底子补上——图元、
 上下标、数学公式、演化树的画法。为此新开通用 crate `helixsvg` 与命令行 `hxs`，见 §1.0。
 
-**最近一笔是版式这一批**：`taxonomy` / `tree` / `net` 三屏（树与名单、矩阵与树形、层级与
-队列，见 §1.0 末段），排在前面的三笔是 `89d2c6f`（`motif` / `kmer` / `sketch`）、
+**最近一笔是版式这一批**：`digest` / `automaton` / `poa` 三屏（片段与树、树加读入行、
+表退场换图，见 §1.0 末段，还没 commit 的那一笔就是它）；再往前是 `dc4b7ae`（`taxonomy` /
+`tree` / `net`）、`89d2c6f`（`motif` / `kmer` / `sketch`）、
 `159defa`（`cluster` / `dotplot` / `msa`）与 `2dfecb6`（`blosum` / `hmm` / `dnds` /
 `matrix` / `ld` / `coalescent`）、`56bb424`（`fdr` / `likelihood` / `evalue`）；同一批往前是
 `34b4942`（`bwt`）、`8a05bfd`（`permutation`）与 `ce7e9d0`（`linkage`），再往前
@@ -190,14 +192,20 @@ linkage-disequilibrium screen and the assembly skeleton view`（`ld` 屏 + `sbh`
     右边是量出来的最宽叶名、顶上要留枝名那 26 px、底下留括线，见 §91）、`tree`（矩阵与树是
     一幅图，取 `Stage` 但按 `canvas` 排；左边量行名、右边量半个叶名，两行列头补一个行高，
     见 §92）、`net`（轴、三层、被拒行、空位与队列是一叠固定节距，按 `canvas` 居中、队列钉
-    在底；柱标签只压住柱顶，见 §93）。
-    **已迁三十七屏，余十四屏**（`automaton`、`chain`、`codon`、`cover`、`digest`、`frames`、
-    `magic`、`microbe`、`poa`、`reversal`、`rna`、`sbh`、`spectrum`、`wave`）。点名用
+    在底；柱标签只压住柱顶，见 §93）、`digest`（片段带贴 `frame.left() + 64`，两行判词落
+    `foot.strip` / `foot.note`，块高按"每组一个括号"算完再在 `stage` 里居中，见 §97）、
+    `automaton`（树与读入行在 `stage`、清单进 `rail`、三行账目落页脚，取 `Board`；读入行的
+    标题贴在行左外侧，见 §96）、`poa`（表与图共用一套列，**整块**在 `canvas` 居中而不是挂在
+    标题下；表格退场后字幕从画布中线反推，见 §95）。
+    **已迁四十屏，余十一屏**（`chain`、`codon`、`cover`、`frames`、
+    `magic`、`microbe`、`reversal`、`rna`、`sbh`、`spectrum`、`wave`）。点名用
     `grep -L "Frame::of" crates/helixplay-app/src/scene/*.rs`，但 `table.rs` 的四个客户
     （`dp` / `edit` / `align` / `splice`）要看 `table.rs` 那一行，别据文件名判。
-    下一批从 `poa`（表 + 图）、`automaton`（树 + 文本）与 `digest`（片段 + 树）里挑：
-    共同点是"一张表退场、一幅图接手"，三屏都要先看图表退场那一刻从哪条线起算，
-    都先跑一次 `--outline` 再定 `Sheet`。
+    刚做完的这一批是"一张表退场、一幅图接手"：`digest`（括号树 + 片段带）、`automaton`
+    （树 + 读入行 + 右栏清单，`Sheet::Board`）、`poa`（表与图共用一套列，退场后铺满画布）。
+    下一批从 `chain`（两条阶梯 + 虚线）、`cover`（read 行 + 覆盖柱）与 `sbh`（读串当边还是
+    当点）里挑：三屏都是"一叠行 + 一根轴"，先看那根轴该贴 `stage` 还是 `canvas`，
+    仍然先跑一次 `--outline` 再定 `Sheet`。
     特殊的几屏（`codon` 轮盘、`frames` 六行、`spectrum` / `microbe` 两张频谱）留到最后——
     它们的画布是几何算出来的，`Frame` 只能管住标题与页脚。
     其余屏的 `META.sheet` 是初判，迁到那一屏时再定（前两轮里五屏初判错了三屏，见 §75）。
@@ -221,8 +229,8 @@ linkage-disequilibrium screen and the assembly skeleton view`（`ld` 屏 + `sbh`
 - 下一步顺序：**逐屏把 `Text2d` 换成 `textgfx`，同时把这一屏接到版式上**（`fitch`、`nj`、
   `dispersion`、比对表的四屏、`change`、`tour`、`profile`、`fst`、`quant`、`lambda`、`phred`、
   `phase`、`hwe`、`bwt`、`permutation`、`linkage`、`fdr`、`likelihood`、`evalue`、`blosum`、`hmm`、`dnds`、`matrix`、`ld`、`coalescent`、
-  `cluster`、`dotplot`、`msa`、`motif`、`kmer`、`sketch`、`taxonomy`、`tree` 与
-  `net` 已通，见上；剩下的十四屏一屏一屏来，
+  `cluster`、`dotplot`、`msa`、`motif`、`kmer`、`sketch`、`taxonomy`、`tree`、
+  `net`、`digest`、`automaton` 与 `poa` 已通，见上；剩下的十一屏一屏一屏来，
   点名与建议见上一段），`Run::draw` 换 `Text2d`
   之后按 `--screenshot` 核一遍——包围盒中心换成基线，文字整体上移 `(ascent − descent)/2` em，
   正文 0.4、等宽 0.335）→ tidy-tree / chronogram 两种布局。迁移时有三件事顺手一起做：
@@ -327,7 +335,7 @@ linkage-disequilibrium screen and the assembly skeleton view`（`ld` 屏 + `sbh`
 
 - **浏览器里看一眼（不用再跑）。** 场景还在完善，**别把 WebGPU 验收排在场景前面**
   （用户 2026-11-30 明确）。`dist-web/` 是 2026-12-02 02:35 重编的（`tools/build_wasm.ps1
-  -Release`），含到 `lambda` 的版式；`phred` 之后二十四屏的改动还没进去。双击 `dist-web/serve.cmd`
+  -Release`），含到 `lambda` 的版式；`phred` 之后二十七屏的改动还没进去。双击 `dist-web/serve.cmd`
   就能开；下次动过画布、字体或新场景再跑一次同样的命令。浏览器里用户已经手工看过几屏，不逐屏
   验收。真要一看，值得留意的
   是 WebGPU 上的文字渲染与按钮命中区（`frames` 那条收起的控制条、静止屏只剩自己的旋钮），
@@ -723,9 +731,11 @@ linkage-disequilibrium screen and the assembly skeleton view`（`ld` 屏 + `sbh`
 - **拼接的讲义里那两条答案（`ATGGCGTGCA` / `ATGCGTGGCA`）是手写的**：`core` 的测试把它们
   钉在轨迹上，改样例时两处会一起红，但讲义段落本身没有测试盯着（和换零钱、游客那几句同类）。
 - **`poa` 的图有两套横坐标**：表格在场时节点排在表格的列上（列对列是这一屏的读法），
-  表格退场后（`State::wide`，写入段开始）换 `spread` 铺满窗口，节点从 `0.72 × cell`
+  表格退场后（`State::wide`，写入段开始）换 `spread` 铺满画布，节点从 `0.72 × cell`
   （约 22 px）放大到最多 46 px。两套都在 `PoaLayout` 里，`column_x(col, nodes, wide)` 一个
-  入口；`the_graph_spreads_out_when_the_table_steps_aside` 管着"不出屏、不压到共识行"。
+  入口；`the_graph_spreads_out_when_the_table_steps_aside` 管着"不出画布、不压到共识行"。
+  整块（节点带 + 行）按 `canvas` 居中，别退回"表顶 = `head` 减常数"——十行的样例会空掉
+  三分之一屏（`LESSONS.md` §95）。
 - **`poa` 的时间轴是四段拼的**：`1 + 格数 + 回溯格数 + 写入步数 + 共识步数 + 1`，填表段仍是
   "格数 + 1"（第 0 拍设问），所以填表末拍看到 0 个回溯格，回溯第一格落在 `格数 + 1`。
   改 `tick` 语义时这一段与 `Demo::phase` 的四个分界要一起改（`ARCHITECTURE.md` §3.7）。
@@ -762,6 +772,11 @@ linkage-disequilibrium screen and the assembly skeleton view`（`ld` 屏 + `sbh`
   裁掉或越过右缘；两行列头还要补一个行高，否则长进矩阵（§92）。
 - **`net` 的柱标签只压住柱顶**：基线放在柱顶上方 6 px，抬到 18 px 就撞上轴刻度那一排。
   空位列表的起点要按标签自己的宽度算（`空位` 两字与 `free` 四字母不一样宽，§93）。
+- **`automaton` 的两个标题曾经印成一个词**：树的最左节点比第一个碱基只靠左 24 px，两个左对齐
+  的标题叠在同一个点上，截图里读成"模式树的这条"。树改成按根居中，读入行的标题贴到行左外侧
+  （§96）。同一行并列的标题，x 按各列中心取，别按左缘。
+- **`digest` 的判词节距是 `strip - note`**：写成 `note - strip` 会把第二行推到第一行上面、
+  压住片段带（§97）。页脚三行自下往上排，任何负的节距都是方向反了。
 - **`sketch` 的点云是两条序列的并集，不是一行一条**：三百多个点按哈希分位排在同一根轴上，
   颜色说它是共有还是只属于一侧。分成两行就得画两条阈值线，而"两边用的是同一个阈值"正是这一屏
   唯一要立的前提。行数是 `index % 5` 交错折出来的——单行三百多个点在默认窗口下糊成一条紧线，

@@ -14,14 +14,20 @@
 use std::any::Any;
 
 use bevy::prelude::*;
-use bevy::sprite::Anchor;
 use helixplay_core::automaton::{self, Example, Stage, Trace};
+use helixsvg::Anchor;
 
 use crate::cli::Options;
+use crate::layout::{Frame, Sheet};
 use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
+use crate::textgfx::{self, Face, Run};
 use crate::theme;
+
+/// The trie and the text on the left, the list of patterns in the rail, the
+/// two bills under both: a board.
+const SHEET: Sheet = Sheet::Board;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -32,7 +38,7 @@ pub static META: Meta = Meta {
         "共同前缀并成一棵树，失败指针省掉重扫",
         "share the prefixes, link the failures",
     ),
-    sheet: crate::layout::Sheet::Stage,
+    sheet: SHEET,
     category: Category::Pairwise,
     aliases: &["automaton", "aho-corasick", "trie", "multi-pattern"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
@@ -99,22 +105,37 @@ pub struct Board {
 }
 
 impl Board {
-    /// Places the trie, the text and the bills, clear of the HUD.
-    pub fn compute(_window: Vec2) -> Self {
+    /// Places the trie, the text, the list and the bills on the frame.
+    ///
+    /// The trie and the text are one figure and share the stage; the list of
+    /// patterns is a column of its own, so it goes in the rail; the two bills
+    /// and the sentence under them take the frame's footer, exactly as on the
+    /// other board (`coalescent`).
+    pub fn compute(frame: &Frame, max_depth: usize, text_len: usize) -> Self {
+        let stage = frame.stage;
+        let rail = frame.rail.unwrap_or(stage);
+        let top_y = frame.head - 34.0;
+        let text_y = stage.min.y + 44.0;
+        // As deep as the deepest pattern, in the room between the root and the
+        // text row: a fixed 60 px step would push a six-letter pattern through
+        // the letters.
+        let level_gap =
+            ((top_y - text_y - 44.0) / max_depth.max(1) as f32).clamp(30.0, 60.0);
+        let inner = (stage.width() - 120.0).max(200.0);
         Self {
-            center_x: -380.0,
-            span: 600.0,
-            top_y: 250.0,
-            level_gap: 60.0,
-            text_y: -104.0,
-            text_step: 34.0,
-            list_x: 180.0,
-            list_top: 286.0,
+            center_x: (stage.min.x + stage.max.x) * 0.5,
+            span: inner.min(660.0),
+            top_y,
+            level_gap,
+            text_y,
+            text_step: (inner / text_len.max(2).saturating_sub(1) as f32).min(34.0),
+            list_x: rail.min.x,
+            list_top: frame.head - 34.0,
             list_gap: 44.0,
-            bill_y: -186.0,
-            note_y: -246.0,
-            closing_y: -304.0,
-            label_x: -756.0,
+            bill_y: frame.foot.strip,
+            note_y: frame.foot.note,
+            closing_y: frame.foot.closing,
+            label_x: frame.left(),
             number: 18.0,
             text: 15.0,
         }
@@ -160,7 +181,7 @@ impl State {
         let index = 0;
         let trace = automaton::trace(&automaton::EXAMPLES[index]);
         let window = Vec2::new(1600.0, 900.0);
-        let board = Board::compute(window);
+        let board = board_for(window, &trace);
         let spots = layout(&trace, board);
         Self {
             index,
@@ -180,7 +201,7 @@ impl State {
     /// Rebuilds the run after the example changed.
     fn rebuild(&mut self) {
         self.trace = automaton::trace(self.example());
-        self.board = Board::compute(self.window);
+        self.board = board_for(self.window, &self.trace);
         self.spots = layout(&self.trace, self.board);
         self.revision += 1;
     }
@@ -229,6 +250,22 @@ fn place(
     x
 }
 
+/// Builds the board for `trace` in `window`.
+///
+/// The deepest node sets the level step and the text's length sets the letter
+/// pitch, so both are read off the trace: a fixed 60 px step would push a
+/// six-letter pattern through the letters, and a fixed 34 px pitch would run a
+/// long text past the rail.
+fn board_for(window: Vec2, trace: &Trace) -> Board {
+    let depth = trace
+        .nodes()
+        .iter()
+        .map(|node| node.depth)
+        .max()
+        .unwrap_or(1);
+    Board::compute(&Frame::of(window, SHEET), depth, trace.text().len())
+}
+
 /// Backgrounds the sync system recolours or resizes.
 #[derive(Component, Clone, Copy)]
 pub enum Shape {
@@ -266,35 +303,38 @@ pub enum Part {
 fn draw(ctx: &mut BuildCtx, state: &State) {
     let board = state.board;
     let trace = &state.trace;
-    let font = ctx.font;
-    let mono = ctx.mono;
-    let commands = &mut *ctx.commands;
     let lang = ctx.lang;
     let example = state.example();
 
-    // Headings.
-    for (x, y, phrase) in [
-        (board.label_x, board.list_top + 34.0, TEXT_HEAD),
-        (board.list_x, board.list_top + 34.0, LIST_HEAD),
-        (
-            board.center_x - board.span / 2.0,
-            board.top_y + 34.0,
-            TRIE_HEAD,
-        ),
+    // The two headings that name a column of the figure, both on the head
+    // line. The trie's is centred over its root: the tree spreads both ways
+    // from there, so an edge would pick one side at random - and the left edge
+    // is where the text row already starts.
+    for (x, anchor, phrase) in [
+        (board.center_x, Anchor::Center, TRIE_HEAD),
+        (board.list_x, Anchor::West, LIST_HEAD),
     ] {
-        commands.spawn((
-            Text2d::new(phrase.get(lang)),
-            TextFont {
-                font: font.clone().into(),
-                font_size: board.text.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(x, y, 1.0),
+        Run::new(phrase.get(lang), Face::Ui, board.text, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::new(x, board.list_top + 34.0),
+            anchor,
             ViewMarker::Automaton,
-        ));
+        );
     }
+    // The text row gets its label beside it rather than on the head line: a
+    // trie six levels deep reaches down to 44 px above the letters, so a
+    // heading there would sit on the leaves - and on the head line it lands
+    // within a letter of the trie's own, printing both words on top of each
+    // other.
+    Run::new(TEXT_HEAD.get(lang), Face::Ui, board.text, theme::TEXT_DIM).draw(
+        ctx,
+        Vec2::new(
+            board.label_x,
+            textgfx::baseline_of_middle(board.text_y, Face::Ui, board.text),
+        ),
+        Anchor::West,
+        ViewMarker::Automaton,
+    );
 
     // Edges first, so the squares sit on top of them.
     for (node, node_data) in trace.nodes().iter().enumerate() {
@@ -303,7 +343,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
         }
         let from = state.spots[node_data.parent.unwrap_or(0)];
         let to = state.spots[node];
-        commands.spawn((
+        ctx.commands.spawn((
             Sprite {
                 color: theme::NEUTRAL,
                 custom_size: Some(Vec2::new(from.distance(to), 1.6)),
@@ -316,23 +356,25 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
             Shape::Edge { node },
             ViewMarker::Automaton,
         ));
-        commands.spawn((
-            Text2d::new(node_data.letter.to_string()),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: (board.text * 0.87).into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_SECONDARY),
-            Anchor::CENTER,
-            Transform::from_xyz(
+        Run::new(
+            &node_data.letter.to_string(),
+            Face::Mono,
+            board.text * 0.87,
+            theme::TEXT_SECONDARY,
+        )
+        .draw(
+            ctx,
+            Vec2::new(
                 (from.x + to.x) / 2.0 + 12.0,
-                (from.y + to.y) / 2.0,
-                1.0,
+                textgfx::baseline_of_middle(
+                    (from.y + to.y) / 2.0,
+                    Face::Mono,
+                    board.text * 0.87,
+                ),
             ),
-            Part::EdgeLetter { node },
-            ViewMarker::Automaton,
-        ));
+            Anchor::Center,
+            (Part::EdgeLetter { node }, ViewMarker::Automaton),
+        );
     }
 
     // Failure links, one thin line each; the sync system decides which ones show.
@@ -345,7 +387,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
         }
         let from = state.spots[node];
         let to = state.spots[target];
-        commands.spawn((
+        ctx.commands.spawn((
             Sprite {
                 color: Color::NONE,
                 custom_size: Some(Vec2::new(from.distance(to), 1.4)),
@@ -362,7 +404,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
 
     // The nodes themselves.
     for (node, spot) in state.spots.iter().enumerate() {
-        commands.spawn((
+        ctx.commands.spawn((
             Sprite {
                 color: theme::NEUTRAL,
                 custom_size: Some(Vec2::splat(if node == 0 { 24.0 } else { 20.0 })),
@@ -379,20 +421,22 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
     let count = trace.text().len();
     for (index, letter) in trace.text().iter().enumerate() {
         let x = board.text_x(index, count);
-        commands.spawn((
-            Text2d::new(letter.to_string()),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: board.number.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER,
-            Transform::from_xyz(x, board.text_y, 1.0),
-            Part::Letter { index },
-            ViewMarker::Automaton,
-        ));
-        commands.spawn((
+        Run::new(
+            &letter.to_string(),
+            Face::Mono,
+            board.number,
+            theme::TEXT_DIM,
+        )
+        .draw(
+            ctx,
+            Vec2::new(
+                x,
+                textgfx::baseline_of_middle(board.text_y, Face::Mono, board.number),
+            ),
+            Anchor::Center,
+            (Part::Letter { index }, ViewMarker::Automaton),
+        );
+        ctx.commands.spawn((
             Sprite {
                 color: Color::NONE,
                 custom_size: Some(Vec2::new(6.0, 9.0)),
@@ -403,7 +447,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
             ViewMarker::Automaton,
         ));
     }
-    commands.spawn((
+    ctx.commands.spawn((
         Sprite {
             color: Color::NONE,
             custom_size: Some(Vec2::new(board.text_step - 6.0, 34.0)),
@@ -417,32 +461,24 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
     // The pattern list.
     for (index, pattern) in example.patterns.iter().enumerate() {
         let y = board.list_top - index as f32 * board.list_gap;
-        commands.spawn((
-            Text2d::new((*pattern).to_owned()),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: board.number.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(board.list_x, y, 1.0),
-            Part::Name { pattern: index },
-            ViewMarker::Automaton,
-        ));
-        commands.spawn((
-            Text2d::new(String::new()),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: board.text.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(board.list_x + 150.0, y, 1.0),
-            Part::Count { pattern: index },
-            ViewMarker::Automaton,
-        ));
+        Run::new(pattern, Face::Mono, board.number, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::new(
+                board.list_x,
+                textgfx::baseline_of_middle(y, Face::Mono, board.number),
+            ),
+            Anchor::West,
+            (Part::Name { pattern: index }, ViewMarker::Automaton),
+        );
+        Run::new("", Face::Mono, board.text, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::new(
+                board.list_x + 150.0,
+                textgfx::baseline_of_middle(y, Face::Mono, board.text),
+            ),
+            Anchor::West,
+            (Part::Count { pattern: index }, ViewMarker::Automaton),
+        );
     }
 
     // The two bills, the line under them, and the closing line.
@@ -456,19 +492,12 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
         } else {
             theme::TEXT_DIM
         };
-        commands.spawn((
-            Text2d::new(String::new()),
-            TextFont {
-                font: font.clone().into(),
-                font_size: size.into(),
-                ..default()
-            },
-            TextColor(color),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(board.label_x, y, 1.0),
-            part,
-            ViewMarker::Automaton,
-        ));
+        Run::new("", Face::Ui, size, color).draw(
+            ctx,
+            Vec2::new(board.label_x, y),
+            Anchor::West,
+            (part, ViewMarker::Automaton),
+        );
     }
 }
 
@@ -869,7 +898,7 @@ impl Driver for State {
 
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.window = ctx.window;
-        self.board = Board::compute(ctx.window);
+        self.board = board_for(ctx.window, &self.trace);
         self.spots = layout(&self.trace, self.board);
         draw(ctx, self);
     }

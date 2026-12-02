@@ -12,14 +12,21 @@
 //! the table no longer mean the same nodes.
 
 use bevy::prelude::*;
-use bevy::sprite::Anchor;
 use helixplay_core::poa::{self, EXAMPLES, Move, PoaGraph, PoaTrace, WalkStep};
+use helixsvg::Anchor;
 
 use crate::cli::Options;
+use crate::layout::{Frame, Sheet};
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
+use crate::textgfx::{self, Face, Run};
 use crate::theme;
+
+/// One picture across the width: the graph over the table, and the consensus
+/// line under the graph once the table steps aside. Nothing lives in a footer,
+/// so the whole canvas belongs to the picture.
+const SHEET: Sheet = Sheet::Stage;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -33,7 +40,7 @@ pub static META: Meta = Meta {
         "同一堆序列写成一张图，没有几十条并列的表",
         "One graph for the reads, instead of dozens of tied tables",
     ),
-    sheet: crate::layout::Sheet::Stage,
+    sheet: SHEET,
     category: Category::Multiple,
     aliases: &["poa", "partial", "order", "graph"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3, HANDOUT_4],
@@ -115,7 +122,7 @@ impl State {
     pub fn new(_options: &Options) -> Self {
         let trace = EXAMPLES[0].trace();
         let layout = PoaLayout::compute(
-            Vec2::new(1600.0, 900.0),
+            &Frame::of(Vec2::new(1600.0, 900.0), SHEET),
             trace.rows,
             trace.cols(),
             trace.graphs.last().map_or(1, PoaGraph::node_count),
@@ -142,7 +149,7 @@ impl State {
     fn rebuild(&mut self, window: Vec2) {
         self.trace = self.example().trace();
         self.layout = PoaLayout::compute(
-            window,
+            &Frame::of(window, SHEET),
             self.trace.rows,
             self.trace.cols(),
             self.trace.graphs.last().map_or(1, PoaGraph::node_count),
@@ -283,7 +290,7 @@ impl Driver for State {
     fn build(&mut self, ctx: &mut BuildCtx) {
         let final_nodes = self.trace.graphs.last().map_or(1, PoaGraph::node_count);
         self.layout = PoaLayout::compute(
-            ctx.window,
+            &Frame::of(ctx.window, SHEET),
             self.trace.rows,
             self.trace.cols(),
             final_nodes,
@@ -459,13 +466,10 @@ fn consensus_line(trace: &PoaTrace, step: &poa::ConsensusStep, lang: Lang) -> St
 /// Room above the table for the graph: node boxes, arcs, and their labels.
 const GRAPH_BAND: f32 = 120.0;
 
-/// Height of the consensus line under the graph, in world units.
-const CAPTION_Y: f32 = -60.0;
-
 /// Geometry of the table and the graph above it.
 ///
 /// The graph's columns sit directly over the table's columns while the table is
-/// on screen. Once the table steps aside the nodes spread across the window,
+/// on screen. Once the table steps aside the nodes spread across the canvas,
 /// which is what [`PoaLayout::column_x`] switches on with `wide`.
 #[derive(Clone, Copy, Debug)]
 pub struct PoaLayout {
@@ -489,44 +493,63 @@ pub struct PoaLayout {
     pub spread: f32,
     /// Height of the graph's baseline once the table steps aside.
     pub wide_baseline: f32,
-    /// Edge length of a node box once the graph has the window to itself.
+    /// Edge length of a node box once the graph has the canvas to itself.
     pub wide_node: f32,
+    /// Baseline of the consensus line under the finished graph.
+    pub caption_y: f32,
+    /// Horizontal centre of the canvas: the table, the spread graph and the
+    /// consensus line all hang from this line.
+    pub center_x: f32,
 }
 
 impl Default for PoaLayout {
     fn default() -> Self {
-        Self::compute(Vec2::new(1600.0, 900.0), 13, 13, 17)
+        Self::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET), 13, 13, 17)
     }
 }
 
 impl PoaLayout {
-    /// Fits the table into the band under the title and the graph over it.
-    pub fn compute(window: Vec2, rows: usize, cols: usize, final_nodes: usize) -> Self {
-        use crate::scene::{BOTTOM_GUTTER, TOP_GUTTER};
+    /// Fits the table and the graph over it into the canvas.
+    ///
+    /// The two are one block — the graph band, then the rows — and the block is
+    /// centred in the canvas rather than hung from the head line: the examples
+    /// are not the same height, and a table pinned to the top leaves the short
+    /// ones with a third of the screen empty under them. Thirteen rows is what
+    /// sets the cell size here; the columns only follow.
+    pub fn compute(frame: &Frame, rows: usize, cols: usize, final_nodes: usize) -> Self {
+        let canvas = frame.canvas;
         let rows = rows.max(1);
         let cols = cols.max(1);
-        let top = window.y * 0.5 - TOP_GUTTER - GRAPH_BAND;
-        let bottom = -window.y * 0.5 + BOTTOM_GUTTER;
-        let avail_w = (window.x - 240.0).max(200.0);
-        let avail_h = (top - bottom).max(120.0);
+        let avail_w = (canvas.width() - 120.0).max(200.0);
+        let room = (canvas.height() - 40.0).max(120.0);
         let cell = (avail_w / (cols as f32 + 2.0))
-            .min(avail_h / (rows as f32 + 1.0))
+            .min((room - GRAPH_BAND).max(120.0) / (rows as f32 + 1.0))
             .clamp(16.0, 42.0);
         let block_w = (cols as f32 + 2.0) * cell;
-        let spread = ((window.x - 320.0) / final_nodes.max(2) as f32).clamp(cell, 86.0);
+        let block_h = GRAPH_BAND + rows as f32 * cell;
+        let top = canvas.center().y + block_h * 0.5 - GRAPH_BAND;
+        let spread =
+            ((canvas.width() - 160.0) / final_nodes.max(2) as f32).clamp(cell, 86.0);
         let node = (cell * 0.72).clamp(19.0, 30.0);
+        let wide_node = (spread * 0.62).clamp(node, 46.0);
+        // The finished graph is a short wide figure: the consensus line takes a
+        // fixed place under the middle of the canvas and the graph is hung over
+        // it, so both acts keep the picture off the narration line.
+        let caption_y = canvas.center().y - 46.0;
         Self {
             cell,
             text: (cell * 0.38).clamp(10.0, 17.0),
-            left: -block_w * 0.5 + cell,
+            left: canvas.center().x - block_w * 0.5 + cell,
             top,
             rows,
             cols,
             baseline: top + 52.0,
             node,
             spread,
-            wide_baseline: 70.0,
-            wide_node: (spread * 0.62).clamp(node, 46.0),
+            wide_baseline: caption_y + 56.0 + wide_node * 0.78,
+            wide_node,
+            caption_y,
+            center_x: canvas.center().x,
         }
     }
 
@@ -571,7 +594,8 @@ impl PoaLayout {
     /// X of the node in column `col`; `wide` spreads the nodes over the window.
     pub fn column_x(&self, col: usize, nodes: usize, wide: bool) -> f32 {
         if wide {
-            -(nodes as f32 - 1.0) * self.spread * 0.5 + col as f32 * self.spread
+            self.center_x - (nodes as f32 - 1.0) * self.spread * 0.5
+                + col as f32 * self.spread
         } else {
             self.left + (col as f32 + 0.5) * self.cell
         }
@@ -631,6 +655,12 @@ pub struct ConsensusText;
 /// Background of a cell that has not been filled yet.
 const UNFILLED: Color = Color::srgba(0.045, 0.055, 0.072, 0.9);
 
+/// Size of the weight printed over an arc.
+const EDGE_SIZE: f32 = 11.0;
+
+/// Size of the consensus line under the finished graph.
+const CAPTION_SIZE: f32 = 20.0;
+
 /// Cell fill for a score, ramped from the table's own lowest to highest.
 ///
 /// Two-sided normalisation would paint every cell red here: the best score in
@@ -654,8 +684,12 @@ fn base_color(base: u8) -> Color {
 }
 
 /// Spawns every entity of the scene: table, headers, graph pool, consensus row.
+///
+/// Every label starts empty here and is written by the sync systems; the point
+/// of the spawn is to have the entity (and its component) in place. The text
+/// goes through [`Run::draw`] so the first frame and every later one are placed
+/// by the same baseline arithmetic as the rest of the screens.
 fn render(ctx: &mut BuildCtx, trace: &PoaTrace, layout: PoaLayout) {
-    let mono = ctx.mono.clone();
     let size = Vec2::splat(layout.cell * 0.94);
     for row in 0..layout.rows {
         for col in 0..layout.cols {
@@ -666,47 +700,38 @@ fn render(ctx: &mut BuildCtx, trace: &PoaTrace, layout: PoaLayout) {
                 CellBg { row, col },
                 ViewMarker::Poa,
             ));
-            ctx.commands.spawn((
-                Text2d::new(""),
-                TextFont {
-                    font: mono.clone().into(),
-                    font_size: layout.text.into(),
-                    ..default()
-                },
-                TextColor(theme::TEXT),
-                Transform::from_xyz(center.x, center.y, 1.0),
-                CellText { row, col },
-                ViewMarker::Poa,
-            ));
+            Run::new("", Face::Mono, layout.text, theme::TEXT).draw(
+                ctx,
+                Vec2::new(
+                    center.x,
+                    textgfx::baseline_of_middle(center.y, Face::Mono, layout.text),
+                ),
+                Anchor::Center,
+                (CellText { row, col }, ViewMarker::Poa),
+            );
         }
         let at = layout.row_label(row);
-        ctx.commands.spawn((
-            Text2d::new(""),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: layout.text.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Transform::from_xyz(at.x, at.y, 1.0),
-            Header::Row(row),
-            ViewMarker::Poa,
-        ));
+        Run::new("", Face::Mono, layout.text, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::new(
+                at.x,
+                textgfx::baseline_of_middle(at.y, Face::Mono, layout.text),
+            ),
+            Anchor::Center,
+            (Header::Row(row), ViewMarker::Poa),
+        );
     }
     for col in 0..layout.cols {
         let at = layout.header_pos(col);
-        ctx.commands.spawn((
-            Text2d::new(""),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: layout.text.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_SECONDARY),
-            Transform::from_xyz(at.x, at.y, 1.0),
-            Header::Col(col),
-            ViewMarker::Poa,
-        ));
+        Run::new("", Face::Mono, layout.text, theme::TEXT_SECONDARY).draw(
+            ctx,
+            Vec2::new(
+                at.x,
+                textgfx::baseline_of_middle(at.y, Face::Mono, layout.text),
+            ),
+            Anchor::Center,
+            (Header::Col(col), ViewMarker::Poa),
+        );
     }
 
     let nodes = trace
@@ -721,47 +746,29 @@ fn render(ctx: &mut BuildCtx, trace: &PoaTrace, layout: PoaLayout) {
         .map(|graph| graph.edges().len())
         .max()
         .unwrap_or(0);
+    let node_size = (layout.node * 0.5).clamp(11.0, 22.0);
     for slot in 0..nodes {
-        ctx.commands.spawn((
-            Text2d::new(""),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: (layout.node * 0.5).clamp(11.0, 22.0).into(),
-                ..default()
-            },
-            TextColor(theme::TEXT),
-            Transform::from_xyz(0.0, 0.0, 3.0),
-            NodeLabel { slot },
-            ViewMarker::Poa,
-        ));
+        Run::new("", Face::Mono, node_size, theme::TEXT).draw(
+            ctx,
+            Vec2::new(0.0, textgfx::baseline_of_middle(0.0, Face::Mono, node_size)),
+            Anchor::Center,
+            (NodeLabel { slot }, ViewMarker::Poa),
+        );
     }
     for slot in 0..edges {
-        ctx.commands.spawn((
-            Text2d::new(""),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: 11.0.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Transform::from_xyz(0.0, 0.0, 3.0),
-            EdgeLabel { slot },
-            ViewMarker::Poa,
-        ));
+        Run::new("", Face::Mono, EDGE_SIZE, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::new(0.0, textgfx::baseline_of_middle(0.0, Face::Mono, EDGE_SIZE)),
+            Anchor::Center,
+            (EdgeLabel { slot }, ViewMarker::Poa),
+        );
     }
-    ctx.commands.spawn((
-        Text2d::new(""),
-        TextFont {
-            font: ctx.font.clone().into(),
-            font_size: 20.0.into(),
-            ..default()
-        },
-        TextColor(theme::ACCENT),
-        Anchor::CENTER,
-        Transform::from_xyz(0.0, CAPTION_Y, 3.0),
-        ConsensusText,
-        ViewMarker::Poa,
-    ));
+    Run::new("", Face::Ui, CAPTION_SIZE, theme::ACCENT).draw(
+        ctx,
+        Vec2::new(layout.center_x, layout.caption_y),
+        Anchor::Center,
+        (ConsensusText, ViewMarker::Poa),
+    );
 }
 
 /// Cell fills; disjoint from `CellText` and `Header`.
@@ -860,8 +867,17 @@ pub fn sync_table(
             theme::TEXT
         };
         let center = layout.cell_center(cell.row, cell.col);
-        transform.translation.x = center.x;
-        transform.translation.y = center.y;
+        textgfx::place(
+            &mut transform,
+            &text.0,
+            Face::Mono,
+            Vec2::new(
+                center.x,
+                textgfx::baseline_of_middle(center.y, Face::Mono, layout.text),
+            ),
+            Anchor::Center,
+            layout.text,
+        );
     }
 
     for (header, mut text, mut color, mut transform) in &mut headers {
@@ -897,8 +913,17 @@ pub fn sync_table(
             text.0 = wanted;
         }
         color.0 = theme::TEXT_DIM;
-        transform.translation.x = at.x;
-        transform.translation.y = at.y;
+        textgfx::place(
+            &mut transform,
+            &text.0,
+            Face::Mono,
+            Vec2::new(
+                at.x,
+                textgfx::baseline_of_middle(at.y, Face::Mono, layout.text),
+            ),
+            Anchor::Center,
+            layout.text,
+        );
     }
 }
 
@@ -946,11 +971,18 @@ pub fn sync_graph(
         if text.0 != wanted {
             text.0 = wanted;
         }
-        font.font_size = (layout.node_at(wide) * 0.5).clamp(11.0, 22.0).into();
+        let size = (layout.node_at(wide) * 0.5).clamp(11.0, 22.0);
+        font.font_size = size.into();
         let at =
             layout.node_pos(column.get(label.slot).copied().unwrap_or(0), count, wide);
-        transform.translation.x = at.x;
-        transform.translation.y = at.y;
+        textgfx::place(
+            &mut transform,
+            &text.0,
+            Face::Mono,
+            Vec2::new(at.x, textgfx::baseline_of_middle(at.y, Face::Mono, size)),
+            Anchor::Center,
+            size,
+        );
         let newest = trace
             .insert_at(tick)
             .is_some_and(|step| step.node == label.slot && !step.reused);
@@ -983,8 +1015,17 @@ pub fn sync_graph(
         let a = layout.node_pos(from, count, wide) + rim;
         let b = layout.node_pos(to, count, wide) + rim;
         let apex = arc_point(a, b, lift(from, to, node));
-        transform.translation.x = apex.x;
-        transform.translation.y = apex.y + 10.0;
+        textgfx::place(
+            &mut transform,
+            &text.0,
+            Face::Mono,
+            Vec2::new(
+                apex.x,
+                textgfx::baseline_of_middle(apex.y + 10.0, Face::Mono, EDGE_SIZE),
+            ),
+            Anchor::Center,
+            EDGE_SIZE,
+        );
     }
 }
 
@@ -1045,7 +1086,7 @@ pub fn sync_draw(
     playback: Res<Playback>,
     loc: Res<crate::loc::Loc>,
     mut gizmos: Gizmos,
-    mut caption: Query<(&ConsensusText, &mut Text2d, &mut TextColor)>,
+    mut caption: Query<(&ConsensusText, &mut Text2d, &mut TextColor, &mut Transform)>,
 ) {
     let Some(state) = demo.driver::<State>() else {
         return;
@@ -1149,7 +1190,7 @@ pub fn sync_draw(
     }
 
     // The consensus row under the graph, once the write-back is done.
-    for (_, mut text, mut color) in &mut caption {
+    for (_, mut text, mut color, mut transform) in &mut caption {
         let wanted = if trace.is_answer(tick) {
             format!(
                 "{}  {} · {}",
@@ -1170,6 +1211,16 @@ pub fn sync_draw(
         } else {
             theme::TEXT_DIM
         };
+        // The line changes width as the consensus grows, and it is centred, so
+        // its box has to be walked back to the middle every tick.
+        textgfx::place(
+            &mut transform,
+            &text.0,
+            Face::Ui,
+            Vec2::new(layout.center_x, layout.caption_y),
+            Anchor::Center,
+            CAPTION_SIZE,
+        );
     }
 }
 
@@ -1185,22 +1236,33 @@ mod tests {
         })
     }
 
+    fn frame() -> Frame {
+        Frame::of(Vec2::new(1600.0, 900.0), SHEET)
+    }
+
     #[test]
-    fn the_layout_keeps_the_table_inside_the_window() {
-        let window = Vec2::new(1600.0, 900.0);
-        let layout = PoaLayout::compute(window, 13, 13, 17);
+    fn the_layout_keeps_the_table_inside_the_canvas() {
+        let frame = frame();
+        let layout = PoaLayout::compute(&frame, 13, 13, 17);
         let left = layout.left - layout.cell;
         let right = layout.left + layout.cols as f32 * layout.cell;
         let bottom = layout.top - layout.rows as f32 * layout.cell;
-        assert!(left > -window.x * 0.5, "gutter off screen: {left}");
-        assert!(right < window.x * 0.5, "table off screen: {right}");
-        assert!(bottom > -window.y * 0.5 + 120.0, "table under the bar");
+        assert!(left > frame.canvas.min.x, "gutter off screen: {left}");
+        assert!(right < frame.canvas.max.x, "table off screen: {right}");
+        assert!(bottom > frame.canvas.min.y, "table under the canvas");
+        // The block is centred in the canvas: the graph sits in the band over
+        // the table, and neither reaches past the canvas' edges.
+        assert!(layout.top < frame.head, "table starts under the heading");
         assert!(layout.baseline > layout.top, "graph sits over the table");
+        assert!(
+            layout.baseline + layout.node * 1.4 < frame.canvas.max.y,
+            "the arcs hit the top of the canvas"
+        );
     }
 
     #[test]
     fn the_graph_sits_over_its_own_column() {
-        let layout = PoaLayout::compute(Vec2::new(1600.0, 900.0), 13, 13, 17);
+        let layout = PoaLayout::compute(&frame(), 13, 13, 17);
         for col in [0, 3, 12] {
             assert!(
                 (layout.node_pos(col, 13, false).x - layout.cell_center(0, col).x).abs()
@@ -1213,19 +1275,29 @@ mod tests {
 
     #[test]
     fn the_graph_spreads_out_when_the_table_steps_aside() {
-        let window = Vec2::new(1600.0, 900.0);
-        let layout = PoaLayout::compute(window, 13, 13, 17);
+        let frame = frame();
+        let layout = PoaLayout::compute(&frame, 13, 13, 17);
         assert!(layout.node_at(true) > layout.node_at(false) * 1.5);
         assert!(
             layout.baseline_at(true) < layout.baseline_at(false),
-            "the graph drops to the middle of the window"
+            "the graph drops to the middle of the canvas"
         );
         let first = layout.node_pos(0, 17, true).x - layout.node_at(true) * 0.5;
         let last = layout.node_pos(16, 17, true).x + layout.node_at(true) * 0.5;
-        assert!(first > -window.x * 0.5, "first node off screen: {first}");
-        assert!(last < window.x * 0.5, "last node off screen: {last}");
+        assert!(first > frame.canvas.min.x, "first node off screen: {first}");
+        assert!(last < frame.canvas.max.x, "last node off screen: {last}");
+        // The consensus thread hangs under the boxes and the line under the
+        // thread: 40 px of daylight between them, so the two never touch.
         let thread = layout.baseline_at(true) - layout.node_at(true) * 0.78;
-        assert!(thread > CAPTION_Y + 40.0, "consensus line hits the caption");
+        assert!(
+            thread - layout.caption_y > 40.0,
+            "consensus line hits the thread: {thread} over {}",
+            layout.caption_y
+        );
+        assert!(
+            layout.caption_y > frame.canvas.min.y,
+            "caption under the canvas"
+        );
     }
 
     #[test]
