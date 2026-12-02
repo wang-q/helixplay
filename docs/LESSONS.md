@@ -1919,3 +1919,29 @@ advance）。这件事的教训与 §60 同源——**别去数"大概几个字�
 - 六行的纵向排布本来就是"算完相对位置再整体平移"，搬过来只要换掉 `band_top` /
   `band_bottom`（`canvas.max.y` / `canvas.min.y`），里面那套 shift 不用动——这类已经
   "先算相对、后居中"的布局，迁移成本最低，别重写。
+
+## 106. 把"收尾那句"放回页脚之后，图会矮一截——这是对的
+
+`spectrum` 的直方图原来这样定高：底边 `-window.y/2 + 200 + 62`，顶边
+`window.y/2 - 110 - 52 - 58`，收尾那句在 `base - 64`。换成 `Frame` 之后，收尾那句落
+`foot.closing`，轴就只能在它上方 62 px 处，图高从 418 掉到 330 左右。
+
+- 一开始觉得是回归，其实不是：那一屏的收尾句比别的屏低了 56 px（`-252` 对 `-196`），
+  正是这一轴要消掉的漂移。图矮一截是**把地还回去**，不是画坏了。
+- 判据：先定"这一屏哪一句是 `closing`"，再让轴从它往上让 `FOOT_GUTTER`，最后图高由
+  上下界相减得出——别先算图高再找地方塞句子。
+- 这一屏的两行标签（`Mark` / `Guess`）是 `sync` 每帧按列散开的，`x` 会动、`y` 不动。
+  换 `textgfx` 时 `y` 要从 `place` 一起给（`baseline_of_middle`），只改 `translation.x`
+  会留下旧的 `TOP_LEFT` 盒子，文字整体偏上半个字高。
+- `microbe` 没有自己的布局：它是 `spectrum` 的单倍体壳（`Reading::Haploid`）。迁 `spectrum`
+  就等于迁了它，别去 `microbe.rs` 里找坐标——那里只有 META 与讲义。
+
+## 收尾：`TOP_GUTTER` / `BOTTOM_GUTTER` 删掉了
+
+五十一屏全部走 `Frame` 之后，`scene/mod.rs` 里那两个常量没有一个文件再用。它们代表的
+写法（"窗口高减去两条边"）就是这一轴要换掉的东西，留着只会被下一屏顺手拿走。
+
+- 判据不是"还有没有人用"，而是 **"新屏还容不容易走回旧路"**：`grep` 不到这两个名字，
+  下一个写屏的人就只剩 `Frame::of(window, SHEET)` 一条路。
+- 收尾自检一行：`grep -L "Frame::of\|SHEET" crates/helixplay-app/src/scene/*.rs` 应该只剩
+  `table.rs` 的四个客户与 `microbe`（壳），其余都是改完了。

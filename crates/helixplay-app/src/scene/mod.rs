@@ -514,11 +514,6 @@ impl Scene {
     }
 }
 
-/// Height reserved at the top of the window for the title block.
-pub const TOP_GUTTER: f32 = 110.0;
-/// Height reserved at the bottom for the result rows, transport bar and hint.
-pub const BOTTOM_GUTTER: f32 = 200.0;
-
 /// What a scene needs to draw itself: the entity commands, the font, and the
 /// two asset stores meshes and materials come from.
 pub struct BuildCtx<'a, 'w, 's> {

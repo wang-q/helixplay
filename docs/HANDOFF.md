@@ -12,13 +12,15 @@
 五十一屏、十类、每屏一张讲义卡；`fmt` / `clippy -D warnings` / 全量测试三条闸门全绿，
 屏上的数字与讲义里的事实按 `trace` 逐条对过一遍（2026-12-01 收口那一轮）。**讲义这一轴走完了**：
 十九讲读完，四个教学点全部落地（`REFERENCE.md` §2.15）；`pgr` 与 `nwr` 里能搬的都搬完了
-（清单在 §1.1 末段）。**画图的底子这一轴正在走**：版式层已覆盖四十九屏，还剩两屏是硬编码
-坐标（清单与判据见 §1.0 末段）。网页包 `dist-web/` 是 2026-12-02 02:35 编的
-（`tools/build_wasm.ps1 -Release`），编到 `lambda` 为止；之后三十屏（`phred` / `phase` /
+（清单在 §1.1 末段）。**画图的底子这一轴走完了**：版式层覆盖全部五十一屏，没有一屏再自己挑
+标题基线、页脚高度或左边界（判据见 §1.0 末段，`TOP_GUTTER` / `BOTTOM_GUTTER` 两个旧常量
+已随最后一屏一起删掉，`grep` 不到就是没退回去）。网页包 `dist-web/` 是 2026-12-02 02:35 编的
+（`tools/build_wasm.ps1 -Release`），编到 `lambda` 为止；之后三十八屏（`phred` / `phase` /
 `hwe` / `bwt` / `permutation` / `linkage` / `fdr` / `likelihood` / `evalue` / `blosum` /
 `hmm` / `dnds` / `matrix` / `ld` / `coalescent` / `cluster` / `dotplot` / `msa` / `motif` /
 `kmer` / `sketch` / `taxonomy` / `tree` / `net` / `digest` / `automaton` / `poa` /
-`chain` / `cover` / `sbh`）的改动还没进包。浏览器里用户已手工看过几屏，
+`chain` / `cover` / `sbh` / `digest` / `automaton` / `poa` / `reversal` / `rna` / `wave` /
+`magic` / `codon` / `frames` / `spectrum` / `microbe`）的改动还没进包。浏览器里用户已手工看过几屏，
 不逐屏验收——场景还在完善，网页验收排在场景之后（§1.2 第一条）。
 
 **重心换了（2026-12-01，用户定）**：下一步不是再开算法屏，是先把画图的底子补上——图元、
@@ -208,16 +210,14 @@ linkage-disequilibrium screen and the assembly skeleton view`（`ld` 屏 + `sbh`
     `magic`（64 块板 + 孤行 + 一行说明当一张图居中）、`codon`（轮盘半径就是画布的内切圆，
     楔形标签因旋转仍走 `Text2d`，见 §104）、`frames`（`first` 与 `label_x` 那对 ±26 必须
     成对量到画布中心，见 §105）。
-    **已迁四十九屏，余两屏**（`microbe`、`spectrum`）。
-    点名用
-    `grep -L "Frame::of" crates/helixplay-app/src/scene/*.rs`，但 `table.rs` 的四个客户
-    （`dp` / `edit` / `align` / `splice`）要看 `table.rs` 那一行，别据文件名判。
-    刚做完的这一批是"几何画布"：`magic`（板阵 + 孤行 + 一行说明当一张图）、`codon`（轮盘
-    取画布内切圆；楔形标签因旋转仍走 `Text2d`）、`frames`（六行先算相对再整体平移，迁过来
-    只换上下界）。只剩 `microbe` / `spectrum` 两张频谱。仍先跑一次 `--outline` 再定 `Sheet`。
-    特殊的几屏（`codon` 轮盘、`frames` 六行、`spectrum` / `microbe` 两张频谱）留在最后——
-    它们的画布是几何算出来的，`Frame` 只能管住标题与页脚。前三屏已经做完，见 §104 / §105。
-    其余屏的 `META.sheet` 是初判，迁到那一屏时再定（前两轮里五屏初判错了三屏，见 §75）。
+    `spectrum`（直方图铺满 `canvas`，收尾那句落 `foot.closing`，见 §106）、`microbe`
+    （只是 `spectrum` 的单倍体壳，没有自己的布局）。
+    **五十一屏已全部迁完**。点名仍用
+    `grep -L "Frame::of\|SHEET" crates/helixplay-app/src/scene/*.rs`：剩下的
+    （`dp` / `edit` / `align` / `splice`）共用 `table.rs` 那一行，`microbe` 是 `spectrum`
+    的壳——这五个文件本来就不该有自己的布局。
+    这一轴收尾时删掉了 `scene/mod.rs` 里的 `TOP_GUTTER` / `BOTTOM_GUTTER`：它们是"窗口减去
+    两条边"的旧写法，`Frame` 之后一屏都不该再用。再要加屏，先 `Frame::of(window, SHEET)`。
     `--outline` 画区域边框，量的时候用；
     参考线只画两端 44 px（整屏线会压在字上，像删除线）。判据在 `LESSONS.md` §65。
   - `helixsvg/src/font.rs` + `assets/fonts/metrics.tsv`：正文的**字宽与升降部**从字体表来，

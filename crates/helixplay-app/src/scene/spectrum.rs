@@ -22,16 +22,20 @@
 //! k-mer position of the genome, which is why the left column grows with depth.
 
 use bevy::prelude::*;
-use bevy::sprite::Anchor;
 use helixplay_core::spectrum::{EXAMPLES, Guess, HAPLOID, Spectrum};
+use helixsvg::Anchor;
 
 use crate::cli::Options;
+use crate::layout::{Frame, Sheet};
 use crate::loc::{Lang, Phrase};
 use crate::scene::{
-    BOTTOM_GUTTER, BuildCtx, Category, Demo, Driver, Knob, Meta, Phase, Scene,
-    TOP_GUTTER, ViewMarker,
+    BuildCtx, Category, Demo, Driver, Knob, Meta, Phase, Scene, ViewMarker,
 };
+use crate::textgfx::{self, Face, Run};
 use crate::theme;
+
+/// A histogram that fills the canvas, with its closing sentence on the frame.
+const SHEET: Sheet = Sheet::Stage;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -42,7 +46,7 @@ pub static META: Meta = Meta {
         "第二份拷贝让图上多出两段，可除的仍然只有一座峰",
         "A second copy adds two stretches; only one bell is still divisible",
     ),
-    sheet: crate::layout::Sheet::Stage,
+    sheet: SHEET,
     category: Category::Survey,
     aliases: &[
         "spectrum",
@@ -418,7 +422,8 @@ impl Driver for State {
             .copied()
             .max()
             .unwrap_or(1);
-        self.layout = SpectrumLayout::compute(ctx.window, columns, tallest);
+        self.layout =
+            SpectrumLayout::compute(&Frame::of(ctx.window, SHEET), columns, tallest);
         render(ctx, &self.trace, self.layout);
     }
 
@@ -530,7 +535,7 @@ fn compact(value: u64) -> String {
 /// Room left of the plot for the count axis.
 const AXIS_GUTTER: f32 = 96.0;
 
-/// Room below the axis for the column numbers and the axis title.
+/// Room below the axis for the column numbers, before the closing sentence.
 const FOOT_GUTTER: f32 = 62.0;
 
 /// Room above the plot for the two rows of labels.
@@ -546,6 +551,11 @@ const PANEL_CLEARANCE: f32 = 58.0;
 /// marks are two characters, the guesses carry a name and a figure in Mb.
 const MARK_GAP: f32 = 36.0;
 const GUESS_GAP: f32 = 82.0;
+
+/// Size of a label over the plot.
+const LABEL_SIZE: f32 = 12.5;
+/// Size of the closing sentence.
+const READOUT_SIZE: f32 = 15.0;
 
 /// Depth of the bars. `Gizmos` are drawn *before* the sprites whatever their
 /// z, so every line in this scene ends up behind the bell and shows only the
@@ -573,22 +583,29 @@ pub struct SpectrumLayout {
 
 impl Default for SpectrumLayout {
     fn default() -> Self {
-        Self::compute(Vec2::new(1600.0, 900.0), 60, 1_000_000)
+        Self::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET), 60, 1_000_000)
     }
 }
 
 impl SpectrumLayout {
-    /// Fits `columns` columns between the gutters, scaled so the tallest bar of
+    /// Fits `columns` columns into the canvas, scaled so the tallest bar of
     /// `tallest` k-mers reaches the top grid line.
-    pub fn compute(window: Vec2, columns: usize, tallest: u64) -> Self {
-        let left = -window.x * 0.5 + AXIS_GUTTER + 20.0;
-        let right = window.x * 0.5 - 120.0;
+    ///
+    /// The closing sentence is the frame's third footer line, so the axis —
+    /// and the numbers under it — has to stop above it. That costs this screen
+    /// about eighty pixels of plot height compared with the `-188` the base
+    /// used to sit at, and it is what makes its last line line up with every
+    /// other screen's.
+    pub fn compute(frame: &Frame, columns: usize, tallest: u64) -> Self {
+        let canvas = frame.canvas;
+        let left = canvas.min.x + AXIS_GUTTER + 20.0;
+        let right = canvas.max.x - 120.0;
         let width = (right - left).max(200.0);
-        let base = -window.y * 0.5 + BOTTOM_GUTTER + FOOT_GUTTER;
+        let base = frame.foot.closing + FOOT_GUTTER;
         // The two label rows are the topmost thing this scene draws, and the
         // statistics panel hangs over the same corner: without the clearance
         // the right-hand label is printed under the glass and disappears.
-        let top = window.y * 0.5 - TOP_GUTTER - HEAD_GUTTER - PANEL_CLEARANCE;
+        let top = frame.head - HEAD_GUTTER - PANEL_CLEARANCE;
         let height = (top - base).max(160.0);
         let column = width / columns.max(1) as f32;
         let top_power = (tallest as f32 + 1.0).log10().ceil().max(2.0) as u32;
@@ -599,7 +616,7 @@ impl SpectrumLayout {
             base,
             height,
             top_power,
-            readout_y: base - 64.0,
+            readout_y: frame.foot.closing,
         }
     }
 
@@ -685,53 +702,39 @@ fn render(ctx: &mut BuildCtx, trace: &Spectrum, layout: SpectrumLayout) {
     // Numbers under every tenth column, so the axis can be read without
     // counting bars.
     for column in (9..columns).step_by(10) {
-        ctx.commands.spawn((
-            Text2d::new((column + 1).to_string()),
-            TextFont {
-                font: ctx.mono.clone().into(),
-                font_size: tick_text.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_SECONDARY),
-            Anchor::TOP_CENTER,
-            Transform::from_xyz(layout.column_x(column + 1), layout.base - 10.0, 1.0),
+        let tick = (column + 1).to_string();
+        Run::new(&tick, Face::Mono, tick_text, theme::TEXT_SECONDARY).draw(
+            ctx,
+            Vec2::new(layout.column_x(column + 1), layout.base - 10.0),
+            Anchor::Center,
             ViewMarker::Spectrum,
-        ));
+        );
     }
 
     // Both axes name themselves: the counts run down the side, the numbers
     // under the bars say what the other direction is.
-    ctx.commands.spawn((
-        Text2d::new(AXIS_Y.get(ctx.lang)),
-        TextFont {
-            font: ctx.font.clone().into(),
-            font_size: 13.0.into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Anchor::BOTTOM_LEFT,
-        Transform::from_xyz(
+    Run::new(AXIS_Y.get(ctx.lang), Face::Ui, 13.0, theme::TEXT_DIM).draw(
+        ctx,
+        Vec2::new(
             layout.left - AXIS_GUTTER * 0.9,
             layout.base + layout.height + 10.0,
-            1.0,
         ),
+        Anchor::West,
         ViewMarker::Spectrum,
-    ));
+    );
 
     // Powers of ten down the left edge.
     for power in 1..=layout.top_power {
-        ctx.commands.spawn((
-            Text2d::new(format!("1e{power}")),
-            TextFont {
-                font: ctx.mono.clone().into(),
-                font_size: 11.0.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER_RIGHT,
-            Transform::from_xyz(layout.left - 10.0, layout.grid_y(power), 1.0),
+        let mark = format!("1e{power}");
+        Run::new(&mark, Face::Mono, 11.0, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::new(
+                layout.left - 10.0,
+                textgfx::baseline_of_middle(layout.grid_y(power), Face::Mono, 11.0),
+            ),
+            Anchor::East,
             ViewMarker::Spectrum,
-        ));
+        );
     }
 
     for (row, y) in [
@@ -744,35 +747,21 @@ fn render(ctx: &mut BuildCtx, trace: &Spectrum, layout: SpectrumLayout) {
             } else {
                 Part::Guess { which }
             };
-            ctx.commands.spawn((
-                Text2d::new(""),
-                TextFont {
-                    font: ctx.font.clone().into(),
-                    font_size: 12.5.into(),
-                    ..default()
-                },
-                TextColor(theme::TEXT_SECONDARY),
-                Anchor::BOTTOM_CENTER,
-                Transform::from_xyz(0.0, y, 1.0),
-                part,
-                ViewMarker::Spectrum,
-            ));
+            Run::new("", Face::Ui, LABEL_SIZE, theme::TEXT_SECONDARY).draw(
+                ctx,
+                Vec2::new(0.0, textgfx::baseline_of_middle(y, Face::Ui, LABEL_SIZE)),
+                Anchor::Center,
+                (part, ViewMarker::Spectrum),
+            );
         }
     }
 
-    ctx.commands.spawn((
-        Text2d::new(""),
-        TextFont {
-            font: ctx.font.clone().into(),
-            font_size: 15.0.into(),
-            ..default()
-        },
-        TextColor(theme::ACCENT),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(layout.left, layout.readout_y, 1.0),
-        Part::Readout,
-        ViewMarker::Spectrum,
-    ));
+    Run::new("", Face::Ui, READOUT_SIZE, theme::ACCENT).draw(
+        ctx,
+        Vec2::new(layout.left, layout.readout_y),
+        Anchor::West,
+        (Part::Readout, ViewMarker::Spectrum),
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -885,7 +874,18 @@ pub fn sync(
                 if color.0 != tone {
                     color.0 = tone;
                 }
-                transform.translation.x = mark_x[which];
+                let y = layout.base + layout.height + 12.0;
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Ui,
+                    Vec2::new(
+                        mark_x[which],
+                        textgfx::baseline_of_middle(y, Face::Ui, LABEL_SIZE),
+                    ),
+                    Anchor::Center,
+                    LABEL_SIZE,
+                );
             }
             Part::Guess { which } => {
                 let (name, guess) = match which {
@@ -906,7 +906,18 @@ pub fn sync(
                 if color.0 != tone {
                     color.0 = tone;
                 }
-                transform.translation.x = guess_x[which];
+                let y = layout.base + layout.height + 34.0;
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Ui,
+                    Vec2::new(
+                        guess_x[which],
+                        textgfx::baseline_of_middle(y, Face::Ui, LABEL_SIZE),
+                    ),
+                    Anchor::Center,
+                    LABEL_SIZE,
+                );
             }
             Part::Readout => {
                 let wanted = format!(
@@ -1078,16 +1089,18 @@ mod tests {
 
     #[test]
     fn the_plot_fits_inside_the_window() {
-        let window = Vec2::new(1600.0, 900.0);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
         let trace = Spectrum::build(EXAMPLES[0].params);
         let columns = trace.columns();
-        let layout = SpectrumLayout::compute(window, columns, 1_650_000);
-        assert!(layout.left > -window.x * 0.5);
-        assert!(layout.right(columns) < window.x * 0.5);
-        assert!(layout.base > -window.y * 0.5);
-        assert!(layout.base + layout.height < window.y * 0.5);
-        assert!(layout.readout_y > -window.y * 0.5);
-        assert!(layout.readout_y < layout.base);
+        let layout = SpectrumLayout::compute(&frame, columns, 1_650_000);
+        assert!(layout.left > frame.canvas.min.x);
+        assert!(layout.right(columns) < frame.canvas.max.x);
+        assert!(layout.base > frame.foot.closing);
+        assert!(layout.base + layout.height < frame.head);
+        // The closing sentence is the frame's third footer line, and the axis
+        // with its numbers stops above it.
+        assert!((layout.readout_y - frame.foot.closing).abs() < 1e-4);
+        assert!(layout.readout_y < layout.base - 40.0);
     }
 
     /// Two labels over neighbouring columns would print on top of each other;
@@ -1108,7 +1121,8 @@ mod tests {
 
     #[test]
     fn the_scale_is_logarithmic() {
-        let layout = SpectrumLayout::compute(Vec2::new(1600.0, 900.0), 66, 1_650_000);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let layout = SpectrumLayout::compute(&frame, 66, 1_650_000);
         let small = layout.bar_ratio(10);
         let large = layout.bar_ratio(1_000_000);
         assert!(large > small * 3.0, "{small} and {large}");
@@ -1117,7 +1131,8 @@ mod tests {
 
     #[test]
     fn the_bars_sit_on_the_axis() {
-        let layout = SpectrumLayout::compute(Vec2::new(1600.0, 900.0), 66, 1_650_000);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let layout = SpectrumLayout::compute(&frame, 66, 1_650_000);
         assert!((layout.bar_top(0) - layout.base).abs() < 1.0);
         assert!(layout.bar_top(1_650_000) <= layout.base + layout.height);
     }
