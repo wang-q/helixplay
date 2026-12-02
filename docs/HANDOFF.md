@@ -14,14 +14,10 @@
 十九讲读完，四个教学点全部落地（`REFERENCE.md` §2.15）；`pgr` 与 `nwr` 里能搬的都搬完了
 （清单在 §1.1 末段）。**画图的底子这一轴走完了**：版式层覆盖全部五十一屏，没有一屏再自己挑
 标题基线、页脚高度或左边界（判据见 §1.0 末段，`TOP_GUTTER` / `BOTTOM_GUTTER` 两个旧常量
-已随最后一屏一起删掉，`grep` 不到就是没退回去）。网页包 `dist-web/` 是 2026-12-02 02:35 编的
-（`tools/build_wasm.ps1 -Release`），编到 `lambda` 为止；之后三十八屏（`phred` / `phase` /
-`hwe` / `bwt` / `permutation` / `linkage` / `fdr` / `likelihood` / `evalue` / `blosum` /
-`hmm` / `dnds` / `matrix` / `ld` / `coalescent` / `cluster` / `dotplot` / `msa` / `motif` /
-`kmer` / `sketch` / `taxonomy` / `tree` / `net` / `digest` / `automaton` / `poa` /
-`chain` / `cover` / `sbh` / `digest` / `automaton` / `poa` / `reversal` / `rna` / `wave` /
-`magic` / `codon` / `frames` / `spectrum` / `microbe`）的改动还没进包。浏览器里用户已手工看过几屏，
-不逐屏验收——场景还在完善，网页验收排在场景之后（§1.2 第一条）。
+已随最后一屏一起删掉，`grep` 不到就是没退回去）。网页包 `dist-web/` 是 2026-12-02 02:18 编的
+（`tools/build_wasm.ps1 -Release`），到 `microbe` 为止，**五十一屏全在包里**，没有落后的屏。
+浏览器里用户已手工看过几屏，不逐屏验收——场景还在完善，网页验收排在场景之后
+（§1.2 第一条）。
 
 **重心换了（2026-12-01，用户定）**：下一步不是再开算法屏，是先把画图的底子补上——图元、
 上下标、数学公式、演化树的画法。为此新开通用 crate `helixsvg` 与命令行 `hxs`，见 §1.0。
@@ -343,8 +339,8 @@ linkage-disequilibrium screen and the assembly skeleton view`（`ld` 屏 + `sbh`
 ### 1.2 可选，优先级低
 
 - **浏览器里看一眼（不用再跑）。** 场景还在完善，**别把 WebGPU 验收排在场景前面**
-  （用户 2026-11-30 明确）。`dist-web/` 是 2026-12-02 02:35 重编的（`tools/build_wasm.ps1
-  -Release`），含到 `lambda` 的版式；`phred` 之后三十六屏的改动还没进去。双击 `dist-web/serve.cmd`
+  （用户 2026-11-30 明确）。`dist-web/` 是 2026-12-02 02:18 重编的（`tools/build_wasm.ps1
+  -Release`），五十一屏全在包里。双击 `dist-web/serve.cmd`
   就能开；下次动过画布、字体或新场景再跑一次同样的命令。浏览器里用户已经手工看过几屏，不逐屏
   验收。真要一看，值得留意的
   是 WebGPU 上的文字渲染与按钮命中区（`frames` 那条收起的控制条、静止屏只剩自己的旋钮），
