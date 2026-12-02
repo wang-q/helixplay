@@ -7,16 +7,31 @@
 //! breakpoint, and the shortest sequence never does.
 
 use bevy::prelude::*;
-use bevy::sprite::Anchor;
 use helixplay_core::reversal::{self, ReversalTrace, Strategy};
+use helixsvg::Anchor;
 
 use crate::cli::Options;
+use crate::layout::{Frame, Sheet};
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
 use crate::scene::{
     BuildCtx, Category, Demo, Driver, Knob, Meta, Phase, Scene, ViewMarker,
 };
+use crate::textgfx::{self, Face, Run};
 use crate::theme;
+
+/// A row of blocks with two readings under them: one picture across the canvas,
+/// and the two readings are the frame's first two footer lines.
+const SHEET: Sheet = Sheet::Stage;
+
+/// How far the bracket rises over the top edge of the row.
+const BRACKET_RISE: f32 = 26.0;
+/// Gap between the bracket and the `rho(i, j)` label standing on it.
+const LABEL_PAD: f32 = 16.0;
+/// Gap between the bottom edge of the row and the breakpoint ticks.
+const TICK_DROP: f32 = 12.0;
+/// Length of a breakpoint tick.
+const TICK_TAIL: f32 = 14.0;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -30,7 +45,7 @@ pub static META: Meta = Meta {
         "把基因组翻回 1 2 3…，最少几步",
         "Flip a genome back to 1 2 3…: how few moves will do?",
     ),
-    sheet: crate::layout::Sheet::Stage,
+    sheet: SHEET,
     category: Category::Mapping,
     aliases: &["reversal", "reversals", "rearrangement", "sorting"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
@@ -251,7 +266,10 @@ impl Driver for State {
     }
 
     fn build(&mut self, ctx: &mut BuildCtx) {
-        self.layout = ReversalLayout::compute(ctx.window, self.trace.start.len());
+        self.layout = ReversalLayout::compute(
+            &Frame::of(ctx.window, SHEET),
+            self.trace.start.len(),
+        );
         render(ctx, &self.trace, self.layout);
     }
 
@@ -277,6 +295,8 @@ pub struct ReversalLayout {
     pub lane_y: f32,
     /// Y of the caption lines.
     pub caption_y: f32,
+    /// X the caption lines start at: the frame's own left edge.
+    pub caption_x: f32,
     /// Vertical step between caption lines.
     pub caption_step: f32,
     /// Font size of a block number.
@@ -285,24 +305,44 @@ pub struct ReversalLayout {
 
 impl Default for ReversalLayout {
     fn default() -> Self {
-        Self::compute(Vec2::new(1600.0, 900.0), 6)
+        Self::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET), 6)
     }
 }
 
 impl ReversalLayout {
-    /// Centres `count` blocks and stacks the readings under them.
-    pub fn compute(window: Vec2, count: usize) -> Self {
-        let span = (window.x * 0.72).clamp(360.0, 1080.0);
+    /// Centres `count` blocks and puts the readings on the frame's footer.
+    ///
+    /// The row is the whole picture, so it takes the stage' width; the two
+    /// readings under it are the same two lines every screen has, which is why
+    /// they move from the `-120` this scene used to pick on its own to
+    /// `foot.strip` / `foot.note`.
+    pub fn compute(frame: &Frame, count: usize) -> Self {
+        let stage = frame.stage;
+        let span = (stage.width() * 0.72).clamp(360.0, 1080.0);
         let step = (span / count.max(1) as f32).min(150.0);
         let side = (step * 0.8).clamp(32.0, 120.0);
+        let text = (side * 0.42).clamp(16.0, 34.0);
+        let label = (text * 0.62).clamp(12.0, 18.0);
+        // The row is not the picture: the bracket label stands `BRACKET_RISE`
+        // above it and the tick tails hang `TICK_TAIL` below, and the two ends
+        // are not the same length. Centre the thing that is actually drawn,
+        // otherwise the empty band under the row is twice the one over it.
+        //
+        // The band it centres in is the heading to this screen's last footer
+        // line, not `stage`: the stage runs up into the title block, so
+        // centring on it lifts the row and leaves the bottom half bare.
+        let above = side * 0.5 + BRACKET_RISE + LABEL_PAD + label;
+        let below = side * 0.5 + TICK_DROP + TICK_TAIL;
+        let lane_y = (frame.head + frame.foot.note) * 0.5 + (below - above) * 0.5;
         Self {
             step,
             block: Vec2::splat(side),
-            first_x: -(count.max(1) as f32 - 1.0) * step * 0.5,
-            lane_y: 40.0,
-            caption_y: -120.0,
-            caption_step: 34.0,
-            text: (side * 0.42).clamp(16.0, 34.0),
+            first_x: stage.center().x - (count.max(1) as f32 - 1.0) * step * 0.5,
+            lane_y,
+            caption_y: frame.foot.strip,
+            caption_x: frame.left(),
+            caption_step: frame.foot.strip - frame.foot.note,
+            text,
         }
     }
 
@@ -311,14 +351,19 @@ impl ReversalLayout {
         Vec2::new(self.first_x + index as f32 * self.step, self.lane_y)
     }
 
+    /// Size of the bracket label and of the two readings.
+    pub fn label_size(&self) -> f32 {
+        (self.text * 0.62).clamp(12.0, 18.0)
+    }
+
     /// Y of the bracket that marks a flip.
     pub fn bracket_y(&self) -> f32 {
-        self.lane_y + self.block.y * 0.5 + 26.0
+        self.lane_y + self.block.y * 0.5 + BRACKET_RISE
     }
 
     /// Y of the breakpoint ticks, under the row.
     pub fn break_y(&self) -> f32 {
-        self.lane_y - self.block.y * 0.5 - 12.0
+        self.lane_y - self.block.y * 0.5 - TICK_DROP
     }
 }
 
@@ -341,58 +386,46 @@ pub enum Part {
 
 /// Spawns the block numbers, the bracket label and the captions.
 fn render(ctx: &mut BuildCtx, trace: &ReversalTrace, layout: ReversalLayout) {
-    let mono = ctx.mono.clone();
     for index in 0..trace.start.len() {
         let pos = layout.block_pos(index);
-        ctx.commands.spawn((
-            Text2d::new(""),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: layout.text.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT),
-            Transform::from_xyz(pos.x, pos.y, 1.0),
-            Part::Block { index },
-            ViewMarker::Reversal,
-        ));
+        Run::new("", Face::Mono, layout.text, theme::TEXT).draw(
+            ctx,
+            Vec2::new(
+                pos.x,
+                textgfx::baseline_of_middle(pos.y, Face::Mono, layout.text),
+            ),
+            Anchor::Center,
+            (Part::Block { index }, ViewMarker::Reversal),
+        );
     }
 
-    ctx.commands.spawn((
-        Text2d::new(""),
-        TextFont {
-            font: mono.clone().into(),
-            font_size: (layout.text * 0.62).clamp(12.0, 18.0).into(),
-            ..default()
-        },
-        TextColor(theme::WARM),
-        Transform::from_xyz(0.0, layout.bracket_y() + 16.0, 1.0),
-        Part::Bracket,
-        ViewMarker::Reversal,
-    ));
+    Run::new("", Face::Mono, layout.label_size(), theme::WARM).draw(
+        ctx,
+        Vec2::new(0.0, layout.bracket_y() + LABEL_PAD),
+        Anchor::Center,
+        (Part::Bracket, ViewMarker::Reversal),
+    );
 
     for slot in 0..2 {
-        ctx.commands.spawn((
-            Text2d::new(""),
-            TextFont {
-                font: ctx.font.clone().into(),
-                font_size: (layout.text * 0.62).clamp(12.0, 18.0).into(),
-                ..default()
-            },
-            TextColor(if slot == 0 {
+        Run::new(
+            "",
+            Face::Ui,
+            layout.label_size(),
+            if slot == 0 {
                 theme::TEXT_SECONDARY
             } else {
                 theme::TEXT_DIM
-            }),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(
-                layout.block_pos(0).x - layout.block.x * 0.5,
+            },
+        )
+        .draw(
+            ctx,
+            Vec2::new(
+                layout.caption_x,
                 layout.caption_y - slot as f32 * layout.caption_step,
-                1.0,
             ),
-            Part::Caption { slot },
-            ViewMarker::Reversal,
-        ));
+            Anchor::West,
+            (Part::Caption { slot }, ViewMarker::Reversal),
+        );
     }
 }
 
@@ -450,7 +483,7 @@ pub fn sync(
         if *broken {
             gizmos.line_2d(
                 Vec2::new(x, break_y),
-                Vec2::new(x, break_y - 14.0),
+                Vec2::new(x, break_y - TICK_TAIL),
                 theme::MISS,
             );
         } else {
@@ -521,6 +554,18 @@ pub fn sync(
                 if text.0 != line {
                     text.0 = line;
                 }
+                let pos = layout.block_pos(index);
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Mono,
+                    Vec2::new(
+                        pos.x,
+                        textgfx::baseline_of_middle(pos.y, Face::Mono, layout.text),
+                    ),
+                    Anchor::Center,
+                    layout.text,
+                );
                 let in_span =
                     step.is_some_and(|step| index >= step.from && index <= step.to);
                 color.0 = if in_span {
@@ -538,7 +583,14 @@ pub fn sync(
                 if let Some(step) = step {
                     let from = layout.block_pos(step.from);
                     let to = layout.block_pos(step.to);
-                    transform.translation.x = (from.x + to.x) * 0.5;
+                    textgfx::place(
+                        &mut transform,
+                        &text.0,
+                        Face::Mono,
+                        Vec2::new((from.x + to.x) * 0.5, layout.bracket_y() + LABEL_PAD),
+                        Anchor::Center,
+                        layout.label_size(),
+                    );
                 }
             }
             Part::Caption { slot } => {
@@ -563,17 +615,35 @@ mod tests {
     }
 
     #[test]
-    fn the_row_stays_inside_the_window() {
-        let window = Vec2::new(1600.0, 900.0);
+    fn the_row_stays_inside_the_canvas() {
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
         for count in [3usize, 6, 7, 9] {
-            let layout = ReversalLayout::compute(window, count);
+            let layout = ReversalLayout::compute(&frame, count);
             let left = layout.block_pos(0).x - layout.block.x * 0.5;
             let right = layout.block_pos(count - 1).x + layout.block.x * 0.5;
-            assert!(left >= -window.x * 0.5, "{count} blocks run off the left");
-            assert!(right <= window.x * 0.5, "{count} blocks run off the right");
+            assert!(
+                left >= frame.canvas.min.x,
+                "{count} blocks run off the left"
+            );
+            assert!(
+                right <= frame.canvas.max.x,
+                "{count} blocks run off the right"
+            );
             assert!(layout.block.x > 0.0 && layout.block.y > 0.0);
             // The row is centred: its two ends mirror each other.
             assert!((left + right).abs() < 0.5, "{count} blocks are off centre");
+            // The bracket and its label sit over the row, and the readings are
+            // on the frame's footer, not under the row at a height of their own.
+            let label = layout.bracket_y() + LABEL_PAD;
+            assert!(label < frame.head, "{count} blocks: bracket under the head");
+            assert!((layout.caption_y - frame.foot.strip).abs() < 1e-4);
+            assert!(
+                (layout.caption_y - layout.caption_step - frame.foot.note).abs() < 1e-4
+            );
+            // Both readings start on the frame's own left edge, so they line up
+            // with every other screen's footer however many blocks there are.
+            assert!((layout.caption_x - frame.left()).abs() < 1e-4);
+            assert!(layout.break_y() > layout.caption_y);
         }
     }
 

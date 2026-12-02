@@ -7,17 +7,23 @@
 //! from some `k` to `j`. The candidates are dashed, the winner is solid.
 
 use bevy::prelude::*;
-use bevy::sprite::Anchor;
 use helixplay_core::rna::{
     self, MIN_LOOP, Objective, PairRule, RnaCandidate, RnaMove, RnaTrace, Scoring,
     energy,
 };
 
 use crate::cli::Options;
+use crate::layout::{Frame, Sheet};
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Demo, Driver, Knob, Meta, Phase, Scene, ViewMarker};
+use crate::textgfx::{self, Face, Run};
 use crate::theme;
+use helixsvg::Anchor;
+
+/// A base row with the arcs over it, and the three readings are the frame's
+/// three footer lines.
+const SHEET: Sheet = Sheet::Stage;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -31,7 +37,7 @@ pub static META: Meta = Meta {
         "一条序列自己配自己：最多几对，或者最省多少能量",
         "The most pairs one sequence can form with itself, or the lowest energy",
     ),
-    sheet: crate::layout::Sheet::Stage,
+    sheet: SHEET,
     category: crate::scene::Category::Multiple,
     aliases: &["rna", "fold", "folding", "nussinov", "structure", "energy"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3, HANDOUT_4],
@@ -311,7 +317,8 @@ impl Driver for State {
     }
 
     fn build(&mut self, ctx: &mut BuildCtx) {
-        self.layout = RnaLayout::compute(ctx.window, self.trace.len());
+        self.layout =
+            RnaLayout::compute(&Frame::of(ctx.window, SHEET), self.trace.len());
         render(ctx, &self.trace, self.layout);
     }
 
@@ -328,6 +335,16 @@ impl Driver for State {
 const MAX_ADVANCE: f32 = 64.0;
 /// Line segments a dashed arc is cut into.
 const ARC_STEPS: usize = 32;
+/// Room left above the tallest arc, and above and below the whole picture.
+const PICTURE_PAD: f32 = 16.0;
+/// How far under the row the numbering sits.
+const INDEX_DROP: f32 = 58.0;
+/// Gap between the letters and the bracket that marks the cell.
+const BRACKET_DROP: f32 = 30.0;
+/// Length of a bracket's end ticks.
+const BRACKET_TICK: f32 = 12.0;
+/// Smallest arc the row will squeeze itself to allow.
+const MIN_ARC: f32 = 80.0;
 
 /// Geometry of the base row, the bracket under it and the readings below.
 #[derive(Clone, Copy, Debug)]
@@ -342,36 +359,63 @@ pub struct RnaLayout {
     pub lane_y: f32,
     /// Vertical centre of the 0-based numbering.
     pub index_y: f32,
-    /// Vertical centre of the verdict line.
+    /// Tallest an arc may stand on this screen.
+    pub arc_cap: f32,
+    /// Baseline of the verdict line: the frame's first footer line.
     pub verdict_y: f32,
-    /// Vertical centre of the first branch line.
+    /// Baseline of the first branch line.
     pub branch_y: f32,
-    /// Vertical step between the two branch lines.
+    /// Baseline step between the two branch lines.
     pub branch_step: f32,
+    /// X both readings start at.
+    pub read_x: f32,
 }
 
 impl Default for RnaLayout {
     fn default() -> Self {
-        Self::compute(Vec2::new(1600.0, 900.0), 10)
+        Self::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET), 10)
     }
 }
 
 impl RnaLayout {
-    /// Centres a row of `len` bases and stacks the readings under it.
-    pub fn compute(window: Vec2, len: usize) -> Self {
-        let span = (window.x * 0.7).max(240.0);
+    /// Centres a row of `len` bases between the heading and the readings.
+    ///
+    /// The readings used to sit at `-104 / -142 / -176`, heights this scene
+    /// picked alone; they are the same three lines every screen has, so they
+    /// move to `foot.strip` / `foot.note` / `foot.closing`. The row then has to
+    /// fit between the heading and that first line, which is one free number:
+    /// how tall the arcs may stand.
+    pub fn compute(frame: &Frame, len: usize) -> Self {
+        let stage = frame.stage;
+        let span = (stage.width() * 0.7).max(240.0);
         let advance = (span / len.max(1) as f32).min(MAX_ADVANCE);
+        let text = (advance * 0.58).clamp(12.0, 26.0);
+
+        let band_top = frame.head - PICTURE_PAD;
+        let band_bottom = frame.foot.strip + PICTURE_PAD;
+        let below = INDEX_DROP + text * 0.46 * 0.5;
+        let letters = text * 0.9;
+        let room = (band_top - band_bottom - below - letters).max(MIN_ARC);
+        // Tall enough for the widest arc this sequence can form, and no taller
+        // than the band allows.
+        let wanted = Self::arc_height(len.saturating_sub(1).max(MIN_LOOP + 1));
+        let arc_cap = wanted.min(room).max(MIN_ARC);
+        // Arcs shorter than the band allows leave the picture floating at the
+        // top; give the spare room back to both ends.
+        let slack = ((room - arc_cap) * 0.5).max(0.0);
+        let lane_y = band_top - letters - arc_cap - slack;
+
         Self {
             advance,
-            text: (advance * 0.58).clamp(12.0, 26.0),
-            first_x: -(len.max(1) as f32 - 1.0) * advance * 0.5,
-            // The block is centred between the title gutter and the transport
-            // bar: the arcs grow upward from the row, so the row sits high.
-            lane_y: 10.0,
-            index_y: -56.0,
-            verdict_y: -104.0,
-            branch_y: -142.0,
-            branch_step: 34.0,
+            text,
+            first_x: stage.center().x - (len.max(1) as f32 - 1.0) * advance * 0.5,
+            lane_y,
+            index_y: lane_y - INDEX_DROP,
+            arc_cap,
+            verdict_y: frame.foot.strip,
+            branch_y: frame.foot.note,
+            branch_step: frame.foot.note - frame.foot.closing,
+            read_x: frame.left(),
         }
     }
 
@@ -385,12 +429,37 @@ impl RnaLayout {
         self.lane_y + self.text * 0.9
     }
 
-    /// How tall an arc spanning `span` bases stands.
+    /// The bracket marking the cell being solved, under the row.
+    pub fn bracket_y(&self) -> f32 {
+        self.lane_y - BRACKET_DROP
+    }
+
+    /// How tall an arc spanning `span` bases stands, before this screen's cap.
     ///
     /// Nested arcs have shorter spans, so a taller span always draws outside a
     /// shorter one and two arcs of one stem never sit on the same line.
     pub fn arc_height(span: usize) -> f32 {
         (24.0 + span as f32 * 20.0).min(300.0)
+    }
+
+    /// How tall it actually stands here.
+    pub fn arc_reach(&self, span: usize) -> f32 {
+        Self::arc_height(span).min(self.arc_cap)
+    }
+
+    /// Size of the 0-based numbering.
+    pub fn number_size(&self) -> f32 {
+        self.text * 0.46
+    }
+
+    /// Size of the verdict line.
+    pub fn read_size(&self) -> f32 {
+        (self.text * 0.52).clamp(12.0, 18.0)
+    }
+
+    /// Size of the two branch lines.
+    pub fn branch_size(&self) -> f32 {
+        (self.text * 0.46).clamp(11.0, 16.0)
     }
 }
 
@@ -427,76 +496,56 @@ fn base_color(base: char) -> Color {
     }
 }
 
-/// Spawns the letters, the numbering and the caption.
+/// Spawns the letters, the numbering and the three readings.
 fn render(ctx: &mut BuildCtx, trace: &RnaTrace, layout: RnaLayout) {
     for index in 0..trace.len() {
         let pos = layout.base_pos(index);
-        ctx.commands.spawn((
-            Text2d::new(trace.bases[index].to_string()),
-            TextFont {
-                font: ctx.mono.clone().into(),
-                font_size: layout.text.into(),
-                ..default()
-            },
-            TextColor(base_color(trace.bases[index])),
-            Transform::from_xyz(pos.x, pos.y, 1.0),
-            Part::Base { index },
-            ViewMarker::Rna,
-        ));
-        ctx.commands.spawn((
-            Text2d::new(index.to_string()),
-            TextFont {
-                font: ctx.mono.clone().into(),
-                font_size: (layout.text * 0.46).into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Transform::from_xyz(pos.x, layout.index_y, 1.0),
-            Part::Number { index },
-            ViewMarker::Rna,
-        ));
+        Run::new("", Face::Mono, layout.text, base_color(trace.bases[index])).draw(
+            ctx,
+            Vec2::new(
+                pos.x,
+                textgfx::baseline_of_middle(pos.y, Face::Mono, layout.text),
+            ),
+            Anchor::Center,
+            (Part::Base { index }, ViewMarker::Rna),
+        );
+        Run::new("", Face::Mono, layout.number_size(), theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::new(
+                pos.x,
+                textgfx::baseline_of_middle(
+                    layout.index_y,
+                    Face::Mono,
+                    layout.number_size(),
+                ),
+            ),
+            Anchor::Center,
+            (Part::Number { index }, ViewMarker::Rna),
+        );
     }
 
-    ctx.commands.spawn((
-        Text2d::new(""),
-        TextFont {
-            font: ctx.font.clone().into(),
-            font_size: (layout.text * 0.52).clamp(12.0, 18.0).into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_SECONDARY),
-        // Left-aligned from the row's first base: a centred line of prose runs
-        // off the window edge once the sequence is short.
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(
-            layout.first_x - layout.advance * 0.5,
-            layout.verdict_y,
-            1.0,
-        ),
-        Part::Verdict,
-        ViewMarker::Rna,
-    ));
+    // The readings start at the frame's left edge, not at the row's first base:
+    // a line of prose anchored to the row runs off the window once the sequence
+    // is short, and two screens' captions would not line up.
+    Run::new("", Face::Ui, layout.read_size(), theme::TEXT_SECONDARY).draw(
+        ctx,
+        Vec2::new(layout.read_x, layout.verdict_y),
+        Anchor::West,
+        (Part::Verdict, ViewMarker::Rna),
+    );
 
-    // The two branches of the recurrence, under the verdict. Text font, not
-    // mono: these lines mix prose with indices, and mono carries no hanzi.
+    // The two branches of the recurrence, under the verdict. Ui, not mono:
+    // these lines mix prose with indices, and mono carries no hanzi.
     for slot in 0..2 {
-        ctx.commands.spawn((
-            Text2d::new(""),
-            TextFont {
-                font: ctx.font.clone().into(),
-                font_size: (layout.text * 0.46).clamp(11.0, 16.0).into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(
-                layout.first_x - layout.advance * 0.5,
+        Run::new("", Face::Ui, layout.branch_size(), theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::new(
+                layout.read_x,
                 layout.branch_y - slot as f32 * layout.branch_step,
-                1.0,
             ),
-            Part::Branch { slot },
-            ViewMarker::Rna,
-        ));
+            Anchor::West,
+            (Part::Branch { slot }, ViewMarker::Rna),
+        );
     }
 }
 
@@ -540,7 +589,7 @@ pub fn sync(
     playback: Res<Playback>,
     loc: Res<crate::loc::Loc>,
     mut gizmos: Gizmos,
-    mut parts: Query<(&Part, &mut Text2d, &mut TextColor)>,
+    mut parts: Query<(&Part, &mut Text2d, &mut TextColor, &mut Transform)>,
 ) {
     let Some(state) = demo.driver::<State>() else {
         return;
@@ -565,7 +614,7 @@ pub fn sync(
     let mut winner = 0usize;
     if let Some(step) = step {
         // The stretch this cell solves, marked under the row.
-        let bracket_y = layout.lane_y - 30.0;
+        let bracket_y = layout.bracket_y();
         let start = layout.base_pos(step.i);
         let stop = layout.base_pos(step.j);
         gizmos.line_2d(
@@ -576,7 +625,7 @@ pub fn sync(
         for edge in [start.x, stop.x] {
             gizmos.line_2d(
                 Vec2::new(edge, bracket_y),
-                Vec2::new(edge, bracket_y + 12.0),
+                Vec2::new(edge, bracket_y + BRACKET_TICK),
                 theme::ACCENT,
             );
         }
@@ -588,7 +637,7 @@ pub fn sync(
             };
             let from = Vec2::new(layout.base_pos(k).x, layout.arc_base_y());
             let to = Vec2::new(stop.x, layout.arc_base_y());
-            let height = RnaLayout::arc_height(step.j - k);
+            let height = layout.arc_reach(step.j - k);
             if candidate.choice == step.chosen {
                 solid_arc(&mut gizmos, from, to, height, theme::WARM);
             } else {
@@ -611,7 +660,12 @@ pub fn sync(
             .candidates
             .first()
             .map_or(0, |candidate| candidate.value);
-        branches[0] = format!("j 不配：E({},{}) = {skip}", step.i, step.j - 1);
+        // The two branch lines are prose with indices in them, so they are
+        // built per language rather than stored as one phrase with holes.
+        branches[0] = match lang {
+            Lang::Zh => format!("j 不配：E({},{}) = {skip}", step.i, step.j - 1),
+            Lang::En => format!("j unpaired: E({},{}) = {skip}", step.i, step.j - 1),
+        };
         // The best pair branch under the current table, which is the largest
         // value when counting and the smallest when pricing.
         let best_pair = step
@@ -648,14 +702,22 @@ pub fn sync(
                         format!("+ ({})", energy(trace.bases[k], trace.bases[step.j]))
                     }
                 };
-                branches[1] = format!(
-                    "k={k} 配给 j：{left_term} {term} + E({},{}) = {left} {term} {right} = {}",
-                    k + 1,
-                    step.j - 1,
-                    candidate.value
-                );
+                let (i, j, value) = (k + 1, step.j - 1, candidate.value);
+                branches[1] = match lang {
+                    Lang::Zh => format!(
+                        "k={k} 配给 j：{left_term} {term} + E({i},{j}) = {left} {term} + {right} = {value}"
+                    ),
+                    Lang::En => format!(
+                        "k={k} pairs with j: {left_term} {term} + E({i},{j}) = {left} {term} + {right} = {value}"
+                    ),
+                };
             }
-            None => branches[1] = format!("没有 k 能配给 j={}", step.j),
+            None => {
+                branches[1] = match lang {
+                    Lang::Zh => format!("没有 k 能配给 j={}", step.j),
+                    Lang::En => format!("no k can pair with j={}", step.j),
+                };
+            }
         }
         winner = usize::from(step.chosen != RnaMove::Skip);
     } else {
@@ -672,7 +734,7 @@ pub fn sync(
                 &mut gizmos,
                 Vec2::new(from.x, layout.arc_base_y()),
                 Vec2::new(to.x, layout.arc_base_y()),
-                RnaLayout::arc_height(pair.1 - pair.0),
+                layout.arc_reach(pair.1 - pair.0),
                 color,
             );
         }
@@ -734,12 +796,23 @@ pub fn sync(
         winner = 0;
     }
 
-    for (part, mut text, mut color) in &mut parts {
+    for (part, mut text, mut color, mut transform) in &mut parts {
         match *part {
             Part::Branch { slot } => {
                 if text.0 != branches[slot] {
                     text.0 = branches[slot].clone();
                 }
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Ui,
+                    Vec2::new(
+                        layout.read_x,
+                        layout.branch_y - slot as f32 * layout.branch_step,
+                    ),
+                    Anchor::West,
+                    layout.branch_size(),
+                );
                 color.0 = if slot == winner {
                     theme::WARM
                 } else {
@@ -747,6 +820,10 @@ pub fn sync(
                 };
             }
             Part::Base { index } => {
+                let letter = trace.bases[index].to_string();
+                if text.0 != letter {
+                    text.0 = letter;
+                }
                 // Inside the stretch being solved the letter keeps its own
                 // colour; outside it the letter steps back.
                 color.0 = if let Some(step) = step {
@@ -765,6 +842,10 @@ pub fn sync(
                 };
             }
             Part::Number { index } => {
+                let number = index.to_string();
+                if text.0 != number {
+                    text.0 = number;
+                }
                 let marked = step.is_some_and(|step| index == step.i || index == step.j);
                 color.0 = if marked {
                     theme::ACCENT
@@ -776,6 +857,14 @@ pub fn sync(
                 if text.0 != caption {
                     text.0 = caption.clone();
                 }
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Ui,
+                    Vec2::new(layout.read_x, layout.verdict_y),
+                    Anchor::West,
+                    layout.read_size(),
+                );
                 color.0 = theme::TEXT_SECONDARY;
             }
         }
@@ -788,16 +877,43 @@ mod tests {
 
     #[test]
     fn the_row_stays_inside_the_window() {
-        let window = Vec2::new(1600.0, 900.0);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
         for len in [10usize, 16, 40] {
-            let layout = RnaLayout::compute(window, len);
-            let first = layout.base_pos(0).x;
-            let last = layout.base_pos(len - 1).x;
-            assert!(first > -window.x * 0.5, "{len} runs off the left");
-            assert!(last < window.x * 0.5, "{len} runs off the right");
+            let layout = RnaLayout::compute(&frame, len);
+            let first = layout.base_pos(0).x - layout.advance * 0.5;
+            let last = layout.base_pos(len - 1).x + layout.advance * 0.5;
+            assert!(first >= frame.canvas.min.x, "{len} runs off the left");
+            assert!(last <= frame.canvas.max.x, "{len} runs off the right");
             assert!((first + last).abs() < 0.5, "{len} is not centred");
-            assert!(layout.index_y < layout.lane_y);
-            assert!(layout.verdict_y < layout.index_y);
+            // The arcs and the numbering both stay between the heading and the
+            // first footer line.
+            let top = layout.arc_base_y() + layout.arc_reach(len - 1);
+            assert!(top < frame.head, "{len}: the tallest arc hits the head");
+            let bottom = layout.index_y - layout.number_size() * 0.5;
+            assert!(
+                bottom > frame.foot.strip,
+                "{len}: the numbering reaches the verdict"
+            );
+            // The three readings are the frame's three footer lines.
+            assert!((layout.verdict_y - frame.foot.strip).abs() < 1e-4);
+            assert!((layout.branch_y - frame.foot.note).abs() < 1e-4);
+            assert!(
+                (layout.branch_y - layout.branch_step - frame.foot.closing).abs() < 1e-4
+            );
+            assert!((layout.read_x - frame.left()).abs() < 1e-4);
+            // A picture that does not need the whole band gets the spare room
+            // split evenly, so the arcs are not pinned to the heading.
+            if layout.arc_cap < 300.0 {
+                let band_top = frame.head - PICTURE_PAD;
+                let band_bottom = frame.foot.strip + PICTURE_PAD;
+                let over = band_top - top;
+                let under = bottom - band_bottom;
+                assert!(
+                    (over - under).abs() < 0.5,
+                    "{len}: {over} over, {under} under"
+                );
+            }
+            assert!(layout.arc_cap >= MIN_ARC);
         }
     }
 
@@ -814,6 +930,13 @@ mod tests {
         assert_eq!(RnaLayout::arc_height(100), 300.0);
         // The narrowest legal arc still clears the letters.
         assert!(RnaLayout::arc_height(MIN_LOOP + 1) >= 80.0);
+        // On a screen too short for the widest arc, the cap holds and nesting
+        // survives: a wider span still draws outside a narrower one.
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let tight = RnaLayout::compute(&frame, 40);
+        for span in MIN_LOOP..30usize {
+            assert!(tight.arc_reach(span) <= tight.arc_reach(span + 1));
+        }
     }
 
     #[test]

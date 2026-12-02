@@ -7,17 +7,20 @@
 //! difference; that slide is the short 45-degree stroke.
 
 use bevy::prelude::*;
-use bevy::sprite::Anchor;
 
 use helixplay_core::wave::{EXAMPLES, Move, Stage, Trace};
+use helixsvg::Anchor;
 
 use crate::cli::Options;
+use crate::layout::{Frame, Sheet};
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
-use crate::scene::{
-    BOTTOM_GUTTER, BuildCtx, Demo, Driver, Meta, Phase, Scene, TOP_GUTTER, ViewMarker,
-};
+use crate::scene::{BuildCtx, Demo, Driver, Meta, Phase, Scene, ViewMarker};
+use crate::textgfx::{self, Face, Run};
 use crate::theme;
+
+/// An edit graph and the column that reads it, as one block on the stage.
+const SHEET: Sheet = Sheet::Stage;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -28,7 +31,7 @@ pub static META: Meta = Meta {
         "同一张表，只碰付得起的那几格",
         "The same table, only the cells you can afford",
     ),
-    sheet: crate::layout::Sheet::Stage,
+    sheet: SHEET,
     category: crate::scene::Category::Pairwise,
     aliases: &["wave", "wavefront", "wfa", "myers", "editgraph"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3, HANDOUT_4],
@@ -92,12 +95,27 @@ const CELL_MIN: f32 = 15.0;
 const LABEL_PAD: f32 = 42.0;
 /// Room under the grid for the query letters.
 const AXIS_PAD: f32 = 34.0;
+/// Room over the grid for the target axis name.
+const TARGET_PAD: f32 = 30.0;
 /// Gap between the grid and the right-hand column.
 const COLUMN_GAP: f32 = 56.0;
 /// Width the right-hand column is given when the block is centred.
 const COLUMN_WIDTH: f32 = 250.0;
-/// Vertical positions inside the right-hand column.
+/// Vertical positions inside the right-hand column, from its heading down.
 const ROW: [f32; 4] = [70.0, 28.0, -8.0, -44.0];
+/// Gap between the last number and the first line of prose.
+const NOTE_GAP: f32 = 46.0;
+/// Step between the two lines of prose.
+const NOTE_STEP: f32 = 26.0;
+/// How far the column's own centre sits above the grid's, so the six lines
+/// straddle the middle of the picture instead of hanging off its top.
+const COLUMN_LIFT: f32 = 23.0;
+/// Size of the heading and of the three lines of numbers.
+const ROW_SIZE: f32 = 15.0;
+/// Size of the last number and of the two lines of prose.
+const NOTE_SIZE: f32 = 13.0;
+/// Size of a base and of an axis name.
+const LABEL_SIZE: f32 = 12.0;
 
 /// Where the grid, its labels and the column sit for one window size.
 #[derive(Clone, Copy, Debug)]
@@ -105,36 +123,41 @@ pub struct Layout {
     origin: Vec2,
     cell: f32,
     column: f32,
+    column_y: f32,
 }
 
 impl Default for Layout {
     fn default() -> Self {
-        Self {
-            origin: Vec2::ZERO,
-            cell: CELL_MAX,
-            column: 0.0,
-        }
+        Self::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET), 12, 10)
     }
 }
 
 impl Layout {
-    /// Centres the grid plus the column, leaving the title block its corner.
-    pub fn compute(window: Vec2, columns: u32, rows: u32) -> Self {
-        let band = window.y - TOP_GUTTER - BOTTOM_GUTTER;
-        let cell = ((band - AXIS_PAD - 16.0) / rows as f32)
-            .min((window.x - 620.0) / columns as f32)
+    /// Centres the grid plus the column inside the canvas.
+    ///
+    /// The grid is one picture with a column beside it, so the two are measured
+    /// and centred as one block (a table and its ledger are a single object on
+    /// the slide, not two things pinned to opposite edges).
+    pub fn compute(frame: &Frame, columns: u32, rows: u32) -> Self {
+        // No footer of its own: the readings are in the column, so the picture
+        // may use the whole canvas rather than stopping above an empty strip.
+        let stage = frame.canvas;
+        let cell = ((stage.height() - AXIS_PAD - TARGET_PAD - 16.0)
+            / rows.max(1) as f32)
+            .min(
+                (stage.width() - LABEL_PAD - COLUMN_GAP - COLUMN_WIDTH)
+                    / columns.max(1) as f32,
+            )
             .clamp(CELL_MIN, CELL_MAX);
         let width = columns as f32 * cell;
         let block = width + LABEL_PAD + COLUMN_GAP + COLUMN_WIDTH;
-        let left = ((window.x - block) * 0.5).max(50.0);
-        let origin = Vec2::new(
-            -window.x * 0.5 + left + LABEL_PAD,
-            -window.y * 0.5 + BOTTOM_GUTTER + AXIS_PAD,
-        );
+        let left = stage.center().x - block * 0.5 + LABEL_PAD;
+        let origin = Vec2::new(left, stage.min.y + AXIS_PAD);
         Self {
             origin,
             cell,
             column: origin.x + width + COLUMN_GAP,
+            column_y: origin.y + rows as f32 * cell * 0.5 + COLUMN_LIFT,
         }
     }
 
@@ -161,6 +184,21 @@ impl Layout {
     /// Top end of the target axis, above the last base.
     pub fn target_name(&self, rows: u32) -> Vec2 {
         self.at(0, rows) + Vec2::new(-30.0, 18.0)
+    }
+
+    /// Left edge and middle of line `slot` of the column, from the top.
+    pub fn column_line(&self, slot: usize) -> Vec2 {
+        let y = if slot < 4 {
+            self.column_y + ROW[slot]
+        } else {
+            self.column_y + ROW[3] - NOTE_GAP - (slot - 4) as f32 * NOTE_STEP
+        };
+        Vec2::new(self.column, y)
+    }
+
+    /// Font size of line `slot` of the column.
+    pub fn column_size(slot: usize) -> f32 {
+        if slot >= 3 { NOTE_SIZE } else { ROW_SIZE }
     }
 }
 
@@ -334,7 +372,8 @@ impl Driver for State {
     fn next_example(&mut self) {}
 
     fn build(&mut self, ctx: &mut BuildCtx) {
-        self.layout = Layout::compute(ctx.window, self.columns(), self.rows());
+        self.layout =
+            Layout::compute(&Frame::of(ctx.window, SHEET), self.columns(), self.rows());
         render(ctx, self.layout, &self.trace);
         self.revision += 1;
     }
@@ -346,8 +385,6 @@ impl Driver for State {
 
 /// Spawns the grid, the heads, the path and the column.
 fn render(ctx: &mut BuildCtx, layout: Layout, trace: &Trace) {
-    let mono = ctx.mono.clone();
-    let font = ctx.font.clone();
     let lang = ctx.lang;
     let (columns, rows) = (trace.query().len() as u32, trace.target().len() as u32);
 
@@ -378,33 +415,31 @@ fn render(ctx: &mut BuildCtx, layout: Layout, trace: &Trace) {
         spawn_base(ctx, *base, layout.target_letter(index as u32));
     }
 
-    for (at, phrase, align, part) in [
+    // The two axis names: the query one starts at the end of its axis, the
+    // target one stands over the top of its own.
+    for (at, phrase, anchor, part) in [
         (
             layout.query_name(columns),
             QUERY_AXIS,
-            Anchor::CENTER_LEFT,
+            Anchor::West,
             Part::QueryAxis,
         ),
         (
             layout.target_name(rows),
             TARGET_AXIS,
-            Anchor::CENTER,
+            Anchor::Center,
             Part::TargetAxis,
         ),
     ] {
-        ctx.commands.spawn((
-            Text2d::new(phrase.get(lang)),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: 12.0.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            align,
-            Transform::from_xyz(at.x, at.y, 2.0),
-            part,
-            ViewMarker::Wave,
-        ));
+        Run::new(phrase.get(lang), Face::Mono, LABEL_SIZE, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::new(
+                at.x,
+                textgfx::baseline_of_middle(at.y, Face::Mono, LABEL_SIZE),
+            ),
+            anchor,
+            (part, ViewMarker::Wave),
+        );
     }
 
     // One tile per head, sitting in its cell of the table. The sync pass
@@ -438,38 +473,32 @@ fn render(ctx: &mut BuildCtx, layout: Layout, trace: &Trace) {
     }
 
     // The right-hand column: heading, three lines of numbers, two of prose.
-    for (y, size, part) in [
-        (ROW[0], 15.0, Part::Heading),
-        (ROW[1], 15.0, Part::Row(0)),
-        (ROW[2], 15.0, Part::Row(1)),
-        (ROW[3], 13.0, Part::Row(2)),
+    for (slot, part) in [
+        (0usize, Part::Heading),
+        (1, Part::Row(0)),
+        (2, Part::Row(1)),
+        (3, Part::Row(2)),
+        (4, Part::Note(0)),
+        (5, Part::Note(1)),
     ] {
-        ctx.commands.spawn((
-            Text2d::new(""),
-            TextFont {
-                font: font.clone().into(),
-                font_size: size.into(),
-                ..default()
+        let at = layout.column_line(slot);
+        let size = Layout::column_size(slot);
+        Run::new(
+            "",
+            Face::Ui,
+            size,
+            if slot > 3 {
+                theme::TEXT_DIM
+            } else {
+                theme::TEXT_SECONDARY
             },
-            TextColor(theme::TEXT_SECONDARY),
-            Transform::from_xyz(layout.column, y, 3.0),
-            part,
-            ViewMarker::Wave,
-        ));
-    }
-    for index in 0..2 {
-        ctx.commands.spawn((
-            Text2d::new(""),
-            TextFont {
-                font: font.clone().into(),
-                font_size: 13.0.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Transform::from_xyz(layout.column, ROW[3] - 46.0 - index as f32 * 26.0, 3.0),
-            Part::Note(index),
-            ViewMarker::Wave,
-        ));
+        )
+        .draw(
+            ctx,
+            Vec2::new(at.x, textgfx::baseline_of_middle(at.y, Face::Ui, size)),
+            Anchor::West,
+            (part, ViewMarker::Wave),
+        );
     }
 }
 
@@ -505,18 +534,16 @@ fn spawn_bar(
 
 /// Spawns one base of a strand, in the colour the wheel gives it.
 fn spawn_base(ctx: &mut BuildCtx, base: u8, at: Vec2) {
-    ctx.commands.spawn((
-        Text2d::new((base as char).to_string()),
-        TextFont {
-            font: ctx.mono.clone().into(),
-            font_size: 12.0.into(),
-            ..default()
-        },
-        TextColor(base_colour(base)),
-        Anchor::CENTER,
-        Transform::from_xyz(at.x, at.y, 2.0),
+    let letter = (base as char).to_string();
+    Run::new(&letter, Face::Mono, LABEL_SIZE, base_colour(base)).draw(
+        ctx,
+        Vec2::new(
+            at.x,
+            textgfx::baseline_of_middle(at.y, Face::Mono, LABEL_SIZE),
+        ),
+        Anchor::Center,
         ViewMarker::Wave,
-    ));
+    );
 }
 
 /// Opacity of a wave that the walk has already left, `age` waves back.
@@ -625,13 +652,22 @@ pub fn sync(
                 None => set_text(&mut text, String::new()),
             },
             Part::QueryAxis | Part::TargetAxis => {
-                let at = if matches!(part, Part::QueryAxis) {
-                    state.layout.query_name(state.columns())
+                let (at, anchor) = if matches!(part, Part::QueryAxis) {
+                    (state.layout.query_name(state.columns()), Anchor::West)
                 } else {
-                    state.layout.target_name(state.rows())
+                    (state.layout.target_name(state.rows()), Anchor::Center)
                 };
-                transform.translation.x = at.x;
-                transform.translation.y = at.y;
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Mono,
+                    Vec2::new(
+                        at.x,
+                        textgfx::baseline_of_middle(at.y, Face::Mono, LABEL_SIZE),
+                    ),
+                    anchor,
+                    LABEL_SIZE,
+                );
             }
         }
     }
@@ -763,24 +799,35 @@ mod tests {
             Vec2::new(1280.0, 800.0),
             Vec2::new(1024.0, 720.0),
         ] {
-            let layout = Layout::compute(window, 16, 17);
+            let frame = Frame::of(window, SHEET);
+            let canvas = frame.canvas;
+            let layout = Layout::compute(&frame, 16, 17);
+            // The graph's two far corners, with the letters and the axis names
+            // that hang outside them.
             let corner = layout.at(16, 17);
-            assert!(layout.origin.x >= -window.x * 0.5, "{window:?}");
             assert!(
-                layout.origin.y >= -window.y * 0.5 + BOTTOM_GUTTER,
+                layout.origin.x - LABEL_PAD * 0.5 >= canvas.min.x,
                 "{window:?}"
             );
-            assert!(corner.y <= window.y * 0.5 - TOP_GUTTER, "{window:?}");
-            assert!(
-                layout.column + COLUMN_WIDTH * 0.5 <= window.x * 0.5,
-                "{window:?}"
-            );
+            assert!(layout.origin.y - AXIS_PAD >= canvas.min.y, "{window:?}");
+            assert!(corner.y + TARGET_PAD * 0.6 <= canvas.max.y, "{window:?}");
+            assert!(layout.column + COLUMN_WIDTH <= canvas.max.x, "{window:?}");
+            // The grid and the column are centred as one block.
+            let left = layout.origin.x - LABEL_PAD;
+            let right = layout.column + COLUMN_WIDTH;
+            assert!((left + right).abs() < 1.0, "{window:?}: off centre");
+            // The column's six lines straddle the grid's middle.
+            let top = layout.at(0, 17).y;
+            let middle = (top + layout.at(0, 0).y) * 0.5;
+            let lines = (layout.column_line(0).y + layout.column_line(5).y) * 0.5;
+            assert!((lines - middle).abs() < 6.0, "{window:?}: column adrift");
         }
     }
 
     #[test]
     fn the_plot_runs_up_and_right() {
-        let layout = Layout::compute(Vec2::new(1600.0, 900.0), 16, 17);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let layout = Layout::compute(&frame, 16, 17);
         assert!(layout.at(1, 0).x > layout.at(0, 0).x);
         assert_eq!(layout.at(1, 0).y, layout.at(0, 0).y);
         assert!(layout.at(0, 1).y > layout.at(0, 0).y);
@@ -789,7 +836,8 @@ mod tests {
 
     #[test]
     fn the_column_clears_the_grid() {
-        let layout = Layout::compute(Vec2::new(1600.0, 900.0), 16, 17);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let layout = Layout::compute(&frame, 16, 17);
         assert!(layout.column > layout.at(16, 0).x);
         assert!(layout.column - layout.at(16, 0).x <= COLUMN_GAP + 1.0);
     }
@@ -854,7 +902,8 @@ mod tests {
     #[test]
     fn the_heads_come_from_the_trace() {
         let state = state();
-        let layout = Layout::compute(Vec2::new(1600.0, 900.0), 16, 17);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let layout = Layout::compute(&frame, 16, 17);
         for wave in state.trace.waves() {
             for head in &wave.heads {
                 let at = layout.at(head.x, head.y);

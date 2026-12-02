@@ -12,7 +12,7 @@
 五十一屏、十类、每屏一张讲义卡；`fmt` / `clippy -D warnings` / 全量测试三条闸门全绿，
 屏上的数字与讲义里的事实按 `trace` 逐条对过一遍（2026-12-01 收口那一轮）。**讲义这一轴走完了**：
 十九讲读完，四个教学点全部落地（`REFERENCE.md` §2.15）；`pgr` 与 `nwr` 里能搬的都搬完了
-（清单在 §1.1 末段）。**画图的底子这一轴正在走**：版式层已覆盖四十三屏，还剩八屏是硬编码
+（清单在 §1.1 末段）。**画图的底子这一轴正在走**：版式层已覆盖四十六屏，还剩五屏是硬编码
 坐标（清单与判据见 §1.0 末段）。网页包 `dist-web/` 是 2026-12-02 02:35 编的
 （`tools/build_wasm.ps1 -Release`），编到 `lambda` 为止；之后三十屏（`phred` / `phase` /
 `hwe` / `bwt` / `permutation` / `linkage` / `fdr` / `likelihood` / `evalue` / `blosum` /
@@ -199,18 +199,21 @@ linkage-disequilibrium screen and the assembly skeleton view`（`ld` 屏 + `sbh`
     标题下；表格退场后字幕从画布中线反推，见 §95）、`chain`（正方形点阵 + 右栏账按整组
     居中，方形的高度里先扣掉轴名那 52 px；右栏改 `West` 锚，见 §98）、`cover`（基因组铺满
     整宽，标签栏量到行的左边缘；三层从页脚往上钉，只有 read 行距随条数变，见 §99）、
-    `sbh`（弧、框、串三叠，按这一份样例**真的画了多高**居中，见 §100）。
-    **已迁四十三屏，余八屏**（`codon`、`frames`、`magic`、`microbe`、
-    `reversal`、`rna`、`spectrum`、`wave`）。点名用
+    `sbh`（弧、框、串三叠，按这一份样例**真的画了多高**居中，见 §100）、
+    `reversal`（一行方块 + 括线 + 刻度，**按整幅墨迹**居中而不是按方块行；上下不对称，
+    见 §101）、`rna`（弧最高能站多高是这一屏唯一的自由；三行读数落三个页脚，见 §102）、
+    `wave`（方格 + 右栏是一整块；没有页脚，所以用 `canvas` 不是 `stage`，见 §103）。
+    **已迁四十六屏，余五屏**（`codon`、`frames`、`magic`、`microbe`、`spectrum`）。
+    点名用
     `grep -L "Frame::of" crates/helixplay-app/src/scene/*.rs`，但 `table.rs` 的四个客户
     （`dp` / `edit` / `align` / `splice`）要看 `table.rs` 那一行，别据文件名判。
-    刚做完的这一批是"一叠行 + 一根轴"：`chain`（方格 + 右栏账，按整组居中，轴名要从方形里
-    先扣掉）、`cover`（基因组铺满整宽，标签栏量到行的左边缘）、`sbh`（弧、框、串三叠，
-    按实际弧高居中）。剩下的八屏分两类：`codon` / `frames` / `spectrum` / `microbe` 的
-    画布是几何算出来的（轮盘、六行、两张频谱），`Frame` 只能管住标题与页脚；`magic` /
-    `reversal` / `rna` / `wave` 是常规的图，一屏一屏照样来。仍先跑一次 `--outline` 再定
-    `Sheet`。
-    特殊的几屏（`codon` 轮盘、`frames` 六行、`spectrum` / `microbe` 两张频谱）留到最后——
+    刚做完的这一批是"一屏一幅图 + 三行读数"：`reversal`（方块行上下都不对称，要按括线
+    标签到刻度尾巴的整幅墨迹居中）、`rna`（弧能站多高是唯一的自由变量，因为读数必须落
+    三个页脚）、`wave`（方格 + 右栏按一整块居中，且没有页脚，用 `canvas`）。剩下的五屏里
+    `codon` / `frames` / `spectrum` / `microbe` 的画布是几何算出来的（轮盘、六行、两张
+    频谱），`Frame` 只能管住标题与页脚；`magic` 是常规的图，照样来。仍先跑一次 `--outline`
+    再定 `Sheet`。
+    特殊的四屏（`codon` 轮盘、`frames` 六行、`spectrum` / `microbe` 两张频谱）留到最后——
     它们的画布是几何算出来的，`Frame` 只能管住标题与页脚。
     其余屏的 `META.sheet` 是初判，迁到那一屏时再定（前两轮里五屏初判错了三屏，见 §75）。
     `--outline` 画区域边框，量的时候用；
@@ -340,7 +343,7 @@ linkage-disequilibrium screen and the assembly skeleton view`（`ld` 屏 + `sbh`
 
 - **浏览器里看一眼（不用再跑）。** 场景还在完善，**别把 WebGPU 验收排在场景前面**
   （用户 2026-11-30 明确）。`dist-web/` 是 2026-12-02 02:35 重编的（`tools/build_wasm.ps1
-  -Release`），含到 `lambda` 的版式；`phred` 之后三十屏的改动还没进去。双击 `dist-web/serve.cmd`
+  -Release`），含到 `lambda` 的版式；`phred` 之后三十三屏的改动还没进去。双击 `dist-web/serve.cmd`
   就能开；下次动过画布、字体或新场景再跑一次同样的命令。浏览器里用户已经手工看过几屏，不逐屏
   验收。真要一看，值得留意的
   是 WebGPU 上的文字渲染与按钮命中区（`frames` 那条收起的控制条、静止屏只剩自己的旋钮），
