@@ -24,7 +24,8 @@
 **重心换了（2026-12-01，用户定）**：下一步不是再开算法屏，是先把画图的底子补上——图元、
 上下标、数学公式、演化树的画法。为此新开通用 crate `helixsvg` 与命令行 `hxs`，见 §1.0。
 
-**最近一笔是版式这一批**：`magic` / `codon` / `frames` 三屏（64 块板、轮盘、六行）；
+**最近一笔是版式这一批**：`b24e956` 的 `magic` / `codon` / `frames` 三屏（64 块板、
+轮盘、六行）；
 再往前是 `671a76c`（`reversal` / `rna` / `wave`）、`57b5414`（`chain` / `cover` / `sbh`）、
 `9fd9b0c`（`digest` / `automaton` / `poa`）、
 `dc4b7ae`（`taxonomy` / `tree` / `net`）、`89d2c6f`（`motif` / `kmer` / `sketch`）、
