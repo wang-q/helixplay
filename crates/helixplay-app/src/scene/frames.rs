@@ -9,16 +9,19 @@
 //! delayed the comparison.
 
 use bevy::prelude::*;
-use bevy::sprite::Anchor;
 use helixplay_core::codon::{Base, Codon};
 use helixplay_core::frames::{self, FRAMES, Frame, FramesTrace};
+use helixsvg::Anchor;
 
 use crate::cli::Options;
+use crate::layout::{Frame as SheetFrame, Sheet};
 use crate::loc::{Lang, Phrase};
-use crate::scene::{
-    BOTTOM_GUTTER, BuildCtx, Demo, Driver, Meta, Phase, Scene, TOP_GUTTER, ViewMarker,
-};
+use crate::scene::{BuildCtx, Demo, Driver, Meta, Phase, Scene, ViewMarker};
+use crate::textgfx::{self, Face, Run};
 use crate::theme;
+
+/// Six rows of letters, one picture across the canvas.
+const SHEET: Sheet = Sheet::Stage;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -29,7 +32,7 @@ pub static META: Meta = Meta {
         "挪一个碱基，读出来的蛋白全变",
         "Move one base and the protein is gone",
     ),
-    sheet: crate::layout::Sheet::Stage,
+    sheet: SHEET,
     category: crate::scene::Category::GeneticCode,
     aliases: &["frames", "frame", "orf", "reading"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
@@ -228,7 +231,8 @@ impl Driver for State {
     }
 
     fn build(&mut self, ctx: &mut BuildCtx) {
-        self.layout = Layout::compute(ctx.window, self.trace.bases());
+        self.layout =
+            Layout::compute(&SheetFrame::of(ctx.window, SHEET), self.trace.bases());
         render(ctx, &self.trace, self.layout);
     }
 
@@ -266,19 +270,21 @@ pub struct Layout {
 
 impl Default for Layout {
     fn default() -> Self {
-        Self::compute(Vec2::new(1600.0, 900.0), 33)
+        Self::compute(&SheetFrame::of(Vec2::new(1600.0, 900.0), SHEET), 33)
     }
 }
 
 impl Layout {
-    /// Fits six rows of `bases` letters into the band between the gutters.
-    pub fn compute(window: Vec2, bases: usize) -> Self {
+    /// Fits six rows of `bases` letters into the canvas.
+    pub fn compute(frame: &SheetFrame, bases: usize) -> Self {
         let bases = bases.max(1) as f32;
-        let band_top = window.y * 0.5 - TOP_GUTTER;
-        let band_bottom = -window.y * 0.5 + BOTTOM_GUTTER;
+        let band_top = frame.canvas.max.y;
+        let band_bottom = frame.canvas.min.y;
         let band = band_top - band_bottom;
-        // Room on the left for `+1` and on the right for the statistics panel.
-        let width = (window.x - 460.0).clamp(360.0, 980.0);
+        // The six rows are one picture and are centred on the canvas; the width
+        // is what `<` leaves once the row labels and the statistics panel are
+        // clear.
+        let width = (frame.canvas.width() - 460.0).clamp(360.0, 980.0);
         let cell = (width / bases).clamp(12.0, 28.0);
         let letter = (cell * 0.62).clamp(10.0, 18.0);
         let acid = letter * 0.86;
@@ -308,10 +314,11 @@ impl Layout {
             *y += shift;
         }
 
+        let centre = frame.canvas.center().x;
         Self {
             cell,
-            first: -(bases - 1.0) * cell * 0.5 + 26.0,
-            label_x: -(bases - 1.0) * cell * 0.5 - 26.0,
+            first: centre - (bases - 1.0) * cell * 0.5 + 26.0,
+            label_x: centre - (bases - 1.0) * cell * 0.5 - 26.0,
             rows,
             headers,
             letter,
@@ -377,70 +384,43 @@ pub enum Part {
 
 /// Spawns the letters, the amino acids, the labels and the two headers.
 fn render(ctx: &mut BuildCtx, trace: &FramesTrace, layout: Layout) {
-    let mono = ctx.mono.clone();
     let bases = trace.bases();
     for index in 0..FRAMES {
         for slot in 0..bases {
-            ctx.commands.spawn((
-                Text2d::new(""),
-                TextFont {
-                    font: mono.clone().into(),
-                    font_size: layout.letter.into(),
-                    ..default()
-                },
-                TextColor(theme::TEXT_DIM),
-                Transform::from_xyz(0.0, 0.0, 2.0),
-                Part::Base { index, slot },
-                ViewMarker::Frames,
-            ));
+            Run::new("", Face::Mono, layout.letter, theme::TEXT_DIM).draw(
+                ctx,
+                Vec2::ZERO,
+                Anchor::Center,
+                (Part::Base { index, slot }, ViewMarker::Frames),
+            );
         }
     }
     for index in 0..FRAMES {
         let codons = trace.frame(index).codons.len();
         for codon in 0..codons {
-            ctx.commands.spawn((
-                Text2d::new(""),
-                TextFont {
-                    font: mono.clone().into(),
-                    font_size: layout.acid.into(),
-                    ..default()
-                },
-                TextColor(theme::TEXT_SECONDARY),
-                Transform::from_xyz(0.0, 0.0, 2.0),
-                Part::Acid { index, codon },
-                ViewMarker::Frames,
-            ));
+            Run::new("", Face::Mono, layout.acid, theme::TEXT_SECONDARY).draw(
+                ctx,
+                Vec2::ZERO,
+                Anchor::Center,
+                (Part::Acid { index, codon }, ViewMarker::Frames),
+            );
         }
     }
     for index in 0..FRAMES {
-        ctx.commands.spawn((
-            Text2d::new(""),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: 16.0.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER_RIGHT,
-            Transform::from_xyz(0.0, 0.0, 2.0),
-            Part::Label { index },
-            ViewMarker::Frames,
-        ));
+        Run::new("", Face::Mono, 16.0, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::ZERO,
+            Anchor::East,
+            (Part::Label { index }, ViewMarker::Frames),
+        );
     }
     for which in 0..2 {
-        ctx.commands.spawn((
-            Text2d::new(""),
-            TextFont {
-                font: ctx.font.clone().into(),
-                font_size: 14.0.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(0.0, 0.0, 2.0),
-            Part::Header { which },
-            ViewMarker::Frames,
-        ));
+        Run::new("", Face::Ui, 14.0, theme::TEXT_DIM).draw(
+            ctx,
+            Vec2::ZERO,
+            Anchor::West,
+            (Part::Header { which }, ViewMarker::Frames),
+        );
     }
 }
 
@@ -535,11 +515,21 @@ pub fn sync(
                 let row = trace.text_of(index);
                 let line = row.chars().nth(slot).map(String::from).unwrap_or_default();
                 paint(&mut label, &mut color, line);
-                transform.translation = Vec2::new(
-                    layout.first + slot as f32 * layout.cell,
-                    layout.rows[index],
-                )
-                .extend(2.0);
+                textgfx::place(
+                    &mut transform,
+                    &label.0,
+                    Face::Mono,
+                    Vec2::new(
+                        layout.first + slot as f32 * layout.cell,
+                        textgfx::baseline_of_middle(
+                            layout.rows[index],
+                            Face::Mono,
+                            layout.letter,
+                        ),
+                    ),
+                    Anchor::Center,
+                    layout.letter,
+                );
                 let inside = best.is_some_and(|(best_index, orf)| {
                     best_index == index
                         && slot >= trace.frame(index).offset + 3 * orf.first
@@ -560,11 +550,21 @@ pub fn sync(
                     .unwrap_or_default();
                 paint(&mut label, &mut color, line);
                 let offset = frame.offset;
-                transform.translation = Vec2::new(
-                    layout.codon_centre(offset, codon),
-                    layout.rows[index] - layout.acid_dy,
-                )
-                .extend(2.0);
+                textgfx::place(
+                    &mut transform,
+                    &label.0,
+                    Face::Mono,
+                    Vec2::new(
+                        layout.codon_centre(offset, codon),
+                        textgfx::baseline_of_middle(
+                            layout.rows[index] - layout.acid_dy,
+                            Face::Mono,
+                            layout.acid,
+                        ),
+                    ),
+                    Anchor::Center,
+                    layout.acid,
+                );
                 let acid = frame.codons.get(codon).map(|codon| codon.amino());
                 let in_best = best.is_some_and(|(best_index, orf)| {
                     best_index == index && codon >= orf.first && codon <= orf.last
@@ -582,8 +582,21 @@ pub fn sync(
                 // place a frame name reaches the mono font.
                 let line = trace.frame(index).label().replace('−', "-");
                 paint(&mut label, &mut color, line);
-                transform.translation =
-                    Vec2::new(layout.label_x, layout.rows[index]).extend(2.0);
+                textgfx::place(
+                    &mut transform,
+                    &label.0,
+                    Face::Mono,
+                    Vec2::new(
+                        layout.label_x,
+                        textgfx::baseline_of_middle(
+                            layout.rows[index],
+                            Face::Mono,
+                            16.0,
+                        ),
+                    ),
+                    Anchor::East,
+                    16.0,
+                );
                 color.0 = if best.is_some_and(|(slot, _)| slot == index) {
                     theme::WARM
                 } else {
@@ -596,8 +609,21 @@ pub fn sync(
                     _ => REVERSE.get(loc.lang),
                 };
                 paint(&mut label, &mut color, line.to_owned());
-                transform.translation =
-                    Vec2::new(layout.label_x, layout.headers[which]).extend(2.0);
+                textgfx::place(
+                    &mut transform,
+                    &label.0,
+                    Face::Ui,
+                    Vec2::new(
+                        layout.label_x,
+                        textgfx::baseline_of_middle(
+                            layout.headers[which],
+                            Face::Ui,
+                            14.0,
+                        ),
+                    ),
+                    Anchor::West,
+                    14.0,
+                );
                 color.0 = theme::TEXT_DIM;
             }
         }
@@ -654,26 +680,33 @@ mod tests {
 
     #[test]
     fn the_six_rows_stay_inside_the_gutters() {
-        let window = Vec2::new(1600.0, 900.0);
+        let frame = SheetFrame::of(Vec2::new(1600.0, 900.0), SHEET);
         for entry in frames::EXAMPLES {
             let trace = entry.trace();
-            let layout = Layout::compute(window, trace.bases());
+            let layout = Layout::compute(&frame, trace.bases());
             let top = layout.headers[0] + 12.0;
             assert!(
-                top <= window.y * 0.5 - TOP_GUTTER + 1.0,
-                "{} starts above the title block",
+                top <= frame.canvas.max.y,
+                "{} starts above the canvas",
                 entry.id
             );
             let bottom = layout.rows[FRAMES - 1] - layout.acid_dy - layout.acid;
             assert!(
-                bottom >= -window.y * 0.5 + BOTTOM_GUTTER - 1.0,
-                "{} runs into the transport bar",
+                bottom >= frame.canvas.min.y,
+                "{} runs off the bottom",
                 entry.id
             );
             let left = layout.label_x;
             let right = layout.first + (trace.bases() - 1) as f32 * layout.cell;
-            assert!(left >= -window.x * 0.5, "{} runs off the left", entry.id);
-            assert!(right <= window.x * 0.5, "{} runs off the right", entry.id);
+            assert!(left >= frame.canvas.min.x, "{} off the left", entry.id);
+            assert!(right <= frame.canvas.max.x, "{} off the right", entry.id);
+            // The six rows are one picture: their letters straddle the middle.
+            let middle = (layout.first + right) * 0.5;
+            assert!(
+                (middle - frame.canvas.center().x).abs() < 60.0,
+                "{} is off centre",
+                entry.id
+            );
         }
     }
 

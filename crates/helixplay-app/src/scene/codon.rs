@@ -19,12 +19,13 @@ use helixplay_core::codon::{Base, Codon, Group, codon_count, spans};
 
 use crate::cli::Options;
 use crate::figure::Style;
+use crate::layout::{Frame, Sheet};
 use crate::loc::{Lang, Phrase};
-use crate::scene::{
-    BOTTOM_GUTTER, BuildCtx, Demo, Driver, Knob, Meta, Phase, Scene, TOP_GUTTER,
-    ViewMarker,
-};
+use crate::scene::{BuildCtx, Demo, Driver, Knob, Meta, Phase, Scene, ViewMarker};
 use crate::theme;
+
+/// A wheel and the key beside it, sized against the frame's canvas.
+const SHEET: Sheet = Sheet::Stage;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -38,7 +39,7 @@ pub static META: Meta = Meta {
         "三个碱基决定一个氨基酸：从内圈读到外圈",
         "Three bases pick one amino acid: read inwards out",
     ),
-    sheet: crate::layout::Sheet::Stage,
+    sheet: SHEET,
     category: crate::scene::Category::GeneticCode,
     aliases: &["codon", "genetic-code", "code"],
     handout: &[HANDOUT_1, HANDOUT_2],
@@ -334,7 +335,8 @@ impl Driver for State {
     }
 
     fn build(&mut self, ctx: &mut BuildCtx) {
-        self.wheel = Wheel::compute(ctx.window);
+        let frame = Frame::of(ctx.window, SHEET);
+        self.wheel = Wheel::compute(&frame);
         render(
             ctx.commands,
             self.wheel,
@@ -344,7 +346,7 @@ impl Driver for State {
         );
         render_key(
             ctx.commands,
-            Key::compute(ctx.window, &self.wheel),
+            Key::compute(&frame, &self.wheel),
             ctx.font,
             ctx.lang,
         );
@@ -400,9 +402,6 @@ const WEDGE_GAP: f32 = 0.10;
 /// Angular step used to approximate an arc, in radians.
 const ARC_STEP: f32 = 0.06;
 
-/// Horizontal room kept for the amino-acid card beside the wheel.
-const SIDE_GUTTER: f32 = 260.0;
-
 /// Side-chain classes, in the order the colour key lists them. The labels are
 /// the ones the amino-acid card uses, so a swatch can be read off the figure.
 const LEGEND: [(Group, Phrase); 5] = [
@@ -443,24 +442,20 @@ pub struct Wheel {
 
 impl Default for Wheel {
     fn default() -> Self {
-        Self::compute(Vec2::new(1600.0, 900.0))
+        Self::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET))
     }
 }
 
 impl Wheel {
-    /// Fits the largest wheel that clears the title block, the transport bar
-    /// and the narration line.
-    pub fn compute(window: Vec2) -> Self {
-        let available_h = (window.y - TOP_GUTTER - BOTTOM_GUTTER).max(200.0);
-        let available_w = (window.x - 2.0 * SIDE_GUTTER).max(200.0);
-        let radius = (available_w * 0.5)
-            .min(available_h * 0.5)
+    /// Fits the largest wheel that clears the title block and the transport
+    /// bar — that is, the largest circle the frame's canvas holds.
+    pub fn compute(frame: &Frame) -> Self {
+        let canvas = frame.canvas;
+        let radius = (canvas.width() * 0.5)
+            .min(canvas.height() * 0.5)
             .clamp(110.0, 400.0);
-        // The reserved band is not symmetric: keep the wheel centred in what is
-        // left rather than in the window.
-        let center_y = (TOP_GUTTER - BOTTOM_GUTTER) * 0.5 + 12.0;
         Self {
-            center: Vec2::new(0.0, center_y),
+            center: canvas.center(),
             radius,
         }
     }
@@ -574,10 +569,10 @@ pub struct Key {
 }
 
 impl Key {
-    /// Places the key left of the wheel, inside the window.
-    pub fn compute(window: Vec2, wheel: &Wheel) -> Self {
+    /// Places the key left of the wheel, inside the canvas.
+    pub fn compute(frame: &Frame, wheel: &Wheel) -> Self {
         let edge = wheel.center.x - wheel.radius - KEY_CLEAR;
-        let left = (edge - KEY_WIDTH).max(-window.x * 0.5 + 16.0);
+        let left = (edge - KEY_WIDTH).max(frame.canvas.min.x + 16.0);
         let rows = (LEGEND.len() + 1) as f32;
         Self {
             left,
@@ -629,7 +624,7 @@ mod wheel_tests {
     use super::*;
 
     fn wheel() -> Wheel {
-        Wheel::compute(Vec2::new(1600.0, 900.0))
+        Wheel::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET))
     }
 
     #[test]
@@ -663,9 +658,13 @@ mod wheel_tests {
     #[test]
     fn the_key_sits_left_of_the_wheel_inside_the_window() {
         for size in [Vec2::new(1600.0, 900.0), Vec2::new(1000.0, 620.0)] {
-            let wheel = Wheel::compute(size);
-            let key = Key::compute(size, &wheel);
-            assert!(key.left >= -size.x * 0.5, "{size:?}: off the left edge");
+            let frame = Frame::of(size, SHEET);
+            let wheel = Wheel::compute(&frame);
+            let key = Key::compute(&frame, &wheel);
+            assert!(
+                key.left >= frame.canvas.min.x,
+                "{size:?}: off the left edge"
+            );
             assert!(
                 key.left + KEY_WIDTH <= wheel.center.x - wheel.radius,
                 "{size:?}: reaches into the wheel"
@@ -748,8 +747,8 @@ mod wheel_tests {
 
     #[test]
     fn a_smaller_window_shrinks_the_wheel_without_clamping_to_nothing() {
-        let big = Wheel::compute(Vec2::new(1600.0, 900.0));
-        let small = Wheel::compute(Vec2::new(1280.0, 720.0));
+        let big = Wheel::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET));
+        let small = Wheel::compute(&Frame::of(Vec2::new(1280.0, 720.0), SHEET));
         assert!(small.radius < big.radius);
         assert!(small.radius >= 110.0);
     }
@@ -1110,7 +1109,7 @@ mod draw_tests {
     use helixplay_core::codon::AminoAcid;
 
     fn wheel() -> Wheel {
-        Wheel::compute(Vec2::new(1600.0, 900.0))
+        Wheel::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET))
     }
 
     /// Blocks of the amino-acid band for one family, as `(first slot, len)`.

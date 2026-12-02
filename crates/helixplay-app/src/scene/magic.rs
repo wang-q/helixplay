@@ -15,12 +15,16 @@ use helixplay_core::magic::{
 };
 
 use crate::cli::Options;
+use crate::layout::{Frame, Sheet};
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
-use crate::scene::{
-    BOTTOM_GUTTER, BuildCtx, Demo, Driver, Meta, Phase, Scene, TOP_GUTTER, ViewMarker,
-};
+use crate::scene::{BuildCtx, Demo, Driver, Meta, Phase, Scene, ViewMarker};
+use crate::textgfx::{self, Face, Run};
 use crate::theme;
+use helixsvg::Anchor;
+
+/// Sixty-four plates and one caption under them, with no footer of its own.
+const SHEET: Sheet = Sheet::Stage;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -31,7 +35,7 @@ pub static META: Meta = Meta {
         "64 个三联体、20 个氨基酸，中间那八年全是理论",
         "Eight years of theory between 64 codons and 20 acids",
     ),
-    sheet: crate::layout::Sheet::Stage,
+    sheet: SHEET,
     category: crate::scene::Category::GeneticCode,
     aliases: &["magic", "twenty", "history"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
@@ -132,7 +136,7 @@ pub struct Layout {
 
 impl Default for Layout {
     fn default() -> Self {
-        Self::compute(Vec2::new(1600.0, 900.0))
+        Self::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET))
     }
 }
 
@@ -150,21 +154,26 @@ const CAPTION: f32 = 30.0;
 const LONER_GAP: f32 = 36.0;
 
 impl Layout {
-    /// Fits the grid into what the title block and the transport bar leave.
-    pub fn compute(window: Vec2) -> Self {
-        let width = (window.x - 2.0 * SIDE).max(400.0);
+    /// Fits the grid into the canvas and centres the whole picture in it.
+    ///
+    /// The plate grid plus the row of loners plus the caption under them is one
+    /// picture: it is measured, then centred, rather than hung off a gutter the
+    /// scene picked alone. There is no footer line on this screen, so the
+    /// canvas is the whole room.
+    pub fn compute(frame: &Frame) -> Self {
+        let canvas = frame.canvas;
+        let width = (canvas.width() - 2.0 * SIDE).max(400.0);
         let col = (width / CLASSES as f32).min(COL_MAX);
         let cell = Vec2::new(col - GAP, ROW_STEP - 12.0);
         let block = SHIFTS as f32 * ROW_STEP + LONER_GAP + cell.y + CAPTION;
-        // Centre of the band the title block and the transport bar leave; the
-        // window height cancels out of the two gutters.
-        let top = (BOTTOM_GUTTER - TOP_GUTTER) * 0.5 + block * 0.5;
+        let top = canvas.center().y + block * 0.5;
         let origin = Vec2::new(
-            -(CLASSES as f32 * col) * 0.5 + col * 0.5,
+            canvas.center().x - (CLASSES as f32 * col) * 0.5 + col * 0.5,
             top - cell.y * 0.5,
         );
+        // Four loners centre themselves under the whole grid.
         let loner = Vec2::new(
-            -(3.0 * col) * 0.5,
+            canvas.center().x - 1.5 * col,
             top - SHIFTS as f32 * ROW_STEP - LONER_GAP - cell.y * 0.5,
         );
         Self {
@@ -408,7 +417,7 @@ impl Driver for State {
     fn next_example(&mut self) {}
 
     fn build(&mut self, ctx: &mut BuildCtx) {
-        self.layout = Layout::compute(ctx.window);
+        self.layout = Layout::compute(&Frame::of(ctx.window, SHEET));
         render(ctx, self.layout, &self.classes, &self.loners);
         self.revision += 1;
     }
@@ -433,17 +442,17 @@ fn render(
     for (index, codon) in loners.iter().enumerate() {
         spawn(ctx, layout, Cell::Loner { index }, &codon.rna());
     }
-    ctx.commands.spawn((
-        Text2d::new(LONER_NOTE.get(ctx.lang).to_owned()),
-        TextFont {
-            font: ctx.font.clone().into(),
-            font_size: 14.0.into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Transform::from_xyz(0.0, layout.caption_y(), 2.0),
+    // One line, centred under the row it describes, so it keeps the row's
+    // centre rather than the frame's left edge.
+    Run::new(LONER_NOTE.get(ctx.lang), Face::Ui, 14.0, theme::TEXT_DIM).draw(
+        ctx,
+        Vec2::new(
+            layout.loner.x + 1.5 * layout.col,
+            textgfx::baseline_of_middle(layout.caption_y(), Face::Ui, 14.0),
+        ),
+        Anchor::Center,
         ViewMarker::Magic,
-    ));
+    );
 }
 
 /// One plate, its codon and its empty residue line.
@@ -455,30 +464,32 @@ fn spawn(ctx: &mut BuildCtx, layout: Layout, cell: Cell, label: &str) {
         Plate { cell },
         ViewMarker::Magic,
     ));
-    ctx.commands.spawn((
-        Text2d::new(label.to_owned()),
-        TextFont {
-            font: ctx.mono.clone().into(),
-            font_size: layout.word.into(),
-            ..default()
-        },
-        TextColor(theme::TEXT),
-        Transform::from_xyz(at.x, at.y + layout.cell.y * 0.14, 2.0),
-        Part::Word { cell },
-        ViewMarker::Magic,
-    ));
-    ctx.commands.spawn((
-        Text2d::new(""),
-        TextFont {
-            font: ctx.mono.clone().into(),
-            font_size: layout.residue.into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_SECONDARY),
-        Transform::from_xyz(at.x, at.y - layout.cell.y * 0.20, 2.0),
-        Part::Residue { cell },
-        ViewMarker::Magic,
-    ));
+    Run::new(label, Face::Mono, layout.word, theme::TEXT).draw(
+        ctx,
+        Vec2::new(
+            at.x,
+            textgfx::baseline_of_middle(
+                at.y + layout.cell.y * 0.14,
+                Face::Mono,
+                layout.word,
+            ),
+        ),
+        Anchor::Center,
+        (Part::Word { cell }, ViewMarker::Magic),
+    );
+    Run::new("", Face::Mono, layout.residue, theme::TEXT_SECONDARY).draw(
+        ctx,
+        Vec2::new(
+            at.x,
+            textgfx::baseline_of_middle(
+                at.y - layout.cell.y * 0.20,
+                Face::Mono,
+                layout.residue,
+            ),
+        ),
+        Anchor::Center,
+        (Part::Residue { cell }, ViewMarker::Magic),
+    );
 }
 
 /// Repaints the grid and braces the classes.
@@ -505,8 +516,19 @@ pub fn sync(
         if !settled {
             // Alone in the cell the codon sits centred; with a residue line
             // under it the pair splits the height.
-            transform.translation.y =
+            let middle =
                 state.layout.at(cell).y + state.layout.word_offset(tick >= FIRST_TABLE);
+            textgfx::place(
+                &mut transform,
+                &text.0,
+                Face::Mono,
+                Vec2::new(
+                    state.layout.at(cell).x,
+                    textgfx::baseline_of_middle(middle, Face::Mono, state.layout.word),
+                ),
+                Anchor::Center,
+                state.layout.word,
+            );
         }
         if settled {
             let label = if tick >= FIRST_TABLE {
@@ -536,7 +558,7 @@ mod tests {
     use super::*;
 
     fn layout() -> Layout {
-        Layout::compute(Vec2::new(1600.0, 900.0))
+        Layout::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET))
     }
 
     #[test]
@@ -574,9 +596,14 @@ mod tests {
             + half.x;
         let top = layout.at(Cell::Group { class: 0, shift: 0 }).y + half.y;
         let bottom = layout.at(Cell::Loner { index: 0 }).y - half.y;
-        assert!(left > -800.0 && right < 800.0);
-        assert!(top < 450.0 - TOP_GUTTER + 1.0);
-        assert!(bottom > -450.0 + BOTTOM_GUTTER - 1.0);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        assert!(left >= frame.canvas.min.x, "{left}");
+        assert!(right <= frame.canvas.max.x, "{right}");
+        assert!(top <= frame.canvas.max.y, "{top}");
+        assert!(bottom >= frame.canvas.min.y, "{bottom}");
+        // The grid, the loner row and the caption are centred as one picture.
+        assert!((left + right).abs() < 1.0, "off centre: {left} {right}");
+        assert!(layout.caption_y() > frame.canvas.min.y);
     }
 
     #[test]
