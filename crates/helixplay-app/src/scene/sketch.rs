@@ -20,16 +20,21 @@
 //! percent — are what those strings actually give.
 
 use bevy::prelude::*;
-use bevy::sprite::Anchor;
 use helixplay_core::sketch::{Convert, K, SCALES, STRANDS, Side, Trace, WINDOWS};
+use helixsvg::Anchor;
 
 use crate::cli::Options;
+use crate::layout::{Frame, Sheet};
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
 use crate::scene::{
     BuildCtx, Category, Demo, Driver, Knob, Meta, Phase, Scene, ViewMarker,
 };
+use crate::textgfx::{self, Face, Run};
 use crate::theme;
+
+/// Four acts on one axis, with nothing under them but the narration: a stage.
+const SHEET: Sheet = Sheet::Stage;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -40,7 +45,7 @@ pub static META: Meta = Meta {
         "排不完的表，就只比一小撮 k-mer",
         "When the table is too big, compare a sample of k-mers",
     ),
-    sheet: crate::layout::Sheet::Stage,
+    sheet: SHEET,
     category: Category::Phylogeny,
     aliases: &["sketch", "mash", "jaccard", "ani", "fracminhash", "dist"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3, HANDOUT_4],
@@ -133,7 +138,7 @@ impl State {
     pub fn new(_options: &Options) -> Self {
         Self {
             trace: Trace::build(),
-            layout: Layout::default(),
+            layout: Layout::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET)),
             revision: 0,
         }
     }
@@ -354,7 +359,7 @@ impl Driver for State {
     }
 
     fn build(&mut self, ctx: &mut BuildCtx) {
-        self.layout = Layout::compute(ctx.window);
+        self.layout = Layout::compute(&Frame::of(ctx.window, SHEET));
         render(ctx, self.layout, &self.trace);
         self.revision += 1;
     }
@@ -398,17 +403,15 @@ struct Layout {
     cell: Vec2,
 }
 
-impl Default for Layout {
-    fn default() -> Self {
-        Self::compute(Vec2::new(1600.0, 900.0))
-    }
-}
-
 impl Layout {
-    /// Fits the drawing to the window.
-    fn compute(window: Vec2) -> Self {
-        let left = -window.x / 2.0 + 120.0;
-        let right = window.x / 2.0 - 250.0;
+    /// Fits the drawing to the page.
+    ///
+    /// The strips run from the same left edge as every other screen to the
+    /// same right edge; the four acts share that span, so the hash axis, the
+    /// strips and the conversion chain are all the same width.
+    fn compute(frame: &Frame) -> Self {
+        let left = frame.left();
+        let right = frame.safe.max.x;
         Self {
             left,
             right,
@@ -538,11 +541,37 @@ impl Part {
     }
 }
 
+/// Which face a label is set in.
+fn face(mono: bool) -> Face {
+    if mono { Face::Mono } else { Face::Ui }
+}
+
+/// The baseline of a line given by its vertical middle.
+fn line(at: Vec2, mono: bool, size: f32) -> Vec2 {
+    Vec2::new(at.x, textgfx::baseline_of_middle(at.y, face(mono), size))
+}
+
+/// Spawns one line; every line here is rewritten by `sync`, so all of them are
+/// born empty and placed on the frame they first appear in.
+fn spawn_text(
+    ctx: &mut BuildCtx,
+    mono: bool,
+    size: f32,
+    color: Color,
+    anchor: Anchor,
+    at: Vec2,
+    part: Part,
+) {
+    Run::new("", face(mono), size, color).draw(
+        ctx,
+        line(at, mono, size),
+        anchor,
+        (part, ViewMarker::Sketch),
+    );
+}
+
 /// Spawns every piece; `sync` settles colour, size and position each frame.
 fn render(ctx: &mut BuildCtx, layout: Layout, trace: &Trace) {
-    let mono = ctx.mono.clone();
-    let text_font = ctx.font.clone();
-
     // Two strips, one sprite per base: a substitution has to be able to change
     // one base without redrawing the strip.
     for (strand, entry) in STRANDS.iter().take(2).enumerate() {
@@ -594,18 +623,15 @@ fn render(ctx: &mut BuildCtx, layout: Layout, trace: &Trace) {
                 Part::Tile { strand, slot },
                 ViewMarker::Sketch,
             ));
-            ctx.commands.spawn((
-                Text2d::new(""),
-                TextFont {
-                    font: mono.clone().into(),
-                    font_size: 26.0.into(),
-                    ..default()
-                },
-                TextColor(theme::TEXT),
-                Transform::from_xyz(layout.tile_x(slot), layout.tiles[strand], 2.0),
+            spawn_text(
+                ctx,
+                true,
+                26.0,
+                theme::TEXT,
+                Anchor::Center,
+                Vec2::new(layout.tile_x(slot), layout.tiles[strand]),
                 Part::Letter { strand, slot },
-                ViewMarker::Sketch,
-            ));
+            );
         }
     }
     // A wash over any tile the two strands disagree on. It sits above the
@@ -622,38 +648,32 @@ fn render(ctx: &mut BuildCtx, layout: Layout, trace: &Trace) {
         }
     }
     // The opening frame needs one number to hold the eye above the strips.
-    ctx.commands.spawn((
-        Text2d::new(""),
-        TextFont {
-            font: text_font.clone().into(),
-            font_size: 20.0.into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_SECONDARY),
-        Transform::from_xyz(0.0, layout.waiting[0] + layout.tall / 2.0 + 46.0, 2.0),
+    spawn_text(
+        ctx,
+        false,
+        20.0,
+        theme::TEXT_SECONDARY,
+        Anchor::Center,
+        Vec2::new(0.0, layout.waiting[0] + layout.tall / 2.0 + 46.0),
         Part::Verdict,
-        ViewMarker::Sketch,
-    ));
+    );
 
     // Two lines under the tiles: where the k-mer's hash falls, and whether the
     // two strands carry it.
     for row in 0..2 {
-        ctx.commands.spawn((
-            Text2d::new(""),
-            TextFont {
-                font: text_font.clone().into(),
-                font_size: if row == 0 { 16.0 } else { 20.0 }.into(),
-                ..default()
-            },
-            TextColor(if row == 0 {
+        spawn_text(
+            ctx,
+            false,
+            if row == 0 { 16.0 } else { 20.0 },
+            if row == 0 {
                 theme::TEXT_DIM
             } else {
                 theme::TEXT_SECONDARY
-            }),
-            Transform::from_xyz(0.0, layout.readout - row as f32 * 28.0, 2.0),
+            },
+            Anchor::Center,
+            Vec2::new(0.0, layout.readout - row as f32 * 28.0),
             Part::Readout { row },
-            ViewMarker::Sketch,
-        ));
+        );
     }
 
     // The union cloud: one sprite per distinct k-mer.
@@ -678,64 +698,61 @@ fn render(ctx: &mut BuildCtx, layout: Layout, trace: &Trace) {
         ViewMarker::Sketch,
     ));
     for slot in 0..3 {
-        ctx.commands.spawn((
-            Text2d::new(""),
-            TextFont {
-                font: text_font.clone().into(),
-                font_size: 12.0.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Transform::from_xyz(0.0, layout.cloud - 104.0, 2.0),
+        spawn_text(
+            ctx,
+            false,
+            12.0,
+            theme::TEXT_DIM,
+            Anchor::Center,
+            Vec2::new(0.0, layout.cloud - 104.0),
             Part::AxisLabel { slot },
-            ViewMarker::Sketch,
-        ));
+        );
     }
-    ctx.commands.spawn((
-        Text2d::new(""),
-        TextFont {
-            font: text_font.clone().into(),
-            font_size: 15.0.into(),
-            ..default()
-        },
-        TextColor(theme::ACCENT),
-        Transform::from_xyz(0.0, layout.cloud + 90.0, 2.0),
+    spawn_text(
+        ctx,
+        false,
+        15.0,
+        theme::ACCENT,
+        Anchor::Center,
+        Vec2::new(0.0, layout.cloud + 90.0),
         Part::RateLabel,
-        ViewMarker::Sketch,
-    ));
+    );
 
     // Four conversion blocks, three rows of text each.
     for index in 0..4 {
         for row in 0..3 {
-            ctx.commands.spawn((
-                Text2d::new(""),
-                TextFont {
-                    font: text_font.clone().into(),
-                    font_size: (if row == 1 { 32.0 } else { 13.0 }).into(),
-                    ..default()
-                },
-                TextColor(theme::TEXT),
-                Transform::from_xyz(0.0, 0.0, 2.0),
+            let at = layout.block_at(index)
+                + Vec2::new(
+                    0.0,
+                    match row {
+                        0 => 38.0,
+                        1 => 0.0,
+                        _ => -38.0,
+                    },
+                );
+            spawn_text(
+                ctx,
+                false,
+                if row == 1 { 32.0 } else { 13.0 },
+                theme::TEXT,
+                Anchor::Center,
+                at,
                 Part::Block { index, row },
-                ViewMarker::Sketch,
-            ));
+            );
         }
     }
 
     // Three arrows: the four blocks are one chain, not four facts.
     for index in 0..3 {
-        ctx.commands.spawn((
-            Text2d::new("→"),
-            TextFont {
-                font: text_font.clone().into(),
-                font_size: 22.0.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Transform::from_xyz(0.0, layout.blocks, 2.0),
+        spawn_text(
+            ctx,
+            false,
+            22.0,
+            theme::TEXT_DIM,
+            Anchor::Center,
+            Vec2::new(0.0, layout.blocks),
             Part::Arrow { index },
-            ViewMarker::Sketch,
-        ));
+        );
     }
 
     // The matrix: nine cells, plus a name across the top and down the side.
@@ -748,67 +765,54 @@ fn render(ctx: &mut BuildCtx, layout: Layout, trace: &Trace) {
                 Part::Cell { row, column },
                 ViewMarker::Sketch,
             ));
-            ctx.commands.spawn((
-                Text2d::new(""),
-                TextFont {
-                    font: mono.clone().into(),
-                    font_size: 24.0.into(),
-                    ..default()
-                },
-                TextColor(theme::TEXT),
-                Transform::from_xyz(at.x, at.y + 9.0, 2.0),
+            spawn_text(
+                ctx,
+                true,
+                24.0,
+                theme::TEXT,
+                Anchor::Center,
+                at + Vec2::new(0.0, 9.0),
                 Part::CellDistance { row, column },
-                ViewMarker::Sketch,
-            ));
-            ctx.commands.spawn((
-                Text2d::new(""),
-                TextFont {
-                    font: text_font.clone().into(),
-                    font_size: 12.0.into(),
-                    ..default()
-                },
-                TextColor(theme::TEXT_DIM),
-                Transform::from_xyz(at.x, at.y - 18.0, 2.0),
+            );
+            spawn_text(
+                ctx,
+                false,
+                12.0,
+                theme::TEXT_DIM,
+                Anchor::Center,
+                at - Vec2::new(0.0, 18.0),
                 Part::CellIdentity { row, column },
-                ViewMarker::Sketch,
-            ));
+            );
         }
     }
     for index in 0..3 {
         let across =
             layout.cell_at(0, index) + Vec2::new(0.0, layout.cell.y / 2.0 + 18.0);
-        let side = layout.cell_at(index, 0) - Vec2::new(layout.cell.x / 2.0 + 40.0, 0.0);
-        ctx.commands.spawn((
-            Text2d::new(""),
-            TextFont {
-                font: text_font.clone().into(),
-                font_size: 14.0.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_SECONDARY),
-            Transform::from_xyz(across.x, across.y, 2.0),
+        let side = layout.cell_at(index, 0) - Vec2::new(layout.cell.x / 2.0 + 14.0, 0.0);
+        spawn_text(
+            ctx,
+            false,
+            14.0,
+            theme::TEXT_SECONDARY,
+            Anchor::Center,
+            across,
             Part::Header {
                 index,
                 across: true,
             },
-            ViewMarker::Sketch,
-        ));
-        ctx.commands.spawn((
-            Text2d::new(""),
-            TextFont {
-                font: text_font.clone().into(),
-                font_size: 14.0.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_SECONDARY),
-            Transform::from_xyz(side.x, side.y, 2.0),
-            Anchor::CENTER_RIGHT,
+        );
+        spawn_text(
+            ctx,
+            false,
+            14.0,
+            theme::TEXT_SECONDARY,
+            Anchor::East,
+            side,
             Part::Header {
                 index,
                 across: false,
             },
-            ViewMarker::Sketch,
-        ));
+        );
     }
 }
 
@@ -983,6 +987,18 @@ pub fn sync(
                 // letter keeps its base colour: an orange warning on an orange
                 // A would make the substitution disappear.
                 *color = TextColor(theme::TEXT);
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Mono,
+                    line(
+                        Vec2::new(layout.tile_x(slot), layout.tiles[strand]),
+                        true,
+                        26.0,
+                    ),
+                    Anchor::Center,
+                    26.0,
+                );
             }
             Part::Readout { row } => {
                 let Some(at) = window else {
@@ -1016,7 +1032,19 @@ pub fn sync(
                 } else {
                     theme::WARM
                 });
-                transform.translation.x = 0.0;
+                let size = if row == 0 { 16.0 } else { 20.0 };
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Ui,
+                    line(
+                        Vec2::new(0.0, layout.readout - row as f32 * 28.0),
+                        false,
+                        size,
+                    ),
+                    Anchor::Center,
+                    size,
+                );
             }
             Part::Block { index, row } => {
                 let Stage::Convert(step) = stage else {
@@ -1035,14 +1063,24 @@ pub fn sync(
                     _ => note.get(loc.lang).to_owned(),
                 };
                 set_text(&mut text, &wanted);
-                let at = layout.block_at(index);
-                transform.translation.x = at.x;
-                transform.translation.y = at.y
-                    + match row {
-                        0 => 38.0,
-                        1 => 0.0,
-                        _ => -38.0,
-                    };
+                let size = if row == 1 { 32.0 } else { 13.0 };
+                let at = layout.block_at(index)
+                    + Vec2::new(
+                        0.0,
+                        match row {
+                            0 => 38.0,
+                            1 => 0.0,
+                            _ => -38.0,
+                        },
+                    );
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Ui,
+                    line(at, false, size),
+                    Anchor::Center,
+                    size,
+                );
                 *color = TextColor(match row {
                     0 => theme::TEXT_SECONDARY,
                     1 if index == step => theme::ACCENT,
@@ -1055,10 +1093,23 @@ pub fn sync(
                     *visibility = Visibility::Hidden;
                     continue;
                 };
+                // Born empty like every other line, so it has to be given its
+                // glyph here rather than at build time.
+                set_text(&mut text, "→");
                 let left = layout.block_at(index);
                 let right = layout.block_at(index + 1);
-                transform.translation.x = (left.x + right.x) / 2.0;
-                transform.translation.y = layout.blocks;
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Ui,
+                    line(
+                        Vec2::new((left.x + right.x) / 2.0, layout.blocks),
+                        false,
+                        22.0,
+                    ),
+                    Anchor::Center,
+                    22.0,
+                );
                 *color = TextColor(if step > index {
                     theme::ACCENT
                 } else {
@@ -1078,7 +1129,15 @@ pub fn sync(
                         *color = TextColor(theme::TEXT_DIM);
                         // With the identity hidden the glyph has the cell to
                         // itself, so it moves to the centre.
-                        transform.translation.y = layout.cell_at(row, column).y;
+                        let at = layout.cell_at(row, column);
+                        textgfx::place(
+                            &mut transform,
+                            &text.0,
+                            Face::Mono,
+                            line(at, true, 24.0),
+                            Anchor::Center,
+                            24.0,
+                        );
                     } else {
                         *visibility = Visibility::Hidden;
                     }
@@ -1098,6 +1157,22 @@ pub fn sync(
                     Part::CellDistance { .. } => theme::TEXT,
                     _ => theme::TEXT_SECONDARY,
                 });
+                let (mono, size, offset) = match *part {
+                    Part::CellDistance { .. } => (true, 24.0, 9.0),
+                    _ => (false, 12.0, -18.0),
+                };
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    face(mono),
+                    line(
+                        layout.cell_at(row, column) + Vec2::new(0.0, offset),
+                        mono,
+                        size,
+                    ),
+                    Anchor::Center,
+                    size,
+                );
             }
             Part::AxisLabel { slot } => {
                 let wanted = match (loc.lang, slot) {
@@ -1109,11 +1184,22 @@ pub fn sync(
                     (Lang::En, _) => "1".to_owned(),
                 };
                 set_text(&mut text, &wanted);
-                transform.translation.x = match slot {
-                    0 => layout.left,
-                    1 => (layout.left + layout.right) / 2.0,
-                    _ => layout.right,
+                // The two ends hang inside the axis rather than astride it:
+                // the axis runs to the page edge, so a centred `0` would sit
+                // half outside it.
+                let (x, anchor) = match slot {
+                    0 => (layout.left, Anchor::West),
+                    1 => ((layout.left + layout.right) / 2.0, Anchor::Center),
+                    _ => (layout.right, Anchor::East),
                 };
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Ui,
+                    line(Vec2::new(x, layout.cloud - 104.0), false, 12.0),
+                    anchor,
+                    12.0,
+                );
             }
             Part::RateLabel => {
                 let Stage::Sample(index) = stage else {
@@ -1129,7 +1215,16 @@ pub fn sync(
                 };
                 set_text(&mut text, &wanted);
                 let x = layout.quantile_x(1.0 / rate as f64);
-                transform.translation.x = (x + 34.0).min(layout.right - 26.0);
+                let at =
+                    Vec2::new((x + 34.0).min(layout.right - 26.0), layout.cloud + 90.0);
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Ui,
+                    line(at, false, 15.0),
+                    Anchor::West,
+                    15.0,
+                );
             }
             Part::Verdict => {
                 let differences = STRANDS[0]
@@ -1143,7 +1238,18 @@ pub fn sync(
                     Lang::En => format!("300 bases, {differences} differences"),
                 };
                 set_text(&mut text, &wanted);
-                transform.translation.x = 0.0;
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Ui,
+                    line(
+                        Vec2::new(0.0, layout.waiting[0] + layout.tall / 2.0 + 46.0),
+                        false,
+                        20.0,
+                    ),
+                    Anchor::Center,
+                    20.0,
+                );
             }
             Part::Header { index, across } => {
                 let (zh, en) = STRAND_NAMES[index];
@@ -1152,13 +1258,27 @@ pub fn sync(
                     Lang::En => en.get(Lang::En).to_owned(),
                 };
                 set_text(&mut text, &wanted);
-                let at = if across {
-                    layout.cell_at(0, index) + Vec2::new(0.0, layout.cell.y / 2.0 + 18.0)
+                let (at, anchor) = if across {
+                    (
+                        layout.cell_at(0, index)
+                            + Vec2::new(0.0, layout.cell.y / 2.0 + 18.0),
+                        Anchor::Center,
+                    )
                 } else {
-                    layout.cell_at(index, 0) - Vec2::new(layout.cell.x / 2.0 + 40.0, 0.0)
+                    (
+                        layout.cell_at(index, 0)
+                            - Vec2::new(layout.cell.x / 2.0 + 14.0, 0.0),
+                        Anchor::East,
+                    )
                 };
-                transform.translation.x = at.x;
-                transform.translation.y = at.y;
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Ui,
+                    line(at, false, 14.0),
+                    anchor,
+                    14.0,
+                );
             }
             _ => {}
         }
@@ -1282,12 +1402,31 @@ mod tests {
 
     #[test]
     fn the_drawing_fits_between_the_gutters() {
-        let layout = Layout::default();
-        assert!(layout.left > -800.0);
-        assert!(layout.right < 560.0);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let layout = Layout::compute(&frame);
+        // The strips run from the page's left edge to its right edge, like
+        // every other screen's picture.
+        assert!((layout.left - frame.left()).abs() < 1e-4);
+        assert!((layout.right - frame.safe.max.x).abs() < 1e-4);
         let corner = layout.cell_at(2, 2);
-        assert!(corner.x + layout.cell.x / 2.0 < 300.0);
-        assert!(corner.y - layout.cell.y / 2.0 > -190.0);
+        assert!(corner.x + layout.cell.x / 2.0 < layout.right);
+        assert!(corner.y - layout.cell.y / 2.0 > frame.canvas.min.y);
+    }
+
+    /// All four acts share one span: the hash axis, the conversion chain and
+    /// the matrix never run past the strips.
+    #[test]
+    fn every_act_stays_inside_the_page() {
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let layout = Layout::compute(&frame);
+        assert!(layout.quantile_x(0.0) >= frame.canvas.min.x);
+        assert!(layout.quantile_x(1.0) <= frame.canvas.max.x);
+        for index in 0..4 {
+            let at = layout.block_at(index);
+            assert!(at.x > layout.left && at.x < layout.right);
+        }
+        assert!(layout.cloud + 90.0 < frame.canvas.max.y);
+        assert!(layout.cloud - 104.0 - 8.0 > frame.canvas.min.y);
     }
 
     #[test]

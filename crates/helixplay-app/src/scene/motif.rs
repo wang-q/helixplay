@@ -8,16 +8,20 @@
 //! tree pruning.
 
 use bevy::prelude::*;
+use helixsvg::Anchor;
 
 use helixplay_core::motif::{BASES, EXAMPLES, Example, MotifTrace};
 
 use crate::cli::Options;
+use crate::layout::{Frame, Sheet};
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
-use crate::scene::{
-    BOTTOM_GUTTER, BuildCtx, Demo, Driver, Meta, Phase, Scene, TOP_GUTTER, ViewMarker,
-};
+use crate::scene::{BuildCtx, Demo, Driver, Meta, Phase, Scene, ViewMarker};
+use crate::textgfx::{self, Face, Run};
 use crate::theme;
+
+/// Sequences over a table over a shelf of bars: one column of ink, so a stage.
+const SHEET: Sheet = Sheet::Stage;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -31,7 +35,7 @@ pub static META: Meta = Meta {
         "每条序列各取一段窗口，比谁拼出来的表最整齐",
         "One window per sequence: which combination fits best",
     ),
-    sheet: crate::layout::Sheet::Board,
+    sheet: SHEET,
     category: crate::scene::Category::Multiple,
     aliases: &["motif", "pattern", "pwm"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
@@ -116,16 +120,15 @@ pub struct Layout {
     pub digit: f32,
 }
 
-impl Default for Layout {
-    fn default() -> Self {
-        Self::compute(Vec2::new(1600.0, 900.0), 3, 7, 4)
-    }
-}
-
 impl Layout {
-    /// Fits `rows` sequences of `width` letters over a table `length` wide.
-    pub fn compute(window: Vec2, rows: usize, width: usize, length: usize) -> Self {
-        let span = (window.x - 280.0).max(240.0);
+    /// Stacks `rows` sequences of `width` letters over a table `length` wide.
+    ///
+    /// The stack is 560-odd pixels tall -- three rows, the table, the bar band
+    /// and the score -- so it measures the canvas rather than the stage: the
+    /// stage has given the footer its share and could not hold it.
+    pub fn compute(frame: &Frame, rows: usize, width: usize, length: usize) -> Self {
+        let canvas = frame.canvas;
+        let span = (canvas.width() - 280.0).max(240.0);
         let seats = width.max(1) as f32;
         let cell_w = ((span - (seats - 1.0) * GAP) / seats).clamp(26.0, 68.0);
         let cell = Vec2::new(cell_w, cell_w * 0.92);
@@ -135,7 +138,7 @@ impl Layout {
             + BASES.len() as f32 * PROF_STEP
             + BAR_BAND
             + SCORE_BAND;
-        let top = (BOTTOM_GUTTER - TOP_GUTTER) * 0.5 + block * 0.5;
+        let top = canvas.center().y + block * 0.5;
         let run = width.max(1) as f32 * cell_w + (width.max(1) - 1) as f32 * GAP;
         let first = Vec2::new(-run * 0.5 + cell_w * 0.5, top - cell.y * 0.5);
         let table_top = top - rows as f32 * ROW_STEP - BLOCK_GAP - HEADER - PROF_H * 0.5;
@@ -221,16 +224,13 @@ pub enum Plate {
     },
 }
 
-/// A text line belonging to a plate, or to the frame around it.
+/// A text line the clock rewrites.
+///
+/// The letters, the headers and the names never change once the screen is
+/// built, so they carry no marker: a `Part` here means "the sync system owns
+/// this line".
 #[derive(Component)]
 pub enum Part {
-    /// The letter inside a sequence cell.
-    Base {
-        /// Sequence index.
-        row: usize,
-        /// Position in the sequence.
-        slot: usize,
-    },
     /// The count inside a profile cell.
     Count {
         /// Base index.
@@ -238,23 +238,8 @@ pub enum Part {
         /// Position inside the window.
         column: usize,
     },
-    /// Position number above the table.
-    Header {
-        /// Column index.
-        column: usize,
-    },
-    /// Base letter left of the table.
-    RowLabel {
-        /// Base index.
-        base: usize,
-    },
     /// The score line under the table.
     Score,
-    /// The name of each sequence, left of its row.
-    RowName {
-        /// Sequence index.
-        row: usize,
-    },
 }
 
 /// One example being searched, plus where it is drawn.
@@ -276,7 +261,12 @@ impl State {
         Self {
             trace: Example::trace(&example),
             example,
-            layout: Layout::default(),
+            layout: Layout::compute(
+                &Frame::of(Vec2::new(1600.0, 900.0), SHEET),
+                example.sequences.len(),
+                example.sequences.first().map_or(0, |row| row.len()),
+                example.length,
+            ),
             revision: 0,
         }
     }
@@ -410,7 +400,7 @@ impl Driver for State {
 
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.layout = Layout::compute(
-            ctx.window,
+            &Frame::of(ctx.window, SHEET),
             self.trace.rows().len(),
             self.trace.rows().first().map_or(0, Vec::len),
             self.trace.length(),
@@ -444,22 +434,65 @@ const COUNT_COMBOS: Phrase = Phrase::new("组合", "combinations");
 const SCORE_HERE: Phrase = Phrase::new("当前", "now");
 const SCORE_BEST: Phrase = Phrase::new("最优", "best");
 
+/// Which face a label is set in.
+fn face(mono: bool) -> Face {
+    if mono { Face::Mono } else { Face::Ui }
+}
+
+/// The baseline of a line given by its vertical middle.
+fn line(at: Vec2, mono: bool, size: f32) -> Vec2 {
+    Vec2::new(at.x, textgfx::baseline_of_middle(at.y, face(mono), size))
+}
+
+/// Spawns one line the sync system fills in later.
+fn spawn_text(
+    ctx: &mut BuildCtx,
+    mono: bool,
+    size: f32,
+    color: Color,
+    anchor: Anchor,
+    at: Vec2,
+    part: Part,
+) {
+    Run::new("", face(mono), size, color).draw(
+        ctx,
+        line(at, mono, size),
+        anchor,
+        (part, ViewMarker::Motif),
+    );
+}
+
+/// Spawns a label the sync system never touches.
+fn spawn_label(
+    ctx: &mut BuildCtx,
+    body: &str,
+    mono: bool,
+    size: f32,
+    color: Color,
+    anchor: Anchor,
+    at: Vec2,
+) {
+    Run::new(body, face(mono), size, color).draw(
+        ctx,
+        line(at, mono, size),
+        anchor,
+        ViewMarker::Motif,
+    );
+}
+
 /// Spawns the plates, the letters and the table frame.
 fn render(ctx: &mut BuildCtx, layout: Layout, trace: &MotifTrace) {
-    let mono = ctx.mono.clone();
     for row in 0..trace.rows().len() {
-        ctx.commands.spawn((
-            Text2d::new(format!("s{}", row + 1)),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: 14.0.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Transform::from_xyz(0.0, 0.0, 2.0),
-            Part::RowName { row },
-            ViewMarker::Motif,
-        ));
+        let at = layout.base_cell(row, 0);
+        spawn_label(
+            ctx,
+            &format!("s{}", row + 1),
+            true,
+            14.0,
+            theme::TEXT_DIM,
+            Anchor::East,
+            Vec2::new(at.x - layout.cell.x * 0.5 - 12.0, at.y),
+        );
         for slot in 0..trace.rows()[row].len() {
             let at = layout.base_cell(row, slot);
             ctx.commands.spawn((
@@ -468,49 +501,38 @@ fn render(ctx: &mut BuildCtx, layout: Layout, trace: &MotifTrace) {
                 Plate::Sequence { row, slot },
                 ViewMarker::Motif,
             ));
-            ctx.commands.spawn((
-                Text2d::new(String::from(trace.rows()[row][slot] as char)),
-                TextFont {
-                    font: mono.clone().into(),
-                    font_size: layout.letter.into(),
-                    ..default()
-                },
-                TextColor(theme::TEXT),
-                Transform::from_xyz(at.x, at.y, 2.0),
-                Part::Base { row, slot },
-                ViewMarker::Motif,
-            ));
+            spawn_label(
+                ctx,
+                &String::from(trace.rows()[row][slot] as char),
+                true,
+                layout.letter,
+                theme::TEXT,
+                Anchor::Center,
+                at,
+            );
         }
     }
     for column in 0..trace.length() {
-        let at = layout.header_at(column);
-        ctx.commands.spawn((
-            Text2d::new((column + 1).to_string()),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: 13.0.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Transform::from_xyz(at.x, at.y, 2.0),
-            Part::Header { column },
-            ViewMarker::Motif,
-        ));
+        spawn_label(
+            ctx,
+            &(column + 1).to_string(),
+            true,
+            13.0,
+            theme::TEXT_DIM,
+            Anchor::Center,
+            layout.header_at(column),
+        );
     }
     for (base, letter) in BASES.iter().enumerate() {
-        let at = layout.row_label_at(base);
-        ctx.commands.spawn((
-            Text2d::new(String::from(*letter as char)),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: layout.digit.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_SECONDARY),
-            Transform::from_xyz(at.x, at.y, 2.0),
-            Part::RowLabel { base },
-            ViewMarker::Motif,
-        ));
+        spawn_label(
+            ctx,
+            &String::from(*letter as char),
+            true,
+            layout.digit,
+            theme::TEXT_SECONDARY,
+            Anchor::East,
+            layout.row_label_at(base),
+        );
         for column in 0..trace.length() {
             let at = layout.profile_cell_at(base, column);
             ctx.commands.spawn((
@@ -519,24 +541,21 @@ fn render(ctx: &mut BuildCtx, layout: Layout, trace: &MotifTrace) {
                 Plate::Profile { base, column },
                 ViewMarker::Motif,
             ));
-            ctx.commands.spawn((
-                Text2d::new("0"),
-                TextFont {
-                    font: mono.clone().into(),
-                    font_size: layout.digit.into(),
-                    ..default()
-                },
-                TextColor(theme::TEXT_DIM),
-                Transform::from_xyz(at.x, at.y, 2.0),
+            spawn_text(
+                ctx,
+                true,
+                layout.digit,
+                theme::TEXT_DIM,
+                Anchor::Center,
+                at,
                 Part::Count { base, column },
-                ViewMarker::Motif,
-            ));
+            );
         }
     }
     // The score is the sum of the per-column maxima, so it gets the picture a
     // sum deserves: one bar per column, standing on a shelf, the bars adding
-    // up to the number printed underneath. WebLogo's grammar — a column of ink
-    // per position — in our own units: the count, not bits.
+    // up to the number printed underneath. WebLogo's grammar -- a column of ink
+    // per position -- in our own units: the count, not bits.
     let span = trace.length() as f32 * layout.profile_col;
     let shelf = layout.bar_at(0).x
         + (trace.length().saturating_sub(1)) as f32 * layout.profile_col * 0.5;
@@ -554,18 +573,15 @@ fn render(ctx: &mut BuildCtx, layout: Layout, trace: &MotifTrace) {
             ViewMarker::Motif,
         ));
     }
-    ctx.commands.spawn((
-        Text2d::new(""),
-        TextFont {
-            font: ctx.font.clone().into(),
-            font_size: 22.0.into(),
-            ..default()
-        },
-        TextColor(theme::TEXT),
-        Transform::from_xyz(0.0, 0.0, 2.0),
+    spawn_text(
+        ctx,
+        false,
+        22.0,
+        theme::TEXT,
+        Anchor::Center,
+        layout.score,
         Part::Score,
-        ViewMarker::Motif,
-    ));
+    );
 }
 
 /// Repaints the window highlight, the table and the score line.
@@ -660,30 +676,10 @@ pub fn sync(
 
     for (part, mut text, mut color, mut transform) in &mut parts {
         match part {
-            Part::Base { row, slot } => {
-                transform.translation.x = layout.base_cell(*row, *slot).x;
-                transform.translation.y = layout.base_cell(*row, *slot).y;
-                *color = TextColor(theme::TEXT);
-            }
-            Part::RowName { row } => {
-                let at = layout.base_cell(*row, 0);
-                transform.translation.x = at.x - layout.cell.x * 0.5 - 20.0;
-                transform.translation.y = at.y;
-            }
-            Part::Header { column } => {
-                let at = layout.header_at(*column);
-                transform.translation.x = at.x;
-                transform.translation.y = at.y;
-            }
-            Part::RowLabel { base } => {
-                let at = layout.row_label_at(*base);
-                transform.translation.x = at.x;
-                transform.translation.y = at.y;
-            }
+            // Every label but these two is placed once, at build time: the
+            // table does not move, and a mono digit is the same width whatever
+            // it says.
             Part::Count { base, column } => {
-                let at = layout.profile_cell_at(*base, *column);
-                transform.translation.x = at.x;
-                transform.translation.y = at.y;
                 let count = profile
                     .get(*column)
                     .and_then(|row| row.get(*base))
@@ -705,8 +701,6 @@ pub fn sync(
                 });
             }
             Part::Score => {
-                transform.translation.x = layout.score.x;
-                transform.translation.y = layout.score.y;
                 let label = match index {
                     Some(index) => {
                         let score = trace.score(index);
@@ -720,6 +714,16 @@ pub fn sync(
                 if text.0 != label {
                     text.0 = label;
                 }
+                // Born empty, so its width decides its left edge: the score is
+                // centred under the table every frame.
+                textgfx::place(
+                    &mut transform,
+                    &text.0,
+                    Face::Ui,
+                    line(layout.score, false, 22.0),
+                    Anchor::Center,
+                    22.0,
+                );
                 *color = TextColor(if settled && best == index {
                     theme::MATCH
                 } else {
@@ -735,8 +739,12 @@ mod tests {
     use super::*;
     use helixplay_core::motif::base_index;
 
+    fn frame() -> Frame {
+        Frame::of(Vec2::new(1600.0, 900.0), SHEET)
+    }
+
     fn layout() -> Layout {
-        Layout::compute(Vec2::new(1600.0, 900.0), 3, 7, 4)
+        Layout::compute(&frame(), 3, 7, 4)
     }
 
     #[test]
@@ -767,7 +775,7 @@ mod tests {
             "table {highest} is not below the rows {lowest}"
         );
         assert!(layout.score.y < layout.profile_cell_at(3, 0).y);
-        assert!(layout.score.y > -450.0 + BOTTOM_GUTTER - 1.0);
+        assert!(layout.score.y > frame().canvas.min.y + SCORE_BAND * 0.5);
     }
 
     #[test]
@@ -789,7 +797,29 @@ mod tests {
         let right = layout.base_cell(0, 6).x + layout.cell.x * 0.5;
         assert!(left > -800.0 && right < 800.0);
         let top = layout.base_cell(0, 0).y + layout.cell.y * 0.5;
-        assert!(top < 450.0 - TOP_GUTTER + 1.0);
+        assert!(top < frame().canvas.max.y);
+    }
+
+    /// The stack of three rows, a table and a shelf of bars is 560-odd pixels
+    /// tall: taller than the stage, so it measures the canvas and sits in the
+    /// middle of it rather than hanging off one end.
+    #[test]
+    fn the_stack_is_centred_in_the_canvas() {
+        let frame = frame();
+        let layout = layout();
+        let top = layout.base_cell(0, 0).y + layout.cell.y * 0.5;
+        let bottom = layout.score.y - SCORE_BAND * 0.5;
+        assert!(top <= frame.canvas.max.y, "the first row crosses the head");
+        assert!(
+            bottom >= frame.canvas.min.y,
+            "the score line leaves the canvas"
+        );
+        let middle = (top + bottom) * 0.5;
+        assert!(
+            (middle - frame.canvas.center().y).abs() < 30.0,
+            "stack centre {middle} is not the canvas centre {}",
+            frame.canvas.center().y
+        );
     }
 
     #[test]
@@ -804,7 +834,7 @@ mod tests {
             layout.bar_base > layout.score.y + 8.0,
             "the bars stand on the score line"
         );
-        assert!(layout.score.y > -450.0 + BOTTOM_GUTTER - 1.0);
+        assert!(layout.score.y > frame().canvas.min.y);
     }
 
     #[test]

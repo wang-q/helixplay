@@ -11,13 +11,19 @@
 //! marked on the first frame, and the legend says what a mark means.
 
 use bevy::prelude::*;
-use bevy::sprite::Anchor;
 use helixplay_core::kmer::{EXAMPLES, KmerTrace, Params};
+use helixsvg::Anchor;
 
 use crate::cli::Options;
+use crate::layout::{Frame, Sheet};
 use crate::loc::{Lang, Phrase};
 use crate::scene::{BuildCtx, Demo, Driver, Knob, Meta, Phase, Scene, ViewMarker};
+use crate::textgfx::{self, Face, Run};
 use crate::theme;
+
+/// Two strips and the index they are looked up in: one figure in two columns,
+/// with no footer under it, so it may use the canvas.
+const SHEET: Sheet = Sheet::Stage;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -28,7 +34,7 @@ pub static META: Meta = Meta {
         "先用 k 个字找候选，只在候选处细比",
         "Find candidates with k letters, then align only there",
     ),
-    sheet: crate::layout::Sheet::Stage,
+    sheet: SHEET,
     category: crate::scene::Category::Pairwise,
     aliases: &["kmer", "k-mer", "seed", "seeds"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3, HANDOUT_4],
@@ -96,6 +102,9 @@ const HANDOUT_4: Phrase = Phrase::new(
 pub struct State {
     index: usize,
     params: Params,
+    /// The window the layout was computed against, so `rebuild` can re-cut it
+    /// without waiting for the next `build`.
+    window: Vec2,
     /// `--k`: the window length the command line asked for. It stays in force
     /// across example changes until the bar's button takes the dials over.
     forced_k: Option<usize>,
@@ -113,14 +122,16 @@ impl State {
             params.k = k;
         }
         let trace = EXAMPLES[0].trace_with(params);
+        let window = Vec2::new(1600.0, 900.0);
         let layout = KmerLayout::compute(
-            Vec2::new(1600.0, 900.0),
+            &Frame::of(window, SHEET),
             trace.target.len(),
             trace.index.len(),
         );
         Self {
             index: 0,
             params,
+            window,
             forced_k,
             trace,
             layout,
@@ -140,7 +151,7 @@ impl State {
         }
         self.trace = self.example().trace_with(self.params);
         self.layout = KmerLayout::compute(
-            Vec2::new(1600.0, 900.0),
+            &Frame::of(self.window, SHEET),
             self.trace.target.len(),
             self.trace.index.len(),
         );
@@ -276,8 +287,9 @@ impl Driver for State {
     }
 
     fn build(&mut self, ctx: &mut BuildCtx) {
+        self.window = ctx.window;
         self.layout = KmerLayout::compute(
-            ctx.window,
+            &Frame::of(ctx.window, SHEET),
             self.trace.target.len(),
             self.trace.index.len(),
         );
@@ -309,6 +321,8 @@ pub struct KmerLayout {
     pub target_y: f32,
     /// Vertical centre of the query strip.
     pub query_y: f32,
+    /// Vertical centre of the first legend line.
+    pub legend_y: f32,
     /// Left edge of the index list.
     pub index_x: f32,
     /// Vertical centre of the first index row.
@@ -317,33 +331,51 @@ pub struct KmerLayout {
     pub index_step: f32,
     /// Rows the index list shows.
     pub index_rows: usize,
-}
-
-impl Default for KmerLayout {
-    fn default() -> Self {
-        Self::compute(Vec2::new(1600.0, 900.0), 21, 18)
-    }
+    /// Baseline of the word over the index.
+    pub title_y: f32,
 }
 
 impl KmerLayout {
-    /// Splits the window into a strip on the left and an index on the right.
-    pub fn compute(window: Vec2, target_len: usize, index_rows: usize) -> Self {
-        let strip_w = (window.x * 0.5 - 90.0).max(120.0);
-        let advance = (strip_w / target_len.max(1) as f32).min(MAX_ADVANCE);
-        let left = -window.x * 0.5 + 128.0;
+    /// Puts the strips and their index on the canvas, centred as one group.
+    ///
+    /// The index is a second column, not a footer, and this screen draws
+    /// nothing on the footer lines — the closing sentence is the narration. A
+    /// board would have confined both columns to the stage and left the bottom
+    /// third of the page empty, so the pair takes the canvas.
+    pub fn compute(frame: &Frame, target_len: usize, index_rows: usize) -> Self {
+        let canvas = frame.canvas;
+        let seats = target_len.max(1) as f32;
+        // The record name hangs off the left of residue 0, so it is part of
+        // the group's width.
+        let name_gutter = 92.0;
+        let index_w = 116.0;
+        let advance =
+            ((canvas.width() - name_gutter - index_w - 70.0) / seats).min(MAX_ADVANCE);
+        let run = seats * advance;
+        let group = name_gutter + run + 70.0 + index_w;
+        let left = canvas.center().x - group * 0.5 + name_gutter + advance * 0.5;
         let rows = index_rows.max(1);
-        // Keep the list inside the band the HUD leaves free.
-        let index_step = (380.0 / rows as f32).clamp(14.0, 22.0);
+        let index_step = ((canvas.height() - 120.0) / rows as f32).clamp(13.0, 22.0);
+        let middle = canvas.center().y;
+        // The strips and their two legend lines are one block, centred on the
+        // same line as the list: the pair reads as a picture beside its table.
+        let gap = 76.0;
+        let tall = gap + 11.0 + 93.0;
+        let target_y = middle + tall * 0.5 - 11.0;
+        let query_y = target_y - gap;
+        let index_y = middle + (rows - 1) as f32 * index_step * 0.5;
         Self {
             advance,
             text: (advance * 0.62).clamp(10.0, 22.0),
             left,
-            target_y: -20.0,
-            query_y: -100.0,
-            index_x: left + target_len.max(1) as f32 * advance + 70.0,
-            index_y: 160.0,
+            target_y,
+            query_y,
+            legend_y: query_y - 62.0,
+            index_x: left + run - advance * 0.5 + 70.0,
+            index_y,
             index_step,
             index_rows: rows,
+            title_y: index_y + index_step * 1.2,
         }
     }
 
@@ -375,6 +407,11 @@ impl KmerLayout {
     pub fn index_pos(&self, row: usize) -> Vec2 {
         Vec2::new(self.index_x, self.index_y - row as f32 * self.index_step)
     }
+
+    /// Centre of legend line `row`, under the query strip.
+    pub fn legend_pos(&self, row: usize) -> Vec2 {
+        Vec2::new(self.left - 14.0, self.legend_y - row as f32 * 24.0)
+    }
 }
 
 /// A residue on either strip, a record name, or one line of the index.
@@ -384,8 +421,6 @@ pub enum Part {
     Letter { row: usize, index: usize },
     /// Record name at the left of strip `row`.
     Name { row: usize },
-    /// One line of the index list.
-    IndexRow { row: usize },
 }
 
 /// A tick under one of the strips; separate from [`Part`] because it carries no
@@ -404,6 +439,54 @@ pub enum Mark {
     },
 }
 
+/// Which face a label is set in.
+fn face(mono: bool) -> Face {
+    if mono { Face::Mono } else { Face::Ui }
+}
+
+/// The baseline of a line given by its vertical middle.
+fn line(at: Vec2, mono: bool, size: f32) -> Vec2 {
+    Vec2::new(at.x, textgfx::baseline_of_middle(at.y, face(mono), size))
+}
+
+/// Spawns one line the sync system recolours later.
+#[allow(clippy::too_many_arguments)]
+fn spawn_text(
+    ctx: &mut BuildCtx,
+    body: &str,
+    mono: bool,
+    size: f32,
+    color: Color,
+    anchor: Anchor,
+    at: Vec2,
+    part: Part,
+) {
+    Run::new(body, face(mono), size, color).draw(
+        ctx,
+        line(at, mono, size),
+        anchor,
+        (part, ViewMarker::Kmer),
+    );
+}
+
+/// Spawns a label the sync system never touches.
+fn spawn_label(
+    ctx: &mut BuildCtx,
+    body: &str,
+    mono: bool,
+    size: f32,
+    color: Color,
+    anchor: Anchor,
+    at: Vec2,
+) {
+    Run::new(body, face(mono), size, color).draw(
+        ctx,
+        line(at, mono, size),
+        anchor,
+        ViewMarker::Kmer,
+    );
+}
+
 /// Spawns the strips, the names, the index and one bar per target position.
 fn render(ctx: &mut BuildCtx, trace: &KmerTrace, layout: KmerLayout) {
     for row in 0..2 {
@@ -413,32 +496,27 @@ fn render(ctx: &mut BuildCtx, trace: &KmerTrace, layout: KmerLayout) {
             &trace.query
         };
         let name = layout.name_pos(row);
-        ctx.commands.spawn((
-            Text2d::new(sequence.name()),
-            TextFont {
-                font: ctx.font.clone().into(),
-                font_size: (layout.text * 0.72).into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Transform::from_xyz(name.x, name.y, 1.0),
+        spawn_text(
+            ctx,
+            sequence.name(),
+            false,
+            layout.text * 0.72,
+            theme::TEXT_DIM,
+            Anchor::East,
+            name,
             Part::Name { row },
-            ViewMarker::Kmer,
-        ));
+        );
         for index in 0..sequence.len() {
-            let pos = layout.residue_pos(row, index);
-            ctx.commands.spawn((
-                Text2d::new((sequence.residue(index) as char).to_string()),
-                TextFont {
-                    font: ctx.mono.clone().into(),
-                    font_size: layout.text.into(),
-                    ..default()
-                },
-                TextColor(theme::TEXT_SECONDARY),
-                Transform::from_xyz(pos.x, pos.y, 1.0),
+            spawn_text(
+                ctx,
+                &(sequence.residue(index) as char).to_string(),
+                true,
+                layout.text,
+                theme::TEXT_SECONDARY,
+                Anchor::Center,
+                layout.residue_pos(row, index),
                 Part::Letter { row, index },
-                ViewMarker::Kmer,
-            ));
+            );
         }
     }
 
@@ -471,57 +549,47 @@ fn render(ctx: &mut BuildCtx, trace: &KmerTrace, layout: KmerLayout) {
         LEGEND_TOLERANT
     };
     for (row, phrase) in [seed_legend, LEGEND_WINDOW].iter().enumerate() {
-        let pos = layout.residue_pos(1, 0);
-        ctx.commands.spawn((
-            Text2d::new(phrase.get(ctx.lang)),
-            TextFont {
-                font: ctx.font.clone().into(),
-                font_size: (layout.text * 0.62).into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            // Left-aligned from the strip's first residue: a centred line of
-            // prose this long runs off the window edge.
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(pos.x - 14.0, pos.y - 62.0 - row as f32 * 24.0, 1.0),
-            ViewMarker::Kmer,
-        ));
+        spawn_label(
+            ctx,
+            phrase.get(ctx.lang),
+            false,
+            layout.text * 0.62,
+            theme::TEXT_DIM,
+            Anchor::West,
+            layout.legend_pos(row),
+        );
     }
 
-    let title = layout.index_pos(0);
-    ctx.commands.spawn((
-        Text2d::new(INDEX_TITLE.get(ctx.lang)),
-        TextFont {
-            font: ctx.font.clone().into(),
-            font_size: (layout.text * 0.7).into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Transform::from_xyz(title.x, title.y + layout.index_step * 1.6, 1.0),
-        ViewMarker::Kmer,
-    ));
+    spawn_label(
+        ctx,
+        INDEX_TITLE.get(ctx.lang),
+        false,
+        layout.text * 0.7,
+        theme::TEXT_DIM,
+        Anchor::West,
+        Vec2::new(layout.index_x, layout.title_y),
+    );
 
     for row in 0..layout.index_rows {
-        let pos = layout.index_pos(row);
-        ctx.commands.spawn((
-            Text2d::new(format!("{}  {}", trace.index[row], trace.counts[row])),
-            TextFont {
-                font: ctx.mono.clone().into(),
-                font_size: (layout.text * 0.78).into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_SECONDARY),
-            Transform::from_xyz(pos.x, pos.y, 1.0),
-            Part::IndexRow { row },
-            ViewMarker::Kmer,
-        ));
+        spawn_label(
+            ctx,
+            &format!("{}  {}", trace.index[row], trace.counts[row]),
+            true,
+            layout.text * 0.78,
+            theme::TEXT_SECONDARY,
+            Anchor::West,
+            layout.index_pos(row),
+        );
     }
 }
 
-/// Repaints the strips, the index and the two rows of bars.
+/// Repaints the strips and the two rows of bars.
+///
+/// Only colour moves: the letters, the names and the index never change what
+/// they say, so their positions are settled once at build time.
 pub fn sync(
     demo: Res<Demo>,
-    mut parts: Query<(&Part, &mut Text2d, &mut TextColor), Without<Mark>>,
+    mut parts: Query<(&Part, &mut TextColor), Without<Mark>>,
     mut marks: Query<
         (&Mark, &mut Transform, &mut Visibility, &mut Sprite),
         Without<Part>,
@@ -580,33 +648,17 @@ pub fn sync(
         transform.translation.y = at.y - layout.text * 0.72;
     }
 
-    for (part, mut text, mut color) in &mut parts {
-        match *part {
-            Part::Letter { row, index } => {
-                color.0 = if row == 1 {
-                    theme::TEXT_SECONDARY
-                } else {
-                    match covered(index) {
-                        Some(true) => theme::MATCH,
-                        Some(false) => theme::ACCENT,
-                        None => theme::TEXT_SECONDARY,
-                    }
-                };
-            }
-            Part::Name { row } => {
-                color.0 = if row == 1 {
-                    theme::TEXT_SECONDARY
-                } else {
-                    theme::TEXT_DIM
-                };
-            }
-            Part::IndexRow { row } => {
-                color.0 = theme::TEXT_SECONDARY;
-                if text.0.is_empty() {
-                    text.0 = format!("{}  {}", trace.index[row], trace.counts[row]);
-                }
-            }
-        }
+    for (part, mut color) in &mut parts {
+        color.0 = match *part {
+            Part::Letter { row: 1, .. } => theme::TEXT_SECONDARY,
+            Part::Letter { index, .. } => match covered(index) {
+                Some(true) => theme::MATCH,
+                Some(false) => theme::ACCENT,
+                None => theme::TEXT_SECONDARY,
+            },
+            Part::Name { row: 1 } => theme::TEXT_SECONDARY,
+            Part::Name { .. } => theme::TEXT_DIM,
+        };
     }
 }
 
@@ -614,15 +666,49 @@ pub fn sync(
 mod tests {
     use super::*;
 
+    fn frame() -> Frame {
+        Frame::of(Vec2::new(1600.0, 900.0), SHEET)
+    }
+
     #[test]
-    fn the_strips_and_the_index_stay_in_their_halves() {
-        let window = Vec2::new(1600.0, 900.0);
-        let layout = KmerLayout::compute(window, 21, 18);
-        let target_end = layout.residue_pos(0, 20).x;
-        assert!(target_end < layout.index_x, "{window:?}");
-        assert!(layout.index_x < window.x * 0.5);
+    fn the_index_follows_the_strips_without_running_off_the_page() {
+        let frame = frame();
+        let layout = KmerLayout::compute(&frame, 21, 18);
+        let target_end = layout.residue_pos(0, 20).x + layout.advance * 0.5;
+        assert!(
+            target_end + 40.0 < layout.index_x,
+            "the index sits on the strip"
+        );
+        assert!(layout.index_x > layout.residue_pos(0, 0).x);
         assert!(layout.residue_pos(1, 0).y < layout.residue_pos(0, 0).y);
         assert!(layout.name_pos(0).x < layout.residue_pos(0, 0).x);
+        // Both ends of the list, and the word over it, on the page.
+        let last = layout.index_pos(17).y;
+        assert!(last > frame.canvas.min.y + 20.0, "{last}");
+        assert!(layout.title_y < frame.canvas.max.y);
+    }
+
+    /// The pair -- strips, legend and list -- is centred on the canvas as one
+    /// figure: the screen has no footer, so the picture owns the whole height.
+    #[test]
+    fn the_pair_is_centred_on_the_canvas() {
+        let frame = frame();
+        let layout = KmerLayout::compute(&frame, 21, 18);
+        let top = layout.index_y;
+        let bottom = layout.index_pos(17).y;
+        let middle = (top + bottom) * 0.5;
+        assert!(
+            (middle - frame.canvas.center().y).abs() < 1.0,
+            "list centre {middle} vs canvas centre {}",
+            frame.canvas.center().y
+        );
+        let strips =
+            (layout.target_y + layout.text * 0.5 + layout.legend_pos(1).y - 8.0) * 0.5;
+        assert!((strips - frame.canvas.center().y).abs() < 12.0);
+        // And the group is horizontally centred, gutter and list included.
+        let left = layout.name_pos(0).x - 60.0;
+        let right = layout.index_x + 116.0;
+        assert!(((left + right) * 0.5).abs() < 40.0, "{left} .. {right}");
     }
 
     #[test]
