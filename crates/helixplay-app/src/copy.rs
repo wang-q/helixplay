@@ -269,6 +269,16 @@ pub fn rows(dir: &str, key: &str) -> Vec<Row> {
         .collect()
 }
 
+/// The bare keys `key` lists, in order, with no ink attached.
+///
+/// The same `|`-separated line as [`rows`], for a list whose entries are not
+/// panel rows: the statistics panel carries four *sentences*, one per row, and
+/// which four a tick shows is data like any other. An `= ink` on one of these
+/// keys is ignored — a list of sentences has no rows to colour.
+pub fn keys(dir: &str, key: &str) -> Vec<&'static str> {
+    rows(dir, key).into_iter().map(|row| row.key).collect()
+}
+
 /// The whole copy file as one record, so a figure can read its own words.
 ///
 /// The drawing already owns where every label sits; without this it still had
@@ -440,13 +450,13 @@ mod tests {
         assert_eq!(card.len(), 6);
         assert_eq!(card[0].key, "p1");
         assert_eq!(card[1].ink, Ink::Secondary);
-        assert_eq!(card[2].key, "gap");
+        assert_eq!(card[2].key, "freq_gap");
         assert_eq!(card[2].ink, Ink::Text);
         assert_eq!(card[5].ink, Ink::Accent);
         let ledger = rows("fst", "ledger.rows");
         assert_eq!(
             ledger.iter().map(|row| row.key).collect::<Vec<_>>(),
-            ["between", "pooled"]
+            ["total_between", "total_pooled"]
         );
         assert_eq!(ledger[1].ink, Ink::Text);
     }
@@ -457,7 +467,7 @@ mod tests {
             ("index", Var::Num(3.0)),
             ("ht", Var::Num(0.48)),
             ("hs", Var::Num(0.4)),
-            ("gap", Var::Num(0.08)),
+            ("between", Var::Num(0.08)),
             ("running", Var::Num(0.16)),
         ]
         .into_iter()

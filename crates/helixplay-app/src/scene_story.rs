@@ -17,17 +17,29 @@
 //! scene that keeps extra state (knobs, a cursor of its own, a search stack)
 //! keeps writing its own [`Driver`], and can still put a `Story` inside.
 //!
+//! **A screen whose drawing is a file paints itself.** Once a scene's picture is
+//! `assets/scenes/<dir>/figure.hxs` — every mark and every word placed by the
+//! file, only the numbers per tick arriving from Rust — there is nothing left
+//! for the scene to build: [`Model::FIGURE`] names the file and the marker that
+//! owns its entities, [`Model::vars`] hands over one tick's values, and the
+//! default [`Model::paint`] compiles the timeline and mounts it. That default is
+//! the whole renderer for such a screen, and the scene no longer contains a
+//! line of drawing code (`fst` is the first).
+//!
 //! This is not the scene registry learning the scenes' content: `Model` has no
 //! knowledge of any particular screen, and the generic `Driver` impl below is
 //! still just forwarding. What moved is the *shape* they all share.
 
 use bevy::prelude::*;
+use helixsvg::Vars;
 
 use crate::cli::Options;
 use crate::layout::{Frame, Template};
 use crate::loc::Lang;
+use crate::scene_figure;
+use crate::scene_reel::{self, Still};
 
-use crate::scene::{BuildCtx, Driver, Phase, Scene};
+use crate::scene::{BuildCtx, Driver, Phase, Scene, ViewMarker};
 
 /// What one scene has to say for itself.
 ///
@@ -46,6 +58,13 @@ pub trait Model: Sized + 'static {
     const SCENE: Scene;
     /// The template its page is set on.
     const TEMPLATE: Template;
+    /// The figure file this screen draws from, if its drawing is a file.
+    ///
+    /// `Some((目录, 标记))` means every mark on this screen comes from
+    /// `assets/scenes/<目录>/figure.hxs`, compiled once per tick against
+    /// [`Model::vars`]. A screen that still spawns its own shapes leaves this
+    /// `None` and writes [`Model::paint`] itself.
+    const FIGURE: Option<(&'static str, ViewMarker)> = None;
 
     /// Every specimen this screen offers, in presentation order.
     fn examples() -> &'static [Self::Example];
@@ -92,8 +111,35 @@ pub trait Model: Sized + 'static {
     /// One line of commentary under the drawing.
     fn narration(story: &Story<Self>, tick: usize, lang: Lang) -> String;
 
+    /// This tick's values, under the names the figure spells with `$`.
+    ///
+    /// One bag for the whole screen, and the same bag its sentences read: a
+    /// `{gap}` in a line of prose and a `$gap` under a bar are one value. A
+    /// screen that draws entities of its own ignores this.
+    fn vars(_story: &Story<Self>, _tick: usize, _lang: Lang) -> Vars {
+        Vars::new()
+    }
+
     /// Builds the picture for the current window.
-    fn paint(ctx: &mut BuildCtx, story: &Story<Self>);
+    ///
+    /// The default is the renderer for a screen whose drawing is a file: every
+    /// tick compiled once, the whole strip handed to the reel. Nothing is
+    /// spawned per frame, and tick `t` cannot inherit anything from `t - 1`.
+    fn paint(ctx: &mut BuildCtx, story: &Story<Self>) {
+        let Some((dir, marker)) = Self::FIGURE else {
+            panic!(
+                "{}: 既没有 figure.hxs，也没有自己的 paint",
+                std::any::type_name::<Self>()
+            );
+        };
+        let lang = ctx.lang;
+        let stills: Vec<Still> = (0..Self::timeline_len(&story.trace))
+            .map(|tick| {
+                Still::of(scene_figure::compile(dir, &Self::vars(story, tick, lang)))
+            })
+            .collect();
+        scene_reel::mount(ctx, stills, marker);
+    }
 }
 
 /// One example, its run, and where the pieces sit.

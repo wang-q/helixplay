@@ -10,6 +10,8 @@ use bevy::window::{
 mod cli;
 mod copy;
 mod figure;
+#[cfg(test)]
+mod figure_check;
 mod gallery;
 mod hud;
 mod ink;

@@ -82,8 +82,9 @@
   行数列数是数据，都不进这个文件），**图自己会算的屏就不该再有 `layout.txt`**（数字写成
   `figure.hxs` 里的 `let`：`fst`），
   **句子的模板只替换不计算**（洞是 `{name}` / `{name:digits}`，只有数或一句话，没有条件、
-  没有循环；条件措辞写两条 key 由代码挑；**同名必须同义**——句子的 `gap` 是 Ht−Hs、卡片的
-  `gap` 是 p1−p2；数字只由 `helixsvg::spell` 写一次，判据见 `LESSONS.md` §143、§149），
+  没有循环；条件措辞写两条 key 由代码挑；**同名必须同义，同义不许两名**——`fst` 曾经一个
+  `gap` 既是 Ht−Hs 又是 p1−p2，第一次搬句子就印反了一次，现在叫 `between` 与 `freq_gap`；
+  数字只由 `helixsvg::spell` 写一次，判据见 `LESSONS.md` §143、§149、§151），
   **版面进图的写法**（`fst`）：列、行距、卡片每一行写成文件开头的 `let`，`$( … )` 里只有
   数与 `min/max/clamp`，一列用 `let … for $rows` 加 `$i` 展开；一条 `let` 独占一行、写在
   用它的语句之前，`$i` 是保留名。页的槽位由 `scene_figure::page(frame, &mut vars)` 交进来，
@@ -95,13 +96,21 @@
   **静态的字由图自己读文案表**（`fst`）：场景交一条 `Var::Record(copy::table(dir, lang))`，
   图写 `$copy:heading`、`$copy:head_gap`（键里的 `.` 写成 `_`），图题与列头加一句不必动
   Rust；会随拍变的那几句仍由场景挑键。
+  **整张图都在文件里的屏，不写 `paint`**（`fst`，2026-12-06）：`const FIGURE:
+  Option<(&'static str, ViewMarker)> = Some((目录, 标记))` 一声明，默认 `paint` 就逐拍编译、
+  整条挂上胶片，场景里没有一行绘制代码；`fn vars` 交这一拍的袋子即可。**页面的两条检查
+  写在模板里，不抄进场景测试**：`figure_check::marks_on_the_page(&stills, &frame, slack)`
+  （记号不出页；`slack` 只给故意越界的游标带）与 `figure_check::slot_count(&stills)`（文字
+  槽位每一拍是同一张清单）。场景自己的测试只留它自己的算数（柱子长度、卡片跟光标）。
 - **不搬位置，搬内容**（样例 `fst`，2026-12-05）：用户三条判据——"关于一个场景的东西都应该在
   一个地方"、"资产就应该待在资产目录里"、"把场景的 Rust 尽量简化"——落地的办法不是把 `.rs`
   挪进 `assets/`（Rust 模块树与 `cargo package` 都要求 `.rs` 在 `src/` 里），也不是把资产挪到
   `src/` 旁边（那 `assets/` 就不再是资产），而是**两边各归其位，把代码里的场景细节写进资产**。
   `fst` 的读数卡与账本连行序、强调都在 `copy.zh.txt`：
-  `card.rows: p1 | p2 | gap = text | hs | ht | between = accent`（`|` 分列，`= ink` 上色，
-  名字既是值也是标签键）——`copy::rows(dir, key)` 读它，Rust 不知道有几行。版面在
+  `card.rows: p1 | p2 | freq_gap = text | hs | ht | between = accent`（`|` 分列，`= ink` 上色，
+  名字既是值也是标签键，**也是从这一拍的 `Vars` 里取值的名字**）——`copy::rows(dir, key)`
+  读它，Rust 不知道有几行，也没有"名字→值"的 `match`（缺名字 = 空行）；统计面板四行同理
+  （`stat.rows` / `stat.rows.after`，`copy::keys`）。版面在
   `figure.hxs` 的 `let`，代码里一个坐标都没有。
 - **新做的屏，或要重做的屏，优先写成一条胶片**（`app/src/scene_reel.rs`，样例 `change`、
   `fst`）：场景写 `fn still(trace, plan, tick, lang) -> Still`，`paint` 里把整条时间轴算完交给

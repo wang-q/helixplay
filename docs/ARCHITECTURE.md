@@ -832,15 +832,23 @@ crates/helixplay-app/src/scene/fst.rs
 哪一行用强调色都由 `copy.zh.txt` 的一行说了算：
 
 ```text
-card.rows: p1 | p2 | gap = text | hs | ht | between = accent
-ledger.rows: between = accent | pooled = text
+card.rows: p1 | p2 | freq_gap = text | hs | ht | between = accent
+ledger.rows: total_between = accent | total_pooled = text
+stat.rows: stat.loci.line | stat.each.line | stat.gap.line | stat.counted.line
+stat.rows.after: … | stat.ratio.line
 ```
 
 `|` 分列，`= text` / `= accent` 给这一行上色（不写就是次强调）；名字既是这一行的值也是标签
 的键（`card.<名字>`），所以加一行是在文件里加一个名字，Rust 不必知道有几行（`copy::rows`）。
+**值也按这个名字从袋子里取**（`panel_value`）：卡片六行是当前位点的数，账两行是跑完的累计，
+两者都在 `fst` 这一拍的 `Vars` 里，所以场景不再有一张"名字→数"的表；袋子里没有的名字就是
+空行，卡片没开始数时因此是空白而不是一排 0。统计面板的四行同样是一份清单（`stat.rows` /
+`stat.rows.after`），场景只决定这一拍用哪一份。
 图片那边同理：版面是 `figure.hxs` 的 `let`，代码没有坐标。一行里的几个值（两条频率、
 名字、差、份额、几种色）交成一条 `Var::Records`，文件按字段取（`$loci:p1`、`$card:value`）
-——**两个以上列表要按同一下标对齐时，就该是一张表**（`LESSONS.md` §150）。
+——**两个以上列表要按同一下标对齐时，就该是一张表**（`LESSONS.md` §150）。行是哪一种状态
+（没数到 / 数过 / 光标下）由一条 `RowState` 说，六种色按状态写一遍而不是按行写六个三元式
+（`LESSONS.md` §151）。
 
 **不搬位置，搬内容。** 想知道 `fst` 说了什么、长什么样，翻 `assets/scenes/fst/` 三个文件；
 只有"这一拍算出了什么、该挑哪句"才需要看 `fst.rs`。
@@ -898,6 +906,12 @@ ledger.rows: between = accent | pooled = text
   **每拍都要重新决定的东西，就整张重画**；只出现一次的东西（HUD、运输条、标题）仍归共享层。
   `change` 的实现因此从 728 行降到 599 行。`Still` 是数据，所以 `--stills DIR` 能把整条时间轴
   写成 SVG，一条时间轴翻一遍比逐拍截图快——这是"图是数据"的实测用处。
+- **图全在文件里的屏，`paint` 是框架的，不是场景的。** `Model` 里声明
+  `const FIGURE: Option<(&str, ViewMarker)>` 就等于说"这一屏的每个记号、每个字都来自
+  `assets/scenes/<目录>/figure.hxs`"，默认 `paint` 逐拍编译、整条挂上胶片（`fst` 是第一个，
+  实现段因此没有一行绘制代码）。同一件事还有两条**检查**归模板（`app/src/figure_check.rs`，
+  只在测试里编译）：记号不许出页、文字槽位每一拍同一张清单——因为这两条是"图"的规矩，
+  每屏都欠它一遍，抄到场景测试里只会各抄一遍（`LESSONS.md` §151）。
   搬的时候**别把 `Gizmos` 带进去**：及时模式每帧重画，正是"一拍一张"的反面，零散线要变成
   `Item::Line`，箭头用 `style.arrow = Arrow::End`。
   两屏两种来路：画在 Rust 里的（`change`）手写 `Still`；图已经在 `assets/scenes/<dir>/figure.hxs`

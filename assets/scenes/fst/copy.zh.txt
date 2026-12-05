@@ -19,20 +19,20 @@ head.split: 归给分化
 
 card.p1: 群体一 p
 card.p2: 群体二 p
-card.gap: 频率差
+card.freq_gap: 频率差
 card.hs: Hs 群内
 card.ht: Ht 合计
 card.between: Ht − Hs
 
 ledger.head: 账本
-ledger.between: Σ(Ht − Hs)
-ledger.pooled: Σ Ht
+ledger.total_between: Σ(Ht − Hs)
+ledger.total_pooled: Σ Ht
 
 # 右栏的两块：`|` 分列，`= text` / `= accent` 给这一行上色（不写就是次强调）。
 # 名字既是这一行的值，也是标签的键（`card.<名字>`、`ledger.<名字>`），
 # 所以加一行只要在这里加一个名字，代码不必知道有几行。
-card.rows: p1 | p2 | gap = text | hs | ht | between = accent
-ledger.rows: between = accent | pooled = text
+card.rows: p1 | p2 | freq_gap = text | hs | ht | between = accent
+ledger.rows: total_between = accent | total_pooled = text
 
 # 统计面板：四行，标签与值在同一句里。
 stat.loci.line: 位点 {count:0}
@@ -40,16 +40,19 @@ stat.each.line: 每群 {sample:0}
 stat.gap.line: 平均差 {mean:2}
 stat.counted.line: 已数 {walked:0}/{total:0}
 stat.ratio.line: Gst {ratio:2}
+# 面板的行也是数据：哪些句子上屏、什么顺序，两拍各一份。
+stat.rows: stat.loci.line | stat.each.line | stat.gap.line | stat.counted.line
+stat.rows.after: stat.loci.line | stat.each.line | stat.gap.line | stat.ratio.line
 
 # 旁白：一个阶段一句。
-nar.walk: 第 {index:0} 个位点：两群 {p1:2} 和 {p2:2}，各自还剩 Hs {hs:2}，合起来 Ht {ht:2}——差值 {gap:2} 归给"分成两群"。
-nar.sum: {count:0} 个位点加起来：分子 {between:2}，分母 {pooled:2}，除下来 {ratio:2}。
+nar.walk: 第 {index:0} 个位点：两群 {p1:2} 和 {p2:2}，各自还剩 Hs {hs:2}，合起来 Ht {ht:2}——差值 {between:2} 归给"分成两群"。
+nar.sum: {count:0} 个位点加起来：分子 {total_between:2}，分母 {total_pooled:2}，除下来 {ratio:2}。
 nar.report: {ratio:2} 已经走到上限 {ceiling:2} 的 {share:0}%；只看平均频率差 {mean:2} 会读反。
 
 # 条带：横条下面那行算式。
 strip.ask: 十二个位点、每群十条等位：先把数据摆出来
-strip.walk: 第 {index:0} 位点：Ht {ht:2} − Hs {hs:2} = {gap:2}，累到 {running:2}
-strip.sum: Σ(Ht − Hs) {between:2} ÷ Σ Ht {pooled:2} = {ratio:2}
+strip.walk: 第 {index:0} 位点：Ht {ht:2} − Hs {hs:2} = {between:2}，累到 {running:2}
+strip.sum: Σ(Ht − Hs) {total_between:2} ÷ Σ Ht {total_pooled:2} = {ratio:2}
 strip.report: 上限 (1 − {mean_hs:2}) / (1 + {mean_hs:2}) = {ceiling:2}，已经走到 {share:0}%
 
 # 图注：只能说一句的时候说这一句。
