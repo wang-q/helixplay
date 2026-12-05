@@ -341,6 +341,10 @@ pub struct Meta {
     /// `--scene` spellings, lowercase.
     pub aliases: &'static [&'static str],
     /// Handout paragraphs in reading order.
+    ///
+    /// Empty when the scene's copy lives in `assets/scenes/`; then the
+    /// paragraphs are the `handout.N` keys there, and [`Scene::handout`] is the
+    /// one to call — it knows which.
     pub handout: &'static [Phrase],
 }
 
@@ -507,8 +511,13 @@ impl Scene {
     }
 
     /// Handout paragraphs in reading order.
-    pub fn handout(self) -> &'static [Phrase] {
-        self.meta().handout
+    ///
+    /// A scene whose copy has moved to `assets/scenes/` reads them from its
+    /// files (`copy::handout`); every other scene keeps them in [`Meta`]. The
+    /// paragraph count is therefore the text's, not a constant here: adding
+    /// `handout.5` to a copy file lengthens the card without touching Rust.
+    pub fn handout(self) -> Vec<Phrase> {
+        crate::copy::handout(self).unwrap_or_else(|| self.meta().handout.to_vec())
     }
 }
 
@@ -1653,7 +1662,7 @@ mod tests {
         for (index, scene) in Scene::ALL.iter().enumerate() {
             assert_eq!(META[index].scene, *scene);
             assert_eq!(scene.index(), index);
-            assert_eq!(scene.name().zh, META[index].name.zh);
+            assert_eq!(scene.name().zh(), META[index].name.zh());
         }
     }
 
@@ -1684,12 +1693,14 @@ mod tests {
     #[test]
     fn every_scene_names_itself_in_both_languages() {
         for meta in META {
-            assert!(!meta.name.zh.is_empty());
-            assert!(!meta.name.en.is_empty());
-            assert!(!meta.tagline.zh.is_empty());
-            assert!(!meta.tagline.en.is_empty());
+            assert!(!meta.name.zh().is_empty());
+            assert!(!meta.name.en().is_empty());
+            assert!(!meta.tagline.zh().is_empty());
+            assert!(!meta.tagline.en().is_empty());
             assert!(!meta.aliases.is_empty());
-            assert!(!meta.handout.is_empty());
+            // From `Scene`, not `Meta`: a scene whose copy lives in
+            // `assets/scenes/` keeps `Meta.handout` empty on purpose.
+            assert!(!meta.scene.handout().is_empty());
         }
     }
 
@@ -1933,7 +1944,7 @@ mod tests {
                 knobs.len()
             );
             for (index, knob) in knobs.iter().enumerate() {
-                assert!(!knob.label.zh.is_empty() && !knob.label.en.is_empty());
+                assert!(!knob.label.zh().is_empty() && !knob.label.en().is_empty());
                 assert!(
                     !knob.value.is_empty(),
                     "{scene:?} knob {index} has no value"
@@ -1971,7 +1982,7 @@ mod tests {
             let en = demo.knobs(Lang::En);
             assert_eq!(zh.len(), en.len(), "{scene:?}");
             for (zh, en) in zh.iter().zip(&en) {
-                assert!(!zh.label.zh.is_empty() && !zh.label.en.is_empty());
+                assert!(!zh.label.zh().is_empty() && !zh.label.en().is_empty());
                 assert!(!en.value.is_empty(), "{scene:?} value missing in English");
                 assert!(!zh.value.is_empty(), "{scene:?} value missing in Chinese");
             }
@@ -2031,8 +2042,8 @@ mod handout_tests {
                 shortest = shortest.min(paragraphs.len());
                 longest = longest.max(paragraphs.len());
                 for phrase in paragraphs {
-                    assert!(!seen.contains(phrase), "{scene:?} repeats {phrase:?}");
-                    seen.push(*phrase);
+                    assert!(!seen.contains(&phrase), "{scene:?} repeats {phrase:?}");
+                    seen.push(phrase);
                     let text = phrase.get(lang);
                     let chars = text.chars().count();
                     assert!(chars > 20, "{scene:?} is a stub: {text}");

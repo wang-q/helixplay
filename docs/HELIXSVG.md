@@ -69,6 +69,7 @@ TikZ 的表达力毋庸置疑，但它的语法是 TeX 的副产品，不是为"
 - 标识符：`[A-Za-z_][A-Za-z0-9_]*`。
 - 数字：`-?[0-9]+(\.[0-9]+)?`。没有单位，没有表达式。
 - 坐标：`(12, 40)` 或 `(名字)`。**y 向上**，与 Bevy 世界空间一致。
+- 变量：`$名字`，由调用方在编译前填成字面量（§2.9）。字符串里和注释里的 `$` 不是变量。
 
 ### 2.2 语句
 
@@ -87,6 +88,7 @@ TikZ 的表达力毋庸置疑，但它的语法是 TeX 的副产品，不是为"
 | `tree` | `tree <位置> "Newick" depth=<数> 键…;` | 一棵树；`<位置>` 是根，y 上是叶子的中点 |
 | `group` | `group [at=<坐标>] [rotate=<度>] [scale=<数>] { … }` | 作用域 + 变换 |
 | `style` | `style <标识> = 键…;` | 命名样式 |
+| `layer` | `layer <整数>;` | 换一层：此后的图元压在别的东西上面或下面（§2.11） |
 
 `line` 至少两个坐标，多于两个就是折线。`curve` 恰好四个坐标。`bend` 恰好两个。
 
@@ -116,6 +118,7 @@ TikZ 的表达力毋庸置疑，但它的语法是 TeX 的副产品，不是为"
 | `anchor` | `w` / `c` / `e`（仅 `text` `math`，只管横向） | `w` |
 | `size` | 数（仅 `text` `math`，字号） | `12` |
 | `color` | 颜色（仅 `text` `math`） | `text` |
+| `mono` | 裸标志（仅 `text`）：用等宽脸排这一行 | 不写即正文脸 |
 | `name` | 标识（仅 `point`） | 无 |
 | `style` | 命名样式的标识 | 无 |
 | `gap` | 数（仅 `tree`，相邻两叶的纵向距离） | `40` |
@@ -265,9 +268,11 @@ tree (40, 150) "(('Homo sapiens':0.06,'Pan troglodytes':0.07)98:0.05,
 
 下面这些**遇到就报错**，不做静默忽略：
 
-- 控制流：`foreach`、`if`、变量、宏、条件。
+- 控制流：`foreach`、`if`、宏、条件。
 - 单位：`cm` `pt` `em` `%`。
 - 表达式：`(2*\n, 0)`、`($(a)!0.5!(b)$)`。坐标在 Rust 里算。
+- **变量是有的，但只有 `$名字` 一种，而且只是"给字面量起个名字"**（§2.9）：没有算术、
+  没有拼接、没有类型推断。`$x + 12` 仍然报错。
 - clip、渐变、图案、透明度组、滤镜、`<use>`。
 - 装饰：snake、brace、箭头库的自定义 tip（只保留内置的两种 tip）。
 - 图形库：positioning、calc、fit、matrix、shapes、3D。
@@ -320,15 +325,108 @@ math (120, 40) "F_{ST} = \frac{Var(p)}{\bar p\,\bar q}" size=22 color=text ancho
 math (120, 10) "d_N/d_S = 1.42" size=14 color=text_dim anchor=w;
 ```
 
+### 2.9 变量：一张图，多份数据
+
+`$名字` 是**给字面量起的名字**，由调用方在编译前（解析之前）替换掉：
+
+```text
+// assets/scenes/evalue/figure.hxs 里的一行
+text ($gutter_x, $dy_m3) "1e-3" mono anchor=e size=$text color=text_dim;
+```
+
+```rust
+let mut vars = Vars::new();
+vars.insert("gutter_x".into(), Var::Num(-688.0));
+vars.insert("dy_m3".into(), Var::Num(268.0));
+vars.insert("text".into(), Var::Num(26.0));
+let figure = helixsvg::compile_with(source, &vars)?;
+```
+
+六种值：三种是标量，三种是**序列**（下一节）。
+
+| 变量类型 | 写成什么 | 用在哪 |
+| --- | --- | --- |
+| `Var::Num(f32)` | `12` / `-4.5`（六位小数，去尾零，不用指数） | 数字位：`size=`、`r=`、坐标的某一半 |
+| `Var::Point(f32, f32)` | `(12, -4)` | 整个坐标位：`circle $at r=3;` |
+| `Var::Text(String)` | `"…"`（连引号一起） | 字符串位：`text (0,0) $name anchor=w;` |
+| `Var::Word(String)` | 裸词：`accent`、`#6675942e` | 标识符位：`fill=$tint`、`stroke=$tone` |
+| `Var::Nums` / `Points` / `Texts` / `Words` | 同上的第 i 项 | 见 §2.10 |
+
+**`Word` 与 `Text` 是两种文本，因为槽位是两种。** `text (0,0) $name` 要一个带引号的
+字符串，`fill=$tint` 要一个裸标识符——把颜色名写成 `"accent"` 是语法错，把一句话写成
+裸词是漏引号。哪个槽收哪种值，由语法决定，不由场景猜。
+
+**为什么是替换而不是求值。** 这是这个语言能给的、最小的绑定：一张图的"数据"就是若干个
+数字和几句话，把它们写成名字，图就活了；而 `2*\n` 这类表达式会把语言变成程序，那是
+§2.7 明确不做的东西。代价是"每一级的 y 都要算两次"——由调用方算，一次给图用，一次给
+自己的命中判定用。
+
+**替换发生在解析之前**，所以：字符串里的 `$` 是钱（`"$10"`），注释里的 `$` 是注释，
+行号原样保留（诊断仍指在作者看的那一行），同一行后半段的列号会往后挪。
+
+**名的唯一性只在一张图里**：未绑定的名字报错并给最近的名字，多绑的值不报错（多给的
+是调用方的账，不是图的错）。
+
+### 2.10 序列：一条语句，一列数据
+
+一张柱状图是**一个数据一根柱**。把这件事写成循环，图就成了程序；写成 N 条语句，
+图就不是一张图了。所以变量可以装**一列**：
+
+```text
+// assets/scenes/evalue/figure.hxs
+rect $bar_a $bar_b fill=$bar_fill;
+```
+
+```rust
+vars.insert("bar_a".into(), Var::Points(feet));       // 28 个点
+vars.insert("bar_b".into(), Var::Points(heads));      // 28 个点
+vars.insert("bar_fill".into(), Var::Words(fills));    // 28 个颜色名
+```
+
+规则只有一条：**一条语句里出现序列，就复制成 N 条**，第 i 条取每列的**第 i 项**，标量
+每份都用同一个值（标量扩展，与 APL / numpy / Vega-Lite 的 mark+data 同源）。
+
+- 一条语句里的多条序列必须**等长**，否则报错——不补、不循环。
+- 序列与槽位无关：`circle (0,0) r=$n` 给一串半径就是一圈同心圆。这是机制，不是漏洞。
+- 展开后的多份留在**同一行**，用 `;` 隔开，所以诊断的行号仍指向作者写的那一行。
+- 一列里只有一项，也是序列（不是标量）；写成 `Var::Nums(vec![x])` 与 `Var::Num(x)`
+  是两件事。
+
+### 2.11 图层：一份文件，几摞东西
+
+`layer n;` 把此后的图元归到第 n 层，n 从 0 起、一个一个加：
+
+```text
+layer 0;   // 轴、网格、标签
+layer 1;   // 柱
+layer 2;   // 压在柱上的两条规则
+```
+
+`Figure::layers()` 按层切出若干 `&[Item]`，调用方**每层出一张 mesh、各给一个深度**。
+图只说"哪些笔画是一伙的"，深度是调用方的事——因为谁压在谁上面，取决于这一屏还有
+什么别的东西（`evalue` 的三层是 0.2 / 0.4 / 0.6，由场景给）。
+
+约束三条，都是为了不让"层号"和"深度表"对不上：
+
+- 层号必须**连续**：跳过 1 直接写 2 报错。
+- 每层**不能是空的**：空层是一个没人画的深度。
+- `layer` 只能在**顶层**用，不能写在 `group { … }` 里：一个 group 只有一个变换。
+
+没写 `layer` 的文件只有一层，`layers()` 返回一个切片——语言加这个词之前写的图不受
+影响。
+
 ## 3. IR
 
 编译产物是一棵扁平的图元列表，坐标是**绝对坐标、y 向上**。渲染端与 SVG 写出端都只认它。
+`splits` 是 `layer` 留下的刀口，`Figure::layers()` 据此切出若干切片；SVG 写出端不关心它
+（SVG 的叠放顺序就是元素顺序，层只是把同一份顺序切段）。
 
 ```text
 Figure {
     size: Vec2,               // 包围盒，编译时算出来
     items: Vec<Item>,         // 绘制顺序 = 叠放顺序（画家算法）
     names: BTreeMap<String, Vec2>,
+    splits: Vec<usize>,       // `layer` 切出的层边界；空 = 只有一层
 }
 
 Item =
@@ -337,7 +435,8 @@ Item =
   | Arc      { center: Vec2, r: f32, from: f32, to: f32, style }
   | Rect     { min: Vec2, max: Vec2, radius: f32, style }
   | Circle   { center: Vec2, r: f32, style }
-  | Text     { pos: Vec2, anchor: Anchor, text: String, size: f32, color: Color }
+  | Text     { pos: Vec2, anchor: Anchor, text: String, size: f32, color: Color,
+               face: Face }                                  // Ui / Mono（`mono` 键）
   | Math     { pos: Vec2, anchor: Anchor, latex: String, size: f32, color: Color,
                metrics: MathBox, parts: Vec<MathPart> }               // 见下
   | Point    { pos: Vec2, name: String, dot: bool }                        // 不画，除非 dot
@@ -453,6 +552,42 @@ em 作单位、**y 向下、基线在布局空间 `y = height` 处**。那套换
 
 两者产出同一套 `Item`，所以渲染端只有一条路径。**现在还缺第三件**：`paint` 那套笔
 （`line()` / `arc()` / `arrow()` 直接调用）是 `ink` 的糖，等有第二屏真的嫌 `Item` 啰嗦再写。
+
+### 5.3.1 场景的图：`assets/scenes/<场景>/figure.hxs`
+
+一个场景的**整张画**，现在是 `helixplay-app/src/scene_figure.rs` 里的**一行登记 + 一个文件**：
+
+```text
+assets/scenes/evalue/figure.hxs     // 轴、十的每一级、分数行、两个轴名、柱、两条规则
+assets/scenes/spectrum/figure.hxs   // 轴、网格、十倍列编号、轴名、柱、六条旗标
+assets/scenes/phred/figure.hxs      // 两行标签、每一格、格底的短横、四条轨道、四条概率条
+```
+
+- 场景在 `build` 里调 `scene_figure::draw(ctx, "evalue", &vars, marker, &depths)`，拿回编译
+  好的 `Figure`：`figure.names` 里是文件用 `point name=` 定下的地标。
+- **一层一张 mesh**，`depths` 一层给一个：`evalue` 是 `[0.2, 0.4, 0.6]`（框在柱下、规则在
+  柱上），`spectrum` 是 `[0.2, 0.4]`，`phred` 是 `[0.2, 0.4]`（轨道与细线在格与条之下）。文件说"哪些笔画是一伙的"（§2.11），深度是场景的，
+  因为谁压在谁上面取决于这一屏还有什么。
+- **数据走序列**（§2.10）：二十八根柱是 `rect $bar_a $bar_b fill=$bar_fill;` 一条语句，
+  场景给两列点、一列颜色名。柱子跟着旋钮变，不是"因为会变所以写进 Rust"——而是
+  `sync` 里数字变了就 `scene_figure::rebind` 重编一次、就地覆盖 mesh（`ink::repaint_of`）。
+- 重编**不动文字**：`draw` 把文字放一次，`rebind` 只换 mesh。所以文件里的字必须是**不随
+  数据变**的；会变的字（`观测 24`、六条旗标的标签）是场景的 `Text2d`，`sync` 每帧摆。
+- 变量由场景从布局算（§2.9）。文件里读到的不是魔法常数，而是 `$base`、`$gy`、`$bar_a`
+  这样的名字——一张图因此既能跟窗口大小走，也能跟语言走（`$axis_name` 是那句话本身）。
+- `scene_figure::compile` **出错就 panic**，消息带 `assets/scenes/evalue/figure.hxs:12:7`：
+  文件在二进制里，任何错都是作者跑之前就能看到的错，没有"屏上少一块"这种状态。
+- 材质必须 `AlphaMode2d::Blend`。`ColorMaterial::from_color(WHITE)` 是不透明的，会把每个
+  颜色的 alpha 抹成 1——18% 的网格线会变成实线（`LESSONS.md` §137）。
+
+**什么还留在场景里，以及为什么。** 只有两样：算数（布局、`in_bell`、`spread` 这些判定）
+和会变的字。前者是"数从哪来"，后者是 `Text2d` 的更新路径——一屏的文字槽位不属于图。
+
+**算出来的颜色以 `#rrggbbaa` 进文件。** 语言的调色板名是给"这个颜色叫什么"用的；`phred`
+的每一格是**碱基色按比例混进底色**（未读到 0.10、已读入 0.30），那是颜色上的算术，DSL 不
+做，于是场景把 `mix` 的结果写成 8 位十六进制交给文件，文件只管画在哪儿、多大。代价是这道
+量化：混出来的 f32 落到 8 位，整帧有 1% 左右的像素动 1–2 级（验收时量过，见 `LESSONS.md`
+§139），肉眼不可见，但"逐字节相同"这条验收从此只对**调色板名**画出来的图成立。
 
 ### 5.4 文字怎么落在它的基线上
 

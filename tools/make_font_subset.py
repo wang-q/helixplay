@@ -2,9 +2,9 @@
 """Build the embedded UI font subset from Noto Sans SC, and its metric table.
 
 The HUD and scene labels only need the characters that appear in the Rust
-sources and in the figure files, so the subset is derived from them:
-deterministic, and small enough to live in the binary. Rerun after adding
-labels or figure text.
+sources, in the figure files and in the scene copy under `assets/scenes/`, so
+the subset is derived from them: deterministic, and small enough to live in the
+binary. Rerun after adding labels, figure text or a paragraph of scene copy.
 
 The same pass writes `assets/fonts/metrics.tsv`: the font's vertical metrics, one
 `default` advance for the ideographs that all share a width, and a row for each
@@ -36,14 +36,24 @@ TEXT_DIRS = [
 FIG_DIRS = [
     ROOT / "crates" / "helixsvg" / "figures",
 ]
+# Scene resources moved out of the Rust files: `assets/scenes/<scene>/copy.*.txt`
+# for the words, `assets/scenes/<scene>/figure.hxs` for a drawing's labels. Same
+# reason as the figures above: a character the subset lacks is skipped silently
+# on screen, so every file that prints something has to be read here too.
+COPY_DIRS = [
+    ROOT / "assets" / "scenes",
+]
 
 
 def collect_text() -> str:
-    """Every printable character used by the sources and by the figures.
+    """Every printable character used by the sources, the figures and the copy.
 
     Figure text is in here because `hxs` turns it into SVG for a browser that
     only has the system font: a character the subset does not cover is a
-    character whose width the table cannot promise.
+    character whose width the table cannot promise. Scene copy is in here
+    because it is no longer in the sources — a paragraph that moves to
+    `assets/scenes/` would otherwise drop its rarer characters out of the
+    subset while still being drawn.
     """
     chars = set(string.printable)
     for directory in TEXT_DIRS:
@@ -52,6 +62,10 @@ def collect_text() -> str:
     for directory in FIG_DIRS:
         for path in sorted(directory.rglob("*.hxs")):
             chars.update(path.read_text(encoding="utf-8"))
+    for directory in COPY_DIRS:
+        for pattern in ("*.txt", "*.hxs"):
+            for path in sorted(directory.rglob(pattern)):
+                chars.update(path.read_text(encoding="utf-8"))
     return "".join(sorted(ch for ch in chars if ch >= " " and ch != "\x7f"))
 
 

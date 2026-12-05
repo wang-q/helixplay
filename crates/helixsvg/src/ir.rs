@@ -7,6 +7,8 @@
 
 use std::collections::BTreeMap;
 
+use crate::font::Face;
+
 /// A point in logical pixels, y up.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct P {
@@ -322,12 +324,15 @@ pub enum Item {
         pos: P,
         /// Which horizontal edge `pos` refers to.
         anchor: Anchor,
-        /// The string, in the UI font.
+        /// The string.
         text: String,
         /// Font size in logical pixels.
         size: f32,
         /// Colour.
         color: Rgba,
+        /// Which face the run is set in: prose, or the monospaced one for
+        /// numbers and residues.
+        face: Face,
     },
     /// Formula set by the math engine.
     ///
@@ -417,11 +422,35 @@ pub struct Figure {
     pub names: BTreeMap<String, P>,
     /// Bounds of every visible item.
     pub bounds: Bounds,
+    /// Where a new layer begins, as indices into `items`. Ascending, never 0.
+    ///
+    /// A layer is a stack of items that has to be drawn as a unit against
+    /// everything outside it — a grid under the bars, a rule over them. The
+    /// figure does not say at what depth each layer sits: that is the scene's
+    /// knowledge, because it is the scene that knows what shares the screen
+    /// with the drawing. Empty for a file that never says `layer`, which is
+    /// almost every file.
+    pub splits: Vec<usize>,
 }
 
 impl Figure {
     /// Wide and tall the figure is, in logical pixels.
     pub fn size(&self) -> (f32, f32) {
         self.bounds.size()
+    }
+
+    /// The drawing cut into layers, back to front.
+    ///
+    /// One slice for a file with no `layer` statements, so a caller that does
+    /// not care about layers can keep treating the figure as one stack.
+    pub fn layers(&self) -> Vec<&[Item]> {
+        let mut out = Vec::with_capacity(self.splits.len() + 1);
+        let mut from = 0;
+        for &at in &self.splits {
+            out.push(&self.items[from..at]);
+            from = at;
+        }
+        out.push(&self.items[from..]);
+        out
     }
 }

@@ -209,6 +209,17 @@ pub enum Stmt {
         /// Options.
         keys: Vec<Key>,
     },
+    /// `layer n;`
+    ///
+    /// Switches the layer every following statement is drawn in. Naming a stack
+    /// of marks is not the same as naming a depth: the file says *what belongs
+    /// together* (the grid, the bars, the rules), the scene says *what sits in
+    /// front of what* (0.2, 0.4, 0.6), because the scene is what knows the rest
+    /// of the screen.
+    Layer {
+        /// Layer number, starting at 0 and going up by one.
+        n: u32,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -580,6 +591,31 @@ impl Parser {
                 }
             }
             return Ok(Stmt::Style { name, keys });
+        }
+        if word == "layer" {
+            let Some(t) = self.bump() else {
+                let (line, col) = self.here();
+                return Err(Diag {
+                    line,
+                    col,
+                    msg: "`layer` 后面要一个层号，从 0 起一个一个加".to_string(),
+                });
+            };
+            let Tok::Num(n) = t.tok else {
+                return Err(Diag {
+                    line: t.line,
+                    col: t.col,
+                    msg: "`layer` 后面要一个整数层号，比如 `layer 1;`".to_string(),
+                });
+            };
+            if n < 0.0 || n.fract() != 0.0 {
+                return Err(Diag {
+                    line: t.line,
+                    col: t.col,
+                    msg: "层号是非负整数：`layer 0;`、`layer 1;`".to_string(),
+                });
+            }
+            return Ok(Stmt::Layer { n: n as u32 });
         }
         let atoms = self.atoms()?;
         if word == "group" {
@@ -1118,9 +1154,9 @@ fn build_stmt(word: &str, atoms: Vec<Atom>, line: u32, col: u32) -> Result<Stmt,
 }
 
 /// Statement names, for the "did you mean" hint.
-pub const STATEMENTS: [&str; 13] = [
+pub const STATEMENTS: [&str; 14] = [
     "line", "curve", "bend", "arc", "wedge", "rect", "circle", "text", "math", "point",
-    "tree", "group", "style",
+    "tree", "group", "style", "layer",
 ];
 
 fn nearest_suffix(word: &str, candidates: &[&str]) -> String {

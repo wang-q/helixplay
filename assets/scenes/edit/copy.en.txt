@@ -1,0 +1,21 @@
+# Edit distance -- scene copy (English)
+#
+# One key per line: `key: text`; `#` starts a comment and blank lines are
+# ignored. `handout.N` are the handout's paragraphs, shown in numeric order.
+# The keys must match copy.zh.txt one for one (a test compares them).
+# After editing, run `py -3 tools/make_font_subset.py`: the embedded font is
+# cut down to the characters used here.
+
+name: Edit distance
+subtitle: Edit distance · unit costs
+tagline: Insert, delete and replace cost 1; the corner is the distance
+unit: unit cost
+substitutions: substitutions
+insertions: insertions
+deletions: deletions
+opening: Insert, delete and substitute cost one each: what is the fewest? The cells hold that number
+
+handout.1: The same problem read differently: insert, delete and substitute each cost one step, so how few edits separate two sequences? That number is the edit distance.
+handout.2: Comparing position by position is the obvious approach, and one missing letter at the start ruins it: ATATATAT against TATATATA differs in 8 places, and in 2 once shifting is allowed.
+handout.3: The recurrence is the one from the previous screen, read as a count of edits: a diagonal step keeps or substitutes, a horizontal or vertical step inserts or deletes. The order of filling does not matter.
+handout.4: Traceback adds two rows under the table: the two sequences as aligned, with gaps drawn as -. Play to the end, count the substitutions and deletions, then check against the corner.

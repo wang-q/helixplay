@@ -2,14 +2,28 @@
 
 use std::collections::BTreeMap;
 
-use crate::font::{self, text_width};
+use crate::font::Face;
 use crate::ir::{Anchor, Arrow, Bounds, Cap, Figure, Item, MathStyle, P, Rgba, Style};
-use crate::{math, palette, parse};
+use crate::{math, palette, parse, vars};
 use parse::{Coord, Diag, Key, Stmt, Value, nearest};
 
 /// Compiles a figure source into the IR. Reports every error it finds.
+///
+/// A figure with no variables is compiled as it stands; one that names values
+/// the caller has to supply goes through [`compile_with`].
 pub fn compile(src: &str) -> Result<Figure, Vec<Diag>> {
-    let stmts = parse::parse(src)?;
+    compile_with(src, &vars::Vars::new())
+}
+
+/// Compiles a figure source with every `$name` filled in from `vars`.
+///
+/// The binding happens on the source, before the parser sees it — a variable
+/// is a name for a literal, not an expression (see [`crate::vars`]). Line
+/// numbers survive it, so a diagnostic still points where the author was
+/// looking.
+pub fn compile_with(src: &str, vars: &vars::Vars) -> Result<Figure, Vec<Diag>> {
+    let src = crate::vars::substitute(src, vars)?;
+    let stmts = parse::parse(&src)?;
     let mut compiler = Compiler::default();
     compiler.collect_names(&stmts, Xf::IDENTITY);
     compiler.emit_all(&stmts, Xf::IDENTITY);
@@ -20,6 +34,7 @@ pub fn compile(src: &str) -> Result<Figure, Vec<Diag>> {
         items: compiler.items,
         names: compiler.names,
         bounds: compiler.bounds.unwrap_or(Bounds::point(P::new(0.0, 0.0))),
+        splits: compiler.splits,
     })
 }
 
@@ -76,6 +91,13 @@ struct Compiler {
     items: Vec<Item>,
     bounds: Option<Bounds>,
     diags: Vec<Diag>,
+    /// The layer being filled, where it started, and where the ones before it
+    /// ended.
+    layer: u32,
+    layer_start: usize,
+    splits: Vec<usize>,
+    /// How deep in `group { … }` the compiler is; `layer` is only legal at 1.
+    depth: u32,
 }
 
 impl Compiler {
@@ -123,9 +145,11 @@ impl Compiler {
 
     fn emit_all(&mut self, stmts: &[Stmt], xf: Xf) {
         self.styles.push(BTreeMap::new());
+        self.depth += 1;
         for stmt in stmts {
             self.emit(stmt, xf);
         }
+        self.depth -= 1;
         self.styles.pop();
     }
 
@@ -137,6 +161,7 @@ impl Compiler {
                     .expect("scope")
                     .insert(name.clone(), keys.clone());
             }
+            Stmt::Layer { n } => self.switch_layer(*n),
             Stmt::Group { keys, body } => {
                 let mut keys = self.keys(keys.clone());
                 let at = keys.coord("at", &mut self.diags);
@@ -367,6 +392,7 @@ impl Compiler {
                 let mut keys = self.keys(keys.clone());
                 let anchor = keys.anchor(&mut self.diags);
                 let size = keys.num("size", &mut self.diags).unwrap_or(12.0) * xf.s;
+                let mono = keys.flag("mono", &mut self.diags);
                 let color = keys
                     .color("color", &mut self.diags)
                     .flatten()
@@ -379,6 +405,7 @@ impl Compiler {
                     text: text.clone(),
                     size,
                     color,
+                    face: if mono { Face::Mono } else { Face::Ui },
                 });
             }
             Stmt::Math { at, latex, keys } => {
@@ -483,8 +510,58 @@ impl Compiler {
                     self.push(mapped(item, place));
                 }
             }
-            Stmt::Group { .. } | Stmt::Point { .. } | Stmt::Style { .. } => {}
+            Stmt::Group { .. }
+            | Stmt::Point { .. }
+            | Stmt::Style { .. }
+            | Stmt::Layer { .. } => {}
         }
+    }
+
+    /// Moves to the next layer, cutting the drawing where the last one ended.
+    ///
+    /// Numbers go up by one and start at nought: the file reads back to front,
+    /// because that is the order the marks are stacked in, and a layer that
+    /// skipped a number would leave a slice of the stack nobody named.
+    fn switch_layer(&mut self, n: u32) {
+        if self.depth > 1 {
+            self.diags.push(Diag {
+                line: 0,
+                col: 0,
+                msg: "`layer` 只能在顶层用：group 里的图元跟着外面那一层走".to_string(),
+            });
+            return;
+        }
+        if n == self.layer {
+            return;
+        }
+        if n == self.layer + 1 {
+            // A layer with nothing in it is a depth the caller passes and
+            // nothing is drawn at: the depth list and the file's layers would
+            // stop lining up.
+            if self.items.len() == self.layer_start {
+                self.diags.push(Diag {
+                    line: 0,
+                    col: 0,
+                    msg: format!(
+                        "第 {} 层没有任何图元，`layer` 要从 0 起一层一层写",
+                        self.layer
+                    ),
+                });
+                return;
+            }
+            self.splits.push(self.items.len());
+            self.layer = n;
+            self.layer_start = self.items.len();
+            return;
+        }
+        self.diags.push(Diag {
+            line: 0,
+            col: 0,
+            msg: format!(
+                "层号要一个一个加：当前是第 {} 层，不能跳到第 {n} 层",
+                self.layer
+            ),
+        });
     }
 
     fn point(&mut self, c: &Coord, xf: Xf) -> P {
@@ -674,16 +751,17 @@ fn item_bounds(item: &Item) -> Option<Bounds> {
             anchor,
             text,
             size,
+            face,
             ..
         } => {
-            let w = text_width(text, *size);
+            let w = face.width(text, *size);
             let (x0, x1) = anchor_span(pos.x, w, *anchor);
             // The em box, not the ink: a figure reserves room for the font,
             // which leaves a little air above a Latin capital and none above
             // an ideograph.
             Some(Bounds {
-                min: P::new(x0, pos.y - font::descent() * size),
-                max: P::new(x1, pos.y + font::ascent() * size),
+                min: P::new(x0, pos.y - face.descent() * size),
+                max: P::new(x1, pos.y + face.ascent() * size),
             })
         }
         Item::Math {
@@ -744,22 +822,24 @@ fn mapped(item: Item, xf: Xf) -> Item {
             text,
             size,
             color,
+            face,
         } => Item::Text {
             pos: xf.apply(pos),
             anchor,
             text,
             size: size * xf.s,
             color,
+            face,
         },
         other => other,
     }
 }
 
 /// Every key the language accepts, for the "did you mean" hint.
-pub const KEY_NAMES: [&str; 22] = [
+pub const KEY_NAMES: [&str; 23] = [
     "stroke", "fill", "width", "dash", "arrow", "cap", "opacity", "anchor", "size",
-    "color", "name", "style", "at", "rotate", "scale", "radius", "gap", "depth", "mode",
-    "support", "inline", "display",
+    "color", "mono", "name", "style", "at", "rotate", "scale", "radius", "gap", "depth",
+    "mode", "support", "inline", "display",
 ];
 
 struct Keys {

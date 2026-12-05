@@ -1,0 +1,28 @@
+# E value -- scene copy (English)
+#
+# One key per line: `key: text`; `#` starts a comment and blank lines are
+# ignored. `handout.N` are the handout's paragraphs, shown in numeric order.
+# The keys must match copy.zh.txt one for one (a test compares them).
+# After editing, run `py -3 tools/make_font_subset.py`: the embedded font is
+# cut down to the characters used here.
+
+name: Alignment significance
+subtitle: E value · a bigger library says less
+tagline: E grows with the search space: the same score stops being evidence in a large library
+
+handout.1: Dot plots left one question open: statistical significance. Whether a score of 24 is high does not depend on the alignment but on the size of the library searched; the same score is rare in one bacterial genome and common in GenBank.
+handout.2: Two convenient comparisons both fail: by raw score, 60 always beats 30; by identity, 20 of 20 is best. But under BLASTN's +1/−3, twenty matches score 20, while 60 bp with nine errors still scores 24.
+handout.3: E = K*m*n*e^(-lambda*S). m*n is the search space, and lambda and K are fixed by the scoring system. E is the expected number of chance hits at that score; below one in a thousand it counts as evidence.
+handout.4: Drag the library size: a million bases put the cut at 20, a trillion at 30. Grey bars are scores chance can reach, blue bars the rest; where grey swallows blue, the score is no longer evidence.
+
+query: query
+score: score
+cut: cut
+axis_y: chance hits (log)
+axis_x: score
+observed: yours
+threshold: the cut
+library: library
+short: short by
+over: over by
+exact: right on the line

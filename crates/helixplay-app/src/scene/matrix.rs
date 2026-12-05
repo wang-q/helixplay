@@ -836,7 +836,7 @@ mod tests {
         assert!(zh.contains("统一打分只给 -3"), "{zh}");
         let en = demo.narration(0, Lang::En);
         assert!(en.contains("= 14"), "{en}");
-        assert!(en.contains(FLAT_GIVES.en), "{en}");
+        assert!(en.contains(FLAT_GIVES.en()), "{en}");
         assert_eq!(demo.narration(9, Lang::Zh), zh, "the line does not move");
     }
 

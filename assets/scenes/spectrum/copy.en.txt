@@ -1,0 +1,37 @@
+# k-mer spectrum -- scene copy (English)
+#
+# One key per line: `key: text`; `#` starts a comment and blank lines are
+# ignored. `handout.N` are the handout's paragraphs, shown in numeric order.
+# The keys must match copy.zh.txt one for one (a test compares them).
+# After editing, run `py -3 tools/make_font_subset.py`: the embedded font is
+# cut down to the characters used here.
+
+name: k-mer spectrum
+subtitle: two copies · four stretches
+tagline: A second copy adds two stretches; only one bell is still divisible
+
+handout.1: The bacterial genome on the previous screen was single-copy. A eukaryote differs: its two homologues are not identical, roughly one site in a hundred differs, and two more segments appear on the curve.
+handout.2: The same method still goes wrong on a eukaryote: total counts over mean coverage. Errors leave many k-mers seen once or twice, pulling the mean to 18 while the peak sits at 29, which inflates the genome by about 66%.
+handout.3: Three positions, three facts: half depth marks a heterozygous site covered on one copy only, double depth marks a repeat counted once per copy, and only the full-depth peak gives a coverage you can divide by.
+handout.4: The sliders are depth, error rate and repeat. Depth from 10 to 45 moves the peak right and raises the error heap in proportion to e*l*k, while the estimate moves by a few percent.
+
+errors: errors
+hetero: heterozygous
+homo: homozygous
+repeats: repeats
+genome: genome
+half: half
+full: full
+double: double
+trough: trough
+mean: mean
+tallest: tallest
+peak: peak
+kinds: distinct
+instances: occurrences
+peak_at: peak at
+estimate: size
+axis_y: distinct k-mers (log)
+depth: depth
+error: error
+repeat: repeats

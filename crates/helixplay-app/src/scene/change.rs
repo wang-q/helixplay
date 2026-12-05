@@ -785,7 +785,7 @@ mod tests {
     #[test]
     fn the_line_lists_every_candidate_and_the_chosen_coin() {
         let demo = demo(None);
-        assert_eq!(demo.narration(0, Lang::Zh), OPENING.zh);
+        assert_eq!(demo.narration(0, Lang::Zh), OPENING.zh());
         // Amount 5 with 1/3/5: every candidate is listed, and the single coin
         // wins outright.
         let fill = demo.narration(5, Lang::Zh);
@@ -796,7 +796,7 @@ mod tests {
         let tied = demo.narration(7, Lang::Zh);
         assert!(tied.contains("= 3"), "{tied}");
         assert!(tied.contains("（用 1）"), "{tied}");
-        assert_eq!(demo.narration(demo.timeline_len() - 1, Lang::Zh), DONE.zh);
+        assert_eq!(demo.narration(demo.timeline_len() - 1, Lang::Zh), DONE.zh());
     }
 
     fn frame(window: Vec2) -> Frame {

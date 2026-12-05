@@ -85,9 +85,11 @@ pub const HANDOUT_PARAS: usize = 4;
 ///
 /// A handout is prose, not a form. The paragraph count follows the scene, so a
 /// simple screen stays a few sentences instead of being stretched over the same
-/// four headings as the hard ones. Kept pure so the completeness test can walk
-/// every scene without a window.
-pub fn handout_paragraphs(scene: Scene) -> &'static [Phrase] {
+/// four headings as the hard ones. For a scene whose copy lives in
+/// `assets/scenes/` the paragraphs come from its files, which is why this
+/// returns them by value: the count is the text's, not a constant. Kept pure so
+/// the completeness test can walk every scene without a window.
+pub fn handout_paragraphs(scene: Scene) -> Vec<Phrase> {
     scene.handout()
 }
 

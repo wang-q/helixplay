@@ -1,0 +1,75 @@
+// E 值图：轴线、十的每一级、分数行、两个轴名、柱子、两条虚线、显著线的标注。
+//
+// Three layers, back to front. The scene gives each one a depth — 0.2, 0.4, 0.6
+// — because what the drawing shares the screen with is the scene's business:
+// the rules must sit over the bars, and the axis must sit under them, or the
+// picture stops being honest about what judges what.
+//
+// Every `$name` is a number, a point or a sentence the scene hands over: the
+// picture is measured from the canvas, so nothing here can be a constant. The
+// bars arrive as two runs of points and one run of colour names, so a hundred
+// columns are still three statements.
+//
+// The left margin is measured from `1e-12`, the widest label on this ladder
+// (`Layout::compute`). A new rung with a longer name still fits — the gutter has
+// two gaps to spare — but a new widest label is a change in two places.
+
+layer 0;
+
+// The axis, a little wider than the plot on both sides.
+line ($axis_l, $base) ($axis_r, $base) stroke=gap width=2;
+
+// The decade ladder: one hairline and one label per rung, every third power of
+// ten. The rungs are even in log space, so their y values are handed over rather
+// than computed — the language has no arithmetic, by design.
+line ($left, $gy_m12) ($right, $gy_m12) stroke=#6675942e width=2;
+text ($gutter_x, $dy_m12) "1e-12" mono anchor=e size=$text color=text_dim;
+line ($left, $gy_m9) ($right, $gy_m9) stroke=#6675942e width=2;
+text ($gutter_x, $dy_m9) "1e-9" mono anchor=e size=$text color=text_dim;
+line ($left, $gy_m6) ($right, $gy_m6) stroke=#6675942e width=2;
+text ($gutter_x, $dy_m6) "1e-6" mono anchor=e size=$text color=text_dim;
+line ($left, $gy_m3) ($right, $gy_m3) stroke=#6675942e width=2;
+text ($gutter_x, $dy_m3) "1e-3" mono anchor=e size=$text color=text_dim;
+line ($left, $gy_0) ($right, $gy_0) stroke=#6675942e width=2;
+text ($gutter_x, $dy_0) "1" mono anchor=e size=$text color=text_dim;
+line ($left, $gy_3) ($right, $gy_3) stroke=#6675942e width=2;
+text ($gutter_x, $dy_3) "1e3" mono anchor=e size=$text color=text_dim;
+line ($left, $gy_6) ($right, $gy_6) stroke=#6675942e width=2;
+text ($gutter_x, $dy_6) "1e6" mono anchor=e size=$text color=text_dim;
+line ($left, $gy_9) ($right, $gy_9) stroke=#6675942e width=2;
+text ($gutter_x, $dy_9) "1e9" mono anchor=e size=$text color=text_dim;
+
+// The score row. One number per boundary the columns share; the two ends carry
+// the axis's name instead, since a number there would hang off the plot.
+text ($x16, $tick_line) "16" mono anchor=c size=$text color=text_secondary;
+text ($x24, $tick_line) "24" mono anchor=c size=$text color=text_secondary;
+text ($x32, $tick_line) "32" mono anchor=c size=$text color=text_secondary;
+text ($x40, $tick_line) "40" mono anchor=c size=$text color=text_secondary;
+text ($right, $tick_line) $axis_x_name anchor=e size=$text color=text_dim;
+
+// There is no rotated type in this app, so the vertical axis is named over the
+// plot the way a figure's caption is.
+text ($axis_name_x, $caption_line) $axis_y_name anchor=w size=$text color=text_dim;
+
+// The cut's label, at the quiet end of its rule: the right side is stubs at the
+// floor, so a label there sits on nothing.
+text ($cut_x, $cut_line) $cut_label anchor=e size=$text color=warm;
+
+layer 1;
+
+// One bar per column: two runs of points and a run of colours, so the file has
+// one statement for twenty-eight bars and the scene has one loop for the
+// numbers. Grey where chance also reaches, blue where it does not — the
+// boundary between them is the score this library demands, and watching it walk
+// right is the dial's whole point.
+rect $bar_a $bar_b fill=$bar_fill;
+
+layer 2;
+
+// The cut, across the whole plot. Over the bars, because a threshold hidden
+// behind the thing it judges is no threshold.
+line ($rule_l, $cut_y) ($rule_r, $cut_y) stroke=warm width=1.4 dash=16,12;
+
+// The score in hand, from the axis to the top of the plot. It moves with the
+// dial, which is why the scene recompiles this file as the dial turns.
+line ($mark_x, $base) ($mark_x, $plot_top) stroke=accent width=1.4 dash=12,9;

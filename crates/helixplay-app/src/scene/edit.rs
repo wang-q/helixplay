@@ -14,51 +14,34 @@ use crate::scene::table::{self, Table};
 use crate::scene::{BuildCtx, Driver, Meta, Phase, Scene};
 
 /// What the gallery and the subtitle call this scene.
+///
+/// The words are in `assets/scenes/edit/copy.*.txt`, not here: the title, the
+/// line under it, the labels the statistics panel prints and the handout are
+/// what an author changes most, and none of them should need a Rust edit. The
+/// keys are the ones in those two files.
 pub static META: Meta = Meta {
     scene: Scene::Edit,
-    name: Phrase::new("编辑距离", "Edit distance"),
-    subtitle: Phrase::new("编辑距离 · 单位代价", "Edit distance · unit costs"),
-    tagline: Phrase::new(
-        "插入、删除、替换各记 1，右下角就是距离",
-        "Insert, delete and replace cost 1; the corner is the distance",
-    ),
+    name: Phrase::asset("edit", "name"),
+    subtitle: Phrase::asset("edit", "subtitle"),
+    tagline: Phrase::asset("edit", "tagline"),
     template: crate::layout::Template::Figure,
     category: crate::scene::Category::Pairwise,
     aliases: &["edit", "edit-distance", "levenshtein"],
-    handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3, HANDOUT_4],
+    // Empty: the paragraphs are `handout.1`.. in the copy file, and
+    // `Scene::handout` reads them from there.
+    handout: &[],
 };
 
 /// The scheme, in two words.
-const UNIT_COST: Phrase = Phrase::new("单位代价", "unit cost");
+const UNIT_COST: Phrase = Phrase::asset("edit", "unit");
 /// Substitution tally.
-const SUBSTITUTIONS: Phrase = Phrase::new("替换", "substitutions");
+const SUBSTITUTIONS: Phrase = Phrase::asset("edit", "substitutions");
 /// Insertion tally.
-const INSERTIONS: Phrase = Phrase::new("插入", "insertions");
+const INSERTIONS: Phrase = Phrase::asset("edit", "insertions");
 /// Deletion tally.
-const DELETIONS: Phrase = Phrase::new("删除", "deletions");
+const DELETIONS: Phrase = Phrase::asset("edit", "deletions");
 /// The question the screen answers, said before any cell is filled.
-const OPENING: Phrase = Phrase::new(
-    "插入、删除、替换各算一步，最少要改几步？格子里记的就是这个数",
-    "Insert, delete and substitute cost one each: what is the fewest? The cells hold that number",
-);
-
-const HANDOUT_1: Phrase = Phrase::new(
-    "同一个问题换一种读法：插入、删除、替换各计 1 步，两条序列最少改几步。这个数称为编辑距离（Levenshtein distance）。",
-    "The same problem read differently: insert, delete and substitute each cost one step, so how few edits separate two sequences? That number is the edit distance.",
-);
-/// The obvious idea, and the shift that breaks it.
-const HANDOUT_2: Phrase = Phrase::new(
-    "逐位比较是最直觉的做法，但开头少一个字母就全错：ATATATAT 与 TATATATA 逐位差 8，允许错位后只差 2。",
-    "Comparing position by position is the obvious approach, and one missing letter at the start ruins it: ATATATAT against TATATATA differs in 8 places, and in 2 once shifting is allowed.",
-);
-const HANDOUT_3: Phrase = Phrase::new(
-    "递推式与上一节相同，只是每格读作改几次：对角为保留或替换，横竖为插入或删除。填表顺序不影响结果，按行或按列皆可。",
-    "The recurrence is the one from the previous screen, read as a count of edits: a diagonal step keeps or substitutes, a horizontal or vertical step inserts or deletes. The order of filling does not matter.",
-);
-const HANDOUT_4: Phrase = Phrase::new(
-    "回溯完成后表下多出两行：对齐后的两条序列，空位记作 −。按空格播放到底，可先判断替换与删除各有几次，再与右下角核对。",
-    "Traceback adds two rows under the table: the two sequences as aligned, with gaps drawn as -. Play to the end, count the substitutions and deletions, then check against the corner.",
-);
+const OPENING: Phrase = Phrase::asset("edit", "opening");
 
 /// Edit-distance state: which example and its table.
 pub struct State {
@@ -221,6 +204,40 @@ mod tests {
         assert_eq!(last[0], "单位代价");
         assert!(last[1].starts_with("代价 "), "{}", last[1]);
         assert!(last[3].contains('·'), "{}", last[3]);
+    }
+
+    /// The build cannot check an asset key the way `Phrase::new` checks a
+    /// literal pair — a typo is not a compile error, it is a panic the first
+    /// time the screen prints. So this walks every key the scene asks for,
+    /// in both languages, which is the closest thing to that compile error.
+    #[test]
+    fn every_string_this_scene_asks_for_is_in_its_files() {
+        let phrases = [
+            META.name,
+            META.subtitle,
+            META.tagline,
+            UNIT_COST,
+            SUBSTITUTIONS,
+            INSERTIONS,
+            DELETIONS,
+            OPENING,
+        ];
+        for phrase in phrases {
+            assert!(phrase.is_asset(), "edit's copy lives in assets/scenes/edit");
+            for lang in [Lang::Zh, Lang::En] {
+                assert!(
+                    phrase.resolved(lang).is_some(),
+                    "a key in copy.{} is missing",
+                    match lang {
+                        Lang::Zh => "zh.txt",
+                        Lang::En => "en.txt",
+                    }
+                );
+            }
+        }
+        // The paragraphs are the files' own `handout.N` keys, so they cannot
+        // dangle; what is worth pinning is that the count is the text's.
+        assert_eq!(META.scene.handout().len(), 4);
     }
 
     #[test]

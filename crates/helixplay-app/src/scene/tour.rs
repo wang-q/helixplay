@@ -644,7 +644,7 @@ mod tests {
     #[test]
     fn the_line_shows_both_streets_and_the_final_comparison() {
         let demo = demo();
-        assert_eq!(demo.narration(0, Lang::Zh), OPENING.zh);
+        assert_eq!(demo.narration(0, Lang::Zh), OPENING.zh());
         // Vertex (1,1): from above 8-6=2, from the left 0+5=5.
         let fill = demo.narration(4, Lang::Zh);
         assert!(fill.contains("S[1][1]"), "{fill}");

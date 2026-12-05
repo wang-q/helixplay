@@ -8,6 +8,7 @@ use bevy::window::{
 };
 
 mod cli;
+mod copy;
 mod figure;
 mod gallery;
 mod hud;
@@ -20,6 +21,7 @@ mod mathgfx;
 mod playback;
 mod render;
 mod scene;
+mod scene_figure;
 mod textgfx;
 mod theme;
 

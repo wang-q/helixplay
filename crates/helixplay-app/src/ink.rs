@@ -30,8 +30,16 @@ const DOT_RADIUS: f32 = 2.0;
 
 /// Builds the mesh for a figure, in the figure's own coordinates.
 pub fn mesh(figure: &Figure) -> Mesh {
+    mesh_of(&figure.items)
+}
+
+/// The same, for one layer of a figure: a slice of its drawing order.
+///
+/// A file that names layers is inked once per layer, because a mesh carries a
+/// single depth and the whole point of a layer is to sit at its own.
+pub fn mesh_of(items: &[Item]) -> Mesh {
     let mut verts = Verts::default();
-    for item in &figure.items {
+    for item in items {
         draw(&mut verts, item);
     }
     verts.into_mesh()
@@ -43,7 +51,13 @@ pub fn mesh(figure: &Figure) -> Mesh {
 /// overwritten in place, so a per-tick figure does not leave a trail of assets
 /// behind it.
 pub fn repaint(meshes: &mut Assets<Mesh>, handle: &mut Handle<Mesh>, figure: &Figure) {
-    let built = mesh(figure);
+    repaint_of(meshes, handle, &figure.items);
+}
+
+/// Overwrites the asset behind `handle` with `items`, or makes one if the
+/// handle has nothing behind it yet.
+pub fn repaint_of(meshes: &mut Assets<Mesh>, handle: &mut Handle<Mesh>, items: &[Item]) {
+    let built = mesh_of(items);
     if let Some(mut slot) = meshes.get_mut(&*handle) {
         *slot = built;
         return;
@@ -501,6 +515,7 @@ mod tests {
             items,
             names: Default::default(),
             bounds: Bounds::ORIGIN,
+            splits: Vec::new(),
         }
     }
 
@@ -581,6 +596,7 @@ mod tests {
                 text: "Homo".to_string(),
                 size: 12.0,
                 color: Rgba::rgb(1.0, 1.0, 1.0),
+                face: helixsvg::Face::Ui,
             },
             Item::Math {
                 pos: P::new(0.0, 0.0),

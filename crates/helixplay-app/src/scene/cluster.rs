@@ -586,7 +586,7 @@ fn render(ctx: &mut BuildCtx, trace: &ClusterTrace, layout: ClusterLayout) {
 
     spawn_text(
         ctx,
-        AXIS_X.zh,
+        AXIS_X.zh(),
         Face::Ui,
         layout.title,
         theme::TEXT_SECONDARY,
@@ -597,9 +597,9 @@ fn render(ctx: &mut BuildCtx, trace: &ClusterTrace, layout: ClusterLayout) {
 
     // The y title runs up the left margin: putting it above the plot would
     // collide with the top tick and the title panel above that.
-    let corner = upright_corner(AXIS_Y.zh, layout.title, layout.upright_center());
+    let corner = upright_corner(AXIS_Y.zh(), layout.title, layout.upright_center());
     ctx.commands.spawn((
-        Text2d::new(AXIS_Y.zh),
+        Text2d::new(AXIS_Y.zh()),
         TextFont {
             font: ctx.font.clone().into(),
             font_size: layout.title.into(),
@@ -617,10 +617,10 @@ fn render(ctx: &mut BuildCtx, trace: &ClusterTrace, layout: ClusterLayout) {
     // the name of its horizontal axis.
     let chart = layout.chart(trace);
     let labels = [
-        (0usize, CHART_TITLE.zh.to_owned()),
+        (0usize, CHART_TITLE.zh().to_owned()),
         (1, format!("{:.0}", chart.max)),
         (2, "0".to_owned()),
-        (3, CHART_TICK.zh.to_owned()),
+        (3, CHART_TICK.zh().to_owned()),
     ];
     for (slot, body) in labels {
         let (at, anchor) = layout.chart_label(&chart, slot);

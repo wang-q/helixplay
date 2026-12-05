@@ -16,12 +16,14 @@ pub mod palette;
 pub mod parse;
 pub mod svg;
 pub mod tree;
+pub mod vars;
 
 mod compile;
 
-pub use compile::{KEY_NAMES, compile};
-pub use font::text_width;
+pub use compile::{KEY_NAMES, compile, compile_with};
+pub use font::{Face, text_width};
 pub use ir::{
     Anchor, Arrow, Bounds, Cap, Figure, Item, MathBox, MathStyle, P, Rgba, Style,
 };
 pub use parse::{Diag, STATEMENTS};
+pub use vars::{Var, Vars};

@@ -1,0 +1,43 @@
+// k-mer 频谱：轴线、每一级十的网格、十倍列的编号、两个轴名，以及柱。
+//
+// Two layers. The frame sits under the bars because the bars are the reading and
+// the grid is only what they are read against; nothing here has to sit over
+// them, so there is no third layer. The scene gives the two depths.
+//
+// The rungs arrive as runs, not as rows: a spectrum's top power is a property of
+// the run, so the file cannot know how many grid lines there are. One `line`
+// statement over a run of y values is every rung, and the same run again gives
+// every label its baseline.
+
+layer 0;
+
+// The axis, a little wider than the plot on both sides.
+line ($axis_l, $base) ($axis_r, $base) stroke=gap width=2;
+
+// The grid: one hairline per power of ten. The plot is unreadable without it —
+// the tallest column is a thousand times the bell.
+line ($left, $grid_y) ($right, $grid_y) stroke=#66759438 width=2;
+
+// Two families of flags on the columns, both cut off below the label rows: the
+// marks stop at 0.72 of the height, the guesses at 0.9. They sit in this layer,
+// under the bars, so what a reader sees is the stub above each column's bar — a
+// flag on the column, not a rule across the bell. The tallest column is the one
+// case with no room for a stub: its label sits on its top edge.
+line ($mark_x, $base) ($mark_x, $mark_top) stroke=$mark_color width=2 opacity=0.78;
+line ($guess_x, $base) ($guess_x, $guess_top) stroke=$guess_color width=2 dash=9,7;
+
+// A power of ten down the left edge, opposite its line.
+text ($gutter, $grid_baseline) $grid_label mono anchor=e size=11 color=text_dim;
+
+// A number under every tenth column, so the axis can be read without counting.
+text $tick_at $tick_label mono anchor=c size=$tick_size color=text_secondary;
+
+// Both axes name themselves: the counts run down the side, the numbers under
+// the bars say what the other direction is.
+text ($axis_name_x, $axis_name_y) $axis_name anchor=w size=13 color=text_dim;
+
+layer 1;
+
+// One bar per column: two runs of points and a run of colour names. Blue inside
+// the bell, grey outside it — the bell, not the average, is the coverage.
+rect $bar_a $bar_b fill=$bar_fill;

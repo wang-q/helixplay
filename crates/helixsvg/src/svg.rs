@@ -5,11 +5,14 @@
 //! system font stack, which the future SVG reader will not accept — that reader
 //! only needs the path geometry of things we generate.
 
+use crate::font::Face;
 use crate::ir::{Anchor, Arrow, Cap, Figure, Item, P, Rgba, Style};
 use crate::math;
 
 const FONT_STACK: &str =
     "Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif";
+/// The monospaced stack, matching the subset the app bundles (Fira Mono).
+const MONO_STACK: &str = "Fira Mono, DejaVu Sans Mono, ui-monospace, monospace";
 
 /// Writes a figure as an SVG document.
 pub fn to_svg(fig: &Figure) -> String {
@@ -179,9 +182,14 @@ fn write_item(out: &mut String, item: &Item) {
             text,
             size,
             color,
+            face,
         } => {
+            let stack = match face {
+                Face::Ui => FONT_STACK,
+                Face::Mono => MONO_STACK,
+            };
             out.push_str(&format!(
-                "<text x=\"{}\" y=\"{}\" font-family=\"{FONT_STACK}\" font-size=\"{}\" fill=\"{}\" text-anchor=\"{}\">{}</text>\n",
+                "<text x=\"{}\" y=\"{}\" font-family=\"{stack}\" font-size=\"{}\" fill=\"{}\" text-anchor=\"{}\">{}</text>\n",
                 fmt(pos.x),
                 fmt(-pos.y),
                 fmt(*size),

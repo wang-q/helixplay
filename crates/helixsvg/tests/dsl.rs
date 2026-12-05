@@ -263,3 +263,53 @@ fn a_wedge_that_closes_on_itself_is_refused() {
     let msg = err("wedge center=(0, 0) inner=20 outer=40 from=90 to=90;");
     assert!(msg.contains("整圈用两块拼"), "{msg}");
 }
+
+/// A layer is a cut in the drawing order, not a property of each item: the file
+/// reads back to front, and `layers()` hands the caller the same three slices
+/// at three depths.
+#[test]
+fn a_layer_cuts_the_drawing_where_the_file_says() {
+    let fig = ok(
+        "layer 0;\nline (0, 0) (10, 0);\nrect (0, 0) (10, 4);\nlayer 1;\nline (0, 2) (10, 2);\nlayer 2;\ncircle (2, 2) r=1;",
+    );
+    assert_eq!(fig.splits, vec![2, 3]);
+    let layers = fig.layers();
+    assert_eq!(layers.len(), 3);
+    assert!(matches!(layers[0][1], Item::Rect { .. }));
+    assert!(matches!(layers[1][0], Item::Line { .. }));
+    assert!(matches!(layers[2][0], Item::Circle { .. }));
+}
+
+/// A file that never says `layer` is one stack, which is what every figure
+/// written before the word existed is.
+#[test]
+fn a_figure_without_a_layer_is_one_stack() {
+    let fig = ok("line (0, 0) (1, 0);\nline (0, 1) (1, 1);");
+    assert!(fig.splits.is_empty());
+    assert_eq!(fig.layers().len(), 1);
+    assert_eq!(fig.layers()[0].len(), 2);
+}
+
+/// Numbers go up by one: a gap would leave a slice of the stack nobody named,
+/// and the caller's list of depths would no longer line up with the file.
+#[test]
+fn a_layer_that_skips_a_number_is_refused() {
+    let msg = err("line (0, 0) (1, 0);\nlayer 2;\ncircle (0, 0) r=1;");
+    assert!(msg.contains("一个一个加"), "{msg}");
+}
+
+/// A group is one stack inside one layer; cutting it would mean a group has two
+/// depths, which a transform cannot express.
+#[test]
+fn a_layer_inside_a_group_is_refused() {
+    let msg = err("group at=(0, 0) {\nlayer 1;\nline (0, 0) (1, 0);\n};");
+    assert!(msg.contains("顶层"), "{msg}");
+}
+
+/// An empty layer would be a depth the caller passes and nothing is drawn at,
+/// which is a mistake in the file rather than a picture.
+#[test]
+fn an_empty_layer_is_refused() {
+    let msg = err("line (0, 0) (1, 0);\nlayer 1;\nlayer 2;\ncircle (0, 0) r=1;");
+    assert!(msg.contains("没有任何图元"), "{msg}");
+}

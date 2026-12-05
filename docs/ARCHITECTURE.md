@@ -642,7 +642,7 @@ crates/helixplay-core/src/
   dnds.rs       同义与非同义：逐密码子的同义位点（按简并度除以三）、差异的路径平均、
                 Jukes–Cantor 校正、`dN/dS` 与数密码子的反例 + DNDS_EXAMPLES
   dp.rs         最小表格的预设（PairExample + 单位代价 trace）
-  edit.rs       编辑距离的样例与单位代价预设
+  edit.rs       编辑距离的样例与单位代价预设（文案已移到 assets，见 §6）
   fst.rs        群体分化：逐位点的 `Hs` / `Ht` / `Ht − Hs`、分子分母各自累加、
                 `Gst` 与它的上限 `(1 − Hs)/(1 + Hs)` + FST_EXAMPLES
   coalescent.rs 溯祖：国王曼合并的等待时间（千分之一 N 的整数）、深度与总枝长的期望、
@@ -673,6 +673,11 @@ crates/helixplay-app/src/
   playback.rs   Playback（tick / 步进 / 调速 / 进度）、速度档位与每屏的起始速度
   theme.rs      调色板、玻璃常量、颜色插值
   loc.rs        语言、`Phrase`、界面外壳文案（帮助 / 画廊 / 提示行）
+  copy.rs       场景文案的外部来源：`assets/scenes/<场景>/copy.{zh,en}.txt` 的
+                登记表、解析（`key: text`）、按键取值与 `handout.N` 的顺序
+  scene_figure.rs 场景的画的外部来源：`assets/scenes/<场景>/figure.hxs` 的登记表、
+                按场景给的 `Vars` 编译、**一层一个 mesh** + 文字，并把 `figure.names`
+                交回场景；`rebind` 在数字变了时就地覆盖 mesh，`fingerprint` 是那个判据
   scene/
     mod.rs      注册表：Scene / Category / Phase、Driver 契约、Demo 资源、
                 重建系统、ViewPlugin、共享几何常量
@@ -684,7 +689,7 @@ crates/helixplay-app/src/
     change.rs   金额行、线下横线（候选 / 回溯共用一处）、硬币托盘
     tour.rs     街道与权重、路口分数、最优实线与贪心虚线
     dp.rs       小表格的统计与三段旁白（绘制走 table.rs）
-    edit.rs     编辑距离的统计与单位代价词汇
+    edit.rs     编辑距离的统计与单位代价词汇；文案本身在 `assets/scenes/edit/`
     align.rs    全局 / 前缀 / 局部打分、模式与空位价目环、仿射旁白与统计
     splice.rs   剪接表：表头按外显子 / 内含子 / 位点分三色、位点括号、沿行下沿的跳线、
                 结果行的 `..`、模型按钮（普通 / 剪接两幕）
@@ -790,8 +795,9 @@ docs/STATUS.md      第一波交付快照：有什么、欠什么、故意没做
 - 矩形（单元格、节点）用 `Sprite`；带弧边的填充（密码子轮的扇区）与**成组的矢量图**
   用 `Mesh2d` + `MeshMaterial2d<ColorMaterial>`；零散线、箭头用 `Gizmos`；文字用 `Text2d`。
 - 成组的图走 `ink`（`app/src/ink.rs`）：一个 `Figure` 顶点色 mesh，一张图一个实体一次
-  draw call，换图只覆盖资产。`taxonomy` 的树是第一个用户；规矩是"几何成组就进 `ink`，
-  零散一两根调试线可以留着 `Gizmos`"。
+  draw call，换图只覆盖资产（`repaint_of` 按切片覆盖）。`taxonomy` 的树是第一个用户；
+  规矩是"几何成组就进 `ink`，零散一两根调试线可以留着 `Gizmos`"。带层（`layer`）的图
+  一层一个实体——mesh 只有一个深度，这是层存在的理由。
 - 公式走 `mathgfx`（`app/src/mathgfx.rs`）：排版与逐项坐标出自 `helixsvg`，屏上是一个
   mesh（分式线、框、轮廓）加**每个字形一个 `Text2d`**。定位一律按**基线**，不按包围盒
   中心——分式的分母会往下探，按中心对齐就会和旁边的字错开半行。
@@ -853,11 +859,43 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
 
 ## 6. HUD 与本地化
 
-- 界面外壳（帮助、画廊、提示行、相位名）走 `loc.rs` 的 `Key`；场景自己的文案是场景文件里的
-  `Phrase` 常量，中英写在一起。`Phrase::new` 是 `const fn`，少写一半直接编译失败；
-  两边都有测试兜底（`both_languages_are_complete`、`every_scene_names_itself_in_both_languages`）。
-- 字体内嵌 Noto Sans SC 子集，字符集来自 Rust 源码本身：
-  `python tools/make_font_subset.py`。加文案后忘记重跑就会缺字。
+- 界面外壳（帮助、画廊、提示行、相位名）走 `loc.rs` 的 `Key`；场景自己的文案现在有**两个
+  来源**：一是场景文件里的 `Phrase` 常量（`Phrase::new`，中英写在一起，少写一半编译失败），
+  二是 `assets/scenes/<场景>/copy.{zh,en}.txt`（`Phrase::asset`，按 `key` 取，见下一条）。
+  两边都有测试兜底（`both_languages_are_complete`、`every_scene_names_itself_in_both_languages`、
+  `copy::problems`）。
+- **场景文案的外部来源**（2026-12-05 起的样例是 `edit`，随后 `evalue`、`phred`、`spectrum`）：
+  一个场景一个目录，
+  `copy.zh.txt` 与 `copy.en.txt` 里都是 `key: text` 一行一条，`#` 注释，`handout.N` 是讲义
+  段落。两份文件的键必须一一对应——中文单独多一条就是英文屏上一行空白。文件用
+  `include_str!` 编进二进制（与 `assets/amino-acids/*.png` 同一手法），桌面端和网页端读到
+  的字节相同，场景不需要文件句柄；代价是改完仍要重编，这是"一个二进制"的账，不是文案放在
+  哪儿的账。`Scene::handout()` 因此返回 `Vec<Phrase>`：段数是文本的，不是代码里写死的
+  常数，往文件里加 `handout.5` 卡片就多一段。**没搬的场景一行不动**（`Meta.handout` 仍是
+  常量切片），登记的代价是 `copy.rs` 里 `SOURCES` 加一行。
+- **图形的去处是同一个目录**（`assets/scenes/<场景>/figure.hxs`，2026-12-05 起搬了三屏：
+  `evalue`、`spectrum`、`phred`）。文案能直接搬，是因为一张纸上的字是死的；一屏的画不是——它多数
+  是"按数据算出来的坐标"。所以给语言补了三件，缺一件都搬不动：
+  1. **变量**（`$名字`，编译前替换成字面量，`HELIXSVG.md` §2.9）；
+  2. **序列**（`Var::Nums`/`Points`/`Texts`/`Words`：一条语句按列复制，§2.10）——柱状图
+     的"一个数据一根柱"因此是一条语句，不是 Rust 里的循环；
+  3. **图层**（`layer n;`，§2.11）——文件说哪些笔画是一伙的，场景给每层一个深度。
+
+  于是判据从"每拍变的留在代码里"收紧成一句话：**图留在代码里的只有算数**。`evalue` 的
+  柱子、两条压在柱上的虚线、跟着旋钮走的观测标记现在都在文件里；`phred` 更彻底一层——
+  一堆图里每一格的填色、格底那条短横、四条概率条**每拍都变**，它们照样在文件里，只是
+  `sync` 每拍重编一次。柱高变了，`sync` 重编一次、就地覆盖 mesh（`scene_figure::rebind`，
+  判据是 `fingerprint`——`sync` 每帧跑，一跑出来的数不是）。会变的**字**仍是场景的
+  `Text2d`：文字槽位不属于图。算出来的颜色（混色）以 `#rrggbbaa` 进来，代价是 8 位置化，
+  见 `HELIXSVG.md` §5.3.1 与 `LESSONS.md` §139。
+  编译失败**panic**（带 `assets/scenes/<场景>/figure.hxs:行:列`），没有"屏上少一块"这种状态。
+- **还剩的空白**：一屏的**版面常数**（列宽、边距、字号阶梯）还在 `Layout::compute` 里；
+  把它也搬出去要另一套词（一个场景说"我有图、有标题、有页脚"，而不是算坐标），等真有
+  第二个人要改版式时再定。剩下的四十七屏文案与图都还在代码里，一屏是一次登记。
+- 字体内嵌 Noto Sans SC 子集，字符集来自 **Rust 源码 + `crates/helixsvg/figures/*.hxs` +
+  `assets/scenes/**/*.{txt,hxs}`**：`python tools/make_font_subset.py`。加文案或图里的字之后
+  忘记重跑就会缺字，而且缺的是"少画一个字"而不是报错——搬文案时最容易踩的就是这条
+  （`LESSONS.md` §136）。
 - 第二套字体是等宽的，用于"一个字一个格"的内容：残基、分数、距离、k-mer 索引行。
   它是 Bevy 自带的 Fira Mono 子集（ASCII 全宽 600，`-` 与 `A` 同宽），靠 `default_font`
   特性注册在默认 asset id 上，`UiFont::mono` 就是那个 handle，仓库里没有第二份字体文件。
@@ -958,8 +996,8 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
   因此**没有任何一个键位说明常驻**——空格与箭头只在帮助卡（`H`，`keymap::ROWS`）里。
   这是讲课时有意如此：投影上不留操作说明，键位由讲者口述。`E 样例` 这一组仍按屏出声：单份样例的屏整组不印。
   帮助卡里的手势行按 `Knob::fill` 区分名字（`hud::Dials`）。
-- 讲义卡（`T`）是给初学者的正文：`scene::Meta::handout` 给出 2–4 段，段落是场景文件里的
-  `HANDOUT_n` 常量。段数跟内容走——查表的密码子两段；游客、最小表、动态规划、反转排序、
+- 讲义卡（`T`）是给初学者的正文：`Scene::handout` 给出 2–4 段，段落是场景文件里的
+  `HANDOUT_n` 常量，搬到 assets 的场景是 `copy.*.txt` 里按编号排的 `handout.N`。段数跟内容走——查表的密码子两段；游客、最小表、动态规划、反转排序、
   部分酶切、最短超串、六种读框、打分矩阵、测序覆盖、聚类、邻接法、共同 motif、多序列比对、隐马尔可夫三段；
   找零问题、编辑距离、比对、k-mer 种子、细菌的频谱、k-mer 频谱、点阵、链化、波前、建树、
   RNA、部分顺序比对、分类树、sketch 距离四段。入口的

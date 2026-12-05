@@ -60,6 +60,14 @@
   `dp` / `edit` 各自成文件，虽然共用 `align` 的递推，但数据与预设属于场景。
 - `helixplay-app/src/scene/<scene>.rs`：这一屏的状态、样例切换、统计行、旁白、讲义文案、
   参数开关和绘制（布局 + `render` + `sync`）。中英文案作为 `Phrase` 常量写在用它的函数旁边。
+  **例外是已经搬到 `assets/scenes/<scene>/` 的场景**：文案与讲义在两份 `copy.*.txt` 里，
+  场景只用 `Phrase::asset(dir, key)` 点名字（样例：`edit`、`evalue`、`phred`、`spectrum`）；
+  画在 `figure.hxs` 里，场景只在 `build` 里给一份 `Vars`、调 `scene_figure::draw`，`sync` 里
+  数字变了就 `scene_figure::rebind`（样例：`evalue` 三层、`spectrum` 两层、`phred` 两层且
+  每拍重编）。搬不搬是一个场景一次的决定，
+  不是"顺手"：搬了就有四条要守——两份文案的键必须一一对应，改完必须重跑字体子集，
+  **图里只留算数之外的东西**（数字走 `Vars`/序列，深度走 `layer`，判据见 `LESSONS.md` §137–§139），
+  **会变的字不进文件**（`rebind` 只换 mesh，文字由场景的 `Text2d` 每帧摆）。
 - `scene/mod.rs` 只有注册表与共享件：`Scene` 枚举、`Driver` 契约、`Demo` 资源、重建系统、
   `table.rs`（三张表共用的网格绘制）。新增场景 = 两个新文件 + 三处注册（`Scene` 变体、
   `META` 数组、`Demo::new` 的列表），再加 `ViewMarker` 变体与 `run_if` 门控。绘制系统多到
@@ -162,7 +170,8 @@
 - 卡片是模态的：`T` / `H` 各自开一张，开一张就关另一张；卡片开着时 `handle_keys` 在
   处理完 `T`/`H`/`L` 之后直接返回，空格与方向键不推进时间轴（画面被遮住了，动了像按键坏了）。
 - 讲义卡（`T`）是分段散文，**不设固定小节**：段数按场景复杂度来（2–4 段），文案是场景
-  文件里的 `HANDOUT_n` 常量，由 `Meta::handout` 排。别再加回"看什么 / 规则 / 画面怎么读 /
+  文件里的 `HANDOUT_n` 常量（搬到 assets 的场景是 `copy.*.txt` 里按编号排的 `handout.N`，
+  段数随文件走，代码里不写常数），由 `Scene::handout` 排。别再加回"看什么 / 规则 / 画面怎么读 /
   动手试"四个标题——那会把简单的屏撑成和难的一样重，难的那屏每节又只剩一句。它只读、
   不含 tick 算出来的字（逐拍讲解是 `Driver::narration` 的事）；新增场景补 2–4 段，测试会
   查空段、重复段、单段长度，以及"五十一屏不能都是同一个段数"。
@@ -228,9 +237,11 @@
 ## 本地化与字体
 
 - 界面外壳文案（帮助、画廊、提示行）走 `loc.rs` 的 `Key`；场景文案是场景文件里的
-  `Phrase`，`Phrase::new` 在编译期就拒绝空的一半。两种都有测试兜底。
-- 字体内嵌 Noto Sans SC 子集，由 `python tools/make_font_subset.py` 从源码与 `.hxs` 的
-  字符集生成，同一次还会写出 `assets/fonts/metrics.tsv`（字宽与升降部）。
+  `Phrase`，`Phrase::new` 在编译期就拒绝空的一半。已经搬到 `assets/scenes/<scene>/` 的场景
+  改 `copy.zh.txt` / `copy.en.txt`（`key: text` 一行一条），代码那边只用 `Phrase::asset`。
+  三种都有测试兜底（含两份文件键集合相等的 `copy::problems`）。
+- 字体内嵌 Noto Sans SC 子集，由 `python tools/make_font_subset.py` 从**源码 + `.hxs` +
+  `assets/scenes/**/*.{txt,hxs}`** 的字符集生成，同一次还会写出 `assets/fonts/metrics.tsv`（字宽与升降部）。
   **改了文案或图里的字（新增汉字/符号）后要重新生成**，否则缺字，而且 `helixsvg` 会退回
   "按一个全角字宽估"。
 - 两套字体，按内容分：纯 ASCII 的残基、分数、距离走 `UiFont::mono`（Bevy 自带 Fira Mono

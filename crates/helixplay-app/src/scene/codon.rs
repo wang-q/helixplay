@@ -1010,6 +1010,9 @@ fn wheel_figure(wheel: &Wheel, codon: Codon) -> Figure {
             min: helixsvg::P::new(wheel.center.x - outer, wheel.center.y - outer),
             max: helixsvg::P::new(wheel.center.x + outer, wheel.center.y + outer),
         },
+        // One layer: a wheel is one stack, and `codon` inked it that way
+        // before the language could say so.
+        splits: Vec::new(),
     }
 }
 

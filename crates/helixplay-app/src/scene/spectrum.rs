@@ -23,7 +23,7 @@
 
 use bevy::prelude::*;
 use helixplay_core::spectrum::{EXAMPLES, Guess, HAPLOID, Spectrum};
-use helixsvg::Anchor;
+use helixsvg::{Anchor, Var, Vars};
 
 use crate::cli::Options;
 use crate::layout::{Frame, Template};
@@ -31,6 +31,7 @@ use crate::loc::{Lang, Phrase};
 use crate::scene::{
     BuildCtx, Category, Demo, Driver, Knob, Meta, Phase, Scene, ViewMarker,
 };
+use crate::scene_figure;
 use crate::textgfx::{self, Face, Run};
 use crate::theme;
 
@@ -40,12 +41,9 @@ const PAGE: Template = Template::Figure;
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
     scene: Scene::Spectrum,
-    name: Phrase::new("k-mer 频谱", "k-mer spectrum"),
-    subtitle: Phrase::new("两个拷贝 · 四段", "two copies · four stretches"),
-    tagline: Phrase::new(
-        "第二份拷贝让图上多出两段，可除的仍然只有一座峰",
-        "A second copy adds two stretches; only one bell is still divisible",
-    ),
+    name: Phrase::asset("spectrum", "name"),
+    subtitle: Phrase::asset("spectrum", "subtitle"),
+    tagline: Phrase::asset("spectrum", "tagline"),
     template: PAGE,
     category: Category::Survey,
     aliases: &[
@@ -56,65 +54,48 @@ pub static META: Meta = Meta {
         "coverage",
         "depth",
     ],
-    handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3, HANDOUT_4],
+    handout: &[],
 };
 
-const HANDOUT_1: Phrase = Phrase::new(
-    "上一节的细菌基因组只有一份拷贝。真核生物不同：两条同源染色体并不完全相同，约百分之一的位点存在差异，图上因此多出两段，读法也多一条。",
-    "The bacterial genome on the previous screen was single-copy. A eukaryote differs: its two homologues are not identical, roughly one site in a hundred differs, and two more segments appear on the curve.",
-);
-const HANDOUT_2: Phrase = Phrase::new(
-    "同样的做法在真核生物上仍会出错：总出现次数除以平均覆盖度。测序错误使大量 k-mer 只出现一两次，把均值拉到 18，而峰位在 29，据此得到的基因组偏大六成六。",
-    "The same method still goes wrong on a eukaryote: total counts over mean coverage. Errors leave many k-mers seen once or twice, pulling the mean to 18 while the peak sits at 29, which inflates the genome by about 66%.",
-);
-const HANDOUT_3: Phrase = Phrase::new(
-    "三个位置各说明一件事：次数减半处为杂合位点，该 k-mer 只覆盖一个拷贝；次数翻倍处为重复序列，同一个 k-mer 在两个拷贝中各计一次；只有全深峰对应的才是可用于估计的覆盖度。",
-    "Three positions, three facts: half depth marks a heterozygous site covered on one copy only, double depth marks a repeat counted once per copy, and only the full-depth peak gives a coverage you can divide by.",
-);
-const HANDOUT_4: Phrase = Phrase::new(
-    "控制条右端三个滑块为深度、错误率与重复。深度由 10 增至 45，峰右移，错误堆同时增高（与 e*l*k 成正比），估计值只在几个百分点内变动。",
-    "The sliders are depth, error rate and repeat. Depth from 10 to 45 moves the peak right and raises the error heap in proportion to e*l*k, while the estimate moves by a few percent.",
-);
-
 /// Names for the four stretches of the plot.
-const ERRORS: Phrase = Phrase::new("错误", "errors");
-const HETERO: Phrase = Phrase::new("杂合", "heterozygous");
-const HOMO: Phrase = Phrase::new("纯合", "homozygous");
-const REPEATS: Phrase = Phrase::new("重复", "repeats");
+const ERRORS: Phrase = Phrase::asset("spectrum", "errors");
+const HETERO: Phrase = Phrase::asset("spectrum", "hetero");
+const HOMO: Phrase = Phrase::asset("spectrum", "homo");
+const REPEATS: Phrase = Phrase::asset("spectrum", "repeats");
 /// With one copy there is no heterozygous band: whatever sits between the
 /// trough and the tail is the genome itself.
-const GENOME: Phrase = Phrase::new("基因组", "genome");
+const GENOME: Phrase = Phrase::asset("spectrum", "genome");
 
 /// Mark labels on the count axis.
-const HALF_MARK: Phrase = Phrase::new("半深", "half");
-const FULL_MARK: Phrase = Phrase::new("全深", "full");
-const DOUBLE_MARK: Phrase = Phrase::new("双深", "double");
+const HALF_MARK: Phrase = Phrase::asset("spectrum", "half");
+const FULL_MARK: Phrase = Phrase::asset("spectrum", "full");
+const DOUBLE_MARK: Phrase = Phrase::asset("spectrum", "double");
 /// Where the error pile runs out. The haploid reading marks this instead of
 /// half depth: it is the one cut the reader has to make.
-const TROUGH_MARK: Phrase = Phrase::new("谷", "trough");
+const TROUGH_MARK: Phrase = Phrase::asset("spectrum", "trough");
 
 /// Guess labels.
-const MEAN: Phrase = Phrase::new("平均", "mean");
-const TALLEST: Phrase = Phrase::new("最高柱", "tallest");
-const PEAK: Phrase = Phrase::new("峰位", "peak");
+const MEAN: Phrase = Phrase::asset("spectrum", "mean");
+const TALLEST: Phrase = Phrase::asset("spectrum", "tallest");
+const PEAK: Phrase = Phrase::asset("spectrum", "peak");
 
 /// Statistics panel labels.
-const KINDS: Phrase = Phrase::new("种类", "distinct");
-const INSTANCES: Phrase = Phrase::new("出现", "occurrences");
-const PEAK_AT: Phrase = Phrase::new("峰位", "peak at");
-const ESTIMATE: Phrase = Phrase::new("估计", "size");
+const KINDS: Phrase = Phrase::asset("spectrum", "kinds");
+const INSTANCES: Phrase = Phrase::asset("spectrum", "instances");
+const PEAK_AT: Phrase = Phrase::asset("spectrum", "peak_at");
+const ESTIMATE: Phrase = Phrase::asset("spectrum", "estimate");
 
 /// Name of the vertical axis. The horizontal one is named by its numbers.
-const AXIS_Y: Phrase = Phrase::new("种数（对数）", "distinct k-mers (log)");
+const AXIS_Y: Phrase = Phrase::asset("spectrum", "axis_y");
 
 /// Bar knob: the sequencing depth.
-const DEPTH_LABEL: Phrase = Phrase::new("深度", "depth");
+const DEPTH_LABEL: Phrase = Phrase::asset("spectrum", "depth");
 
 /// Bar knob: the per-base error rate.
-const ERROR_LABEL: Phrase = Phrase::new("错误率", "error");
+const ERROR_LABEL: Phrase = Phrase::asset("spectrum", "error");
 
 /// Bar knob: the fraction of the genome in repeats.
-const REPEAT_LABEL: Phrase = Phrase::new("重复", "repeats");
+const REPEAT_LABEL: Phrase = Phrase::asset("spectrum", "repeat");
 
 /// The three dials the reader can drag, as `(low, high)` pairs.
 ///
@@ -441,7 +422,16 @@ impl Driver for State {
             .unwrap_or(1);
         self.layout =
             SpectrumLayout::compute(&Frame::of(ctx.window, PAGE), columns, tallest);
-        render(ctx, &self.trace, self.layout);
+        // The frame and the bars are `assets/scenes/spectrum/figure.hxs`; the
+        // scene hands over the numbers they are measured from.
+        scene_figure::draw(
+            ctx,
+            "spectrum",
+            &vars(&self.trace, self.layout, self.reading, ctx.lang),
+            ViewMarker::Spectrum,
+            &[CHASSIS_Z, BAR_Z],
+        );
+        render(ctx, self.layout);
     }
 
     fn as_any(&self) -> &dyn std::any::Any {
@@ -574,9 +564,11 @@ const LABEL_SIZE: f32 = 12.5;
 /// Size of the closing sentence.
 const READOUT_SIZE: f32 = 15.0;
 
-/// Depth of the bars. `Gizmos` are drawn *before* the sprites whatever their
-/// z, so every line in this scene ends up behind the bell and shows only the
-/// part above a column's bar. That is the look the marks want — see `sync`.
+/// The two depths of the drawing: the frame under the bars, the bars over it.
+///
+/// A mesh carries one depth, which is why the file names two layers: a grid line
+/// that sat over a bar would be a line drawn on the reading instead of under it.
+const CHASSIS_Z: f32 = 0.2;
 const BAR_Z: f32 = 0.4;
 
 /// Geometry of the histogram.
@@ -669,13 +661,6 @@ impl SpectrumLayout {
 // Entities
 // ---------------------------------------------------------------------------
 
-/// One column's bar.
-#[derive(Component)]
-pub struct Bar {
-    /// Column index: k-mers seen `column + 1` times.
-    pub column: usize,
-}
-
 /// Every piece of text the scene repaints.
 #[derive(Component)]
 pub enum Part {
@@ -702,58 +687,13 @@ enum Row {
     Guess,
 }
 
-/// Spawns the bars, the axis labels and the three slots of each row.
-fn render(ctx: &mut BuildCtx, trace: &Spectrum, layout: SpectrumLayout) {
-    let columns = trace.columns();
-    let tick_text = (layout.column * 0.62).clamp(9.0, 13.0);
-
-    for column in 0..columns {
-        ctx.commands.spawn((
-            Sprite::from_color(theme::NEUTRAL, Vec2::new(layout.bar, 1.0)),
-            Transform::from_xyz(layout.column_x(column + 1), layout.base + 1.0, BAR_Z),
-            Bar { column },
-            ViewMarker::Spectrum,
-        ));
-    }
-
-    // Numbers under every tenth column, so the axis can be read without
-    // counting bars.
-    for column in (9..columns).step_by(10) {
-        let tick = (column + 1).to_string();
-        Run::new(&tick, Face::Mono, tick_text, theme::TEXT_SECONDARY).draw(
-            ctx,
-            Vec2::new(layout.column_x(column + 1), layout.base - 10.0),
-            Anchor::Center,
-            ViewMarker::Spectrum,
-        );
-    }
-
-    // Both axes name themselves: the counts run down the side, the numbers
-    // under the bars say what the other direction is.
-    Run::new(AXIS_Y.get(ctx.lang), Face::Ui, 13.0, theme::TEXT_DIM).draw(
-        ctx,
-        Vec2::new(
-            layout.left - AXIS_GUTTER * 0.9,
-            layout.base + layout.height + 10.0,
-        ),
-        Anchor::West,
-        ViewMarker::Spectrum,
-    );
-
-    // Powers of ten down the left edge.
-    for power in 1..=layout.top_power {
-        let mark = format!("1e{power}");
-        Run::new(&mark, Face::Mono, 11.0, theme::TEXT_DIM).draw(
-            ctx,
-            Vec2::new(
-                layout.left - 10.0,
-                textgfx::baseline_of_middle(layout.grid_y(power), Face::Mono, 11.0),
-            ),
-            Anchor::East,
-            ViewMarker::Spectrum,
-        );
-    }
-
+/// Spawns the six words above the plot and the closing sentence.
+///
+/// Everything else — the axis, the grid, the decade labels, the column numbers,
+/// the bars — is `assets/scenes/spectrum/figure.hxs`. These words are empty slots
+/// on purpose: they sit where the run's numbers put them, and `sync` is what
+/// fills them in. A label that moves per dial turn is text, not drawing.
+fn render(ctx: &mut BuildCtx, layout: SpectrumLayout) {
     for (row, y) in [
         (Row::Mark, layout.base + layout.height + 12.0),
         (Row::Guess, layout.base + layout.height + 34.0),
@@ -781,23 +721,179 @@ fn render(ctx: &mut BuildCtx, trace: &Spectrum, layout: SpectrumLayout) {
     );
 }
 
-// ---------------------------------------------------------------------------
-// Drawing
-// ---------------------------------------------------------------------------
-
-/// Repaints the bars, the marked counts and the readout.
+/// The numbers `assets/scenes/spectrum/figure.hxs` is compiled against.
 ///
-/// No tick in the signature, and nothing held back: the labels, the rules and
-/// the closing sentence are on the glass from the first frame, because on this
-/// screen the figure *is* the state. What changes underneath is the run — a
-/// dragged dial, `E`, a language toggle — and every branch here reads whatever
-/// trace is current.
+/// Measured from the canvas, so the drawing cannot own them. What the file owns
+/// is what to do with them: which rungs carry a label, how far apart the columns
+/// are numbered, which words name the axis. The rungs and the column numbers
+/// arrive as runs, because how many there are is a property of the run.
+fn vars(trace: &Spectrum, layout: SpectrumLayout, reading: Reading, lang: Lang) -> Vars {
+    let mut vars = Vars::new();
+    let columns = trace.columns();
+
+    at(&mut vars, "base", layout.base);
+    at(&mut vars, "left", layout.left);
+    at(&mut vars, "right", layout.right(columns));
+    at(&mut vars, "axis_l", layout.left - 14.0);
+    at(&mut vars, "axis_r", layout.right(columns) + 14.0);
+    at(&mut vars, "gutter", layout.left - 10.0);
+    at(&mut vars, "axis_name_x", layout.left - AXIS_GUTTER * 0.9);
+    at(&mut vars, "axis_name_y", layout.base + layout.height + 10.0);
+    let tick_size = (layout.column * 0.62).clamp(9.0, 13.0);
+    at(&mut vars, "tick_size", tick_size);
+
+    // One entry per power of ten: where its line runs, where its label sits,
+    // and what the label says.
+    let mut grid_y = Vec::new();
+    let mut grid_baseline = Vec::new();
+    let mut grid_label = Vec::new();
+    for power in 1..=layout.top_power {
+        let y = layout.grid_y(power);
+        grid_y.push(y);
+        grid_baseline.push(textgfx::baseline_of_middle(y, Face::Mono, 11.0));
+        grid_label.push(format!("1e{power}"));
+    }
+    vars.insert("grid_y".to_string(), Var::Nums(grid_y));
+    vars.insert("grid_baseline".to_string(), Var::Nums(grid_baseline));
+    vars.insert("grid_label".to_string(), Var::Texts(grid_label));
+
+    // One entry per numbered column: every tenth, since counting sixty bars by
+    // eye is not reading an axis.
+    let mut tick_at = Vec::new();
+    let mut tick_label = Vec::new();
+    for column in (9..columns).step_by(10) {
+        tick_at.push((layout.column_x(column + 1), layout.base - 10.0));
+        tick_label.push((column + 1).to_string());
+    }
+    vars.insert("tick_at".to_string(), Var::Points(tick_at));
+    vars.insert("tick_label".to_string(), Var::Texts(tick_label));
+
+    // The bars: their feet, their heads, and the colour each is drawn in.
+    let mut feet = Vec::with_capacity(columns);
+    let mut heads = Vec::with_capacity(columns);
+    let mut fills = Vec::with_capacity(columns);
+    for column in 0..columns {
+        let kinds = trace.bins().get(column).copied().unwrap_or(0);
+        let height = (layout.bar_top(kinds) - layout.base).max(0.6);
+        let x = layout.column_x(column + 1);
+        feet.push((x - layout.bar * 0.5, layout.base));
+        heads.push((x + layout.bar * 0.5, layout.base + height));
+        fills.push(if in_bell(column + 1, trace) {
+            "accent"
+        } else {
+            "gap"
+        });
+    }
+    vars.insert("bar_a".to_string(), Var::Points(feet));
+    vars.insert("bar_b".to_string(), Var::Points(heads));
+    vars.insert(
+        "bar_fill".to_string(),
+        Var::Words(fills.into_iter().map(str::to_owned).collect()),
+    );
+
+    // The flags, and the colours they are drawn in. A mark that names a depth
+    // nothing stands at is not drawn at all — the label above it is blank too.
+    let (mark_x, guess_x) = stops(trace, layout, reading);
+    let mut marks_at = Vec::new();
+    let mut marks_tone = Vec::new();
+    for (which, at) in mark_x.iter().enumerate() {
+        if which == 2 && !trace.has_double_depth() {
+            continue;
+        }
+        marks_at.push(*at);
+        marks_tone.push(mark_tone_name(which));
+    }
+    vars.insert("mark_x".to_string(), Var::Nums(marks_at));
+    vars.insert(
+        "mark_color".to_string(),
+        Var::Words(marks_tone.into_iter().map(str::to_owned).collect()),
+    );
+    vars.insert(
+        "mark_top".to_string(),
+        Var::Num(layout.base + layout.height * 0.72),
+    );
+    vars.insert("guess_x".to_string(), Var::Nums(guess_x.to_vec()));
+    vars.insert(
+        "guess_color".to_string(),
+        Var::Words(
+            (0..3usize)
+                .map(|which| guess_tone_name(which).to_owned())
+                .collect(),
+        ),
+    );
+    vars.insert(
+        "guess_top".to_string(),
+        Var::Num(layout.base + layout.height * 0.9),
+    );
+
+    vars.insert(
+        "axis_name".to_string(),
+        Var::Text(AXIS_Y.get(lang).to_owned()),
+    );
+    vars
+}
+
+/// One number under the name the file spells it with.
+fn at(vars: &mut Vars, name: &str, value: f32) {
+    vars.insert(name.to_string(), Var::Num(value));
+}
+
+/// Where the two rows of flags stand, after the rows have been spread out.
+///
+/// The count a label names is what it means; where it is printed is negotiable.
+/// Both the words and the flags are placed from this, so they cannot drift apart.
+fn stops(
+    trace: &Spectrum,
+    layout: SpectrumLayout,
+    reading: Reading,
+) -> ([f32; 3], [f32; 3]) {
+    let columns = trace.columns();
+    // The first mark is the one that differs between the two readings: a
+    // heterozygous site needs two copies to halve anything, so the haploid
+    // screen marks the trough — the cut the reader has to make — instead.
+    let first = match reading {
+        Reading::Haploid => trace.valley() as f32,
+        Reading::Diploid => trace.peak() as f32 * 0.5,
+    };
+    let marks_at = [first, trace.peak() as f32, trace.double_depth() as f32];
+    let guesses_at = [
+        trace.mean() as f32,
+        trace.tallest() as f32,
+        trace.peak() as f32,
+    ];
+    // At tenfold the mean and the peak are one column apart, so the two labels
+    // would print on top of each other; the marks can crowd the same way when
+    // the bell is narrow. Both rows are spread out before anything moves.
+    let right = layout.right(columns) - 52.0;
+    (
+        spread(
+            marks_at.map(|at| inside(layout, columns, at)),
+            MARK_GAP,
+            right,
+        ),
+        spread(
+            guesses_at.map(|at| inside(layout, columns, at)),
+            GUESS_GAP,
+            right,
+        ),
+    )
+}
+
+/// Rebuilds the picture when the run behind it moves, and repaints the six
+/// labels above the plot and the closing sentence.
+///
+/// No tick in the signature, and nothing held back: the figure *is* the state.
+/// What changes underneath is the run — a dragged dial, `E`, a language toggle
+/// — and every branch here reads whatever trace is current. The frame and the
+/// bars are `assets/scenes/spectrum/figure.hxs`, rebuilt only when a number they
+/// are measured from moves; the words are text, so they are placed every frame.
 pub fn sync(
     demo: Res<Demo>,
     loc: Res<crate::loc::Loc>,
-    mut bars: Query<(&Bar, &mut Sprite, &mut Transform), Without<Part>>,
-    mut parts: Query<(&Part, &mut Text2d, &mut TextColor, &mut Transform), Without<Bar>>,
-    mut gizmos: Gizmos,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut figures: Query<(&scene_figure::FigurePart, &mut Mesh2d)>,
+    mut parts: Query<(&Part, &mut Text2d, &mut TextColor, &mut Transform)>,
+    mut drawn: Local<Option<u64>>,
 ) {
     let Some(state) = demo.driver::<State>() else {
         return;
@@ -808,64 +904,30 @@ pub fn sync(
     let lang = loc.lang;
     let columns = trace.columns();
 
-    for (bar, mut sprite, mut transform) in &mut bars {
-        let kinds = trace.bins().get(bar.column).copied().unwrap_or(0);
-        let height = (layout.bar_top(kinds) - layout.base).max(0.6);
-        transform.translation.y = layout.base + height * 0.5;
-        sprite.custom_size = Some(Vec2::new(layout.bar, height));
-        let colour = if in_bell(bar.column + 1, trace) {
-            theme::ACCENT
-        } else {
-            theme::GAP
-        };
-        if sprite.color != colour {
-            sprite.color = colour;
-        }
-    }
-
-    // Axis, and a grid at every power of ten. The plot is unreadable without
-    // it: the tallest column is a thousand times the bell.
-    gizmos.line_2d(
-        Vec2::new(layout.left - 14.0, layout.base),
-        Vec2::new(layout.right(columns) + 14.0, layout.base),
-        theme::GAP,
+    // `sync` runs sixty times a second; the run does not.
+    let id = scene_figure::fingerprint(
+        trace
+            .bins()
+            .iter()
+            .take(columns)
+            .copied()
+            .chain(
+                [layout.base, layout.height, layout.column, layout.bar]
+                    .map(|value| value.to_bits() as u64),
+            )
+            .chain(std::iter::once(layout.top_power as u64)),
     );
-    for power in 1..=layout.top_power {
-        let y = layout.grid_y(power);
-        gizmos.line_2d(
-            Vec2::new(layout.left, y),
-            Vec2::new(layout.right(columns), y),
-            Color::srgba(0.40, 0.46, 0.58, 0.22),
+    if *drawn != Some(id) {
+        *drawn = Some(id);
+        scene_figure::rebind(
+            &mut meshes,
+            &mut figures,
+            "spectrum",
+            &vars(trace, layout, reading, lang),
         );
     }
 
-    // The first mark is the one that differs between the two readings: a
-    // heterozygous site needs two copies to halve anything, so the haploid
-    // screen marks the trough — the cut the reader has to make — instead.
-    let first_mark = match reading {
-        Reading::Haploid => trace.valley() as f32,
-        Reading::Diploid => trace.peak() as f32 * 0.5,
-    };
-    let marks_at = [first_mark, trace.peak() as f32, trace.double_depth() as f32];
-    let guesses_at = [
-        trace.mean() as f32,
-        trace.tallest() as f32,
-        trace.peak() as f32,
-    ];
-    // At tenfold the mean and the peak are one column apart, so the two labels
-    // would print on top of each other; the marks can crowd the same way when
-    // the bell is narrow. Both rows are spread out before anything moves.
-    let right = layout.right(columns) - 52.0;
-    let mark_x = spread(
-        marks_at.map(|at| inside(layout, columns, at)),
-        MARK_GAP,
-        right,
-    );
-    let guess_x = spread(
-        guesses_at.map(|at| inside(layout, columns, at)),
-        GUESS_GAP,
-        right,
-    );
+    let (mark_x, guess_x) = stops(trace, layout, reading);
 
     for (part, mut text, mut color, mut transform) in &mut parts {
         match *part {
@@ -948,39 +1010,6 @@ pub fn sync(
             }
         }
     }
-
-    // Two families of vertical lines, both cut off below the label rows: the
-    // marks stop at 0.72 of the height, the guesses at 0.9. Gizmos sit behind
-    // the bars, so what a reader actually sees is the stub above each column's
-    // bar — a flag on the column, not a rule across the bell. The tallest
-    // column is the one case with no room for a stub: its label sits right on
-    // its top edge.
-    for (which, at) in marks_at.iter().enumerate() {
-        if which == 2 && !trace.has_double_depth() {
-            continue;
-        }
-        let x = layout.column_x(*at as usize);
-        let tone = mark_tone(which);
-        gizmos.line_2d(
-            Vec2::new(x, layout.base),
-            Vec2::new(x, layout.base + layout.height * 0.72),
-            dim(tone),
-        );
-    }
-    for (which, at) in guesses_at.iter().enumerate() {
-        let x = layout.column_x(at.round() as usize);
-        let tone = if which == 2 {
-            theme::ACCENT
-        } else {
-            theme::MISS
-        };
-        dashed(
-            &mut gizmos,
-            Vec2::new(x, layout.base),
-            Vec2::new(x, layout.base + layout.height * 0.9),
-            tone,
-        );
-    }
 }
 
 /// Colour of the three marks: the cut is the odd one out, the bell is warm,
@@ -991,6 +1020,21 @@ fn mark_tone(which: usize) -> Color {
         2 => theme::ACCENT,
         _ => theme::MISS,
     }
+}
+
+/// The palette name of a mark's colour, for the file that draws the flag.
+fn mark_tone_name(which: usize) -> &'static str {
+    match which {
+        1 => "warm",
+        2 => "accent",
+        _ => "miss",
+    }
+}
+
+/// The palette name of a guess's colour. The peak takes the accent; the other
+/// two are the same red the marks use for "this is not the bell".
+fn guess_tone_name(which: usize) -> &'static str {
+    if which == 2 { "accent" } else { "miss" }
 }
 
 /// The three label positions of one row, pushed apart so no two overlap.
@@ -1024,27 +1068,6 @@ fn in_bell(count: usize, trace: &Spectrum) -> bool {
     count as f32 >= peak * 0.55 && count as f32 <= peak * 2.4
 }
 
-/// A softer version of a colour, for the mark lines under the labels.
-fn dim(color: Color) -> Color {
-    let srgba = color.to_srgba();
-    Color::srgba(srgba.red, srgba.green, srgba.blue, 0.78)
-}
-
-/// Draws a vertical dashed line.
-fn dashed(gizmos: &mut Gizmos, from: Vec2, to: Vec2, color: Color) {
-    const DASH: f32 = 9.0;
-    const GAP: f32 = 7.0;
-    if to.y <= from.y {
-        return;
-    }
-    let mut y = from.y;
-    while y < to.y {
-        let end = (y + DASH).min(to.y);
-        gizmos.line_2d(Vec2::new(from.x, y), Vec2::new(from.x, end), color);
-        y = end + GAP;
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1058,6 +1081,58 @@ mod tests {
         let mut state = State::new(&Options::default());
         state.follow(Scene::Microbe);
         state
+    }
+
+    /// Every word this scene prints is a key in
+    /// `assets/scenes/spectrum/copy.*.txt`: a typo is not a compile error, it is
+    /// a panic the first time the screen prints, so this walks every key in both
+    /// languages.
+    #[test]
+    fn every_string_this_scene_asks_for_is_in_its_files() {
+        let phrases = [
+            META.name,
+            META.subtitle,
+            META.tagline,
+            ERRORS,
+            HETERO,
+            HOMO,
+            REPEATS,
+            GENOME,
+            HALF_MARK,
+            FULL_MARK,
+            DOUBLE_MARK,
+            TROUGH_MARK,
+            MEAN,
+            TALLEST,
+            PEAK,
+            KINDS,
+            INSTANCES,
+            PEAK_AT,
+            ESTIMATE,
+            AXIS_Y,
+            DEPTH_LABEL,
+            ERROR_LABEL,
+            REPEAT_LABEL,
+        ];
+        for phrase in phrases {
+            assert!(
+                phrase.is_asset(),
+                "spectrum's copy lives in assets/scenes/spectrum"
+            );
+            for lang in [Lang::Zh, Lang::En] {
+                assert!(
+                    phrase.resolved(lang).is_some(),
+                    "a key in copy.{} is missing",
+                    match lang {
+                        Lang::Zh => "zh.txt",
+                        Lang::En => "en.txt",
+                    }
+                );
+            }
+        }
+        // The paragraphs are the files' own `handout.N` keys; what is worth
+        // pinning is that the count is the text's.
+        assert_eq!(META.scene.handout().len(), 4);
     }
 
     #[test]
@@ -1263,6 +1338,61 @@ mod tests {
         state.slide(1, 0.0);
         assert_eq!(state.knobs(Lang::Zh)[0].value, "10×");
         assert_eq!(state.knobs(Lang::Zh)[1].value, "0.00%");
+    }
+
+    /// The whole plot is `assets/scenes/spectrum/figure.hxs`, and this is the
+    /// contract between the two halves: every name the file asks for is one the
+    /// scene hands over, in both readings and both languages.
+    ///
+    /// `scene_figure::compile` panics on an unbound name, so a file that asks
+    /// for something the scene stopped handing over fails here, not on screen.
+    #[test]
+    fn the_whole_plot_is_a_figure_the_scene_can_fill() {
+        let mut state = state();
+        for reading in [Reading::Diploid, Reading::Haploid] {
+            state.reading = reading;
+            state.trace = Spectrum::build(match reading {
+                Reading::Haploid => HAPLOID,
+                Reading::Diploid => EXAMPLES[0].params,
+            });
+            let layout = state.layout;
+            for lang in [Lang::Zh, Lang::En] {
+                let figure = crate::scene_figure::compile(
+                    "spectrum",
+                    &vars(&state.trace, layout, reading, lang),
+                );
+                // Two layers: the frame with its flags, then one bar per column.
+                assert_eq!(figure.splits.len(), 1, "{reading:?} {lang:?}");
+                let bars = figure
+                    .items
+                    .iter()
+                    .filter(|item| matches!(item, helixsvg::Item::Rect { .. }))
+                    .count();
+                assert_eq!(bars, state.trace.columns(), "one rect per column");
+                // No bar of a spectrum is at zero: every column is a stub.
+                assert!(figure.items.len() > bars + 1, "the frame is drawn too");
+            }
+        }
+    }
+
+    /// A flag stands only where its label does: a genome with no repeats has no
+    /// double-depth mark, so the file must not draw one.
+    #[test]
+    fn a_mark_with_nothing_under_it_is_not_drawn() {
+        let mut state = state();
+        state.slide(2, 0.0);
+        assert!(!state.trace.has_double_depth());
+        let vars = vars(&state.trace, state.layout, state.reading, Lang::Zh);
+        let marks = match vars.get("mark_x") {
+            Some(helixsvg::Var::Nums(xs)) => xs.len(),
+            other => panic!("mark_x should be a run of numbers, got {other:?}"),
+        };
+        assert_eq!(marks, 2, "the double-depth flag has nothing to point at");
+        let words = match vars.get("mark_color") {
+            Some(helixsvg::Var::Words(words)) => words.len(),
+            other => panic!("mark_color should be a run of words, got {other:?}"),
+        };
+        assert_eq!(words, marks);
     }
 
     /// `--param` is how a screenshot reproduces a dragged dial.

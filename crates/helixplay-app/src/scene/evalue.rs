@@ -18,7 +18,7 @@ use bevy::prelude::*;
 use helixplay_core::evalue::{
     BIN, COLUMNS, EXAMPLES, FIRST_SCORE, Params, SIGNIFICANT, Tail, example as lookup,
 };
-use helixsvg::Anchor;
+use helixsvg::{Anchor, Var, Vars};
 
 use crate::cli::Options;
 use crate::layout::{Frame, Steps, Template};
@@ -26,6 +26,7 @@ use crate::loc::{Lang, Phrase};
 use crate::scene::{
     BuildCtx, Category, Demo, Driver, Knob, Meta, Phase, Scene, ViewMarker,
 };
+use crate::scene_figure;
 use crate::textgfx::{self, Face, Run};
 use crate::theme;
 
@@ -35,58 +36,35 @@ const PAGE: Template = Template::Figure;
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
     scene: Scene::Evalue,
-    name: Phrase::new("比对显著性", "Alignment significance"),
-    subtitle: Phrase::new(
-        "E 值 · 库越大越不算数",
-        "E value · a bigger library says less",
-    ),
-    tagline: Phrase::new(
-        "E 值随搜索空间增大：同一个分数在大库中不构成证据",
-        "E grows with the search space: the same score stops being evidence in a large library",
-    ),
+    name: Phrase::asset("evalue", "name"),
+    subtitle: Phrase::asset("evalue", "subtitle"),
+    tagline: Phrase::asset("evalue", "tagline"),
     template: PAGE,
     category: Category::Probability,
     aliases: &["evalue", "e-value", "significance", "blast", "karlin"],
-    handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3, HANDOUT_4],
+    handout: &[],
 };
 
-const HANDOUT_1: Phrase = Phrase::new(
-    "点阵比对留下一个未答的问题：统计显著性。分数 24 是高是低，不取决于这段比对本身，而取决于搜索的库有多大。同一个分数在细菌基因组中罕见，在 GenBank 中常见。",
-    "Dot plots left one question open: statistical significance. Whether a score of 24 is high does not depend on the alignment but on the size of the library searched; the same score is rare in one bacterial genome and common in GenBank.",
-);
-const HANDOUT_2: Phrase = Phrase::new(
-    "两种简便的比较都不正确：比原始分，60 永远高于 30；比一致性，20 bp 全对最高。但按 BLASTN 的 +1/−3，20 个匹配只得 20 分，60 bp 错九处仍得 24 分。",
-    "Two convenient comparisons both fail: by raw score, 60 always beats 30; by identity, 20 of 20 is best. But under BLASTN's +1/−3, twenty matches score 20, while 60 bp with nine errors still scores 24.",
-);
-const HANDOUT_3: Phrase = Phrase::new(
-    "E = K*m*n*e^(-lambda*S)。m*n 为搜索空间，lambda 与 K 由打分系统决定。E 表示偶然也能达到该分数的期望次数，小于千分之一方可作为证据。",
-    "E = K*m*n*e^(-lambda*S). m*n is the search space, and lambda and K are fixed by the scoring system. E is the expected number of chance hits at that score; below one in a thousand it counts as evidence.",
-);
-const HANDOUT_4: Phrase = Phrase::new(
-    "拖动库大小：一百万碱基时门槛 20 分，一万亿时 30 分。灰柱为偶然可达到的分数段，蓝柱为不可达到的部分；灰色覆盖蓝色之处，该分数不再构成证据。",
-    "Drag the library size: a million bases put the cut at 20, a trillion at 30. Grey bars are scores chance can reach, blue bars the rest; where grey swallows blue, the score is no longer evidence.",
-);
-
 /// Panel labels.
-const QUERY: Phrase = Phrase::new("查询", "query");
-const SCORE: Phrase = Phrase::new("分数", "score");
-const CUT: Phrase = Phrase::new("门槛", "cut");
+const QUERY: Phrase = Phrase::asset("evalue", "query");
+const SCORE: Phrase = Phrase::asset("evalue", "score");
+const CUT: Phrase = Phrase::asset("evalue", "cut");
 
 /// Axis names.
-const AXIS_Y: Phrase = Phrase::new("偶然命中（对数）", "chance hits (log)");
-const AXIS_X: Phrase = Phrase::new("分数", "score");
+const AXIS_Y: Phrase = Phrase::asset("evalue", "axis_y");
+const AXIS_X: Phrase = Phrase::asset("evalue", "axis_x");
 
 /// The two marks on the plot.
-const OBSERVED: Phrase = Phrase::new("观测", "yours");
-const THRESHOLD: Phrase = Phrase::new("显著线", "the cut");
+const OBSERVED: Phrase = Phrase::asset("evalue", "observed");
+const THRESHOLD: Phrase = Phrase::asset("evalue", "threshold");
 
 /// The dial.
-const LIBRARY_DIAL: Phrase = Phrase::new("库大小", "library");
+const LIBRARY_DIAL: Phrase = Phrase::asset("evalue", "library");
 
 /// The gap to the cut, said the way the narration says it.
-const SHORT: Phrase = Phrase::new("还差", "short by");
-const OVER: Phrase = Phrase::new("过线", "over by");
-const EXACT: Phrase = Phrase::new("正好压线", "right on the line");
+const SHORT: Phrase = Phrase::asset("evalue", "short");
+const OVER: Phrase = Phrase::asset("evalue", "over");
+const EXACT: Phrase = Phrase::asset("evalue", "exact");
 
 /// Ends of the dial, in powers of ten of library size.
 const LOG_LOW: f64 = 6.0;
@@ -289,6 +267,16 @@ impl Driver for State {
             &Frame::of(ctx.window, PAGE),
             COLUMNS,
             Steps::of(ctx.window.y),
+        );
+        // The frame of the plot — axis, ladder, score row, names — is a figure
+        // in `assets/scenes/evalue/figure.hxs`; the scene hands it the numbers it
+        // was measured from and gets the drawing back as one mesh.
+        scene_figure::draw(
+            ctx,
+            "evalue",
+            &vars(&self.tail, self.layout, ctx.lang),
+            ViewMarker::Evalue,
+            &DEPTHS,
         );
         render(ctx, &self.tail, self.layout);
     }
@@ -541,26 +529,15 @@ impl Layout {
 // Entities
 // ---------------------------------------------------------------------------
 
-/// One column's bar.
-#[derive(Component)]
-pub struct Bar {
-    /// Column index: expected hits at `FIRST_SCORE + BIN × column`.
-    pub column: usize,
-}
-
 /// The one piece of text the dial rewrites: the score of the alignment that
 /// was found, at the head of its line.
 #[derive(Component)]
 pub struct Observed;
 
-/// That label, so the bars and it can mutate `Transform` in the same system:
-/// one `Without` on each side keeps the two queries disjoint.
-type ObservedLabels<'w, 's> = Query<
-    'w,
-    's,
-    (&'static mut Text2d, &'static mut Transform),
-    (With<Observed>, Without<Bar>),
->;
+/// That label. Nothing else on this screen mutates a `Text2d` transform, so the
+/// query needs no second filter to stay disjoint.
+type ObservedLabels<'w, 's> =
+    Query<'w, 's, (&'static mut Text2d, &'static mut Transform), With<Observed>>;
 
 /// How a decade of ten is printed on the axis: `1`, `1e3`, `1e-12`.
 fn decade_label(power: i32) -> String {
@@ -571,95 +548,16 @@ fn decade_label(power: i32) -> String {
     }
 }
 
-/// Spawns the bars, the axis, the two rules and the slots that change.
+/// Spawns the one thing the file cannot say: the label on the observed score.
+///
+/// Everything else — the axis, the ladder, the score row, the names, the bars,
+/// both rules — is `assets/scenes/evalue/figure.hxs`. The label's words are the
+/// run's (`观测 24`), and a word that changes per tick is text, not drawing: the
+/// scene recompiles the file as the dial turns, and every label it placed once
+/// would have to be placed again.
 fn render(ctx: &mut BuildCtx, tail: &Tail, layout: Layout) {
-    let columns = tail.columns();
-    let lang = ctx.lang;
-    // Every word here is a reading printed on the figure: the decade labels
-    // and the axis names name the picture, the threshold's label marks a rule.
-    // One rung, because the picture is the body — there is no sentence under
-    // it, and the answer is spoken by the narration line.
-    let label = layout.text;
-
-    for column in 0..columns {
-        ctx.commands.spawn((
-            Sprite::from_color(theme::NEUTRAL, Vec2::new(layout.bar, 1.0)),
-            Transform::from_xyz(layout.column_x(column), layout.base + 1.0, BAR_Z),
-            Bar { column },
-            ViewMarker::Evalue,
-        ));
-    }
-
-    // Scores under the axis, at the boundaries the columns share: 16, 24, 32,
-    // 40. Eight and forty-eight are the ends of the axis and carry the title
-    // instead of a number, since a label there would hang off the plot.
-    for score in (16..48).step_by(8) {
-        let label_text = score.to_string();
-        Run::new(&label_text, Face::Mono, label, theme::TEXT_SECONDARY).draw(
-            ctx,
-            Vec2::new(layout.score_x(score as f64), layout.tick_line),
-            Anchor::Center,
-            ViewMarker::Evalue,
-        );
-    }
-
-    // The axis name shares the score line, at its right end: the row under the
-    // plot is the only place a horizontal name can go, and the vertical one is
-    // up in the caption band over the bars.
-    Run::new(AXIS_X.get(lang), Face::Ui, label, theme::TEXT_DIM).draw(
-        ctx,
-        Vec2::new(layout.right(columns), layout.tick_line),
-        Anchor::East,
-        ViewMarker::Evalue,
-    );
-    Run::new(AXIS_Y.get(lang), Face::Ui, label, theme::TEXT_DIM).draw(
-        ctx,
-        Vec2::new(layout.axis_name_x, layout.caption_line),
-        Anchor::West,
-        ViewMarker::Evalue,
-    );
-
-    // Every third power of ten: eight labels read; twenty-two would not.
-    for power in (FLOOR_POWER..TOP_POWER).step_by(3) {
-        let text = decade_label(power);
-        Run::new(&text, Face::Mono, label, theme::TEXT_DIM).draw(
-            ctx,
-            Vec2::new(
-                layout.left - GUTTER_GAP,
-                textgfx::baseline_of_middle(layout.grid_y(power), Face::Mono, label),
-            ),
-            Anchor::East,
-            ViewMarker::Evalue,
-        );
-    }
-
-    // The cut, across the whole plot, labelled at its quiet end: the right
-    // side is stubs at the floor, so a label there sits on nothing.
-    let cut_y = layout.top_of(SIGNIFICANT);
-    dashed_horizontal(ctx, layout, cut_y, theme::WARM);
-    Run::new(
-        &format!("{} {}", THRESHOLD.get(lang), "0.001"),
-        Face::Ui,
-        label,
-        theme::WARM,
-    )
-    .draw(
-        ctx,
-        Vec2::new(
-            layout.right(columns) - 4.0,
-            textgfx::baseline_of_middle(cut_y + label * 0.55, Face::Ui, label),
-        ),
-        Anchor::East,
-        ViewMarker::Evalue,
-    );
-
-    // The score in hand, from the axis to the top of the plot. Its label sits
-    // at the head of the line: above the bars, which are already falling away
-    // by the time the score is this high.
-    let score = tail.score();
-    let x = layout.score_x(score);
-    dashed_vertical(ctx, layout, x, theme::ACCENT);
-    Run::new("", Face::Ui, label, theme::ACCENT).draw(
+    let x = layout.score_x(tail.score());
+    Run::new("", Face::Ui, layout.text, theme::ACCENT).draw(
         ctx,
         Vec2::new(x, layout.base + layout.height - 2.0),
         Anchor::Center,
@@ -667,44 +565,124 @@ fn render(ctx: &mut BuildCtx, tail: &Tail, layout: Layout) {
     );
 }
 
-/// Bars sit at 0.4 and text at 1.0; the two rules go between, so they are drawn
-/// over the bars — a threshold hidden behind the thing it judges is no
-/// threshold. `Gizmos` are not an option here: they are drawn before every
-/// sprite whatever their depth.
-const BAR_Z: f32 = 0.4;
-const RULE_Z: f32 = 0.6;
+/// Where each of the file's three layers sits, back to front: the frame under
+/// the bars, the bars, then the two rules over them.
+///
+/// A rule that judged the bars from behind them would not be a rule, which is
+/// why the drawing is three layers and not one — a mesh carries one depth.
+const DEPTHS: [f32; 3] = [0.2, 0.4, 0.6];
 
-/// Draws a dashed rule across the plot at `y`.
-fn dashed_horizontal(ctx: &mut BuildCtx, layout: Layout, y: f32, color: Color) {
-    const DASH: f32 = 16.0;
-    const GAP: f32 = 12.0;
-    let right = layout.right(COLUMNS) + 12.0;
-    let mut x = layout.left - 12.0;
-    while x < right {
-        let end = (x + DASH).min(right);
-        ctx.commands.spawn((
-            Sprite::from_color(color, Vec2::new(end - x, 1.4)),
-            Transform::from_xyz((x + end) * 0.5, y, RULE_Z),
-            ViewMarker::Evalue,
-        ));
-        x = end + GAP;
+/// The numbers `assets/scenes/evalue/figure.hxs` is compiled against.
+///
+/// The picture is measured from the canvas, so the drawing cannot own these:
+/// every margin moves with the window and with the type size. What the file owns
+/// is what to *do* with them — which rungs carry a label, in which face, which
+/// words, where a name sits against the plot.
+fn vars(tail: &Tail, layout: Layout, lang: Lang) -> Vars {
+    let mut vars = Vars::new();
+    let mut at = |name: &str, value: f32| {
+        vars.insert(name.to_string(), Var::Num(value));
+    };
+    let label = layout.text;
+    let right = layout.right(COLUMNS);
+
+    // The bars, measured before any of this touches `vars`: one run of points
+    // for their feet, one for their heads, one run of colour names. Twenty-eight
+    // columns are three statements in the file and one loop here, which is the
+    // shape of a chart — not a loop in the middle of a picture.
+    let columns = tail.columns();
+    let mut feet = Vec::with_capacity(columns);
+    let mut heads = Vec::with_capacity(columns);
+    let mut fills = Vec::with_capacity(columns);
+    for column in 0..columns {
+        let x = layout.column_x(column);
+        let hits = tail.hits().get(column).copied().unwrap_or(0.0);
+        let height = (layout.top_of(hits) - layout.base).max(0.6);
+        feet.push((x - layout.bar * 0.5, layout.base));
+        heads.push((x + layout.bar * 0.5, layout.base + height));
+        // Grey where chance also reaches, blue where it does not.
+        fills.push(if hits > SIGNIFICANT { "gap" } else { "accent" });
     }
+
+    at("axis_l", layout.left - 14.0);
+    at("axis_r", right + 14.0);
+    at("left", layout.left);
+    at("right", right);
+    at("base", layout.base);
+    at("tick_line", layout.tick_line);
+    at("caption_line", layout.caption_line);
+    at("axis_name_x", layout.axis_name_x);
+    at("gutter_x", layout.left - GUTTER_GAP);
+    at("text", label);
+
+    // Scores under the axis, at the boundaries the columns share: 16, 24, 32,
+    // 40. Eight and forty-eight are the ends of the axis and carry the title
+    // instead of a number, since a label there would hang off the plot.
+    for score in (16..48).step_by(8) {
+        at(&format!("x{score}"), layout.score_x(score as f64));
+    }
+
+    // Every third power of ten: eight labels read; twenty-two would not. The
+    // rung's y, and the baseline that centres a label on it — the file is given
+    // both rather than an offset, because the language has no arithmetic.
+    //
+    // The file has one row per rung, spelled out with its label. Changing the
+    // ends of the axis here without adding the rows there is a compile panic
+    // naming the missing `$gy_…`, which is the loud failure this wants.
+    for power in (FLOOR_POWER..TOP_POWER).step_by(3) {
+        let rung = power_name(power);
+        at(&format!("gy_{rung}"), layout.grid_y(power));
+        at(
+            &format!("dy_{rung}"),
+            textgfx::baseline_of_middle(layout.grid_y(power), Face::Mono, label),
+        );
+    }
+
+    // The cut's label, at the quiet end of its rule.
+    let cut_y = layout.top_of(SIGNIFICANT);
+    at("cut_x", right - 4.0);
+    at(
+        "cut_line",
+        textgfx::baseline_of_middle(cut_y + label * 0.55, Face::Ui, label),
+    );
+    at("cut_y", cut_y);
+
+    // The two rules: the cut across the plot, the marker down it.
+    at("rule_l", layout.left - 12.0);
+    at("rule_r", right + 12.0);
+    at("plot_top", layout.base + layout.height);
+    at("mark_x", layout.score_x(tail.score()));
+
+    vars.insert("bar_a".to_string(), Var::Points(feet));
+    vars.insert("bar_b".to_string(), Var::Points(heads));
+    vars.insert(
+        "bar_fill".to_string(),
+        Var::Words(fills.into_iter().map(str::to_owned).collect()),
+    );
+    vars.insert(
+        "axis_x_name".to_string(),
+        Var::Text(AXIS_X.get(lang).to_owned()),
+    );
+    vars.insert(
+        "axis_y_name".to_string(),
+        Var::Text(AXIS_Y.get(lang).to_owned()),
+    );
+    vars.insert(
+        "cut_label".to_string(),
+        Var::Text(format!("{} 0.001", THRESHOLD.get(lang))),
+    );
+    vars
 }
 
-/// Draws a dashed rule down the plot at `x`.
-fn dashed_vertical(ctx: &mut BuildCtx, layout: Layout, x: f32, color: Color) {
-    const DASH: f32 = 12.0;
-    const GAP: f32 = 9.0;
-    let top = layout.base + layout.height;
-    let mut y = layout.base;
-    while y < top {
-        let end = (y + DASH).min(top);
-        ctx.commands.spawn((
-            Sprite::from_color(color, Vec2::new(1.4, end - y)),
-            Transform::from_xyz(x, (y + end) * 0.5, RULE_Z),
-            ViewMarker::Evalue,
-        ));
-        y = end + GAP;
+/// A power of ten as a variable name: `-12` is `m12`, so `gy_m12`.
+///
+/// A name may not carry a minus, and `gy12`/`gym12` would both be read as
+/// twelve; the `m` is the only spelling that keeps the sign.
+fn power_name(power: i32) -> String {
+    if power < 0 {
+        format!("m{}", -power)
+    } else {
+        power.to_string()
     }
 }
 
@@ -712,17 +690,21 @@ fn dashed_vertical(ctx: &mut BuildCtx, layout: Layout, x: f32, color: Color) {
 // Drawing
 // ---------------------------------------------------------------------------
 
-/// Repaints the bars and the label on the observed line.
+/// Rebuilds the picture when a number behind it moves, and repaints the one
+/// label the picture does not own.
 ///
 /// No tick in the signature and nothing held back: the figure *is* the state.
-/// What changes underneath is the dial — and the only thing a drag moves is
-/// the whole staircase, up or down, by exactly the factor the library grew.
+/// What changes underneath is the dial — and the only thing a drag moves is the
+/// whole staircase, up or down, by exactly the factor the library grew. `sync`
+/// runs sixty times a second; the run does not, which is why the rebuild is
+/// guarded by a fingerprint of the few numbers the drawing is measured from.
 pub fn sync(
     demo: Res<Demo>,
     loc: Res<crate::loc::Loc>,
-    mut bars: Query<(&Bar, &mut Sprite, &mut Transform), Without<Observed>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut parts: Query<(&scene_figure::FigurePart, &mut Mesh2d)>,
     mut labels: ObservedLabels,
-    mut gizmos: Gizmos,
+    mut drawn: Local<Option<u64>>,
 ) {
     let Some(state) = demo.driver::<State>() else {
         return;
@@ -730,38 +712,15 @@ pub fn sync(
     let tail = &state.tail;
     let layout = state.layout;
     let lang = loc.lang;
-    let columns = tail.columns();
 
-    for (bar, mut sprite, mut transform) in &mut bars {
-        let hits = tail.hits().get(bar.column).copied().unwrap_or(0.0);
-        let height = (layout.top_of(hits) - layout.base).max(0.6);
-        transform.translation.y = layout.base + height * 0.5;
-        sprite.custom_size = Some(Vec2::new(layout.bar, height));
-        // Grey where chance also reaches, blue where it does not: the boundary
-        // between the two colours is the score this library demands, and
-        // watching it walk right is the dial's whole point.
-        let colour = if hits > SIGNIFICANT {
-            theme::GAP
-        } else {
-            theme::ACCENT
-        };
-        if sprite.color != colour {
-            sprite.color = colour;
-        }
-    }
-
-    // Axis, and a grid at every third power of ten.
-    gizmos.line_2d(
-        Vec2::new(layout.left - 14.0, layout.base),
-        Vec2::new(layout.right(columns) + 14.0, layout.base),
-        theme::GAP,
-    );
-    for power in (FLOOR_POWER..TOP_POWER).step_by(3) {
-        let y = layout.grid_y(power);
-        gizmos.line_2d(
-            Vec2::new(layout.left, y),
-            Vec2::new(layout.right(columns), y),
-            Color::srgba(0.40, 0.46, 0.58, 0.18),
+    let id = tail_id(tail, layout);
+    if *drawn != Some(id) {
+        *drawn = Some(id);
+        scene_figure::rebind(
+            &mut meshes,
+            &mut parts,
+            "evalue",
+            &vars(tail, layout, lang),
         );
     }
 
@@ -782,6 +741,28 @@ pub fn sync(
             layout.text,
         );
     }
+}
+
+/// A number for "the run behind this picture", for deciding when to rebuild it.
+///
+/// Not a hash of the `Vars` — building those allocates once per bar — but of the
+/// handful of things they are measured from: the score, the hits, the layout.
+/// FNV-1a: a collision here costs one stale frame and nothing worse.
+fn tail_id(tail: &Tail, layout: Layout) -> u64 {
+    let hits = tail.hits().iter().map(|hit| hit.to_bits());
+    let sizes = [
+        layout.base,
+        layout.height,
+        layout.column,
+        layout.bar,
+        layout.text,
+    ]
+    .map(|value| value.to_bits() as u64);
+    scene_figure::fingerprint(
+        std::iter::once(tail.score().to_bits())
+            .chain(hits)
+            .chain(sizes),
+    )
 }
 
 #[cfg(test)]
@@ -1078,5 +1059,97 @@ mod tests {
         assert_eq!(points(1, Lang::Zh), "1 分");
         assert_eq!(size(3.1e9), "3.1 Gb");
         assert_eq!(size(1e12), "1 Tb");
+    }
+
+    /// The whole plot is `assets/scenes/evalue/figure.hxs`, and this is the
+    /// contract between the two halves: the file asks for names, the scene
+    /// supplies them, and the result is the frame, the bars and both rules.
+    ///
+    /// `scene_figure::compile` panics on an unbound name, so a file that asks
+    /// for something the scene stopped handing over fails here rather than on
+    /// the screen.
+    #[test]
+    fn the_whole_plot_is_a_figure_the_scene_can_fill() {
+        let tail = Tail::build(EXAMPLES[0].params);
+        let columns = tail.columns();
+        for lang in [Lang::Zh, Lang::En] {
+            let figure = crate::scene_figure::compile(
+                "evalue",
+                &vars(&tail, Layout::default(), lang),
+            );
+            let texts: Vec<&str> = figure
+                .items
+                .iter()
+                .filter_map(|item| match item {
+                    helixsvg::Item::Text { text, .. } => Some(text.as_str()),
+                    _ => None,
+                })
+                .collect();
+            // The ladder's two ends, one rung between them, and the score row.
+            assert!(texts.contains(&"1e-12"), "{texts:?}");
+            assert!(texts.contains(&"1e9"), "{texts:?}");
+            assert!(texts.contains(&"1"), "{texts:?}");
+            assert!(texts.contains(&"16") && texts.contains(&"40"), "{texts:?}");
+            // The words are the scene's, not the file's: the file names the
+            // slot, the scene hands over the sentence in this language.
+            let cut = texts.iter().find(|text| text.contains("0.001"));
+            assert!(cut.is_some(), "{texts:?}");
+            assert!(
+                texts.contains(&AXIS_X.get(lang)),
+                "the score axis is named in the active language"
+            );
+
+            // Three layers: the frame (8 rungs as lines and labels, 4 scores,
+            // 2 axis names, the cut's label, the axis line), then one rect per
+            // column, then the cut and the marker.
+            let frame = 1 + 8 + 8 + 4 + 1 + 1 + 1;
+            assert_eq!(figure.splits, vec![frame, frame + columns], "{lang:?}");
+            assert_eq!(figure.items.len(), frame + columns + 2, "{lang:?}");
+            let bars = figure
+                .items
+                .iter()
+                .filter(|item| matches!(item, helixsvg::Item::Rect { .. }))
+                .count();
+            assert_eq!(bars, columns, "one rect per column");
+        }
+    }
+
+    /// Every word this scene prints is a key in `assets/scenes/evalue/copy.*.txt`.
+    /// The prop is the screen's name, so it is checked by the placement test;
+    /// the rest are here.
+    #[test]
+    fn every_string_this_scene_asks_for_is_in_its_files() {
+        let phrases = [
+            META.name,
+            META.subtitle,
+            META.tagline,
+            QUERY,
+            SCORE,
+            CUT,
+            AXIS_X,
+            AXIS_Y,
+            OBSERVED,
+            THRESHOLD,
+            LIBRARY_DIAL,
+            SHORT,
+            OVER,
+            EXACT,
+        ];
+        for phrase in phrases {
+            assert!(
+                phrase.is_asset(),
+                "evalue's copy lives in assets/scenes/evalue"
+            );
+            for lang in [Lang::Zh, Lang::En] {
+                assert!(
+                    phrase.resolved(lang).is_some(),
+                    "a key in copy.{} is missing",
+                    match lang {
+                        Lang::Zh => "zh.txt",
+                        Lang::En => "en.txt",
+                    }
+                );
+            }
+        }
     }
 }

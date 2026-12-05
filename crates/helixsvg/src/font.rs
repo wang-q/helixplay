@@ -124,15 +124,68 @@ pub fn measured(ch: char) -> bool {
 /// comes out a hair narrower than this, and a bounding box based on it is a hair
 /// too wide.
 pub fn text_width(text: &str, size: f32) -> f32 {
-    text.chars().map(advance).sum::<f32>() * size
+    Face::Ui.width(text, size)
 }
 
 /// Distance from the baseline up to the top of the line, in em.
 pub fn ascent() -> f32 {
-    metrics().ascent / metrics().upm
+    Face::Ui.ascent()
 }
 
 /// Distance from the baseline down to the bottom of the line, in em.
 pub fn descent() -> f32 {
-    metrics().descent / metrics().upm
+    Face::Ui.descent()
+}
+
+/// The two faces a figure's text can be set in.
+///
+/// One is the UI face measured by `assets/fonts/metrics.tsv`; the other is the
+/// monospaced face the app uses for residues, numbers and gene names, whose
+/// every glyph is the same width — which is the only fact a figure needs about
+/// it. A figure that prints `16` under a tick wants that second one: digits
+/// that do not wander when the number changes are half of what an axis is.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Face {
+    /// The UI face: prose, labels, names.
+    #[default]
+    Ui,
+    /// The monospaced face: numbers, residues, ids.
+    Mono,
+}
+
+impl Face {
+    /// Advance of a full stop in this face, in em.
+    ///
+    /// Fira Mono's advance is 600/1000 em for every glyph it has, so one number
+    /// answers for the whole face — no table, and nothing to regenerate when the
+    /// subset changes.
+    const MONO_ADVANCE: f32 = 0.600;
+    /// Ascent of that face, from its `hhea`: 935/1000.
+    const MONO_ASCENT: f32 = 0.935;
+    /// Descent of that face, from its `hhea`: 265/1000.
+    const MONO_DESCENT: f32 = 0.265;
+
+    /// How wide `text` is at `size`, in logical pixels.
+    pub fn width(self, text: &str, size: f32) -> f32 {
+        match self {
+            Face::Ui => text.chars().map(advance).sum::<f32>() * size,
+            Face::Mono => text.chars().count() as f32 * Self::MONO_ADVANCE * size,
+        }
+    }
+
+    /// Distance from the baseline up to the top of the line, in em.
+    pub fn ascent(self) -> f32 {
+        match self {
+            Face::Ui => metrics().ascent / metrics().upm,
+            Face::Mono => Self::MONO_ASCENT,
+        }
+    }
+
+    /// Distance from the baseline down to the bottom of the line, in em.
+    pub fn descent(self) -> f32 {
+        match self {
+            Face::Ui => metrics().descent / metrics().upm,
+            Face::Mono => Self::MONO_DESCENT,
+        }
+    }
 }

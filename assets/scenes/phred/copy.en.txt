@@ -1,0 +1,27 @@
+# Base quality -- scene copy (English)
+#
+# One key per line: `key: text`; `#` starts a comment and blank lines are
+# ignored. `handout.N` are the handout's paragraphs, shown in numeric order.
+# The keys must match copy.zh.txt one for one (a test compares them).
+# After editing, run `py -3 tools/make_font_subset.py`: the embedded font is
+# cut down to the characters used here.
+
+name: Base quality
+subtitle: Every base carries a score
+tagline: Two Q10s are worth less evidence than one Q30
+
+handout.1: A sequencer reports not only bases but a quality for each: Q30 means one error in a thousand, Q10 one in ten. Earlier sections took the letters as fact; this one also states how certain they are.
+handout.2: Counting votes goes wrong: two reads say A, one says G, so call A. But error probabilities multiply: the supported base keeps one minus its error rate, the other three share it, and after multiplying, the majority does not always win.
+handout.3: The same pileup, reads as rows and sites as columns. The phase screen read the letters; this one also reads the quality behind them. Two Q10 reads against one Q30: decide the call and its confidence, then check the figure.
+
+consensus: consensus
+reads: reads
+depth: depth
+evidence: belief
+result: call
+called: called
+vote: votes
+tie: tied
+reference: reference
+bar_caption: a bar's length is the share of belief this read gives that base; the four add up to one
+call_caption: a longer underline is a surer read; a consensus letter that differs from the reference is a variant candidate

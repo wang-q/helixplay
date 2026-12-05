@@ -14,15 +14,42 @@
 十九讲读完，四个教学点全部落地（`REFERENCE.md` §2.15）；`pgr` 与 `nwr` 里能搬的都搬完了
 （清单在 §1.1 末段）。**画图的底子这一轴走完了**：版式层覆盖全部五十一屏，没有一屏再自己挑
 标题基线、页脚高度或左边界（判据见 §1.0 末段，`TOP_GUTTER` / `BOTTOM_GUTTER` 两个旧常量
-已随最后一屏一起删掉，`grep` 不到就是没退回去）。**2026-12-04 补了版式层**：`Template` 从两种
+已随最后一屏一起删掉，`grep` 不到就是没退回去）。**场景资源这一轴开了个头**：文案
+（`edit`、`evalue`、`phred`、`spectrum`）四屏、整图（`evalue`、`spectrum`、`phred`）三屏，
+判据与代价见 §1.0 与 `LESSONS.md` §136–§139；剩下四十七屏一行没动，登记一个场景是一行。**2026-12-04 补了版式层**：`Template` 从两种
 变四种（`Figure` / `FigureCaption` / `TableSidebar` / `FigureSidebar`），两条轴独立——底下要不要那三行、一块
 还是两块；场景只声明一种、只拿槽（`main` / `rail` / `foot`），页脚带与分栏线都不再由场景
 自己决定（`docs/LAYOUT.md` §2）。`phred` 是 `FigureSidebar` 的第一个客户；`codon` 试过"左栏图例
 + 右栏轮子"又退回 `Figure`——轮子挪进 2/3 槽就压上统计面板，"图例 + 大图"目前确实是一幅图，
-不是两栏。网页包 `dist-web/` 是 2026-12-05 11:11 编的
-（`tools/build_wasm.ps1 -Release`），到 `microbe` 为止，**五十一屏全在包里**，没有落后的屏。
+不是两栏。网页包 `dist-web/` 是 2026-12-05 17:58 编的
+（`tools/build_wasm.ps1 -Release`），带 `phred` 的整图与四屏文案，**五十一屏全在包里**，
+没有落后的屏。
 浏览器里用户已手工看过几屏，不逐屏验收——场景还在完善，网页验收排在场景之后
 （§1.2 第一条）。
+
+**场景资源这一轴开了第一屏（2026-12-05，用户："所有的场景都是嵌入在代码里边……非常不方便
+修改"）**：`edit` 的标题、副标题、一句主旨、统计面板的五个词与四段讲义，全部搬到
+`assets/scenes/edit/copy.zh.txt` 与 `copy.en.txt`（`key: text` 一行一条，`handout.N` 按编号
+排）。场景那边只剩 `Phrase::asset("edit", "name")` 这样的点名字；`Scene::handout()` 改成
+`Vec<Phrase>`，讲义段数从此是文本的，往文件里加 `handout.5` 卡片就多一段，代码里不再写常数。
+两份文件用 `include_str!` 编进二进制（与 `assets/amino-acids/*.png` 同一手法），桌面与网页
+读到相同字节、场景不需要文件句柄；代价是改完仍要重编，这是"一个二进制"的账。没搬的五十屏
+一行不动，登记的代价是 `copy.rs` 的 `SOURCES` 加一行。
+
+**图形随后整张搬了（同日下午三波，第四波补到 `phred`）**：语言补了三件——**变量**（`$名字`，
+解析前替换成字面量）、**序列**（`Var::Nums/Points/Texts/Words`：一条语句按列复制）、**图层**
+（`layer n;`，一层一张 mesh 一个深度）。于是 `evalue` 的整张图（轴、十的每一级、分数行、轴名、
+**柱子**、**两条压在柱上的规则**、**观测指针**）都在 `assets/scenes/evalue/figure.hxs`，
+`spectrum` 的整张图（轴、网格、十倍列编号、轴名、柱、六条旗标）在
+`assets/scenes/spectrum/figure.hxs`，`phred` 的整张图（位点号、参考行、read 编号、每一格、
+格底短横、候选变异的短横、四条轨道、四条概率条、两行图注、右栏标题与四个碱基名）在
+`assets/scenes/phred/figure.hxs`。场景里只剩算数与会变的字：数字变了 `sync` 按
+`fingerprint` 重编一次、就地覆盖 mesh（`scene_figure::rebind`），文字由 `draw` 放一次、
+不参与重编。**验收**：`evalue` 与上一轮（只有轴框在文件里）的截图**一个字节没差**；`phred`
+这次差了 1–2 个色阶、0.3% 的像素——因为格子的填色是"碱基色混进底色"算出来的，只能以 8 位
+十六进制进文件（`LESSONS.md` §139）。加载器仍是 `scene_figure.rs`，编译失败带 `:行:列`
+直接 panic。`Item::Text` 同时多了 `face`（`mono` 键）。教训见 `LESSONS.md` §137（其第四条
+被 §138 推翻）、§138、§139。
 
 **字号这一轴开了第一屏（2026-12-05）**：`evalue` 试了四版才定——判定行 T3 40 → 图注 36 →
 32 / 22（按观感成对降）→ **26 / 32，全屏一个档（T5）**。前三版都是用户看图后否掉的：40 与 36
@@ -195,8 +222,19 @@ linkage-disequilibrium screen and the assembly skeleton view`（`ld` 屏 + `sbh`
   - `helixsvg/src/newick.rs` + `tree.rs` + `tree` 语句：一棵树是一行 Newick，
     `phylogram` / `cladogram` 两种 `mode` 共用一个布局（六条契约在 `HELIXSVG.md` §2.6）。
     `hxs` 因此能直接出树图，样例就是 `figures/tree.hxs`。
+  - `helixsvg/src/vars.rs` + `compile_with`：**变量**。`$名字` 在解析之前被替换成字面量
+    （数 / 点 / 一句话三种，`HELIXSVG.md` §2.9），所以一张图服务任意窗口、任意语言、任意一份
+    数据。故意不走求值：`$x + 12` 仍然报错，"数据不是程序"这条没破。未绑定的名字报错并给最近
+    的名字；字符串与注释里的 `$` 不动。
+  - `helixplay-app/src/scene_figure.rs`：**场景的图的外部来源**。`assets/scenes/<场景>/figure.hxs`
+    的登记表、按场景给的 `Vars` 编译、**一层一个 mesh**（`depths` 由场景给）+ 文字上屏，返回
+    `Figure` 让场景从 `figure.names` 取地标。`rebind` 在数字变了时重编并就地覆盖 mesh，
+    `fingerprint` 是那个判据。两个客户：`evalue`（三层）、`spectrum`（两层）。
+  - `Item::Text` 多一个 `face`（DSL 的 `mono` 裸标志）：等宽脸的字（刻度、碱基、编号）是图的
+    一半，之前 IR 只会一种字。等宽的宽度就是 0.6 em 一个字符（Fira Mono 全部字同宽）。
   - `helixplay-app/src/ink.rs`：`Figure` → **一个顶点色 mesh**（自己剖分，没引 lyon），
-    换图只覆盖 mesh 资产、不动实体。
+    换图只覆盖 mesh 资产、不动实体。材质必须 `AlphaMode2d::Blend`——`from_color(WHITE)` 是
+    不透明的，会把每个顶点色的 alpha 抹成 1（`LESSONS.md` §137）。
   - `helixplay-app/src/mathgfx.rs`：公式上屏。部件里只有字形不进 mesh，字形各自一个
     `Text2d`（KaTeX 字面按名字注册）。定位按基线：每个字面的基线补量从它自己的 `hhea` 推
     （`(1.2 − asc − desc)/2 + asc`），`Main-Regular` 0.916 em、`Math-Italic` 0.850 em，
@@ -365,10 +403,40 @@ linkage-disequilibrium screen and the assembly skeleton view`（`ld` 屏 + `sbh`
 - 别做的：别把场景知识塞进 `helixsvg`；别为了"以后可能要用"加语法，没有一屏真在用就不加；
   也别为了凑基准去给没画过的形状加语法——`primer.hxs` 只用已经支持的东西。
 
+- **场景文案的外部来源**（样例 `edit`，2026-12-05）：`assets/scenes/<场景>/copy.{zh,en}.txt`。
+  搬一屏的成本是 `copy.rs` 的 `SOURCES` 加一行 + 场景里把 `Phrase::new` 换成
+  `Phrase::asset(dir, key)`；收益是改标题、统计词、讲义不再进 Rust diff。两条纪律：
+  ① 两份文件的键必须一一对应（`copy::problems` 比集合）；② 改完必须重跑
+  `py -3 tools/make_font_subset.py`——子集现在也读 `assets/scenes/**/*.txt`，漏了就是屏上
+  少画一个字，不报错（`LESSONS.md` §136）。`handout.N` 决定段数，别在代码里再写真数。
+  **搬下一屏之前先问"这屏的文案会不会还要大改"**：文案还在动的屏别搬，搬了之后每次改都要
+  重编、还要记得重跑字体子集。
+
 **图形层已经接上**（`ink` 画图元、`textgfx` 上字、51 屏在版式上、`hxs` 有基准），原先
 "接上之前不挑新屏"那道闸门撤掉了：下一轮按 §1.1 选题。
 
 ### 1.1 明确的空白
+
+**图形外部化这一轴已经做到"整图"（2026-12-05）**：`evalue`、`spectrum`、`phred` 三家，连
+柱子、压在柱上的规则、每拍变的指针都在文件里（`LESSONS.md` §137–§139）。`phred` 是第三个
+也是第一个"每拍都变"的：堆叠图里每一格的填色、格底那条短横、四条概率条全部由 `vars` 每拍
+重算、`rebind` 重编，场景只剩会变的字。剩下的四条空白，都不是"再搬几屏"能解决的：
+
+1. **版面常数还在 `Layout::compute` 里。** 列宽、沟槽、边距、图的宽高比、字号的取值——这些
+   是"一屏怎么摆"，不是"一屏画什么"。搬它要另一套词：场景声明"我有图、有标题、有页脚"，
+   由版式去算坐标（`Template` 已经做了粗的那一半）。**等真有第二个人要改版式**再动，现在
+   做会把五十一屏的版式全卷进来。
+2. **算出来的颜色只能以 8 位进文件。** `phred` 的格色是"碱基色按比例混进底色"，DSL 不做
+   颜色上的算术，于是走 `#rrggbbaa`；代价是整帧约 1% 的像素动 1–2 级。如果哪天要求回
+   "逐字节相同"，就得给颜色槽加一条更细的字面量（或让 `mix` 进 DSL），这是个语言决定，
+   不是搬运问题（`LESSONS.md` §139）。
+3. **会变的字仍是场景的 `Text2d`。** `draw` 放一次、`rebind` 不动文字，所以一屏的"字母 +
+   分数 + 结论"这类每拍换的字只能留在 `sync` 里。要让它们也进文件，得让 `rebind` 重建
+   文字——那是另一条路（每拍重新 spawn 文本实体），没试过，也没一屏逼到这一步。
+4. **下一屏搬谁**：`digest`、`dispersion`、`fdr` 都是"轴 + 数据"或"表"，结构不比 `spectrum`
+   复杂；`fdr` 有二十行表格（一行一个 Sprite），要先有"行"这种数据形状才好搬。**别挑**
+   `codon`（109 块由表生成，能搬但搬完是一张死图）。判据还是那一句：**这一屏的画能不能只用
+   `Item` 的语句说出来**，以及"每拍变的能不能写成 `vars`"——`phred` 之后这一条没有疑问了。
 
 **候选池空了，第四次；这一轮把最后两条也落了。** `ld`（两个位点在不在一条路上）与 `sbh` 的
 第三格旋钮「画法」（全图 / 骨架）都随 `c379645` 提交；上一批 `dispersion` / `linkage` /

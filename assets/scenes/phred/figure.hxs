@@ -1,0 +1,63 @@
+// 碱基质量：堆叠图与右侧的概率条。
+//
+// Two layers, and the cut is what judges what: the rule and the four tracks are
+// what the marks are read against, so they sit under; the cells, the gauges
+// inside them, the variant marks and the bars are the reading.
+//
+// One statement is the whole pileup. A cell is two corners and a colour, and
+// every one of those is something the run decided — which read reached this
+// site, what it called, whether the tick has folded that read in yet — so the
+// cells arrive as three runs (`docs/HELIXSVG.md` §2.10). The same three runs
+// carry the gauge under each letter, because a gauge's length is that read's own
+// Q score and its colour is the same base colour.
+//
+// A cell's tint is computed: a base colour mixed into the background at one of
+// two weights, faint for a read the replay has not reached and solid once it
+// has. That is arithmetic on a colour, which the language does not do, so the
+// tint arrives as `#rrggbbaa` and this file owns only where the cell is and how
+// big. The letters and scores inside a cell change every tick and are placed by
+// the scene, not here.
+
+layer 0;
+
+// 四条轨道的全长：概率一是整栏，条压在轨道上。
+rect $track_a $track_b fill=$track_fill;
+
+// 格阵与共识行之间那条细线。
+line ($rule_l, $rule_y) ($rule_r, $rule_y) stroke=$rule_tint width=1.5;
+
+// 位点号：这一列在参考上的位置。
+text $pos_at $pos_label mono anchor=c size=$small color=text_dim;
+
+// 参考行：read 被比对的对象。
+text $ref_at $ref_label mono anchor=c size=$small color=text_secondary;
+text ($label_x, $ref_line) $ref_word anchor=e size=$ref_size color=text_dim;
+
+// 每一行 read 的编号，右对齐在它的第一格左端。
+text $read_at $read_id mono anchor=e size=$id_size color=text_secondary;
+
+// 共识行左边的名字。
+text ($label_x, $consensus_line) $consensus_word anchor=e size=$label_size color=text_dim;
+
+// 两行图注：一行在共识行下面，一行在概率条下面。
+text ($label_x, $caption_line) $call_caption anchor=w size=$tiny color=text_dim;
+text ($panel_left, $bar_caption_line) $bar_caption anchor=w size=$tiny color=text_dim;
+
+// 右栏：这一位点是什么、四条概率条各属于哪个碱基。
+text ($panel_left, $heading_line) $heading anchor=w size=$heading_size color=text_dim;
+text $base_at $base_label mono anchor=e size=$base_size color=$base_tint;
+
+layer 1;
+
+// 一格是这一条 read 在这一列上的判定。
+rect $cell_a $cell_b fill=$cell_fill;
+
+// 格底那条短横：这条 read 自己有多确定。
+rect $gauge_a $gauge_b fill=$gauge_fill;
+
+// 共识与参考不一致的位点，在字母下面画一条短横。没有这样的位点时这一条
+// 是空的：零份的语句不展开成任何东西。
+rect $var_a $var_b fill=warm;
+
+// 四条概率条，长度是这个位点判给该碱基的概率。
+rect $bar_a $bar_b fill=$bar_fill;

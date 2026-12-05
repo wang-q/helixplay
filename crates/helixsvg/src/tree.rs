@@ -15,6 +15,7 @@
 //! of their first and last child, which is what makes a rectangular tree look
 //! like a tree and not like a bar chart.
 
+use crate::font::Face;
 use crate::ir::{Anchor, Item, P, Rgba, Style};
 use crate::newick::Node;
 
@@ -124,6 +125,7 @@ pub fn draw(root: &Node, opt: &Options) -> Vec<Item> {
                 text: node.name.clone(),
                 size: opt.label,
                 color: opt.label_color,
+                face: Face::Ui,
             });
         }
     }
@@ -145,6 +147,7 @@ pub fn draw(root: &Node, opt: &Options) -> Vec<Item> {
                 text: node.name.clone(),
                 size: opt.support,
                 color: opt.label_color,
+                face: Face::Ui,
             });
         }
     }

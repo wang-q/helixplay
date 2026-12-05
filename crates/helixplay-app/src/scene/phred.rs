@@ -10,16 +10,24 @@
 //! are the belief at the disputed site and sum to one, the vote line under them
 //! is what counting would have said, and the two disagreeing is the whole
 //! lesson.
+//!
+//! The picture — position row, reference row, read labels, the rule, every cell,
+//! the gauge inside it, the tracks and the four bars — is
+//! `assets/scenes/phred/figure.hxs`. It rebinds on every tick, because a cell's
+//! tint and a bar's length *are* the replay. What stays here is the text that
+//! repaints: the letters and scores inside the cells, the consensus row, and the
+//! panel's verdict, vote and note.
 
 use bevy::prelude::*;
 use helixplay_core::phred::{self, BASES, Example, Step, Trace};
-use helixsvg::Anchor;
+use helixsvg::{Anchor, Var, Vars};
 
 use crate::cli::Options;
 use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
+use crate::scene_figure;
 use crate::textgfx::{self, Face, Run};
 use crate::theme;
 
@@ -31,63 +39,32 @@ const PAGE: Template = Template::FigureSidebar;
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
     scene: Scene::Phred,
-    name: Phrase::new("碱基质量", "Base quality"),
-    subtitle: Phrase::new("每个字母后面还有一个分数", "Every base carries a score"),
-    tagline: Phrase::new(
-        "两条 Q10 的证据不及一条 Q30",
-        "Two Q10s are worth less evidence than one Q30",
-    ),
+    name: Phrase::asset("phred", "name"),
+    subtitle: Phrase::asset("phred", "subtitle"),
+    tagline: Phrase::asset("phred", "tagline"),
     template: PAGE,
     category: Category::Variation,
     aliases: &["phred", "quality", "consensus", "pileup", "baseq"],
-    handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
+    handout: &[],
 };
 
 /// Row label for the consensus line.
-const CONSENSUS: Phrase = Phrase::new("共识", "consensus");
+const CONSENSUS: Phrase = Phrase::asset("phred", "consensus");
 /// Stats and panel labels.
-const READS: Phrase = Phrase::new("read", "reads");
-const DEPTH: Phrase = Phrase::new("深度", "depth");
-const EVIDENCE: Phrase = Phrase::new("证据", "belief");
-const RESULT: Phrase = Phrase::new("结论", "call");
-const CALLED: Phrase = Phrase::new("判成", "called");
-const VOTE: Phrase = Phrase::new("数票", "votes");
-const TIE: Phrase = Phrase::new("平", "tied");
-const REFERENCE: Phrase = Phrase::new("参考", "reference");
-const BAR_CAPTION: Phrase = Phrase::new(
-    "色条长度是该 read 在这一列判给该碱基的概率，同一列四条相加为一",
-    "a bar's length is the share of belief this read gives that base; the four add up to one",
-);
-const CALL_CAPTION: Phrase = Phrase::new(
-    "格子下沿那条短横越长，这条 read 越确定；共识行与参考不同的那一格是候选变异",
-    "a longer underline is a surer read; a consensus letter that differs from the reference is a variant candidate",
-);
+const READS: Phrase = Phrase::asset("phred", "reads");
+const DEPTH: Phrase = Phrase::asset("phred", "depth");
+const EVIDENCE: Phrase = Phrase::asset("phred", "evidence");
+const RESULT: Phrase = Phrase::asset("phred", "result");
+const CALLED: Phrase = Phrase::asset("phred", "called");
+const VOTE: Phrase = Phrase::asset("phred", "vote");
+const TIE: Phrase = Phrase::asset("phred", "tie");
+const REFERENCE: Phrase = Phrase::asset("phred", "reference");
+const BAR_CAPTION: Phrase = Phrase::asset("phred", "bar_caption");
+const CALL_CAPTION: Phrase = Phrase::asset("phred", "call_caption");
 
-const HANDOUT_1: Phrase = Phrase::new(
-    "测序仪不只给出碱基字母，还给出每个碱基的质量值：Q30 对应千分之一的错误率，Q10 对应十分之一。前面各节把字母当作事实，本节还要给出它有多确定。",
-    "A sequencer reports not only bases but a quality for each: Q30 means one error in a thousand, Q10 one in ten. Earlier sections took the letters as fact; this one also states how certain they are.",
-);
-const HANDOUT_2: Phrase = Phrase::new(
-    "按票数判定会出错：两条 read 为 A、一条为 G 即判为 A。但错误率是相乘的：支持的碱基保留 1 减错误率，不支持的三者平分，几条相乘后票多者未必胜出。",
-    "Counting votes goes wrong: two reads say A, one says G, so call A. But error probabilities multiply: the supported base keeps one minus its error rate, the other three share it, and after multiplying, the majority does not always win.",
-);
-const HANDOUT_3: Phrase = Phrase::new(
-    "仍是那张堆叠图：read 为行，位点为列。phase 一节只读字母，本节还读字母后的质量值。两条 Q10 对一条 Q30，可先判断该格判为哪个碱基、可信度多少，再与图对照。",
-    "The same pileup, reads as rows and sites as columns. The phase screen read the letters; this one also reads the quality behind them. Two Q10 reads against one Q30: decide the call and its confidence, then check the figure.",
-);
-
-/// A rectangle the replay repaints.
-#[derive(Component)]
-pub enum Shape {
-    /// Fill of one pileup cell.
-    Cell { read: usize, site: usize },
-    /// The quality underline at the bottom of that cell.
-    Gauge { read: usize, site: usize },
-    /// The bar showing one base's share of the belief.
-    Bar { base: usize },
-    /// The mark under a consensus letter that differs from the reference.
-    Variant { site: usize },
-}
+/// Depths of the two layers the figure names: what the marks are read against,
+/// and the marks.
+const DEPTHS: [f32; 2] = [0.2, 0.4];
 
 /// A piece of text the replay rewrites.
 #[derive(Component)]
@@ -496,7 +473,6 @@ impl Driver for State {
             Board::compute(&Frame::of(self.window, PAGE), self.example().reads.len());
         draw(ctx, self);
     }
-
     fn as_any(&self) -> &dyn std::any::Any {
         self
     }
@@ -555,85 +531,31 @@ fn closing_line(trace: &Trace, example: &Example, lang: Lang) -> String {
 // Drawing
 // ---------------------------------------------------------------------------
 
-/// Spawns the pileup, the consensus row and the belief panel.
+/// Draws the figure and puts its empty text slots on top of it.
+///
+/// Everything measured — the two label rows, every cell, the gauge inside it,
+/// the tracks and the four bars — is `assets/scenes/phred/figure.hxs`. What is
+/// spawned below is the other half of the same picture: letters and numbers that
+/// change with the replay, so they are `Text2d` and `sync` rewrites them. A cell
+/// starts with an empty run because the tick it belongs to may not have arrived.
 fn draw(ctx: &mut BuildCtx, state: &State) {
     let board = state.board;
     let example = state.example();
-    let lang = ctx.lang;
     let sites = example.sites.len();
-    let focal = example.focal;
+    let lang = ctx.lang;
 
-    // Position numbers and the reference row: what the reads are being
-    // compared against.
-    for site in 0..sites {
-        let x = board.column_x(site);
-        Run::new(
-            &example.sites[site].pos.to_string(),
-            Face::Mono,
-            board.small,
-            theme::TEXT_DIM,
-        )
-        .draw(
-            ctx,
-            Vec2::new(x, board.pos_line),
-            Anchor::Center,
-            ViewMarker::Phred,
-        );
-        Run::new(
-            &example.sites[site].reference.to_string(),
-            Face::Mono,
-            board.small,
-            theme::TEXT_SECONDARY,
-        )
-        .draw(
-            ctx,
-            Vec2::new(x, board.ref_line),
-            Anchor::Center,
-            ViewMarker::Phred,
-        );
-    }
-    Run::new(
-        REFERENCE.get(lang),
-        Face::Ui,
-        board.text * 0.75,
-        theme::TEXT_DIM,
-    )
-    .draw(
+    scene_figure::draw(
         ctx,
-        Vec2::new(board.label_x, board.ref_line),
-        Anchor::East,
+        "phred",
+        &vars(state, 0, lang),
         ViewMarker::Phred,
+        &DEPTHS,
     );
 
-    // One row per read: its label, a cell per site it covers, and the score
-    // printed inside that cell.
     for (read, entry) in example.reads.iter().enumerate() {
-        let y = board.read_y(read);
-        let line = board.read_line(read);
-        Run::new(
-            entry.id,
-            Face::Mono,
-            board.small * 1.1,
-            theme::TEXT_SECONDARY,
-        )
-        .draw(
-            ctx,
-            Vec2::new(board.label_x, line),
-            Anchor::East,
-            ViewMarker::Phred,
-        );
         for site in entry.from..=entry.to {
             let x = board.column_x(site);
-            ctx.commands.spawn((
-                Sprite {
-                    color: theme::NEUTRAL,
-                    custom_size: Some(board.cell),
-                    ..default()
-                },
-                Transform::from_xyz(x, y, 1.0),
-                Shape::Cell { read, site },
-                ViewMarker::Phred,
-            ));
+            let line = board.read_line(read);
             Run::new("", Face::Mono, board.number, theme::TEXT).draw(
                 ctx,
                 Vec2::new(x - 24.0, line),
@@ -646,97 +568,18 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
                 Anchor::Center,
                 (Part::CellQ { read, site }, ViewMarker::Phred),
             );
-            ctx.commands.spawn((
-                Sprite {
-                    color: Color::NONE,
-                    custom_size: Some(Vec2::ZERO),
-                    ..default()
-                },
-                Transform::from_xyz(x, board.gauge_y(read), 2.0),
-                Shape::Gauge { read, site },
-                ViewMarker::Phred,
-            ));
         }
     }
 
-    // A hairline, then the consensus row.
-    let left = board.column_x(0) - board.column_gap * 0.45;
-    let right = board.column_x(sites - 1) + board.column_gap * 0.45;
-    ctx.commands.spawn((
-        Sprite {
-            color: theme::TEXT_DIM.with_alpha(0.30),
-            custom_size: Some(Vec2::new(right - left, 1.5)),
-            ..default()
-        },
-        Transform::from_xyz((left + right) * 0.5, board.consensus_line + 30.0, 0.5),
-        ViewMarker::Phred,
-    ));
-    Run::new(
-        CONSENSUS.get(lang),
-        Face::Ui,
-        board.text * 0.85,
-        theme::TEXT_DIM,
-    )
-    .draw(
-        ctx,
-        Vec2::new(board.label_x, board.consensus_line),
-        Anchor::East,
-        ViewMarker::Phred,
-    );
     for site in 0..sites {
-        let x = board.column_x(site);
         Run::new("?", Face::Mono, board.number * 1.15, theme::TEXT_DIM).draw(
             ctx,
-            Vec2::new(x, board.consensus_line),
+            Vec2::new(board.column_x(site), board.consensus_line),
             Anchor::Center,
             (Part::Consensus { site }, ViewMarker::Phred),
         );
-        ctx.commands.spawn((
-            Sprite {
-                color: Color::NONE,
-                custom_size: Some(Vec2::new(board.cell.x * 0.55, 3.0)),
-                ..default()
-            },
-            Transform::from_xyz(x, board.consensus_line - 22.0, 1.0),
-            Shape::Variant { site },
-            ViewMarker::Phred,
-        ));
     }
-    Run::new(
-        CALL_CAPTION.get(lang),
-        Face::Ui,
-        board.text * 0.8,
-        theme::TEXT_DIM,
-    )
-    .draw(
-        ctx,
-        Vec2::new(board.label_x, board.caption_line),
-        Anchor::West,
-        ViewMarker::Phred,
-    );
 
-    // The panel: what is believed at the disputed site, and what a vote says.
-    Run::new(
-        &match lang {
-            Lang::Zh => format!(
-                "第 {} 位 · 参考 {}",
-                example.sites[focal].pos, example.sites[focal].reference
-            ),
-            Lang::En => format!(
-                "site {} · reference {}",
-                example.sites[focal].pos, example.sites[focal].reference
-            ),
-        },
-        Face::Ui,
-        board.text * 0.9,
-        theme::TEXT_DIM,
-    )
-    .draw(
-        ctx,
-        Vec2::new(board.panel_left, board.heading_line),
-        Anchor::West,
-        ViewMarker::Phred,
-    );
     Run::new("", Face::Ui, 24.0, theme::TEXT).draw(
         ctx,
         Vec2::new(board.panel_left, board.verdict_line),
@@ -749,60 +592,17 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
         Anchor::West,
         (Part::Quality, ViewMarker::Phred),
     );
-
-    // Four bars, one per base, with their tracks behind them.
-    for (base, label) in BASES.iter().enumerate() {
-        let y = board.bars[base];
-        let line = board.bar_line(base);
-        Run::new(
-            &label.to_string(),
-            Face::Mono,
-            board.number * 1.05,
-            base_color(*label),
-        )
-        .draw(
-            ctx,
-            Vec2::new(board.bar_label_x, line),
-            Anchor::East,
-            ViewMarker::Phred,
-        );
-        ctx.commands.spawn((
-            Sprite::from_color(
-                theme::mix(theme::BG, theme::TEXT_DIM, 0.16),
-                Vec2::new(board.bar_width, board.bar_height),
-            ),
-            Transform::from_xyz(board.panel_left + board.bar_width * 0.5, y, 0.2),
-            ViewMarker::Phred,
-        ));
-        ctx.commands.spawn((
-            Sprite::from_color(
-                theme::mix(theme::BG, base_color(*label), 0.85),
-                Vec2::ZERO,
-            ),
-            Transform::from_xyz(board.panel_left, y, 0.3),
-            Shape::Bar { base },
-            ViewMarker::Phred,
-        ));
+    for base in 0..BASES.len() {
         Run::new("", Face::Mono, board.number * 0.9, theme::TEXT_SECONDARY).draw(
             ctx,
-            Vec2::new(board.panel_left + board.bar_width + 12.0, line),
+            Vec2::new(
+                board.panel_left + board.bar_width + 12.0,
+                board.bar_line(base),
+            ),
             Anchor::West,
             (Part::BarValue { base }, ViewMarker::Phred),
         );
     }
-    Run::new(
-        BAR_CAPTION.get(lang),
-        Face::Ui,
-        board.text * 0.8,
-        theme::TEXT_DIM,
-    )
-    .draw(
-        ctx,
-        Vec2::new(board.panel_left, board.bar_caption_line),
-        Anchor::West,
-        ViewMarker::Phred,
-    );
-
     Run::new("", Face::Ui, board.text * 0.95, theme::TEXT_SECONDARY).draw(
         ctx,
         Vec2::new(board.panel_left, board.vote_line),
@@ -817,16 +617,246 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
     );
 }
 
+/// The numbers `assets/scenes/phred/figure.hxs` is compiled against.
+///
+/// One statement is the whole pileup: a cell is two corners and a tint, and all
+/// three are things the run decided, so they arrive as three runs. The tint is a
+/// mix — a base colour into the background, faint before its read is folded in
+/// and solid after — and the language does not do arithmetic on a colour, so it
+/// arrives as `#rrggbbaa`. Where a cell is and how big belongs to the file; which
+/// tint belongs to the run.
+fn vars(state: &State, tick: usize, lang: Lang) -> Vars {
+    let board = state.board;
+    let example = state.example();
+    let step = state.trace.step(tick);
+    let sites = example.sites.len();
+    let focal = example.focal;
+    let mut vars = Vars::new();
+
+    at(&mut vars, "label_x", board.label_x);
+    at(&mut vars, "ref_line", board.ref_line);
+    at(&mut vars, "consensus_line", board.consensus_line);
+    at(&mut vars, "caption_line", board.caption_line);
+    at(&mut vars, "panel_left", board.panel_left);
+    at(&mut vars, "bar_caption_line", board.bar_caption_line);
+    at(&mut vars, "heading_line", board.heading_line);
+    at(&mut vars, "small", board.small);
+    at(&mut vars, "tiny", board.text * 0.8);
+    at(&mut vars, "ref_size", board.text * 0.75);
+    at(&mut vars, "label_size", board.text * 0.85);
+    at(&mut vars, "id_size", board.small * 1.1);
+    at(&mut vars, "heading_size", board.text * 0.9);
+    at(&mut vars, "base_size", board.number * 1.05);
+
+    // The hairline under the grid: the same width the cells span, a little past
+    // the first and last column.
+    let left = board.column_x(0) - board.column_gap * 0.45;
+    let right = board.column_x(sites - 1) + board.column_gap * 0.45;
+    at(&mut vars, "rule_l", left);
+    at(&mut vars, "rule_r", right);
+    at(&mut vars, "rule_y", board.consensus_line + 30.0);
+    vars.insert(
+        "rule_tint".to_string(),
+        Var::Word(hex(theme::TEXT_DIM.with_alpha(0.30))),
+    );
+
+    // Position numbers and the reference letters, one run each.
+    let mut pos_at = Vec::with_capacity(sites);
+    let mut pos_label = Vec::with_capacity(sites);
+    let mut ref_at = Vec::with_capacity(sites);
+    let mut ref_label = Vec::with_capacity(sites);
+    for site in 0..sites {
+        let x = board.column_x(site);
+        pos_at.push((x, board.pos_line));
+        pos_label.push(example.sites[site].pos.to_string());
+        ref_at.push((x, board.ref_line));
+        ref_label.push(example.sites[site].reference.to_string());
+    }
+    vars.insert("pos_at".to_string(), Var::Points(pos_at));
+    vars.insert("pos_label".to_string(), Var::Texts(pos_label));
+    vars.insert("ref_at".to_string(), Var::Points(ref_at));
+    vars.insert("ref_label".to_string(), Var::Texts(ref_label));
+
+    // One read label per row, right-aligned on the row's first chip.
+    let mut read_at = Vec::with_capacity(example.reads.len());
+    let mut read_id = Vec::with_capacity(example.reads.len());
+    for (read, entry) in example.reads.iter().enumerate() {
+        read_at.push((board.label_x, board.read_line(read)));
+        read_id.push(entry.id.to_string());
+    }
+    vars.insert("read_at".to_string(), Var::Points(read_at));
+    vars.insert("read_id".to_string(), Var::Texts(read_id));
+
+    // The cells and the gauge inside each: one entry per (read, site) the read
+    // reaches, in reading order.
+    let (half_x, half_y) = (board.cell.x * 0.5, board.cell.y * 0.5);
+    let mut cell_a = Vec::new();
+    let mut cell_b = Vec::new();
+    let mut cell_fill = Vec::new();
+    let mut gauge_a = Vec::new();
+    let mut gauge_b = Vec::new();
+    let mut gauge_fill = Vec::new();
+    for (read, entry) in example.reads.iter().enumerate() {
+        let y = board.read_y(read);
+        let gauge_y = board.gauge_y(read);
+        for site in entry.from..=entry.to {
+            let call = example
+                .call(read, site)
+                .expect("a cell exists only where its read reaches");
+            let tint = base_color(call.base);
+            let x = board.column_x(site);
+            cell_a.push((x - half_x, y - half_y));
+            cell_b.push((x + half_x, y + half_y));
+            cell_fill.push(hex(if folded(tick, read) {
+                theme::mix(theme::BG, tint, 0.30)
+            } else {
+                theme::mix(theme::BG, tint, 0.10)
+            }));
+            let share = (f32::from(call.q) / 40.0).clamp(0.08, 1.0);
+            let half = board.cell.x * 0.82 * share * 0.5;
+            gauge_a.push((x - half, gauge_y - 1.25));
+            gauge_b.push((x + half, gauge_y + 1.25));
+            gauge_fill.push(hex(if folded(tick, read) {
+                tint
+            } else {
+                tint.with_alpha(0.30)
+            }));
+        }
+    }
+    vars.insert("cell_a".to_string(), Var::Points(cell_a));
+    vars.insert("cell_b".to_string(), Var::Points(cell_b));
+    vars.insert("cell_fill".to_string(), Var::Words(cell_fill));
+    vars.insert("gauge_a".to_string(), Var::Points(gauge_a));
+    vars.insert("gauge_b".to_string(), Var::Points(gauge_b));
+    vars.insert("gauge_fill".to_string(), Var::Words(gauge_fill));
+
+    // The mark under a consensus letter that differs from the reference. Only
+    // the differing sites are in the run, so a site that agrees has nothing to
+    // draw and no statement is produced for it.
+    let mut var_a = Vec::new();
+    let mut var_b = Vec::new();
+    for site in 0..sites {
+        let differs = matches!(step.picks[site], Some(pick) if pick != example.sites[site].reference);
+        if !differs {
+            continue;
+        }
+        let x = board.column_x(site);
+        let half = board.cell.x * 0.55 * 0.5;
+        let y = board.consensus_line - 22.0;
+        var_a.push((x - half, y - 1.5));
+        var_b.push((x + half, y + 1.5));
+    }
+    vars.insert("var_a".to_string(), Var::Points(var_a));
+    vars.insert("var_b".to_string(), Var::Points(var_b));
+
+    // The four tracks and the four bars: a bar grows out of its track's left
+    // end, so both start at the panel's left edge.
+    let half_bar = board.bar_height * 0.5;
+    let mut track_a = Vec::with_capacity(BASES.len());
+    let mut track_b = Vec::with_capacity(BASES.len());
+    let mut bar_a = Vec::with_capacity(BASES.len());
+    let mut bar_b = Vec::with_capacity(BASES.len());
+    let mut bar_fill = Vec::with_capacity(BASES.len());
+    let mut base_at = Vec::with_capacity(BASES.len());
+    let mut base_label = Vec::with_capacity(BASES.len());
+    let mut base_tint = Vec::with_capacity(BASES.len());
+    for (base, label) in BASES.iter().enumerate() {
+        let y = board.bars[base];
+        let width = (board.bar_width as f64 * step.posterior[base]) as f32;
+        track_a.push((board.panel_left, y - half_bar));
+        track_b.push((board.panel_left + board.bar_width, y + half_bar));
+        bar_a.push((board.panel_left, y - half_bar));
+        bar_b.push((board.panel_left + width.max(0.0), y + half_bar));
+        bar_fill.push(hex(theme::mix(theme::BG, base_color(*label), 0.85)));
+        base_at.push((board.bar_label_x, board.bar_line(base)));
+        base_label.push(label.to_string());
+        base_tint.push(hex(base_color(*label)));
+    }
+    vars.insert("track_a".to_string(), Var::Points(track_a));
+    vars.insert("track_b".to_string(), Var::Points(track_b));
+    vars.insert(
+        "track_fill".to_string(),
+        Var::Word(hex(theme::mix(theme::BG, theme::TEXT_DIM, 0.16))),
+    );
+    vars.insert("bar_a".to_string(), Var::Points(bar_a));
+    vars.insert("bar_b".to_string(), Var::Points(bar_b));
+    vars.insert("bar_fill".to_string(), Var::Words(bar_fill));
+    vars.insert("base_at".to_string(), Var::Points(base_at));
+    vars.insert("base_label".to_string(), Var::Texts(base_label));
+    vars.insert("base_tint".to_string(), Var::Words(base_tint));
+
+    // The panel's own heading names the disputed site and what the reference
+    // has there; it is fixed for an example, so it lives with the drawing.
+    let site = &example.sites[focal];
+    vars.insert(
+        "heading".to_string(),
+        Var::Text(match lang {
+            Lang::Zh => format!("第 {} 位 · 参考 {}", site.pos, site.reference),
+            Lang::En => format!("site {} · reference {}", site.pos, site.reference),
+        }),
+    );
+    vec![
+        ("ref_word", REFERENCE),
+        ("consensus_word", CONSENSUS),
+        ("call_caption", CALL_CAPTION),
+        ("bar_caption", BAR_CAPTION),
+    ]
+    .into_iter()
+    .for_each(|(name, phrase)| {
+        vars.insert(name.to_string(), Var::Text(phrase.get(lang).to_owned()));
+    });
+    vars
+}
+
+/// One number under the name the file spells it with.
+fn at(vars: &mut Vars, name: &str, value: f32) {
+    vars.insert(name.to_string(), Var::Num(value));
+}
+
+/// A colour as the file writes one: `#rrggbbaa`, eight bits a channel.
+///
+/// The language's colour token is eight bits wide, which is the one place this
+/// screen's tints are rounded: the mix is computed in `f32` and quantised here.
+fn hex(color: Color) -> String {
+    crate::ink::tone(color).hex()
+}
+
+/// A number for "the run behind this picture", for deciding when to rebuild it.
+///
+/// The figure changes with the tick — a cell's tint, a gauge's length, a bar's
+/// share — so the tick is in here, along with the example and the language that
+/// change its words. The board's own numbers are in it because a resized window
+/// moves every mark without moving the run.
+fn stamp(state: &State, tick: usize, lang: Lang) -> u64 {
+    let board = state.board;
+    let numbers = [
+        board.label_x,
+        board.ref_line,
+        board.read_gap,
+        board.cell.x,
+        board.cell.y,
+        board.consensus_line,
+        board.panel_left,
+        board.bar_width,
+        board.bars[0],
+    ]
+    .map(|value| value.to_bits() as u64);
+    scene_figure::fingerprint(
+        [tick as u64, state.revision, matches!(lang, Lang::En) as u64]
+            .into_iter()
+            .chain(numbers),
+    )
+}
+
 /// Repaints the cells, the consensus row and the belief panel for this tick.
 pub fn sync(
     demo: Res<Demo>,
     playback: Res<Playback>,
     loc: Res<Loc>,
-    mut shapes: Query<(&Shape, &mut Sprite, &mut Transform)>,
-    mut parts: Query<
-        (&Part, &mut Text2d, &mut TextColor, &mut Transform),
-        Without<Shape>,
-    >,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut figures: Query<(&scene_figure::FigurePart, &mut Mesh2d)>,
+    mut parts: Query<(&Part, &mut Text2d, &mut TextColor, &mut Transform)>,
+    mut drawn: Local<Option<u64>>,
 ) {
     let Some(state) = demo.driver::<State>() else {
         return;
@@ -838,46 +868,17 @@ pub fn sync(
     let lang = loc.lang;
     let step = trace.step(tick);
 
-    for (shape, mut sprite, mut transform) in &mut shapes {
-        match *shape {
-            Shape::Cell { read, site } => {
-                let call = example
-                    .call(read, site)
-                    .expect("a cell exists only where its read reaches");
-                let color = base_color(call.base);
-                sprite.color = if folded(tick, read) {
-                    theme::mix(theme::BG, color, 0.30)
-                } else {
-                    theme::mix(theme::BG, color, 0.10)
-                };
-            }
-            Shape::Gauge { read, site } => {
-                let call = example
-                    .call(read, site)
-                    .expect("a gauge exists only where its read reaches");
-                let share = (f32::from(call.q) / 40.0).clamp(0.08, 1.0);
-                sprite.custom_size = Some(Vec2::new(board.cell.x * 0.82 * share, 2.5));
-                sprite.color = if folded(tick, read) {
-                    base_color(call.base)
-                } else {
-                    base_color(call.base).with_alpha(0.30)
-                };
-                transform.translation.x = board.column_x(site);
-            }
-            Shape::Bar { base } => {
-                let chance = step.posterior[base];
-                let width = (board.bar_width as f64 * chance) as f32;
-                sprite.custom_size = Some(Vec2::new(width.max(0.0), board.bar_height));
-                transform.translation.x = board.panel_left + width * 0.5;
-            }
-            Shape::Variant { site } => {
-                let differs = match step.picks[site] {
-                    Some(pick) => pick != example.sites[site].reference,
-                    None => false,
-                };
-                sprite.color = if differs { theme::WARM } else { Color::NONE };
-            }
-        }
+    // `sync` runs sixty times a second and the replay does not: the figure is
+    // recompiled only when the tick, the example or the window behind it moved.
+    let id = stamp(state, tick, lang);
+    if *drawn != Some(id) {
+        *drawn = Some(id);
+        scene_figure::rebind(
+            &mut meshes,
+            &mut figures,
+            "phred",
+            &vars(state, tick, lang),
+        );
     }
 
     for (part, mut text, mut color, mut transform) in &mut parts {
@@ -1176,6 +1177,119 @@ mod tests {
         assert!(line.contains("只有一条 read"), "{line}");
         assert!(line.contains("Q30"), "{line}");
         assert_eq!(demo.stats(end, Lang::Zh)[1], "深度 1");
+    }
+
+    /// The whole pileup — rows, cells, gauges, tracks, bars — is
+    /// `assets/scenes/phred/figure.hxs`, and this is the contract between the
+    /// two halves: the file asks for names, the scene supplies them, and the two
+    /// layers come back with the marks in the order the file wrote them.
+    ///
+    /// `scene_figure::compile` panics on an unbound name, so a file that asks for
+    /// something the scene stopped handing over fails here rather than on screen.
+    #[test]
+    fn the_whole_pileup_is_a_figure_the_scene_can_fill() {
+        let state = State::new(&Options::default());
+        let example = phred::EXAMPLES[0];
+        let cells: usize = example
+            .reads
+            .iter()
+            .map(|entry| entry.to - entry.from + 1)
+            .sum();
+        let rects = |items: &[helixsvg::Item]| {
+            items
+                .iter()
+                .filter(|item| matches!(item, helixsvg::Item::Rect { .. }))
+                .count()
+        };
+        for lang in [Lang::Zh, Lang::En] {
+            let figure = crate::scene_figure::compile("phred", &vars(&state, 0, lang));
+            let texts: Vec<&str> = figure
+                .items
+                .iter()
+                .filter_map(|item| match item {
+                    helixsvg::Item::Text { text, .. } => Some(text.as_str()),
+                    _ => None,
+                })
+                .collect();
+            // The rows above the cells: positions and the reference.
+            assert!(texts.contains(&"41"), "{texts:?}");
+            assert!(texts.contains(&"45"), "{texts:?}");
+            let reference = example.sites[0].reference.to_string();
+            assert!(texts.iter().any(|text| *text == reference), "{texts:?}");
+            // The panel's heading, and the labels that name the bases.
+            assert!(
+                texts
+                    .iter()
+                    .any(|text| text
+                        .contains(&example.sites[example.focal].pos.to_string())),
+                "{texts:?}"
+            );
+            for base in BASES {
+                let base = base.to_string();
+                assert!(texts.iter().any(|text| *text == base), "{base} 不在标签里");
+            }
+            // The words are the scene's, in the language on screen.
+            assert!(texts.contains(&REFERENCE.get(lang)), "{texts:?}");
+            assert!(texts.contains(&CALL_CAPTION.get(lang)), "{texts:?}");
+
+            let layers = figure.layers();
+            assert_eq!(layers.len(), 2, "the file names two layers");
+            // Under the marks: the four tracks.
+            assert_eq!(rects(layers[0]), 4);
+            // Over them: a cell and a gauge per read-site, four bars, and a mark
+            // under every consensus letter that disagrees (none at tick zero).
+            assert_eq!(rects(layers[1]), cells * 2 + 4, "{lang:?}");
+        }
+    }
+
+    /// Every word this scene prints is a key in `assets/scenes/phred/copy.*.txt`.
+    #[test]
+    fn every_string_this_scene_asks_for_is_in_its_files() {
+        let phrases = [
+            META.name,
+            META.subtitle,
+            META.tagline,
+            CONSENSUS,
+            READS,
+            DEPTH,
+            EVIDENCE,
+            RESULT,
+            CALLED,
+            VOTE,
+            TIE,
+            REFERENCE,
+            BAR_CAPTION,
+            CALL_CAPTION,
+        ];
+        for phrase in phrases {
+            assert!(
+                phrase.is_asset(),
+                "phred's copy lives in assets/scenes/phred"
+            );
+            for lang in [Lang::Zh, Lang::En] {
+                assert!(
+                    phrase.resolved(lang).is_some(),
+                    "a key in copy.{} is missing",
+                    match lang {
+                        Lang::Zh => "zh.txt",
+                        Lang::En => "en.txt",
+                    }
+                );
+            }
+        }
+        let handout = crate::copy::handout(Scene::Phred).expect("phred is registered");
+        assert_eq!(handout.len(), 3, "three paragraphs");
+    }
+
+    /// A tick moves the picture: the figure is recompiled when the stamp moves,
+    /// and the stamp has to see the tick even when no number in the panel does.
+    #[test]
+    fn a_tick_moves_the_picture() {
+        let state = State::new(&Options::default());
+        let end = state.timeline_len() - 1;
+        assert_ne!(stamp(&state, 0, Lang::Zh), stamp(&state, end, Lang::Zh));
+        // The phase under the pointer is not part of the picture's identity.
+        assert_eq!(stamp(&state, 0, Lang::Zh), stamp(&state, 0, Lang::Zh));
     }
 
     #[test]
