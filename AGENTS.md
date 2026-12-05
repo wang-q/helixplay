@@ -39,10 +39,13 @@
   能在这个 crate 里测的东西不要放到 UI 里测。离线轨迹工具是这一包的 `examples/trace.rs`，
   它只用 `clap` 这条 dev-dependency，`[dependencies]` 仍然是空的。
 - `crates/helixsvg`：**图形语言，不依赖 Bevy，也不依赖本仓库**。DSL 解析、IR、SVG 写出端、
-  `math` 那一条到排版引擎的桥（`ratex`），外加命令行 `hxs`（`.fig` → `.svg` / `.html`）。
+  `math` 那一条到排版引擎的桥（`ratex`），外加命令行 `hxs`（`.hxs` → `.svg` / `.html`）。
   规格是 `docs/HELIXSVG.md`，改语法先改它。名字里没有 `helixplay` 是故意的：这套东西是通用的，
   本项目的 51 屏只是第一个用户，别往里加"场景""crate 内约定"这类只对这里有意义的规则。
   依赖只有排版引擎与 `clap`（后者只在 `cli` 特性下、只给 `hxs` 用）。
+  改语法或改 `svg.rs` 之后先跑 `cargo test -p helixsvg`：`tests/golden/` 里是逐字节基准
+  （一张管布局 `tree.hxs`、一张管写出端 `primer.hxs`），变了会指到第一个不同的行。确认是有意
+  的改动才用 `hxs` 重出那一份，别手改；新样例没配基准会被集合相等那条测试拦下。
 - `crates/helixplay-app`：Bevy 2D 视图、HUD、输入、时间段回放、截图。只做"怎么显示"。
 
 **边界判据**：能不能在没有窗口、没有 GPU 的情况下断言它对不对。能，就属于 core 或 helixsvg。
@@ -226,7 +229,7 @@
 
 - 界面外壳文案（帮助、画廊、提示行）走 `loc.rs` 的 `Key`；场景文案是场景文件里的
   `Phrase`，`Phrase::new` 在编译期就拒绝空的一半。两种都有测试兜底。
-- 字体内嵌 Noto Sans SC 子集，由 `python tools/make_font_subset.py` 从源码与 `.fig` 的
+- 字体内嵌 Noto Sans SC 子集，由 `python tools/make_font_subset.py` 从源码与 `.hxs` 的
   字符集生成，同一次还会写出 `assets/fonts/metrics.tsv`（字宽与升降部）。
   **改了文案或图里的字（新增汉字/符号）后要重新生成**，否则缺字，而且 `helixsvg` 会退回
   "按一个全角字宽估"。

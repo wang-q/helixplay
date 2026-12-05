@@ -5,20 +5,23 @@
 //! on the first frame; the reading order (inner ring, middle, outer, then the
 //! band) is said in the line under the wheel rather than performed, because a
 //! lookup revealed in four steps is still one lookup. This file owns the wheel
-//! geometry, the amino-acid card, the commentary and the drawing.
+//! geometry, the amino-acid card, the commentary and the labels; the picture
+//! itself is a `helixsvg` figure — 109 `Item::Wedge`s in one mesh — so the ring
+//! is drawn by the same code that writes an exported SVG.
 
 use std::f32::consts::TAU;
 
-use bevy::asset::RenderAssetUsages;
-use bevy::mesh::{Indices, Mesh, Mesh2d, PrimitiveTopology};
+use bevy::mesh::Mesh2d;
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
 use bevy::sprite_render::{ColorMaterial, MeshMaterial2d};
 use helixplay_core::amino::SideChain;
 use helixplay_core::codon::{Base, Codon, Group, codon_count, spans};
+use helixsvg::{Figure, Item};
 
 use crate::cli::Options;
 use crate::figure::Style;
+use crate::ink;
 use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Phrase};
 use crate::scene::{BuildCtx, Demo, Driver, Knob, Meta, Phase, Scene, ViewMarker};
@@ -352,6 +355,7 @@ impl Driver for State {
         render(
             ctx.commands,
             self.wheel,
+            self.codon,
             ctx.mono,
             ctx.meshes,
             ctx.materials,
@@ -410,9 +414,6 @@ pub const RING_BOUNDS: [(f32, f32); 4] = [
 
 /// Share of a wedge's angle left empty so neighbouring wedges read apart.
 const WEDGE_GAP: f32 = 0.10;
-
-/// Angular step used to approximate an arc, in radians.
-const ARC_STEP: f32 = 0.06;
 
 /// Side-chain classes, in the order the colour key lists them. The labels are
 /// the ones the amino-acid card uses, so a swatch can be read off the figure.
@@ -531,6 +532,9 @@ impl Wheel {
     }
 
     /// One wedge spanning `len` slots, so a run of codons reads as one block.
+    ///
+    /// Bearings run clockwise from twelve o'clock; the IR runs counter-clockwise
+    /// from three, so both ends turn by `90 − bearing` and swap.
     pub fn wedge_range(&self, ring: usize, start: usize, len: usize) -> Wedge {
         let (inner, outer) = self.ring_radii(ring);
         let step = TAU / Self::slots(ring) as f32;
@@ -539,18 +543,11 @@ impl Wheel {
         // that is what lets adjacent codons of one family share a single piece.
         let from = start as f32 * step + half_gap;
         let to = (start + len) as f32 * step - half_gap;
-        let steps = (((to - from) / ARC_STEP).ceil() as usize).max(1);
-        let mut edge_outer = Vec::with_capacity(steps + 1);
-        let mut edge_inner = Vec::with_capacity(steps + 1);
-        for step in 0..=steps {
-            let t = step as f32 / steps as f32;
-            let bearing = from + (to - from) * t;
-            edge_outer.push(self.polar(bearing, outer / self.radius));
-            edge_inner.push(self.polar(bearing, inner / self.radius));
-        }
         Wedge {
-            outer: edge_outer,
-            inner: edge_inner,
+            inner,
+            outer,
+            from: 90.0 - to.to_degrees(),
+            to: 90.0 - from.to_degrees(),
         }
     }
 
@@ -614,13 +611,21 @@ impl Key {
     }
 }
 
-/// A ring edge pair, ready to be triangulated into a strip.
-#[derive(Clone, Debug)]
+/// One block of the wheel: an annular sector, in the figure layer's terms.
+///
+/// The wheel is drawn through `helixsvg`'s IR, so a block is what the language
+/// calls a `wedge`: two radii and a pair of angles, not a list of sampled
+/// points. The renderer does the sampling, once, in `ink`.
+#[derive(Clone, Copy, Debug)]
 pub struct Wedge {
-    /// Points along the outer radius.
-    pub outer: Vec<Vec2>,
-    /// Points along the inner radius, same bearings.
-    pub inner: Vec<Vec2>,
+    /// Inner radius, in world units.
+    pub inner: f32,
+    /// Outer radius.
+    pub outer: f32,
+    /// Start angle in degrees, counter-clockwise (the IR's convention).
+    pub from: f32,
+    /// End angle in degrees, counter-clockwise.
+    pub to: f32,
 }
 
 /// Which ring and slot a point landed on.
@@ -736,23 +741,24 @@ mod wheel_tests {
     fn wedges_never_overlap_and_cover_the_ring() {
         let wheel = wheel();
         let (inner, outer) = wheel.ring_radii(1);
-        let mut covered = 0.0;
+        let mut previous_from = None;
         for slot in 0..Wheel::slots(1) {
             let wedge = wheel.wedge_range(1, slot, 1);
-            assert!(wedge.outer.len() >= 4);
-            assert_eq!(wedge.outer.len(), wedge.inner.len());
-            for point in wedge.outer.iter() {
-                let radius = (*point - wheel.center).length();
-                assert!((radius - outer).abs() < 0.01);
+            assert!((wedge.inner - inner).abs() < 0.01);
+            assert!((wedge.outer - outer).abs() < 0.01);
+            // Bearings grow clockwise, the IR's angles grow counter-clockwise:
+            // a block is still `from < to`, and the next slot sits *below* it.
+            // The gap between neighbours is what makes each codon read alone.
+            assert!(wedge.from < wedge.to, "角度要顺着环走：{wedge:?}");
+            if let Some(end) = previous_from {
+                assert!(
+                    wedge.to < end - 1e-3,
+                    "两块之间要留缝：{} 不比 {end} 低",
+                    wedge.to
+                );
             }
-            for point in wedge.inner.iter() {
-                let radius = (*point - wheel.center).length();
-                assert!((radius - inner).abs() < 0.01);
-            }
-            let span = (wedge.outer.last().unwrap().x - wedge.outer[0].x).abs();
-            covered += span;
+            previous_from = Some(wedge.from);
         }
-        assert!(covered > 0.0);
     }
 
     #[test]
@@ -812,16 +818,17 @@ const INK: Color = Color::srgb(0.03, 0.04, 0.06);
 /// How far an unlit wedge is pulled towards the background.
 const UNLIT: f32 = 0.70;
 
-/// One wedge of the wheel.
+/// The single mesh the whole wheel is painted into.
+///
+/// The codon and the build revision are kept beside the handle so `sync` can
+/// skip the repaint when neither moved — the same trick `taxonomy` uses with
+/// its `tick`.
 #[derive(Component)]
-pub struct WedgeSlot {
-    /// Ring index, `0` = first base.
-    pub ring: usize,
-    /// First slot the wedge covers.
-    pub slot: usize,
-    /// How many slots it covers: `1` everywhere but the amino-acid band, where
-    /// adjacent codons of one family are merged into a single block.
-    pub len: usize,
+pub struct WheelDrawn {
+    /// The codon the mesh was painted for.
+    codon: Codon,
+    /// Which build the mesh belongs to.
+    revision: u64,
 }
 
 /// The label sitting on a wedge.
@@ -923,62 +930,47 @@ fn render_key(commands: &mut Commands, key: Key, font: &Handle<Font>, lang: Lang
     }
 }
 
-/// Spawns the wheel: one mesh and one label per wedge.
+/// Spawns the wheel: one mesh for the whole picture, plus one label per wedge.
+///
+/// The picture is a `helixsvg` figure — every block is an `Item::Wedge` — so
+/// the ring is drawn by the same code that writes the exported SVG. One mesh
+/// rather than one per block: the wheel used to spawn 109 `Mesh2d` entities
+/// with 109 materials, and recolouring them meant a material write each.
 fn render(
     commands: &mut Commands,
     wheel: Wheel,
+    codon: Codon,
     mono: &Handle<Font>,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<ColorMaterial>,
 ) {
-    let mut painter = Painter {
-        wheel,
-        mono,
-        meshes,
-        materials,
-    };
+    // A block's fill is per-vertex, so the material only has to be white.
+    let material = materials.add(ColorMaterial::from_color(Color::WHITE));
+    commands.spawn((
+        Mesh2d(meshes.add(ink::mesh(&wheel_figure(&wheel, codon)))),
+        MeshMaterial2d(material),
+        Transform::from_xyz(0.0, 0.0, 0.0),
+        WheelDrawn {
+            codon,
+            revision: u64::MAX,
+        },
+        ViewMarker::Codon,
+    ));
+
     for (ring, slot, len) in wedges() {
-        painter.spawn(commands, ring, slot, len);
-    }
-}
-
-/// Everything a block needs besides the entity itself, kept together so the
-/// per-block routine stays a plain `(ring, slot, len)` call.
-struct Painter<'a> {
-    wheel: Wheel,
-    mono: &'a Handle<Font>,
-    meshes: &'a mut Assets<Mesh>,
-    materials: &'a mut Assets<ColorMaterial>,
-}
-
-impl Painter<'_> {
-    /// One block of the wheel: fill plus its single label.
-    fn spawn(&mut self, commands: &mut Commands, ring: usize, slot: usize, len: usize) {
-        let wedge = self.wheel.wedge_range(ring, slot, len);
-        let material = self
-            .materials
-            .add(ColorMaterial::from_color(theme::NEUTRAL));
-        commands.spawn((
-            Mesh2d(self.meshes.add(wedge_mesh(&wedge))),
-            MeshMaterial2d(material),
-            Transform::from_xyz(0.0, 0.0, ring as f32),
-            WedgeSlot { ring, slot, len },
-            ViewMarker::Codon,
-        ));
-
-        let center = self.wheel.span_center(ring, slot, len);
+        let center = wheel.span_center(ring, slot, len);
         // Only the four first-base letters stay upright; every finer ring reads
         // along its radius, the way the printed wheel does.
         let rotation = if ring >= 1 {
-            self.wheel.span_rotation(ring, slot, len)
+            wheel.span_rotation(ring, slot, len)
         } else {
             Quat::IDENTITY
         };
         commands.spawn((
             Text2d::new(label_text(ring, slot)),
             TextFont {
-                font: self.mono.clone().into(),
-                font_size: self.wheel.label_size(ring).into(),
+                font: mono.clone().into(),
+                font_size: wheel.label_size(ring).into(),
                 ..default()
             },
             TextColor(theme::TEXT),
@@ -990,29 +982,59 @@ impl Painter<'_> {
     }
 }
 
+/// The wheel as a figure: one annular sector per block, coloured by the codon.
+///
+/// The centre disk the rings leave empty is background, not a block, so it is
+/// not drawn at all — the scene is dark behind it.
+fn wheel_figure(wheel: &Wheel, codon: Codon) -> Figure {
+    let items: Vec<Item> = wedges()
+        .into_iter()
+        .map(|(ring, slot, len)| {
+            let wedge = wheel.wedge_range(ring, slot, len);
+            let lit = is_lit(ring, slot, len, codon);
+            Item::Wedge {
+                center: helixsvg::P::new(wheel.center.x, wheel.center.y),
+                inner: wedge.inner,
+                outer: wedge.outer,
+                from: wedge.from,
+                to: wedge.to,
+                style: ink::fill(fill(ring, slot, lit)),
+            }
+        })
+        .collect();
+    let outer = wheel.ring_radii(RINGS - 1).1;
+    Figure {
+        items,
+        names: Default::default(),
+        bounds: helixsvg::Bounds {
+            min: helixsvg::P::new(wheel.center.x - outer, wheel.center.y - outer),
+            max: helixsvg::P::new(wheel.center.x + outer, wheel.center.y + outer),
+        },
+    }
+}
+
 /// Repaints the wheel when the codon or the build changes.
 pub fn sync(
     demo: Res<Demo>,
-    wedges: Query<(&WedgeSlot, &MeshMaterial2d<ColorMaterial>)>,
+    mut drawn: Query<(&mut Mesh2d, &mut WheelDrawn)>,
     mut labels: Query<(&WedgeLabel, &mut TextColor)>,
-    mut materials: ResMut<Assets<ColorMaterial>>,
+    mut meshes: ResMut<Assets<Mesh>>,
     mut painted: Local<Option<(Codon, u64)>>,
 ) {
     let Some(state) = demo.driver::<State>() else {
         return;
     };
     let codon = state.codon;
-    let state = (codon, state.revision);
-    if *painted == Some(state) {
+    let key = (codon, state.revision);
+    if *painted == Some(key) {
         return;
     }
-    *painted = Some(state);
+    *painted = Some(key);
 
-    for (wedge, material_handle) in &wedges {
-        let lit = is_lit(wedge.ring, wedge.slot, wedge.len, codon);
-        if let Some(mut material) = materials.get_mut(&material_handle.0) {
-            material.color = fill(wedge.ring, wedge.slot, lit);
-        }
+    for (mut mesh, mut marker) in &mut drawn {
+        ink::repaint(&mut meshes, &mut mesh.0, &wheel_figure(&state.wheel, codon));
+        marker.codon = codon;
+        marker.revision = key.1;
     }
     for (label, mut color) in &mut labels {
         let lit = is_lit(label.ring, label.slot, label.len, codon);
@@ -1082,35 +1104,6 @@ fn label_text(ring: usize, slot: usize) -> String {
         1 | 2 => Base::ALL[slot % 4].letter().to_string(),
         _ => Codon::from_index(slot).amino().triplet().to_string(),
     }
-}
-
-/// Triangulates a ring segment as a strip between its two edges.
-fn wedge_mesh(wedge: &Wedge) -> Mesh {
-    let count = wedge.outer.len();
-    let mut positions = Vec::with_capacity(count * 2);
-    for (outer, inner) in wedge.outer.iter().zip(wedge.inner.iter()) {
-        positions.push([outer.x, outer.y, 0.0]);
-        positions.push([inner.x, inner.y, 0.0]);
-    }
-    let mut indices = Vec::with_capacity((count - 1) * 6);
-    for step in 0..count.saturating_sub(1) {
-        let base = (step * 2) as u32;
-        indices.extend_from_slice(&[
-            base,
-            base + 1,
-            base + 2,
-            base + 2,
-            base + 1,
-            base + 3,
-        ]);
-    }
-    let mut mesh = Mesh::new(
-        PrimitiveTopology::TriangleList,
-        RenderAssetUsages::default(),
-    );
-    mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, positions);
-    mesh.insert_indices(Indices::U32(indices));
-    mesh
 }
 
 #[cfg(test)]
@@ -1234,16 +1227,23 @@ mod draw_tests {
         assert_eq!(blocks(AminoAcid::Stop), vec![(10, 2), (14, 1)]);
     }
 
+    /// A block's angles are what the figure layer draws from, so the geometry
+    /// test lives on them: the strip's own vertices are `ink`'s business, and
+    /// `ink` tests that separately (`a_wedge_is_a_strip_with_no_vertex_at_its_centre`).
     #[test]
-    fn a_wedge_mesh_has_two_vertices_per_sample() {
+    fn a_wedge_keeps_its_ring_and_turns_the_right_way() {
         let wheel = wheel();
         let wedge = wheel.wedge_range(2, 0, 1);
-        let mesh = wedge_mesh(&wedge);
-        assert_eq!(
-            mesh.count_vertices(),
-            wedge.outer.len() * 2,
-            "strip vertices are outer/inner pairs"
-        );
+        let (inner, outer) = wheel.ring_radii(2);
+        assert!((wedge.inner - inner).abs() < 0.01);
+        assert!((wedge.outer - outer).abs() < 0.01);
+        // Bearing grows clockwise from twelve; the IR's angle grows
+        // counter-clockwise from three. Slot 0 sits just after twelve o'clock,
+        // so its IR span is a sliver under 90°.
+        let step = 360.0 / Wheel::slots(2) as f32;
+        let gap = step * WEDGE_GAP * 0.5;
+        assert!((wedge.to - (90.0 - gap)).abs() < 1e-3, "{wedge:?}");
+        assert!((wedge.from - (90.0 - step + gap)).abs() < 1e-3, "{wedge:?}");
     }
 
     #[test]
@@ -1251,18 +1251,10 @@ mod draw_tests {
         let wheel = wheel();
         let wide = wheel.wedge_range(RINGS - 1, 16, 4);
         let one = wheel.wedge_range(RINGS - 1, 16, 1);
-        let bearing = |point: Vec2| {
-            (point - wheel.center)
-                .x
-                .atan2((point - wheel.center).y)
-                .rem_euclid(std::f32::consts::TAU)
-        };
-        let sweep = |wedge: &Wedge| {
-            bearing(*wedge.outer.last().unwrap()) - bearing(wedge.outer[0])
-        };
+        let sweep = |wedge: &Wedge| (wedge.to - wedge.from).to_radians();
         let one_sweep = sweep(&one);
         let step = std::f32::consts::TAU / Wheel::slots(RINGS - 1) as f32;
-        // Four slots in one strip: the inter-slot gap shows up only at the two
+        // Four slots in one block: the inter-slot gap shows up only at the two
         // outer edges, so the block is three plain slots plus one gapped slot.
         let expected = 3.0 * step + one_sweep;
         assert!(
@@ -1271,13 +1263,8 @@ mod draw_tests {
             sweep(&wide)
         );
         let (inner, outer) = wheel.ring_radii(RINGS - 1);
-        for point in wide.outer.iter().chain(wide.inner.iter()) {
-            let radius = (*point - wheel.center).length();
-            assert!(
-                radius >= inner - 0.01 && radius <= outer + 0.01,
-                "strip leaves its ring"
-            );
-        }
+        assert!((wide.inner - inner).abs() < 0.01);
+        assert!((wide.outer - outer).abs() < 0.01);
     }
 
     #[test]

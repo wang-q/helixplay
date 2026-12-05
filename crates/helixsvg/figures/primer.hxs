@@ -1,0 +1,43 @@
+// 语法样例：每种语句、每个键各来一次。
+//
+// `tree.hxs` 证明布局（Newick 推坐标），这一张证明**写出端**：几何、颜色、线型、
+// 文本锚、公式的 display / inline、`group` 的变换，各占一格。它的输出被
+// `tests/golden/primer.svg` 锁住——改语法或改 `svg.rs`，diff 立刻出现在那边。
+
+style rule  = stroke=border width=1 dash=4,3;
+style frame = stroke=accent width=1.4 cap=round;
+
+// 矩形与圆：圆角、填充、描边各一个来源
+rect (20, 70) (200, 165) radius=8 style=rule;
+circle (60, 118) r=22 fill=track stroke=accent width=1.2;
+circle (60, 118) r=3 fill=warm;
+
+// 闭合折线：三点围一块半透明的面
+line (230, 70) (330, 70) (280, 160) close fill=paper opacity=0.25 stroke=text_dim width=1;
+
+// 三次贝塞尔：四个点都给
+curve (230, 170) (255, 215) (300, 140) (335, 185) stroke=text_secondary width=1.2;
+
+// 圆弧：四分之一圈，逆时针从 0° 到 90°
+arc center=(40, 30) r=28 from=0 to=90 stroke=match width=1.4;
+
+// 环形扇区：两条弧夹一圈带子（轮盘、进度环都是这个东西）。
+// 非凸，所以它有自己的一条：填充按带子三角化，不能从端点扇开
+wedge center=(120, 60) inner=18 outer=30 from=200 to=290 fill=hot opacity=0.85;
+wedge center=(120, 60) inner=34 outer=38 from=0 to=270 stroke=text_dim width=1;
+
+// 弧顶离弦 lift：两点之间的一拱，末端加箭头
+bend (88, 20) (200, 20) lift=24 stroke=warm width=1.2 arrow=end;
+
+// 命名点，以及挂在名字上的字（文本坐标可以写 (名字)）
+point (225, 40) name=pivot dot fill=warm;
+text (pivot) "pivot" anchor=w size=12 color=text;
+
+// 一条 display、一条 inline：同一条式子的两种排法
+math (20, 215) "\bar x = \frac{1}{n}\sum_{i} x_i" size=18 color=text;
+math (200, 215) "r^2 = 0.87" inline size=12 color=text_dim;
+
+// 作用域与变换：转 30° 的方块，不影响外面的任何语句
+group at=(320, 40) rotate=30 {
+    rect (-14, -14) (14, 14) stroke=accent width=1;
+}

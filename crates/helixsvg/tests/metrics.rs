@@ -77,7 +77,7 @@ fn every_ascii_character_in_a_figure_has_its_own_row() {
     let mut checked = 0;
     for entry in std::fs::read_dir(&dir).expect("figures directory") {
         let path = entry.expect("entry").path();
-        if path.extension().and_then(|e| e.to_str()) != Some("fig") {
+        if path.extension().and_then(|e| e.to_str()) != Some("hxs") {
             continue;
         }
         let src = std::fs::read_to_string(&path).expect("read");
@@ -90,5 +90,5 @@ fn every_ascii_character_in_a_figure_has_its_own_row() {
             checked += 1;
         }
     }
-    assert!(checked > 0, "figures/ 里一个 .fig 都没找到");
+    assert!(checked > 0, "figures/ 里一个 .hxs 都没找到");
 }

@@ -1,7 +1,9 @@
 //! The names a figure may use for colours.
 //!
 //! These numbers mirror `helixplay-app/src/theme.rs`. Duplicating them keeps the
-//! crate Bevy-free; `tests/palette.rs` in the app is the place to catch drift.
+//! crate Bevy-free; the drift check lives in that file's tests
+//! (`every_colour_a_figure_can_name_is_this_file_s_constant`), because the app
+//! is the side that owns the colour and has to fix it.
 
 use crate::ir::Rgba;
 
@@ -52,3 +54,28 @@ pub const NAMES: [&str; 18] = [
     "border",
     "none",
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `NAMES` is what the compiler's "did you mean" hints and the docs page
+    /// list, so it has to be the whole accepted set: a name in `get` but not
+    /// here is a colour nobody can discover, and a name here that `get` drops
+    /// is dead documentation.
+    ///
+    /// The colour *values* are checked against `theme.rs` on the app side; this
+    /// only checks that the list and the lookup agree.
+    #[test]
+    fn every_listed_name_resolves_and_none_of_them_repeat() {
+        let mut seen = std::collections::HashSet::new();
+        for name in NAMES {
+            assert!(seen.insert(name), "`{name}` 在 NAMES 里出现了两次");
+            if name == "none" {
+                assert!(get(name).is_none(), "`none` 是\"不画\"，不该有颜色");
+            } else {
+                assert!(get(name).is_some(), "`{name}` 列在 NAMES 里，get 却不认");
+            }
+        }
+    }
+}

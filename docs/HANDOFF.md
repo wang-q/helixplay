@@ -194,7 +194,7 @@ linkage-disequilibrium screen and the assembly skeleton view`（`ld` 屏 + `sbh`
     图里默认 display，因为公式不在一行文字里；账本那种与数值并排的写 `inline`。
   - `helixsvg/src/newick.rs` + `tree.rs` + `tree` 语句：一棵树是一行 Newick，
     `phylogram` / `cladogram` 两种 `mode` 共用一个布局（六条契约在 `HELIXSVG.md` §2.6）。
-    `hxs` 因此能直接出树图，样例就是 `figures/tree.fig`。
+    `hxs` 因此能直接出树图，样例就是 `figures/tree.hxs`。
   - `helixplay-app/src/ink.rs`：`Figure` → **一个顶点色 mesh**（自己剖分，没引 lyon），
     换图只覆盖 mesh 资产、不动实体。
   - `helixplay-app/src/mathgfx.rs`：公式上屏。部件里只有字形不进 mesh，字形各自一个
@@ -311,7 +311,7 @@ linkage-disequilibrium screen and the assembly skeleton view`（`ld` 屏 + `sbh`
     全角标点在这个字面里同宽，表只写一条 `default` 加少数例外；`default` 是脚本数出来的，
     换字体会跟着变。
     `dispersion` 账本里那个手调的 `ROW_CENTRE_EM` 没了，公式按**自己的** metrics 居中。
-- 验收：`cargo run -p helixsvg --bin hxs -- crates/helixsvg/figures/tree.fig -o shots/fig/tree.html -H`
+- 验收：`cargo run -p helixsvg --bin hxs -- crates/helixsvg/figures/tree.hxs -o shots/fig/tree.html -H`
   出预览（`-o` 不能省：省了就把那个 html 当成第二个输入去解析）；`cargo run -- --scene taxonomy
   --tick 23` 看迁过去的那棵树；`cargo run -- --scene nj --tick 3` 看每拍重画的那棵；
   `cargo run -- --scene dispersion --tick 9999` 看账本里的公式（三行的墨迹中心与右侧数值在
@@ -320,23 +320,39 @@ linkage-disequilibrium screen and the assembly skeleton view`（`ld` 屏 + `sbh`
   字面的 hhea 与基线补量在 `tests/math.rs` 与 `mathgfx` 的单测里；`nj` 的矩阵字号与"一行
   共用基线"在 `scene/nj.rs` 的 `a_value_fits_inside_its_cell` 与
   `a_row_puts_its_label_and_its_values_on_one_line` 里，都不必靠截图判断对错。
-- 下一步顺序：**逐屏把 `Text2d` 换成 `textgfx`，同时把这一屏接到版式上**（`fitch`、`nj`、
-  `dispersion`、比对表的四屏、`change`、`tour`、`profile`、`fst`、`quant`、`lambda`、`phred`、
-  `phase`、`hwe`、`bwt`、`permutation`、`linkage`、`fdr`、`likelihood`、`evalue`、`blosum`、`hmm`、`dnds`、`matrix`、`ld`、`coalescent`、
-  `cluster`、`dotplot`、`msa`、`motif`、`kmer`、`sketch`、`taxonomy`、`tree`、
-  `net`、`digest`、`automaton`、`poa`、`chain`、`cover` 与 `sbh` 已通，见上；剩下的八屏
-  一屏一屏来，
-  点名与建议见上一段），`Run::draw` 换 `Text2d`
-  之后按 `--screenshot` 核一遍——包围盒中心换成基线，文字整体上移 `(ascent − descent)/2` em，
-  正文 0.4、等宽 0.335）→ tidy-tree / chronogram 两种布局。迁移时有三件事顺手一起做：
-  ① "字号是不是按格子比例猜的"——`nj` 那种"格子宽 × 0.42"在数字有五位时就装不下，字号该由
-  `textgfx::width` 反推；
-  ② 同一行有大小两种字号时，给这一行**一个基线**，别让每个盒子各自居中（`nj` 的
-  `row_baseline`、`dispersion` 的 `Part::seat` 是样子）；
-  ③ **先建成空串、`sync` 再填字的实体，填完要再 `place` 一次**——空串量出来 0 宽，右对齐
-  会整整掉出一个串宽（`dispersion` 第一版就是这样，数值列右移了 60 px）；
-  ④ 坐标从 `Frame` 拿，别在场景里再写一个新的左边界：`Board::compute` 那种"表贴
-  `frame.left()`、图贴 `stage.max.x`、账本填 `rail`、三行取 `foot`"是样子。写完开
+- **这一轴已经收口**（2026-12-05 重写：原来的"逐屏把 `Text2d` 换成 `textgfx`"是逐屏记录，
+  已进 `git log`）：51 屏全在版式上、46 屏走 `textgfx`，`Text2d::new` 只剩 13 处（`splice` 6
+  处表格格与列头、`codon` 4 处图例与旋转的楔形标签、`cluster` 1 处竖排轴名，另两处是
+  `textgfx` / `mathgfx` 自己的入口）。写出端有了基准：`crates/helixsvg/tests/golden.rs`
+  逐字节比对两张样例——`tree.hxs` 管布局、`primer.hxs` 管写出端（每种语句、两种 `math`、一个
+  转过的 `group`）；`figures/` 与 `golden/` 两个集合必须相等，新样例不配基准就红。批量的
+  三条承诺（一个失败不连累其余、`-s` 只配一个输入、`-o *.html` 出一页）由 `tests/cli.rs`
+  跑**真二进制**盯着，`src/bin/hxs.rs` 的单测只看得到 `destination()`。基准第一版就抓到一个
+  真 bug：转过 `group` 里的 `rect` 按两个**对角**取 min/max，28×28 转 30° 画成 10.25×38.25，
+  SVG 与屏幕两边都错；已改成四角闭合折线（`LESSONS.md` §132）。样例源文件的后缀同日由 `.fig`
+  改成 `.hxs`（与工具同名，判据见 §133）；这不是改字符串——`tests/golden.rs` 的集合相等、
+  `tests/metrics.rs` 的过滤、`tools/make_font_subset.py` 的 glob 都编码了后缀，漏一处都是
+  静默错（子集不再从图里取字符，照样生成），所以改完重跑了子集脚本、核了 `assets/fonts` 的
+  diff。调色板那两份数字（`helixsvg/src/palette.rs` 抄 `theme.rs`）原来只在注释里"承诺"过一条
+  不存在的对照测试——`helixplay-app` 是 bin-only，`tests/` 里 `use` 不到 `theme.rs`；现在对照
+  测试写在 `theme.rs` 的 `mod tests` 里，逐个名字比 sRGBA，改一边不改另一边就红（`LESSONS.md`
+  §134）。**搬不搬**（让 `theme.rs` 反过来引用 `helixsvg`）等出现第三个取色路径再议。
+- **第一个接上图层的场景是 `codon`**（2026-12-05）：轮盘整张画面现在是 `helixsvg` 的图元——
+  109 个 `Item::Wedge` 拼成一个 mesh，`ink` 负责填充（内外弧拉成带子，不扇开），标签仍是
+  场景自己的 `Text2d`（要沿半径转，IR 的 `Text` 没有旋转字段）。109 个 mesh + 109 个材质
+  因此收成 1 个 + 1 个；换密码子时重画一次图元，不是逐个写材质。
+  为此语言多了一条语句 `wedge center= inner= outer= from= to=`：环形扇区非凸，用
+  `line … close fill` 会把中间的洞填掉（`LESSONS.md` §135）。**这条路走通了就照它搬下一屏**：
+  判据是"画面是结构、不是逐拍生长"，`poa` 的 DAG 与 `digest` 的括号是下一批候选，动之前先
+  看它们是不是只剩 gizmos 更省事。剩下的两条：
+  **tidy-tree / chronogram** 等真有图要画再做；**SVG 读入端**继续缓做。选题回 §1.1。
+- 迁移期攒下的四条，动新屏时还适用：① "字号是不是按格子比例猜的"——`nj` 那种"格子宽 ×
+  0.42"在数字有五位时就装不下，字号该由 `textgfx::width` 反推；② 同一行有大小两种字号时，
+  给这一行**一个基线**，别让每个盒子各自居中（`nj` 的 `row_baseline`、`dispersion` 的
+  `Part::seat` 是样子）；③ **先建成空串、`sync` 再填字的实体，填完要再 `place` 一次**——
+  空串量出来 0 宽，右对齐会整整掉出一个串宽（`dispersion` 第一版就是这样，数值列右移了
+  60 px）；④ 坐标从 `Frame` 拿，别在场景里再写一个新的左边界（`Board::compute` 那种"表贴
+  `frame.left()`、图贴 `stage.max.x`、账本填 `rail`、三行取 `foot`"是样子）。写完开
   `--outline` 看一眼，表压线或页脚漂了当场就能看见。
 - **`text` 不做上下标**，别再加 `sub=` / `sup=` 这类键：带上下标的标签写 `math "V_{max}"`。
   位置与缩比只有排版引擎算得准，自己给的常数在 `\frac` 一深时就会露出两套比例。
@@ -347,9 +363,10 @@ linkage-disequilibrium screen and the assembly skeleton view`（`ld` 屏 + `sbh`
   "森林"与"三角"两种形态，为一个屏加两个形态不划算。**`tree.rs` 服务的是写死的图（`hxs`），
   不是动画屏**——这句话以后别再试着推翻。
 - 别做的：别把场景知识塞进 `helixsvg`；别为了"以后可能要用"加语法，没有一屏真在用就不加；
-  也别说"迁完了"——标签还没进渲染端，`Text` 仍是各场景自己 spawn 的 `Text2d`。
+  也别为了凑基准去给没画过的形状加语法——`primer.hxs` 只用已经支持的东西。
 
-**在图形层接上之前不挑新屏**，下面 §1.1 的选题流程原地保留，等这一轮收口再走。
+**图形层已经接上**（`ink` 画图元、`textgfx` 上字、51 屏在版式上、`hxs` 有基准），原先
+"接上之前不挑新屏"那道闸门撤掉了：下一轮按 §1.1 选题。
 
 ### 1.1 明确的空白
 

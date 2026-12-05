@@ -677,7 +677,8 @@ crates/helixplay-app/src/
     mod.rs      注册表：Scene / Category / Phase、Driver 契约、Demo 资源、
                 重建系统、ViewPlugin、共享几何常量
     table.rs    三张表共用的网格绘制 + 表格词汇 + 表格旁白
-    codon.rs    轮盘：几何、扇区网格、径向标签、侧链色标、氨基酸卡片、命中选择
+    codon.rs    轮盘：几何、109 个扇区拼成一张 `helixsvg` 图元（一个 mesh）、
+                径向标签、侧链色标、氨基酸卡片、命中选择
     frames.rs   六行字母共用一根纵轴、每框的密码子框、赢家那行整段暖色底
     magic.rs    20 列 × 3 行的分组表、每组一个 Gizmos 框、末拍按真实氨基酸上色
     change.rs   金额行、线下横线（候选 / 回溯共用一处）、硬币托盘

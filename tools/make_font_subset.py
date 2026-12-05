@@ -50,7 +50,7 @@ def collect_text() -> str:
         for path in sorted(directory.rglob("*.rs")):
             chars.update(path.read_text(encoding="utf-8"))
     for directory in FIG_DIRS:
-        for path in sorted(directory.rglob("*.fig")):
+        for path in sorted(directory.rglob("*.hxs")):
             chars.update(path.read_text(encoding="utf-8"))
     return "".join(sorted(ch for ch in chars if ch >= " " and ch != "\x7f"))
 
@@ -108,7 +108,10 @@ def write_metrics(font: TTFont, path: Path, text: str) -> tuple[int, int]:
     for code, advance in exceptions:
         lines.append(f"{code:04X}\t{advance}")
 
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    # `newline="\n"`: the repository pins `eol=lf` (.gitattributes), and a
+    # table with CRLF line endings makes git warn on every regeneration.
+    with path.open("w", encoding="utf-8", newline="\n") as handle:
+        handle.write("\n".join(lines) + "\n")
     return len(rows), len(exceptions), missing
 
 

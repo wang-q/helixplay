@@ -112,7 +112,7 @@ pub fn advance(ch: char) -> f32 {
 ///
 /// A Chinese character is legitimately unmeasured — it uses the default — so
 /// this says "the table has a row", not "the width is right". The figure tests
-/// use it to insist that every ASCII character in a `.fig` is measured, because
+/// use it to insist that every ASCII character in a `.hxs` is measured, because
 /// ASCII is the half that falls back to a guess.
 pub fn measured(ch: char) -> bool {
     metrics().advances.contains_key(&ch)

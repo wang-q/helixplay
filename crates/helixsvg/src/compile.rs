@@ -260,18 +260,96 @@ impl Compiler {
                     style,
                 });
             }
+            Stmt::Wedge {
+                center,
+                inner,
+                outer,
+                from,
+                to,
+                keys,
+            } => {
+                let c = self.point(center, xf);
+                let mut keys = self.keys(keys.clone());
+                let style = self.resolve_style(&mut keys);
+                self.report_leftovers(&keys);
+                // A wedge that closes on itself is a ring, and one arc cannot
+                // draw it: two half-turns can. Say so instead of emitting a
+                // degenerate path the browser silently drops.
+                let span = (to - from).rem_euclid(360.0);
+                if !(0.5..=359.5).contains(&span) {
+                    self.diags.push(Diag {
+                        line: keys.first_line(),
+                        col: 1,
+                        msg: "`wedge` 要跨开一点：0 < to − from < 360。整圈用两块拼"
+                            .into(),
+                    });
+                    return;
+                }
+                self.push(Item::Wedge {
+                    center: c,
+                    inner: inner * xf.s,
+                    outer: outer * xf.s,
+                    from: from + xf.degrees(),
+                    to: to + xf.degrees(),
+                    style,
+                });
+            }
             Stmt::Rect { a, b, radius, keys } => {
                 let pa = self.point(a, xf);
                 let pb = self.point(b, xf);
                 let mut keys = self.keys(keys.clone());
                 let style = self.resolve_style(&mut keys);
                 self.report_leftovers(&keys);
-                self.push(Item::Rect {
-                    min: P::new(pa.x.min(pb.x), pa.y.min(pb.y)),
-                    max: P::new(pa.x.max(pb.x), pa.y.max(pb.y)),
-                    radius: radius * xf.s,
-                    style,
-                });
+                if xf.sin.abs() > f32::EPSILON {
+                    // A turned rectangle is no longer an axis-aligned box, and
+                    // the two given corners are *opposite* ones: their min/max
+                    // describes a different, smaller shape (28×28 at 30° came
+                    // out 10×38). Four corners as a closed path keep it. The
+                    // corners have to be read in local space, which a named
+                    // point no longer has — it was resolved to world space when
+                    // it was defined.
+                    match (a, b) {
+                        (Coord::Abs(ax, ay), Coord::Abs(bx, by)) => {
+                            if *radius > 0.0 {
+                                self.diags.push(Diag {
+                                    line: keys.first_line(),
+                                    col: 1,
+                                    msg: "旋转的 group 里 rect 画不了圆角：要么去掉 rotate，\
+                                          要么把它拆成四条 line"
+                                        .into(),
+                                });
+                            }
+                            let corners = [
+                                (*ax, *ay),
+                                (*bx, *ay),
+                                (*bx, *by),
+                                (*ax, *by),
+                            ];
+                            self.push(Item::Line {
+                                pts: corners
+                                    .iter()
+                                    .map(|&(x, y)| xf.apply(P::new(x, y)))
+                                    .collect(),
+                                closed: true,
+                                style,
+                            });
+                        }
+                        _ => self.diags.push(Diag {
+                            line: keys.first_line(),
+                            col: 1,
+                            msg: "旋转的 group 里 rect 的两个角都要写绝对坐标：命名点已经是\
+                                  世界坐标，转不回去了"
+                                .into(),
+                        }),
+                    }
+                } else {
+                    self.push(Item::Rect {
+                        min: P::new(pa.x.min(pb.x), pa.y.min(pb.y)),
+                        max: P::new(pa.x.max(pb.x), pa.y.max(pb.y)),
+                        radius: radius * xf.s,
+                        style,
+                    });
+                }
             }
             Stmt::Circle { center, r, keys } => {
                 let c = self.point(center, xf);
@@ -556,6 +634,30 @@ fn item_bounds(item: &Item) -> Option<Bounds> {
             for i in 0..=24 {
                 let a = (from + (to - from) * i as f32 / 24.0).to_radians();
                 b.include(P::new(center.x + r * a.cos(), center.y + r * a.sin()));
+            }
+            Some(b)
+        }
+        Item::Wedge {
+            center,
+            inner,
+            outer,
+            from,
+            to,
+            ..
+        } => {
+            // The centre is *not* part of the shape, so it must not widen the
+            // box: a wedge on the right of the origin has its left edge at
+            // `inner`, not at 0.
+            let at = |degrees: f32, r: f32| {
+                let a = degrees.to_radians();
+                P::new(center.x + r * a.cos(), center.y + r * a.sin())
+            };
+            let mut b = Bounds::point(at(*from, *inner));
+            for i in 0..=24 {
+                let degrees = from + (to - from) * i as f32 / 24.0;
+                for r in [inner, outer] {
+                    b.include(at(degrees, *r));
+                }
             }
             Some(b)
         }

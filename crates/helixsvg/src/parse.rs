@@ -122,6 +122,21 @@ pub enum Stmt {
         /// Options.
         keys: Vec<Key>,
     },
+    /// `wedge center=… inner=… outer=… from=… to=… keys;`
+    Wedge {
+        /// Centre of both arcs.
+        center: Coord,
+        /// Inner radius.
+        inner: f32,
+        /// Outer radius.
+        outer: f32,
+        /// Start angle in degrees, counter-clockwise.
+        from: f32,
+        /// End angle in degrees, counter-clockwise.
+        to: f32,
+        /// Options.
+        keys: Vec<Key>,
+    },
     /// `rect a b keys;`
     Rect {
         /// Opposite corners.
@@ -931,6 +946,57 @@ fn build_stmt(word: &str, atoms: Vec<Atom>, line: u32, col: u32) -> Result<Stmt,
                 keys,
             })
         }
+        "wedge" => {
+            let mut center = None;
+            let mut inner = None;
+            let mut outer = None;
+            let mut from = None;
+            let mut to = None;
+            keys.retain(|k| match (k.name.as_str(), &k.value) {
+                ("center", Some(Value::Coord(c))) => {
+                    center = Some(c.clone());
+                    false
+                }
+                ("inner", Some(Value::Num(n))) => {
+                    inner = Some(*n);
+                    false
+                }
+                ("outer", Some(Value::Num(n))) => {
+                    outer = Some(*n);
+                    false
+                }
+                ("from", Some(Value::Num(n))) => {
+                    from = Some(*n);
+                    false
+                }
+                ("to", Some(Value::Num(n))) => {
+                    to = Some(*n);
+                    false
+                }
+                _ => true,
+            });
+            let (Some(center), Some(inner), Some(outer), Some(from), Some(to)) =
+                (center, inner, outer, from, to)
+            else {
+                return Err(bad(
+                    "`wedge` 要 `center=` `inner=` `outer=` `from=` `to=` 五个都写"
+                        .to_string(),
+                ));
+            };
+            if inner >= outer {
+                return Err(bad(format!(
+                    "`wedge` 的 `inner=` 要小于 `outer=`，这里 {inner} ≥ {outer}"
+                )));
+            }
+            Ok(Stmt::Wedge {
+                center,
+                inner,
+                outer,
+                from,
+                to,
+                keys,
+            })
+        }
         "rect" => {
             if coords.len() != 2 {
                 return Err(bad(format!(
@@ -1052,9 +1118,9 @@ fn build_stmt(word: &str, atoms: Vec<Atom>, line: u32, col: u32) -> Result<Stmt,
 }
 
 /// Statement names, for the "did you mean" hint.
-pub const STATEMENTS: [&str; 12] = [
-    "line", "curve", "bend", "arc", "rect", "circle", "text", "math", "point", "tree",
-    "group", "style",
+pub const STATEMENTS: [&str; 13] = [
+    "line", "curve", "bend", "arc", "wedge", "rect", "circle", "text", "math", "point",
+    "tree", "group", "style",
 ];
 
 fn nearest_suffix(word: &str, candidates: &[&str]) -> String {

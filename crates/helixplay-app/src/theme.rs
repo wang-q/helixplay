@@ -150,4 +150,82 @@ mod tests {
         let color = score_color(1, 0);
         assert!(color.to_srgba().red.is_finite());
     }
+
+    /// The constant a figure's colour name stands for, in this file's terms.
+    ///
+    /// The mapping lives here, not in `helixsvg`: that crate cannot depend on
+    /// Bevy, so it repeats the numbers, and this is the side that has to fix
+    /// them when they drift.
+    fn figure_colour(name: &str) -> Option<Color> {
+        Some(match name {
+            "bg" => BG,
+            "accent" => ACCENT,
+            "warm" => WARM,
+            "text" => TEXT,
+            "text_secondary" => TEXT_SECONDARY,
+            "text_dim" => TEXT_DIM,
+            "paper" => PAPER,
+            "match" => MATCH,
+            "miss" => MISS,
+            "gap" => GAP,
+            "neutral" => NEUTRAL,
+            "positive" => POSITIVE,
+            "negative" => NEGATIVE,
+            "cold" => COLD,
+            "hot" => HOT,
+            "track" => TRACK,
+            // The DSL calls it `border`; here it is the glass panel's edge.
+            "border" => GLASS_BORDER,
+            _ => return None,
+        })
+    }
+
+    /// `helixsvg::palette` repeats these numbers to stay Bevy-free, and its
+    /// module doc used to promise that a test caught the drift. Nothing did:
+    /// tweaking a colour here moved the app and left every exported SVG on the
+    /// old hue, which only shows in a browser preview.
+    #[test]
+    fn every_colour_a_figure_can_name_is_this_file_s_constant() {
+        use helixsvg::palette;
+        for name in palette::NAMES {
+            let here = figure_colour(name);
+            let there = palette::get(name);
+            match (here, there) {
+                (None, None) => {}
+                (Some(color), Some(want)) => {
+                    let got = color.to_srgba();
+                    assert!(
+                        (got.red - want.r).abs() < 1e-6
+                            && (got.green - want.g).abs() < 1e-6
+                            && (got.blue - want.b).abs() < 1e-6
+                            && (got.alpha - want.a).abs() < 1e-6,
+                        "`{name}` 两边不是一个颜色：theme.rs 是 \
+                         {:.3}/{:.3}/{:.3}/{:.3}，helixsvg 是 \
+                         {:.3}/{:.3}/{:.3}/{:.3}",
+                        got.red,
+                        got.green,
+                        got.blue,
+                        got.alpha,
+                        want.r,
+                        want.g,
+                        want.b,
+                        want.a
+                    );
+                }
+                // A name the figures accept but this file has no constant for,
+                // or the other way round: whichever side is missing, the two
+                // lists have parted.
+                (None, Some(_)) => {
+                    panic!("`{name}` 在 helixsvg 里有颜色，这里找不到对应的常量")
+                }
+                (Some(_), None) => {
+                    panic!("`{name}` 是这里的常量，helixsvg 却不认这个名字")
+                }
+            }
+        }
+        // `none` is the one name that must not have a colour on either side:
+        // it is how a figure says "no stroke/fill" rather than a hue.
+        assert!(palette::get("none").is_none());
+        assert!(figure_colour("none").is_none());
+    }
 }

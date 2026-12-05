@@ -168,7 +168,7 @@ struct Placed {
 ///
 /// The midpoint of the *children* is not the midpoint of the clade's extreme
 /// tips, and only the former keeps the incoming branch at the centre of the
-/// vertical bar it meets. Building a `.fig` from a lopsided tree is how the
+/// vertical bar it meets. Building a `.hxs` from a lopsided tree is how the
 /// difference shows: `(((A,B),C),D)` drifts off-centre, and a mean would drift
 /// further still.
 fn place(

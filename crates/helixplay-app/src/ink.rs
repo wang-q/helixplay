@@ -171,6 +171,28 @@ fn draw(v: &mut Verts, item: &Item) {
             }
             heads(v, &pts, false, style);
         }
+        Item::Wedge {
+            center,
+            inner,
+            outer,
+            from,
+            to,
+            style,
+        } => {
+            // Two polylines, one per arc, zipped into quads. A fan from either
+            // end would fill the hole in the middle, which is the one part of
+            // this shape that must stay empty.
+            let outside = arc_points(*center, *outer, *from, *to);
+            let inside = arc_points(*center, *inner, *from, *to);
+            if let Some(fill) = style.fill {
+                strip(v, &outside, &inside, fill);
+            }
+            if let Some(color) = style.stroke {
+                let mut outline = outside;
+                outline.extend(inside.iter().rev().copied());
+                path(v, &outline, true, color, style);
+            }
+        }
         Item::Rect {
             min,
             max,
@@ -213,8 +235,9 @@ fn draw(v: &mut Verts, item: &Item) {
 }
 
 /// Fills a convex polygon by fanning from its first point. Every shape the IR
-/// produces — rectangle, rounded rectangle, circle, wedge — is convex, so the
-/// fan is exact rather than merely close.
+/// produces that reaches here — rectangle, rounded rectangle, circle, the pie
+/// closed by `Arc`'s fill — is convex, so the fan is exact rather than merely
+/// close. The one shape that is not convex has a branch of its own: [`Item::Wedge`].
 fn polygon(v: &mut Verts, pts: &[P], color: Rgba) {
     if pts.len() < 3 {
         return;
@@ -225,6 +248,22 @@ fn polygon(v: &mut Verts, pts: &[P], color: Rgba) {
         let next = v.push(*p, color);
         v.tri(first, prev, next);
         prev = next;
+    }
+}
+
+/// Fills the band between two polylines of equal length: one quad per pair of
+/// steps. This is how an annular sector is triangulated without a general
+/// polygon triangulator — the shape is a strip, so it needs none.
+fn strip(v: &mut Verts, outside: &[P], inside: &[P], color: Rgba) {
+    for pair in 0..outside.len().saturating_sub(1) {
+        let (o0, o1) = (outside[pair], outside[pair + 1]);
+        let (i0, i1) = (inside[pair], inside[pair + 1]);
+        let a = v.push(o0, color);
+        let b = v.push(o1, color);
+        let c = v.push(i1, color);
+        let d = v.push(i0, color);
+        v.tri(a, b, c);
+        v.tri(a, c, d);
     }
 }
 
@@ -489,6 +528,41 @@ mod tests {
         // The quad straddles the segment by half the width on each side.
         let ys: Vec<f32> = positions(&mesh).iter().map(|p| p[1]).collect();
         assert!(ys.iter().all(|y| (y.abs() - 0.5).abs() < 1e-6), "{ys:?}");
+    }
+
+    /// The band between two arcs is filled by zipping them, not by fanning from
+    /// a corner: a fan would paint the hole in the middle, and the hole is the
+    /// whole point of a ring. The centre must therefore not appear at all.
+    #[test]
+    fn a_wedge_is_a_strip_with_no_vertex_at_its_centre() {
+        let fig = figure(vec![Item::Wedge {
+            center: P::new(100.0, 100.0),
+            inner: 20.0,
+            outer: 40.0,
+            from: 0.0,
+            to: 90.0,
+            style: fill(Color::WHITE),
+        }]);
+        let mesh = mesh(&fig);
+        let points = positions(&mesh);
+        assert!(!points.is_empty(), "填充要有顶点");
+        assert!(
+            points
+                .iter()
+                .all(|p| (p[0] - 100.0).hypot(p[1] - 100.0) >= 20.0 - 1e-3),
+            "没有顶点落在内圈里面（扇开就会有）"
+        );
+        // Every vertex sits on one of the two radii, never between them.
+        for p in &points {
+            let r = (p[0] - 100.0).hypot(p[1] - 100.0);
+            assert!(
+                (r - 20.0).abs() < 1e-3 || (r - 40.0).abs() < 1e-3,
+                "半径 {r} 不在两条弧上"
+            );
+        }
+        // Two triangles per pair of arc samples.
+        let steps = arc_points(P::new(100.0, 100.0), 40.0, 0.0, 90.0).len() - 1;
+        assert_eq!(indices(&mesh), steps * 6);
     }
 
     #[test]

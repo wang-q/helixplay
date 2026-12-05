@@ -1,7 +1,7 @@
 # helixsvg：图形语言、IR 与两层契约
 
 > **状态：第一版已落地（原型）。** `crates/helixsvg` 里已经有解析器、IR、SVG 写出端和
-> `math` 的第一版，并带一个命令行 `hxs`：`figures/tree.fig` 编成一张带公式的树，浏览器
+> `math` 的第一版，并带一个命令行 `hxs`：`figures/tree.hxs` 编成一张带公式的树，浏览器
 > 直接打开就是验收。
 >
 > 这个 crate **不依赖 Bevy，也不依赖本仓库**（只依赖排版引擎）。它要解决的问题——"把图
@@ -60,6 +60,9 @@ TikZ 的表达力毋庸置疑，但它的语法是 TeX 的副产品，不是为"
 
 ### 2.1 总体形状
 
+- 文件后缀 **`.hxs`**，与工具同名：`tree.hxs → tree.svg` 读作"这份被 `hxs` 吃掉了"。2026-12-05
+  之前是 `.fig`——与 XFig 撞名，而且 `.fig` 不指向任何东西。改后缀要同时改五处（含
+  `tools/make_font_subset.py` 的 glob，漏了不报错），见 `LESSONS.md` §133。
 - 一行一条语句；**语句以 `;` 结尾**，可以一行写多条。
 - `//` 到行尾是注释。**不是 `#`**：`#rrggbb` 要用 `#`，两者共用一个字符迟早出人命
   （`stroke=#ff0000` 会被读成"一个颜色加一段注释"）。
@@ -75,6 +78,7 @@ TikZ 的表达力毋庸置疑，但它的语法是 TeX 的副产品，不是为"
 | `curve` | `curve <p0> <c1> <c2> <p1> 键…;` | 三次贝塞尔，四个点都要写 |
 | `bend` | `bend <起点> <终点> lift=<数> 键…;` | 二次弧：**弧顶**离弦 `lift`（控制点因此抬 2×`lift`） |
 | `arc` | `arc center=<坐标> r=<数> from=<度> to=<度> 键…;` | 圆弧，角度逆时针 |
+| `wedge` | `wedge center=<坐标> inner=<数> outer=<数> from=<度> to=<度> 键…;` | 环形扇区（轮盘、进度环那一格）；两条半径夹一圈带子，`fill` 填带子、`stroke` 描轮廓 |
 | `rect` | `rect <角> <角> [radius=<数>] 键…;` | 两角给出矩形；`radius` 圆角 |
 | `circle` | `circle <圆心> r=<数> 键…;` | |
 | `text` | `text <位置> "文本" 键…;` | 正文；横向锚点由 `anchor=` 给，纵向恒为基线 |
@@ -85,6 +89,18 @@ TikZ 的表达力毋庸置疑，但它的语法是 TeX 的副产品，不是为"
 | `style` | `style <标识> = 键…;` | 命名样式 |
 
 `line` 至少两个坐标，多于两个就是折线。`curve` 恰好四个坐标。`bend` 恰好两个。
+
+**`wedge` 为什么是一条语句，而不是 `line … close fill=`。** 环形扇区**不是凸的**：从任一
+顶点扇开都会把中间那个洞填掉，而洞正是这个形状的意义。写死 `inner >= outer`、`to − from`
+必须是 `(0°, 360°)` 里的真区间（整圈用两块拼，一条弧画不出环）都在编译期拦下。两个出口
+各按自己的办法填：SVG 是一条 `<path>` 里两条 `A` 加两条半径，`ink` 把内外两条弧拉成
+一串四边形——这形状本来就是一条带子，不需要通用三角化（`LESSONS.md` §135）。
+
+**`rect` 遇上 `group rotate` 会变成一条闭合折线。** 写下的两个角是**对角**，`min`/`max`
+只描述轴对齐的盒子：28×28 的方块转 30° 该是 38.25 见方，按对角取盒会得到 10.25×38.25——
+一个没人画过的形状，SVG 与屏幕两边都会错（`LESSONS.md` §132）。所以转过之后按四个角出
+折线；`radius` 这时没有意义（折线没有圆角），写了就报错，不静默丢。两个角写成命名点的
+同理——命名点在定义时已经落成世界坐标，转不回去，也报错。
 
 ### 2.3 键
 
@@ -108,14 +124,19 @@ TikZ 的表达力毋庸置疑，但它的语法是 TeX 的副产品，不是为"
 | `support` | 数（仅 `tree`，内部节点标注的字号；`0` 不画） | `0` |
 | `inline` / `display` | 裸标志，互斥（仅 `math`） | 不写即 `display` |
 
-颜色只有两种写法：调色板名字，或 `#rrggbb` / `#rrggbbaa`。调色板共 18 个，逐个对应
-`theme.rs` 里的常量：`bg` `accent` `warm` `text` `text_secondary` `text_dim` `paper`
-`match` `miss` `gap` `neutral` `positive` `negative` `cold` `hot` `track` `border`，外加
-`none`（= 不画）。
+颜色只有两种写法：调色板名字，或 `#rrggbb` / `#rrggbbaa`。调色板共 18 个：**17 个颜色**
+逐个对应 `theme.rs` 里的常量——`bg` `accent` `warm` `text` `text_secondary` `text_dim`
+`paper` `match` `miss` `gap` `neutral` `positive` `negative` `cold` `hot` `track` `border`
+——第 18 个是 `none`（= 不画，`palette::get` 对它返回 `None`）。
 
 **没有** `red!70!black` 这种混合语法——要混色就在 `theme.rs` 里定义一个新常量，再把名字
-搬进 `palette.rs`。两份数字确实会漂，所以 `helixsvg` 的测试按名字查表、`app` 那边迟早要补
-一条对照测试（`HELIXSVG.md` §9 记着这件事）。
+搬进 `palette.rs`。**加一个颜色名要动三处**：`theme.rs` 的常量、`palette.rs` 的 `get` 与
+`NAMES`、这里这张名单。
+
+两份数字确实会漂，所以两边各有一条测试：`palette.rs` 自己的那条查"名单与查表是否一致"，
+`theme.rs` 的 `every_colour_a_figure_can_name_is_this_file_s_constant` 逐个名字比 sRGBA——
+改一边不改另一边就红。**调色板不搬进 `helixsvg`**：真要 `theme.rs` 反过来引用，是等出现第三个
+取色路径再说，现在只有两份、且有测试盯着。
 
 ### 2.4 作用域与命名
 
@@ -479,18 +500,23 @@ em 作单位、**y 向下、基线在布局空间 `y = height` 处**。那套换
 只有 54 px，两个相邻数字直接叠印；现在字号由 `width` 反推，行标题与数值共用
 `row_baseline`）与 `dispersion`（表格一行一个基线；账本三行是**公式**，与右侧数值同在
 一条基线上——`mathgfx` 原先按包围盒中心摆，与 `Item::Math` 的"`pos` 是基线"不合，同一条
-公式在 `hxs` 预览与屏幕上差半个盒子，现已改成基线）。其余场景仍是各自 spawn 的
-`Text2d`（三百来处），迁移时逐屏核对：它们按包围盒居中，换到基线锚会上下动零点几 em。
+公式在 `hxs` 预览与屏幕上差半个盒子，现已改成基线）。2026-12-05 核过：51 个场景文件里 46 个
+已走 `textgfx`，直接 `Text2d::new` 只剩 13 处（`splice` 6、`codon` 4、`cluster` 1，加两眼
+入口），且都不与别的字排在同一行。新写的东西一律走 `textgfx`。
+
+**不设 `anchor=baseline|box` 的过渡开关**：留着就一定会有人用，然后同一屏里两种锚混着摆。
+`math` 那边也不需要开关——部件按字面各算各的，`at` 就是基线（与 IR 一致）。
+剩下那 13 处 `Text2d` 是"单独按中心摆、不参与同行混排"的已定例外，别当成欠账（§8-3 有清单）。
 
 ## 6. 错误与诊断
 
 ```text
-tree.fig:3:14  未知的键 `thickk`，是不是 `thick`？
-tree.fig:7:5   未知的语句 `node`。文字请用 `text <位置> "…" anchor=…;`
-tree.fig:9:1   `line` 至少需要两个坐标，这里只有 1 个
-tree.fig:12:1  样式 `leaf` 引用了自己
-tree.fig:15:1  公式第 12 字节：`\frac` 缺第二个参数
-tree.fig:16:1  公式里不许改字号：`\Huge`。字号请用 `size=` 给
+tree.hxs:3:14  未知的键 `thickk`，是不是 `thick`？
+tree.hxs:7:5   未知的语句 `node`。文字请用 `text <位置> "…" anchor=…;`
+tree.hxs:9:1   `line` 至少需要两个坐标，这里只有 1 个
+tree.hxs:12:1  样式 `leaf` 引用了自己
+tree.hxs:15:1  公式第 12 字节：`\frac` 缺第二个参数
+tree.hxs:16:1  公式里不许改字号：`\Huge`。字号请用 `size=` 给
 ```
 
 规则：
@@ -507,9 +533,9 @@ tree.fig:16:1  公式里不许改字号：`\Huge`。字号请用 `size=` 给
 | 语法 / 语义 | 文本 → IR：命名点、样式优先级、作用域、键的报错 | `crates/helixsvg/tests/dsl.rs` |
 | 数学 | 公式 → 包围盒、基线、盒子外的命令被拒 | 同上 |
 | 公式的部件 | 上下标降半行、分式线在中间、每个字形不出盒、变量斜体算符正体、`\sqrt` 是字形而 `\overbrace` 是轮廓、字面名能查到字体文件 | `crates/helixsvg/tests/math.rs` |
-| 命令行 | `-o` 是文件还是目录、批量里一个失败不影响其余 | `src/bin/hxs.rs` 的 `tests` |
+| 命令行 | `-o` 是文件还是目录（单测）；批量里一个失败不影响其余、`-s` 只配一个输入、`-o *.html` 出一页（跑真二进制） | `src/bin/hxs.rs` 的 `tests` + `tests/cli.rs` |
 | 三角化 | 一条线四顶点、虚线留缺口、点全在半径内、空图零索引 | `helixplay-app/src/ink.rs` 的 `tests` |
-| 序列化 | IR → SVG，与入库文件比对 | `tests/golden/*.svg`（还没做） |
+| 序列化 | IR → SVG，与入库文件**逐字节**比对；`figures/` 与 `golden/` 两个集合必须相等 | `tests/golden.rs` + `tests/golden/*.svg` |
 | 往返 | `svg(ir)` → 读入 → `ir'`，断言相等（浮点容差 1e-3） | `tests/roundtrip.rs`（读入端落地后） |
 | 视觉 | 画出来像不像 | `hxs` 出 HTML，浏览器看；Bevy 里是最终权威 |
 
@@ -518,33 +544,45 @@ tree.fig:16:1  公式里不许改字号：`\Huge`。字号请用 `size=` 给
 ### 7.1 命令行 `hxs`
 
 ```text
-hxs figures/tree.fig                  # 就地写 figures/tree.svg
-hxs figures/tree.fig -o out/tree.html -H
-hxs figures/*.fig -o out              # 每个输入一个文件，目录自动建
-hxs figures/tree.fig -s > tree.svg    # 写到标准输出，只配一个输入
+hxs figures/tree.hxs                  # 就地写 figures/tree.svg
+hxs figures/tree.hxs -o out/tree.html -H
+hxs figures/*.hxs -o out              # 每个输入一个文件，目录自动建
+hxs figures/tree.hxs -s > tree.svg    # 写到标准输出，只配一个输入
 ```
 
-- `-o` 的路径带 `.svg` / `.html` 扩展名就当文件，否则当目录——`hxs *.fig -o out` 因此
+- `-o` 的路径带 `.svg` / `.html` 扩展名就当文件，否则当目录——`hxs *.hxs -o out` 因此
   不必再要一个"这是目录"的开关。
-- 批量里某个文件编译失败时，其余照常编完，退出码非零，诊断带文件名前缀。
+- 批量里某个文件编译失败时，其余照常编完，退出码非零，诊断带文件名前缀。这条与 `-s` 只配
+  一个输入、`-o *.html` 出一页，都由 `tests/cli.rs` 跑**真二进制**盯着：`src/bin/hxs.rs`
+  自己的单测只看得到 `destination()`。
+- 基准文件就是它自己的输出：`hxs figures/tree.hxs -o tests/golden/tree.svg` 出基准，
+  `cargo test -p helixsvg` 比对。两张样例分工写在 `tests/golden.rs` 顶上（`tree` 管布局、
+  `primer` 管写出端），`figures/` 与 `golden/` 两个集合必须相等。
 - `--html` 的页面底色取自调色板的 `bg`，不写死十六进制——换主题时预览跟着换。
 
 ## 8. 分阶段
 
 1. ~~crate 骨架 + IR + 解析器 + SVG 写出端~~ **已完成**。`cargo run -p helixsvg --bin hxs
-   -- crates/helixsvg/figures/tree.fig shots/fig/tree.html -H`，浏览器打开就是验收。
-   y 轴、颜色、包围盒三件事已经钉住（基线留到 `Text` 进渲染端那天，见 §9）。
+   -- crates/helixsvg/figures/tree.hxs shots/fig/tree.html -H`，浏览器打开就是验收。
+   y 轴、颜色、包围盒三件事已经钉住；基线在 §5.4，两家渲染端各按字面补自己的补量。
 2. ~~`math` 接排版引擎~~ **已完成**：宽度、ascent、descent 与 `parts`（逐项字形、线、框、
    轮廓）都出自同一次排版，盒子外命令（`\color` `\Huge` `\\`）在编译期报错。
 3. **渲染端**：~~`Figure` → `Mesh2d`~~ **已通**（`app/src/ink.rs`，`taxonomy` 的枝条、点、环、
    括线已迁过去）。~~`Math.parts`~~ 也接了：`app/src/mathgfx.rs` 把部件铺成"一个顶点色 mesh
    ＋ 每个字形一个 `Text2d`"，`dispersion` 的账本行是第一个客户。~~`Text` 的基线锚~~
-   **已通**：`app/src/textgfx.rs` 是唯一入口，`nj` 与 `dispersion` 两屏迁过去了（§5.4），
-   还欠的是剩下几十屏逐屏换过去——它们现在仍是自己 spawn 的 `Text2d`。
+   **已通**：`app/src/textgfx.rs` 是唯一入口，`nj` 与 `dispersion` 两屏先迁（§5.4），
+   2026-12-05 核过全仓：51 个场景文件里 46 个已走 `textgfx`，`Text2d::new` 只剩 13 处
+   （`splice` 6 处表格格与列头、`codon` 4 处图例与旋转的楔形标签、`cluster` 1 处竖排轴名，
+   另两处是 `textgfx` / `mathgfx` 自己的入口），"逐屏换过去"这条基本结清。
+   2026-12-05 起**第一个纯图屏接上了图元**：`codon` 的轮盘是 109 个 `Item::Wedge` 拼成的
+   一张 `Figure`，`ink` 填它、标签仍是场景的 `Text2d`（要沿半径转）。这条路的判据与代价
+   见 `LESSONS.md` §135；下一批候选是 `poa` 的 DAG 与 `digest` 的括号。
 4. ~~树的布局~~ **矩形那半已通**：`src/newick.rs` 读 Newick、`src/tree.rs` 出坐标，接在
-   `tree` 语句上（`figures/tree.fig` 就是例子）。`phylogram` 与 `cladogram` 两种 `mode`
-   共用一个布局。还欠：tidy-tree（不规则的叶距）、chronogram（时间轴等距刻度），以及把
-   `nj` `tree` 两屏的坐标改由它算——这两屏现在各写一遍。
+   `tree` 语句上（`figures/tree.hxs` 就是例子）。`phylogram` 与 `cladogram` 两种 `mode`
+   共用一个布局。还欠：tidy-tree（不规则的叶距）、chronogram（时间轴等距刻度）——两者都等
+   真有图要画再做。**`nj` / `tree` 两屏不改由它算**，这是想过之后放弃的（`nj` 中途是一片森林，
+   `tree` 屏的节点 `x` 是后代叶的均值）：`tree.rs` 服务写死的图，不是动画屏，判据在
+   `HANDOFF.md` §1.0，别当欠账。
 5. **SVG 读入端**：等真有"外来 SVG"要吃的场合再做，在那之前只写不读。
 
 代码位置：`crates/helixsvg/src/{parse,compile,ir,math,newick,tree,svg}.rs`，命令行在
@@ -554,24 +592,18 @@ hxs figures/tree.fig -s > tree.svg    # 写到标准输出，只配一个输入
 
 ## 9. 还没定的
 
+每条都带触发条件：**等哪张图、哪一屏真的要用到，才谈得上做**。写不出这个条件的不属于
+这一节——它要么已经作为规则写进正文（后缀 `.hxs`、调色板两份 + 对照测试、基线不设开关），
+要么就是没人要的愿望，两者都不该混进来让"待定"变成愿望清单。
+
 - **`Path` 没有填充器**：`\overbrace`、`\cases` 的大括号是轮廓，`ink` 只会画凸形状，遇到
   这种部件现在只能明说画不了。真要用到那天，才谈"描边转填充"或引入三角化。
 - **`math` 能不能被引用**：`math eq1 "…";` 之后别的语句能不能取它的锚点（树与公式联动
   会用到）。要，就得先定"名字空间不分种类"这条规则。
-- **`text` 迁移到基线锚的代价**：入口已经有了（`textgfx`，见 §5.4），`nj` 与 `dispersion`
-  两屏是第一批；剩下三百来处 `Text2d` 还是包围盒中心，改成基线锚后文字整体上移
-  `(ascent − descent)/2` em（正文 0.4、等宽 0.335），同一行里两种字面之间还会错开
-  0.065 em，所以每屏都要核一遍。不设 `anchor=baseline|box` 的过渡开关：留着就一定会有人用。
-  `math` 那边也不需要开关——部件按字面各算各的，`at` 是基线（与 IR 一致）。
 - **正文与公式混排**：现在拆成两条语句、坐标各自给。真要"半径 r 的圆"这种，得有一条
   `row` 语句按顺序横排若干盒子，那时才有统一的行盒。
-- **调色板两份**：`helixsvg/src/palette.rs` 抄了 `theme.rs` 的数字，因为它不能依赖 app。
-  要不要把调色板搬进 `helixsvg`、让 `theme.rs` 反过来引用，等渲染端接上再定；先补一条
-  app 侧的对照测试最省事。
 - **`arrow` 的 tip 形状**：现在只留内置一种（实心三角）。要不要再要一档"细箭头"？
 - **`text` 换行**：暂不支持，一条 `text` 一行。多行拆多条。
 - **`line` 的折角**：`cap=round` 只管端头，折角现在按 miter 处理。要不要 `join=`？
 - **包围盒与 clip**：图超出 `size` 时现在不裁；渲染端按 `size` 摆位，超出部分自己溢出。
   是否要 `clip`，等出现第一张溢出的图再定。
-- **文件扩展名**：现在是 `.fig`（`hxs` 认这个、`HELIXSVG.md` 的例子也用这个），与 XFig 撞名
-  但没人会同时打开两者。真要改就现在改，等仓库里出现几十个 `.fig` 再改就不划算了。

@@ -109,6 +109,45 @@ fn write_item(out: &mut String, item: &Item) {
             );
             out.push_str(&format!("<path d=\"{d}\" {}/>\n", paint(style)));
         }
+        Item::Wedge {
+            center,
+            inner,
+            outer,
+            from,
+            to,
+            style,
+        } => {
+            let mut delta = to - from;
+            while delta < 0.0 {
+                delta += 360.0;
+            }
+            let large = usize::from(delta > 180.0);
+            let at = |degrees: f32, r: f32| {
+                let a = degrees.to_radians();
+                (center.x + r * a.cos(), -(center.y + r * a.sin()))
+            };
+            let (ox0, oy0) = at(*from, *outer);
+            let (ox1, oy1) = at(*to, *outer);
+            let (ix0, iy0) = at(*from, *inner);
+            let (ix1, iy1) = at(*to, *inner);
+            // Two arcs of different radii, joined by the two radial edges. The
+            // outer one runs with the angle (sweep 0, same as `Arc`); the inner
+            // one runs back, so its sweep flips.
+            let d = format!(
+                "M {} {} A {r} {r} 0 {large} 0 {} {} L {} {} A {ri} {ri} 0 {large} 1 {} {} Z",
+                fmt(ox0),
+                fmt(oy0),
+                fmt(ox1),
+                fmt(oy1),
+                fmt(ix1),
+                fmt(iy1),
+                fmt(ix0),
+                fmt(iy0),
+                r = fmt(*outer),
+                ri = fmt(*inner)
+            );
+            out.push_str(&format!("<path d=\"{d}\" {}/>\n", paint(style)));
+        }
         Item::Rect {
             min,
             max,

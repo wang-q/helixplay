@@ -276,6 +276,26 @@ pub enum Item {
         /// Stroke and fill.
         style: Style,
     },
+    /// Annular sector: the ring between two radii, one arc to the other.
+    ///
+    /// Its own item rather than a closed `Line`, because the shape is **not**
+    /// convex: a fan from one vertex fills the space between the two arcs,
+    /// which is exactly the part that must stay empty. A wheel, a donut chart
+    /// and a progress ring are all this shape.
+    Wedge {
+        /// Centre of both arcs.
+        center: P,
+        /// Inner radius.
+        inner: f32,
+        /// Outer radius.
+        outer: f32,
+        /// Start angle in degrees, counter-clockwise.
+        from: f32,
+        /// End angle in degrees, counter-clockwise.
+        to: f32,
+        /// Stroke and fill. `fill` paints the ring, `stroke` its outline.
+        style: Style,
+    },
     /// Axis-aligned rectangle with an optional corner radius.
     Rect {
         /// Lower-left corner.

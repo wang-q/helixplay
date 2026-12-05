@@ -1,8 +1,12 @@
-//! `hxs` — compile `.fig` sources to SVG.
+//! `hxs` — compile `.hxs` sources to SVG.
 //!
-//!     hxs figures/tree.fig                     # writes figures/tree.svg
-//!     hxs figures/tree.fig -o shots/tree.html -H
-//!     hxs figures/*.fig -o shots/fig            # one file per input
+//!     hxs figures/tree.hxs                     # writes figures/tree.svg
+//!     hxs figures/tree.hxs -o shots/tree.html -H
+//!     hxs figures/*.hxs -o shots/fig            # one file per input
+//!
+//! The source extension is the tool's name; `tree.hxs → tree.svg` reads as
+//! "the hxs compiler ate it". It used to be `.fig`, which collided with XFig
+//! for no benefit (`docs/HELIXSVG.md` §9).
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -11,7 +15,7 @@ use std::process::ExitCode;
 use clap::Parser;
 use helixsvg::{compile, svg};
 
-/// Compile `.fig` figure sources to SVG.
+/// Compile `.hxs` figure sources to SVG.
 #[derive(Parser)]
 #[command(name = "hxs", version, about, long_about = None)]
 struct Cli {
@@ -101,7 +105,7 @@ fn one(input: &Path, cli: &Cli, ext: &str) -> Result<String, String> {
 }
 
 /// Where a source writes to. A `-o` with an `.svg` / `.html` extension names the
-/// file; anything else is a directory, which is what makes `hxs *.fig -o out/`
+/// file; anything else is a directory, which is what makes `hxs *.hxs -o out/`
 /// do the obvious thing.
 fn destination(input: &Path, out: Option<&Path>, ext: &str) -> PathBuf {
     let stem = input.file_stem().unwrap_or_default();
@@ -123,7 +127,7 @@ mod tests {
     #[test]
     fn without_out_the_extension_changes_in_place() {
         assert_eq!(
-            destination(Path::new("figures/tree.fig"), None, "svg"),
+            destination(Path::new("figures/tree.hxs"), None, "svg"),
             PathBuf::from("figures/tree.svg")
         );
     }
@@ -131,7 +135,7 @@ mod tests {
     #[test]
     fn an_out_with_an_extension_names_the_file() {
         assert_eq!(
-            destination(Path::new("a.fig"), Some(Path::new("shots/a.html")), "html"),
+            destination(Path::new("a.hxs"), Some(Path::new("shots/a.html")), "html"),
             PathBuf::from("shots/a.html")
         );
     }
@@ -139,7 +143,7 @@ mod tests {
     #[test]
     fn any_other_out_is_a_directory() {
         assert_eq!(
-            destination(Path::new("a.fig"), Some(Path::new("shots/fig")), "svg"),
+            destination(Path::new("a.hxs"), Some(Path::new("shots/fig")), "svg"),
             PathBuf::from("shots/fig/a.svg")
         );
     }

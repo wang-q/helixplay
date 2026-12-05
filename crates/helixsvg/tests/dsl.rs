@@ -200,3 +200,66 @@ fn a_real_key_in_the_wrong_statement_is_not_a_typo() {
     let msg = &diags[0].msg;
     assert!(msg.contains("是不是 `stroke`"), "{msg}");
 }
+
+#[test]
+fn a_rect_in_a_turned_group_keeps_all_four_corners() {
+    // The two corners written are *opposite* ones, so their min/max is not the
+    // turned shape: a 28×28 square at 30° came out 10.25×38.25 — a rectangle
+    // nobody drew, in both the SVG and the renderer.
+    let fig = ok("group at=(0,0) rotate=30 { rect (-14,-14) (14,14) stroke=text; }");
+    let Item::Line { pts, closed, .. } = &fig.items[0] else {
+        panic!("转过的 rect 应该是一条闭合折线");
+    };
+    assert_eq!(pts.len(), 4);
+    assert!(*closed, "四个角要收口");
+    let width = fig.bounds.max.x - fig.bounds.min.x;
+    let height = fig.bounds.max.y - fig.bounds.min.y;
+    assert!(
+        (width - height).abs() < 1e-3,
+        "方块转过还是方的：{width}×{height}"
+    );
+    // 28·(cos30° + sin30°) ≈ 38.25, plus half the 1 px stroke on each side.
+    let expected = 28.0 * (30f32.to_radians().cos() + 30f32.to_radians().sin()) + 1.0;
+    assert!(
+        (width - expected).abs() < 0.05,
+        "外接盒应该是 {expected}：{width}"
+    );
+}
+
+#[test]
+fn a_radius_on_a_turned_rect_is_reported_not_dropped() {
+    let message = err("group rotate=30 { rect (0,0) (10,10) radius=2 stroke=text; }");
+    assert!(message.contains("圆角"), "不能悄悄把圆角丢了：{message}");
+    let message =
+        err("group rotate=30 { rect (a) (10,10) stroke=text; }\npoint (0,0) name=a;");
+    assert!(message.contains("绝对坐标"), "{message}");
+}
+
+/// The annular sector is the one shape whose box must **not** contain its
+/// centre: a ring on the right of the origin starts at `inner`, not at 0.
+#[test]
+fn a_wedges_box_holds_the_ring_and_not_the_hole() {
+    let fig = ok("wedge center=(0, 0) inner=20 outer=40 from=0 to=90;");
+    let b = fig.bounds;
+    assert!((b.min.x - 0.0).abs() < 0.05, "左边是中心线：{}", b.min.x);
+    assert!((b.max.x - 40.0).abs() < 0.05, "{}", b.max.x);
+    assert!((b.max.y - 40.0).abs() < 0.05, "{}", b.max.y);
+}
+
+#[test]
+fn a_wedge_needs_both_radii_in_order() {
+    let msg = err("wedge center=(0, 0) inner=40 outer=20 from=0 to=90;");
+    assert!(msg.contains("inner="), "{msg}");
+    let msg = err("wedge center=(0, 0) inner=0 outer=20 from=0;");
+    assert!(msg.contains("五个都写"), "{msg}");
+}
+
+/// One arc cannot close a ring, and a degenerate path is silently dropped by
+/// the browser — so a full turn is refused at compile time instead.
+#[test]
+fn a_wedge_that_closes_on_itself_is_refused() {
+    let msg = err("wedge center=(0, 0) inner=20 outer=40 from=0 to=360;");
+    assert!(msg.contains("整圈用两块拼"), "{msg}");
+    let msg = err("wedge center=(0, 0) inner=20 outer=40 from=90 to=90;");
+    assert!(msg.contains("整圈用两块拼"), "{msg}");
+}
