@@ -48,11 +48,11 @@ let ledger_row_y = $( $ledger_y - 34 );
 let count_y = $( $ledger_row_y - ( $ledger_rows - 1 ) * 30 - 20 );
 
 // ═══ 图题与两列的名字。
-text ($( $page_left - 4 ), $head) $heading size=$heading_size valign=middle color=text_dim;
-text ($bar1_x, $axis_y) $sample_one size=$small valign=middle color=text_dim;
-text ($bar2_x, $axis_y) $sample_two size=$small valign=middle color=text_dim;
-text ($gap_x, $axis_y) $gap_head size=$small anchor=e valign=middle color=text_dim;
-text ($split_x, $axis_y) $split_head size=$small anchor=e valign=middle color=text_dim;
+text ($( $page_left - 4 ), $head) $copy:heading size=$heading_size valign=middle color=text_dim;
+text ($bar1_x, $axis_y) $copy:sample_one size=$small valign=middle color=text_dim;
+text ($bar2_x, $axis_y) $copy:sample_two size=$small valign=middle color=text_dim;
+text ($gap_x, $axis_y) $copy:head_gap size=$small anchor=e valign=middle color=text_dim;
+text ($split_x, $axis_y) $copy:head_split size=$small anchor=e valign=middle color=text_dim;
 
 // ═══ 频率尺：0.0 靠左端、0.5 居中、1.0 靠右端，两条柱各一组。
 text ($bar1_x, $ruler_y) "0.0" size=$ruler_size mono anchor=w valign=middle color=$dim75;
@@ -88,7 +88,7 @@ text ($rail_left, $( $card_y - ( $i - 1 ) * 30 )) $card:label size=$small anchor
 text ($rail_right, $( $card_y - ( $i - 1 ) * 30 )) $card:value size=$text mono anchor=e valign=middle color=$card:ink;
 
 // ═══ 账：两个总和，以及已经数掉的位点数。
-text ($rail_left, $ledger_y) $ledger_head size=$head_size valign=middle color=text_dim;
+text ($rail_left, $ledger_y) $copy:ledger_head size=$head_size valign=middle color=text_dim;
 text ($rail_left, $( $ledger_row_y - ( $i - 1 ) * 30 )) $ledger:label size=$small anchor=w valign=middle color=text_dim;
 text ($rail_right, $( $ledger_row_y - ( $i - 1 ) * 30 )) $ledger:value size=$text mono anchor=e valign=middle color=$ledger:ink;
 text ($rail_left, $count_y) $counted size=$small valign=middle color=text_dim;

@@ -506,16 +506,13 @@ fn vars(story: &State, tick: usize, lang: Lang) -> Vars {
         .collect();
     vars.insert("ledger".to_string(), Var::Records(ledger_rows));
 
-    // The words that stand alone. The three at the foot of the page are the
-    // sentence for this stage, holes and all: the figure fills them from the
-    // numbers above, so picking the key is all this screen does about wording.
-    let phrase = |key| Phrase::asset(DIR, key).get(lang);
-    text(&mut vars, "heading", phrase("heading"));
-    text(&mut vars, "sample_one", phrase("sample.one"));
-    text(&mut vars, "sample_two", phrase("sample.two"));
-    text(&mut vars, "gap_head", phrase("head.gap"));
-    text(&mut vars, "split_head", phrase("head.split"));
-    text(&mut vars, "ledger_head", phrase("ledger.head"));
+    // The words that stand alone. The headings, the two sample names and the
+    // three column heads are static, so the figure reads them straight from the
+    // copy file — `$copy:heading`, `$copy:head_gap` — and this screen never sees
+    // them. The four below depend on the tick (which stage, which locus), so
+    // picking the key is the one thing left to do here; the figure still fills
+    // their holes from the numbers above.
+    vars.insert("copy".to_string(), Var::Record(copy::table(DIR, lang)));
     text(&mut vars, "card_head", tpl(card_key(trace, tick), lang));
     text(&mut vars, "counted", tpl("stat.counted.line", lang));
     text(

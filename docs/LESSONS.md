@@ -3302,3 +3302,10 @@ text ($page_left, $row_y) $loci:name size=15 mono color=$loci:name_ink;
 **一条新判据**：一条语句需要**两个以上列表按同一下标对齐**时，那不该是几个列表，该是一张
 表。反过来说，一列数（`Nums`）仍然是好形状——柱长、刻度位置这种"只有一个维度"的数据
 不需要借记录。
+
+**同一条记录也能装整张文案表。** `fst` 的图题、两个样本名、三个列头原来仍由场景逐个
+`text(&mut vars, "heading", phrase("heading"))` 塞进去——字在 `copy.zh.txt`，搬运在 Rust。
+现在场景交 `Var::Record(copy::table(DIR, lang))`，图写 `$copy:heading`、`$copy:head_gap`；
+键里的 `.` 写成 `_`（`head.gap` → `head_gap`），这是"键"到"标识符"的唯一一步转换。
+判据：**静态的字应该跟着图走，会随拍变的那几句才由场景挑键**——挑哪一句是判断，字本身
+不是。这一条不改变画面（30 张静帧仍逐字节相同），只是把"这一屏写什么"从 Rust 挪回资产。

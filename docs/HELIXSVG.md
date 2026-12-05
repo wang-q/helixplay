@@ -523,6 +523,22 @@ vars.insert("loci".to_string(), Var::Records(rows));
 - 字段名与变量名一样只收字母、数字、下划线；`sample.one` 这种带点的键要由场景
   换成无点的名字再进记录。
 
+**整张文案表也是一条记录。** 一条记录不必是多行；把 `copy.*.txt` 整张表当成一条记录
+交进去，图就能自己读它要写的字：
+
+```rust
+vars.insert("copy".to_string(), Var::Record(copy::table("fst", lang)));
+```
+
+```text
+text ($( $page_left - 4 ), $head) $copy:heading size=$heading_size ...;
+text ($gap_x, $axis_y) $copy:head_gap size=$small anchor=e ...;
+```
+
+字段名是键名把 `.` 写成 `_`（`head.gap` → `head_gap`），这是从"键"到"标识符"的唯一
+一步转换。这样**静态的字跟着图走**：图题、样本名、列头加一句，只动文案文件；会随拍变
+的那几句仍然由场景挑键（`$strip`、`$card_head`），因为挑哪一句是判断。
+
 ### 2.11 图层：一份文件，几摞东西
 
 `layer n;` 把此后的图元归到第 n 层，n 从 0 起、一个一个加：

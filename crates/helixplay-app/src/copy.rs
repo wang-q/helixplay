@@ -64,7 +64,7 @@
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
-use helixsvg::{Vars, interpolate};
+use helixsvg::{Record, Var, Vars, interpolate};
 
 use crate::loc::{Lang, Phrase};
 use crate::scene::Scene;
@@ -269,6 +269,32 @@ pub fn rows(dir: &str, key: &str) -> Vec<Row> {
         .collect()
 }
 
+/// The whole copy file as one record, so a figure can read its own words.
+///
+/// The drawing already owns where every label sits; without this it still had
+/// to be handed each static label as a variable (`text(..., "heading", ...)`
+/// in Rust for a line the file could have looked up). A record makes the copy
+/// file readable from the figure: `$copy:heading`, `$copy:head_gap`.
+///
+/// Keys are the file's own, with `.` written as `_` — `head.gap` is
+/// `head_gap` — because a field name is an identifier. Values are sentence
+/// templates; a figure that reads one gets its holes filled from the same bag
+/// (a static line has none, which is why this works for the headings).
+pub fn table(dir: &str, lang: Lang) -> Record {
+    let file = path(dir, lang);
+    let table = tables()
+        .get(dir)
+        .unwrap_or_else(|| panic!("{file} is not registered as a scene source"));
+    let entries = match lang {
+        Lang::Zh => &table.zh,
+        Lang::En => &table.en,
+    };
+    entries
+        .iter()
+        .map(|(key, entry)| (key.replace('.', "_"), Var::Text(entry.text.to_string())))
+        .collect()
+}
+
 /// The sentence `key` in `dir`, in `lang`, with its holes filled.
 ///
 /// The values are the same bag a figure is compiled against, and the holes are
@@ -464,6 +490,25 @@ mod tests {
         assert_eq!(
             interpolate("没有洞的句子。", &Vars::new()).expect("nothing to fill"),
             "没有洞的句子。"
+        );
+    }
+
+    /// The whole file is one record a figure can read, and the field name is
+    /// the key with its dot written as an underscore — the one rule that lets
+    /// `head.gap` be a field in a language whose names are identifiers.
+    #[test]
+    fn the_copy_table_reads_by_field_with_dots_written_as_underscores() {
+        let table = table("fst", Lang::Zh);
+        let text = |name: &str| match table.get(name) {
+            Some(Var::Text(text)) => Some(text.as_str()),
+            _ => None,
+        };
+        assert_eq!(text("heading"), lookup("fst", "heading", Lang::Zh));
+        assert_eq!(text("head_gap"), lookup("fst", "head.gap", Lang::Zh));
+        assert_eq!(text("sample_one"), lookup("fst", "sample.one", Lang::Zh));
+        assert!(
+            !table.contains_key("head.gap"),
+            "a dot in a key is written as an underscore"
         );
     }
 
