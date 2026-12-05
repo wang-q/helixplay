@@ -40,6 +40,11 @@
 //! the picture (`fst` does this). Then nobody has to find a label again after a
 //! recompile, which is why there is no slot bookkeeping here anymore.
 //!
+//! A screen that keeps readings beside its drawing — a card, a ledger — does not
+//! build those either: [`panel`] reads the row list from the copy file and prints
+//! the bag's number under each row's own name, so the scene says what the numbers
+//! are and the page says how a panel is laid out and what a row is called.
+//!
 //! Files are embedded with `include_str!`, the same way the copy files under
 //! `assets/scenes/<scene>/copy.*.txt` are: the desktop build and the browser
 //! build then read exactly the same bytes. Editing a figure still needs a
@@ -53,12 +58,15 @@
 use bevy::mesh::Mesh2d;
 use bevy::prelude::*;
 use bevy::sprite_render::{AlphaMode2d, ColorMaterial, MeshMaterial2d};
-use helixsvg::{Figure, Item, Var, Vars};
+use helixsvg::{Figure, Item, Record, Var, Vars, spell};
 
+use crate::copy;
 use crate::ink;
 use crate::layout::Frame;
+use crate::loc::Lang;
 use crate::scene::{BuildCtx, ViewMarker};
 use crate::textgfx::Run;
+use crate::theme;
 
 /// The page's numbers, under the names a figure lays itself out with.
 ///
@@ -88,6 +96,72 @@ pub fn page(frame: &Frame, vars: &mut Vars) {
     put("foot_strip", frame.foot.strip);
     put("foot_note", frame.foot.note);
     put("foot_closing", frame.foot.closing);
+}
+
+/// A panel of readings: the copy file names the rows, the bag holds the values.
+///
+/// A card and a ledger are not drawings — none of their arithmetic is about the
+/// picture. Each is a list of rows, and each row is a name: the copy file says
+/// which rows there are, in what order, in what ink (`card.rows`), and that same
+/// name is what the bag holds (`$card:p1` in the figure, `{p1}` in a sentence).
+/// So a scene fills the bag and adds a line of prose; the panel prints itself.
+///
+/// `decimals` is the screen's, because it is a reading's precision, not a
+/// shape: a panel of shares prints two places, a panel of whole counts none.
+/// One decimal count for every panel would be a guess that costs a later screen
+/// a rewrite.
+pub fn panel(vars: &mut Vars, dir: &str, name: &str, lang: Lang, decimals: usize) {
+    let rows = copy::rows(dir, &format!("{name}.rows"));
+    // The file repeats a statement once per entry it is handed, so the count the
+    // drawing reads is the file's own list, never a number the scene keeps.
+    vars.insert(format!("{name}_rows"), Var::Num(rows.len() as f64));
+    let records: Vec<Record> = rows
+        .iter()
+        .map(|row| {
+            let mut record = Record::new();
+            record.insert(
+                "label".to_owned(),
+                Var::Text(row_label(dir, name, row.key, lang)),
+            );
+            record.insert(
+                "value".to_owned(),
+                Var::Text(row_value(row.key, vars, decimals)),
+            );
+            record.insert("ink".to_owned(), Var::Word(ink::hex(ink_of(row.ink))));
+            record
+        })
+        .collect();
+    vars.insert(name.to_owned(), Var::Records(records));
+}
+
+/// A panel row's label: `<panel>.<name>` in the copy file.
+fn row_label(dir: &str, panel: &str, name: &str, lang: Lang) -> String {
+    let key = format!("{panel}.{name}");
+    copy::lookup(dir, &key, lang)
+        .unwrap_or_else(|| panic!("assets/scenes/{dir}/copy.zh.txt: no `{key}`"))
+        .to_owned()
+}
+
+/// One row's number, as the bag spells it under the row's own name.
+///
+/// A name the bag does not carry is a blank row: the card stays empty before the
+/// walk starts instead of printing zeroes over rows that do not exist yet, and a
+/// blank run is zero wide, which keeps the rail's right edge straight.
+fn row_value(name: &str, vars: &Vars, decimals: usize) -> String {
+    match vars.get(name) {
+        Some(Var::Num(value)) => spell(*value, decimals),
+        Some(_) => panic!("`{name}` 不是数：面板的每一行只印数"),
+        None => String::new(),
+    }
+}
+
+/// The colour a copy row's ink names.
+fn ink_of(ink: copy::Ink) -> Color {
+    match ink {
+        copy::Ink::Secondary => theme::TEXT_SECONDARY,
+        copy::Ink::Text => theme::TEXT,
+        copy::Ink::Accent => theme::ACCENT,
+    }
 }
 
 /// Which layer of which scene's figure an entity is.

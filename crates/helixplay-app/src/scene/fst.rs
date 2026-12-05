@@ -161,8 +161,8 @@ impl Model for Fst {
         let step = trace.step(tick);
         let stage = trace.stage(tick);
         let count = trace.count();
-        // The sentences' numbers and the drawing's numbers are one bag: a `{gap}` in
-        // a line of prose and a `$gap` under a bar are the same value.
+        // The sentences' numbers and the drawing's numbers are one bag: a `{between}` in
+        // a line of prose and a `$between` under a bar are the same value.
         let mut vars = facts(trace, tick, lang);
 
         // The page: where the window cut its slots. The file turns them into columns
@@ -171,16 +171,16 @@ impl Model for Fst {
 
         // The card and the ledger say which rows they carry, in what order, and
         // which of them are emphasised; the copy file owns that (`card.rows` /
-        // `ledger.rows`), the scene only fills in a value per name. So these two
-        // counts come from the files, and a row added there needs no Rust at all.
-        let card = copy::rows(DIR, "card.rows");
-        let ledger = copy::rows(DIR, "ledger.rows");
+        // `ledger.rows`), and each row prints the bag's number under the row's own
+        // name. So a row added there needs no line of this function — and how a
+        // panel is laid out is the page's business, not this screen's
+        // (`scene_figure::panel`).
+        scene_figure::panel(&mut vars, DIR, "card", lang, 2);
+        scene_figure::panel(&mut vars, DIR, "ledger", lang, 2);
 
-        // The file repeats a statement once per item, so these three numbers decide
-        // the height of two lists and the spacing of the whole chart.
+        // The file repeats a statement once per item, so the number of loci decides
+        // the spacing of the whole chart.
         at(&mut vars, "rows", count as f32);
-        at(&mut vars, "card_rows", card.len() as f32);
-        at(&mut vars, "ledger_rows", ledger.len() as f32);
 
         // One entry per locus: the two frequencies the bars are drawn from, the
         // inks that follow from whether the walk has reached the row, and the three
@@ -219,35 +219,6 @@ impl Model for Fst {
         vars.insert("band_index".to_string(), Var::Nums(band));
         word(&mut vars, "cursor_fill", theme::ACCENT.with_alpha(0.09));
         word(&mut vars, "dim75", theme::TEXT_DIM.with_alpha(0.75));
-
-        // The card and the ledger: every row is a label, a right-aligned value and
-        // the ink it is set in. The copy file names the rows and decides which of
-        // them is emphasised; the value is the bag's number under the same name, so
-        // a row added there needs no line of this function.
-        let card_rows: Vec<Record> = card
-            .iter()
-            .map(|row| {
-                panel_row(
-                    label(DIR, "card", row.key, lang),
-                    panel_value(row.key, &vars),
-                    row.ink,
-                )
-            })
-            .collect();
-        vars.insert("card".to_string(), Var::Records(card_rows));
-
-        // The ledger: the running totals, one of them the numerator.
-        let ledger_rows: Vec<Record> = ledger
-            .iter()
-            .map(|row| {
-                panel_row(
-                    label(DIR, "ledger", row.key, lang),
-                    panel_value(row.key, &vars),
-                    row.ink,
-                )
-            })
-            .collect();
-        vars.insert("ledger".to_string(), Var::Records(ledger_rows));
 
         // The words that stand alone. The headings, the two sample names and the
         // three column heads are static, so the figure reads them straight from the
@@ -296,51 +267,6 @@ fn card_locus(trace: &fst::Trace, tick: usize) -> Option<usize> {
         Stage::Sum | Stage::Report => Some(trace.count() - 1),
         _ => None,
     })
-}
-
-/// One number a panel prints, under the name the copy file gave the row.
-///
-/// The value is already in the bag — the card's rows are the locus's numbers,
-/// the ledger's are the run's totals — so a panel needs no arithmetic of its
-/// own and the scene keeps no list of names. A name the bag does not carry is a
-/// blank row: a blank run is zero wide, which keeps the rail's right edge.
-fn panel_value(name: &str, values: &Vars) -> String {
-    match values.get(name) {
-        Some(Var::Num(value)) => spell(*value, 2),
-        Some(_) => panic!("`{name}` 不是数：面板的每一行只印数"),
-        None => String::new(),
-    }
-}
-
-/// One row of the card or the ledger: what it is called, what it reads, and
-/// the ink the copy file gave it.
-fn panel_row(label: String, value: String, ink: copy::Ink) -> Record {
-    let mut record = Record::new();
-    record.insert("label".to_string(), Var::Text(label));
-    record.insert("value".to_string(), Var::Text(value));
-    record.insert("ink".to_string(), Var::Word(ink::hex(ink_of(ink))));
-    record
-}
-
-/// The colour a row's ink names.
-fn ink_of(ink: copy::Ink) -> Color {
-    match ink {
-        copy::Ink::Secondary => theme::TEXT_SECONDARY,
-        copy::Ink::Text => theme::TEXT,
-        copy::Ink::Accent => theme::ACCENT,
-    }
-}
-
-/// A panel row's label: `<panel>.<name>` in the copy file.
-///
-/// The name in `card.rows` is both what the row is worth and what it is called,
-/// so one word in the copy file supplies both halves and the scene never keeps
-/// a parallel list of labels.
-fn label(dir: &str, panel: &str, name: &str, lang: Lang) -> String {
-    let key = format!("{panel}.{name}");
-    copy::lookup(dir, &key, lang)
-        .unwrap_or_else(|| panic!("assets/scenes/{dir}/copy.zh.txt: no `{key}`"))
-        .to_owned()
 }
 
 /// This screen's copy directory, so the calls below read as sentences.
@@ -810,12 +736,26 @@ mod tests {
         assert_eq!(card_locus(trace, 14), Some(11));
         // The panel reads the same bag: a row's value is the number the walk
         // put there under that name, and a name this tick has no row for is a
-        // blank line rather than a zero.
-        let values = |tick| facts(trace, tick, Lang::Zh);
-        assert_eq!(panel_value("p1", &values(3)), "0.7");
-        assert_eq!(panel_value("p2", &values(3)), "0.4");
-        assert_eq!(panel_value("hs", &values(3)), "0.45");
-        assert_eq!(panel_value("p1", &values(0)), "");
+        // blank line rather than a zero. The rows are the copy file's, in its
+        // order — p1, p2, freq_gap, hs, ht, between.
+        let card_at = |tick| -> Vec<String> {
+            let mut vars = facts(trace, tick, Lang::Zh);
+            scene_figure::panel(&mut vars, DIR, "card", Lang::Zh, 2);
+            let Some(Var::Records(rows)) = vars.get("card") else {
+                panic!("卡片没有进袋子");
+            };
+            rows.iter()
+                .map(|row| match row.get("value") {
+                    Some(Var::Text(value)) => value.clone(),
+                    other => panic!("面板的一行没有值：{other:?}"),
+                })
+                .collect()
+        };
+        let card = card_at(3);
+        assert_eq!(card[0], "0.7");
+        assert_eq!(card[1], "0.4");
+        assert_eq!(card[3], "0.45");
+        assert_eq!(card_at(0)[0], "");
     }
 
     #[test]

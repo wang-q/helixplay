@@ -110,8 +110,10 @@
   `card.rows: p1 | p2 | freq_gap = text | hs | ht | between = accent`（`|` 分列，`= ink` 上色，
   名字既是值也是标签键，**也是从这一拍的 `Vars` 里取值的名字**）——`copy::rows(dir, key)`
   读它，Rust 不知道有几行，也没有"名字→值"的 `match`（缺名字 = 空行）；统计面板四行同理
-  （`stat.rows` / `stat.rows.after`，`copy::keys`）。版面在
-  `figure.hxs` 的 `let`，代码里一个坐标都没有。
+  （`stat.rows` / `stat.rows.after`，`copy::keys`）。**面板本身由页面搭**
+  （`scene_figure::panel(&mut vars, dir, "card", lang, 2)`）：取行、取名、取数、上色、报行数
+  一次做完，场景只留一句"卡片在这里"；**几位小数是调用处给的**（份额两位、整数零位——那是
+  读数的精度，不是版面的形状）。版面在 `figure.hxs` 的 `let`，代码里一个坐标都没有。
 - **新做的屏，或要重做的屏，优先写成一条胶片**（`app/src/scene_reel.rs`，样例 `change`、
   `fst`）：场景写 `fn still(trace, plan, tick, lang) -> Still`，`paint` 里把整条时间轴算完交给
   `scene_reel::mount`，`sync` 与 `Part` / `Shape` 命名表都不要了。判据一句话：**每拍都要
