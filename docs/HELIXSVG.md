@@ -561,6 +561,7 @@ em 作单位、**y 向下、基线在布局空间 `y = height` 处**。那套换
 assets/scenes/evalue/figure.hxs     // 轴、十的每一级、分数行、两个轴名、柱、两条规则
 assets/scenes/spectrum/figure.hxs   // 轴、网格、十倍列编号、轴名、柱、六条旗标
 assets/scenes/phred/figure.hxs      // 两行标签、每一格、格底的短横、四条轨道、四条概率条
+assets/scenes/fst/figure.hxs        // 整屏的字：图题、十二行三列、卡的六行、账、页脚三行
 ```
 
 - 场景在 `build` 里调 `scene_figure::draw(ctx, "evalue", &vars, marker, &depths)`，拿回编译
@@ -571,17 +572,24 @@ assets/scenes/phred/figure.hxs      // 两行标签、每一格、格底的短�
 - **数据走序列**（§2.10）：二十八根柱是 `rect $bar_a $bar_b fill=$bar_fill;` 一条语句，
   场景给两列点、一列颜色名。柱子跟着旋钮变，不是"因为会变所以写进 Rust"——而是
   `sync` 里数字变了就 `scene_figure::rebind` 重编一次、就地覆盖 mesh（`ink::repaint_of`）。
-- 重编**不动文字**：`draw` 把文字放一次，`rebind` 只换 mesh。所以文件里的字必须是**不随
-  数据变**的；会变的字（`观测 24`、六条旗标的标签）是场景的 `Text2d`，`sync` 每帧摆。
+- **文字也会重编**：`reletter` 与 `rebind` 吃同一份新编译的 `Figure`——`rebind` 换 mesh，
+  `reletter` 换字。一句话里的数变了，`$name` 指的那句就在文件里换掉，不必把这一行搬到 Rust。
+  一个实体的身份是**槽位**（编译出来的第 n 条 `text`），所以一屏的 `text` 条数不能随拍数变；
+  会长的列表（序列长度跟着数据走）仍留在场景里（`fst` 的两个样例都是十二个位点，所以它的
+  十二行可以进文件）。
 - 变量由场景从布局算（§2.9）。文件里读到的不是魔法常数，而是 `$base`、`$gy`、`$bar_a`
   这样的名字——一张图因此既能跟窗口大小走，也能跟语言走（`$axis_name` 是那句话本身）。
 - `scene_figure::compile` **出错就 panic**，消息带 `assets/scenes/evalue/figure.hxs:12:7`：
   文件在二进制里，任何错都是作者跑之前就能看到的错，没有"屏上少一块"这种状态。
+- 一层可以**只有字**（`fst` 就是）：`draw` 见这一层建不出顶点就不给实体，`rebind` 反过来
+  按层号查实体而不是按序 zip——空 mesh 会让渲染器每次加载都警告一遍。
 - 材质必须 `AlphaMode2d::Blend`。`ColorMaterial::from_color(WHITE)` 是不透明的，会把每个
   颜色的 alpha 抹成 1——18% 的网格线会变成实线（`LESSONS.md` §137）。
 
 **什么还留在场景里，以及为什么。** 只有两样：算数（布局、`in_bell`、`spread` 这些判定）
-和会变的字。前者是"数从哪来"，后者是 `Text2d` 的更新路径——一屏的文字槽位不属于图。
+和**不该进图的那几个字**——面板上的读数、会被别的东西压住的地标。前提是"这句话得能写成
+DSL 的字符串"，而 DSL 的字符串**不带引号转义**：一句中文里要是有一个 `"`，它就得留在场景
+（`fst` 的旁白因此把 `"分成两群"` 改成了 `「分成两群」`，全仓其它文案本来就是这个写法）。
 
 **算出来的颜色以 `#rrggbbaa` 进文件。** 语言的调色板名是给"这个颜色叫什么"用的；`phred`
 的每一格是**碱基色按比例混进底色**（未读到 0.10、已读入 0.30），那是颜色上的算术，DSL 不

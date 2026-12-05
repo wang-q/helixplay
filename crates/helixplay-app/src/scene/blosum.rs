@@ -12,17 +12,15 @@
 //! Counting is the obvious wrong move; the ratio is what makes the table say
 //! something about the block rather than about how common the letters are.
 
-use std::any::Any;
-
 use bevy::prelude::*;
 use helixplay_core::blosum::{self, Counts, Example, LETTERS, ROWS, SIDE, Stage, Trace};
 use helixsvg::Anchor;
 
-use crate::cli::Options;
 use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
-use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
+use crate::scene::{BuildCtx, Category, Demo, Meta, Phase, Scene, ViewMarker};
+use crate::scene_story::{Model, Story};
 use crate::textgfx::{self, Face, Run};
 use crate::theme;
 
@@ -194,62 +192,214 @@ impl Board {
     }
 }
 
-/// Which example is on screen and what its block counts to.
-pub struct State {
-    index: usize,
-    trace: Trace,
-    board: Board,
-    window: Vec2,
-    revision: u64,
-}
+/// What this screen offers and how it says it.
+///
+/// The walk — which block is open, its run, its board, the rebuild after a
+/// switch — belongs to [`Story`]. This type holds only what is `blosum`'s own:
+/// the blocks, the two pairs it keeps pointing at, the two sentences per tick,
+/// and the drawing.
+pub struct Blosum;
 
-impl State {
-    /// Opens on the block with no pair counted yet.
-    pub fn new(_options: &Options) -> Self {
-        let index = 0;
-        let trace = blosum::trace(blosum::EXAMPLES[index]);
-        let window = Vec2::new(1600.0, 900.0);
-        let board =
-            Board::compute(&Frame::of(window, PAGE), blosum::EXAMPLES[index].columns());
-        Self {
-            index,
-            trace,
-            board,
-            window,
-            revision: 0,
+/// The open specimen and its run.
+pub type State = Story<Blosum>;
+
+impl Model for Blosum {
+    type Trace = Trace;
+    type Example = &'static blosum::Example;
+    type Plan = Board;
+
+    const SCENE: Scene = Scene::Blosum;
+    const TEMPLATE: Template = PAGE;
+
+    fn examples() -> &'static [Self::Example] {
+        &blosum::EXAMPLES
+    }
+
+    fn id(example: &Self::Example) -> &'static str {
+        example.id
+    }
+
+    fn name(example: &Self::Example, lang: Lang) -> &'static str {
+        match lang {
+            Lang::Zh => example.zh,
+            Lang::En => example.en,
         }
     }
 
-    /// Current example.
-    fn example(&self) -> &'static Example {
-        blosum::EXAMPLES[self.index]
+    fn trace(example: &'static Self::Example) -> Trace {
+        blosum::trace(example)
     }
 
-    /// Rebuilds the run after the example changed.
-    fn rebuild(&mut self) {
-        self.trace = blosum::trace(self.example());
-        self.board =
-            Board::compute(&Frame::of(self.window, PAGE), self.example().columns());
-        self.revision += 1;
+    /// The board is cut for the block's own width — ten columns of one block,
+    /// sixteen of the other — so it reads the specimen, not the run.
+    fn plan(frame: &Frame, example: &Self::Example, _trace: &Trace) -> Board {
+        Board::compute(frame, example.columns())
     }
 
-    /// Indices of the pair the strip works through.
-    fn focal(&self) -> (usize, usize) {
-        let (a, b) = self.example().focal;
-        (
-            blosum::index_of(a).expect("focal letter"),
-            blosum::index_of(b).expect("focal letter"),
-        )
+    fn timeline_len(trace: &Trace) -> usize {
+        trace.timeline_len()
     }
 
-    /// Indices of the pair the closing line compares against.
-    fn rival(&self) -> (usize, usize) {
-        let (a, b) = self.example().rival;
-        (
-            blosum::index_of(a).expect("rival letter"),
-            blosum::index_of(b).expect("rival letter"),
-        )
+    fn speed() -> f32 {
+        2.0
     }
+
+    fn phase(trace: &Trace, tick: usize) -> Phase {
+        match trace.step(tick).stage {
+            Stage::Ask | Stage::Count => Phase::Tally,
+            Stage::Share | Stage::Log | Stage::Report => Phase::Score,
+        }
+    }
+
+    fn stats(story: &Story<Self>, tick: usize, lang: Lang) -> Vec<String> {
+        let step = story.trace.step(tick);
+        let counts = step.counts;
+        let mut rows = vec![
+            format!(
+                "{} {}/{}",
+                COLUMN.get(lang),
+                step.counted,
+                story.example().columns()
+            ),
+            format!("{} {}", PAIRS.get(lang), counts.total),
+        ];
+        if step.stage == Stage::Log || step.stage == Stage::Report {
+            for (label, want_high) in [(HIGHEST, true), (LOWEST, false)] {
+                let label = label.get(lang);
+                rows.push(match extreme(&counts, want_high) {
+                    Some(((x, y), score)) => {
+                        format!("{label} {} {score:+.1}", pair_label(x, y))
+                    }
+                    None => format!("{label} —"),
+                });
+            }
+        } else {
+            // Before the log there are no scores yet, and a score taken from a
+            // half-counted table is noise: show what is actually on screen.
+            let ((x, y), seen) = biggest(&counts);
+            rows.push(format!("{} {} {seen}", MOST.get(lang), pair_label(x, y)));
+            rows.push(format!("{} {}", UNSEEN.get(lang), unseen(&counts)));
+        }
+        rows
+    }
+
+    fn narration(story: &Story<Self>, tick: usize, lang: Lang) -> String {
+        let step = story.trace.step(tick);
+        let example = story.example();
+        let counts = step.counts;
+        let (fx, fy) = focal(example);
+        let (rx, ry) = rival(example);
+        match step.stage {
+            Stage::Ask => match lang {
+                Lang::Zh => example.question.to_owned(),
+                Lang::En => example.question_en.to_owned(),
+            },
+            Stage::Count => {
+                let column = step.counted - 1;
+                let letters: String =
+                    (0..ROWS).map(|row| example.letter(row, column)).collect();
+                let ((x, y), count) = biggest(&step.added.expect("a counted column"));
+                match lang {
+                    Lang::Zh => format!(
+                        "第 {} 列 {letters}：{} 加 {count} 对",
+                        column + 1,
+                        pair_speech(x, y)
+                    ),
+                    Lang::En => format!(
+                        "column {} {letters}: {} gains {count}",
+                        column + 1,
+                        pair_speech(x, y)
+                    ),
+                }
+            }
+            Stage::Share => {
+                let q = counts.q();
+                let list: Vec<String> = LETTERS
+                    .iter()
+                    .zip(q)
+                    .map(|(letter, share)| format!("{letter} {share:.2}"))
+                    .collect();
+                match lang {
+                    Lang::Zh => format!(
+                        "字母频率 {}：每格除以「随机该出现多少次」",
+                        list.join(" ")
+                    ),
+                    Lang::En => format!(
+                        "letters at {}: divide each cell by how often chance gives it",
+                        list.join(" ")
+                    ),
+                }
+            }
+            Stage::Log => {
+                let focal = counts
+                    .score(fx, fy)
+                    .map_or("—".to_owned(), |s| format!("{s:+.1}"));
+                let rival = counts
+                    .score(rx, ry)
+                    .map_or("—".to_owned(), |s| format!("{s:+.1}"));
+                match lang {
+                    Lang::Zh => format!(
+                        "取对数：1 倍是 0 分、2 倍是 +2；{} {} 对是 {focal}，{} {} 对是 {rival}",
+                        pair_speech(fx, fy),
+                        counts.cells[fx][fy],
+                        pair_speech(rx, ry),
+                        counts.cells[rx][ry]
+                    ),
+                    Lang::En => format!(
+                        "take the log: 1x is 0, 2x is +2; {} counted {} is {focal}, {} counted {} is {rival}",
+                        pair_speech(fx, fy),
+                        counts.cells[fx][fy],
+                        pair_speech(rx, ry),
+                        counts.cells[rx][ry]
+                    ),
+                }
+            }
+            Stage::Report => {
+                let show = |pair: Option<((usize, usize), f64)>| match pair {
+                    Some(((x, y), score)) => {
+                        format!("{} {score:+.1}", pair_speech(x, y))
+                    }
+                    None => "—".to_owned(),
+                };
+                match lang {
+                    Lang::Zh => format!(
+                        "十列数完了：最高 {}，最低 {}；{}",
+                        show(extreme(&counts, true)),
+                        show(extreme(&counts, false)),
+                        near_line(near_zero(&counts), lang)
+                    ),
+                    Lang::En => format!(
+                        "ten columns done: top {}, bottom {}; {}",
+                        show(extreme(&counts, true)),
+                        show(extreme(&counts, false)),
+                        near_line(near_zero(&counts), lang)
+                    ),
+                }
+            }
+        }
+    }
+
+    fn paint(ctx: &mut BuildCtx, story: &Story<Self>) {
+        draw(ctx, story);
+    }
+}
+
+/// Indices of the pair the strip works through.
+fn focal(example: &Example) -> (usize, usize) {
+    let (a, b) = example.focal;
+    (
+        blosum::index_of(a).expect("focal letter"),
+        blosum::index_of(b).expect("focal letter"),
+    )
+}
+
+/// Indices of the pair the closing line compares against.
+fn rival(example: &Example) -> (usize, usize) {
+    let (a, b) = example.rival;
+    (
+        blosum::index_of(a).expect("rival letter"),
+        blosum::index_of(b).expect("rival letter"),
+    )
 }
 
 /// `LE`, the two letters of a pair, in table order.
@@ -352,200 +502,6 @@ fn near_zero(counts: &Counts) -> usize {
     near
 }
 
-impl Driver for State {
-    fn scene(&self) -> Scene {
-        Scene::Blosum
-    }
-
-    fn timeline_len(&self) -> usize {
-        self.trace.timeline_len()
-    }
-
-    fn speed(&self) -> f32 {
-        2.0
-    }
-
-    fn phase(&self, tick: usize) -> Phase {
-        match self.trace.step(tick).stage {
-            Stage::Ask | Stage::Count => Phase::Tally,
-            Stage::Share | Stage::Log | Stage::Report => Phase::Score,
-        }
-    }
-
-    fn stats(&self, tick: usize, lang: Lang) -> Vec<String> {
-        let step = self.trace.step(tick);
-        let counts = step.counts;
-        let mut rows = vec![
-            format!(
-                "{} {}/{}",
-                COLUMN.get(lang),
-                step.counted,
-                self.example().columns()
-            ),
-            format!("{} {}", PAIRS.get(lang), counts.total),
-        ];
-        if step.stage == Stage::Log || step.stage == Stage::Report {
-            for (label, want_high) in [(HIGHEST, true), (LOWEST, false)] {
-                let label = label.get(lang);
-                rows.push(match extreme(&counts, want_high) {
-                    Some(((x, y), score)) => {
-                        format!("{label} {} {score:+.1}", pair_label(x, y))
-                    }
-                    None => format!("{label} —"),
-                });
-            }
-        } else {
-            // Before the log there are no scores yet, and a score taken from a
-            // half-counted table is noise: show what is actually on screen.
-            let ((x, y), seen) = biggest(&counts);
-            rows.push(format!("{} {} {seen}", MOST.get(lang), pair_label(x, y)));
-            rows.push(format!("{} {}", UNSEEN.get(lang), unseen(&counts)));
-        }
-        rows
-    }
-
-    fn narration(&self, tick: usize, lang: Lang) -> String {
-        let step = self.trace.step(tick);
-        let example = self.example();
-        let counts = step.counts;
-        let (fx, fy) = self.focal();
-        let (rx, ry) = self.rival();
-        match step.stage {
-            Stage::Ask => match lang {
-                Lang::Zh => example.question.to_owned(),
-                Lang::En => example.question_en.to_owned(),
-            },
-            Stage::Count => {
-                let column = step.counted - 1;
-                let letters: String =
-                    (0..ROWS).map(|row| example.letter(row, column)).collect();
-                let ((x, y), count) = biggest(&step.added.expect("a counted column"));
-                match lang {
-                    Lang::Zh => format!(
-                        "第 {} 列 {letters}：{} 加 {count} 对",
-                        column + 1,
-                        pair_speech(x, y)
-                    ),
-                    Lang::En => format!(
-                        "column {} {letters}: {} gains {count}",
-                        column + 1,
-                        pair_speech(x, y)
-                    ),
-                }
-            }
-            Stage::Share => {
-                let q = counts.q();
-                let list: Vec<String> = LETTERS
-                    .iter()
-                    .zip(q)
-                    .map(|(letter, share)| format!("{letter} {share:.2}"))
-                    .collect();
-                match lang {
-                    Lang::Zh => format!(
-                        "字母频率 {}：每格除以「随机该出现多少次」",
-                        list.join(" ")
-                    ),
-                    Lang::En => format!(
-                        "letters at {}: divide each cell by how often chance gives it",
-                        list.join(" ")
-                    ),
-                }
-            }
-            Stage::Log => {
-                let focal = counts
-                    .score(fx, fy)
-                    .map_or("—".to_owned(), |s| format!("{s:+.1}"));
-                let rival = counts
-                    .score(rx, ry)
-                    .map_or("—".to_owned(), |s| format!("{s:+.1}"));
-                match lang {
-                    Lang::Zh => format!(
-                        "取对数：1 倍是 0 分、2 倍是 +2；{} {} 对是 {focal}，{} {} 对是 {rival}",
-                        pair_speech(fx, fy),
-                        counts.cells[fx][fy],
-                        pair_speech(rx, ry),
-                        counts.cells[rx][ry]
-                    ),
-                    Lang::En => format!(
-                        "take the log: 1x is 0, 2x is +2; {} counted {} is {focal}, {} counted {} is {rival}",
-                        pair_speech(fx, fy),
-                        counts.cells[fx][fy],
-                        pair_speech(rx, ry),
-                        counts.cells[rx][ry]
-                    ),
-                }
-            }
-            Stage::Report => {
-                let show = |pair: Option<((usize, usize), f64)>| match pair {
-                    Some(((x, y), score)) => {
-                        format!("{} {score:+.1}", pair_speech(x, y))
-                    }
-                    None => "—".to_owned(),
-                };
-                match lang {
-                    Lang::Zh => format!(
-                        "十列数完了：最高 {}，最低 {}；{}",
-                        show(extreme(&counts, true)),
-                        show(extreme(&counts, false)),
-                        near_line(near_zero(&counts), lang)
-                    ),
-                    Lang::En => format!(
-                        "ten columns done: top {}, bottom {}; {}",
-                        show(extreme(&counts, true)),
-                        show(extreme(&counts, false)),
-                        near_line(near_zero(&counts), lang)
-                    ),
-                }
-            }
-        }
-    }
-
-    fn example_name(&self, lang: Lang) -> String {
-        match lang {
-            Lang::Zh => self.example().zh.to_owned(),
-            Lang::En => self.example().en.to_owned(),
-        }
-    }
-
-    fn revision(&self) -> u64 {
-        self.revision
-    }
-
-    fn example_count(&self) -> usize {
-        blosum::EXAMPLES.len()
-    }
-
-    fn example_index(&self) -> usize {
-        self.index
-    }
-
-    fn next_example(&mut self) {
-        self.index = (self.index + 1) % blosum::EXAMPLES.len();
-        self.rebuild();
-    }
-
-    fn select_example(&mut self, id: &str) -> bool {
-        let Some(index) = blosum::EXAMPLES.iter().position(|entry| entry.id == id)
-        else {
-            return false;
-        };
-        self.index = index;
-        self.rebuild();
-        true
-    }
-
-    fn build(&mut self, ctx: &mut BuildCtx) {
-        self.window = ctx.window;
-        self.board =
-            Board::compute(&Frame::of(ctx.window, PAGE), self.example().columns());
-        draw(ctx, self);
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-}
-
 /// The last line: what the finished table says that counting alone would not.
 fn closing_line(trace: &Trace, example: &Example, lang: Lang) -> String {
     let counts = trace.step(trace.timeline_len() - 1).counts;
@@ -630,9 +586,9 @@ pub enum Part {
     Closing,
 }
 
-fn draw(ctx: &mut BuildCtx, state: &State) {
-    let board = state.board;
-    let example = state.example();
+fn draw(ctx: &mut BuildCtx, story: &Story<Blosum>) {
+    let board = story.plan;
+    let example = story.example();
     let lang = ctx.lang;
     let columns = example.columns();
 
@@ -797,17 +753,17 @@ pub fn sync(
         Without<Shape>,
     >,
 ) {
-    let Some(state) = demo.driver::<State>() else {
+    let Some(story) = demo.driver::<State>() else {
         return;
     };
-    let board = state.board;
+    let board = story.plan;
     let tick = playback.tick();
-    let trace = &state.trace;
+    let trace = &story.trace;
     let step = trace.step(tick);
     let counts = step.counts;
-    let example = state.example();
+    let example = story.example();
     let lang = loc.lang;
-    let (fx, fy) = state.focal();
+    let (fx, fy) = focal(story.example());
 
     // Cells: plain while counting, the pair's share at the division, and a
     // green or red fill once the log is taken. The cell that gained this tick
@@ -924,13 +880,13 @@ pub fn sync(
                 );
             }
             Part::Strip => {
-                let wanted = strip_text(&counts, step.stage, state, lang);
+                let wanted = strip_text(&counts, step.stage, story, lang);
                 if text.0 != wanted {
                     text.0 = wanted;
                 }
             }
             Part::Note => {
-                let wanted = note_text(&counts, step.stage, state, lang);
+                let wanted = note_text(&counts, step.stage, story, lang);
                 if text.0 != wanted {
                     text.0 = wanted;
                 }
@@ -953,7 +909,7 @@ pub fn sync(
 
 /// The arithmetic for the pair the strip works through.
 fn strip_text(counts: &Counts, stage: Stage, state: &State, lang: Lang) -> String {
-    let (fx, fy) = state.focal();
+    let (fx, fy) = focal(state.example());
     let label = pair_speech(fx, fy);
     let seen = counts.cells[fx][fy];
     let expected = counts.expected(fx, fy);
@@ -1002,8 +958,8 @@ fn strip_text(counts: &Counts, stage: Stage, state: &State, lang: Lang) -> Strin
 
 /// The one thing worth saying about this stage, under the arithmetic.
 fn note_text(counts: &Counts, stage: Stage, state: &State, lang: Lang) -> String {
-    let (fx, fy) = state.focal();
-    let (rx, ry) = state.rival();
+    let (fx, fy) = focal(state.example());
+    let (rx, ry) = rival(state.example());
     let cross = counts.expected(fx, fy);
     let same = counts.expected(fx, fx);
     let score = |x: usize, y: usize| {
@@ -1063,6 +1019,9 @@ fn note_text(counts: &Counts, stage: Stage, state: &State, lang: Lang) -> String
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use crate::cli::Options;
+    use crate::scene::Driver;
     use helixplay_core::blosum::EXAMPLES;
 
     fn state(index: usize) -> State {
@@ -1076,7 +1035,7 @@ mod tests {
     fn the_grid_holds_counts_then_shares_then_scores() {
         let state = state(0);
         let last = state.trace.step(state.trace.timeline_len() - 1).counts;
-        let (fx, fy) = state.focal();
+        let (fx, fy) = focal(state.example());
         let counted = cell_text(&last, Stage::Count, fx, fy);
         assert_eq!(counted, last.cells[fx][fy].to_string());
         let shared = cell_text(&last, Stage::Share, fx, fy);

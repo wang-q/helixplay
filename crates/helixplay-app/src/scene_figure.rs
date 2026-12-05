@@ -28,10 +28,17 @@
 //!
 //! A figure that changes with the run — a bar chart whose bars follow a dial —
 //! is not rewritten into Rust for it: the scene recompiles the file with fresh
-//! numbers and [`rebind`] overwrites the meshes in place. Text is placed once
-//! and not re-spawned, so a scene that rebinds must keep the file's words the
-//! same; the words that change belong on a [`Figure`] of their own or in the
-//! scene's own text.
+//! numbers and [`rebind`] overwrites the meshes in place. A label whose text is
+//! a `$name` therefore changes by recompiling the file, exactly like a bar
+//! whose length is one: the scene supplies the values, and the drawing says
+//! where they sit. What a scene still places itself is the text it does not
+//! want in the picture at all — a readout on a panel.
+//!
+//! A screen whose whole picture moves every tick can go further and hand every
+//! compiled figure to `scene_reel` instead: `Still::of(figure)` takes the
+//! recompile out of the frame loop entirely, because the tick already picked
+//! the picture (`fst` does this). Then nobody has to find a label again after a
+//! recompile, which is why there is no slot bookkeeping here anymore.
 //!
 //! Files are embedded with `include_str!`, the same way the copy files under
 //! `assets/scenes/<scene>/copy.*.txt` are: the desktop build and the browser
@@ -50,7 +57,7 @@ use helixsvg::{Figure, Item, Vars};
 
 use crate::ink;
 use crate::scene::{BuildCtx, ViewMarker};
-use crate::textgfx::{Face, Run};
+use crate::textgfx::Run;
 
 /// Which layer of which scene's figure an entity is.
 ///
@@ -76,7 +83,7 @@ struct Source {
 ///
 /// Adding a row is the whole cost of moving the next one; the scene then draws
 /// through [`draw`] instead of spawning its own shapes.
-static SOURCES: [Source; 3] = [
+static SOURCES: [Source; 5] = [
     Source {
         dir: "evalue",
         src: include_str!("../../../assets/scenes/evalue/figure.hxs"),
@@ -88,6 +95,14 @@ static SOURCES: [Source; 3] = [
     Source {
         dir: "phred",
         src: include_str!("../../../assets/scenes/phred/figure.hxs"),
+    },
+    Source {
+        dir: "codon",
+        src: include_str!("../../../assets/scenes/codon/figure.hxs"),
+    },
+    Source {
+        dir: "fst",
+        src: include_str!("../../../assets/scenes/fst/figure.hxs"),
     },
 ];
 
@@ -165,7 +180,15 @@ pub fn draw(
                 depths.len()
             );
         };
-        let geometry = ctx.meshes.add(ink::mesh_of(items));
+        let built = ink::mesh_of(items);
+        // A layer can hold nothing but words — a screen whose drawing is all
+        // labels. Spawning a mesh for it is an empty asset, which the renderer
+        // warns about on every load, so the layer keeps its depth but not a
+        // handle.
+        if built.count_vertices() == 0 {
+            continue;
+        }
+        let geometry = ctx.meshes.add(built);
         ctx.commands.spawn((
             Mesh2d(geometry),
             MeshMaterial2d(material.clone()),
@@ -177,7 +200,7 @@ pub fn draw(
             },
         ));
     }
-    for item in &figure.items {
+    for item in texts(&figure) {
         if let Item::Text {
             pos,
             anchor,
@@ -187,7 +210,7 @@ pub fn draw(
             face,
         } = item
         {
-            Run::new(text, face_of(*face), *size, paint(*color)).draw(
+            Run::new(text, ink::face(*face), *size, ink::paint(*color)).draw(
                 ctx,
                 Vec2::new(pos.x, pos.y),
                 *anchor,
@@ -198,11 +221,19 @@ pub fn draw(
     figure
 }
 
+/// Every `text` item of `figure`, in the order it was compiled.
+fn texts(figure: &Figure) -> impl Iterator<Item = &Item> {
+    figure
+        .items
+        .iter()
+        .filter(|item| matches!(item, Item::Text { .. }))
+}
+
 /// Recompiles `dir` against `vars` and overwrites the meshes [`draw`] made.
 ///
 /// Called from a scene's `sync` when the numbers behind the picture move. The
-/// text is not touched: [`draw`] placed it once, and a rebinding scene keeps
-/// its file's words fixed (the words that change are the scene's own).
+/// words are [`reletter`]'s job: a file whose labels change is compiled once
+/// here and handed to both.
 pub fn rebind(
     meshes: &mut Assets<Mesh>,
     parts: &mut Query<(&FigurePart, &mut Mesh2d)>,
@@ -210,16 +241,19 @@ pub fn rebind(
     vars: &Vars,
 ) -> Figure {
     let fresh = compile(dir, vars);
-    // Bevy does not promise query order, and a layer's mesh has to land on the
-    // layer's entity: sort by the number the file gave.
-    let mut slots: Vec<(usize, Mut<Mesh2d>)> = parts
-        .iter_mut()
-        .filter(|(part, _)| part.dir == dir)
-        .map(|(part, mesh)| (part.layer, mesh))
-        .collect();
-    slots.sort_by_key(|(layer, _)| *layer);
-    for ((_, mut mesh), items) in slots.into_iter().zip(fresh.layers()) {
-        ink::repaint_of(meshes, &mut mesh.0, items);
+    let layers = fresh.layers();
+    // Bevy does not promise query order, so each entity asks for its own layer
+    // by the number the file gave. A layer with no geometry has no entity at
+    // all (`draw` skipped it), which is why this is a lookup and not a zip.
+    for (part, mut mesh) in parts.iter_mut().filter(|(part, _)| part.dir == dir) {
+        let Some(items) = layers.get(part.layer) else {
+            continue;
+        };
+        let built = ink::mesh_of(items);
+        if built.count_vertices() == 0 {
+            continue;
+        }
+        ink::repaint_built(meshes, &mut mesh.0, built);
     }
     fresh
 }
@@ -248,22 +282,6 @@ fn source_dir(dir: &str) -> &'static str {
         .find(|source| source.dir == dir)
         .map(|source| source.dir)
         .unwrap_or_else(|| panic!("没有 {} 这张图", path(dir)))
-}
-
-/// The app's face for the IR's.
-fn face_of(face: helixsvg::Face) -> Face {
-    match face {
-        helixsvg::Face::Ui => Face::Ui,
-        helixsvg::Face::Mono => Face::Mono,
-    }
-}
-
-/// A colour from the IR's.
-///
-/// The two are the same numbers by construction (`helixsvg::palette` mirrors
-/// `theme.rs`), so this is a change of type, not a conversion of value.
-fn paint(color: helixsvg::Rgba) -> Color {
-    Color::srgba(color.r, color.g, color.b, color.a)
 }
 
 #[cfg(test)]

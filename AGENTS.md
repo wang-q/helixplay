@@ -61,15 +61,38 @@
 - `helixplay-app/src/scene/<scene>.rs`：这一屏的状态、样例切换、统计行、旁白、讲义文案、
   参数开关和绘制（布局 + `render` + `sync`）。中英文案作为 `Phrase` 常量写在用它的函数旁边。
   **例外是已经搬到 `assets/scenes/<scene>/` 的场景**：文案与讲义在两份 `copy.*.txt` 里，
-  场景只用 `Phrase::asset(dir, key)` 点名字（样例：`edit`、`evalue`、`phred`、`spectrum`）；
+  场景只用 `Phrase::asset(dir, key)` 点名字（样例：`edit`、`evalue`、`fst`、`phred`、
+  `spectrum`）；**句子也在这两份文件里**——文本带 `{name}` 洞，场景每拍填一张 `Fill`
+  表、用 `copy::say(dir, key, lang, &fill)` 成句（样例：`fst` 的旁白、统计面板、条带算式、
+  图注、收尾句）；
   画在 `figure.hxs` 里，场景只在 `build` 里给一份 `Vars`、调 `scene_figure::draw`，`sync` 里
-  数字变了就 `scene_figure::rebind`（样例：`evalue` 三层、`spectrum` 两层、`phred` 两层且
-  每拍重编）。搬不搬是一个场景一次的决定，
-  不是"顺手"：搬了就有四条要守——两份文案的键必须一一对应，改完必须重跑字体子集，
-  **图里只留算数之外的东西**（数字走 `Vars`/序列，深度走 `layer`，判据见 `LESSONS.md` §137–§139），
-  **会变的字不进文件**（`rebind` 只换 mesh，文字由场景的 `Text2d` 每帧摆）。
+  数字变了就 `scene_figure::rebind`，字变了就 `scene_figure::reletter`（同一份新图，样例：
+  `evalue` 三层、`spectrum` 两层、`phred` 两层且每拍重编、`fst` 一层只有字且每拍换字）；
+  **形状**在 `layout.txt` 里，场景把 `scene_layout::geometry(dir)` 交给自己的
+  `compute`（样例：`phred`）。搬不搬是一个场景一次的决定，
+  不是"顺手"：搬了就有六条要守——两份文案的键必须一一对应，改完必须重跑字体子集，
+  **图里只留算数之外的东西**（数字走 `Vars`/序列，深度走 `layer`，判据见 `LESSONS.md` §137–§140），
+  **一条 `text` 语句的条数不能随拍变**（`reletter` 按"第 n 条"找实体；会长的列表留在场景），
+  **字符串不带引号转义**（句子里有 `"` 就留在场景，中文引号统一用 `「」`），
+  **`layout.txt` 只写这一屏的形状**（一格多宽、列距、图内字号；边距与字号阶梯是版的一份，
+  行数列数是数据，都不进这个文件），
+  **句子的模板只替换不计算**（没有 `{:.0}`、没有条件、没有循环；条件措辞写两条 key 由代码
+  挑，数字先格式化再填；同名必须同义，判据见 `LESSONS.md` §143）。
+- **新做的屏，或要重做的屏，优先写成一条胶片**（`app/src/scene_reel.rs`，样例 `change`、
+  `fst`）：场景写 `fn still(trace, plan, tick, lang) -> Still`，`paint` 里把整条时间轴算完交给
+  `scene_reel::mount`，`sync` 与 `Part` / `Shape` 命名表都不要了。判据一句话：**每拍都要
+  重新决定的东西就整张重画**；`Gizmos` 不进胶片（线变 `Item::Line`，箭头用
+  `style.arrow = Arrow::End`），文字进 `Still::text`（播放时写进 `Text2d` 池）。**图已经在
+  `figure.hxs` 里的屏只要一行** `Still::of(scene_figure::compile(dir, &vars(tick)))`，连条与
+  斜线都该写进文件（序列端点 + 算好的 `#rrggbbaa`）。建 `ColorMaterial` 一律带
+  `alpha_mode: AlphaMode2d::Blend`（默认不透明，会把 alpha 抹成 1）。老的屏照旧，迁一屏算一屏，
+  判据与账见 `LESSONS.md` §144、§145。`--stills DIR` 把整条时间轴写成 SVG。
 - `scene/mod.rs` 只有注册表与共享件：`Scene` 枚举、`Driver` 契约、`Demo` 资源、重建系统、
-  `table.rs`（三张表共用的网格绘制）。新增场景 = 两个新文件 + 三处注册（`Scene` 变体、
+  `table.rs`（三张表共用的网格绘制）。"走一遍"那份在 `src/scene_story.rs`（`Model` +
+  `Story<M>`，同构的屏不必再手写 `State` 的五个字段与十二个 `Driver` 答案，样例 `fst`、
+  `hwe`、`blosum`、`lambda`、`phred`）——**它和 `scene_figure` / `scene_layout` 一样是共享件，
+  不是一屏，所以不进 `scene/`**。新增场景 = 两个新文件 +
+  三处注册（`Scene` 变体、
   `META` 数组、`Demo::new` 的列表），再加 `ViewMarker` 变体与 `run_if` 门控。绘制系统多到
   一个元组放不下时另起一句 `add_systems`（`poa` 就是这样，见 `ARCHITECTURE.md` §7）。
 

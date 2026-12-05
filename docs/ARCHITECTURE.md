@@ -674,10 +674,26 @@ crates/helixplay-app/src/
   theme.rs      调色板、玻璃常量、颜色插值
   loc.rs        语言、`Phrase`、界面外壳文案（帮助 / 画廊 / 提示行）
   copy.rs       场景文案的外部来源：`assets/scenes/<场景>/copy.{zh,en}.txt` 的
-                登记表、解析（`key: text`）、按键取值与 `handout.N` 的顺序
+                登记表、解析（`key: text`）、按键取值与 `handout.N` 的顺序；
+                `say` 把一条带 `{name}` 洞的句子填成一句（`Fill` 是值表）
   scene_figure.rs 场景的画的外部来源：`assets/scenes/<场景>/figure.hxs` 的登记表、
                 按场景给的 `Vars` 编译、**一层一个 mesh** + 文字，并把 `figure.names`
-                交回场景；`rebind` 在数字变了时就地覆盖 mesh，`fingerprint` 是那个判据
+                交回场景；`rebind` 在数字变了时就地覆盖 mesh，`reletter` 把同一份新图里
+                改过的字写回标签实体（身份是槽位），`fingerprint` 是"该不该重编"的判据
+  scene_layout.rs 场景的形状的外部来源：`assets/scenes/<场景>/layout.txt` 的登记表、
+                解析（数 / `lo..hi` 区间 / 一行三个数），以及一张堆叠图共用的字距
+                （`lead`）。行数与列数不在这里——那是数据
+  scene_reel.rs 一屏一条胶片：`Still`（一拍一张的画 = `helixsvg::Item` 的记 + `Label` 的句子）、
+                `Still::of(figure)`（把 `figure.hxs` 编译出来的一整张图拆成这两半）、`mount`
+                （整条时间轴一次算完，一个 mesh + 一池文字实体）、`play`（按 tick 取一张，覆盖
+                mesh 资产、改写文字槽位）、`dump`（`--stills DIR` 把整条时间轴写成 SVG）。
+                场景只写 `fn still(...) -> Still`，不再有 `sync`、`Part` / `Shape` 命名表
+                （样例 `change` 手画、`fst` 从文件来；判据见 `LESSONS.md` §144、§145）
+  scene_story.rs "走一遍"这一条：`Model` 声明这一屏的样例、run、版面、每拍句子与画法，
+                `Story<M>` 拿着 index / trace / plan / window / revision 实现 `Driver`。
+                同构的屏不必再手写一遍那十二个答案（样例 `fst`、`hwe`、`blosum`、
+                `lambda`、`phred`）。它和上面两个 `scene_*` 一样是共享件，不是一屏，
+                所以放在 `src/` 而不是 `scene/` 里
   scene/
     mod.rs      注册表：Scene / Category / Phase、Driver 契约、Demo 资源、
                 重建系统、ViewPlugin、共享几何常量
@@ -686,7 +702,8 @@ crates/helixplay-app/src/
                 径向标签、侧链色标、氨基酸卡片、命中选择
     frames.rs   六行字母共用一根纵轴、每框的密码子框、赢家那行整段暖色底
     magic.rs    20 列 × 3 行的分组表、每组一个 Gizmos 框、末拍按真实氨基酸上色
-    change.rs   金额行、线下横线（候选 / 回溯共用一处）、硬币托盘
+    change.rs   金额行、线下横线（候选 / 回溯共用一处）、硬币托盘；整屏是一拍一张静帧
+                （`scene_reel`，见 §5）
     tour.rs     街道与权重、路口分数、最优实线与贪心虚线
     dp.rs       小表格的统计与三段旁白（绘制走 table.rs）
     edit.rs     编辑距离的统计与单位代价词汇；文案本身在 `assets/scenes/edit/`
@@ -750,7 +767,9 @@ crates/helixplay-app/src/
     dnds.rs     上：两行碱基与一行氨基酸（不同的位染红、当前密码子一条窄带）；
                 左：当前密码子的卡片（两个三联体、两个氨基酸、位点算式、两条顺序）；
                 右：4 格账本、`S + N` 验算、pS/pN、dS/dN、`dN/dS` 与「按密码子数」对照
-    fst.rs      左：两列频率横条（每行一条，右端是 `p`）+ 中间连线；
+    fst.rs      整屏是一拍一张静帧（`scene_reel`，`still = Still::of(compile(...))`，
+                条与斜线也在 `figure.hxs` 里）：
+                左：两列频率横条（每行一条，右端是 `p`）+ 中间连线；
                 右：当前位点的六个数字与两行账本；下三行：除法、说明、末句
     coalescent.rs 倒着长的一棵树（横线 = 合并、竖线 = 一段谱系）、右栏每次合并的等待与
                 可选对数、底行两次报账与末句
@@ -833,6 +852,20 @@ docs/STATUS.md      第一波交付快照：有什么、欠什么、故意没做
   - 版式数量按客户算。曾经想加"左右等重"，`nj` 一迁就发现矩阵与树是一块内容，硬拆会拉开
     四百像素空白——没有客户的版式不是预留，是一个没人维护的默认值。`--scene` 加新屏时先问
     "几块、谁宽谁窄、底下要不要三行"，再选版式。
+- **一屏也可以切成一条胶片（`app/src/scene_reel.rs`，样例 `change`、`fst`）。** 不摆实体再逐拍改，
+  而是 `paint` 时把整条时间轴算成 `Vec<Still>`——一拍一张：记（`Item`）和句子（`Label`）都在
+  同一份数据里——播放系统只按 tick 取一张，一个 mesh 覆盖资产、文字池按槽位改写。`sync`、
+  `Part` / `Shape` 命名表、`rebind` / `reletter` / `fingerprint` 全都不需要了。判据一句话：
+  **每拍都要重新决定的东西，就整张重画**；只出现一次的东西（HUD、运输条、标题）仍归共享层。
+  `change` 的实现因此从 728 行降到 599 行。`Still` 是数据，所以 `--stills DIR` 能把整条时间轴
+  写成 SVG，一条时间轴翻一遍比逐拍截图快——这是"图是数据"的实测用处。
+  搬的时候**别把 `Gizmos` 带进去**：及时模式每帧重画，正是"一拍一张"的反面，零散线要变成
+  `Item::Line`，箭头用 `style.arrow = Arrow::End`。
+  两屏两种来路：画在 Rust 里的（`change`）手写 `Still`；图已经在 `assets/scenes/<dir>/figure.hxs`
+  里的（`fst`）只写 `Still::of(scene_figure::compile(dir, &vars(tick)))`——一拍一张就是"对每一拍
+  编译一次"，`reletter` 那套按槽位认字的东西随之消失。`fst` 的条、斜线、游标带也搬进了文件
+  （序列端点 + 算好的 `#rrggbbaa`），所以它连 `draw` 都不剩。建材质一律
+  `alpha_mode: AlphaMode2d::Blend`：默认的 `from_color(WHITE)` 不透明，会把 alpha 抹成 1。
 - 每个 `sync` 用 `run_if` 绑定到自己的场景。没有门控的系统会拿默认几何去画别人的场景
   ——开发中真的发生过：比对场景上出现了一整棵树的枝条。三个表格场景（dp / edit / align）
   共用 `table::sync`，门控是"当前场景有表"（`demo.table().is_some()`），不要为它们各写一份。
@@ -855,7 +888,9 @@ docs/STATUS.md      第一波交付快照：有什么、欠什么、故意没做
 - 游客的两条路线靠**线型**区分而不是靠颜色深浅：最优是暖色实线，贪心是红色虚线。缩放
   到 1092 px 宽时，只靠 alpha 变淡的线会直接消失。
 
-z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精灵之上）。
+z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精灵之上）。走胶片的屏没有逐件的
+深度可言：一张静帧是一个 mesh（`scene_reel::INK_Z = 0`），先后就是 `Still` 里的顺序，文字仍在
+1.0。
 
 ## 6. HUD 与本地化
 
@@ -873,6 +908,13 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
   哪儿的账。`Scene::handout()` 因此返回 `Vec<Phrase>`：段数是文本的，不是代码里写死的
   常数，往文件里加 `handout.5` 卡片就多一段。**没搬的场景一行不动**（`Meta.handout` 仍是
   常量切片），登记的代价是 `copy.rs` 里 `SOURCES` 加一行。
+- **同一份文件也是句子的来源**（2026-12-05 晚，样例 `fst`）：一行文本可以带 `{name}` 洞，
+  `copy::say(dir, key, lang, &fill)` 用这一拍的值把它们换掉——
+  `nar.walk: 第 {index} 个位点：两群 {p1} 和 {p2}，各自还剩 Hs {hs}`。`Fill` 由场景每拍填
+  一张表（`fn fill(trace, tick, lang) -> Fill`），句子只取它要的那几个名字；条件措辞不进
+  文件，写成两条 key 由代码挑；四舍五入在填表时做完，所以**图和句子印的是同一个字符串**。
+  `fst` 的旁白、统计面板四行、条带算式、图注、卡片标题、收尾句与四档评语都走这条，验收是
+  "每个 tick × 两种语言"的输出逐字节相同（`LESSONS.md` §143）。
 - **图形的去处是同一个目录**（`assets/scenes/<场景>/figure.hxs`，2026-12-05 起搬了三屏：
   `evalue`、`spectrum`、`phred`）。文案能直接搬，是因为一张纸上的字是死的；一屏的画不是——它多数
   是"按数据算出来的坐标"。所以给语言补了三件，缺一件都搬不动：
@@ -889,13 +931,27 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
   `Text2d`：文字槽位不属于图。算出来的颜色（混色）以 `#rrggbbaa` 进来，代价是 8 位置化，
   见 `HELIXSVG.md` §5.3.1 与 `LESSONS.md` §139。
   编译失败**panic**（带 `assets/scenes/<场景>/figure.hxs:行:列`），没有"屏上少一块"这种状态。
-- **还剩的空白**：一屏的**版面常数**（列宽、边距、字号阶梯）还在 `Layout::compute` 里；
-  把它也搬出去要另一套词（一个场景说"我有图、有标题、有页脚"，而不是算坐标），等真有
-  第二个人要改版式时再定。剩下的四十七屏文案与图都还在代码里，一屏是一次登记。
+- **形状的去处是同一个目录**（`assets/scenes/<场景>/layout.txt`，2026-12-05 起的样例是
+  `phred`）。`layout.rs` 决定**槽位**在哪：边距、标题基线、页脚三行、分栏与沟——那是一份、
+  五十一屏共用，因为差六个像素读起来就是"这一屏动了"。槽位里的**形状**原先每屏自己算，
+  31 个 `Board::compute` / `Layout::compute` 各带一串只有作者能解释的数（`label_x + 58.0`、
+  `- 34.0`、`106.0`；`chain` 的列宽 260 与 `wave` 的 250 从来没有人并排看过）。一格 100 px
+  是"一个字母加一个分数要装得下"，是内容的事实，于是搬到内容旁边：`key: value` 一行一条，
+  `include_str!` 编进二进制，与文案同一手法。三种值——数、`lo..hi` 区间（槽位夹取用）、
+  一行三个数（图内三档字号）。**行数列数不写**，那是数据，场景送 `reads.len()` 进来；
+  **字距不写**，参考行到 read 带、末行到共识线、条与条的间隔是一张堆叠图的呼吸（
+  `scene_layout::lead`，一份）。键名写错、缺键、区间反向、值不是数字**都 panic**（带 `:行`），
+  没有"静默用默认值"——那正是一屏悄悄挪四像素的样子。
+- **还剩的空白**：`layout.rs` 的十个边距常数与五档字号阶梯仍是一份代码，该外化成
+  `assets/layout.txt` **一份**（不是五十一份），与模板的两条分栏比一起等"真有第二个人要改
+  版式"时再动。`layout.txt` 现在只登记了 `phred` 一屏，剩下三十屏的形状仍在各自的
+  `compute` 里，一屏一次登记；装不下时的缩法（列数多过槽位宽度）也还没有规则，`phred`
+  的列数远没到。剩下的四十七屏文案与图都还在代码里，同样一屏一次。
 - 字体内嵌 Noto Sans SC 子集，字符集来自 **Rust 源码 + `crates/helixsvg/figures/*.hxs` +
   `assets/scenes/**/*.{txt,hxs}`**：`python tools/make_font_subset.py`。加文案或图里的字之后
   忘记重跑就会缺字，而且缺的是"少画一个字"而不是报错——搬文案时最容易踩的就是这条
-  （`LESSONS.md` §136）。
+  （`LESSONS.md` §136）。`assets/scenes/` 下的两个文件**按注释前缀剔掉注释行**（`#` / `//`）
+  再取字：注释不上屏，`layout.txt` 里一段中文说明不该让字体多出一百个字形。
 - 第二套字体是等宽的，用于"一个字一个格"的内容：残基、分数、距离、k-mer 索引行。
   它是 Bevy 自带的 Fira Mono 子集（ASCII 全宽 600，`-` 与 `A` 同宽），靠 `default_font`
   特性注册在默认 asset id 上，`UiFont::mono` 就是那个 handle，仓库里没有第二份字体文件。

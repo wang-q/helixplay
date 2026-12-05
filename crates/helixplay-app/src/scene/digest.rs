@@ -11,11 +11,11 @@ use bevy::prelude::*;
 use helixplay_core::digest::{self, DigestTrace, StepKind};
 use helixsvg::Anchor;
 
-use crate::cli::Options;
 use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
-use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
+use crate::scene::{BuildCtx, Category, Demo, Meta, Phase, Scene, ViewMarker};
+use crate::scene_story::{Model, Story};
 use crate::textgfx::{self, Face, Run};
 use crate::theme;
 
@@ -117,86 +117,94 @@ const HANDOUT_3: Phrase = Phrase::new(
     "Step through with →: place 5, try 4, whose implied 1 is missing from the set and is pruned at once, then place 2 and the set agrees. A length missing from the set is marked in red: that branch ends here.",
 );
 
-/// Search state: which example, its trace, and where everything goes.
-pub struct State {
-    index: usize,
-    trace: DigestTrace,
-    layout: DigestLayout,
-    revision: u64,
-}
+/// What this screen offers and how it says it.
+///
+/// The walk — which example is open, its run, its layout, the rebuild after a
+/// switch — belongs to [`Story`]. This type holds only what `digest` is: the
+/// digests, the two sentences per tick, and the drawing.
+pub struct Digest;
 
-impl State {
-    /// Builds the first example for the command line.
-    pub fn new(_options: &Options) -> Self {
-        Self {
-            index: 0,
-            trace: digest::EXAMPLES[0].trace(),
-            layout: DigestLayout::default(),
-            revision: 0,
+/// The open specimen and its run.
+pub type State = Story<Digest>;
+
+impl Model for Digest {
+    type Trace = DigestTrace;
+    type Example = digest::DigestExample;
+    type Plan = DigestLayout;
+
+    const SCENE: Scene = Scene::Digest;
+    const TEMPLATE: Template = PAGE;
+
+    fn examples() -> &'static [Self::Example] {
+        digest::EXAMPLES
+    }
+
+    fn id(example: &Self::Example) -> &'static str {
+        example.id
+    }
+
+    fn name(example: &Self::Example, lang: Lang) -> &'static str {
+        match lang {
+            Lang::Zh => example.zh,
+            Lang::En => example.en,
         }
     }
 
-    /// Current example.
-    fn example(&self) -> &'static digest::DigestExample {
-        &digest::EXAMPLES[self.index]
+    fn trace(example: &'static Self::Example) -> DigestTrace {
+        example.trace()
     }
 
-    /// Re-runs the search after the example changed.
-    fn research(&mut self) {
-        self.trace = self.example().trace();
-        self.revision += 1;
+    /// The strand's length, its fragments and its sites are all the run's.
+    fn plan(
+        frame: &Frame,
+        _example: &Self::Example,
+        trace: &DigestTrace,
+    ) -> DigestLayout {
+        DigestLayout::compute(
+            frame,
+            trace.width,
+            trace.fragments.len(),
+            trace.site_count(),
+        )
     }
 
-    /// Tick clamped to the trace, so a shorter example cannot leave the replay
-    /// past its end after `E`.
-    fn clamp(&self, tick: usize) -> usize {
-        tick.min(self.trace.timeline_len().saturating_sub(1))
-    }
-}
-
-impl Driver for State {
-    fn scene(&self) -> Scene {
-        Scene::Digest
+    fn timeline_len(trace: &DigestTrace) -> usize {
+        trace.timeline_len()
     }
 
-    fn timeline_len(&self) -> usize {
-        self.trace.timeline_len()
-    }
-
-    fn phase(&self, tick: usize) -> Phase {
-        let _ = tick;
+    /// One act from the first site to the last: a search, not a sequence of
+    /// different things.
+    fn phase(_trace: &DigestTrace, _tick: usize) -> Phase {
         Phase::Search
     }
 
-    fn stats(&self, tick: usize, lang: Lang) -> Vec<String> {
-        let tick = self.clamp(tick);
+    fn stats(story: &Story<Self>, tick: usize, lang: Lang) -> Vec<String> {
+        let trace = &story.trace;
+        let tick = clamp(trace, tick);
         vec![
-            format!("{} {}", STRAND.get(lang), self.trace.width),
+            format!("{} {}", STRAND.get(lang), trace.width),
             format!(
                 "{} {}/{}",
                 SITES.get(lang),
-                self.trace.points_at(tick).len(),
-                self.trace.site_count()
+                trace.points_at(tick).len(),
+                trace.site_count()
             ),
-            format!(
-                "{} {}",
-                REMAIN.get(lang),
-                self.trace.remaining_at(tick).len()
-            ),
-            format!("{} {}", CUT.get(lang), self.trace.pruned_at(tick)),
+            format!("{} {}", REMAIN.get(lang), trace.remaining_at(tick).len()),
+            format!("{} {}", CUT.get(lang), trace.pruned_at(tick)),
             format!(
                 "{} {}/{}",
                 ANSWERS.get(lang),
-                self.trace.found_at(tick),
-                self.trace.solutions().len()
+                trace.found_at(tick),
+                trace.solutions().len()
             ),
         ]
     }
 
-    fn narration(&self, tick: usize, lang: Lang) -> String {
-        let tick = self.clamp(tick);
-        let last = self.trace.timeline_len().saturating_sub(1);
-        let body = match self.trace.step_at(tick) {
+    fn narration(story: &Story<Self>, tick: usize, lang: Lang) -> String {
+        let trace = &story.trace;
+        let tick = clamp(trace, tick);
+        let last = trace.timeline_len().saturating_sub(1);
+        let body = match trace.step_at(tick) {
             None => OPENING.get(lang).to_owned(),
             Some(step) => match step.kind {
                 StepKind::Place => format!(
@@ -230,53 +238,15 @@ impl Driver for State {
         }
     }
 
-    fn example_name(&self, lang: Lang) -> String {
-        match lang {
-            Lang::Zh => self.example().zh.to_owned(),
-            Lang::En => self.example().en.to_owned(),
-        }
+    fn paint(ctx: &mut BuildCtx, story: &Story<Self>) {
+        render(ctx, &story.trace, story.plan);
     }
+}
 
-    fn revision(&self) -> u64 {
-        self.revision
-    }
-
-    fn example_count(&self) -> usize {
-        digest::EXAMPLES.len()
-    }
-
-    fn example_index(&self) -> usize {
-        self.index
-    }
-
-    fn next_example(&mut self) {
-        self.index = (self.index + 1) % digest::EXAMPLES.len();
-        self.research();
-    }
-
-    fn select_example(&mut self, id: &str) -> bool {
-        let Some(index) = digest::EXAMPLES.iter().position(|entry| entry.id == id)
-        else {
-            return false;
-        };
-        self.index = index;
-        self.research();
-        true
-    }
-
-    fn build(&mut self, ctx: &mut BuildCtx) {
-        self.layout = DigestLayout::compute(
-            &Frame::of(ctx.window, PAGE),
-            self.trace.width,
-            self.trace.fragments.len(),
-            self.trace.site_count(),
-        );
-        render(ctx, &self.trace, self.layout);
-    }
-
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
+/// Tick clamped to the run, so a shorter example cannot leave the replay past
+/// its end after `E`.
+fn clamp(trace: &DigestTrace, tick: usize) -> usize {
+    tick.min(trace.timeline_len().saturating_sub(1))
 }
 
 // ---------------------------------------------------------------------------
@@ -526,13 +496,13 @@ pub fn sync(
     mut gizmos: Gizmos,
     mut parts: Query<(&Part, &mut Text2d, &mut TextColor, &mut Transform)>,
 ) {
-    let Some(state) = demo.driver::<State>() else {
+    let Some(story) = demo.driver::<State>() else {
         return;
     };
-    let trace = &state.trace;
-    let layout = state.layout;
+    let trace = &story.trace;
+    let layout = story.plan;
     let lang = loc.lang;
-    let tick = state.clamp(playback.tick());
+    let tick = clamp(&story.trace, playback.tick());
     let points = trace.points_at(tick);
     let remaining = trace.remaining_at(tick);
     let step = trace.step_at(tick);
@@ -833,6 +803,8 @@ pub fn sync(
 mod tests {
     use super::*;
 
+    use crate::cli::Options;
+
     fn demo() -> Demo {
         Demo::new(&Options {
             scene: Some("digest".to_owned()),
@@ -903,12 +875,12 @@ mod tests {
     #[test]
     fn a_prune_names_the_site_it_could_not_reach() {
         let demo = demo();
-        let Some(state) = demo.driver::<State>() else {
+        let Some(story) = demo.driver::<State>() else {
             panic!("the digest scene is not loaded");
         };
         let mut prunes = 0;
         for tick in 1..demo.timeline_len() {
-            let Some(step) = state.trace.step_at(tick) else {
+            let Some(step) = story.trace.step_at(tick) else {
                 continue;
             };
             if step.kind != StepKind::Prune {
@@ -945,12 +917,12 @@ mod tests {
     #[test]
     fn the_search_opens_on_the_two_ends() {
         let demo = demo();
-        let Some(state) = demo.driver::<State>() else {
+        let Some(story) = demo.driver::<State>() else {
             panic!("the digest scene is not loaded");
         };
-        let points = state.trace.points_at(0);
+        let points = story.trace.points_at(0);
         assert_eq!(points.len(), 2, "tick 0 should be the strand's two ends");
         assert_eq!(points[0], 0);
-        assert_eq!(*points.last().unwrap(), state.trace.width);
+        assert_eq!(*points.last().unwrap(), story.trace.width);
     }
 }

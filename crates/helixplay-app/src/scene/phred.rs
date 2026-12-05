@@ -17,17 +17,24 @@
 //! tint and a bar's length *are* the replay. What stays here is the text that
 //! repaints: the letters and scores inside the cells, the consensus row, and the
 //! panel's verdict, vote and note.
+//!
+//! The shape of it — how wide a chip is, how far apart two rows sit, how much
+//! room the base labels and the values take in the bar column — is
+//! `assets/scenes/phred/layout.txt`. Rows and columns are not in that file:
+//! they are the data, and `Board::compute` is handed the read count.
 
 use bevy::prelude::*;
 use helixplay_core::phred::{self, BASES, Example, Step, Trace};
 use helixsvg::{Anchor, Var, Vars};
 
-use crate::cli::Options;
+use crate::ink;
 use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
-use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
+use crate::scene::{BuildCtx, Category, Demo, Meta, Phase, Scene, ViewMarker};
 use crate::scene_figure;
+use crate::scene_layout::{self, Geometry, Shape, lead};
+use crate::scene_story::{Model, Story};
 use crate::textgfx::{self, Face, Run};
 use crate::theme;
 
@@ -140,19 +147,6 @@ pub struct Board {
     pub small: f32,
 }
 
-/// Narrowest a chip may get, and the widest the whole pileup is allowed to be.
-/// A chip is a box around one letter and its score, so its width is a property
-/// of the letter, not of the window.
-const CELL_W: f32 = 100.0;
-/// Gap between two chips on one row: enough that two neighbouring sites read as
-/// two cells rather than one long box.
-const CELL_GAP: f32 = 12.0;
-/// Left edge of the read labels, from the canvas's left edge.
-const LABEL_INSET: f32 = 96.0;
-/// From a read row's middle down to the rule above the consensus row: half a
-/// chip plus the gap that keeps the two from touching.
-const CLEARANCE: f32 = 62.0;
-
 impl Board {
     /// Places the pileup in the wide slot and the belief panel in the narrow
     /// one.
@@ -163,51 +157,67 @@ impl Board {
     /// line. They start on the frame's heading and end on the slot's bottom
     /// edge together: that is what keeps the two halves from drifting apart
     /// when an example has three reads instead of six.
-    pub fn compute(frame: &Frame, reads: usize) -> Self {
+    ///
+    /// Every size comes from `assets/scenes/phred/layout.txt`; what is left
+    /// here is the arithmetic that turns a shape into positions.
+    pub fn compute(frame: &Frame, reads: usize, shape: &Geometry) -> Self {
+        assert_eq!(
+            shape.shape,
+            Shape::GridBars,
+            "phred's layout.txt asks for a shape this screen cannot lay out"
+        );
         let canvas = frame.main;
         let column = frame.rail.unwrap_or(frame.main);
         let head = frame.head;
 
-        let label_x = canvas.min.x + LABEL_INSET;
-        let column_left = label_x + 58.0;
-        let ref_line = head - 28.0;
+        let label_x = canvas.min.x + shape.label_inset;
+        let column_left = label_x + shape.column_offset;
+        let ref_line = head - lead::REF;
         // The rows hang off the reference line — they are what it heads — and
         // take the band's height between them, stopping a chip and a rule short
         // of the consensus row. Six reads land on that rule; three spread out
         // over the same band rather than leaving half the canvas empty.
-        let band_top = ref_line - 34.0;
-        let floor = canvas.min.y + 106.0;
+        let band_top = ref_line - lead::BAND;
+        let floor = canvas.min.y + lead::FLOOR;
         // Above this a pileup stops reading as a stack of reads and starts
         // reading as a list; a short example leaves the rest of the column
         // empty rather than throwing its three rows to the four corners.
+        let (row_min, row_max) = shape.row_gap_limits;
         let read_gap = if reads > 1 {
-            ((band_top - floor - CLEARANCE) / (reads - 1) as f32).clamp(40.0, 130.0)
+            ((band_top - floor - lead::CLEARANCE) / (reads - 1) as f32)
+                .clamp(row_min, row_max)
         } else {
             0.0
         };
         let read_top = band_top;
         let last_read = band_top - read_gap * reads.saturating_sub(1) as f32;
-        let consensus_line = (last_read - CLEARANCE).max(floor);
-        let caption_line = consensus_line - 66.0;
+        let consensus_line = (last_read - lead::CLEARANCE).max(floor);
+        let caption_line = consensus_line - lead::CAPTION;
 
-        // The bars fill their own column: the base labels take the first 26 px
-        // and `0.00` the last 70, so the track is whatever the column has left
-        // rather than a share of the whole window.
+        // The bars fill their own column: the base labels take `bar_label` px
+        // and `0.00` the last `bar_value`, so the track is whatever the column
+        // has left rather than a share of the whole window.
         let bar_label_x = column.min.x;
-        let panel_left = bar_label_x + 26.0;
-        let bar_width = (column.width() - 26.0 - 70.0).max(80.0);
-        let verdict_line = head - 36.0;
-        let quality_line = verdict_line - 28.0;
-        let vote_line = consensus_line + 34.0;
-        let first_bar = quality_line - 62.0;
-        let last_bar = vote_line + 70.0;
-        let bar_gap = ((first_bar - last_bar) / 3.0).max(30.0);
+        let panel_left = bar_label_x + shape.bar_label;
+        let bar_width =
+            (column.width() - shape.bar_label - shape.bar_value).max(shape.bar_min);
+        let verdict_line = head - lead::VERDICT;
+        let quality_line = verdict_line - lead::QUALITY;
+        let vote_line = consensus_line + lead::VOTE;
+        let first_bar = quality_line - lead::FIRST_BAR;
+        let last_bar = vote_line + lead::LAST_BAR;
+        let bar_gap = ((first_bar - last_bar) / 3.0).max(lead::BAR_GAP_MIN);
+
+        let (cell_min, cell_max) = shape.cell_height_limits;
 
         Self {
             label_x,
             column_left,
-            column_gap: CELL_W + CELL_GAP,
-            cell: Vec2::new(CELL_W, (read_gap * 0.62).clamp(30.0, 56.0)),
+            column_gap: shape.cell + shape.cell_gap,
+            cell: Vec2::new(
+                shape.cell,
+                (read_gap * shape.cell_height).clamp(cell_min, cell_max),
+            ),
             pos_line: head,
             ref_line,
             read_top,
@@ -217,7 +227,7 @@ impl Board {
             panel_left,
             bar_label_x,
             bar_width,
-            bar_height: 30.0,
+            bar_height: shape.bar_height,
             bars: [
                 first_bar,
                 first_bar - bar_gap,
@@ -230,9 +240,9 @@ impl Board {
             vote_line,
             note_line: consensus_line,
             bar_caption_line: caption_line,
-            number: 17.0,
-            text: 15.0,
-            small: 12.0,
+            number: shape.number,
+            text: shape.text,
+            small: shape.small,
         }
     }
 
@@ -263,107 +273,67 @@ impl Board {
     }
 }
 
-/// Which example is on screen and what its reads say.
-pub struct State {
-    index: usize,
-    trace: Trace,
-    board: Board,
-    window: Vec2,
-    revision: u64,
-}
+/// What this screen offers and how it says it.
+///
+/// The walk — which example is open, its run, its board, the rebuild after a
+/// switch — belongs to [`Story`]. This type holds only what is `phred`'s own:
+/// the reads, the sentence per tick, and the drawing.
+pub struct Phred;
 
-impl State {
-    /// Opens on the first example, no read folded in yet.
-    pub fn new(_options: &Options) -> Self {
-        let index = 0;
-        let trace = phred::trace(phred::EXAMPLES[index]);
-        let window = Vec2::new(1600.0, 900.0);
-        let board =
-            Board::compute(&Frame::of(window, PAGE), phred::EXAMPLES[index].reads.len());
-        Self {
-            index,
-            trace,
-            board,
-            window,
-            revision: 0,
+/// The open specimen and its run.
+pub type State = Story<Phred>;
+
+impl Model for Phred {
+    type Trace = Trace;
+    type Example = &'static phred::Example;
+    type Plan = Board;
+
+    const SCENE: Scene = Scene::Phred;
+    const TEMPLATE: Template = PAGE;
+
+    fn examples() -> &'static [Self::Example] {
+        phred::EXAMPLES
+    }
+
+    fn id(example: &Self::Example) -> &'static str {
+        example.id
+    }
+
+    fn name(example: &Self::Example, lang: Lang) -> &'static str {
+        match lang {
+            Lang::Zh => example.zh,
+            Lang::En => example.en,
         }
     }
 
-    /// Current example.
-    fn example(&self) -> &'static Example {
-        phred::EXAMPLES[self.index]
+    fn trace(example: &'static Self::Example) -> Trace {
+        phred::trace(example)
     }
 
-    /// Rebuilds the run after the example changed.
-    fn rebuild(&mut self) {
-        self.trace = phred::trace(self.example());
-        self.board =
-            Board::compute(&Frame::of(self.window, PAGE), self.example().reads.len());
-        self.revision += 1;
+    /// One row per read, one column per site: the board reads the specimen for
+    /// its read count and the file for its cell shape.
+    fn plan(frame: &Frame, example: &Self::Example, _trace: &Trace) -> Board {
+        Board::compute(frame, example.reads.len(), scene_layout::geometry("phred"))
     }
 
-    /// How many reads have been folded in by `tick`.
-    fn taken(&self, tick: usize) -> usize {
-        tick.min(self.example().reads.len())
-    }
-}
-
-/// The colour a base is drawn in, the same four the rest of the app uses.
-fn base_color(base: char) -> Color {
-    match base {
-        'A' => theme::BASE_COLORS[2],
-        'C' => theme::BASE_COLORS[1],
-        'G' => theme::BASE_COLORS[3],
-        'T' | 'U' => theme::BASE_COLORS[0],
-        _ => theme::TEXT_SECONDARY,
-    }
-}
-
-/// True once the replay has folded one read in.
-fn folded(tick: usize, read: usize) -> bool {
-    tick > read
-}
-
-/// `41–43`, the span a read covers, as printed in the narration.
-fn span_text(read: &phred::Read) -> String {
-    format!("{}–{}", read.from, read.to)
-}
-
-/// Global position of a site, for the narration.
-fn site_text(example: &Example, site: usize) -> String {
-    format!("第 {} 位", example.sites[site].pos)
-}
-
-/// The belief at the focal site, as a short string: `G 0.80`, or `—`.
-fn belief_text(step: &Step) -> String {
-    match step.winner() {
-        Some((base, chance)) => format!("{base} {chance:.2}"),
-        None => "—".to_owned(),
-    }
-}
-
-impl Driver for State {
-    fn scene(&self) -> Scene {
-        Scene::Phred
+    fn timeline_len(trace: &Trace) -> usize {
+        trace.timeline_len()
     }
 
-    fn timeline_len(&self) -> usize {
-        self.trace.timeline_len()
-    }
-
-    fn phase(&self, _tick: usize) -> Phase {
+    /// One act all the way through: reads keep arriving, nothing else changes.
+    fn phase(_trace: &Trace, _tick: usize) -> Phase {
         Phase::Weigh
     }
 
-    fn stats(&self, tick: usize, lang: Lang) -> Vec<String> {
-        let example = self.example();
-        let step = self.trace.step(tick);
+    fn stats(story: &Story<Self>, tick: usize, lang: Lang) -> Vec<String> {
+        let example = story.example();
+        let step = story.trace.step(tick);
         let focal = example.focal;
         vec![
             format!(
                 "{} {}/{}",
                 READS.get(lang),
-                self.taken(tick),
+                taken(example, tick),
                 example.reads.len()
             ),
             format!("{} {}", DEPTH.get(lang), step.coverage[focal]),
@@ -377,9 +347,9 @@ impl Driver for State {
         ]
     }
 
-    fn narration(&self, tick: usize, lang: Lang) -> String {
-        let example = self.example();
-        let trace = &self.trace;
+    fn narration(story: &Story<Self>, tick: usize, lang: Lang) -> String {
+        let example = story.example();
+        let trace = &story.trace;
         if tick == 0 {
             return match lang {
                 Lang::Zh => example.question.to_owned(),
@@ -434,47 +404,47 @@ impl Driver for State {
         }
     }
 
-    fn example_name(&self, lang: Lang) -> String {
-        match lang {
-            Lang::Zh => self.example().zh.to_owned(),
-            Lang::En => self.example().en.to_owned(),
-        }
+    fn paint(ctx: &mut BuildCtx, story: &Story<Self>) {
+        draw(ctx, story);
     }
+}
 
-    fn revision(&self) -> u64 {
-        self.revision
-    }
+/// How many reads have been folded in by `tick`.
+fn taken(example: &Example, tick: usize) -> usize {
+    tick.min(example.reads.len())
+}
 
-    fn example_count(&self) -> usize {
-        phred::EXAMPLES.len()
+/// The colour a base is drawn in, the same four the rest of the app uses.
+fn base_color(base: char) -> Color {
+    match base {
+        'A' => theme::BASE_COLORS[2],
+        'C' => theme::BASE_COLORS[1],
+        'G' => theme::BASE_COLORS[3],
+        'T' | 'U' => theme::BASE_COLORS[0],
+        _ => theme::TEXT_SECONDARY,
     }
+}
 
-    fn example_index(&self) -> usize {
-        self.index
-    }
+/// True once the replay has folded one read in.
+fn folded(tick: usize, read: usize) -> bool {
+    tick > read
+}
 
-    fn next_example(&mut self) {
-        self.index = (self.index + 1) % phred::EXAMPLES.len();
-        self.rebuild();
-    }
+/// `41–43`, the span a read covers, as printed in the narration.
+fn span_text(read: &phred::Read) -> String {
+    format!("{}–{}", read.from, read.to)
+}
 
-    fn select_example(&mut self, id: &str) -> bool {
-        let Some(index) = phred::EXAMPLES.iter().position(|entry| entry.id == id) else {
-            return false;
-        };
-        self.index = index;
-        self.rebuild();
-        true
-    }
+/// Global position of a site, for the narration.
+fn site_text(example: &Example, site: usize) -> String {
+    format!("第 {} 位", example.sites[site].pos)
+}
 
-    fn build(&mut self, ctx: &mut BuildCtx) {
-        self.window = ctx.window;
-        self.board =
-            Board::compute(&Frame::of(self.window, PAGE), self.example().reads.len());
-        draw(ctx, self);
-    }
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
+/// The belief at the focal site, as a short string: `G 0.80`, or `—`.
+fn belief_text(step: &Step) -> String {
+    match step.winner() {
+        Some((base, chance)) => format!("{base} {chance:.2}"),
+        None => "—".to_owned(),
     }
 }
 
@@ -538,8 +508,8 @@ fn closing_line(trace: &Trace, example: &Example, lang: Lang) -> String {
 /// spawned below is the other half of the same picture: letters and numbers that
 /// change with the replay, so they are `Text2d` and `sync` rewrites them. A cell
 /// starts with an empty run because the tick it belongs to may not have arrived.
-fn draw(ctx: &mut BuildCtx, state: &State) {
-    let board = state.board;
+fn draw(ctx: &mut BuildCtx, state: &Story<Phred>) {
+    let board = state.plan;
     let example = state.example();
     let sites = example.sites.len();
     let lang = ctx.lang;
@@ -625,8 +595,8 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
 /// and solid after — and the language does not do arithmetic on a colour, so it
 /// arrives as `#rrggbbaa`. Where a cell is and how big belongs to the file; which
 /// tint belongs to the run.
-fn vars(state: &State, tick: usize, lang: Lang) -> Vars {
-    let board = state.board;
+fn vars(state: &Story<Phred>, tick: usize, lang: Lang) -> Vars {
+    let board = state.plan;
     let example = state.example();
     let step = state.trace.step(tick);
     let sites = example.sites.len();
@@ -657,7 +627,7 @@ fn vars(state: &State, tick: usize, lang: Lang) -> Vars {
     at(&mut vars, "rule_y", board.consensus_line + 30.0);
     vars.insert(
         "rule_tint".to_string(),
-        Var::Word(hex(theme::TEXT_DIM.with_alpha(0.30))),
+        Var::Word(ink::hex(theme::TEXT_DIM.with_alpha(0.30))),
     );
 
     // Position numbers and the reference letters, one run each.
@@ -707,7 +677,7 @@ fn vars(state: &State, tick: usize, lang: Lang) -> Vars {
             let x = board.column_x(site);
             cell_a.push((x - half_x, y - half_y));
             cell_b.push((x + half_x, y + half_y));
-            cell_fill.push(hex(if folded(tick, read) {
+            cell_fill.push(ink::hex(if folded(tick, read) {
                 theme::mix(theme::BG, tint, 0.30)
             } else {
                 theme::mix(theme::BG, tint, 0.10)
@@ -716,7 +686,7 @@ fn vars(state: &State, tick: usize, lang: Lang) -> Vars {
             let half = board.cell.x * 0.82 * share * 0.5;
             gauge_a.push((x - half, gauge_y - 1.25));
             gauge_b.push((x + half, gauge_y + 1.25));
-            gauge_fill.push(hex(if folded(tick, read) {
+            gauge_fill.push(ink::hex(if folded(tick, read) {
                 tint
             } else {
                 tint.with_alpha(0.30)
@@ -767,16 +737,16 @@ fn vars(state: &State, tick: usize, lang: Lang) -> Vars {
         track_b.push((board.panel_left + board.bar_width, y + half_bar));
         bar_a.push((board.panel_left, y - half_bar));
         bar_b.push((board.panel_left + width.max(0.0), y + half_bar));
-        bar_fill.push(hex(theme::mix(theme::BG, base_color(*label), 0.85)));
+        bar_fill.push(ink::hex(theme::mix(theme::BG, base_color(*label), 0.85)));
         base_at.push((board.bar_label_x, board.bar_line(base)));
         base_label.push(label.to_string());
-        base_tint.push(hex(base_color(*label)));
+        base_tint.push(ink::hex(base_color(*label)));
     }
     vars.insert("track_a".to_string(), Var::Points(track_a));
     vars.insert("track_b".to_string(), Var::Points(track_b));
     vars.insert(
         "track_fill".to_string(),
-        Var::Word(hex(theme::mix(theme::BG, theme::TEXT_DIM, 0.16))),
+        Var::Word(ink::hex(theme::mix(theme::BG, theme::TEXT_DIM, 0.16))),
     );
     vars.insert("bar_a".to_string(), Var::Points(bar_a));
     vars.insert("bar_b".to_string(), Var::Points(bar_b));
@@ -815,20 +785,14 @@ fn at(vars: &mut Vars, name: &str, value: f32) {
 
 /// A colour as the file writes one: `#rrggbbaa`, eight bits a channel.
 ///
-/// The language's colour token is eight bits wide, which is the one place this
-/// screen's tints are rounded: the mix is computed in `f32` and quantised here.
-fn hex(color: Color) -> String {
-    crate::ink::tone(color).hex()
-}
-
 /// A number for "the run behind this picture", for deciding when to rebuild it.
 ///
 /// The figure changes with the tick — a cell's tint, a gauge's length, a bar's
 /// share — so the tick is in here, along with the example and the language that
 /// change its words. The board's own numbers are in it because a resized window
 /// moves every mark without moving the run.
-fn stamp(state: &State, tick: usize, lang: Lang) -> u64 {
-    let board = state.board;
+fn stamp(state: &Story<Phred>, tick: usize, lang: Lang) -> u64 {
+    let board = state.plan;
     let numbers = [
         board.label_x,
         board.ref_line,
@@ -858,26 +822,26 @@ pub fn sync(
     mut parts: Query<(&Part, &mut Text2d, &mut TextColor, &mut Transform)>,
     mut drawn: Local<Option<u64>>,
 ) {
-    let Some(state) = demo.driver::<State>() else {
+    let Some(story) = demo.driver::<State>() else {
         return;
     };
-    let board = state.board;
+    let board = story.plan;
     let tick = playback.tick();
-    let trace = &state.trace;
-    let example = state.example();
+    let trace = &story.trace;
+    let example = story.example();
     let lang = loc.lang;
     let step = trace.step(tick);
 
     // `sync` runs sixty times a second and the replay does not: the figure is
     // recompiled only when the tick, the example or the window behind it moved.
-    let id = stamp(state, tick, lang);
+    let id = stamp(story, tick, lang);
     if *drawn != Some(id) {
         *drawn = Some(id);
         scene_figure::rebind(
             &mut meshes,
             &mut figures,
             "phred",
-            &vars(state, tick, lang),
+            &vars(story, tick, lang),
         );
     }
 
@@ -1040,7 +1004,10 @@ pub fn sync(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use crate::cli::Options;
     use crate::scene::Demo;
+    use crate::scene::Driver;
 
     fn demo() -> Demo {
         Demo::new(&Options {
@@ -1054,7 +1021,31 @@ mod tests {
     }
 
     fn board(example: &Example) -> Board {
-        Board::compute(&frame(), example.reads.len())
+        Board::compute(
+            &frame(),
+            example.reads.len(),
+            scene_layout::geometry("phred"),
+        )
+    }
+
+    /// The chip's width is a fact about the file, not about this file.
+    ///
+    /// Changing the shape changes the board through the one argument that
+    /// carries it; if a number ever goes back into the arithmetic, this test
+    /// stops noticing it and that is the point.
+    #[test]
+    fn the_chip_comes_from_the_layout_file() {
+        let standard = scene_layout::geometry("phred");
+        let mut wider = *standard;
+        wider.cell = 120.0;
+
+        let base = Board::compute(&frame(), 6, standard);
+        let altered = Board::compute(&frame(), 6, &wider);
+
+        assert_eq!(base.cell.x, standard.cell);
+        assert_eq!(base.column_gap, standard.cell + standard.cell_gap);
+        assert!((altered.column_gap - base.column_gap - 20.0).abs() < 1e-4);
+        assert_eq!(base.number, standard.number);
     }
 
     #[test]

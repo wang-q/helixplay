@@ -540,6 +540,7 @@ cargo run -p helixplay-app -- --scene tree --windowed    # 直接打开树场景
 | `--windowed` | 窗口模式 |
 | `--width / --height` | 窗口尺寸（逻辑像素），截图时有用 |
 | `--screenshot <path>` | 截一帧 PNG 后退出（窗口是隐藏的：不盖桌面、不抢焦点） |
+| `--stills <DIR>` | 把这一屏整条时间轴一格一张写成 SVG 后退出（`<屏名>-00.svg`…），翻一遍比逐拍截图快。只在走胶片的屏上有（`change`、`fst`）；带 `<text>`，只给人看，读不回来 |
 | `--help-card` | 启动就打开帮助卡 |
 | `--handout` | 启动就打开讲义卡（等同开机按 `T`；截图用） |
 | `--no-hud` | 启动就隐藏 HUD，只留画面（等于按了 Tab） |
@@ -828,8 +829,9 @@ crates/helixplay-app/    Bevy 2D 视图、HUD、输入、回放
 web/                     Trunk 的网页壳（canvas、引导、静态服务器）
 assets/fonts/            内嵌的 Noto Sans SC 子集（等宽的 Fira Mono 来自 Bevy，无单独文件）
 assets/amino-acids/      20 种氨基酸的平面结构式与三维模型（编译时内嵌）
-assets/scenes/           各屏自己的文案、讲义与画（`<场景>/copy.{zh,en}.txt`，`edit`、`evalue`、
-                        `phred`、`spectrum`；`<场景>/figure.hxs`，`evalue`、`spectrum`、`phred`）
+assets/scenes/           各屏自己的文案、讲义、形状与画（`<场景>/copy.{zh,en}.txt`，`edit`、
+                        `evalue`、`phred`、`spectrum`；`<场景>/figure.hxs`，`evalue`、`spectrum`、
+                        `phred`、`fst`；`<场景>/layout.txt`，`phred`）
 docs/                    架构、状态、教学正文与文档图
 tools/                   字体子集、网页打包脚本
 ```

@@ -22,6 +22,9 @@ mod playback;
 mod render;
 mod scene;
 mod scene_figure;
+mod scene_layout;
+mod scene_reel;
+mod scene_story;
 mod textgfx;
 mod theme;
 
@@ -90,6 +93,7 @@ fn main() {
         ..default()
     }))
     .insert_resource(ClearColor(theme::BG))
+    .insert_resource(options.clone())
     .insert_resource(Loc::from_option(options.lang.as_deref()))
     .insert_resource(GalleryState::opened(options.gallery, demo.scene()))
     .insert_resource(demo)
@@ -121,6 +125,7 @@ fn main() {
     add_input_systems(&mut app);
     app.add_systems(Update, advance.in_set(Frame::Advance))
         .add_systems(Update, codon_click.in_set(Frame::Input))
+        .add_systems(Update, scene_reel::dump.after(Frame::Paint))
         .add_systems(Update, scene::paint_outline.after(Frame::Paint));
 
     if let Some(capture) = capture {

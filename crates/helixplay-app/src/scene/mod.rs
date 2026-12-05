@@ -2,9 +2,12 @@
 //!
 //! A scene is one file. Everything that only that scene needs lives there: its
 //! example data, the parameters it lets the reader flip, the live statistics,
-//! the narration, the handout, and the drawing. This module holds only what
-//! every scene shares — the [`Scene`] enum, the [`Driver`] contract, the
-//! resource that owns the open scene, and the systems that rebuild it.
+//! the narration, the handout, and the drawing. What it no longer writes out is
+//! the walk they all share — one example in, one run, one geometry, one rebuild
+//! — which is [`crate::scene_story::Story`]; [`crate::scene_story::Model`] is
+//! what a scene says about itself to get that. This module holds only what every scene shares — the
+//! [`Scene`] enum, the [`Driver`] contract, the resource that owns the open
+//! scene, and the systems that rebuild it.
 //!
 //! Adding a scene means writing one file, adding one variant to [`Scene`], one
 //! entry to [`META`] and one box to [`Demo::new`]. Nothing else should need to
@@ -1137,7 +1140,7 @@ impl Plugin for ViewPlugin {
                 codon::sync.run_if(in_codon),
                 frames::sync.run_if(in_frames),
                 magic::sync.run_if(in_magic),
-                change::sync.run_if(in_change),
+                crate::scene_reel::play,
                 tour::sync.run_if(in_tour),
                 kmer::sync.run_if(in_kmer),
                 dotplot::sync.run_if(in_dotplot),
@@ -1197,7 +1200,6 @@ impl Plugin for ViewPlugin {
                 cover::sync.run_if(in_cover),
                 fdr::sync.run_if(in_fdr),
                 dnds::sync.run_if(in_dnds),
-                fst::sync.run_if(in_fst),
                 coalescent::sync.run_if(in_coalescent),
                 likelihood::sync.run_if(in_likelihood),
                 linkage::sync.run_if(in_linkage),
@@ -1302,11 +1304,6 @@ fn in_frames(demo: Res<Demo>) -> bool {
 /// True while the "why twenty" grid is open.
 fn in_magic(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Magic
-}
-
-/// True while the coin-change line is open.
-fn in_change(demo: Res<Demo>) -> bool {
-    demo.scene() == Scene::Change
 }
 
 /// True while the neighbour-joining tree is open.
@@ -1491,11 +1488,6 @@ fn in_fdr(demo: Res<Demo>) -> bool {
 /// True while the two-species card and ledger are open.
 fn in_dnds(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Dnds
-}
-
-/// True while the frequency bars and the differentiation card are open.
-fn in_fst(demo: Res<Demo>) -> bool {
-    demo.scene() == Scene::Fst
 }
 
 /// True while the genealogy is open.

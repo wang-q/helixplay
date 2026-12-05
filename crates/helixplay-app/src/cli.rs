@@ -27,6 +27,13 @@ pub struct Options {
     /// Seconds of animation to run before the screenshot fires.
     #[arg(long, default_value_t = 3.0)]
     pub capture_at: f32,
+    /// Write every still of this screen as an SVG into `DIR`, then exit.
+    ///
+    /// The picture on the glass is one still per tick; this hands the same
+    /// images over as files, so a whole timeline can be read in a browser
+    /// instead of stepped through with the arrow keys.
+    #[arg(long, value_name = "DIR")]
+    pub stills: Option<PathBuf>,
     /// Scene id from the gallery, e.g. `poa`, `microbe` or `dp`.
     #[arg(long)]
     pub scene: Option<String>,
@@ -101,6 +108,7 @@ impl Default for Options {
             windowed: true,
             screenshot: None,
             capture_at: 3.0,
+            stills: None,
             scene: None,
             example: None,
             turn: Vec::new(),

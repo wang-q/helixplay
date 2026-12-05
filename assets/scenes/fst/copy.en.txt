@@ -1,0 +1,60 @@
+# fst: population structure. Title, labels, the statistics panel and the handout.
+# Holes named {name} are filled by fst.rs each tick; keys match copy.zh.txt.
+
+name: Population structure
+subtitle: one species split in two
+tagline: the ratio has a ceiling, and it is not one
+
+handout.1: Earlier sections compared sequences, counted reads and scored alignments; this one asks a different question: when one species is split into two populations, how much do they differ, and is that a lot or a little.
+handout.2: The intuitive measure is the allele frequency difference: 8:2 against 4:6 differs by 0.4. But each population still varies internally, so the same 0.4 folds into a much smaller fraction at a site with high diversity.
+handout.3: Pool the two populations for Ht, average the within-population Hs, and (Ht-Hs)/Ht is the share explained by the split. Count the twelve loci one by one, sum numerator and denominator, then divide.
+handout.4: The ratio is not capped at 1: with variation inside the populations the ceiling is (1-Hs)/(1+Hs). A value of 0.14 can therefore be 34% of what is attainable.
+
+heading: one species, two samples, twelve loci
+sample.one: sample 1
+sample.two: sample 2
+head.gap: gap
+head.split: split
+
+card.p1: p, sample 1
+card.p2: p, sample 2
+card.gap: gap
+card.hs: Hs inside
+card.ht: Ht pooled
+card.between: Ht - Hs
+
+ledger.head: tally
+ledger.between: sum(Ht - Hs)
+ledger.pooled: sum Ht
+
+stat.loci.line: loci {count}
+stat.each.line: each {sample}
+stat.gap.line: mean gap {mean}
+stat.counted.line: counted {walked}/{total}
+stat.ratio.line: Gst {ratio}
+
+nar.walk: locus {index}: the samples sit at {p1} and {p2}, keep Hs {hs} inside, and pool to Ht {ht} - the difference, {gap}, is what the split explains.
+nar.sum: {count} loci add up to {between} over {pooled}: the ratio is {ratio}.
+nar.report: {ratio} is {share}% of the {ceiling} its own diversity allows; the mean gap of {mean} would read the other way.
+
+strip.ask: twelve loci, ten alleles a side: first the data
+strip.walk: locus {index}: Ht {ht} - Hs {hs} = {gap}, running total {running}
+strip.sum: sum(Ht - Hs) {between} / sum Ht {pooled} = {ratio}
+strip.report: ceiling (1 - {mean_hs}) / (1 + {mean_hs}) = {ceiling}, so {share}% of it is used
+
+note.ask: each bar ends at its frequency; the diagonal joins the same locus across samples - read it before deciding
+note.walk: one locus, two samples: Hs is what each keeps inside, Ht what the pool holds; the difference is what the split explains
+note.sum: Gst adds numerators and denominators apart and divides once, not as a mean of twelve per-locus ratios
+note.report: the scale is fixed, the ceiling is not: the same ratio means something else at another Hs
+
+card.none: nothing counted yet
+card.at: locus {index} of {count}
+card.all: all {count} loci counted
+
+verdict.open: almost no structure: these loci treat the two samples as one
+verdict.partly: some structure, with most of the diversity still inside
+verdict.mostly: most of the ceiling is used: the samples have parted
+verdict.split: no allele is shared: the split is complete
+
+closing.fixed: both samples are fixed, Hs falls to zero, the ceiling becomes one and Gst reaches {ratio}: only at this extreme do the gap of {mean} and the ratio agree.
+closing.main: The mean gap of {mean} reads as a lot; Gst is only {ratio}, but its ceiling is only {ceiling} - {share}% of it is used. {verdict}

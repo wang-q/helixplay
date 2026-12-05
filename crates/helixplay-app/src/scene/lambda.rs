@@ -16,19 +16,17 @@
 //! equally common letters and a `+1/-1` table the sum is
 //! `0.25e^l + 0.75e^-l`, so `u = e^l` turns it into `u^2 - 4u + 3 = 0`.
 
-use std::any::Any;
-
 use bevy::prelude::*;
 use helixplay_core::lambda::{
     self, CELLS, Example, LETTERS, START, Stage, column_of, row_of,
 };
 use helixsvg::Anchor;
 
-use crate::cli::Options;
 use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
-use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
+use crate::scene::{BuildCtx, Category, Demo, Meta, Phase, Scene, ViewMarker};
+use crate::scene_story::{Model, Story};
 use crate::textgfx::{self, Face, Run};
 use crate::theme;
 
@@ -297,68 +295,69 @@ fn curve_point(board: &Board, example: &Example, index: usize) -> Vec2 {
     )
 }
 
-/// Which table is on screen and how far the walk has got.
-pub struct State {
-    index: usize,
-    trace: lambda::Trace,
-    board: Board,
-    window: Vec2,
-    revision: u64,
-}
+/// What this screen offers and how it says it.
+///
+/// The walk — which table is open, its run, its board, the rebuild after a
+/// switch — belongs to [`Story`]. This type holds only what is `lambda`'s own:
+/// the tables, the bisection's two sentences per tick, and the drawing.
+pub struct Lambda;
 
-impl State {
-    /// Opens on the table every paper starts from.
-    pub fn new(_options: &Options) -> Self {
-        let index = 0;
-        let trace = lambda::trace(lambda::EXAMPLES[index]);
-        let window = Vec2::new(1600.0, 900.0);
-        let board = Board::compute(&Frame::of(window, PAGE));
-        Self {
-            index,
-            trace,
-            board,
-            window,
-            revision: 0,
+/// The open specimen and its run.
+pub type State = Story<Lambda>;
+
+impl Model for Lambda {
+    type Trace = lambda::Trace;
+    type Example = &'static lambda::Example;
+    type Plan = Board;
+
+    const SCENE: Scene = Scene::Lambda;
+    const TEMPLATE: Template = PAGE;
+
+    fn examples() -> &'static [Self::Example] {
+        &lambda::EXAMPLES
+    }
+
+    fn id(example: &Self::Example) -> &'static str {
+        example.id
+    }
+
+    fn name(example: &Self::Example, lang: Lang) -> &'static str {
+        match lang {
+            Lang::Zh => example.zh,
+            Lang::En => example.en,
         }
     }
 
-    /// Current table.
-    fn example(&self) -> &'static Example {
-        lambda::EXAMPLES[self.index]
+    fn trace(example: &'static Self::Example) -> lambda::Trace {
+        lambda::trace(example)
     }
 
-    /// Rebuilds the walk after the table changed.
-    fn rebuild(&mut self) {
-        self.trace = lambda::trace(self.example());
-        self.board = Board::compute(&Frame::of(self.window, PAGE));
-        self.revision += 1;
-    }
-}
-
-impl Driver for State {
-    fn scene(&self) -> Scene {
-        Scene::Lambda
+    /// The sixteen cells are the same square whatever the table holds, so the
+    /// board is cut from the frame alone.
+    fn plan(frame: &Frame, _example: &Self::Example, _trace: &lambda::Trace) -> Board {
+        Board::compute(frame)
     }
 
-    fn timeline_len(&self) -> usize {
-        self.trace.timeline_len()
+    fn timeline_len(trace: &lambda::Trace) -> usize {
+        trace.timeline_len()
     }
 
-    fn speed(&self) -> f32 {
+    fn speed() -> f32 {
         2.0
     }
 
-    fn phase(&self, tick: usize) -> Phase {
-        match self.trace.stage(tick) {
+    fn phase(trace: &lambda::Trace, tick: usize) -> Phase {
+        match trace.stage(tick) {
             Stage::Ask | Stage::Report => Phase::Test,
             Stage::Score => Phase::Score,
             Stage::Solve => Phase::Narrow,
         }
     }
 
-    fn stats(&self, tick: usize, lang: Lang) -> Vec<String> {
-        let step = self.trace.step(tick);
-        let finished = self.trace.stage(tick) == Stage::Report;
+    fn stats(story: &Story<Self>, tick: usize, lang: Lang) -> Vec<String> {
+        let trace = &story.trace;
+        let step = trace.step(tick);
+        let finished = trace.stage(tick) == Stage::Report;
         vec![
             format!(
                 "{} {}/{}",
@@ -369,7 +368,7 @@ impl Driver for State {
             format!("{} {}", SUM_HEAD.get(lang), lambda::show(step.running)),
             format!(
                 "λ {}",
-                match (finished, self.trace.exact()) {
+                match (finished, trace.exact()) {
                     (true, Some(value)) => lambda::fixed(value),
                     _ => "-".to_owned(),
                 }
@@ -377,8 +376,8 @@ impl Driver for State {
             format!(
                 "{} {}",
                 STAT_WIDTH.get(lang),
-                if self.trace.found(tick) {
-                    lambda::precise(self.trace.width(tick))
+                if trace.found(tick) {
+                    lambda::precise(trace.width(tick))
                 } else {
                     "-".to_owned()
                 }
@@ -386,17 +385,18 @@ impl Driver for State {
         ]
     }
 
-    fn narration(&self, tick: usize, lang: Lang) -> String {
-        let trace = &self.trace;
+    fn narration(story: &Story<Self>, tick: usize, lang: Lang) -> String {
+        let trace = &story.trace;
+        let example = story.example();
         let step = trace.step(tick);
         match trace.stage(tick) {
             Stage::Ask => match lang {
-                Lang::Zh => self.example().question.to_owned(),
-                Lang::En => self.example().question_en.to_owned(),
+                Lang::Zh => example.question.to_owned(),
+                Lang::En => example.question_en.to_owned(),
             },
             Stage::Score => {
                 let cell = step.cell.unwrap_or(0);
-                let contribution = self.example().contribution(cell);
+                let contribution = example.contribution(cell);
                 match lang {
                     Lang::Zh => format!(
                         "{} 行 {} 列得 {}，乘 1/16 是 {}，Σ 到 {}。",
@@ -445,48 +445,8 @@ impl Driver for State {
         }
     }
 
-    fn example_name(&self, lang: Lang) -> String {
-        match lang {
-            Lang::Zh => self.example().zh.to_owned(),
-            Lang::En => self.example().en.to_owned(),
-        }
-    }
-
-    fn revision(&self) -> u64 {
-        self.revision
-    }
-
-    fn example_count(&self) -> usize {
-        lambda::EXAMPLES.len()
-    }
-
-    fn example_index(&self) -> usize {
-        self.index
-    }
-
-    fn next_example(&mut self) {
-        self.index = (self.index + 1) % lambda::EXAMPLES.len();
-        self.rebuild();
-    }
-
-    fn select_example(&mut self, id: &str) -> bool {
-        let Some(index) = lambda::EXAMPLES.iter().position(|entry| entry.id == id)
-        else {
-            return false;
-        };
-        self.index = index;
-        self.rebuild();
-        true
-    }
-
-    fn build(&mut self, ctx: &mut BuildCtx) {
-        self.window = ctx.window;
-        self.board = Board::compute(&Frame::of(ctx.window, PAGE));
-        draw(ctx, self);
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
+    fn paint(ctx: &mut BuildCtx, story: &Story<Self>) {
+        draw(ctx, story);
     }
 }
 
@@ -770,8 +730,8 @@ pub enum Part {
     Closing,
 }
 
-fn draw(ctx: &mut BuildCtx, state: &State) {
-    let board = state.board;
+fn draw(ctx: &mut BuildCtx, state: &Story<Lambda>) {
+    let board = state.plan;
     let lang = ctx.lang;
     let example = state.example();
 
@@ -997,16 +957,16 @@ pub fn sync(
         Without<Shape>,
     >,
 ) {
-    let Some(state) = demo.driver::<State>() else {
+    let Some(story) = demo.driver::<State>() else {
         return;
     };
-    let board = state.board;
+    let board = story.plan;
     let tick = playback.tick();
-    let trace = &state.trace;
+    let trace = &story.trace;
     let step = trace.step(tick);
     let stage = trace.stage(tick);
     let lang = loc.lang;
-    let example = state.example();
+    let example = story.example();
 
     for (shape, mut sprite, mut transform) in &mut shapes {
         match *shape {
@@ -1249,6 +1209,9 @@ pub fn sync(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use crate::cli::Options;
+    use crate::scene::Driver;
     use helixplay_core::lambda::EXAMPLES;
 
     fn state(index: usize) -> State {

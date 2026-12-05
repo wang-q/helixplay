@@ -13,10 +13,10 @@ use helixplay_core::codon::{Base, Codon};
 use helixplay_core::frames::{self, FRAMES, Frame, FramesTrace};
 use helixsvg::Anchor;
 
-use crate::cli::Options;
 use crate::layout::{Frame as PageFrame, Template};
 use crate::loc::{Lang, Phrase};
-use crate::scene::{BuildCtx, Demo, Driver, Meta, Phase, Scene, ViewMarker};
+use crate::scene::{BuildCtx, Demo, Meta, Phase, Scene, ViewMarker};
+use crate::scene_story::{Model, Story};
 use crate::textgfx::{self, Face, Run};
 use crate::theme;
 
@@ -86,103 +86,74 @@ const FORWARD: Phrase = Phrase::new("前链 5'→3'", "forward 5'→3'");
 /// Header over the three reverse rows.
 const REVERSE: Phrase = Phrase::new("反链 5'→3'", "reverse 5'→3'");
 
-/// One example and its six frames.
-pub struct State {
-    index: usize,
-    trace: FramesTrace,
-    layout: Layout,
-    revision: u64,
-}
+/// What this screen offers and how it says it.
+///
+/// The walk — which example is open, its run, its layout, the rebuild after a
+/// switch — belongs to [`Story`]. This type holds only what `frames` is: the
+/// reads, the two sentences, and the drawing.
+pub struct Frames;
 
-impl State {
-    /// Builds the first example for the command line.
-    pub fn new(_options: &Options) -> Self {
-        let trace = frames::EXAMPLES[0].trace();
-        Self {
-            index: 0,
-            trace,
-            layout: Layout::default(),
-            revision: 0,
+/// The open specimen and its run.
+pub type State = Story<Frames>;
+
+impl Model for Frames {
+    type Trace = FramesTrace;
+    type Example = frames::FrameExample;
+    type Plan = Layout;
+
+    const SCENE: Scene = Scene::Frames;
+    const TEMPLATE: Template = PAGE;
+
+    fn examples() -> &'static [Self::Example] {
+        frames::EXAMPLES
+    }
+
+    fn id(example: &Self::Example) -> &'static str {
+        example.id
+    }
+
+    fn name(example: &Self::Example, lang: Lang) -> &'static str {
+        match lang {
+            Lang::Zh => example.zh,
+            Lang::En => example.en,
         }
     }
 
-    /// Current example.
-    fn example(&self) -> &'static frames::FrameExample {
-        &frames::EXAMPLES[self.index]
+    fn trace(example: &'static Self::Example) -> FramesTrace {
+        example.trace()
     }
 
-    /// Rebuilds the rows after the example changed.
-    fn reload(&mut self) {
-        self.trace = self.example().trace();
-        self.revision += 1;
+    /// Six rows of the same sequence: the width is the read's own length.
+    fn plan(frame: &PageFrame, _example: &Self::Example, trace: &FramesTrace) -> Layout {
+        Layout::compute(frame, trace.bases())
     }
 
-    /// One frame's outcome, in a line.
-    fn outcome(&self, index: usize, lang: Lang) -> String {
-        let frame = self.trace.frame(index);
-        let label = frame.label();
-        let acids = frame.orf.map_or(0, |orf| orf.acids());
-        match frame.orf {
-            Some(orf) if orf.closed() => match lang {
-                Lang::Zh => format!("{label} 框：起始到终止，{acids} 个氨基酸。"),
-                Lang::En => format!("{label}: start to stop, {acids} amino acids."),
-            },
-            Some(_) => format!("{label} 框：{}。", OPEN_END.get(lang)),
-            None => {
-                let first_is_stop = frame
-                    .codons
-                    .first()
-                    .is_some_and(|codon| codon.amino().is_stop());
-                let why = if first_is_stop {
-                    STOPS_AT_ONCE
-                } else {
-                    NO_START
-                };
-                match lang {
-                    Lang::Zh => format!("{label} 框：{}。", why.get(lang)),
-                    Lang::En => format!("{label}: {}.", why.get(lang)),
-                }
-            }
-        }
-    }
-
-    /// Frames whose row holds a stretch, for the closing line.
-    fn frames_with_stretch(&self) -> usize {
-        (0..FRAMES)
-            .filter(|index| self.trace.frame(*index).orf.is_some())
-            .count()
-    }
-}
-
-impl Driver for State {
-    fn scene(&self) -> Scene {
-        Scene::Frames
-    }
-
-    fn timeline_len(&self) -> usize {
+    /// The whole answer is on screen at once; there is nothing to replay.
+    fn timeline_len(_trace: &FramesTrace) -> usize {
         1
     }
 
-    fn phase(&self, _tick: usize) -> Phase {
+    fn phase(_trace: &FramesTrace, _tick: usize) -> Phase {
         Phase::Read
     }
 
-    fn stats(&self, _tick: usize, lang: Lang) -> Vec<String> {
-        let best = match self.trace.longest() {
+    fn stats(story: &Story<Self>, _tick: usize, lang: Lang) -> Vec<String> {
+        let trace = &story.trace;
+        let best = match trace.longest() {
             Some((index, orf)) => format!(
                 "{} {} · {}",
                 BEST_LABEL.get(lang),
-                self.trace.frame(index).label(),
+                trace.frame(index).label(),
                 orf.acids()
             ),
             None => format!("{} —", BEST_LABEL.get(lang)),
         };
         vec![
-            format!("{} {}", BASES_LABEL.get(lang), self.trace.bases()),
+            format!("{} {}", BASES_LABEL.get(lang), trace.bases()),
             format!(
                 "{} {}/{}",
                 STARTS_LABEL.get(lang),
-                self.frames_with_stretch(),
+                frames_with_stretch(trace),
                 FRAMES
             ),
             best,
@@ -192,61 +163,58 @@ impl Driver for State {
     /// The answer and the reason, on the frame that shows all six rows: the
     /// comparison between the rows is what the screen is for, so it is not
     /// withheld until the end.
-    fn narration(&self, _tick: usize, lang: Lang) -> String {
-        let Some((index, _)) = self.trace.longest() else {
+    fn narration(story: &Story<Self>, _tick: usize, lang: Lang) -> String {
+        let trace = &story.trace;
+        let Some((index, _)) = trace.longest() else {
             return NO_FRAME.get(lang).to_owned();
         };
-        let closing = if self.frames_with_stretch() > 1 {
+        let closing = if frames_with_stretch(trace) > 1 {
             ANSWER_MANY
         } else {
             ANSWER_ONE
         };
-        format!("{}  {}", self.outcome(index, lang), closing.get(lang))
+        format!("{}  {}", outcome(trace, index, lang), closing.get(lang))
     }
 
-    fn example_name(&self, lang: Lang) -> String {
-        match lang {
-            Lang::Zh => self.example().zh.to_owned(),
-            Lang::En => self.example().en.to_owned(),
+    fn paint(ctx: &mut BuildCtx, story: &Story<Self>) {
+        render(ctx, &story.trace, story.plan);
+    }
+}
+
+/// One frame's outcome, in a line.
+fn outcome(trace: &FramesTrace, index: usize, lang: Lang) -> String {
+    let frame = trace.frame(index);
+    let label = frame.label();
+    let acids = frame.orf.map_or(0, |orf| orf.acids());
+    match frame.orf {
+        Some(orf) if orf.closed() => match lang {
+            Lang::Zh => format!("{label} 框：起始到终止，{acids} 个氨基酸。"),
+            Lang::En => format!("{label}: start to stop, {acids} amino acids."),
+        },
+        Some(_) => format!("{label} 框：{}。", OPEN_END.get(lang)),
+        None => {
+            let first_is_stop = frame
+                .codons
+                .first()
+                .is_some_and(|codon| codon.amino().is_stop());
+            let why = if first_is_stop {
+                STOPS_AT_ONCE
+            } else {
+                NO_START
+            };
+            match lang {
+                Lang::Zh => format!("{label} 框：{}。", why.get(lang)),
+                Lang::En => format!("{label}: {}.", why.get(lang)),
+            }
         }
     }
+}
 
-    fn revision(&self) -> u64 {
-        self.revision
-    }
-
-    fn example_count(&self) -> usize {
-        frames::EXAMPLES.len()
-    }
-
-    fn example_index(&self) -> usize {
-        self.index
-    }
-
-    fn next_example(&mut self) {
-        self.index = (self.index + 1) % frames::EXAMPLES.len();
-        self.reload();
-    }
-
-    fn select_example(&mut self, id: &str) -> bool {
-        let Some(index) = frames::EXAMPLES.iter().position(|entry| entry.id == id)
-        else {
-            return false;
-        };
-        self.index = index;
-        self.reload();
-        true
-    }
-
-    fn build(&mut self, ctx: &mut BuildCtx) {
-        self.layout =
-            Layout::compute(&PageFrame::of(ctx.window, PAGE), self.trace.bases());
-        render(ctx, &self.trace, self.layout);
-    }
-
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
+/// Frames whose row holds a stretch, for the closing line.
+fn frames_with_stretch(trace: &FramesTrace) -> usize {
+    (0..FRAMES)
+        .filter(|index| trace.frame(*index).orf.is_some())
+        .count()
 }
 
 // ---------------------------------------------------------------------------
@@ -466,11 +434,11 @@ pub fn sync(
     mut gizmos: Gizmos,
     mut parts: Query<(&Part, &mut Text2d, &mut TextColor, &mut Transform)>,
 ) {
-    let Some(state) = demo.driver::<State>() else {
+    let Some(story) = demo.driver::<State>() else {
         return;
     };
-    let trace = &state.trace;
-    let layout = state.layout;
+    let trace = &story.trace;
+    let layout = story.plan;
     let best = trace.longest();
 
     for index in 0..FRAMES {
@@ -648,6 +616,8 @@ fn paint(label: &mut Text2d, _color: &mut TextColor, line: String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use crate::cli::Options;
 
     fn demo(scene: &str, example: &str) -> Demo {
         Demo::new(&Options {

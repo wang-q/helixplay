@@ -1,0 +1,67 @@
+# fst：群体分化。标题、按钮、卡片标签、统计面板与讲义。
+# 句子里的 {name} 由 fst.rs 每拍填值；键名与 copy.en.txt 一一对应。
+
+name: 群体分化
+subtitle: 同一个物种分成两群，差了多少
+tagline: 差多少要跟自己的上限比，不是跟 1 比
+
+handout.1: 前面各节比较序列、统计测序、计算分数；本节问的是另一类问题：同一物种分成两个群体时，群体之间差多少，这个差异算大还是算小。
+handout.2: 直觉的做法是比较等位频率：一个位点 8:2 对 4:6，差 0.4。但两群内部仍有变异，同样的 0.4 在多样性高的位点上只折成很小的比例。
+handout.3: 把两群合并计 Ht，分开计算平均的 Hs，(Ht-Hs)/Ht 即由分为两群所解释的比例。十二个位点逐个数，分子分母分别累加后相除。
+handout.4: 该比值的上限不是 1：两群内部仍有变异时，上限为 (1-Hs)/(1+Hs)。因此 0.14 也可能意味着已经走完了上限的三成四。
+
+heading: 同一个物种，两群，十二个位点
+sample.one: 群体一
+sample.two: 群体二
+head.gap: 差
+head.split: 归给分化
+
+card.p1: 群体一 p
+card.p2: 群体二 p
+card.gap: 频率差
+card.hs: Hs 群内
+card.ht: Ht 合计
+card.between: Ht − Hs
+
+ledger.head: 账本
+ledger.between: Σ(Ht − Hs)
+ledger.pooled: Σ Ht
+
+# 统计面板：四行，标签与值在同一句里。
+stat.loci.line: 位点 {count}
+stat.each.line: 每群 {sample}
+stat.gap.line: 平均差 {mean}
+stat.counted.line: 已数 {walked}/{total}
+stat.ratio.line: Gst {ratio}
+
+# 旁白：一个阶段一句。
+nar.walk: 第 {index} 个位点：两群 {p1} 和 {p2}，各自还剩 Hs {hs}，合起来 Ht {ht}——差值 {gap} 归给"分成两群"。
+nar.sum: {count} 个位点加起来：分子 {between}，分母 {pooled}，除下来 {ratio}。
+nar.report: {ratio} 已经走到上限 {ceiling} 的 {share}%；只看平均频率差 {mean} 会读反。
+
+# 条带：横条下面那行算式。
+strip.ask: 十二个位点、每群十条等位：先把数据摆出来
+strip.walk: 第 {index} 位点：Ht {ht} − Hs {hs} = {gap}，累到 {running}
+strip.sum: Σ(Ht − Hs) {between} ÷ Σ Ht {pooled} = {ratio}
+strip.report: 上限 (1 − {mean_hs}) / (1 + {mean_hs}) = {ceiling}，已经走到 {share}%
+
+# 图注：只能说一句的时候说这一句。
+note.ask: 两条横条的右端是频率；中间那条斜线是两群的差——先看它，别急着下结论
+note.walk: 同一位点两个样本：各自还剩 Hs，合起来是 Ht；差值才是「分成两群」解释的那一份
+note.sum: Gst 是分子分母各自累加再相除，不是把十二个位点的比值平均
+note.report: 刻度是固定的，顶不是：同样的比值，换个 Hs 就是另一个意思
+
+# 卡片标题：还没开始、走到第几个、全数完了。
+card.none: 还没开始数
+card.at: 第 {index} 个位点，共 {count}
+card.all: {count} 个位点都数完了
+
+# 比值该怎么读——四档，由数据选一句。
+verdict.open: 几乎没有分化：这一批位点把两群当成一群
+verdict.partly: 有一部分分化，多样性的大头还在群体内部
+verdict.mostly: 上限的大部分都用上了：两群已经分得很开
+verdict.split: 两边一个等位也不共享：分化到顶
+
+# 收尾那一句：两群各自固定时是另一句话。
+closing.fixed: 两边各自固定，Hs 归零，顶自然就是 1，Gst 直接到 {ratio}：只有在这种极端上，平均差 {mean} 与比值才说同一句话。
+closing.main: 平均频率差 {mean}，读起来是「差了不少」；Gst 只有 {ratio}，可它的顶也只有 {ceiling}——已经走到 {share}%。{verdict}

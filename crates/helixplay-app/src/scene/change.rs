@@ -5,16 +5,16 @@
 //! nothing here computes the answer, it only replays it.
 
 use bevy::prelude::*;
-use helixplay_core::change::{CoinTrace, EXAMPLES};
+use helixplay_core::change::{CoinExample, CoinTrace, EXAMPLES};
 
 use helixsvg::Anchor;
 
-use crate::cli::Options;
 use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Phrase};
-use crate::playback::Playback;
-use crate::scene::{BuildCtx, Demo, Driver, Meta, Phase, Scene, ViewMarker};
-use crate::textgfx::{self, Face, Run};
+use crate::scene::{BuildCtx, Meta, Phase, Scene, ViewMarker};
+use crate::scene_reel::{self, Still};
+use crate::scene_story::{Model, Story};
+use crate::textgfx::{self, Face};
 use crate::theme;
 
 /// The amount line and the tray fill the width; the caption rides above them.
@@ -85,56 +85,62 @@ const HANDOUT_4: Phrase = Phrase::new(
     "This is the smallest one-dimensional case: one state, the amount, and one operation, add. The alignment tables on later screens take a pair of prefixes as the state and a score as the cost; the method is the same.",
 );
 
-/// Coin-change state: which example, its trace, and where the line sits.
-pub struct State {
-    index: usize,
-    trace: CoinTrace,
-    layout: ChangeLayout,
-    revision: u64,
-}
+/// What this screen offers and how it says it.
+///
+/// The walk — which example is open, its run, its layout, the rebuild after a
+/// switch — belongs to [`Story`]. This type holds only what `change` is: the
+/// coin sets, the two sentences per tick, and the drawing.
+pub struct Change;
 
-impl State {
-    /// Builds the first example for the command line.
-    pub fn new(_options: &Options) -> Self {
-        Self {
-            index: 0,
-            trace: EXAMPLES[0].trace(),
-            layout: ChangeLayout::default(),
-            revision: 0,
+/// The open specimen and its run.
+pub type State = Story<Change>;
+
+impl Model for Change {
+    type Trace = CoinTrace;
+    type Example = CoinExample;
+    type Plan = ChangeLayout;
+
+    const SCENE: Scene = Scene::Change;
+    const TEMPLATE: Template = PAGE;
+
+    fn examples() -> &'static [Self::Example] {
+        EXAMPLES
+    }
+
+    fn id(example: &Self::Example) -> &'static str {
+        example.id
+    }
+
+    fn name(example: &Self::Example, lang: Lang) -> &'static str {
+        match lang {
+            Lang::Zh => example.zh,
+            Lang::En => example.en,
         }
     }
 
-    /// Current example.
-    fn example(&self) -> &'static helixplay_core::change::CoinExample {
-        &EXAMPLES[self.index]
+    fn trace(example: &'static Self::Example) -> CoinTrace {
+        example.trace()
     }
 
-    /// Rebuilds the trace after the example changed.
-    fn rebuild(&mut self) {
-        self.trace = self.example().trace();
-        self.revision += 1;
-    }
-}
-
-impl Driver for State {
-    fn scene(&self) -> Scene {
-        Scene::Change
+    /// One cell per amount, zero through the target: the count is the run's.
+    fn plan(frame: &Frame, _example: &Self::Example, trace: &CoinTrace) -> ChangeLayout {
+        ChangeLayout::compute(frame, trace.target as usize + 1)
     }
 
-    fn timeline_len(&self) -> usize {
-        self.trace.timeline_len()
+    fn timeline_len(trace: &CoinTrace) -> usize {
+        trace.timeline_len()
     }
 
-    fn phase(&self, tick: usize) -> Phase {
-        if tick < self.trace.fill_steps() {
+    fn phase(trace: &CoinTrace, tick: usize) -> Phase {
+        if tick < trace.fill_steps() {
             Phase::Fill
         } else {
             Phase::Trace
         }
     }
 
-    fn stats(&self, tick: usize, lang: Lang) -> Vec<String> {
-        let trace = &self.trace;
+    fn stats(story: &Story<Self>, tick: usize, lang: Lang) -> Vec<String> {
+        let trace = &story.trace;
         let fill = trace.fill_steps();
         let amount = tick.min(trace.target as usize) as u32;
         let coins = trace
@@ -175,8 +181,8 @@ impl Driver for State {
         ]
     }
 
-    fn narration(&self, tick: usize, lang: Lang) -> String {
-        let trace = &self.trace;
+    fn narration(story: &Story<Self>, tick: usize, lang: Lang) -> String {
+        let trace = &story.trace;
         let fill = trace.fill_steps();
         if tick < fill {
             if tick == 0 {
@@ -223,47 +229,12 @@ impl Driver for State {
         )
     }
 
-    fn example_name(&self, lang: Lang) -> String {
-        match lang {
-            Lang::Zh => self.example().zh.to_owned(),
-            Lang::En => self.example().en.to_owned(),
-        }
-    }
-
-    fn revision(&self) -> u64 {
-        self.revision
-    }
-
-    fn example_count(&self) -> usize {
-        EXAMPLES.len()
-    }
-
-    fn example_index(&self) -> usize {
-        self.index
-    }
-
-    fn next_example(&mut self) {
-        self.index = (self.index + 1) % EXAMPLES.len();
-        self.rebuild();
-    }
-
-    fn select_example(&mut self, id: &str) -> bool {
-        let Some(index) = EXAMPLES.iter().position(|entry| entry.id == id) else {
-            return false;
-        };
-        self.index = index;
-        self.rebuild();
-        true
-    }
-
-    fn build(&mut self, ctx: &mut BuildCtx) {
-        let count = self.trace.target as usize + 1;
-        self.layout = ChangeLayout::compute(&Frame::of(ctx.window, PAGE), count);
-        render(ctx, &self.trace, self.layout);
-    }
-
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
+    fn paint(ctx: &mut BuildCtx, story: &Story<Self>) {
+        let lang = ctx.lang;
+        let stills = (0..story.trace.timeline_len())
+            .map(|tick| still(&story.trace, story.plan, tick, lang))
+            .collect();
+        scene_reel::mount(ctx, stills, ViewMarker::Change);
     }
 }
 
@@ -432,26 +403,6 @@ impl ChangeLayout {
     }
 }
 
-/// Amount cell.
-#[derive(Component)]
-pub enum Shape {
-    /// Cell holding amount `index`.
-    Cell(usize),
-}
-
-/// A text element of the coin scene.
-#[derive(Component)]
-pub enum Part {
-    /// Amount number above its cell.
-    Amount(usize),
-    /// Fewest coins for that amount, or a dash when unreachable.
-    Best(usize),
-    /// Coin the recurrence picked, in the corner of the cell.
-    Coin(usize),
-    /// One coin of the traceback, laid out in the tray.
-    Tray(usize),
-}
-
 /// Room above the amount line for the caption that names the three marks.
 const CAPTION_ROOM: f32 = 40.0;
 /// Size of that caption.
@@ -463,119 +414,44 @@ const UNFILLED: Color = Color::srgb(0.045, 0.055, 0.072);
 const INSET: f32 = 0.92;
 /// Faint colour for the candidates that lost.
 const LOSER: Color = Color::srgba(0.45, 0.85, 1.0, 0.16);
+/// Weight of the traceback ladder. The gizmo lines it replaces were drawn at
+/// this width; keeping the number keeps the ladder's weight.
+const LADDER: f32 = 2.5;
 
-/// Spawns every entity of the coin-change scene.
+/// Everything tick `tick` puts on the screen, drawn in one pass.
 ///
 /// Three marks fill a cell — the amount in its top strip, the count in the
 /// middle, the coin it used in the corner — so each is placed by the baseline
 /// of its own strip rather than by the middle of its box.
-fn render(ctx: &mut BuildCtx, trace: &CoinTrace, layout: ChangeLayout) {
-    // The boxes carry three unlabelled marks; this line is their legend.
-    Run::new(
-        CAPTION.get(ctx.lang),
-        Face::Ui,
-        CAPTION_TEXT,
-        theme::TEXT_SECONDARY,
-    )
-    .draw(
-        ctx,
-        Vec2::new(layout.center, layout.caption_line()),
-        Anchor::Center,
-        ViewMarker::Change,
-    );
-
-    let size = layout.cell * INSET;
-    for index in 0..layout.count {
-        let center = layout.cell_center(index);
-        ctx.commands.spawn((
-            Sprite::from_color(UNFILLED, size),
-            Transform::from_xyz(center.x, center.y, 0.0),
-            Shape::Cell(index),
-            ViewMarker::Change,
-        ));
-        Run::new(
-            &index.to_string(),
-            Face::Mono,
-            layout.amount_text(),
-            theme::TEXT_DIM,
-        )
-        .draw(
-            ctx,
-            Vec2::new(center.x, layout.amount_line(index)),
-            Anchor::Center,
-            (Part::Amount(index), ViewMarker::Change),
-        );
-        Run::new("", Face::Mono, layout.best_text(), theme::TEXT).draw(
-            ctx,
-            Vec2::new(center.x, layout.best_line(index)),
-            Anchor::Center,
-            (Part::Best(index), ViewMarker::Change),
-        );
-        Run::new("", Face::Mono, layout.badge_text(), theme::WARM).draw(
-            ctx,
-            Vec2::new(layout.coin_badge(index).x, layout.badge_line(index)),
-            Anchor::Center,
-            (Part::Coin(index), ViewMarker::Change),
-        );
-    }
-
-    for index in 0..trace.path.len() {
-        Run::new("", Face::Mono, layout.badge_text(), theme::TEXT).draw(
-            ctx,
-            Vec2::new(
-                layout.tray_coin(index, trace.path.len()).x,
-                layout.tray_line(index, trace.path.len()),
-            ),
-            Anchor::Center,
-            (Part::Tray(index), ViewMarker::Change),
-        );
-    }
-}
-
-/// Repaints the amount line and the coin tray for the current tick.
-pub fn sync(
-    demo: Res<Demo>,
-    playback: Res<Playback>,
-    mut gizmos: Gizmos,
-    mut shapes: Query<(&Shape, &mut Sprite, &mut Transform)>,
-    mut parts: Query<
-        (
-            &Part,
-            &mut Text2d,
-            &mut TextColor,
-            &mut Transform,
-            &mut Visibility,
-        ),
-        Without<Shape>,
-    >,
-) {
-    let Some(state) = demo.driver::<State>() else {
-        return;
-    };
-    let trace = &state.trace;
-    let layout = state.layout;
-    let tick = playback.tick();
+fn still(trace: &CoinTrace, layout: ChangeLayout, tick: usize, lang: Lang) -> Still {
     let fill = trace.fill_steps();
     let target = trace.target;
     let current = tick.min(target as usize) as u32;
     let span = trace.best_of(target).unwrap_or(1).max(1);
     let revealed = trace.revealed_count(tick);
     let remaining = trace.remaining(tick);
+    let mut still = Still::default();
 
-    for (shape, mut sprite, mut transform) in &mut shapes {
-        let Shape::Cell(index) = *shape;
+    // The boxes carry three unlabelled marks; this line is their legend.
+    still.text(
+        CAPTION.get(lang),
+        Face::Ui,
+        CAPTION_TEXT,
+        theme::TEXT_SECONDARY,
+        Vec2::new(layout.center, layout.caption_line()),
+        Anchor::Center,
+    );
+
+    for index in 0..layout.count {
         let amount = index as u32;
         let known = amount <= current;
-        let value = trace.best_of(amount);
         let center = layout.cell_center(index);
-        transform.translation.x = center.x;
-        transform.translation.y = center.y;
-        sprite.color = if !known {
+        let mut color = if !known {
             UNFILLED
         } else {
-            match value {
+            match trace.best_of(amount) {
+                // Fewer coins is better: cheap amounts lean teal.
                 Some(count) => {
-                    // Fewer coins is better: cheap amounts lean teal.
                     theme::score_color(span.saturating_sub(count) as i32, span as i32)
                 }
                 None => theme::NEUTRAL,
@@ -584,125 +460,89 @@ pub fn sync(
         // The amount being decided gets a warm wash, the traceback frontier a
         // brighter one; both are read off the tick, not stored.
         if tick < fill && amount == current {
-            sprite.color = theme::mix(sprite.color, theme::WARM, 0.55);
+            color = theme::mix(color, theme::WARM, 0.55);
         } else if tick >= fill && amount == remaining && revealed > 0 {
-            sprite.color = theme::mix(sprite.color, theme::WARM, 0.35);
+            color = theme::mix(color, theme::WARM, 0.35);
         }
-    }
+        still.rect(center, layout.cell * INSET, 0.0, color);
 
-    for (part, mut text, mut color, mut transform, mut visibility) in &mut parts {
-        match *part {
-            Part::Amount(index) => {
-                let known = index as u32 <= current;
-                color.0 = if known {
-                    theme::TEXT_SECONDARY
-                } else {
-                    theme::TEXT_DIM
-                };
-            }
-            Part::Best(index) => {
-                let amount = index as u32;
-                let known = amount <= current;
-                let wanted = if !known {
-                    String::new()
-                } else {
-                    match trace.best_of(amount) {
-                        Some(count) => count.to_string(),
-                        None => "—".to_owned(),
-                    }
-                };
-                if text.0 != wanted {
-                    text.0 = wanted;
-                }
-                let at = Vec2::new(layout.cell_center(index).x, layout.best_line(index));
-                textgfx::place(
-                    &mut transform,
-                    &text.0,
-                    Face::Mono,
-                    at,
-                    Anchor::Center,
-                    layout.best_text(),
-                );
-                let tone = if !known {
-                    theme::TEXT_DIM
-                } else if amount == remaining && tick >= fill {
-                    theme::WARM
-                } else {
-                    theme::TEXT
-                };
-                if color.0 != tone {
-                    color.0 = tone;
-                }
-            }
-            Part::Coin(index) => {
-                let amount = index as u32;
-                let known = amount <= current;
-                let coin = trace.choice.get(index).copied().unwrap_or(0);
-                let wanted = if known && coin > 0 && tick < fill {
-                    format!("+{coin}")
-                } else if known && coin > 0 {
-                    format!("{coin}")
-                } else {
-                    String::new()
-                };
-                if text.0 != wanted {
-                    text.0 = wanted;
-                }
-                let at = Vec2::new(layout.coin_badge(index).x, layout.badge_line(index));
-                textgfx::place(
-                    &mut transform,
-                    &text.0,
-                    Face::Mono,
-                    at,
-                    Anchor::Center,
-                    layout.badge_text(),
-                );
-            }
-            Part::Tray(index) => {
-                let total = trace.path.len();
-                if index < revealed {
-                    let coin = trace.path[index];
-                    let wanted = coin.to_string();
-                    if text.0 != wanted {
-                        text.0 = wanted;
-                    }
-                    let at = Vec2::new(
-                        layout.tray_coin(index, total).x,
-                        layout.tray_line(index, total),
-                    );
-                    textgfx::place(
-                        &mut transform,
-                        &text.0,
-                        Face::Mono,
-                        at,
-                        Anchor::Center,
-                        layout.badge_text(),
-                    );
-                    color.0 = if index + 1 == revealed {
-                        theme::WARM
-                    } else {
-                        theme::TEXT
-                    };
-                    *visibility = Visibility::Visible;
-                } else {
-                    *visibility = Visibility::Hidden;
-                }
-            }
-        }
-    }
+        still.text(
+            index.to_string(),
+            Face::Mono,
+            layout.amount_text(),
+            if known {
+                theme::TEXT_SECONDARY
+            } else {
+                theme::TEXT_DIM
+            },
+            Vec2::new(center.x, layout.amount_line(index)),
+            Anchor::Center,
+        );
 
-    // Every coin revealed by the traceback is a ring in the tray, so the pile
-    // reads as "these coins pay the amount" rather than a list of numbers.
-    for (index, _) in trace.path.iter().enumerate().take(revealed) {
-        let center = layout.tray_coin(index, trace.path.len());
-        let color = if index + 1 == revealed {
-            theme::WARM
-        } else {
-            theme::ACCENT
+        let best = match (known, trace.best_of(amount)) {
+            (false, _) => String::new(),
+            (true, Some(count)) => count.to_string(),
+            (true, None) => "\u{2014}".to_owned(),
         };
-        gizmos
-            .circle_2d(center, layout.coin_radius, color)
-            .resolution(24);
+        still.text(
+            best,
+            Face::Mono,
+            layout.best_text(),
+            if !known {
+                theme::TEXT_DIM
+            } else if amount == remaining && tick >= fill {
+                theme::WARM
+            } else {
+                theme::TEXT
+            },
+            Vec2::new(center.x, layout.best_line(index)),
+            Anchor::Center,
+        );
+
+        let coin = trace.choice.get(index).copied().unwrap_or(0);
+        let badge = if known && coin > 0 {
+            if tick < fill {
+                format!("+{coin}")
+            } else {
+                coin.to_string()
+            }
+        } else {
+            String::new()
+        };
+        still.text(
+            badge,
+            Face::Mono,
+            layout.badge_text(),
+            theme::WARM,
+            Vec2::new(layout.coin_badge(index).x, layout.badge_line(index)),
+            Anchor::Center,
+        );
+    }
+
+    // Every coin revealed by the traceback is a ring in the tray, with its value
+    // inside, so the pile reads as "these coins pay the amount" rather than a
+    // list of numbers.
+    let total = trace.path.len();
+    for index in 0..total {
+        if index >= revealed {
+            continue;
+        }
+        let center = layout.tray_coin(index, total);
+        let last = index + 1 == revealed;
+        still.ring(
+            center,
+            layout.coin_radius,
+            LADDER,
+            if last { theme::WARM } else { theme::ACCENT },
+        );
+        still.text(
+            trace.path[index].to_string(),
+            Face::Mono,
+            layout.badge_text(),
+            if last { theme::WARM } else { theme::TEXT },
+            Vec2::new(center.x, layout.tray_line(index, total)),
+            Anchor::Center,
+        );
     }
 
     // Below the line is always "this amount is built from a smaller one": the
@@ -726,14 +566,12 @@ pub fn sync(
                 } else {
                     (LOSER, LOSER.with_alpha(0.10))
                 };
-                gizmos.line_2d(Vec2::new(from.x, base), Vec2::new(from.x, y), stem);
-                gizmos.line_2d(Vec2::new(to.x, base), Vec2::new(to.x, y), stem);
+                still.line(Vec2::new(from.x, base), Vec2::new(from.x, y), LADDER, stem);
+                still.line(Vec2::new(to.x, base), Vec2::new(to.x, y), LADDER, stem);
                 if chosen {
-                    gizmos
-                        .arrow_2d(Vec2::new(from.x, y), Vec2::new(to.x, y), color)
-                        .with_tip_length(8.0);
+                    still.arrow(Vec2::new(from.x, y), Vec2::new(to.x, y), LADDER, color);
                 } else {
-                    gizmos.line_2d(Vec2::new(from.x, y), Vec2::new(to.x, y), color);
+                    still.line(Vec2::new(from.x, y), Vec2::new(to.x, y), LADDER, color);
                 }
             }
         }
@@ -749,20 +587,22 @@ pub fn sync(
                 theme::ACCENT
             };
             let stem = color.with_alpha(0.45);
-            gizmos.line_2d(Vec2::new(from.x, base), Vec2::new(from.x, y), stem);
-            gizmos.line_2d(Vec2::new(to.x, base), Vec2::new(to.x, y), stem);
-            gizmos
-                .arrow_2d(Vec2::new(from.x, y), Vec2::new(to.x, y), color)
-                .with_tip_length(8.0);
+            still.line(Vec2::new(from.x, base), Vec2::new(from.x, y), LADDER, stem);
+            still.line(Vec2::new(to.x, base), Vec2::new(to.x, y), LADDER, stem);
+            still.arrow(Vec2::new(from.x, y), Vec2::new(to.x, y), LADDER, color);
             left = left.saturating_sub(coin);
         }
     }
+
+    still
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
     use crate::cli::Options;
+    use crate::scene::Demo;
 
     fn demo(example: Option<&str>) -> Demo {
         Demo::new(&Options {
@@ -801,6 +641,84 @@ mod tests {
 
     fn frame(window: Vec2) -> Frame {
         Frame::of(window, PAGE)
+    }
+
+    fn stills(example: Option<&str>) -> (Vec<Still>, ChangeLayout) {
+        let demo = demo(example);
+        let story = demo.driver::<State>().expect("the demo opens change");
+        let layout = story.plan;
+        let stills = (0..story.trace.timeline_len())
+            .map(|tick| still(&story.trace, layout, tick, Lang::Zh))
+            .collect();
+        (stills, layout)
+    }
+
+    /// Every tick is drawn whole: no still may borrow a box from the one before
+    /// it, because the player only ever shows one.
+    #[test]
+    fn every_still_draws_the_whole_row_of_boxes() {
+        let (stills, layout) = stills(None);
+        assert!(stills.len() > 1);
+        for (tick, still) in stills.iter().enumerate() {
+            let boxes = still
+                .items
+                .iter()
+                .filter(|item| matches!(item, helixsvg::Item::Rect { .. }))
+                .count();
+            assert_eq!(boxes, layout.count, "tick {tick}");
+            // Three marks per box, plus the legend above the row.
+            assert!(
+                still.labels.len() > layout.count * 3,
+                "tick {tick}: {} labels",
+                still.labels.len()
+            );
+        }
+    }
+
+    /// The tray is the traceback's, so it starts empty and ends with one coin
+    /// per path step — and the rings and the numbers agree on the count.
+    #[test]
+    fn the_tray_fills_as_the_traceback_walks() {
+        let demo = demo(None);
+        let story = demo.driver::<State>().expect("the demo opens change");
+        let layout = story.plan;
+        let rings = |tick: usize| {
+            let still = still(&story.trace, layout, tick, Lang::Zh);
+            let drawn = still
+                .items
+                .iter()
+                .filter(|item| matches!(item, helixsvg::Item::Circle { .. }))
+                .count();
+            (drawn, still)
+        };
+        assert_eq!(rings(0).0, 0);
+        let last = story.trace.timeline_len() - 1;
+        let (count, still) = rings(last);
+        assert_eq!(count, story.trace.path.len());
+        // Each ring's value is written inside it, so the tray has that many
+        // numbers on the last tick.
+        let written = still
+            .labels
+            .iter()
+            .filter(|label| label.text.chars().all(|c| c.is_ascii_digit()))
+            .count();
+        assert!(written >= story.trace.path.len());
+    }
+
+    /// Two ticks in a row are two pictures: a still that ignored its tick would
+    /// draw the same one all the way through.
+    #[test]
+    fn the_picture_moves_with_the_tick() {
+        let (stills, _) = stills(None);
+        let words = |still: &Still| -> Vec<String> {
+            still
+                .labels
+                .iter()
+                .map(|label| label.text.clone())
+                .collect()
+        };
+        assert_ne!(words(&stills[1]), words(&stills[2]));
+        assert_ne!(words(&stills[0]), words(&stills[stills.len() - 1]));
     }
 
     #[test]

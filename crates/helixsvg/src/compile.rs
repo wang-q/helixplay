@@ -38,6 +38,34 @@ pub fn compile_with(src: &str, vars: &vars::Vars) -> Result<Figure, Vec<Diag>> {
     })
 }
 
+/// A figure from items a caller built itself, bounded the way the parser bounds
+/// a file's.
+///
+/// The bounds are not decoration: the SVG writer makes its `viewBox` from them,
+/// and a reader that fits the figure into a slot needs them too. Going through
+/// the same pass means a drawn figure and a parsed one are the same kind of
+/// object, which is the point of having the IR in the first place.
+pub fn figure_of(items: Vec<Item>) -> Figure {
+    let mut bounds: Option<Bounds> = None;
+    for item in &items {
+        if let Some(b) = item_bounds(item) {
+            match &mut bounds {
+                Some(acc) => {
+                    acc.include(b.min);
+                    acc.include(b.max);
+                }
+                None => bounds = Some(b),
+            }
+        }
+    }
+    Figure {
+        items,
+        names: BTreeMap::new(),
+        bounds: bounds.unwrap_or(Bounds::point(P::new(0.0, 0.0))),
+        splits: Vec::new(),
+    }
+}
+
 /// Translate, rotate and uniformly scale. Groups compose these; nothing else
 /// does, so a `circle` stays a circle.
 #[derive(Clone, Copy)]

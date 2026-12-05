@@ -17,6 +17,8 @@ use bevy::mesh::{Indices, Mesh, PrimitiveTopology};
 use bevy::prelude::*;
 use helixsvg::{Arrow, Cap, Figure, Item, P, Rgba, Style};
 
+use crate::textgfx::Face;
+
 /// A cubic Bézier is cut into this many straight pieces. Twelve is enough at
 /// the widths we draw: the error at a 200 px chord is under a tenth of a pixel.
 const CURVE_STEPS: usize = 12;
@@ -57,7 +59,15 @@ pub fn repaint(meshes: &mut Assets<Mesh>, handle: &mut Handle<Mesh>, figure: &Fi
 /// Overwrites the asset behind `handle` with `items`, or makes one if the
 /// handle has nothing behind it yet.
 pub fn repaint_of(meshes: &mut Assets<Mesh>, handle: &mut Handle<Mesh>, items: &[Item]) {
-    let built = mesh_of(items);
+    repaint_built(meshes, handle, mesh_of(items));
+}
+
+/// The same, for a mesh the caller already built.
+///
+/// A caller that has to look at the mesh first — a layer that may hold nothing
+/// but labels builds an empty one, and an empty mesh is not worth an asset —
+/// should not have to build it twice.
+pub fn repaint_built(meshes: &mut Assets<Mesh>, handle: &mut Handle<Mesh>, built: Mesh) {
     if let Some(mut slot) = meshes.get_mut(&*handle) {
         *slot = built;
         return;
@@ -90,6 +100,41 @@ pub fn fill(color: Color) -> Style {
 pub fn tone(color: Color) -> Rgba {
     let c = color.to_srgba();
     Rgba::with_alpha(c.red, c.green, c.blue, c.alpha)
+}
+
+/// The IR's colour token, from a theme colour: `#rrggbbaa`.
+///
+/// A colour the scene *computes* — a base hue mixed into the background — cannot
+/// be a palette name, and the language does no colour arithmetic, so it enters
+/// the file as eight bits a channel and comes back quantised. That is the one
+/// place a moved drawing loses a little precision (`LESSONS.md` §139).
+pub fn hex(color: Color) -> String {
+    tone(color).hex()
+}
+
+/// A theme colour from the IR's.
+///
+/// The other half of [`tone`]: a figure compiled from a file carries colours as
+/// the IR spells them, and anything that reads one back — the still a reel
+/// plays, a label the SVG writer prints — needs them in the app's type.
+pub fn paint(color: Rgba) -> Color {
+    Color::srgba(color.r, color.g, color.b, color.a)
+}
+
+/// The IR's face from the app's.
+pub fn ir_face(face: Face) -> helixsvg::Face {
+    match face {
+        Face::Ui => helixsvg::Face::Ui,
+        Face::Mono => helixsvg::Face::Mono,
+    }
+}
+
+/// The app's face from the IR's.
+pub fn face(face: helixsvg::Face) -> Face {
+    match face {
+        helixsvg::Face::Ui => Face::Ui,
+        helixsvg::Face::Mono => Face::Mono,
+    }
 }
 
 // ---------------------------------------------------------------------------

@@ -45,6 +45,18 @@ COPY_DIRS = [
 ]
 
 
+def printable_lines(path: Path, prefix: str) -> str:
+    """The file with its comment lines dropped.
+
+    A comment never reaches a screen, so its characters should not reach the
+    subset either: a paragraph of Chinese explaining a layout file was adding a
+    hundred glyphs nobody draws. The prefix is `#` for the scene copy and `//`
+    for the figure DSL.
+    """
+    lines = path.read_text(encoding="utf-8").splitlines()
+    return "\n".join(line for line in lines if not line.lstrip().startswith(prefix))
+
+
 def collect_text() -> str:
     """Every printable character used by the sources, the figures and the copy.
 
@@ -61,11 +73,11 @@ def collect_text() -> str:
             chars.update(path.read_text(encoding="utf-8"))
     for directory in FIG_DIRS:
         for path in sorted(directory.rglob("*.hxs")):
-            chars.update(path.read_text(encoding="utf-8"))
+            chars.update(printable_lines(path, "//"))
     for directory in COPY_DIRS:
-        for pattern in ("*.txt", "*.hxs"):
+        for pattern, prefix in (("*.txt", "#"), ("*.hxs", "//")):
             for path in sorted(directory.rglob(pattern)):
-                chars.update(path.read_text(encoding="utf-8"))
+                chars.update(printable_lines(path, prefix))
     return "".join(sorted(ch for ch in chars if ch >= " " and ch != "\x7f"))
 
 

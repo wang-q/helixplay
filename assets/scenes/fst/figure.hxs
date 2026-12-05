@@ -1,0 +1,56 @@
+// 群体分化：两列条、一个读数卡、一张账、三行页脚。
+//
+// 全屏一张图，没有一样东西留在场景的 Rust 里。条、斜线、游标以前是 Sprite，
+// 由 `sync` 每拍改宽度、角度与颜色；现在它们是序列——第 i 个位点的一对端点、
+// 一格的颜色——由场景按拍算好送进来，这条语句照行复制一遍。于是每一拍都是一张
+// 完整的图（`scene_reel` 的一格），不必"先摆好再改"。
+//
+// 十二行是几组序列：位点名、频率差、归给分子的那一份、两列轨道与条、斜线、
+// 游标带。条数与位点数都是十二，两个样例共有，所以这一屏的槽位不会随样例移动。
+//
+// 颜色里凡是"这一拍才知道"的都走 `#rrggbbaa`：语言不做颜色算术，已数过的条
+// 是 accent、还没到的是 gap 压在轨道上，那个混合由场景算完再送。
+
+// 图题与两列的名字。
+text $heading_at $heading size=$heading_size color=text_dim;
+text $sample_one_at $sample_one size=$small color=text_dim;
+text $sample_two_at $sample_two size=$small color=text_dim;
+text $gap_head_at $gap_head size=$small anchor=e color=text_dim;
+text $split_head_at $split_head size=$small anchor=e color=text_dim;
+
+// 频率尺：0.0 靠左端、0.5 居中、1.0 靠右端，两条柱各一组。
+text $ruler_zero "0.0" size=$ruler_size mono anchor=w color=$dim75;
+text $ruler_half "0.5" size=$ruler_size mono anchor=c color=$dim75;
+text $ruler_one "1.0" size=$ruler_size mono anchor=e color=$dim75;
+
+// 游标带：位点下那一行。没有游标的两拍，两条端点序列是空的，这条语句什么也不画。
+rect $cursor_a $cursor_b fill=$cursor_fill;
+
+// 两列条：每行先一条底轨，再一条按频率伸出的条。轨道是 palette 的 track，
+// 条的颜色每行不同（数过的 accent / warm，没到的 alpha 0.55）。
+rect $track_a $track_b fill=track;
+rect $fill_a $fill_b fill=$fill_color;
+
+// 两群之间那条斜线：从一个位点在左列伸到哪儿，连到右列伸到哪儿。
+line $link_a $link_b stroke=$link_color width=1.8;
+
+// 十二行：位点名、频率差、这一位点归给分子的那一份。
+text $row_label_at $row_names size=$small mono anchor=w color=$row_name_color;
+text $row_gap_at $row_gaps size=$small mono anchor=e color=$row_gap_color;
+text $row_split_at $row_splits size=$small mono anchor=e color=$row_split_color;
+
+// 读数卡：抬头的这一句，六行名字与六个数。
+text $card_head_at $card_head size=$head_size color=text_secondary;
+text $card_label_at $card_labels size=$small anchor=w color=text_dim;
+text $card_value_at $card_values size=$text mono anchor=e color=$card_value_color;
+
+// 账：两个总和与已经数掉的位点数。
+text $ledger_head_at $ledger_head size=$head_size color=text_dim;
+text $ledger_label_at $ledger_labels size=$small anchor=w color=text_dim;
+text $ledger_value_at $ledger_values size=$text mono anchor=e color=$ledger_value_color;
+text $counted_at $counted size=$small color=text_dim;
+
+// 页脚三行：算式、注、只在末拍出现的那句比较。
+text $strip_at $strip size=$strip_size color=text_secondary;
+text $note_at $note size=$text color=text_dim;
+text $closing_at $closing size=$text color=$closing_color;

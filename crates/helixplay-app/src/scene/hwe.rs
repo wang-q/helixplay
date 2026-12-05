@@ -9,17 +9,15 @@
 //! second dataset runs the same table the other way, with heterozygotes in
 //! surplus.
 
-use std::any::Any;
-
 use bevy::prelude::*;
 use helixplay_core::hwe::{self, Example, GENOTYPES, HETERO, Stage};
 use helixsvg::Anchor;
 
-use crate::cli::Options;
 use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
-use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
+use crate::scene::{BuildCtx, Category, Demo, Meta, Phase, Scene, ViewMarker};
+use crate::scene_story::{Model, Story};
 use crate::textgfx::{self, Face, Run};
 use crate::theme;
 
@@ -194,76 +192,59 @@ impl Board {
     }
 }
 
-/// Which example is on screen and what the walk has made of it.
-pub struct State {
-    index: usize,
-    trace: hwe::Trace,
-    board: Board,
-    window: Vec2,
-    revision: u64,
-}
+/// What this screen offers and how it says it.
+///
+/// The walk — which example is open, its run, its board, the rebuild after a
+/// switch — belongs to [`Story`]. This type holds only what is `hwe`'s own: the
+/// three tables, the two sentences per tick, and the drawing.
+pub struct Hwe;
 
-impl State {
-    /// Opens on the three histories.
-    pub fn new(_options: &Options) -> Self {
-        let index = 0;
-        let trace = hwe::trace(&hwe::EXAMPLES[index]);
-        let window = Vec2::new(1600.0, 900.0);
-        let board =
-            Board::compute(&Frame::of(window, PAGE), rows_of(&trace), parts_of(&trace));
-        Self {
-            index,
-            trace,
-            board,
-            window,
-            revision: 0,
+/// The open specimen and its run.
+pub type State = Story<Hwe>;
+
+impl Model for Hwe {
+    type Trace = hwe::Trace;
+    type Example = Example;
+    type Plan = Board;
+
+    const SCENE: Scene = Scene::Hwe;
+    const TEMPLATE: Template = PAGE;
+
+    fn examples() -> &'static [Self::Example] {
+        &hwe::EXAMPLES
+    }
+
+    fn id(example: &Self::Example) -> &'static str {
+        example.id
+    }
+
+    fn name(example: &Self::Example, lang: Lang) -> &'static str {
+        match lang {
+            Lang::Zh => example.zh,
+            Lang::En => example.en,
         }
     }
 
-    /// Current example.
-    fn example(&self) -> &'static Example {
-        &hwe::EXAMPLES[self.index]
+    fn trace(example: &'static Self::Example) -> hwe::Trace {
+        hwe::trace(example)
     }
 
-    /// Rebuilds the run after the example changed.
-    fn rebuild(&mut self) {
-        self.trace = hwe::trace(self.example());
-        self.board = Board::compute(
-            &Frame::of(self.window, PAGE),
-            rows_of(&self.trace),
-            parts_of(&self.trace),
-        );
-        self.revision += 1;
-    }
-}
-
-/// How many populations the table lists.
-fn rows_of(trace: &hwe::Trace) -> usize {
-    trace.example.rows.len()
-}
-
-/// How many subpopulations the split panel opens the last row into, if any.
-fn parts_of(trace: &hwe::Trace) -> usize {
-    trace
-        .merged()
-        .map_or(0, |merged| merged.parts.map_or(0, |parts| parts.len()))
-}
-
-impl Driver for State {
-    fn scene(&self) -> Scene {
-        Scene::Hwe
+    /// The board grows with the rows the dataset has and the parts the last
+    /// one opens into — the two counts are the dataset's, not the window's.
+    fn plan(frame: &Frame, _example: &Self::Example, trace: &hwe::Trace) -> Board {
+        Board::compute(frame, rows_of(trace), parts_of(trace))
     }
 
-    fn timeline_len(&self) -> usize {
-        self.trace.timeline_len()
+    fn timeline_len(trace: &hwe::Trace) -> usize {
+        trace.timeline_len()
     }
 
-    fn speed(&self) -> f32 {
+    fn speed() -> f32 {
         2.0
     }
 
-    fn phase(&self, tick: usize) -> Phase {
-        match self.trace.stage(tick) {
+    fn phase(trace: &hwe::Trace, tick: usize) -> Phase {
+        match trace.stage(tick) {
             Stage::Ask | Stage::Report => Phase::Test,
             Stage::Expect => Phase::Count,
             Stage::Deviate => Phase::Ratio,
@@ -271,8 +252,8 @@ impl Driver for State {
         }
     }
 
-    fn stats(&self, tick: usize, lang: Lang) -> Vec<String> {
-        let trace = &self.trace;
+    fn stats(story: &Story<Self>, tick: usize, lang: Lang) -> Vec<String> {
+        let trace = &story.trace;
         let rows = &trace.example.rows;
         // The row read last, signed: short is positive, over is negative. The
         // panel is a readout of one row, not a count of rows.
@@ -308,8 +289,8 @@ impl Driver for State {
         ]
     }
 
-    fn narration(&self, tick: usize, lang: Lang) -> String {
-        let trace = &self.trace;
+    fn narration(story: &Story<Self>, tick: usize, lang: Lang) -> String {
+        let trace = &story.trace;
         let step = trace.step(tick);
         let rows = &trace.example.rows;
         match trace.stage(tick) {
@@ -390,52 +371,21 @@ impl Driver for State {
         }
     }
 
-    fn example_name(&self, lang: Lang) -> String {
-        match lang {
-            Lang::Zh => self.example().zh.to_owned(),
-            Lang::En => self.example().en.to_owned(),
-        }
+    fn paint(ctx: &mut BuildCtx, story: &Story<Self>) {
+        draw(ctx, story);
     }
+}
 
-    fn revision(&self) -> u64 {
-        self.revision
-    }
+/// How many populations the table lists.
+fn rows_of(trace: &hwe::Trace) -> usize {
+    trace.example.rows.len()
+}
 
-    fn example_count(&self) -> usize {
-        hwe::EXAMPLES.len()
-    }
-
-    fn example_index(&self) -> usize {
-        self.index
-    }
-
-    fn next_example(&mut self) {
-        self.index = (self.index + 1) % hwe::EXAMPLES.len();
-        self.rebuild();
-    }
-
-    fn select_example(&mut self, id: &str) -> bool {
-        let Some(index) = hwe::EXAMPLES.iter().position(|entry| entry.id == id) else {
-            return false;
-        };
-        self.index = index;
-        self.rebuild();
-        true
-    }
-
-    fn build(&mut self, ctx: &mut BuildCtx) {
-        self.window = ctx.window;
-        self.board = Board::compute(
-            &Frame::of(ctx.window, PAGE),
-            rows_of(&self.trace),
-            parts_of(&self.trace),
-        );
-        draw(ctx, self);
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
+/// How many subpopulations the split panel opens the last row into, if any.
+fn parts_of(trace: &hwe::Trace) -> usize {
+    trace
+        .merged()
+        .map_or(0, |merged| merged.parts.map_or(0, |parts| parts.len()))
 }
 
 /// A genotype count, printed once the row has been read.
@@ -688,8 +638,8 @@ pub enum Part {
     Closing,
 }
 
-fn draw(ctx: &mut BuildCtx, state: &State) {
-    let board = state.board;
+fn draw(ctx: &mut BuildCtx, state: &Story<Hwe>) {
+    let board = state.plan;
     let lang = ctx.lang;
     let trace = &state.trace;
     let rows = &trace.example.rows;
@@ -857,12 +807,12 @@ pub fn sync(
         Without<Shape>,
     >,
 ) {
-    let Some(state) = demo.driver::<State>() else {
+    let Some(story) = demo.driver::<State>() else {
         return;
     };
-    let board = state.board;
+    let board = story.plan;
     let tick = playback.tick();
-    let trace = &state.trace;
+    let trace = &story.trace;
     let step = trace.step(tick);
     let stage = trace.stage(tick);
     let lang = loc.lang;
@@ -978,6 +928,9 @@ fn set_value(slot: &mut String, value: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use crate::cli::Options;
+    use crate::scene::Driver;
 
     fn state(index: usize) -> State {
         let mut state = State::new(&Options::default());

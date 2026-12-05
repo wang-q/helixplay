@@ -1,0 +1,21 @@
+// The codon wheel, ring inside ring, and the colour key beside it.
+//
+// Eighty-four blocks arrive as six runs. Three of them are the base rings, one
+// block per slot; the fourth is the amino-acid band, one block per family, so a
+// family of four codons lights and reads as one. The scene computes the angles,
+// the radii and the tint — a block's colour *is* which codon is on screen — and
+// hands them over as runs. What the file owns is that a block is an annular
+// sector at all, and that the key is a swatch with a letter on it.
+
+wedge center=$centre inner=$r_in outer=$r_out from=$a_from to=$a_to fill=$tint;
+
+// The key: one heading, then five rows of swatch, class letter and family name.
+// The sizes are the key's own — 13 for the heading, 10 for the letter that has
+// to fit inside a 16 px swatch — not the text ladder, because the key is part
+// of the drawing and reads at the drawing's scale. They arrive as numbers
+// because the scene has to place each glyph by its baseline, and a size written
+// twice is a glyph a pixel off its middle with nothing to say so.
+text $key_heading $key_title anchor=w size=$key_title_size color=text_dim;
+rect $key_corner_a $key_corner_b fill=$key_tint;
+text $key_swatch $key_mark anchor=c size=$key_mark_size color=bg;
+text $key_label_at $key_label anchor=w size=$key_label_size color=text_secondary;

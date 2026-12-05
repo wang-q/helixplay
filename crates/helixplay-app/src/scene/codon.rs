@@ -5,19 +5,17 @@
 //! on the first frame; the reading order (inner ring, middle, outer, then the
 //! band) is said in the line under the wheel rather than performed, because a
 //! lookup revealed in four steps is still one lookup. This file owns the wheel
-//! geometry, the amino-acid card, the commentary and the labels; the picture
-//! itself is a `helixsvg` figure — 109 `Item::Wedge`s in one mesh — so the ring
-//! is drawn by the same code that writes an exported SVG.
+//! geometry, the amino-acid card, the commentary and the labels; the wheel and
+//! the key are `assets/scenes/codon/figure.hxs`, eighty-four blocks handed over
+//! as six runs of numbers. What stays is the arithmetic and the labels.
 
 use std::f32::consts::TAU;
 
 use bevy::mesh::Mesh2d;
 use bevy::prelude::*;
-use bevy::sprite::Anchor;
-use bevy::sprite_render::{ColorMaterial, MeshMaterial2d};
 use helixplay_core::amino::SideChain;
 use helixplay_core::codon::{Base, Codon, Group, codon_count, spans};
-use helixsvg::{Figure, Item};
+use helixsvg::{Var, Vars};
 
 use crate::cli::Options;
 use crate::figure::Style;
@@ -25,6 +23,8 @@ use crate::ink;
 use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Phrase};
 use crate::scene::{BuildCtx, Demo, Driver, Knob, Meta, Phase, Scene, ViewMarker};
+use crate::scene_figure;
+use crate::textgfx::{self, Face};
 use crate::theme;
 
 /// A wheel and the key beside it, sized against the frame's canvas.
@@ -131,6 +131,9 @@ const HANDOUT_2: Phrase = Phrase::new(
 pub struct State {
     codon: Codon,
     wheel: Wheel,
+    /// Where the colour key sits, for the same reason the wheel is kept: the
+    /// figure is recompiled against these numbers when the codon changes.
+    key: Key,
     /// Which structure drawing the card carries. `--figure` sets the first one
     /// and the bar's button flips it; the HUD reads the value here rather than
     /// keeping a copy of its own.
@@ -149,9 +152,12 @@ impl State {
                 Style::Skeletal
             }
         };
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
+        let wheel = Wheel::compute(&frame);
         Self {
             codon: Codon::parse("AUG").expect("AUG is a codon"),
-            wheel: Wheel::default(),
+            key: Key::compute(&frame, &wheel),
+            wheel,
             style,
             revision: 0,
         }
@@ -352,20 +358,18 @@ impl Driver for State {
     fn build(&mut self, ctx: &mut BuildCtx) {
         let frame = Frame::of(ctx.window, PAGE);
         self.wheel = Wheel::compute(&frame);
-        render(
-            ctx.commands,
-            self.wheel,
-            self.codon,
-            ctx.mono,
-            ctx.meshes,
-            ctx.materials,
+        self.key = Key::compute(&frame, &self.wheel);
+        // The wheel and the key are one figure, compiled from the numbers this
+        // screen just measured. The labels are not in it: a lit wedge turns its
+        // label dark, and the text of a figure is placed once.
+        scene_figure::draw(
+            ctx,
+            "codon",
+            &vars(self, ctx.lang),
+            ViewMarker::Codon,
+            &DEPTHS,
         );
-        render_key(
-            ctx.commands,
-            Key::compute(&frame, &self.wheel),
-            ctx.font,
-            ctx.lang,
-        );
+        render_labels(ctx.commands, self.wheel, ctx.mono);
         // The paint system caches on this revision, and a rebuild replaces the
         // entities it would otherwise skip.
         self.revision += 1;
@@ -437,6 +441,16 @@ const KEY_GAP: f32 = 10.0;
 const KEY_WIDTH: f32 = 110.0;
 /// Clearance between the key and the wheel's left edge.
 const KEY_CLEAR: f32 = 30.0;
+/// Sizes the key sets its three kinds of word at.
+///
+/// The key is part of the drawing, so it reads at the drawing's scale rather
+/// than on the text ladder. They are handed to the file as numbers rather than
+/// written into it: the glyph's baseline is computed from the same size here,
+/// and two copies of `10` would drift apart without anything failing.
+const KEY_TITLE_SIZE: f32 = 13.0;
+const KEY_MARK_SIZE: f32 = 10.0;
+const KEY_LABEL_SIZE: f32 = 15.0;
+
 /// How far a swatch is mixed towards the background.
 ///
 /// Lighter than [`UNLIT`]: acidic and stop differ only in lightness, so shading
@@ -818,19 +832,6 @@ const INK: Color = Color::srgb(0.03, 0.04, 0.06);
 /// How far an unlit wedge is pulled towards the background.
 const UNLIT: f32 = 0.70;
 
-/// The single mesh the whole wheel is painted into.
-///
-/// The codon and the build revision are kept beside the handle so `sync` can
-/// skip the repaint when neither moved — the same trick `taxonomy` uses with
-/// its `tick`.
-#[derive(Component)]
-pub struct WheelDrawn {
-    /// The codon the mesh was painted for.
-    codon: Codon,
-    /// Which build the mesh belongs to.
-    revision: u64,
-}
-
 /// The label sitting on a wedge.
 #[derive(Component)]
 pub struct WedgeLabel {
@@ -875,88 +876,13 @@ fn class_mark(group: Group) -> char {
     }
 }
 
-/// Spawns the colour key: one swatch and one label per side-chain class.
-fn render_key(commands: &mut Commands, key: Key, font: &Handle<Font>, lang: Lang) {
-    commands.spawn((
-        Text2d::new(FAMILY.get(lang).to_owned()),
-        TextFont {
-            font: font.clone().into(),
-            font_size: 13.0.into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Anchor::CENTER_LEFT,
-        Transform::from_xyz(key.heading().x, key.heading().y, 10.0),
-        ViewMarker::Codon,
-    ));
-    for (index, (group, label)) in LEGEND.iter().enumerate() {
-        let swatch = key.swatch(index);
-        let hue = theme::group_color(*group, 0);
-        commands.spawn((
-            Sprite::from_color(
-                theme::mix(hue, theme::BG, KEY_SHADE),
-                Vec2::splat(KEY_SWATCH),
-            ),
-            Transform::from_xyz(swatch.x, swatch.y, 10.0),
-            ViewMarker::Codon,
-        ));
-        // The mark sits on the swatch, not beside it, so the two channels
-        // (colour and letter) are read as one symbol.
-        commands.spawn((
-            Text2d::new(class_mark(*group).to_string()),
-            TextFont {
-                font: font.clone().into(),
-                font_size: 10.0.into(),
-                ..default()
-            },
-            TextColor(theme::BG),
-            Anchor::CENTER,
-            Transform::from_xyz(swatch.x, swatch.y, 11.0),
-            ViewMarker::Codon,
-        ));
-        let at = key.label(index);
-        commands.spawn((
-            Text2d::new(label.get(lang).to_owned()),
-            TextFont {
-                font: font.clone().into(),
-                font_size: 15.0.into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_SECONDARY),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(at.x, at.y, 10.0),
-            ViewMarker::Codon,
-        ));
-    }
-}
-
-/// Spawns the wheel: one mesh for the whole picture, plus one label per wedge.
+/// Spawns one label per wedge.
 ///
-/// The picture is a `helixsvg` figure — every block is an `Item::Wedge` — so
-/// the ring is drawn by the same code that writes the exported SVG. One mesh
-/// rather than one per block: the wheel used to spawn 109 `Mesh2d` entities
-/// with 109 materials, and recolouring them meant a material write each.
-fn render(
-    commands: &mut Commands,
-    wheel: Wheel,
-    codon: Codon,
-    mono: &Handle<Font>,
-    meshes: &mut Assets<Mesh>,
-    materials: &mut Assets<ColorMaterial>,
-) {
-    // A block's fill is per-vertex, so the material only has to be white.
-    let material = materials.add(ColorMaterial::from_color(Color::WHITE));
-    commands.spawn((
-        Mesh2d(meshes.add(ink::mesh(&wheel_figure(&wheel, codon)))),
-        MeshMaterial2d(material),
-        Transform::from_xyz(0.0, 0.0, 0.0),
-        WheelDrawn {
-            codon,
-            revision: u64::MAX,
-        },
-        ViewMarker::Codon,
-    ));
-
+/// The labels stay here rather than going into the file with the blocks,
+/// because a lit wedge darkens its own label: the colour follows the codon, and
+/// a figure's text is placed once and never rewritten. The rotations do too —
+/// every ring but the innermost reads along its radius.
+fn render_labels(commands: &mut Commands, wheel: Wheel, mono: &Handle<Font>) {
     for (ring, slot, len) in wedges() {
         let center = wheel.span_center(ring, slot, len);
         // Only the four first-base letters stay upright; every finer ring reads
@@ -982,63 +908,137 @@ fn render(
     }
 }
 
-/// The wheel as a figure: one annular sector per block, coloured by the codon.
+/// The depth the figure's one mesh sits at.
 ///
-/// The centre disk the rings leave empty is background, not a block, so it is
-/// not drawn at all — the scene is dark behind it.
-fn wheel_figure(wheel: &Wheel, codon: Codon) -> Figure {
-    let items: Vec<Item> = wedges()
-        .into_iter()
-        .map(|(ring, slot, len)| {
-            let wedge = wheel.wedge_range(ring, slot, len);
-            let lit = is_lit(ring, slot, len, codon);
-            Item::Wedge {
-                center: helixsvg::P::new(wheel.center.x, wheel.center.y),
-                inner: wedge.inner,
-                outer: wedge.outer,
-                from: wedge.from,
-                to: wedge.to,
-                style: ink::fill(fill(ring, slot, lit)),
-            }
-        })
-        .collect();
-    let outer = wheel.ring_radii(RINGS - 1).1;
-    Figure {
-        items,
-        names: Default::default(),
-        bounds: helixsvg::Bounds {
-            min: helixsvg::P::new(wheel.center.x - outer, wheel.center.y - outer),
-            max: helixsvg::P::new(wheel.center.x + outer, wheel.center.y + outer),
-        },
-        // One layer: a wheel is one stack, and `codon` inked it that way
-        // before the language could say so.
-        splits: Vec::new(),
+/// Below the labels (10 and up) and below the text pipeline's own plane (1),
+/// because a block is behind the letter printed on it.
+const DEPTHS: [f32; 1] = [0.0];
+
+/// The numbers `assets/scenes/codon/figure.hxs` is compiled against.
+///
+/// A block is a sector between two radii and two bearings, so it takes six
+/// runs: where its centre is, the radii, the bearings, and its tint. The tint
+/// is the codon — a lit block is its base hue brightened towards white, an
+/// unlit one pulled towards the background — which is why this is measured
+/// again every time the codon moves instead of once at build.
+fn vars(state: &State, lang: Lang) -> Vars {
+    let wheel = state.wheel;
+    let codon = state.codon;
+    let mut centre = Vec::new();
+    let mut r_in = Vec::new();
+    let mut r_out = Vec::new();
+    let mut a_from = Vec::new();
+    let mut a_to = Vec::new();
+    let mut tints = Vec::new();
+    for (ring, slot, len) in wedges() {
+        let wedge = wheel.wedge_range(ring, slot, len);
+        centre.push((wheel.center.x, wheel.center.y));
+        r_in.push(wedge.inner);
+        r_out.push(wedge.outer);
+        a_from.push(wedge.from);
+        a_to.push(wedge.to);
+        tints.push(ink::hex(fill(ring, slot, is_lit(ring, slot, len, codon))));
     }
+
+    // The key, five rows of swatch and name. Its colours are constant, but its
+    // words are the language's, and its position is the wheel's — so it is
+    // measured here with everything else rather than compiled once.
+    let key = state.key;
+    let mut corner_a = Vec::new();
+    let mut corner_b = Vec::new();
+    let mut swatches = Vec::new();
+    let mut key_tints = Vec::new();
+    let mut marks = Vec::new();
+    let mut names = Vec::new();
+    let mut name_at = Vec::new();
+    for (index, (group, label)) in LEGEND.iter().enumerate() {
+        let swatch = key.swatch(index);
+        let half = KEY_SWATCH * 0.5;
+        corner_a.push((swatch.x - half, swatch.y - half));
+        corner_b.push((swatch.x + half, swatch.y + half));
+        // A figure's text hangs from its baseline, so a letter that has to sit
+        // in the middle of a swatch is given the baseline, not the middle.
+        swatches.push((
+            swatch.x,
+            textgfx::baseline_of_middle(swatch.y, Face::Ui, KEY_MARK_SIZE),
+        ));
+        key_tints.push(ink::hex(theme::mix(
+            theme::group_color(*group, 0),
+            theme::BG,
+            KEY_SHADE,
+        )));
+        marks.push(class_mark(*group).to_string());
+        names.push(label.get(lang).to_owned());
+        let at = key.label(index);
+        name_at.push((
+            at.x,
+            textgfx::baseline_of_middle(at.y, Face::Ui, KEY_LABEL_SIZE),
+        ));
+    }
+
+    let mut vars = Vars::new();
+    vars.insert("centre".to_string(), Var::Points(centre));
+    vars.insert("r_in".to_string(), Var::Nums(r_in));
+    vars.insert("r_out".to_string(), Var::Nums(r_out));
+    vars.insert("a_from".to_string(), Var::Nums(a_from));
+    vars.insert("a_to".to_string(), Var::Nums(a_to));
+    vars.insert("tint".to_string(), Var::Words(tints));
+    vars.insert("key_corner_a".to_string(), Var::Points(corner_a));
+    vars.insert("key_corner_b".to_string(), Var::Points(corner_b));
+    vars.insert("key_swatch".to_string(), Var::Points(swatches));
+    vars.insert("key_tint".to_string(), Var::Words(key_tints));
+    vars.insert("key_mark".to_string(), Var::Texts(marks));
+    vars.insert("key_label".to_string(), Var::Texts(names));
+    vars.insert("key_label_at".to_string(), Var::Points(name_at));
+    vars.insert(
+        "key_title".to_string(),
+        Var::Text(FAMILY.get(lang).to_owned()),
+    );
+    vars.insert("key_title_size".to_string(), Var::Num(KEY_TITLE_SIZE));
+    vars.insert("key_mark_size".to_string(), Var::Num(KEY_MARK_SIZE));
+    vars.insert("key_label_size".to_string(), Var::Num(KEY_LABEL_SIZE));
+    let heading = key.heading();
+    vars.insert(
+        "key_heading".to_string(),
+        Var::Point(
+            heading.x,
+            textgfx::baseline_of_middle(heading.y, Face::Ui, KEY_TITLE_SIZE),
+        ),
+    );
+    vars
 }
 
 /// Repaints the wheel when the codon or the build changes.
 pub fn sync(
     demo: Res<Demo>,
-    mut drawn: Query<(&mut Mesh2d, &mut WheelDrawn)>,
-    mut labels: Query<(&WedgeLabel, &mut TextColor)>,
+    loc: Res<crate::loc::Loc>,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut painted: Local<Option<(Codon, u64)>>,
+    mut figures: Query<(&scene_figure::FigurePart, &mut Mesh2d)>,
+    mut labels: Query<(&WedgeLabel, &mut TextColor)>,
+    mut painted: Local<Option<u64>>,
 ) {
     let Some(state) = demo.driver::<State>() else {
         return;
     };
     let codon = state.codon;
-    let key = (codon, state.revision);
-    if *painted == Some(key) {
-        return;
-    }
-    *painted = Some(key);
+    let lang = loc.lang;
 
-    for (mut mesh, mut marker) in &mut drawn {
-        ink::repaint(&mut meshes, &mut mesh.0, &wheel_figure(&state.wheel, codon));
-        marker.codon = codon;
-        marker.revision = key.1;
+    // `sync` runs sixty times a second; the codon does not. What the file is
+    // compiled against goes in here — the codon, the build, the wheel and key
+    // the window gave, the language of the key's words — because a number that
+    // reaches `vars` and not the fingerprint is a picture that never moves.
+    let stamp = scene_figure::fingerprint([
+        codon.index() as u64,
+        state.revision,
+        state.wheel.radius.to_bits() as u64,
+        state.key.left.to_bits() as u64,
+        lang as u64,
+    ]);
+    if *painted != Some(stamp) {
+        *painted = Some(stamp);
+        scene_figure::rebind(&mut meshes, &mut figures, "codon", &vars(state, lang));
     }
+
     for (label, mut color) in &mut labels {
         let lit = is_lit(label.ring, label.slot, label.len, codon);
         *color = TextColor(if lit { INK } else { theme::TEXT });
@@ -1325,6 +1325,57 @@ mod draw_tests {
 mod tests {
     use super::*;
     use crate::cli::Options;
+
+    /// The file has to compile against what the screen measures, and it has to
+    /// carry every block the wheel has — a missing run would draw a ring with a
+    /// slice taken out of it and nothing would say so.
+    #[test]
+    fn the_whole_wheel_is_a_figure_the_scene_can_fill() {
+        let demo = demo("AUG");
+        let state = demo.driver::<State>().expect("codon is open");
+        for lang in [Lang::Zh, Lang::En] {
+            let figure = crate::scene_figure::compile("codon", &vars(state, lang));
+            // One layer: the wheel and its key share the glass.
+            assert!(figure.splits.is_empty());
+            let blocks = figure
+                .items
+                .iter()
+                .filter(|item| matches!(item, helixsvg::Item::Wedge { .. }))
+                .count();
+            assert_eq!(blocks, wedges().len(), "one block per wedge");
+            let swatches = figure
+                .items
+                .iter()
+                .filter(|item| matches!(item, helixsvg::Item::Rect { .. }))
+                .count();
+            assert_eq!(swatches, LEGEND.len(), "one swatch per side-chain class");
+            let words = figure
+                .items
+                .iter()
+                .filter(|item| matches!(item, helixsvg::Item::Text { .. }))
+                .count();
+            assert_eq!(words, LEGEND.len() * 2 + 1, "heading, marks and names");
+        }
+    }
+
+    /// The picture follows the codon: the tint of a block is the run on screen.
+    /// A fingerprint that missed the codon would leave the first triplet's
+    /// highlight on the wheel for ever, and a still shot would look right.
+    #[test]
+    fn another_codon_paints_another_wheel() {
+        let tints = |codon: &str| {
+            let demo = demo(codon);
+            let state = demo.driver::<State>().expect("codon is open");
+            match vars(state, Lang::Zh).get("tint") {
+                Some(Var::Words(tints)) => tints.clone(),
+                other => panic!("`tint` is not a run of colours: {other:?}"),
+            }
+        };
+        assert_eq!(tints("AUG").len(), wedges().len());
+        assert_ne!(tints("AUG"), tints("UUU"));
+        // The key does not depend on the codon; the wheel does.
+        assert_eq!(tints("AUG").len(), tints("UAA").len());
+    }
 
     fn demo(example: &str) -> Demo {
         Demo::new(&Options {
