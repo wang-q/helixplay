@@ -838,7 +838,9 @@ ledger.rows: between = accent | pooled = text
 
 `|` 分列，`= text` / `= accent` 给这一行上色（不写就是次强调）；名字既是这一行的值也是标签
 的键（`card.<名字>`），所以加一行是在文件里加一个名字，Rust 不必知道有几行（`copy::rows`）。
-图片那边同理：版面是 `figure.hxs` 的 `let`，代码没有坐标。
+图片那边同理：版面是 `figure.hxs` 的 `let`，代码没有坐标。一行里的几个值（两条频率、
+名字、差、份额、几种色）交成一条 `Var::Records`，文件按字段取（`$loci:p1`、`$card:value`）
+——**两个以上列表要按同一下标对齐时，就该是一张表**（`LESSONS.md` §150）。
 
 **不搬位置，搬内容。** 想知道 `fst` 说了什么、长什么样，翻 `assets/scenes/fst/` 三个文件；
 只有"这一拍算出了什么、该挑哪句"才需要看 `fst.rs`。

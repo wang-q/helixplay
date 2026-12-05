@@ -175,6 +175,23 @@ impl Parser<'_> {
             name.push(self.chars[self.pos]);
             self.pos += 1;
         }
+        // `$loci:p1` — the field of a row — is one name here; which value that
+        // is, the caller decides, the same split the substitution pass makes.
+        if self.chars.get(self.pos) == Some(&':') {
+            let mut field = String::new();
+            let mut k = self.pos + 1;
+            while k < self.chars.len()
+                && (self.chars[k].is_alphanumeric() || self.chars[k] == '_')
+            {
+                field.push(self.chars[k]);
+                k += 1;
+            }
+            if !field.is_empty() {
+                name.push(':');
+                name.push_str(&field);
+                self.pos = k;
+            }
+        }
         name
     }
 

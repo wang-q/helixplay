@@ -69,28 +69,28 @@ rect ($( $page_left - 25 ), $( $top_y - ( $band_index - 1 ) * $row_gap - $row_ga
 // 一个什么也没留下的位点要像一行，不能像缺了一行。
 rect ($bar1_x, $row_y) ($( $bar1_x + $bar_w ), $( $row_y + 10 )) fill=track;
 rect ($bar2_x, $( $row_y - 10 )) ($( $bar2_x + $bar_w ), $row_y) fill=track;
-rect ($bar1_x, $row_y) ($( $bar1_x + max( $bar_w * $p1, 1 ) ), $( $row_y + 10 )) fill=$bar1_color;
-rect ($bar2_x, $( $row_y - 10 )) ($( $bar2_x + max( $bar_w * $p2, 1 ) ), $row_y) fill=$bar2_color;
+rect ($bar1_x, $row_y) ($( $bar1_x + max( $bar_w * $loci:p1, 1 ) ), $( $row_y + 10 )) fill=$loci:bar1;
+rect ($bar2_x, $( $row_y - 10 )) ($( $bar2_x + max( $bar_w * $loci:p2, 1 ) ), $row_y) fill=$loci:bar2;
 
 // ═══ 两群之间那条斜线：左列伸到哪儿，连到右列伸到哪儿。两条柱因此一上一下
 // 错开十像素，斜线正好跨过中间那五像素的缝。
-line ($( $bar1_x + $bar_w * $p1 ), $( $row_y + 5 )) ($( $bar2_x + $bar_w * $p2 ), $( $row_y - 5 )) stroke=$link_color width=1.8;
+line ($( $bar1_x + $bar_w * $loci:p1 ), $( $row_y + 5 )) ($( $bar2_x + $bar_w * $loci:p2 ), $( $row_y - 5 )) stroke=$loci:link width=1.8;
 
 // ═══ 十二行：位点名、频率差、这一位点归给分子的那一份。份额没走到时是空串，
 // 空串零宽，右边界因此还是齐的。
-text ($page_left, $row_y) $row_names size=$small mono anchor=w valign=middle color=$row_name_color;
-text ($gap_x, $row_y) $row_gaps size=$small mono anchor=e valign=middle color=$row_gap_color;
-text ($split_x, $row_y) $row_splits size=$small mono anchor=e valign=middle color=$row_split_color;
+text ($page_left, $row_y) $loci:name size=$small mono anchor=w valign=middle color=$loci:name_ink;
+text ($gap_x, $row_y) $loci:gap size=$small mono anchor=e valign=middle color=$loci:gap_ink;
+text ($split_x, $row_y) $loci:split size=$small mono anchor=e valign=middle color=$loci:split_ink;
 
 // ═══ 读数卡：抬头一句，六行名字与六个数，数靠右栏的右边界。
 text ($rail_left, $head) $card_head size=$head_size valign=middle color=text_secondary;
-text ($rail_left, $( $card_y - ( $i - 1 ) * 30 )) $card_labels size=$small anchor=w valign=middle color=text_dim;
-text ($rail_right, $( $card_y - ( $i - 1 ) * 30 )) $card_values size=$text mono anchor=e valign=middle color=$card_value_color;
+text ($rail_left, $( $card_y - ( $i - 1 ) * 30 )) $card:label size=$small anchor=w valign=middle color=text_dim;
+text ($rail_right, $( $card_y - ( $i - 1 ) * 30 )) $card:value size=$text mono anchor=e valign=middle color=$card:ink;
 
 // ═══ 账：两个总和，以及已经数掉的位点数。
 text ($rail_left, $ledger_y) $ledger_head size=$head_size valign=middle color=text_dim;
-text ($rail_left, $( $ledger_row_y - ( $i - 1 ) * 30 )) $ledger_labels size=$small anchor=w valign=middle color=text_dim;
-text ($rail_right, $( $ledger_row_y - ( $i - 1 ) * 30 )) $ledger_values size=$text mono anchor=e valign=middle color=$ledger_value_color;
+text ($rail_left, $( $ledger_row_y - ( $i - 1 ) * 30 )) $ledger:label size=$small anchor=w valign=middle color=text_dim;
+text ($rail_right, $( $ledger_row_y - ( $i - 1 ) * 30 )) $ledger:value size=$text mono anchor=e valign=middle color=$ledger:ink;
 text ($rail_left, $count_y) $counted size=$small valign=middle color=text_dim;
 
 // ═══ 页脚三行：算式、注、只在末拍出现的那句比较。这三行是基线，页给的也是基线。

@@ -348,7 +348,7 @@ vars.insert("text".into(), Var::Num(26.0));
 let figure = helixsvg::compile_with(source, &vars)?;
 ```
 
-六种值：三种是标量，三种是**序列**（下一节）。
+九种值：三种标量、四种序列，外加一行（`Record`）与一列行（`Records`）。
 
 | 变量类型 | 写成什么 | 用在哪 |
 | --- | --- | --- |
@@ -357,6 +357,7 @@ let figure = helixsvg::compile_with(source, &vars)?;
 | `Var::Text(String)` | `"…"`（连引号一起） | 字符串位：`text (0,0) $name anchor=w;` |
 | `Var::Word(String)` | 裸词：`accent`、`#6675942e` | 标识符位：`fill=$tint`、`stroke=$tone` |
 | `Var::Nums` / `Points` / `Texts` / `Words` | 同上的第 i 项 | 见 §2.10 |
+| `Var::Records` | 一列 `Record`，按字段取：`$loci:p1` | 一行几个值属于同一个数据点 |
 
 **`Num` 是 `f64`，点仍是 `f32`。** 坐标、半径、字号到头来都是 `f32`（那是渲染端的数），
 但**读数**是场景算出来的 `f64`，句子按它印两位小数。窄成 `f32` 会在 `0.495` 这种值上翻面：
@@ -489,6 +490,38 @@ let row_y = $top_y - ( $i - 1 ) * $row_gap for $rows;
 ```
 
 `$i` 是保留名：场景不能给它定值，`let i = …` 报错。
+
+#### 一行几个值：记录
+
+一行里的几个值属于同一个数据点：一个位点有两条频率、一个名字、一个差、三种颜色。
+交成十二列平行序列，等于让场景维护十二个必须对齐的列表，而文件看不出它们属于同一行
+——错开一项就是"这一行的颜色画在下一行"，图照样画得出来，只是错了。
+
+所以序列也可以是**记录列**，语句按字段取：
+
+```text
+// assets/scenes/fst/figure.hxs
+rect ($bar1_x, $row_y) ($( $bar1_x + max( $bar_w * $loci:p1, 1 ) ), $row_y + 10) fill=$loci:bar1;
+text ($page_left, $row_y) $loci:name size=15 mono anchor=w color=$loci:name_ink;
+```
+
+```rust
+let mut row = Record::new();
+row.insert("p1".to_string(), Var::Num(locus.p1()));
+row.insert("name".to_string(), Var::Text(format!("L{row:02}")));
+row.insert("bar1".to_string(), Var::Word(ink::hex(theme::ACCENT)));
+vars.insert("loci".to_string(), Var::Records(rows));
+```
+
+- `$loci:p1` 是第 i 份语句取第 i 条记录的 `p1`，与一列数时的 `$p1` 同位。冒号属于
+  引用，不属于变量名：场景只绑 `loci` 一次。
+- 记录**不能整个写进槽**：`$loci` 单独出现报「是一条记录，要写 `$名字:字段`」。
+- 字段拼错报在 `$` 上，并列出这一行有哪些字段。十二列的时候，这类错误只会表现为
+  "印了邻列的值"，而图仍然画得出来。
+- 字段同样能进算式：`$( $bar_w * $loci:p1 )`，与标量一样折成数。
+- 字段值仍是 `Var`：数、文字、词、点；一句话的洞照旧由同一个袋子填。
+- 字段名与变量名一样只收字母、数字、下划线；`sample.one` 这种带点的键要由场景
+  换成无点的名字再进记录。
 
 ### 2.11 图层：一份文件，几摞东西
 

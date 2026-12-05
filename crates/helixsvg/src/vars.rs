@@ -66,6 +66,28 @@
 //! scalar extension, the same one APL, numpy and Vega-Lite use: a mark plus a
 //! column of data, not a loop in the middle of a picture.
 //!
+//! # 一条记录，一行里几个值
+//!
+//! A table row is several values that belong together: one locus has two
+//! frequencies, a name, a gap, three inks. Handing those over as twelve parallel
+//! runs means twelve lists that must be built in step and twelve places to
+//! forget one — and the file cannot say that they are the same row. So a run may
+//! be a run of **records**, and a statement names the field it wants:
+//!
+//! ```text
+//! rect ($bar1_x, $row_y) ($( $bar1_x + $bar_w * $loci:p1 ), $row_y + 10) fill=$loci:bar1;
+//! text ($page_left, $row_y) $loci:name size=15 mono;
+//! ```
+//!
+//! `$loci:p1` is the `p1` field of the *i*-th record in the *i*-th copy, exactly
+//! where `$p1` would have been the *i*-th element of a run of numbers. All fields
+//! of one record travel together, so a field added to a row is one entry in one
+//! place, and a misspelt field is reported where the `$` is rather than printing
+//! the wrong column's value.
+//!
+//! A record is not a value a slot can take: `$loci` alone, or a scalar with a
+//! `:field` after it, is a mistake and says so.
+//!
 //! # 一句话里的洞
 //!
 //! A line of prose is data too, and it is not always the same sentence: "第 3
@@ -98,6 +120,12 @@ use std::collections::BTreeMap;
 
 use crate::parse::{Diag, nearest};
 
+/// One row of a table: a value per field name.
+///
+/// The fields are read as `$name:field`; a record itself is never written into
+/// a slot, because a slot holds one value and a row is several.
+pub type Record = BTreeMap<String, Var>;
+
 /// One value a figure may be given.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Var {
@@ -113,6 +141,8 @@ pub enum Var {
     /// A bare word: a colour name, `mono`, `solid` — anything that goes where
     /// the language writes an identifier rather than a string.
     Word(String),
+    /// One row of a table, as the element of a [`Var::Records`] run.
+    Record(Record),
     /// A run of numbers, one per copy of the statement.
     Nums(Vec<f32>),
     /// A run of points, one per copy of the statement.
@@ -121,6 +151,9 @@ pub enum Var {
     Texts(Vec<String>),
     /// A run of bare words, one per copy of the statement.
     Words(Vec<String>),
+    /// A run of rows, one per copy of the statement; a statement reads one
+    /// field of the copy's row, as `$name:field`.
+    Records(Vec<Record>),
 }
 
 /// The values a figure is compiled against, by name.
@@ -294,16 +327,33 @@ fn defined(
     at: (u32, u32),
 ) -> Result<f32, Vec<Diag>> {
     let mut lookup = |name: &str, _pos: usize| -> Result<f32, String> {
-        if name == COPY {
+        // A field of a row is a number like any other: `$loci:p1`.
+        let (base, field) = split_field(name);
+        if base == COPY {
             return match index {
                 Some(i) => Ok((i + 1) as f32),
                 None => Err("`let` 不在任何一份里，不能用 `$i`".to_string()),
             };
         }
-        match scope.get(name) {
-            Some(Var::Num(n)) => Ok(*n as f32),
-            Some(_) => Err("是一串值，算式里只能出现一个数".to_string()),
-            None => Err(format!("没有给 `$` 变量 `{name}` 定值")),
+        let Some(value) = scope.get(base) else {
+            return Err(format!("没有给 `$` 变量 `{base}` 定值"));
+        };
+        let picked = match index {
+            Some(i) => value.item(i),
+            None => Some(value.clone()),
+        };
+        let picked = match picked {
+            Some(value) => field_of(value, field)?,
+            None => {
+                return Err(format!(
+                    "变量 `{base}` 没有第 {} 项",
+                    index.unwrap_or(0) + 1
+                ));
+            }
+        };
+        match picked {
+            Var::Num(n) => Ok(n as f32),
+            _ => Err("是一串值，算式里只能出现一个数".to_string()),
         }
     };
     crate::calc::eval(src, &mut lookup).map_err(|fail| {
@@ -326,17 +376,24 @@ fn computed(
         if name == COPY {
             return Ok(row.map(|i| i as f32 + 1.0).unwrap_or(1.0));
         }
-        let Some(value) = vars.get(name) else {
-            return Err(format!("没有给 `$` 变量 `{name}` 定值"));
+        // `$loci:p1` names a field, not a bag entry; `loci` is the entry.
+        let (base, field) = split_field(name);
+        let Some(value) = vars.get(base) else {
+            return Err(format!("没有给 `$` 变量 `{base}` 定值"));
         };
         let picked = match row {
             Some(i) => value.item(i),
             None => Some(value.clone()),
         };
+        let picked = match picked {
+            Some(value) => field_of(value, field)?,
+            None => {
+                return Err(format!("变量 `{base}` 没有第 {} 项", row.unwrap_or(0) + 1));
+            }
+        };
         match picked {
-            Some(Var::Num(n)) => Ok(n as f32),
-            Some(_) => Err("是一串值，算式里只能出现一个数".to_string()),
-            None => Err(format!("变量 `{name}` 没有第 {} 项", row.unwrap_or(0) + 1)),
+            Var::Num(n) => Ok(n as f32),
+            _ => Err("是一串值，算式里只能出现一个数".to_string()),
         }
     };
     crate::calc::eval(src, &mut lookup).map_err(|fail| {
@@ -592,7 +649,20 @@ fn scan(text: &str, line: u32, col: u32) -> Vec<(u32, u32, String)> {
             name.push(chars[i]);
             i += 1;
         }
-        col += (name.chars().count() + 1) as u32;
+        // A field (`:p1`) belongs to the reference, not to the name: the run
+        // length and the "did you mean" hint are about `loci`.
+        let mut tail = 0;
+        if chars.get(i) == Some(&':') {
+            let mut k = i + 1;
+            while k < chars.len() && (chars[k].is_alphanumeric() || chars[k] == '_') {
+                k += 1;
+            }
+            if k > i + 1 {
+                tail = k - i;
+                i = k;
+            }
+        }
+        col += (name.chars().count() + 1 + tail) as u32;
         if !name.is_empty() {
             out.push((at.0, at.1, name));
         }
@@ -706,6 +776,25 @@ fn render(
             name.push(chars[i]);
             i += 1;
         }
+        // `$loci:p1` — the field of a row. The colon is part of the reference,
+        // not of the name the scene bound, so `loci` stays one bag entry.
+        let mut field = String::new();
+        if chars.get(i) == Some(&':') {
+            let colon_at = i;
+            i += 1;
+            while i < chars.len() && (chars[i].is_alphanumeric() || chars[i] == '_') {
+                field.push(chars[i]);
+                i += 1;
+            }
+            if field.is_empty() {
+                diags.push(Diag {
+                    line: start.0,
+                    col: start.1 + (colon_at - bang) as u32,
+                    msg: "`:` 后面要一个字段名：`$loci:p1`".to_string(),
+                });
+                continue;
+            }
+        }
         col += (i - bang) as u32;
         if name.is_empty() {
             diags.push(Diag {
@@ -718,9 +807,27 @@ fn render(
         }
         // The copy number, for a statement that is repeated.
         if name == COPY {
+            if !field.is_empty() {
+                diags.push(Diag {
+                    line: start.0,
+                    col: start.1,
+                    msg: "`$i` 是第几份，不是一个记录".to_string(),
+                });
+                continue;
+            }
             out.push_str(&number(row.map(|i| i as f64 + 1.0).unwrap_or(1.0)));
             continue;
         }
+        let field = if field.is_empty() {
+            None
+        } else {
+            Some(field.as_str())
+        };
+        // The reference as the author wrote it, for the diagnostic: `$loci:gap`.
+        let shown = match field {
+            Some(field) => format!("{name}:{field}"),
+            None => name.clone(),
+        };
         match vars.get(&name) {
             Some(value) => {
                 let picked = match row {
@@ -728,19 +835,21 @@ fn render(
                     None => Some(value.clone()),
                 };
                 match picked {
-                    Some(value) => match value.literal(vars) {
+                    Some(value) => match field_of(value, field)
+                        .and_then(|value| value.literal(vars))
+                    {
                         Ok(text) => out.push_str(&text),
                         Err(why) => diags.push(Diag {
                             line: start.0,
                             col: start.1,
-                            msg: format!("变量 `${name}` {why}"),
+                            msg: format!("变量 `${shown}` {why}"),
                         }),
                     },
                     None => diags.push(Diag {
                         line: start.0,
                         col: start.1,
                         msg: format!(
-                            "变量 `${name}` 没有第 {} 项",
+                            "变量 `${shown}` 没有第 {} 项",
                             row.unwrap_or(0) + 1
                         ),
                     }),
@@ -779,6 +888,7 @@ impl Var {
             Var::Points(items) => Some(items.len()),
             Var::Texts(items) => Some(items.len()),
             Var::Words(items) => Some(items.len()),
+            Var::Records(items) => Some(items.len()),
             _ => None,
         }
     }
@@ -790,6 +900,7 @@ impl Var {
             Var::Points(items) => items.get(i).map(|(x, y)| Var::Point(*x, *y)),
             Var::Texts(items) => items.get(i).cloned().map(Var::Text),
             Var::Words(items) => items.get(i).cloned().map(Var::Word),
+            Var::Records(items) => items.get(i).cloned().map(Var::Record),
             scalar => Some(scalar.clone()),
         }
     }
@@ -814,10 +925,50 @@ impl Var {
             )),
             Var::Text(text) => quoted(&interpolate(text, vars)?),
             Var::Word(word) => bare(word),
-            Var::Nums(_) | Var::Points(_) | Var::Texts(_) | Var::Words(_) => {
+            Var::Record(_) => {
+                Err("是一条记录，要写 `$名字:字段` 取其中的一项".to_string())
+            }
+            Var::Nums(_)
+            | Var::Points(_)
+            | Var::Texts(_)
+            | Var::Words(_)
+            | Var::Records(_) => {
                 Err("是一串值，只能出现在一条会被重复的语句里".to_string())
             }
         }
+    }
+}
+
+/// Splits `$name:field` in two; a name with no colon has no field.
+///
+/// The colon lives in the reference, not in the variable's name, so a scene
+/// binds `loci` once and the file says which column of it this statement wants.
+fn split_field(name: &str) -> (&str, Option<&str>) {
+    match name.split_once(':') {
+        Some((base, field)) => (base, Some(field)),
+        None => (name, None),
+    }
+}
+
+/// The value one reference names: the field of a record, or the value itself.
+///
+/// A field on something that is not a record, and a record named without a
+/// field, are both mistakes the author should hear about at the `$` — the
+/// alternative is printing a row's first column by accident.
+fn field_of(value: Var, field: Option<&str>) -> Result<Var, String> {
+    match (value, field) {
+        (Var::Record(row), Some(field)) => row.get(field).cloned().ok_or_else(|| {
+            let names: Vec<&str> = row.keys().map(String::as_str).collect();
+            format!(
+                "是一条记录，没有 `{field}` 这一项（有：{}）",
+                names.join(", ")
+            )
+        }),
+        (Var::Record(_), None) => {
+            Err("是一条记录，要写 `$名字:字段` 取其中的一项".to_string())
+        }
+        (value, None) => Ok(value),
+        (_, Some(field)) => Err(format!("不是一个记录，没有 `:{field}`")),
     }
 }
 
@@ -952,6 +1103,13 @@ mod tests {
             .collect()
     }
 
+    fn record(pairs: &[(&str, Var)]) -> Record {
+        pairs
+            .iter()
+            .map(|(name, value)| ((*name).to_string(), value.clone()))
+            .collect()
+    }
+
     fn number_of(src: &str) -> String {
         substitute(src, &vars(&[("n", Var::Num(12.0))])).expect("bound")
     }
@@ -1033,6 +1191,55 @@ mod tests {
             out,
             "line (1, 0) (1, 5) width=1.4; line (2, 0) (2, 5) width=1.4;"
         );
+    }
+
+    /// A table row: several values that are one datum. Reading them by field
+    /// keeps the row together — a scene builds one row, not six lists that must
+    /// line up — and a statement says which column it wants.
+    #[test]
+    fn a_record_column_reads_one_field_per_copy() {
+        let rows = vec![
+            record(&[
+                ("p1", Var::Num(0.8)),
+                ("name", Var::Text("L01".to_string())),
+            ]),
+            record(&[
+                ("p1", Var::Num(0.4)),
+                ("name", Var::Text("L02".to_string())),
+            ]),
+        ];
+        let out = substitute(
+            "text ($x, 0) $loci:name; rect (0, 0) ($( $x * $loci:p1 ), 1);",
+            &vars(&[("loci", Var::Records(rows)), ("x", Var::Num(10.0))]),
+        )
+        .expect("bound");
+        assert_eq!(
+            out,
+            "text (10, 0) \"L01\"; text (10, 0) \"L02\"; \
+             rect (0, 0) (8, 1); rect (0, 0) (4, 1);"
+        );
+    }
+
+    #[test]
+    fn a_row_is_not_a_value_a_slot_can_take() {
+        let rows = vec![record(&[("p1", Var::Num(0.8))])];
+        let whole =
+            substitute("rect $loci (1, 1);", &vars(&[("loci", Var::Records(rows))]))
+                .expect_err("a record is several values");
+        assert!(whole[0].msg.contains("是一条记录"), "{}", whole[0].msg);
+
+        let missing = substitute(
+            "rect (0, 0) ($( $loci:p9 ), 1);",
+            &vars(&[("loci", Var::Records(vec![record(&[("p1", Var::Num(0.8))])]))]),
+        )
+        .expect_err("no such field");
+        assert!(missing[0].msg.contains("p9"), "{}", missing[0].msg);
+        assert!(missing[0].msg.contains("p1"), "{}", missing[0].msg);
+
+        let scalar =
+            substitute("rect (0, 0) ($x:p1, 1);", &vars(&[("x", Var::Num(1.0))]))
+                .expect_err("a number has no fields");
+        assert!(scalar[0].msg.contains("不是一个记录"), "{}", scalar[0].msg);
     }
 
     /// A run of words is how a chart colours its own bars: the classification

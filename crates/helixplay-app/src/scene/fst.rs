@@ -15,7 +15,7 @@
 
 use bevy::prelude::*;
 use helixplay_core::fst::{self, Stage};
-use helixsvg::{Var, Vars, spell};
+use helixsvg::{Record, Var, Vars, spell};
 
 use crate::copy;
 use crate::ink;
@@ -190,6 +190,16 @@ fn ledger_value(name: &str, step: fst::Step) -> String {
     }
 }
 
+/// One row of the card or the ledger: what it is called, what it reads, and
+/// the ink the copy file gave it.
+fn panel_row(label: String, value: String, ink: copy::Ink) -> Record {
+    let mut record = Record::new();
+    record.insert("label".to_string(), Var::Text(label));
+    record.insert("value".to_string(), Var::Text(value));
+    record.insert("ink".to_string(), Var::Word(ink::hex(ink_of(ink))));
+    record
+}
+
 /// The colour a row's ink names.
 fn ink_of(ink: copy::Ink) -> Color {
     match ink {
@@ -330,32 +340,80 @@ fn text(vars: &mut Vars, name: &str, value: &str) {
 /// One locus's row: the two frequencies, the three strings and the three inks
 /// the drawing puts on one line.
 ///
-/// The file takes them as columns, one per name. Building a row as one value
-/// keeps those eleven columns in step: a field added here is a field every
-/// column has, and the loop that fills them stays a list of facts.
-struct Row {
-    /// First sample's allele frequency.
-    p1: f32,
-    /// Second sample's.
-    p2: f32,
-    /// Ink of the first bar.
-    bar1: String,
-    /// Ink of the second bar.
-    bar2: String,
-    /// Ink of the diagonal that joins them.
-    link: String,
-    /// `L01`.
-    name: String,
-    /// The row's frequency gap.
-    gap: String,
-    /// This locus's share of the numerator, blank before the walk reaches it.
-    split: String,
-    /// Ink of `name`.
-    name_ink: String,
-    /// Ink of `gap`.
-    gap_ink: String,
-    /// Ink of `split`.
-    split_ink: String,
+/// The file reads them by field — `$loci:p1`, `$loci:split` — so a row is built
+/// whole and travels whole. Building it as one value keeps its eleven columns in
+/// step: a field added here is a field every statement can ask for, and a
+/// misspelt field is reported at the `$` rather than printing a neighbour's
+/// value.
+fn locus_row(
+    locus: fst::Locus,
+    row: usize,
+    walked: bool,
+    focus: bool,
+    unfilled: &str,
+) -> Record {
+    let mut record = Record::new();
+    record.insert("p1".to_string(), Var::Num(locus.p1()));
+    record.insert("p2".to_string(), Var::Num(locus.p2()));
+    record.insert(
+        "bar1".to_string(),
+        Var::Word(if walked {
+            ink::hex(theme::ACCENT)
+        } else {
+            unfilled.to_owned()
+        }),
+    );
+    record.insert(
+        "bar2".to_string(),
+        Var::Word(if walked {
+            ink::hex(theme::WARM)
+        } else {
+            unfilled.to_owned()
+        }),
+    );
+    record.insert(
+        "link".to_string(),
+        Var::Word(ink::hex(if walked {
+            theme::GAP
+        } else {
+            theme::GAP.with_alpha(0.35)
+        })),
+    );
+    record.insert("name".to_string(), Var::Text(format!("L{row:02}")));
+    record.insert("gap".to_string(), Var::Text(spell(locus.gap(), 2)));
+    // The share is blank until the walk reaches the locus; a blank run is zero
+    // wide, which keeps the right edge straight.
+    record.insert(
+        "split".to_string(),
+        Var::Text(if walked {
+            format!("+{}", spell(locus.between(), 2))
+        } else {
+            String::new()
+        }),
+    );
+    record.insert(
+        "name_ink".to_string(),
+        Var::Word(ink::hex(if focus {
+            theme::TEXT
+        } else if walked {
+            theme::TEXT_SECONDARY
+        } else {
+            theme::TEXT_DIM
+        })),
+    );
+    record.insert(
+        "gap_ink".to_string(),
+        Var::Word(ink::hex(if focus { theme::TEXT } else { theme::TEXT_DIM })),
+    );
+    record.insert(
+        "split_ink".to_string(),
+        Var::Word(ink::hex(if focus {
+            theme::ACCENT
+        } else {
+            theme::ACCENT.with_alpha(0.7)
+        })),
+    );
+    record
 }
 
 /// Everything `assets/scenes/fst/figure.hxs` needs to say this tick.
@@ -394,83 +452,18 @@ fn vars(story: &State, tick: usize, lang: Lang) -> Vars {
 
     // One entry per locus: the two frequencies the bars are drawn from, the
     // inks that follow from whether the walk has reached the row, and the three
-    // strings it prints. Building one row at a time keeps the twelve columns of
-    // the drawing in step — a field added here is a field every column has.
+    // strings it prints. One row, one value — the statements in the file read
+    // whichever field they need, so there is one list rather than twelve that
+    // must stay in step.
     let unfilled = ink::hex(theme::GAP.with_alpha(0.55));
-    let loci: Vec<Row> = (1..=count)
+    let loci: Vec<Record> = (1..=count)
         .map(|row| {
-            let locus = trace.locus(row - 1);
             let walked = row <= step.walked;
             let focus = step.locus == Some(row - 1);
-            Row {
-                p1: locus.p1() as f32,
-                p2: locus.p2() as f32,
-                // A row the walk has not reached keeps its bars at 55% of
-                // `gap`, which is what makes the two columns read as "not
-                // counted yet" rather than as short bars.
-                bar1: if walked {
-                    ink::hex(theme::ACCENT)
-                } else {
-                    unfilled.clone()
-                },
-                bar2: if walked {
-                    ink::hex(theme::WARM)
-                } else {
-                    unfilled.clone()
-                },
-                link: ink::hex(if walked {
-                    theme::GAP
-                } else {
-                    theme::GAP.with_alpha(0.35)
-                }),
-                name: format!("L{row:02}"),
-                gap: spell(locus.gap(), 2),
-                // The share is blank until the walk reaches the locus; a blank
-                // run is zero wide, which keeps the right edge straight.
-                split: if walked {
-                    format!("+{}", spell(locus.between(), 2))
-                } else {
-                    String::new()
-                },
-                name_ink: ink::hex(if focus {
-                    theme::TEXT
-                } else if walked {
-                    theme::TEXT_SECONDARY
-                } else {
-                    theme::TEXT_DIM
-                }),
-                gap_ink: ink::hex(if focus { theme::TEXT } else { theme::TEXT_DIM }),
-                split_ink: ink::hex(if focus {
-                    theme::ACCENT
-                } else {
-                    theme::ACCENT.with_alpha(0.7)
-                }),
-            }
+            locus_row(trace.locus(row - 1), row, walked, focus, &unfilled)
         })
         .collect();
-    vars.insert(
-        "p1".to_string(),
-        Var::Nums(loci.iter().map(|r| r.p1).collect()),
-    );
-    vars.insert(
-        "p2".to_string(),
-        Var::Nums(loci.iter().map(|r| r.p2).collect()),
-    );
-    let words = |pick: fn(&Row) -> &String| {
-        Var::Words(loci.iter().map(|r| pick(r).clone()).collect())
-    };
-    let texts = |pick: fn(&Row) -> &String| {
-        Var::Texts(loci.iter().map(|r| pick(r).clone()).collect())
-    };
-    vars.insert("bar1_color".to_string(), words(|r| &r.bar1));
-    vars.insert("bar2_color".to_string(), words(|r| &r.bar2));
-    vars.insert("link_color".to_string(), words(|r| &r.link));
-    vars.insert("row_name_color".to_string(), words(|r| &r.name_ink));
-    vars.insert("row_gap_color".to_string(), words(|r| &r.gap_ink));
-    vars.insert("row_split_color".to_string(), words(|r| &r.split_ink));
-    vars.insert("row_names".to_string(), texts(|r| &r.name));
-    vars.insert("row_gaps".to_string(), texts(|r| &r.gap));
-    vars.insert("row_splits".to_string(), texts(|r| &r.split));
+    vars.insert("loci".to_string(), Var::Records(loci));
 
     // The cursor band is one row, and no row at all before the walk starts: an
     // empty run is the whole statement's absence (`docs/HELIXSVG.md` §2.10), so
@@ -483,38 +476,35 @@ fn vars(story: &State, tick: usize, lang: Lang) -> Vars {
     word(&mut vars, "cursor_fill", theme::ACCENT.with_alpha(0.09));
     word(&mut vars, "dim75", theme::TEXT_DIM.with_alpha(0.75));
 
-    // The card: every row is a label and a right-aligned value, both named by
-    // the copy file. The scene supplies the number and the ink; which row is
-    // set in the reading colour and which in accent was decided there too, so
-    // adding or reordering a row changes no line of this function.
+    // The card and the ledger: every row is a label, a right-aligned value and
+    // the ink it is set in. The copy file names the rows and decides which of
+    // them is emphasised; the scene fills the value and the colour. One record
+    // per row, so a row added there needs no line of this function.
     let locus = card_locus(trace, tick).map(|index| trace.locus(index));
-    let mut card_labels = Vec::with_capacity(card.len());
-    let mut card_marks = Vec::with_capacity(card.len());
-    let mut card_value_color = Vec::with_capacity(card.len());
-    for row in &card {
-        card_labels.push(label(DIR, "card", row.key, lang));
-        card_marks.push(card_value(row.key, locus));
-        card_value_color.push(ink::hex(ink_of(row.ink)));
-    }
-    vars.insert("card_labels".to_string(), Var::Texts(card_labels));
-    vars.insert("card_values".to_string(), Var::Texts(card_marks));
-    vars.insert("card_value_color".to_string(), Var::Words(card_value_color));
+    let card_rows: Vec<Record> = card
+        .iter()
+        .map(|row| {
+            panel_row(
+                label(DIR, "card", row.key, lang),
+                card_value(row.key, locus),
+                row.ink,
+            )
+        })
+        .collect();
+    vars.insert("card".to_string(), Var::Records(card_rows));
 
     // The ledger: the running totals, one of them the numerator.
-    let mut ledger_labels = Vec::with_capacity(ledger.len());
-    let mut ledger_values = Vec::with_capacity(ledger.len());
-    let mut ledger_value_color = Vec::with_capacity(ledger.len());
-    for row in &ledger {
-        ledger_labels.push(label(DIR, "ledger", row.key, lang));
-        ledger_values.push(ledger_value(row.key, *step));
-        ledger_value_color.push(ink::hex(ink_of(row.ink)));
-    }
-    vars.insert("ledger_labels".to_string(), Var::Texts(ledger_labels));
-    vars.insert("ledger_values".to_string(), Var::Texts(ledger_values));
-    vars.insert(
-        "ledger_value_color".to_string(),
-        Var::Words(ledger_value_color),
-    );
+    let ledger_rows: Vec<Record> = ledger
+        .iter()
+        .map(|row| {
+            panel_row(
+                label(DIR, "ledger", row.key, lang),
+                ledger_value(row.key, *step),
+                row.ink,
+            )
+        })
+        .collect();
+    vars.insert("ledger".to_string(), Var::Records(ledger_rows));
 
     // The words that stand alone. The three at the foot of the page are the
     // sentence for this stage, holes and all: the figure fills them from the
