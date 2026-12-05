@@ -114,13 +114,6 @@ pub enum Key {
     PhaseRatio,
     PhasePool,
     PhaseDraw,
-    Tick,
-    Play,
-    Pause,
-    /// The keys that move the picture: space and the arrows.
-    ///
-    /// A still scene has no clock, so this group drops out of the line.
-    HintPlay,
     /// `E 样例`, printed only where there is more than one to step through.
     ///
     /// A scene with a single example printed this too, until 2026-12-05: the
@@ -217,10 +210,6 @@ impl Key {
             Key::PhaseRatio => "求比",
             Key::PhasePool => "收拢",
             Key::PhaseDraw => "重发",
-            Key::Tick => "步",
-            Key::Play => "播放",
-            Key::Pause => "暂停",
-            Key::HintPlay => "空格 播放/暂停 · ←/→ 单步",
             Key::HintExample => "E 样例",
             Key::HintTail => "G 画廊 · H 帮助",
             // The one key a newcomer needs first, printed brighter and ahead of
@@ -311,10 +300,6 @@ impl Key {
             Key::PhaseRatio => "Ratio",
             Key::PhasePool => "Pool",
             Key::PhaseDraw => "Draw",
-            Key::Tick => "step",
-            Key::Play => "play",
-            Key::Pause => "pause",
-            Key::HintPlay => "Space play/pause · ←/→ step",
             Key::HintExample => "E example",
             Key::HintTail => "G gallery · H help",
             Key::HintLead => "T handout",
@@ -367,19 +352,20 @@ impl Loc {
         }
     }
 
-    /// The hint line, assembled from the groups that are live on this screen.
+    /// The hint line, assembled from the keys that are live on this screen.
     ///
-    /// Two independent facts decide its length: a still scene has no clock, so
-    /// the transport group drops out; a scene with one example has nothing to
-    /// step through, and `E` drops out with it. Assembled rather than picked
-    /// from a table of variants — the old table had one variant per
-    /// combination and was already wrong about the second fact, offering
-    /// `E 样例` on the four scenes where the key does nothing.
-    pub fn hint(&self, still: bool, example: bool) -> String {
+    /// One fact is left that can shorten it: a scene with a single example has
+    /// nothing to step through, so `E` drops out. `T`, `G` and `H` work on
+    /// every screen. The transport keys used to open the line; the panel in the
+    /// corner already prints "play · 1×" beside the groove, and a legend for a
+    /// control that carries its own label is one more line to read.
+    ///
+    /// Assembled rather than picked from a table of variants — the old table
+    /// had one variant per combination and was already wrong about the second
+    /// fact, offering `E 样例` on the four scenes where the key does nothing.
+    pub fn hint(&self, example: bool) -> String {
         let mut parts = Vec::with_capacity(3);
-        if !still {
-            parts.push(self.text(Key::HintPlay));
-        }
+        parts.push(self.text(Key::HintLead));
         if example {
             parts.push(self.text(Key::HintExample));
         }
@@ -456,10 +442,6 @@ mod tests {
         Key::PhaseRatio,
         Key::PhasePool,
         Key::PhaseDraw,
-        Key::Tick,
-        Key::Play,
-        Key::Pause,
-        Key::HintPlay,
         Key::HintExample,
         Key::HintTail,
         Key::HintLead,

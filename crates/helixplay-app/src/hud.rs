@@ -38,8 +38,6 @@ pub enum Slot {
     Narration,
     /// Keyboard hint line.
     Hint,
-    /// The one hint a newcomer needs first, printed brighter.
-    HintLead,
     /// Help card heading.
     HelpTitle,
     /// Key name of one help row.
@@ -107,17 +105,35 @@ pub struct FigureImage;
 const FIGURE_MAX_WIDTH: f32 = 240.0;
 const FIGURE_MAX_HEIGHT: f32 = 160.0;
 
-/// The glass pill the transport sits on.
+/// The transport block, first thing under the corner panel's title.
 ///
-/// Hidden when the pill would hold nothing: a still scene prints no phase, no
-/// groove and no speed, and `frames` has no dials either, so all that is left
-/// is an empty capsule floating under the sentence.
+/// It used to be a capsule of its own at the bottom of the window, then the
+/// last band of the panel it belongs to. Both put it with the readings, and
+/// where a screen has got to is not a reading — it describes the whole screen,
+/// like the title does, so it sits with the title and the dials and the numbers
+/// follow. Hidden when it would hold nothing: a still scene prints no phase, no
+/// groove and no speed, so all that would be left is a rule and an empty row.
 #[derive(Component)]
 pub struct TransportPlate;
 
-/// Whether the transport pill has anything in it.
-type TransportPlates<'w, 's> =
-    Query<'w, 's, &'static mut Visibility, (With<TransportPlate>, Without<HelpPanel>)>;
+/// Whether the transport block has anything in it.
+/// `Display`, not `Visibility`: a hidden node still takes its margin and
+/// padding in the layout, which left a strip of empty glass under the last
+/// reading on every still scene. The filters keep it disjoint from the other
+/// `&mut Node` queries in `update`.
+type TransportPlates<'w, 's> = Query<
+    'w,
+    's,
+    &'static mut Node,
+    (
+        With<TransportPlate>,
+        Without<Slot>,
+        Without<Track>,
+        Without<BarFill>,
+        Without<HelpPanel>,
+        Without<HelpRow>,
+    ),
+>;
 
 /// Statistics label query: the text, its colour, and the node used to hide
 /// rows that have nothing to say. The three `Without` filters keep it disjoint
@@ -252,6 +268,21 @@ fn rate_text(speed: f32) -> String {
     }
 }
 
+/// Speed line: `▶ 2×` while it runs, `2×` while it is held.
+///
+/// One mark, not two. Running is the state worth marking; standing still is the
+/// baseline, so no mark *is* the mark. A pause glyph was tried first — the
+/// player's double bar — and the user called it ugly at this size, which is the
+/// same verdict the row gets from its own budget: the line is a reading, and a
+/// mark that has to be invented (U+275A is not in the face) is already a sign
+/// the state does not need one (`LESSONS.md` §130).
+///
+/// The mark goes first so the rate keeps its right edge when it appears.
+fn speed_text(playing: bool, speed: f32) -> String {
+    let rate = format!("{}×", rate_text(speed));
+    if playing { format!("▶ {rate}") } else { rate }
+}
+
 /// Phase label with the step counter.
 fn phase_text(demo: &Demo, tick: usize, len: usize, loc: &Loc) -> String {
     let phase = match demo.phase(tick) {
@@ -300,7 +331,7 @@ fn phase_text(demo: &Demo, tick: usize, len: usize, loc: &Loc) -> String {
         Phase::Ratio => loc.text(Key::PhaseRatio),
         Phase::Pool => loc.text(Key::PhasePool),
     };
-    format!("{phase} · {} {}/{}", loc.text(Key::Tick), tick + 1, len)
+    format!("{phase} · {}/{}", tick + 1, len)
 }
 
 /// Text bundle with the shared font.
@@ -387,11 +418,24 @@ fn setup(mut commands: Commands, font: Res<UiFont>) {
             HudRoot,
         ))
         .with_children(|root| {
-            // One panel, top right: what this is, what it reads, and the
-            // handles for the readings that have one. The title block used to
-            // sit in the opposite corner, which cost a second piece of glass
-            // and left the middle of the screen empty; a caption belongs on
-            // the panel, the way a museum label sits on the frame.
+            // One panel, top right, in the order the eye asks the questions:
+            // what this is (title and example), where it has got to (the
+            // transport), what you can change (the dials), what it reads (the
+            // numbers, then the drawing a residue gets).
+            //
+            // The transport used to be a capsule at the bottom of the window,
+            // centred: the only thing on the bottom edge, as far as it could be
+            // from the drawing it advances, holding a progress bar that no
+            // reading on the screen referred to. It then became this panel's
+            // last band, which was worse in a smaller way: same size, same
+            // colour, one rule above, so it read as the table's last row. Where
+            // a screen has got to describes the screen, not a measurement on
+            // it, so it belongs with the title.
+            //
+            // The title block used to sit in the opposite corner, which cost a
+            // second piece of glass and left the middle of the screen empty; a
+            // caption belongs on the panel, the way a museum label sits on the
+            // frame.
             root.spawn(panel(
                 18.0,
                 Node {
@@ -440,6 +484,71 @@ fn setup(mut commands: Commands, font: Res<UiFont>) {
                             12.0,
                             theme::TEXT_DIM,
                         ));
+                    });
+                // The replay, straight under the title: which step of how
+                // many on the left, speed on the right, the groove under both
+                // spanning the pane. A reading with a bar, not a control you
+                // can press — the transport is still the space bar — so it
+                // takes no handle of its own. It sat at the foot of this panel
+                // first, and read as the table's last row: same size, same
+                // colour, one rule above. Where the screen is in its replay is
+                // part of what it is, so it goes with the title; the dials stay
+                // next to the numbers they move, and the numbers come last.
+                block
+                    .spawn((
+                        TransportPlate,
+                        Node {
+                            flex_direction: FlexDirection::Column,
+                            align_self: AlignSelf::Stretch,
+                            row_gap: px(6.0),
+                            margin: UiRect::bottom(px(6.0)),
+                            // More air than the dials take under their last
+                            // button: the groove is a thin graphic, and 8 px
+                            // below it the rule reads as an underline to the
+                            // bar rather than as the end of the band.
+                            padding: UiRect::bottom(px(12.0)),
+                            border: UiRect::bottom(px(1.0)),
+                            ..default()
+                        },
+                        BorderColor::all(theme::GLASS_BORDER),
+                    ))
+                    .with_children(|bar| {
+                        bar.spawn(Node {
+                            width: percent(100.0),
+                            justify_content: JustifyContent::SpaceBetween,
+                            align_items: AlignItems::Center,
+                            ..default()
+                        })
+                        .with_children(|row| {
+                            // A notch under the readings: at 12.5 the English
+                            // "Traceback · 25/25" and "▶ 2×" met in the middle
+                            // of the pane and read as one run-on line, so these
+                            // two take the hint size instead.
+                            row.spawn(label(Slot::Phase, &text, 11.5, theme::WARM));
+                            row.spawn(label(Slot::Speed, &text, 11.5, theme::TEXT_DIM));
+                        });
+                        bar.spawn((
+                            Track,
+                            Node {
+                                width: percent(100.0),
+                                height: px(4.0),
+                                border_radius: BorderRadius::all(px(2.0)),
+                                ..default()
+                            },
+                            BackgroundColor(theme::TRACK),
+                        ))
+                        .with_children(|track| {
+                            track.spawn((
+                                Node {
+                                    width: percent(0.0),
+                                    height: percent(100.0),
+                                    border_radius: BorderRadius::all(px(2.0)),
+                                    ..default()
+                                },
+                                BackgroundColor(theme::ACCENT),
+                                BarFill,
+                            ));
+                        });
                     });
                 // The open scene's own dials, under the title and above the
                 // numbers they move. They used to ride in the transport pill at
@@ -491,58 +600,6 @@ fn setup(mut commands: Commands, font: Res<UiFont>) {
                     });
             });
 
-            // Transport bar, bottom centre: a single glass pill.
-            root.spawn(Node {
-                position_type: PositionType::Absolute,
-                bottom: px(40.0),
-                left: px(0.0),
-                width: percent(100.0),
-                justify_content: JustifyContent::Center,
-                ..default()
-            })
-            .with_children(|row| {
-                row.spawn((
-                    panel(
-                        20.0,
-                        Node {
-                            height: px(42.0),
-                            padding: UiRect::horizontal(px(20.0)),
-                            align_items: AlignItems::Center,
-                            column_gap: px(14.0),
-                            ..default()
-                        },
-                    ),
-                    TransportPlate,
-                    Visibility::Inherited,
-                ))
-                .with_children(|bar| {
-                    bar.spawn(label(Slot::Phase, &text, 13.0, theme::WARM));
-                    bar.spawn((
-                        Track,
-                        Node {
-                            width: px(280.0),
-                            height: px(4.0),
-                            border_radius: BorderRadius::all(px(2.0)),
-                            ..default()
-                        },
-                        BackgroundColor(theme::TRACK),
-                    ))
-                    .with_children(|track| {
-                        track.spawn((
-                            Node {
-                                width: percent(0.0),
-                                height: percent(100.0),
-                                border_radius: BorderRadius::all(px(2.0)),
-                                ..default()
-                            },
-                            BackgroundColor(theme::ACCENT),
-                            BarFill,
-                        ));
-                    });
-                    bar.spawn(label(Slot::Speed, &text, 13.0, theme::TEXT_DIM));
-                });
-            });
-
             // Lecturer line, between the result rows and the transport bar.
             root.spawn(Node {
                 position_type: PositionType::Absolute,
@@ -561,6 +618,12 @@ fn setup(mut commands: Commands, font: Res<UiFont>) {
             // hint refers to. Centred along the very bottom they read as a
             // footer to the picture, which they are not — they are a legend
             // for the controls.
+            //
+            // One string in one colour. `T 讲义` used to lead the line in the
+            // accent colour, on the argument that a newcomer wants the card
+            // before the key table; but a legend that prints its first item
+            // louder is not a legend, it is a heading with a tail — and on a
+            // still scene the bright word vanished while the rest stayed.
             root.spawn(Node {
                 position_type: PositionType::Absolute,
                 bottom: px(14.0),
@@ -571,7 +634,6 @@ fn setup(mut commands: Commands, font: Res<UiFont>) {
                 ..default()
             })
             .with_children(|row| {
-                row.spawn(label(Slot::HintLead, &text, 11.5, theme::ACCENT));
                 row.spawn(label(Slot::Hint, &text, 11.5, theme::TEXT_DIM));
             });
 
@@ -772,24 +834,19 @@ fn update(
     let dials = Dials::of(&demo, loc.lang);
     let toast_on = toast.0 > 0.0;
     let stats = stat_lines(&demo, tick, &loc);
-    let pause = if playback.playing {
-        loc.text(Key::Pause)
-    } else {
-        loc.text(Key::Play)
-    };
 
-    // The pill holds the transport and nothing else — the scene's dials moved
-    // into the statistics panel. A still scene has no transport, so the pill
-    // would be an empty capsule under the sentence and it goes too.
+    // The block holds the transport and nothing else — the scene's dials moved
+    // into the statistics panel. A still scene has no transport, so the block
+    // would be a rule over an empty row, and it goes too.
     let hold_nothing = still;
     let wanted = if hold_nothing {
-        Visibility::Hidden
+        Display::None
     } else {
-        Visibility::Inherited
+        Display::Flex
     };
-    for mut visibility in &mut plate {
-        if *visibility != wanted {
-            *visibility = wanted;
+    for mut node in &mut plate {
+        if node.display != wanted {
+            node.display = wanted;
         }
     }
 
@@ -802,26 +859,19 @@ fn update(
             Slot::Phase if still => String::new(),
             Slot::Phase => phase_text(&demo, tick, len, &loc),
             Slot::Speed if still => String::new(),
-            Slot::Speed => format!("{pause} · {}×", rate_text(playback.speed)),
+            Slot::Speed => speed_text(playback.playing, playback.speed),
             Slot::Hint => {
                 if toast_on {
                     loc.text(Key::ShotSaved).to_owned()
                 } else if gallery.open {
                     loc.text(Key::GalleryHint).to_owned()
                 } else {
-                    // Space and the arrows have nothing to move on a still
-                    // scene; `E` has nothing to step through on a scene with a
-                    // single example. The line is assembled from what is live,
-                    // so it never names a key that would do nothing.
-                    loc.hint(still, demo.example_count() > 1)
+                    // `E` has nothing to step through on a scene with a single
+                    // example. The line is assembled from what is live, so it
+                    // never names a key that would do nothing.
+                    loc.hint(demo.example_count() > 1)
                 }
             }
-            // Hidden while the toast or the gallery owns the row, and on a
-            // still scene: the dials are the only thing to do there and the
-            // buttons show it — a line pointing at them from the far corner
-            // was one more label for something already labelled.
-            Slot::HintLead if toast_on || gallery.open || still => String::new(),
-            Slot::HintLead => loc.text(Key::HintLead).to_owned(),
             Slot::Narration => demo.narration(tick, loc.lang),
             Slot::HelpTitle => loc.text(Key::HelpTitle).to_owned(),
             // Both cells come from the same keymap row, so a rebound key
@@ -872,7 +922,6 @@ fn update(
             Slot::Speed => theme::TEXT_DIM,
             Slot::Hint if toast_on => theme::WARM,
             Slot::Hint => theme::TEXT_DIM,
-            Slot::HintLead => theme::ACCENT,
             Slot::Narration => theme::TEXT,
             Slot::HelpTitle => theme::ACCENT,
             Slot::HelpKey(_) => theme::WARM,
@@ -1049,7 +1098,17 @@ mod tests {
         assert_eq!(rate_text(8.0), "8");
     }
 
-    /// The pill holds the transport and nothing else — the dials moved into
+    /// Only the running state carries a mark: `▶ 2×` while it plays, `2×` while
+    /// it is held. The absence of the mark is the reading for "stopped", so the
+    /// row does not spend a glyph — or a character of width — saying so.
+    #[test]
+    fn the_speed_line_marks_only_the_running_state() {
+        assert_eq!(speed_text(false, 2.0), "2×");
+        assert_eq!(speed_text(true, 2.0), "▶ 2×");
+        assert_eq!(speed_text(true, 0.5), "▶ 0.5×");
+    }
+
+    /// The block holds the transport and nothing else — the dials moved into
     /// the statistics panel — so every still scene hides it, whatever dials it
     /// has. `frames` is no longer the only one: the spectrum and the codon
     /// wheel are still too, and their dials are on the glass.
@@ -1144,11 +1203,14 @@ mod tests {
     #[test]
     fn the_hint_line_drops_the_key_a_scene_cannot_use() {
         let loc = loc(Lang::Zh);
-        assert!(loc.hint(false, true).contains("E 样例"));
-        assert!(!loc.hint(true, false).contains("E 样例"));
-        // A still scene loses the transport group as well, and keeps the rest.
-        assert!(!loc.hint(true, true).contains("空格"));
-        assert!(loc.hint(true, true).contains("E 样例"));
-        assert!(loc.hint(true, true).ends_with("G 画廊 · H 帮助"));
+        assert!(loc.hint(true).contains("E 样例"));
+        assert!(!loc.hint(false).contains("E 样例"));
+        // Every screen keeps the rest, and the same one starts the line.
+        assert!(loc.hint(true).starts_with("T 讲义"));
+        assert!(loc.hint(false).starts_with("T 讲义"));
+        assert!(loc.hint(true).ends_with("G 画廊 · H 帮助"));
+        // The transport keys are gone: the panel prints them where they apply.
+        assert!(!loc.hint(true).contains("空格"));
+        assert!(!loc.hint(false).contains("←"));
     }
 }

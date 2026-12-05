@@ -55,10 +55,12 @@ const HEIGHT: Phrase = Phrase::new("高度", "height");
 /// How far the tree hangs below the frame's heading line, in logical pixels.
 ///
 /// The statistics panel in the corner is taller than `MARGIN_TOP`: it carries
-/// the title, the example and the dials, and at 1600×900 its foot reaches
-/// y = 213, while the tree's first node sat at 228. The crown was drawn behind
-/// the glass. This is the gap that keeps it in front.
-const PANEL_CLEAR: f32 = 30.0;
+/// the title, the example, the dials and — since the transport moved up off the
+/// bottom of the window — the phase, the step counter and the groove. At
+/// 1600×900 its foot now reaches about y = 253, and the tree's first node sat
+/// too close: the crown was drawn behind the glass. This is the gap that keeps
+/// it in front.
+const PANEL_CLEAR: f32 = 72.0;
 /// Size of the current cluster list.
 const TAXA: Phrase = Phrase::new("物种", "taxa");
 /// The single cluster every merge leads to.

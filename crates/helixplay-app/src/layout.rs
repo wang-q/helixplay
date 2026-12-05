@@ -68,7 +68,11 @@ pub struct Outline(pub bool);
 const MARGIN_X: f32 = 30.0;
 /// Reserved at the top for the title block and the statistics panel.
 const MARGIN_TOP: f32 = 120.0;
-/// Reserved at the bottom for the narration line and the transport bar.
+/// Reserved at the bottom for the narration line.
+///
+/// The transport bar used to sit there too. It moved into the corner panel, so
+/// this is more than the sentence alone needs; the value is left alone rather
+/// than re-flowing fifty-one screens for a few pixels of air.
 const MARGIN_BOTTOM: f32 = 104.0;
 /// Baseline of the first heading, below the top of the safe area.
 const HEAD_INSET: f32 = 36.0;

@@ -40,7 +40,11 @@ const DRAWER_WIDTH: f32 = 380.0;
 /// Left and top offset, matching the title block it replaces.
 const MARGIN: f32 = 34.0;
 const TOP: f32 = 26.0;
-/// Kept clear of the transport pill and the narrator line.
+/// Kept clear of the narrator line.
+///
+/// The transport used to sit here as well; it moved into the corner panel, but
+/// the reserve stays — the drawer should not grow into the sentence's row, and
+/// the extra air at the foot costs nothing.
 const BOTTOM_RESERVE: f32 = 108.0;
 /// Footer height when there is room for the description.
 const FOOTER_TALL: f32 = 118.0;
