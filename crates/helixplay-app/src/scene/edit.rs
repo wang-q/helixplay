@@ -22,7 +22,7 @@ pub static META: Meta = Meta {
         "插入、删除、替换各记 1，右下角就是距离",
         "Insert, delete and replace cost 1; the corner is the distance",
     ),
-    sheet: crate::layout::Sheet::Stage,
+    template: crate::layout::Template::Figure,
     category: crate::scene::Category::Pairwise,
     aliases: &["edit", "edit-distance", "levenshtein"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3, HANDOUT_4],
@@ -38,26 +38,26 @@ const INSERTIONS: Phrase = Phrase::new("插入", "insertions");
 const DELETIONS: Phrase = Phrase::new("删除", "deletions");
 /// The question the screen answers, said before any cell is filled.
 const OPENING: Phrase = Phrase::new(
-    "问：插入、删除、替换各算一步，最少改几步？格子里记的就是步数",
-    "Q: insert, delete or substitute cost one step each — fewest steps? The boxes hold the counts",
+    "插入、删除、替换各算一步，最少要改几步？格子里记的就是这个数",
+    "Insert, delete and substitute cost one each: what is the fewest? The cells hold that number",
 );
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "同一个问题换个读法：插入、删除、替换各记 1 步，两条序列最少改几步？这个数就是编辑距离。",
-    "The same problem read another way: an insert, a delete or a substitution costs 1. Fewest edits between the sequences? That number is the edit distance.",
+    "同一个问题换一种读法：插入、删除、替换各计 1 步，两条序列最少改几步。这个数称为编辑距离（Levenshtein distance）。",
+    "The same problem read differently: insert, delete and substitute each cost one step, so how few edits separate two sequences? That number is the edit distance.",
 );
 /// The obvious idea, and the shift that breaks it.
 const HANDOUT_2: Phrase = Phrase::new(
-    "逐位对比是最直觉的办法，但开头少一个字母就全错：ATATATAT 对 TATATATA 逐位差 8，允许错位后只差 2。",
-    "Comparing letters in place is the obvious idea, but one missing letter at the front spoils all of it: ATATATAT against TATATATA differs in 8 positions, yet the edit distance is only 2.",
+    "逐位比较是最直觉的做法，但开头少一个字母就全错：ATATATAT 与 TATATATA 逐位差 8，允许错位后只差 2。",
+    "Comparing position by position is the obvious approach, and one missing letter at the start ruins it: ATATATAT against TATATATA differs in 8 places, and in 2 once shifting is allowed.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "递推和上一屏同一条，只是每格读作改几次：斜着保留或替换，横竖插一个或删一个。先填哪一格无所谓，按行按列结果一样。",
-    "Same recurrence as the last screen; each cell now counts edits: diagonal keeps or substitutes, horizontal and vertical insert or delete. Which cell you fill first does not matter - rows, columns or diagonals all end the same.",
+    "递推式与上一节相同，只是每格读作改几次：对角为保留或替换，横竖为插入或删除。填表顺序不影响结果，按行或按列皆可。",
+    "The recurrence is the one from the previous screen, read as a count of edits: a diagonal step keeps or substitutes, a horizontal or vertical step inserts or deletes. The order of filling does not matter.",
 );
 const HANDOUT_4: Phrase = Phrase::new(
-    "回溯完成后表下多出两行：排好的序列，空位画成 −。按空格播到底，先猜替换、删除各几次，再对右上角。",
-    "After traceback two rows appear below: the aligned sequences, gaps as −. Play to the end with Space, guess the substitutions and deletions first, then check the corner.",
+    "回溯完成后表下多出两行：对齐后的两条序列，空位记作 −。按空格播放到底，可先判断替换与删除各有几次，再与右下角核对。",
+    "Traceback adds two rows under the table: the two sequences as aligned, with gaps drawn as -. Play to the end, count the substitutions and deletions, then check against the corner.",
 );
 
 /// Edit-distance state: which example and its table.
@@ -167,6 +167,14 @@ impl Driver for State {
 
     fn revision(&self) -> u64 {
         self.revision
+    }
+
+    fn example_count(&self) -> usize {
+        EXAMPLES.len()
+    }
+
+    fn example_index(&self) -> usize {
+        self.index
     }
 
     fn next_example(&mut self) {

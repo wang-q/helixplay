@@ -60,7 +60,6 @@ pub struct Loc {
 /// [`Phrase`]s in the scene files.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Key {
-    Title,
     CategoryGeneticCode,
     CategoryBasics,
     CategoryMapping,
@@ -118,14 +117,19 @@ pub enum Key {
     Tick,
     Play,
     Pause,
-    Hint,
+    /// The keys that move the picture: space and the arrows.
+    ///
+    /// A still scene has no clock, so this group drops out of the line.
+    HintPlay,
+    /// `E 样例`, printed only where there is more than one to step through.
+    ///
+    /// A scene with a single example printed this too, until 2026-12-05: the
+    /// key did nothing there, and the line promised a move that could not
+    /// happen.
+    HintExample,
+    /// The keys that change the page rather than the picture.
+    HintTail,
     HintLead,
-    /// Bottom line of a still scene: there is no replay to operate, only dials.
-    HintDrag,
-    /// The same line when the scene's dials are buttons rather than sliders.
-    HintPress,
-    /// The rest of that line, once the transport keys are gone.
-    HintStill,
     GalleryTitle,
     NowPlaying,
     /// Marks the screen the app opens on, in the drawer's list.
@@ -159,7 +163,6 @@ impl Key {
     /// Chinese text.
     pub fn zh(self) -> &'static str {
         match self {
-            Key::Title => "HelixPlay",
             Key::CategoryGeneticCode => "遗传密码子",
             Key::CategoryBasics => "基础",
             Key::CategoryMapping => "图谱与重排",
@@ -217,13 +220,12 @@ impl Key {
             Key::Tick => "步",
             Key::Play => "播放",
             Key::Pause => "暂停",
-            Key::Hint => "空格 播放/暂停 · ←/→ 单步 · E 样例 · G 画廊 · H 帮助",
+            Key::HintPlay => "空格 播放/暂停 · ←/→ 单步",
+            Key::HintExample => "E 样例",
+            Key::HintTail => "G 画廊 · H 帮助",
             // The one key a newcomer needs first, printed brighter and ahead of
             // the rest of the line.
             Key::HintLead => "T 讲义",
-            Key::HintDrag => "拖动右端的滑块",
-            Key::HintPress => "点右端的按钮",
-            Key::HintStill => "T 讲义 · E 样例 · G 画廊 · H 帮助",
             Key::GalleryTitle => "画廊",
             Key::NowPlaying => "正在播放",
             Key::GalleryStart => "从这里开始",
@@ -255,7 +257,6 @@ impl Key {
     /// English text.
     pub fn en(self) -> &'static str {
         match self {
-            Key::Title => "HelixPlay",
             Key::CategoryGeneticCode => "Genetic code",
             Key::CategoryBasics => "Basics",
             Key::CategoryMapping => "Maps and reversals",
@@ -313,11 +314,10 @@ impl Key {
             Key::Tick => "step",
             Key::Play => "play",
             Key::Pause => "pause",
-            Key::Hint => "Space play/pause · ←/→ step · E example · G gallery · H help",
+            Key::HintPlay => "Space play/pause · ←/→ step",
+            Key::HintExample => "E example",
+            Key::HintTail => "G gallery · H help",
             Key::HintLead => "T handout",
-            Key::HintDrag => "drag the dials on the right",
-            Key::HintPress => "press the buttons on the right",
-            Key::HintStill => "T handout · E example · G gallery · H help",
             Key::GalleryTitle => "Gallery",
             Key::NowPlaying => "now playing",
             Key::GalleryStart => "start here",
@@ -367,6 +367,26 @@ impl Loc {
         }
     }
 
+    /// The hint line, assembled from the groups that are live on this screen.
+    ///
+    /// Two independent facts decide its length: a still scene has no clock, so
+    /// the transport group drops out; a scene with one example has nothing to
+    /// step through, and `E` drops out with it. Assembled rather than picked
+    /// from a table of variants — the old table had one variant per
+    /// combination and was already wrong about the second fact, offering
+    /// `E 样例` on the four scenes where the key does nothing.
+    pub fn hint(&self, still: bool, example: bool) -> String {
+        let mut parts = Vec::with_capacity(3);
+        if !still {
+            parts.push(self.text(Key::HintPlay));
+        }
+        if example {
+            parts.push(self.text(Key::HintExample));
+        }
+        parts.push(self.text(Key::HintTail));
+        parts.join(" · ")
+    }
+
     /// Flips between the two languages.
     pub fn toggle(&mut self) {
         self.lang = match self.lang {
@@ -382,7 +402,6 @@ mod tests {
 
     /// Every interface label must exist in both languages.
     const ALL: &[Key] = &[
-        Key::Title,
         Key::CategoryGeneticCode,
         Key::CategoryBasics,
         Key::CategoryMapping,
@@ -440,11 +459,10 @@ mod tests {
         Key::Tick,
         Key::Play,
         Key::Pause,
-        Key::Hint,
+        Key::HintPlay,
+        Key::HintExample,
+        Key::HintTail,
         Key::HintLead,
-        Key::HintDrag,
-        Key::HintPress,
-        Key::HintStill,
         Key::GalleryTitle,
         Key::NowPlaying,
         Key::GalleryStart,

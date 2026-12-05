@@ -14,7 +14,7 @@ use helixplay_core::cover::{self, Example, Stage, Step, Trace};
 use helixsvg::Anchor;
 
 use crate::cli::Options;
-use crate::layout::{Frame, Sheet};
+use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
@@ -23,7 +23,7 @@ use crate::theme;
 
 /// Three bands stacked on one axis, three footer lines under them, nothing in
 /// a rail: one picture across the canvas.
-const SHEET: Sheet = Sheet::Stage;
+const PAGE: Template = Template::Figure;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -31,7 +31,7 @@ pub static META: Meta = Meta {
     name: Phrase::new("测序覆盖", "Coverage"),
     subtitle: Phrase::new("撒多少条才看得全", "how many reads see it all"),
     tagline: Phrase::new("1 倍测序只看到三分之二", "one fold sees only two thirds"),
-    sheet: SHEET,
+    template: PAGE,
     category: Category::Survey,
     aliases: &["cover", "lander", "waterman", "sequencing", "shotgun"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
@@ -49,16 +49,16 @@ const COVERED: Phrase = Phrase::new("覆盖", "covered");
 const UNSEEN: Phrase = Phrase::new("空洞", "unseen");
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "前面每一屏都假设 read 已经在手上。它是从哪来的？测序仪在基因组上随机切一段、读几个碱基。六条这样的小段正好是这个基因组的一倍，每一处都该看过一遍。",
-    "Every screen so far assumes the reads are already in hand. Where do they come from? A sequencer cuts a genome at random and reads a few bases. Six such reads are exactly one copy of this genome - so every base should have been seen once.",
+    "前面各节假定 read 已经在手上。read 来自测序：基因组被随机打断成小段，读出一端的若干碱基。六条这样的小段合计等于基因组长度，即 1x 覆盖。",
+    "Earlier screens assume the reads exist. Sequencing breaks the genome at random and reads a stretch from one end; six such reads whose lengths add up to the genome give 1x coverage.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "错办法就在这一句里：总碱基数除以基因组长度，听着就是覆盖率。可起点是随机的，落在同一处的会重叠，落空的地方就一直空着。一倍深度下，三分之一的位置一次也没读到。",
-    "The wrong move hides in that sentence: total bases over genome length sounds like coverage. But starts are random - reads that land together overlap, and the gaps stay empty. At one fold, a third of the bases are never read.",
+    "常见的错误是把平均覆盖度当作每个位置都读到了。起点是随机的，同一位置可能被多次覆盖，也可能一次也没有；覆盖数服从泊松分布。1x 深度下约 37% 的位置一次也未读到。",
+    "The usual error takes average coverage to mean every position was read. Starts are random, so a position may be covered many times or never; the count is Poisson. At 1x, about 37% of the genome is not read at all.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "多深才够？三倍剩 5%，五倍剩 0.7%，八到十倍才算稳。测序项目都要报的那个「30×」不是行话，就是让 e 的负 c 次方小到可以忽略。",
-    "How deep is enough? Three fold leaves 5%, five fold 0.7%, eight to ten is safe. The '30x' every project quotes is not jargon - it is exp(-c) pushed down until it stops mattering.",
+    "需要多深？3x 缺失 5%，5x 缺失 0.7%，8 到 10x 才稳定。项目里常报的 30x 即令 e 的负 c 次方小到可以忽略的深度。",
+    "How deep is enough? 3x misses 5%, 5x misses 0.7%, and 8 to 10x is steady. The 30x a project reports is simply the depth at which e to the minus c is negligible.",
 );
 
 /// Width of the column of band names, and the gap it keeps to the row.
@@ -120,7 +120,7 @@ impl Board {
         // gutter is measured to that edge - measuring to the centre leaves the
         // names touching the first block, which is what `genome` did.
         let row_left = frame.left() + LABEL_GUTTER + LABEL_GAP;
-        let usable = (frame.canvas.max.x - row_left - 20.0).max(120.0);
+        let usable = (frame.main.max.x - row_left - 20.0).max(120.0);
         let step = usable / (genome as f32 + 0.5);
         let base_left = row_left + step * 0.5;
         let mark_y = frame.foot.strip + 44.0;
@@ -189,7 +189,7 @@ impl State {
         let window = Vec2::new(1600.0, 900.0);
         let example = cover::EXAMPLES[index];
         let board =
-            Board::compute(&Frame::of(window, SHEET), example.reads(), example.genome);
+            Board::compute(&Frame::of(window, PAGE), example.reads(), example.genome);
         Self {
             index,
             trace,
@@ -209,7 +209,7 @@ impl State {
         self.trace = cover::trace(self.example());
         let example = self.example();
         self.board = Board::compute(
-            &Frame::of(self.window, SHEET),
+            &Frame::of(self.window, PAGE),
             example.reads(),
             example.genome,
         );
@@ -378,6 +378,14 @@ impl Driver for State {
         self.revision
     }
 
+    fn example_count(&self) -> usize {
+        cover::EXAMPLES.len()
+    }
+
+    fn example_index(&self) -> usize {
+        self.index
+    }
+
     fn next_example(&mut self) {
         self.index = (self.index + 1) % cover::EXAMPLES.len();
         self.rebuild();
@@ -396,7 +404,7 @@ impl Driver for State {
         self.window = ctx.window;
         let example = self.example();
         self.board = Board::compute(
-            &Frame::of(ctx.window, SHEET),
+            &Frame::of(ctx.window, PAGE),
             example.reads(),
             example.genome,
         );
@@ -659,11 +667,11 @@ mod tests {
 
     #[test]
     fn the_three_bands_fit_the_window() {
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
         let board = Board::compute(&frame, 6, 36);
         let last = board.base_x(35);
         assert!(
-            last + board.step * 0.5 < frame.canvas.max.x,
+            last + board.step * 0.5 < frame.main.max.x,
             "{last} runs off"
         );
         assert!(
@@ -678,7 +686,7 @@ mod tests {
 
     #[test]
     fn every_read_strip_sits_on_the_reads_it_covers() {
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
         let board = Board::compute(&frame, 6, 36);
         let example = cover::EXAMPLES[0];
         let start = example.starts[0];

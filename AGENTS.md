@@ -111,7 +111,7 @@
 - `Gizmos::arrow_2d` 的箭头长度默认是**整条线长 / 10**：跨十格的长箭头会盖住数字，给
   `.with_tip_length(8.0)`，或者改画不跨格子的形状。线只有 1 px，靠调低 alpha 区分两条线
   在缩小后等于看不见——换线型（虚线段）比换 alpha 可靠。
-- 换零钱场景"线下方"只有一种含义：这个金额由哪个更小的金额凑出来。填表画候选、回溯画走过
+- 找零问题场景"线下方"只有一种含义：这个金额由哪个更小的金额凑出来。填表画候选、回溯画走过
   的，共用一处代码；不要改成在格子上方画箭头（会横穿一整排数字）。
 - 剪接屏那一步"跳"要画在那一行的下沿（`splice::jump_points`），不能画在格子中心的连线上：
   一条跨十几列的线会压掉整排数字。一次跳在结果行里也只占一列（`..`），因为它省掉的字母
@@ -145,7 +145,7 @@
 - 键盘沿 starwhirl 的套路，**别自创**：单键助记、方向键表"方向"、系统键管系统。
   空格播放/暂停、←/→ 单步（Shift 跳 10）、↑/↓ 调速、R 重播、G 画廊、E 换样例、
   L 中英、T 讲义、H 键位帮助、Tab 隐藏 HUD、F11 全屏、F12 截图、Esc 先关面板再退出。
-  画廊内：↑↓ 选择、Enter 打开、G/Esc 关闭。
+  画廊内：↑↓ 选择（标题也是行）、Enter 打开场景或在标题上展开/收起、G/Esc 关闭。
 - **起始速度是每屏的属性**（`Driver::speed`，默认 `playback::DEFAULT_SPEED` = 1 格/秒）：
   一拍要读一句话的屏用它，一拍只是表格多一格的屏覆写成 2–4 倍，一拍重排整张图的屏
   覆写成 0.5。值必须取自 `playback::SPEEDS` 这五档，否则 `cycle_speed` 查不到当前档、
@@ -168,7 +168,7 @@
   别再给启动路径加"看情况弹卡"的默认值——曾经有过（裸跑自动弹），代价是每次 `cargo run`
   都要多按一次 `Esc`，而卡片是模态的，不看内容的人会以为空格坏了。
 - **开场停住，先给问题**：`Playback::default()` 的 `playing` 是 `false`，裸跑停在 tick 0；
-  默认场景是换零钱（`Scene::ENTRY`，`Demo::new` 的 `unwrap_or`），不是最难的比对屏。tick 0 的旁白先说这一屏
+  默认场景是找零问题（`Scene::ENTRY`，`Demo::new` 的 `unwrap_or`），不是最难的比对屏。tick 0 的旁白先说这一屏
   在解决什么（各场景的 `OPENING`，dp 是 `IDEA_STATE`），再进入逐格解释。别把启动路径改回
   "自动播放"——照相机一开就动，新人还没看清是什么，结果已经出来了。
 - 底部提示行分两段：`T 讲义` 用 `ACCENT` 打头，其余键位 `TEXT_DIM`。加键位时往第二段里加，
@@ -200,6 +200,10 @@
   看起来完全没反应（`--gallery` 截图也验不出来，因为抽屉本来就是开的）。
 - 画廊是参考项目 starwhirl 的左侧抽屉（380 宽、52 头部、34 行、footer 预览），尺寸在
   `gallery::Drawer::fit`，样式常量在文件头；不要改回居中弹窗，也不要自己另算一套行高。
+- **画廊一次只展开一类（手风琴）**：开抽屉时展开的是当前场景那一类。标记用 ASCII 的
+  `+ / -`，别换 `▸` 之类——字体子集里没有就是方块。标题必须也是可选行，否则收起的类别
+  键盘永远打不开。收起的场景行用 `Display::None` 隐藏，节点仍是启动时一次 spawn 出来的，
+  位置由 `offset_of(row, expanded)` 算；别再维护第二份"可见列表"。
 - 面板挂 `render::GlassSurface` 才有毛玻璃；填充 alpha 用 `theme::GLASS_ALPHA` 原值，
   别再走 `linear_alpha`，否则合成 pass 拿到的模糊强度会被压到 18%。
 - **阅读面例外**：讲义卡与帮助卡正文多、又盖住画面，用 `hud::reading_panel`（填充 0.96）。
@@ -252,8 +256,8 @@ cargo run -p helixplay-app                                  # 打开查看器
 cargo run -p helixplay-app -- --windowed --scene tree        # 树场景，窗口模式
 cargo run -p helixplay-app -- --screenshot shots/a.png --tick 45 --scene align
 cargo run -p helixplay-app -- --screenshot shots/b.png --tick 45 --scene align --turn 1 --example dna-indel
-cargo run -p helixplay-app -- --scene dp --windowed             # 动态编程（最小表）
-cargo run -p helixplay-app -- --scene change --windowed          # 换零钱（一维 DP）
+cargo run -p helixplay-app -- --scene dp --windowed             # 动态规划（最小表）
+cargo run -p helixplay-app -- --scene change --windowed          # 找零问题（一维 DP）
 cargo run -p helixplay-app -- --scene tour --windowed            # 曼哈顿游客（网格最长路）
 cargo run -p helixplay-app -- --gallery --screenshot shots/g.png  # 画廊
 cargo run -p helixplay-app -- --handout --screenshot shots/h.png  # 讲义卡
@@ -280,7 +284,7 @@ trunk serve                                                  # 网页版热重�
 ## 文档维护
 
 - 只写一处：架构决策与目录归属在 `docs/ARCHITECTURE.md`，运行与操作在 `README.md`，
-  教学内容（编辑距离 / 动态编程）在 `docs/BASICS.md`，参考文献与章节映射在
+  教学内容（编辑距离 / 动态规划）在 `docs/BASICS.md`，参考文献与章节映射在
   `docs/REFERENCE.md`，**当前状态与下一轮优先级在 `docs/HANDOFF.md`**，`docs/STATUS.md`
   只是一次性交付快照（不再滚），踩过的坑与验收判据在 `docs/LESSONS.md`，本文件只写规则。
 - 修完一个"看起来能跑但结果是错的"缺陷、或量出一条新判据之后，往 `docs/LESSONS.md` 加一条：

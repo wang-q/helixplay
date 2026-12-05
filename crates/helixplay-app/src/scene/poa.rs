@@ -16,7 +16,7 @@ use helixplay_core::poa::{self, EXAMPLES, Move, PoaGraph, PoaTrace, WalkStep};
 use helixsvg::Anchor;
 
 use crate::cli::Options;
-use crate::layout::{Frame, Sheet};
+use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
@@ -26,12 +26,12 @@ use crate::theme;
 /// One picture across the width: the graph over the table, and the consensus
 /// line under the graph once the table steps aside. Nothing lives in a footer,
 /// so the whole canvas belongs to the picture.
-const SHEET: Sheet = Sheet::Stage;
+const PAGE: Template = Template::Figure;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
     scene: Scene::Poa,
-    name: Phrase::new("部分序比对", "Partial order"),
+    name: Phrase::new("部分顺序比对", "Partial-order alignment"),
     subtitle: Phrase::new(
         "多序列比对 · 空位不必选",
         "Multiple alignment · no column to pick",
@@ -40,7 +40,7 @@ pub static META: Meta = Meta {
         "同一堆序列写成一张图，没有几十条并列的表",
         "One graph for the reads, instead of dozens of tied tables",
     ),
-    sheet: SHEET,
+    template: PAGE,
     category: Category::Multiple,
     aliases: &["poa", "partial", "order", "graph"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3, HANDOUT_4],
@@ -48,8 +48,8 @@ pub static META: Meta = Meta {
 
 /// The question, asked before the first cell.
 const OPENING: Phrase = Phrase::new(
-    "问：同一对序列，空位放哪儿都同分，表只能挑一条——能不能把两条路都留着？",
-    "Q: every placement of the gaps scores the same and a table must pick one — can the picture keep both?",
+    "同一对序列空位放哪都同分，表只能挑一条：能不能把两条路都留下？",
+    "One pair scores the same wherever the gaps fall, and the table must choose one path: can both be kept?",
 );
 /// A cell on a node with one predecessor.
 const CELL_ONE: Phrase = Phrase::new("前驱 1 个", "1 predecessor");
@@ -88,20 +88,20 @@ const TIES: Phrase = Phrase::new("并列最优", "ties");
 const WEIGHT: Phrase = Phrase::new("共识权重", "consensus");
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "同一对序列，空位插在哪儿都同分：这一对里有七十条并列最优。压成行列表就得挑一条，后面的每条序列都对着这个任意选择排。",
-    "For one pair, every placement of the gaps scores the same: seventy alignments tie here. A flattened table must pick one, and every later sequence is aligned against that arbitrary choice.",
+    "同一对序列，空位插在何处往往同分：这里的样例中有七十条并列最优。若压成行列表就必须选一条，其后的每条序列都对着这个任意选择比对。",
+    "For one pair of sequences, where the gaps fall often scores the same: the example here has seventy equally optimal alignments. Flattening them into rows forces a choice, and every later sequence is aligned to that arbitrary one.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "图不挑：一个节点是一个碱基，一条边是一步前后，一个节点可以有多个前驱。边上的数是被几条序列走过，所以两条支路同时留在图里。",
-    "The graph does not pick. A node is a base, an edge is one step forward, and a node may have several predecessors. The number on an edge is how many sequences cross it, so both branches stay in the picture.",
+    "图不选：一个节点是一个碱基，一条边是一步相邻，一个节点可以有多个前驱。边上的数字为经过它的序列条数，因此两条支路同时保留在图中。",
+    "A graph chooses nothing: a node is a base, an edge is one step of adjacency, and a node may have several predecessors. Each edge counts the sequences that pass through it, so both branches stay in the graph.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "填表几乎没变：行不再是序列的位置，而是节点的拓扑序；斜和左要试每个前驱，上仍然只有一个邻居——序列多出来的那个碱基。",
-    "The table barely changes. A row is no longer a position but a node in topological order; diagonal and left try every predecessor, while up still has one neighbour, the query base left over.",
+    "填表几乎不变：行不再是序列的位置，而是节点的拓扑序；对角与左步需对每个前驱取最大，上步仍只有一个邻居——该序列多出的那个碱基。",
+    "Filling the table hardly changes: rows are topological order, not sequence position; the diagonal and left moves maximise over all predecessors, and the up move still has one neighbour, the extra base of that sequence.",
 );
 const HANDOUT_4: Phrase = Phrase::new(
-    "先猜共识会走哪条支路，再按 → 走到底。每个节点的分是最好那条入边换来的；分最高的路未必最长，只是被最多序列走过。",
-    "Guess which branch the consensus takes, then press → to the end. Each node scores what its best incoming edge carries; the top path need not be the longest, only the busiest.",
+    "按 → 走到底，可先判断共识路径走哪条支路。每个节点的得分为最优入边所带来；得分最高的路径未必最长，只是被最多序列经过。",
+    "Step to the end with → and decide which branch the consensus takes. A node's score comes from its best incoming edge; the highest-scoring path is not necessarily the longest, only the one most sequences follow.",
 );
 
 /// Scene state: which example, its trace, and the cell fill order.
@@ -122,7 +122,7 @@ impl State {
     pub fn new(_options: &Options) -> Self {
         let trace = EXAMPLES[0].trace();
         let layout = PoaLayout::compute(
-            &Frame::of(Vec2::new(1600.0, 900.0), SHEET),
+            &Frame::of(Vec2::new(1600.0, 900.0), PAGE),
             trace.rows,
             trace.cols(),
             trace.graphs.last().map_or(1, PoaGraph::node_count),
@@ -149,7 +149,7 @@ impl State {
     fn rebuild(&mut self, window: Vec2) {
         self.trace = self.example().trace();
         self.layout = PoaLayout::compute(
-            &Frame::of(window, SHEET),
+            &Frame::of(window, PAGE),
             self.trace.rows,
             self.trace.cols(),
             self.trace.graphs.last().map_or(1, PoaGraph::node_count),
@@ -273,6 +273,14 @@ impl Driver for State {
         self.revision
     }
 
+    fn example_count(&self) -> usize {
+        EXAMPLES.len()
+    }
+
+    fn example_index(&self) -> usize {
+        self.index
+    }
+
     fn next_example(&mut self) {
         self.index = (self.index + 1) % EXAMPLES.len();
         self.rebuild(Vec2::new(1600.0, 900.0));
@@ -290,7 +298,7 @@ impl Driver for State {
     fn build(&mut self, ctx: &mut BuildCtx) {
         let final_nodes = self.trace.graphs.last().map_or(1, PoaGraph::node_count);
         self.layout = PoaLayout::compute(
-            &Frame::of(ctx.window, SHEET),
+            &Frame::of(ctx.window, PAGE),
             self.trace.rows,
             self.trace.cols(),
             final_nodes,
@@ -504,7 +512,7 @@ pub struct PoaLayout {
 
 impl Default for PoaLayout {
     fn default() -> Self {
-        Self::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET), 13, 13, 17)
+        Self::compute(&Frame::of(Vec2::new(1600.0, 900.0), PAGE), 13, 13, 17)
     }
 }
 
@@ -517,7 +525,7 @@ impl PoaLayout {
     /// ones with a third of the screen empty under them. Thirteen rows is what
     /// sets the cell size here; the columns only follow.
     pub fn compute(frame: &Frame, rows: usize, cols: usize, final_nodes: usize) -> Self {
-        let canvas = frame.canvas;
+        let canvas = frame.main;
         let rows = rows.max(1);
         let cols = cols.max(1);
         let avail_w = (canvas.width() - 120.0).max(200.0);
@@ -1237,7 +1245,7 @@ mod tests {
     }
 
     fn frame() -> Frame {
-        Frame::of(Vec2::new(1600.0, 900.0), SHEET)
+        Frame::of(Vec2::new(1600.0, 900.0), PAGE)
     }
 
     #[test]
@@ -1247,15 +1255,15 @@ mod tests {
         let left = layout.left - layout.cell;
         let right = layout.left + layout.cols as f32 * layout.cell;
         let bottom = layout.top - layout.rows as f32 * layout.cell;
-        assert!(left > frame.canvas.min.x, "gutter off screen: {left}");
-        assert!(right < frame.canvas.max.x, "table off screen: {right}");
-        assert!(bottom > frame.canvas.min.y, "table under the canvas");
+        assert!(left > frame.main.min.x, "gutter off screen: {left}");
+        assert!(right < frame.main.max.x, "table off screen: {right}");
+        assert!(bottom > frame.main.min.y, "table under the canvas");
         // The block is centred in the canvas: the graph sits in the band over
         // the table, and neither reaches past the canvas' edges.
         assert!(layout.top < frame.head, "table starts under the heading");
         assert!(layout.baseline > layout.top, "graph sits over the table");
         assert!(
-            layout.baseline + layout.node * 1.4 < frame.canvas.max.y,
+            layout.baseline + layout.node * 1.4 < frame.main.max.y,
             "the arcs hit the top of the canvas"
         );
     }
@@ -1284,8 +1292,8 @@ mod tests {
         );
         let first = layout.node_pos(0, 17, true).x - layout.node_at(true) * 0.5;
         let last = layout.node_pos(16, 17, true).x + layout.node_at(true) * 0.5;
-        assert!(first > frame.canvas.min.x, "first node off screen: {first}");
-        assert!(last < frame.canvas.max.x, "last node off screen: {last}");
+        assert!(first > frame.main.min.x, "first node off screen: {first}");
+        assert!(last < frame.main.max.x, "last node off screen: {last}");
         // The consensus thread hangs under the boxes and the line under the
         // thread: 40 px of daylight between them, so the two never touch.
         let thread = layout.baseline_at(true) - layout.node_at(true) * 0.78;
@@ -1295,7 +1303,7 @@ mod tests {
             layout.caption_y
         );
         assert!(
-            layout.caption_y > frame.canvas.min.y,
+            layout.caption_y > frame.main.min.y,
             "caption under the canvas"
         );
     }

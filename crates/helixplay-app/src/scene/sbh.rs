@@ -28,7 +28,7 @@ use helixplay_core::sbh::{self, SbhTrace};
 use helixsvg::Anchor;
 
 use crate::cli::Options;
-use crate::layout::{Frame, Sheet};
+use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
 use crate::scene::{
@@ -39,18 +39,18 @@ use crate::theme;
 
 /// One line of boxes with arcs above it and the assembled string under them:
 /// one picture, no footer of its own, so the canvas is the whole room.
-const SHEET: Sheet = Sheet::Stage;
+const PAGE: Template = Template::Figure;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
     scene: Scene::Sbh,
-    name: Phrase::new("测序拼接", "Shotgun assembly"),
-    subtitle: Phrase::new("测序拼接 · 读串拼回基因组", "Assembly · reads to a genome"),
+    name: Phrase::new("最短超串", "Shortest superstring"),
+    subtitle: Phrase::new("最短超串 · 读串拼回基因组", "Assembly · reads to a genome"),
     tagline: Phrase::new(
         "一堆短串，拼回原来那条链",
         "A pile of short reads: what was the strand?",
     ),
-    sheet: SHEET,
+    template: PAGE,
     category: Category::Mapping,
     aliases: &["sbh", "assembly", "euler", "reads"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
@@ -58,13 +58,13 @@ pub static META: Meta = Meta {
 
 /// The question, asked before any motion: reads as edges.
 const OPENING: Phrase = Phrase::new(
-    "问：芯片只报出一堆短串，原来的基因组是什么？每条读串变成一条边，两端是它前后的碱基",
-    "Q: the chip reported only short reads — what was the genome? Each read becomes an edge, its head at one end and its tail at the other",
+    "芯片只报出一堆短串，原来的基因组是什么？每条读串变成一条边：前两个碱基连到后两个",
+    "The array reports short reads with the order lost: what was the genome? Each read becomes an edge from its first two bases to its last two",
 );
 /// The same question, with the reads as vertices instead.
 const OPENING_POINTS: Phrase = Phrase::new(
-    "问：换成每读串一个点、重叠才连一条线，这条“每点过一遭”的路好找吗？它是哈密尔顿路，不比最短超串容易",
-    "Q: now give every read its own vertex and join the ones that overlap — is a path through every vertex once any easier? It is Hamiltonian, as hard as the superstring",
+    "每读串一个点、重叠才连一条线，这条每点过一遭的路好找吗？它是哈密尔顿路",
+    "A vertex per read and an edge per overlap: is the path through every vertex once easy to find? It is Hamiltonian",
 );
 /// One edge crossed, the string starting from it.
 const FIRST_EDGE: Phrase = Phrase::new(
@@ -88,8 +88,8 @@ const DONE_MANY: Phrase = Phrase::new(
 );
 /// The skeleton's opening: the same graph, asked about its shape.
 const OPENING_RUNS: Phrase = Phrase::new(
-    "问：不看这一条串怎么走，只看这张图的形状——哪些地方没得选，哪些地方有岔口？",
-    "Q: forget the walk for a moment and look at the shape of the graph — where is there no choice, and where does it split?",
+    "不看这一条串怎么走，只看图的形状：哪些地方没得选，哪些地方有岔口？",
+    "Not the route but the shape of the graph: where is there no choice, and where does it branch?",
 );
 
 /// Reads on the table.
@@ -124,16 +124,16 @@ const CONTIGS: Phrase = Phrase::new("段", "runs");
 const JUNCTIONS: Phrase = Phrase::new("岔口", "junctions");
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "测序把基因组打成很多短串，芯片只报出这些短串本身，顺序全丢了。要还原的是最短的、能把它们全包进去的那条串——最短超串问题，NP-hard。",
-    "Sequencing shreds the genome into short reads, and the chip reports only the reads themselves, in no order. The genome is the shortest string holding them all — NP-hard.",
+    "测序把基因组打断成大量短串，芯片只报告这些短串本身，顺序全部丢失。要恢复的是包含全部短串的最短字符串，即最短超串问题（NP-hard）。",
+    "Sequencing breaks a genome into short reads, and the array reports the reads themselves with their order lost. What must be recovered is the shortest string containing them all: the shortest superstring problem, which is NP-hard.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "最直白的图是读串当点、重叠连边：一条每点只过一遭的路，哈密尔顿路，一样难。控制条上的「顶点」换成读串当边、前后缀当点，同一条路就成了欧拉路径。",
-    "The obvious graph makes each read a vertex, joined where they overlap: a path through every vertex once, which is Hamiltonian and just as hard. The vertex button makes reads edges, and the same path becomes an Euler walk.",
+    "最直接的图以读长为点、重叠为边：一条经过每个点一次的路即哈密尔顿路径，同样困难。控制条的顶点改为以读长为边、前后缀为点后，同一条路成为欧拉路径。",
+    "The direct graph makes reads the vertices and overlaps the edges: a path through each vertex once is Hamiltonian, and just as hard. Switching the dial to reads-as-edges and prefixes as vertices turns the same path into an Eulerian one.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "按 → 每条读走一步：箭头亮起，底下的串长一个碱基。第三组有两条欧拉路径，两个答案都成立——重复序列让拼装不唯一，换「走法」看另一条。",
-    "Press → once per read: an arrow lights up and the string gains one base. The third set has two Euler paths, so both genomes are valid — repeats make assembly ambiguous. Switch walks in the bar.",
+    "按 → 每条 read 前进一步：箭头亮起，下方的串延长一个碱基。第三组有两条欧拉路径，两个答案都成立——重复序列使拼装不唯一，切换走法可查看另一条。",
+    "Each → advances one read: the arrow lights and the string below grows by a base. The third example admits two Eulerian paths and both answers are correct; repeats make the assembly non-unique, and the other path is one setting away.",
 );
 
 /// Which graph is on screen.
@@ -593,6 +593,14 @@ impl Driver for State {
         self.revision
     }
 
+    fn example_count(&self) -> usize {
+        sbh::EXAMPLES.len()
+    }
+
+    fn example_index(&self) -> usize {
+        self.index
+    }
+
     fn next_example(&mut self) {
         self.index = (self.index + 1) % sbh::EXAMPLES.len();
         self.reload();
@@ -659,7 +667,7 @@ impl Driver for State {
 
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.layout = SbhLayout::compute(
-            &Frame::of(ctx.window, SHEET),
+            &Frame::of(ctx.window, PAGE),
             &self.picture,
             self.trace.edges().len() + self.trace.stride(),
         );
@@ -709,7 +717,7 @@ impl Default for SbhLayout {
     fn default() -> Self {
         let trace = sbh::EXAMPLES[0].trace();
         let picture = Picture::build(&trace, View::Edges);
-        Self::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET), &picture, 10)
+        Self::compute(&Frame::of(Vec2::new(1600.0, 900.0), PAGE), &picture, 10)
     }
 }
 
@@ -743,7 +751,7 @@ impl SbhLayout {
     /// the line at a fixed height left a hand's width of nothing above the
     /// tallest bow and a different one under the string.
     pub fn compute(frame: &Frame, picture: &Picture, chars: usize) -> Self {
-        let canvas = frame.canvas;
+        let canvas = frame.main;
         let nodes = picture.node_count();
         let span = (canvas.width() * 0.68).clamp(320.0, 1040.0);
         let node_step = if nodes > 1 {
@@ -1198,7 +1206,7 @@ mod tests {
 
     #[test]
     fn the_nodes_fit_inside_the_canvas() {
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
         for entry in sbh::EXAMPLES {
             let trace = entry.trace();
             for view in [View::Edges, View::Vertices] {
@@ -1212,12 +1220,12 @@ mod tests {
                 let first = layout.node_pos(0).x - layout.node.x * 0.5;
                 let last = layout.node_pos(nodes - 1).x + layout.node.x * 0.5;
                 assert!(
-                    first >= frame.canvas.min.x,
+                    first >= frame.main.min.x,
                     "{} {view:?} off the left",
                     entry.id
                 );
                 assert!(
-                    last <= frame.canvas.max.x,
+                    last <= frame.main.max.x,
                     "{} {view:?} off the right",
                     entry.id
                 );
@@ -1232,8 +1240,8 @@ mod tests {
                 }
                 let top = layout.node_y + reach;
                 let bottom = layout.string_y - STRING_TAIL;
-                assert!(top < frame.canvas.max.y, "{} {view:?}", entry.id);
-                assert!(bottom > frame.canvas.min.y, "{} {view:?}", entry.id);
+                assert!(top < frame.main.max.y, "{} {view:?}", entry.id);
+                assert!(bottom > frame.main.min.y, "{} {view:?}", entry.id);
             }
         }
     }

@@ -11,7 +11,7 @@ use helixplay_core::msa::{EXAMPLES, MsaTrace};
 use helixsvg::Anchor;
 
 use crate::cli::Options;
-use crate::layout::{Frame, Sheet};
+use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Demo, Driver, Meta, Phase, Scene, ViewMarker};
@@ -19,7 +19,7 @@ use crate::textgfx::{self, Face, Run};
 use crate::theme;
 
 /// One block of letters and the mark row under it: a stage.
-const SHEET: Sheet = Sheet::Stage;
+const PAGE: Template = Template::Figure;
 
 /// Width reserved at the right for the statistics panel: a twelve-column block
 /// would otherwise run under it.
@@ -37,7 +37,7 @@ pub static META: Meta = Meta {
         "已并好的一块按整体参与下一次比对",
         "A finished block is aligned as a whole, not row by row",
     ),
-    sheet: SHEET,
+    template: PAGE,
     category: crate::scene::Category::Multiple,
     aliases: &["msa", "multiple", "multi"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
@@ -56,26 +56,26 @@ const MARKS: Phrase = Phrase::new("保守", "same");
 
 /// The question, asked before the first merge.
 const OPENING: Phrase = Phrase::new(
-    "问：几条序列怎么排成一张表？先并最像的两块，再把已并好的块当一整块继续并",
-    "Q: how do several sequences become one table? Merge the closest pair, then align that block as one",
+    "几条序列怎么排成一张表？先并最像的两块，再把已并好的块当作整体继续并",
+    "How do several sequences become one table? Merge the closest pair, then treat the merged block as a whole",
 );
 /// Closing sentence once every column has been read.
 const DONE: Phrase = Phrase::new(
-    "只有全同的列能直接横向比较，其余列是空位造成的错位",
-    "only columns where every row agrees can be compared across; the rest are gap-induced shifts",
+    "全同的列可直接横向比较；其余列要先分清是替换还是空位，再逐行看",
+    "identical columns compare directly across rows; elsewhere tell substitution from gap before reading down",
 );
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "两条比对只要一张表。四五条要排在一起，难的就不是算法而是列：一条序列插了一个空位，它上下每一行都得跟着插，否则后面的列全错开。",
-    "Two sequences need one table. Four or five need columns: when one sequence takes a gap, every other row has to take one too, or every column after it shifts.",
+    "两条序列的比对只需一张表；四、五条要排在一起时，难点不在打分而在列：一条序列插入一个空位，其余各行都须在同一位置插入，否则其后的列全部错位。",
+    "Aligning two sequences needs one table; four or five together are hard not because of scoring but because of columns. Insert a gap in one sequence and every other row needs one at the same place, or everything after it shifts.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "做法分两步：先用两两得分定一棵引导树，谁先并由它决定；再按树的顺序两两合并，已并好的一块按整体参与比对，不再往中间插行。",
-    "Two steps: pairwise scores give a guide tree that settles the merge order; then blocks merge in that order, and a finished block takes part as a whole instead of rows being spliced into it.",
+    "做法分两步：先由两两得分构造一棵引导树，其拓扑决定合并顺序；再按该顺序两两合并。空位一旦放下就不再改动，已合并的块作为整体参与下一次比对。",
+    "Two steps: build a guide tree from pairwise scores, whose topology fixes the order of merges; then merge in that order. Once a gap is placed it is never moved, and each finished block enters the next alignment as a whole.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "先猜最后那行星号在数什么，再按 → 逐列读到头。它是每列一条：这一列所有行都相同才点亮。多序列比对的结论只在这些列上成立。",
-    "Guess what the stars under the block count, then press → to read to the end. One star per column, lit only when every row agrees. A multiple alignment only supports conclusions on those columns.",
+    "末行的星号标记完全保守的列：该列所有行字母相同才标出。这些列才是各行可以直接对齐比较的位置。",
+    "The asterisks in the last row mark fully conserved columns, where every row holds the same letter. Those are the columns the rows can be compared at directly.",
 );
 
 /// Multiple-alignment state: which example, its trace, and where the block sits.
@@ -93,7 +93,7 @@ impl State {
         let trace = EXAMPLES[0].trace(Default::default());
         let window = Vec2::new(1600.0, 900.0);
         let layout = MsaLayout::compute(
-            &Frame::of(window, SHEET),
+            &Frame::of(window, PAGE),
             trace.names.len(),
             trace.columns,
         );
@@ -115,7 +115,7 @@ impl State {
     fn rebuild(&mut self) {
         self.trace = self.example().trace(Default::default());
         self.layout = MsaLayout::compute(
-            &Frame::of(self.window, SHEET),
+            &Frame::of(self.window, PAGE),
             self.trace.names.len(),
             self.trace.columns,
         );
@@ -195,6 +195,14 @@ impl Driver for State {
         self.revision
     }
 
+    fn example_count(&self) -> usize {
+        EXAMPLES.len()
+    }
+
+    fn example_index(&self) -> usize {
+        self.index
+    }
+
     fn next_example(&mut self) {
         self.index = (self.index + 1) % EXAMPLES.len();
         self.rebuild();
@@ -212,7 +220,7 @@ impl Driver for State {
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.window = ctx.window;
         self.layout = MsaLayout::compute(
-            &Frame::of(ctx.window, SHEET),
+            &Frame::of(ctx.window, PAGE),
             self.trace.names.len(),
             self.trace.columns,
         );
@@ -319,7 +327,7 @@ pub struct MsaLayout {
 
 impl Default for MsaLayout {
     fn default() -> Self {
-        Self::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET), 3, 12)
+        Self::compute(&Frame::of(Vec2::new(1600.0, 900.0), PAGE), 3, 12)
     }
 }
 
@@ -331,7 +339,7 @@ impl MsaLayout {
     /// is left of the statistics panel, and that bound is what stops a wide
     /// block from running under it.
     pub fn compute(frame: &Frame, rows: usize, cols: usize) -> Self {
-        let canvas = frame.canvas;
+        let canvas = frame.main;
         // Half the page, less the column the statistics panel keeps: the block
         // is centred, so this is how far its edge may reach.
         let half = (frame.safe.max.x - PANEL_CLEARANCE).max(120.0);
@@ -619,7 +627,7 @@ mod tests {
 
     #[test]
     fn the_block_fits_the_window() {
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
         let layout = MsaLayout::compute(&frame, 4, 14);
         let right = layout.left + layout.cols as f32 * layout.cell;
         let bottom = layout.top - layout.rows as f32 * layout.cell;
@@ -638,8 +646,8 @@ mod tests {
     /// row taller than it is drawn would push the whole block up by half a cell.
     #[test]
     fn the_block_sits_centred_in_the_canvas() {
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
-        let middle = frame.canvas.center().y;
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
+        let middle = frame.main.center().y;
         for rows in [3, 4, 5] {
             let layout = MsaLayout::compute(&frame, rows, 11);
             let centre = (layout.top + layout.mark_pos(0).y) * 0.5;
@@ -653,7 +661,7 @@ mod tests {
     #[test]
     fn columns_stay_in_order_and_rows_go_down() {
         let layout =
-            MsaLayout::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET), 4, 12);
+            MsaLayout::compute(&Frame::of(Vec2::new(1600.0, 900.0), PAGE), 4, 12);
         assert!(layout.cell_center(0, 1).x > layout.cell_center(0, 0).x);
         assert!(layout.cell_center(1, 0).y < layout.cell_center(0, 0).y);
         assert!((layout.mark_pos(3).y - (layout.top - 4.6 * layout.cell)).abs() < 1e-3);

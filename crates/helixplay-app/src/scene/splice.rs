@@ -26,7 +26,7 @@ pub static META: Meta = Meta {
         "内含子不是空位：GT 到 AG 才是路",
         "An intron is a jump between GT and AG, not a gap",
     ),
-    sheet: crate::layout::Sheet::Stage,
+    template: crate::layout::Template::Figure,
     category: crate::scene::Category::Pairwise,
     aliases: &["splice", "intron", "exon"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
@@ -54,8 +54,8 @@ const LETTERS: Phrase = Phrase::new("字母", "letters");
 const TIMES: Phrase = Phrase::new("次", "times");
 /// The question the screen answers, said before any cell is filled.
 const OPENING: Phrase = Phrase::new(
-    "问：cDNA 里两段外显子挨着，基因组里却隔着一整段内含子——什么动作能跨过去？",
-    "Q: in the cDNA the two exons touch; in the genome an intron sits between them. Which move crosses it?",
+    "cDNA 里两段外显子相邻，基因组里却隔着一整段内含子：什么动作能跨过去？",
+    "Two exons adjacent in the cDNA sit an intron apart in the genome: what move crosses it?",
 );
 /// Border cells of a local table.
 const START: Phrase =
@@ -85,16 +85,16 @@ const DONE_SPLICE: Phrase = Phrase::new(
 );
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "基因在基因组里被内含子切碎，转录后拼成 cDNA。把 cDNA 放回基因组，才知道外显子在哪一段——注释、判断剪接位点上的变异，都从这一步开始。",
-    "A gene is cut into pieces by introns and spliced into cDNA. Putting the cDNA back onto the genome is how the exons get located - annotation and splice-site variants both start here.",
+    "基因在基因组中被内含子分隔，转录后拼接为 cDNA。把 cDNA 比对回基因组，才能确定外显子的位置——注释与剪接位点变异的判读都由此开始。",
+    "A gene is interrupted by introns and spliced into cDNA after transcription. Aligning that cDNA back to the genome is how exon boundaries are located, and where annotation and splice-site variant calling begin.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "普通比对按列收空位的钱。内含子按长度付款，真实的有几千个字母，于是局部比对只报最长的那一段外显子。BLAST 给你一块，不是基因。",
-    "A plain alignment charges for a gap per column. An intron is paid by its length - thousands of letters in a real gene - so a local alignment reports the longest exon only. BLAST hands you a fragment, not a gene.",
+    "普通比对按列计算空位罚分。内含子按长度计罚，实际长度可达数千碱基，因此局部比对往往只报告最长的一段外显子，其余外显子要另列；BLAST 的最高分命中通常只是一段，不是整个基因。",
+    "Ordinary alignment charges gaps by the column, and an intron can be thousands of bases long, so local alignment usually reports the longest exon alone and leaves the rest to separate hits. BLAST's best hit is usually a segment, not a gene.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "剪接联配多一个动作：从 GT 跳到 AG，一次只付固定的一分，与内容多长无关。约束落在字母上，不在价目上。按控制条上的「模型」两幕来回切。",
-    "Spliced alignment adds one move: jump from GT to AG for a single fixed fee, whatever the length. The constraint lives in the letters, not in the price. The model button on the bar walks both.",
+    "剪接联配多一种步骤：由 GT 直接跳到 AG，只付一次固定罚分，与中间长度无关。约束来自序列本身，不来自打分表。控制条的模型在两幕之间切换。",
+    "Splice alignment adds one move: jump from GT to AG for a single fixed cost, whatever lies between. The constraint comes from the sequence, not from the matrix. The dial switches between the two models.",
 );
 
 /// Which example and model are on screen.
@@ -238,6 +238,14 @@ impl Driver for State {
 
     fn revision(&self) -> u64 {
         self.revision
+    }
+
+    fn example_count(&self) -> usize {
+        splice::EXAMPLES.len()
+    }
+
+    fn example_index(&self) -> usize {
+        self.index
     }
 
     fn next_example(&mut self) {

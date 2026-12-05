@@ -16,24 +16,28 @@ use helixplay_core::phred::{self, BASES, Example, Step, Trace};
 use helixsvg::Anchor;
 
 use crate::cli::Options;
-use crate::layout::{Frame, Sheet};
+use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
 use crate::textgfx::{self, Face, Run};
 use crate::theme;
 
-/// One picture: the pileup on the left, the belief it feeds on the right. No
-/// footer of its own, so the two columns take the whole canvas.
-const SHEET: Sheet = Sheet::Stage;
+/// The pileup in the wide slot, the belief panel in the narrow one: the reads
+/// are the evidence, the panel is what the evidence is worth. No footer band,
+/// so the two columns take the whole body.
+const PAGE: Template = Template::FigureSidebar;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
     scene: Scene::Phred,
     name: Phrase::new("碱基质量", "Base quality"),
-    subtitle: Phrase::new("字母后面还有一个分", "Every base carries a score"),
-    tagline: Phrase::new("一条 Q30 顶得住两条 Q10", "One Q30 outweighs two Q10s"),
-    sheet: SHEET,
+    subtitle: Phrase::new("每个字母后面还有一个分数", "Every base carries a score"),
+    tagline: Phrase::new(
+        "两条 Q10 的证据不及一条 Q30",
+        "Two Q10s are worth less evidence than one Q30",
+    ),
+    template: PAGE,
     category: Category::Variation,
     aliases: &["phred", "quality", "consensus", "pileup", "baseq"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
@@ -51,8 +55,8 @@ const VOTE: Phrase = Phrase::new("数票", "votes");
 const TIE: Phrase = Phrase::new("平", "tied");
 const REFERENCE: Phrase = Phrase::new("参考", "reference");
 const BAR_CAPTION: Phrase = Phrase::new(
-    "条长是这一列判给该碱基的概率，四条加起来是一",
-    "a bar is the share of belief that base holds; the four add up to one",
+    "色条长度是该 read 在这一列判给该碱基的概率，同一列四条相加为一",
+    "a bar's length is the share of belief this read gives that base; the four add up to one",
 );
 const CALL_CAPTION: Phrase = Phrase::new(
     "格子下沿那条短横越长，这条 read 越确定；共识行与参考不同的那一格是候选变异",
@@ -60,16 +64,16 @@ const CALL_CAPTION: Phrase = Phrase::new(
 );
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "测序仪不只给字母，还给每个字母一个分：Q30 是千分之一的错率，Q10 是十分之一。前面每一屏都把字母当成事实，这一屏先把「有多确定」摆出来。",
-    "A sequencer prints a score beside every base: Q30 means one error in a thousand, Q10 one in ten. Every screen before this one took the letters as facts; this one starts with how sure they are.",
+    "测序仪不只给出碱基字母，还给出每个碱基的质量值：Q30 对应千分之一的错误率，Q10 对应十分之一。前面各节把字母当作事实，本节还要给出它有多确定。",
+    "A sequencer reports not only bases but a quality for each: Q30 means one error in a thousand, Q10 one in ten. Earlier sections took the letters as fact; this one also states how certain they are.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "最省事的错办法是数票：两条说 A、一条说 G，就选 A。可错率是相乘的——说中的留下 1 减错率，说错的三个平分，几条乘下来，票多的不一定赢。",
-    "The obvious shortcut is a vote: two reads say A, one says G, so take A. But error rates multiply - the called base keeps 1 minus the error and the other three split it - so the side with fewer votes can still win.",
+    "按票数判定会出错：两条 read 为 A、一条为 G 即判为 A。但错误率是相乘的：支持的碱基保留 1 减错误率，不支持的三者平分，几条相乘后票多者未必胜出。",
+    "Counting votes goes wrong: two reads say A, one says G, so call A. But error probabilities multiply: the supported base keeps one minus its error rate, the other three share it, and after multiplying, the majority does not always win.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "还是那张堆叠：read 一行、位点一列。`phase` 那一屏只读字母，这一屏还读字母后面的数。两条 Q10 对一条 Q30，猜猜这一格判成谁、又有多可信？",
-    "Same stack as the phasing screen: reads in rows, sites in columns. That one reads the letters alone; this one reads the number behind them. Two Q10 calls against one Q30 - which base wins, and how sure is it?",
+    "仍是那张堆叠图：read 为行，位点为列。phase 一节只读字母，本节还读字母后的质量值。两条 Q10 对一条 Q30，可先判断该格判为哪个碱基、可信度多少，再与图对照。",
+    "The same pileup, reads as rows and sites as columns. The phase screen read the letters; this one also reads the quality behind them. Two Q10 reads against one Q30: decide the call and its confidence, then check the figure.",
 );
 
 /// A rectangle the replay repaints.
@@ -173,17 +177,18 @@ const LABEL_INSET: f32 = 96.0;
 const CLEARANCE: f32 = 62.0;
 
 impl Board {
-    /// Places the pileup on the left of the canvas and the belief panel on the
-    /// right.
+    /// Places the pileup in the wide slot and the belief panel in the narrow
+    /// one.
     ///
     /// This screen writes nothing under its picture — the closing sentence is
     /// the narration line, which the HUD draws outside the frame — so both
-    /// columns take the whole canvas instead of stopping at the footer's first
-    /// line. They start on the frame's heading and end on the canvas's bottom
+    /// slots take the whole body instead of stopping at the footer's first
+    /// line. They start on the frame's heading and end on the slot's bottom
     /// edge together: that is what keeps the two halves from drifting apart
     /// when an example has three reads instead of six.
     pub fn compute(frame: &Frame, reads: usize) -> Self {
-        let canvas = frame.canvas;
+        let canvas = frame.main;
+        let column = frame.rail.unwrap_or(frame.main);
         let head = frame.head;
 
         let label_x = canvas.min.x + LABEL_INSET;
@@ -208,10 +213,12 @@ impl Board {
         let consensus_line = (last_read - CLEARANCE).max(floor);
         let caption_line = consensus_line - 66.0;
 
-        // The panel hangs off the right edge: bars, then room for `0.00` past
-        // them, so the longest reading still lands inside the canvas.
-        let bar_width = (canvas.width() * 0.42).min(560.0);
-        let panel_left = canvas.max.x - 70.0 - bar_width;
+        // The bars fill their own column: the base labels take the first 26 px
+        // and `0.00` the last 70, so the track is whatever the column has left
+        // rather than a share of the whole window.
+        let bar_label_x = column.min.x;
+        let panel_left = bar_label_x + 26.0;
+        let bar_width = (column.width() - 26.0 - 70.0).max(80.0);
         let verdict_line = head - 36.0;
         let quality_line = verdict_line - 28.0;
         let vote_line = consensus_line + 34.0;
@@ -231,7 +238,7 @@ impl Board {
             consensus_line,
             caption_line,
             panel_left,
-            bar_label_x: panel_left - 26.0,
+            bar_label_x,
             bar_width,
             bar_height: 30.0,
             bars: [
@@ -294,10 +301,8 @@ impl State {
         let index = 0;
         let trace = phred::trace(phred::EXAMPLES[index]);
         let window = Vec2::new(1600.0, 900.0);
-        let board = Board::compute(
-            &Frame::of(window, SHEET),
-            phred::EXAMPLES[index].reads.len(),
-        );
+        let board =
+            Board::compute(&Frame::of(window, PAGE), phred::EXAMPLES[index].reads.len());
         Self {
             index,
             trace,
@@ -316,7 +321,7 @@ impl State {
     fn rebuild(&mut self) {
         self.trace = phred::trace(self.example());
         self.board =
-            Board::compute(&Frame::of(self.window, SHEET), self.example().reads.len());
+            Board::compute(&Frame::of(self.window, PAGE), self.example().reads.len());
         self.revision += 1;
     }
 
@@ -463,6 +468,14 @@ impl Driver for State {
         self.revision
     }
 
+    fn example_count(&self) -> usize {
+        phred::EXAMPLES.len()
+    }
+
+    fn example_index(&self) -> usize {
+        self.index
+    }
+
     fn next_example(&mut self) {
         self.index = (self.index + 1) % phred::EXAMPLES.len();
         self.rebuild();
@@ -480,7 +493,7 @@ impl Driver for State {
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.window = ctx.window;
         self.board =
-            Board::compute(&Frame::of(self.window, SHEET), self.example().reads.len());
+            Board::compute(&Frame::of(self.window, PAGE), self.example().reads.len());
         draw(ctx, self);
     }
 
@@ -1036,7 +1049,7 @@ mod tests {
     }
 
     fn frame() -> Frame {
-        Frame::of(Vec2::new(1600.0, 900.0), SHEET)
+        Frame::of(Vec2::new(1600.0, 900.0), PAGE)
     }
 
     fn board(example: &Example) -> Board {
@@ -1060,7 +1073,7 @@ mod tests {
                 board.consensus_line + 30.0
             );
             // And the caption stays inside the canvas under it.
-            assert!(board.caption_line > frame().canvas.min.y);
+            assert!(board.caption_line > frame().main.min.y);
         }
     }
 
@@ -1072,28 +1085,30 @@ mod tests {
         let short = board(single);
         assert!(single.reads.len() < 5);
         assert!(short.read_gap <= 130.0, "{}", short.read_gap);
-        assert!(short.consensus_line > frame().canvas.min.y + 110.0);
+        assert!(short.consensus_line > frame().main.min.y + 110.0);
         // The six-read example does reach the bottom of the canvas.
         let long = board(phred::EXAMPLES[0]);
         assert!(long.read_gap < short.read_gap);
-        assert!(long.consensus_line <= frame().canvas.min.y + 110.0);
+        assert!(long.consensus_line <= frame().main.min.y + 110.0);
     }
 
     #[test]
-    fn the_bars_and_their_values_stay_inside_the_canvas() {
-        let canvas = frame().canvas;
+    fn the_bars_and_their_values_stay_inside_their_column() {
+        let frame = frame();
         let board = board(phred::EXAMPLES[0]);
+        let column = frame.rail.expect("the belief panel has its own column");
         assert!(board.panel_left > board.label_x);
         // `0.00` is the widest reading, printed just past the track.
         let values_end = board.panel_left
             + board.bar_width
             + 12.0
             + textgfx::width("0.00", Face::Mono, 15.3);
-        assert!(values_end <= canvas.max.x, "{values_end}");
+        assert!(values_end <= column.max.x, "{values_end}");
         // The pileup's last chip ends before the panel's letters begin.
         let sites = phred::EXAMPLES[0].sites.len();
         let last_chip = board.column_x(sites - 1) + board.cell.x * 0.5;
         assert!(last_chip < board.bar_label_x, "{last_chip}");
+        assert!(last_chip <= frame.main.max.x, "{last_chip}");
     }
 
     #[test]

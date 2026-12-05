@@ -15,7 +15,7 @@ use helixplay_core::cluster::{self, Action, ClusterTrace, Point};
 use helixsvg::Anchor;
 
 use crate::cli::Options;
-use crate::layout::{Frame, Sheet};
+use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
 use crate::scene::{
@@ -25,7 +25,7 @@ use crate::textgfx::{self, Face, Run};
 use crate::theme;
 
 /// A square plot and the ladder it wrote: one picture, so one stage.
-const SHEET: Sheet = Sheet::Stage;
+const PAGE: Template = Template::Figure;
 
 /// Width reserved at the right for the statistics panel, which hangs over the
 /// top corner: the ladder stops short of that column rather than under it.
@@ -40,7 +40,7 @@ pub static META: Meta = Meta {
         "没有标签，只有位置：这些点该分成几组",
         "No labels, only positions: how many groups are in here?",
     ),
-    sheet: SHEET,
+    template: PAGE,
     category: Category::Phylogeny,
     aliases: &["cluster", "kmeans", "k-means", "clustering"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
@@ -48,8 +48,8 @@ pub static META: Meta = Meta {
 
 /// The question, asked before any motion.
 const OPENING: Phrase = Phrase::new(
-    "问：这些点该分成几组、怎么分？没有标签，只有两个坐标。先摆几个中心试试",
-    "Q: how many groups are in these points, and which? No labels, only two coordinates. Start by placing a few centres",
+    "只有两个坐标、没有标签：这些点分成几组？k 均值先摆 k 个中心再迭代",
+    "Two coordinates and no labels: into how many groups? k-means places k centres and iterates",
 );
 /// Placing the seed centres.
 const SEED: Phrase =
@@ -96,16 +96,16 @@ const AXIS_X: Phrase = Phrase::new("条件 1 →", "condition 1 →");
 const AXIS_Y: Phrase = Phrase::new("条件 2 →", "condition 2 →");
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "一堆点，每个只有两个坐标，没有标签。想问的是它们自然分成几组——这就是聚类。组要同组靠得近、异组离得远，可「近」和「分对」是两件事。",
-    "A cloud of points, each with two coordinates and no label. Which groups are in it? That is clustering. Members should be close and groups far apart — but close and correctly grouped are two different things.",
+    "一组点只有两个坐标，没有类别标签，问题是它们自然分成几组——这是聚类。同组要近、异组要远，但这两条并不能唯一决定怎么分。",
+    "A set of points with two coordinates each and no labels: the question is how many groups they fall into, which is clustering. Close within a group, far between groups: those two wishes do not by themselves fix a grouping.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "k 均值只有三步：摆 k 个中心，每个点归最近的中心，中心挪到本族的平均位置。然后再归一次、再挪一次。平方误差只降不升，所以一定会停；停的条件是一个点都没换族。",
-    "k-means is three steps: place k centres, send every point to its nearest, move each centre to the mean of its members. Then again, and again. The squared error never rises, so it always stops — when no point changes sides.",
+    "k 均值只有三步：选 k 个初始中心，每点归最近的中心，中心移到本族均值处，重复到无人换族。平方误差只降不升，循环必然停——但停的是附近的最低点，未必是最好的分法。",
+    "k-means is three steps: place k centres, assign each point to the nearest, move each centre to the mean of its group, and repeat until nothing changes sides. The squared error only falls, so the loop must stop — but where it stops is the lowest point nearby, not necessarily the best split.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "颜色是族，圈出的是中心，细线是归属。用控制条上的 k 改组数：三组分得开、两组被迫合并、四组拆开一团。第三个样例明明有三团，为什么顶上那团没有中心？",
-    "Colour is the cluster, rings are centres, lines are assignments. The bar's k dial: three groups separate, two get forced together, four split one. Now the third set — it has three blobs, so why does the top one never get a centre?",
+    "颜色为族，圆圈为中心，细线为归属。k 由使用者给定：3 能分开，2 被迫合并，4 把一团拆开。第三例上方那团没有中心——算法不会自己加组；换一组初值，也可能停在别处。",
+    "Colours are groups, circles are centres, thin lines are assignments. k is given: three separates the groups, two forces a merge, four splits one cluster. In the third example the upper cluster has no centre — the algorithm never adds a group, and another starting set may stop elsewhere.",
 );
 
 /// Which point set and how many centres are open.
@@ -252,6 +252,14 @@ impl Driver for State {
         self.revision
     }
 
+    fn example_count(&self) -> usize {
+        cluster::EXAMPLES.len()
+    }
+
+    fn example_index(&self) -> usize {
+        self.index
+    }
+
     fn next_example(&mut self) {
         self.index = (self.index + 1) % cluster::EXAMPLES.len();
         self.recluster();
@@ -282,7 +290,7 @@ impl Driver for State {
     }
 
     fn build(&mut self, ctx: &mut BuildCtx) {
-        self.layout = ClusterLayout::compute(&Frame::of(ctx.window, SHEET));
+        self.layout = ClusterLayout::compute(&Frame::of(ctx.window, PAGE));
         render(ctx, &self.trace, self.layout);
     }
 
@@ -361,7 +369,7 @@ impl ChartFrame {
 
 impl Default for ClusterLayout {
     fn default() -> Self {
-        Self::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET))
+        Self::compute(&Frame::of(Vec2::new(1600.0, 900.0), PAGE))
     }
 }
 
@@ -374,7 +382,7 @@ impl ClusterLayout {
     /// laid out from its right edge, against the column the statistics panel
     /// occupies, instead of being stretched to the page.
     pub fn compute(frame: &Frame) -> Self {
-        let canvas = frame.canvas;
+        let canvas = frame.main;
         // Room under the plot for the tick numbers and the x axis title.
         let below = 56.0;
         let side = (canvas.height() - below).clamp(240.0, 760.0);
@@ -956,14 +964,14 @@ mod tests {
     #[test]
     fn the_plot_stays_clear_of_the_trim() {
         let window = Vec2::new(1600.0, 900.0);
-        let frame = Frame::of(window, SHEET);
+        let frame = Frame::of(window, PAGE);
         let layout = ClusterLayout::compute(&frame);
         assert!(
-            layout.top() <= frame.canvas.max.y,
+            layout.top() <= frame.main.max.y,
             "the plot runs into the title"
         );
         assert!(
-            layout.tick_line() >= frame.canvas.min.y,
+            layout.tick_line() >= frame.main.min.y,
             "the x ticks run into the narration"
         );
         assert!(layout.right() <= frame.safe.max.x);
@@ -980,7 +988,7 @@ mod tests {
             Vec2::new(1280.0, 720.0),
             Vec2::new(2560.0, 1440.0),
         ] {
-            let layout = ClusterLayout::compute(&Frame::of(window, SHEET));
+            let layout = ClusterLayout::compute(&Frame::of(window, PAGE));
             let a = layout.at(Point::new(0.0, 0.0));
             let b = layout.at(Point::new(5.0, 0.0));
             let c = layout.at(Point::new(0.0, 5.0));
@@ -990,7 +998,7 @@ mod tests {
 
     #[test]
     fn the_corners_of_the_data_square_land_on_the_plot_corners() {
-        let layout = ClusterLayout::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET));
+        let layout = ClusterLayout::compute(&Frame::of(Vec2::new(1600.0, 900.0), PAGE));
         assert!(layout.at(Point::new(0.0, 0.0)).distance(layout.origin) < 0.01);
         let top_right = Vec2::new(layout.right(), layout.top());
         assert!(layout.at(Point::new(5.0, 5.0)).distance(top_right) < 0.01);

@@ -18,7 +18,7 @@ use helixplay_core::automaton::{self, Example, Stage, Trace};
 use helixsvg::Anchor;
 
 use crate::cli::Options;
-use crate::layout::{Frame, Sheet};
+use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
@@ -27,18 +27,18 @@ use crate::theme;
 
 /// The trie and the text on the left, the list of patterns in the rail, the
 /// two bills under both: a board.
-const SHEET: Sheet = Sheet::Board;
+const PAGE: Template = Template::TableSidebar;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
     scene: Scene::Automaton,
-    name: Phrase::new("一次扫完", "one pass"),
-    subtitle: Phrase::new("六个模式，读一遍", "six patterns, one reading"),
+    name: Phrase::new("多模式匹配", "Multi-pattern search"),
+    subtitle: Phrase::new("六个模式 · 一趟扫完", "six patterns, one reading"),
     tagline: Phrase::new(
         "共同前缀并成一棵树，失败指针省掉重扫",
         "share the prefixes, link the failures",
     ),
-    sheet: SHEET,
+    template: PAGE,
     category: Category::Pairwise,
     aliases: &["automaton", "aho-corasick", "trie", "multi-pattern"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
@@ -57,16 +57,16 @@ const READ: Phrase = Phrase::new("读入", "read");
 const HITS: Phrase = Phrase::new("命中", "hits");
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "前面几屏一次查一个东西：k-mer 表查一个 k-mer，BWT 查一个模式，二十个 motif 就得查二十次。这一屏把模式并成一棵树，共同前缀只留一份。",
-    "The last few screens answer one query at a time: a k-mer table for one k-mer, a BWT for one pattern, twenty motifs for twenty searches. This screen merges the patterns instead.",
+    "前面几节每次只查一个模式：k-mer 表查一个 k-mer，BWT 查一个模式。同时查 m 个模式就要扫描 m 遍。Aho-Corasick 自动机把模式集合建成一棵 trie，共同前缀只存一份。",
+    "Earlier screens look for one pattern at a time: a k-mer table for one k-mer, the BWT for one pattern. Searching m patterns takes m passes. The Aho-Corasick automaton stores the pattern set as a trie, so a shared prefix is held once.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "光有树还不够：读错一个字母就得回根重扫。给每个节点补一条失败指针，指向仍是某个模式前缀的最长后缀——ATTA 落到 TA，再读 C 就报出 TAC。",
-    "The trie alone is not enough: one wrong letter sends you back to the root. Each node gets a failure link to the longest suffix that is still a prefix, so after ATTA the machine sits on TA.",
+    "只有 trie 还不够：读到不匹配就得退回根重来。给每个节点补一条失败指针：去掉已读字母的开头几个，剩下的可能仍是某条模式的开头，取最长的指过去——读 ATTA 落在 TA，再读 C 即报出 TAC。",
+    "A trie alone is not enough: a mismatch sends the scan back to the root. Each node gets a failure link: drop a few leading letters of what has been read, and the rest may still open some pattern; the longest such tail is the target — after ATTA the scan sits at TA, and one more C reports TAC.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "读文本只走一遍，跳转次数与模式个数无关：六个模式 161 次比较，自动机 19 个碱基加 9 次跳转。多个模式一起找，代价付在建树上，不付在扫描上。",
-    "The text is read once and the work does not grow with the number of patterns: 161 comparisons against 19 bases plus 9 hops.",
+    "文本只扫一遍，跳转次数与模式个数无关：这里的六个模式朴素比较 161 次，自动机用 19 个字符加 9 次跳转。代价付在建树上，与文本长度无关。",
+    "The text is scanned once and the number of jumps does not grow with the pattern count: six patterns cost 161 naive comparisons here, while the automaton reads 19 characters and makes 9 jumps. That cost is paid when the trie is built, not when the text is read.",
 );
 
 /// Geometry of the trie, the text row and the two bills.
@@ -112,7 +112,7 @@ impl Board {
     /// and the sentence under them take the frame's footer, exactly as on the
     /// other board (`coalescent`).
     pub fn compute(frame: &Frame, max_depth: usize, text_len: usize) -> Self {
-        let stage = frame.stage;
+        let stage = frame.main;
         let rail = frame.rail.unwrap_or(stage);
         let top_y = frame.head - 34.0;
         let text_y = stage.min.y + 44.0;
@@ -263,7 +263,7 @@ fn board_for(window: Vec2, trace: &Trace) -> Board {
         .map(|node| node.depth)
         .max()
         .unwrap_or(1);
-    Board::compute(&Frame::of(window, SHEET), depth, trace.text().len())
+    Board::compute(&Frame::of(window, PAGE), depth, trace.text().len())
 }
 
 /// Backgrounds the sync system recolours or resizes.
@@ -879,6 +879,14 @@ impl Driver for State {
 
     fn revision(&self) -> u64 {
         self.revision
+    }
+
+    fn example_count(&self) -> usize {
+        automaton::EXAMPLES.len()
+    }
+
+    fn example_index(&self) -> usize {
+        self.index
     }
 
     fn next_example(&mut self) {

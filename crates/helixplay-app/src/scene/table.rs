@@ -10,7 +10,7 @@ use bevy::prelude::*;
 use helixplay_core::align::{AlignTrace, StepFrom};
 use helixsvg::Anchor;
 
-use crate::layout::{Frame, Sheet};
+use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Demo, ViewMarker};
@@ -18,11 +18,11 @@ use crate::textgfx::{self, Face, Run};
 use crate::theme;
 
 /// All four scenes that draw a table fill the width: the grid is the picture.
-const SHEET: Sheet = Sheet::Stage;
+const PAGE: Template = Template::Figure;
 
 /// The frame a table scene is set on, at `window`.
 pub fn frame_of(window: Vec2) -> Frame {
-    Frame::of(window, SHEET)
+    Frame::of(window, PAGE)
 }
 
 /// The table one scene is showing: its trace and where it sits.
@@ -289,7 +289,7 @@ impl AlignLayout {
     /// instead of hugging the heading, and the results keep one height on every
     /// table scene.
     pub fn compute(frame: &Frame, rows: usize, cols: usize) -> Self {
-        let canvas = frame.canvas;
+        let canvas = frame.main;
         let avail_w = canvas.width().max(120.0);
         let avail_h = (canvas.height() - RESULT_ROOM).max(120.0);
         let cell = (avail_w / (cols as f32 + 2.0))
@@ -820,7 +820,7 @@ mod tests {
         let layout = AlignLayout::compute(&frame, 24, 24);
         let block_w = (layout.cols as f32 + 1.0) * layout.cell;
         let block_bottom = layout.origin.y - (layout.rows as f32 + 1.0) * layout.cell;
-        assert!(block_w <= frame.canvas.width());
+        assert!(block_w <= frame.main.width());
         assert!(layout.cell >= 20.0);
         assert!(block_bottom > -window.y * 0.5);
     }
@@ -834,7 +834,7 @@ mod tests {
         let bottom = layout.result_cell(1, 8, 1);
         assert!(top.y > bottom.y);
         assert!(top.y < block_bottom);
-        assert!(bottom.y > frame.canvas.min.y);
+        assert!(bottom.y > frame.main.min.y);
     }
 
     #[test]
@@ -846,7 +846,7 @@ mod tests {
         let small = AlignLayout::compute(&frame, 4, 5);
         let large = AlignLayout::compute(&frame, 24, 24);
         assert!((small.result_top - large.result_top).abs() < 1e-4);
-        assert!((small.result_top - (frame.canvas.min.y + RESULT_INSET)).abs() < 1e-4);
+        assert!((small.result_top - (frame.main.min.y + RESULT_INSET)).abs() < 1e-4);
     }
 
     #[test]

@@ -18,7 +18,7 @@ use helixplay_core::coalescent::{self, Example, Stage, Trace};
 use helixsvg::Anchor;
 
 use crate::cli::Options;
-use crate::layout::{Frame, Sheet};
+use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
@@ -27,18 +27,18 @@ use crate::theme;
 
 /// The tree on the left, what every merge cost on the right: a picture and the
 /// record it wrote, so a board.
-const SHEET: Sheet = Sheet::Board;
+const PAGE: Template = Template::TableSidebar;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
     scene: Scene::Coalescent,
-    name: Phrase::new("树的来历", "where a tree comes from"),
-    subtitle: Phrase::new("八条序列往回追", "eight sequences, walking back"),
+    name: Phrase::new("溯祖过程", "Coalescent"),
+    subtitle: Phrase::new("溯祖过程 · 八条序列回追", "eight sequences, walking back"),
     tagline: Phrase::new(
         "一个群内部的祖先，不是物种起源",
         "a genealogy is not a species tree",
     ),
-    sheet: SHEET,
+    template: PAGE,
     category: Category::Population,
     aliases: &["coalescent", "kingman", "genealogy", "mrca"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
@@ -53,16 +53,16 @@ const NOW: Phrase = Phrase::new("现在", "now");
 const PAST: Phrase = Phrase::new("往回", "back");
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "前面几屏都在建树：距离、字符、似然。这一屏问树是哪来的——同一个群里取八条序列，往回追，两两合并，直到剩下一条。时间轴是倒的。",
-    "Every other tree here is built from data. This screen asks where a tree comes from: eight sequences out of one population, walked backwards, two lineages merging at a time until one is left. The time axis runs the other way.",
+    "前面各节都在给定数据下建树；本节讨论树的来源：在同一个群体中取若干条序列，沿时间回溯，两两合并，直到只剩一条。N 按基因拷贝数计，时间轴与通常方向相反。",
+    "Earlier sections build a tree from given data; this one asks where the tree comes from. Take several sequences from one population, trace them back in time, and merge pairs until one remains. N counts gene copies, and the time axis runs the other way.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "越早合并越快。八条谱系时有 28 对可选，七条时 21 对，到最后只剩 1 对——所以第一次合并平均等 0.07N，最后一次要等 1N。深度不是样本数乘出来的。",
-    "Early merges come fast. With eight lineages there are 28 pairs to choose from, with seven 21, and at the end a single pair - so the first merge waits 0.07N on average and the last one a full N. Depth is not sample size times something.",
+    "合并速率与谱系数的平方成正比：8 条有 28 对可选，2 条只有 1 对。首次合并平均等 2N/56 ≈ 0.04N 代，末次为 N 代，相差 28 倍；深度因此不与样本数成正比。",
+    "The merger rate goes as the square of the lineage count: 28 pairs at eight lineages, 1 at two. The first merger averages 2N/56, about 0.04N generations, the last N: a factor of 28, so depth is not proportional to sample size.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "八条序列回溯 1.75N 代到共同祖先，两条要 1N；样本翻四倍，深度只涨七成五，多出来的样本买的是位点数。把这条分叉当物种起源，就会把基因谱系读成分化时间。",
-    "Eight sequences reach their common ancestor 1.75N back; two reach theirs in N. Four times the sample buys 75 percent more depth and many more variable sites. Reading that fork as a speciation is reading a gene tree as a species tree.",
+    "这一份回溯 1.19N 代，期望 1.75N；两条序列为 1N：样本增至四倍，期望深度只增至 1.75 倍。增加样本主要增加分离位点。把基因谱系的分叉时间当物种分化时间，是常见误读。",
+    "This run reaches its ancestor at 1.19N, expected 1.75N; two sequences at 1N: four times the sample buys 1.75 times the expected depth. More sequences buy segregating sites, not depth. Reading a gene genealogy's split as a species divergence is the usual mistake.",
 );
 
 /// Geometry of the tree, the ledger and the bills.
@@ -107,7 +107,7 @@ impl Board {
     /// two bills and the sentence under them take the frame's footer, which
     /// leaves the tree the stage's whole height.
     pub fn compute(frame: &Frame) -> Self {
-        let stage = frame.stage;
+        let stage = frame.main;
         let rail = frame.rail.unwrap_or(stage);
         // The two ends of the time axis stand at the page's left edge, so the
         // tree is centred in what is left of the stage after them.
@@ -172,7 +172,7 @@ impl State {
         let index = 0;
         let trace = coalescent::trace(&coalescent::EXAMPLES[index]);
         let window = Vec2::new(1600.0, 900.0);
-        let board = Board::compute(&Frame::of(window, SHEET));
+        let board = Board::compute(&Frame::of(window, PAGE));
         let deepest = trace.step(trace.timeline_len() - 1).depth;
         let spots = layout(&trace, board, deepest);
         Self {
@@ -194,7 +194,7 @@ impl State {
     /// Rebuilds the run after the example changed.
     fn rebuild(&mut self) {
         self.trace = coalescent::trace(self.example());
-        self.board = Board::compute(&Frame::of(self.window, SHEET));
+        self.board = Board::compute(&Frame::of(self.window, PAGE));
         self.deepest = self.trace.step(self.trace.timeline_len() - 1).depth;
         self.spots = layout(&self.trace, self.board, self.deepest);
         self.revision += 1;
@@ -787,6 +787,14 @@ impl Driver for State {
         self.revision
     }
 
+    fn example_count(&self) -> usize {
+        coalescent::EXAMPLES.len()
+    }
+
+    fn example_index(&self) -> usize {
+        self.index
+    }
+
     fn next_example(&mut self) {
         self.index = (self.index + 1) % coalescent::EXAMPLES.len();
         self.rebuild();
@@ -804,7 +812,7 @@ impl Driver for State {
 
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.window = ctx.window;
-        self.board = Board::compute(&Frame::of(ctx.window, SHEET));
+        self.board = Board::compute(&Frame::of(ctx.window, PAGE));
         self.deepest = self.trace.step(self.trace.timeline_len() - 1).depth;
         self.spots = layout(&self.trace, self.board, self.deepest);
         draw(ctx, self);
@@ -889,13 +897,13 @@ mod tests {
 
     #[test]
     fn the_tree_and_the_ledger_keep_to_their_columns() {
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
         let board = Board::compute(&frame);
         let rail = frame.rail.expect("a board has a rail");
         // Eight samples spread over the stage, clear of the axis labels at its
         // left edge.
         assert!(board.sample_x(0, 8) > frame.left() + 60.0);
-        assert!(board.sample_x(7, 8) < frame.stage.max.x);
+        assert!(board.sample_x(7, 8) < frame.main.max.x);
         // The deepest node stands on the first ledger row's line, and the
         // sample names stand above the arithmetic.
         assert!((board.bottom_y + board.height - board.panel_top).abs() < 1e-3);

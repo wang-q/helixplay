@@ -26,7 +26,7 @@ use helixplay_core::spectrum::{EXAMPLES, Guess, HAPLOID, Spectrum};
 use helixsvg::Anchor;
 
 use crate::cli::Options;
-use crate::layout::{Frame, Sheet};
+use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Phrase};
 use crate::scene::{
     BuildCtx, Category, Demo, Driver, Knob, Meta, Phase, Scene, ViewMarker,
@@ -35,7 +35,7 @@ use crate::textgfx::{self, Face, Run};
 use crate::theme;
 
 /// A histogram that fills the canvas, with its closing sentence on the frame.
-const SHEET: Sheet = Sheet::Stage;
+const PAGE: Template = Template::Figure;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -46,7 +46,7 @@ pub static META: Meta = Meta {
         "第二份拷贝让图上多出两段，可除的仍然只有一座峰",
         "A second copy adds two stretches; only one bell is still divisible",
     ),
-    sheet: SHEET,
+    template: PAGE,
     category: Category::Survey,
     aliases: &[
         "spectrum",
@@ -60,20 +60,20 @@ pub static META: Meta = Meta {
 };
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "上一屏的细菌只有一份拷贝。真核不同：两条同源染色体并不完全相同，约百分之一的位点有差别，图上因此多出两段，读法也多一条。",
-    "The bacterium on the last screen had one copy. A eukaryote has two homologous chromosomes, and they differ at about one base in a hundred. That second copy adds two stretches to the plot, and one more thing to read.",
+    "上一节的细菌基因组只有一份拷贝。真核生物不同：两条同源染色体并不完全相同，约百分之一的位点存在差异，图上因此多出两段，读法也多一条。",
+    "The bacterial genome on the previous screen was single-copy. A eukaryote differs: its two homologues are not identical, roughly one site in a hundred differs, and two more segments appear on the curve.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "最省事的错办法：总出现次数除以平均覆盖度。测序错误让大批串只出现一两次，把平均值拽到 18，而峰在 29——除出来的基因组凭空大了六成半。",
-    "The obvious wrong move divides total occurrences by the mean coverage. Sequencing errors leave a pile of strings seen once or twice, dragging the mean down to 18 while the bell sits at 29, so the genome comes out two thirds too large.",
+    "同样的做法在真核生物上仍会出错：总出现次数除以平均覆盖度。测序错误使大量 k-mer 只出现一两次，把均值拉到 18，而峰位在 29，据此得到的基因组偏大六成六。",
+    "The same method still goes wrong on a eukaryote: total counts over mean coverage. Errors leave many k-mers seen once or twice, pulling the mean to 18 while the peak sits at 29, which inflates the genome by about 66%.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "三个位置各说一件事：次数减半处是杂合位点，那条 k-mer 只盖住一个拷贝；翻倍处是重复，同一个串在两个拷贝里各数一遍。只有全深那座才是可除的覆盖度。",
-    "Three positions each say one thing. Half the count marks heterozygous sites, where a k-mer covers one copy; twice the count marks repeats, where one string is counted in two copies. Only the full-depth bell is a coverage you can divide by.",
+    "三个位置各说明一件事：次数减半处为杂合位点，该 k-mer 只覆盖一个拷贝；次数翻倍处为重复序列，同一个 k-mer 在两个拷贝中各计一次；只有全深峰对应的才是可用于估计的覆盖度。",
+    "Three positions, three facts: half depth marks a heterozygous site covered on one copy only, double depth marks a repeat counted once per copy, and only the full-depth peak gives a coverage you can divide by.",
 );
 const HANDOUT_4: Phrase = Phrase::new(
-    "控制条右端三个滑块：深度、错误率、重复。深度从 10 拖到 45，峰右移，错误堆也一起长高（它是 ε·λ·k），估计值却只在几个百分点内动。",
-    "Three dials on the transport bar are yours: depth, error rate, repeats. Drag depth from 10 to 45 and the bell moves right while the error pile grows with it, since that pile is ε·λ·k; the estimate stays within a few percent.",
+    "控制条右端三个滑块为深度、错误率与重复。深度由 10 增至 45，峰右移，错误堆同时增高（与 e*l*k 成正比），估计值只在几个百分点内变动。",
+    "The sliders are depth, error rate and repeat. Depth from 10 to 45 moves the peak right and raises the error heap in proportion to e*l*k, while the estimate moves by a few percent.",
 );
 
 /// Names for the four stretches of the plot.
@@ -348,6 +348,23 @@ impl Driver for State {
     }
 
     /// The bacterial screen has one genome, so `E` has nothing to cycle.
+    /// The haploid screen never steps: `next_example` returns early there, so
+    /// reporting the full list would make the caption promise five specimens
+    /// on a screen that can show one.
+    fn example_count(&self) -> usize {
+        match self.reading {
+            Reading::Haploid => 1,
+            Reading::Diploid => EXAMPLES.len(),
+        }
+    }
+
+    fn example_index(&self) -> usize {
+        match self.reading {
+            Reading::Haploid => 0,
+            Reading::Diploid => self.index,
+        }
+    }
+
     fn next_example(&mut self) {
         if self.reading == Reading::Haploid {
             return;
@@ -423,7 +440,7 @@ impl Driver for State {
             .max()
             .unwrap_or(1);
         self.layout =
-            SpectrumLayout::compute(&Frame::of(ctx.window, SHEET), columns, tallest);
+            SpectrumLayout::compute(&Frame::of(ctx.window, PAGE), columns, tallest);
         render(ctx, &self.trace, self.layout);
     }
 
@@ -583,7 +600,7 @@ pub struct SpectrumLayout {
 
 impl Default for SpectrumLayout {
     fn default() -> Self {
-        Self::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET), 60, 1_000_000)
+        Self::compute(&Frame::of(Vec2::new(1600.0, 900.0), PAGE), 60, 1_000_000)
     }
 }
 
@@ -597,7 +614,7 @@ impl SpectrumLayout {
     /// used to sit at, and it is what makes its last line line up with every
     /// other screen's.
     pub fn compute(frame: &Frame, columns: usize, tallest: u64) -> Self {
-        let canvas = frame.canvas;
+        let canvas = frame.main;
         let left = canvas.min.x + AXIS_GUTTER + 20.0;
         let right = canvas.max.x - 120.0;
         let width = (right - left).max(200.0);
@@ -1089,12 +1106,12 @@ mod tests {
 
     #[test]
     fn the_plot_fits_inside_the_window() {
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
         let trace = Spectrum::build(EXAMPLES[0].params);
         let columns = trace.columns();
         let layout = SpectrumLayout::compute(&frame, columns, 1_650_000);
-        assert!(layout.left > frame.canvas.min.x);
-        assert!(layout.right(columns) < frame.canvas.max.x);
+        assert!(layout.left > frame.main.min.x);
+        assert!(layout.right(columns) < frame.main.max.x);
         assert!(layout.base > frame.foot.closing);
         assert!(layout.base + layout.height < frame.head);
         // The closing sentence is the frame's third footer line, and the axis
@@ -1121,7 +1138,7 @@ mod tests {
 
     #[test]
     fn the_scale_is_logarithmic() {
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
         let layout = SpectrumLayout::compute(&frame, 66, 1_650_000);
         let small = layout.bar_ratio(10);
         let large = layout.bar_ratio(1_000_000);
@@ -1131,7 +1148,7 @@ mod tests {
 
     #[test]
     fn the_bars_sit_on_the_axis() {
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
         let layout = SpectrumLayout::compute(&frame, 66, 1_650_000);
         assert!((layout.bar_top(0) - layout.base).abs() < 1.0);
         assert!(layout.bar_top(1_650_000) <= layout.base + layout.height);

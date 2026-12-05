@@ -11,7 +11,7 @@ use helixplay_core::tree::{DistanceModel, EXAMPLES, Linkage, TreeTrace};
 use helixsvg::Anchor;
 
 use crate::cli::Options;
-use crate::layout::{Frame, Sheet};
+use crate::layout::{Frame, Steps, Template};
 use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Demo, Driver, Knob, Meta, Phase, Scene, ViewMarker};
@@ -27,7 +27,7 @@ pub static META: Meta = Meta {
         "两两距离，逐次合并成树",
         "Pairwise distances, merged step by step",
     ),
-    sheet: crate::layout::Sheet::Stage,
+    template: crate::layout::Template::Figure,
     category: crate::scene::Category::Phylogeny,
     aliases: &["tree", "phylo", "phylogeny"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3, HANDOUT_4],
@@ -51,26 +51,34 @@ const MERGE: Phrase = Phrase::new("合并", "merge");
 const DISTANCE: Phrase = Phrase::new("距离", "distance");
 /// Node height.
 const HEIGHT: Phrase = Phrase::new("高度", "height");
+
+/// How far the tree hangs below the frame's heading line, in logical pixels.
+///
+/// The statistics panel in the corner is taller than `MARGIN_TOP`: it carries
+/// the title, the example and the dials, and at 1600×900 its foot reaches
+/// y = 213, while the tree's first node sat at 228. The crown was drawn behind
+/// the glass. This is the gap that keeps it in front.
+const PANEL_CLEAR: f32 = 30.0;
 /// Size of the current cluster list.
 const TAXA: Phrase = Phrase::new("物种", "taxa");
 /// The single cluster every merge leads to.
 const ROOT: Phrase = Phrase::new("根节点", "root node");
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "叶子是今天测到的物种，内部节点是它们的共同祖先；枝条高度是合并时的距离，不是年代。",
-    "Leaves are the species measured today, internal nodes their common ancestors; a branch's height is the merge distance, not a date.",
+    "叶节点是当前取样的物种，内部节点为其共同祖先；枝的高度是合并时的距离，不是年代。",
+    "Leaves are the species sampled today and internal nodes their common ancestors; branch height is the distance at which they merged, not a date.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "每次合并最近的一对，直到只剩一个根；左边矩阵随合并缩小，顶部一行写着合并了谁、距离多少。想分组就横切一刀。",
-    "Each round merges the closest pair until one root is left; the matrix shrinks as it goes, and the top line names the merge and its distance. To get groups, cut the tree at a height.",
+    "每次合并最近的一对，直到只剩一个根；左侧矩阵随合并而缩小，上方一行记录本次合并的对象与距离。要分组可在所需高度横切一刀。",
+    "Merge the closest pair each time until one root remains; the matrix on the left shrinks with every merge, and the top row records which pair merged and at what distance. Cut across the tree at a chosen height to get groups.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "新簇到别人的距离有三种算法：平均链取加权平均（簇越大权重越高），单链取两者较小，全链取较大。节点高度都是这次距离的一半。",
-    "Three rules set a new cluster's distance: average linkage takes the size-weighted mean, single takes the smaller of the two rows, complete the larger. Every node's height is half that distance.",
+    "新簇到其他簇的距离有三种定义：平均链对两簇的成员配对逐一取平均（每对等权，大簇因此影响更大），单链取两者中较小者，全链取较大者。节点高度均为本次距离的一半。",
+    "Distance from a new cluster to another has three definitions: average linkage averages the member pairs, each pair once, single linkage takes the smaller of the two, complete linkage the larger. Node height is half the distance at that merge.",
 );
 const HANDOUT_4: Phrase = Phrase::new(
-    "待合并的一对是暖色。先猜哪两个最近，按 → 核对。控制条「规则」依次换：JC 修正（差异过 75% 就分不出远近）、单链、全链——单链爱串成一条，全链把簇压紧。",
-    "The pair about to merge is tinted. Guess which two are closest, press → to check. The bar's rule button cycles: JC correction (past 75% nothing is far), single linkage, complete linkage - single chains, complete packs.",
+    "待合并的一对以暖色标出。控制条的规则依次切换：JC 修正（差异超过 75% 即无法分辨远近）、单链、全链——单链易串成一条，全链使簇更紧凑。",
+    "The pair about to merge is warm. The dial switches the rule: JC correction, which cannot resolve distances past 75% difference, single linkage, and complete linkage; single linkage chains, complete linkage tightens.",
 );
 
 /// Tree state: which example, its trace, the model, and where it is drawn.
@@ -106,15 +114,10 @@ impl State {
             _ => Linkage::Average,
         };
         let trace = EXAMPLES[0].trace(distance, linkage);
+        let layout = TreeLayout::compute(Vec2::new(1600.0, 900.0), &trace, Lang::Zh);
         Self {
             index: 0,
-            layout: TreeLayout::compute(
-                &Frame::of(Vec2::new(1600.0, 900.0), Sheet::Stage),
-                trace.leaves.len(),
-                trace.max_height(),
-                110.0,
-                60.0,
-            ),
+            layout,
             trace,
             distance,
             linkage,
@@ -199,6 +202,14 @@ impl Driver for State {
         self.revision
     }
 
+    fn example_count(&self) -> usize {
+        EXAMPLES.len()
+    }
+
+    fn example_index(&self) -> usize {
+        self.index
+    }
+
     fn next_example(&mut self) {
         self.index = (self.index + 1) % EXAMPLES.len();
         self.rebuild();
@@ -248,15 +259,7 @@ impl Driver for State {
     }
 
     fn build(&mut self, ctx: &mut BuildCtx) {
-        let leaves = self.trace.leaves.len();
-        let max_height = self.trace.max_height();
-        self.layout = TreeLayout::compute(
-            &Frame::of(ctx.window, Sheet::Stage),
-            leaves,
-            max_height,
-            gutter(&self.trace, ctx.lang),
-            leaf_room(&self.trace),
-        );
+        self.layout = TreeLayout::compute(ctx.window, &self.trace, ctx.lang);
         render(ctx, &self.trace, self.layout);
     }
 
@@ -272,8 +275,8 @@ impl Driver for State {
 /// Geometry of the tree scene: matrix on the left, dendrogram on the right.
 #[derive(Clone, Copy, Debug)]
 pub struct TreeLayout {
-    /// Edge length of one distance-matrix cell.
-    pub cell: f32,
+    /// One distance-matrix cell: `x` across, `y` down.
+    pub cell: Vec2,
     /// Top-left corner of the matrix.
     pub matrix_topleft: Vec2,
     /// Left edge of the dendrogram.
@@ -286,73 +289,155 @@ pub struct TreeLayout {
     pub top: f32,
     /// Baseline of the line naming the merge, which is the heading line.
     pub caption_y: f32,
+    /// Centre the merge line is written on.
+    ///
+    /// The canvas centre, not the middle of the dendrogram: the dendrogram
+    /// starts further right the wider the matrix is, and a merge line centred
+    /// over it grew into the statistics panel once the type got large.
+    pub caption_x: f32,
     /// Number of taxa.
     pub n: usize,
     /// Height that maps to `top`.
     pub max_height: f32,
-}
-
-impl Default for TreeLayout {
-    fn default() -> Self {
-        Self::compute(
-            &Frame::of(Vec2::new(1600.0, 900.0), Sheet::Stage),
-            4,
-            1.0,
-            110.0,
-            60.0,
-        )
-    }
+    /// The five steps this screen drew with.
+    ///
+    /// `body` is what the cells and the leaf names use, `label` the row names,
+    /// `head` the merge caption. Keeping the whole ladder here means the caller
+    /// never computes a size: it asks for the role it needs.
+    pub steps: Steps,
 }
 
 impl TreeLayout {
-    /// Fits the matrix and the dendrogram side by side on the canvas.
+    /// Fits the matrix and the dendrogram side by side at the largest body that
+    /// still fits.
     ///
     /// The two are one picture, not a table and its product: the pair lit up in
     /// the matrix is the pair the tree is merging, so they share a column. The
     /// screen writes nothing under the picture, so the canvas is the height to
-    /// fit into. `gutter` is the room the row labels need to the left of the
-    /// matrix and the cell size is whichever limit bites first — the canvas
-    /// height after the column labels above the matrix, or a third of its
-    /// width once the gutter is taken out.
-    pub fn compute(
-        frame: &Frame,
-        n: usize,
-        max_height: f32,
-        gutter: f32,
-        leaf_room: f32,
-    ) -> Self {
-        let canvas = frame.canvas;
-        let n = n.max(1);
-        let usable = canvas.width() - gutter - leaf_room;
-        let by_height = (canvas.height() - 96.0) / n as f32;
-        let by_width = usable * 0.30 / n as f32;
-        let cell = by_height.min(by_width).clamp(26.0, 68.0);
-        let block_h = cell * n as f32;
+    /// fit into. A body that does not fit drops one rung (`Steps::down`) before
+    /// the fixed cramped geometry is used.
+    pub fn compute(window: Vec2, trace: &TreeTrace, lang: Lang) -> Self {
+        let frame = Frame::of(window, Template::Figure);
+        let steps = Steps::of(window.y);
+        Self::fit(&frame, trace, lang, steps)
+            .or_else(|| Self::fit(&frame, trace, lang, steps.down()))
+            .unwrap_or_else(|| Self::cramped(&frame, trace, steps))
+    }
+
+    /// One candidate ladder, or `None` when it does not fit.
+    fn fit(frame: &Frame, trace: &TreeTrace, lang: Lang, steps: Steps) -> Option<Self> {
+        let canvas = frame.main;
+        let n = trace.leaves.len().max(1);
+        let body = steps.body;
+        let small = steps.label;
+        let widest_row = (0..trace.nodes.len())
+            .map(|node| {
+                textgfx::width(&cluster_name(trace, node, lang), Face::Ui, small)
+            })
+            .fold(0.0, f32::max);
+        let widest_leaf = trace
+            .leaves
+            .iter()
+            .map(|name| textgfx::width(name, Face::Ui, body))
+            .fold(0.0, f32::max);
+
+        let gutter = widest_row + small * 0.8;
+        // A cell is as wide as its widest value plus a gap, not a multiple of
+        // the type: `0.00` set in mono at 40 px is 96 px, which is exactly the
+        // width a 2.4× rule gave it, so the two cells ran together.
+        let digits = textgfx::width("0.00", Face::Mono, body);
+        let cell = Vec2::new((digits + body * 0.6).max(body * 2.4), body * 2.2);
+        let block = cell * n as f32;
+        // Only the matrix sits above the block now, so the band is breathing
+        // room rather than a second line box.
+        let band = body * 0.9;
+        let gap = body * 2.0;
+
+        if block.y + band > canvas.height() {
+            return None;
+        }
+        let tree = canvas.width() - gutter - block.x - gap;
+        // Leaf names are centred on their node, so the run of them has to leave
+        // a gap between neighbours: six strain names at 40 px needed 106 px of
+        // pitch for a 96 px name and read as one word.
+        if tree < (n as f32 - 1.0) * (widest_leaf + body * 0.5) + body * 2.0 {
+            return None;
+        }
+
+        // The block is centred in what the row labels leave; the tree hangs
+        // from the heading down to the floor, because its axis is height, not
+        // rows.
+        let room_top = canvas.max.y - band;
+        let top = ((canvas.min.y + room_top) * 0.5 + block.y * 0.5).min(room_top);
+        let matrix_topleft = Vec2::new(frame.left() + gutter, top);
+        // The merge line is centred on what is left after the statistics
+        // panel, not on the canvas: at 1600 px it reached the glass.
+        let heading_right = frame.heading_right().max(frame.left() + steps.head);
+        Some(Self {
+            cell,
+            matrix_topleft,
+            left: matrix_topleft.x + block.x + gap,
+            right: canvas.max.x - widest_leaf * 0.5 - body * 1.1,
+            bottom: canvas.min.y + body * 2.2,
+            // The caption is this screen's heading, so it sits on the frame's
+            // heading line and the tree starts under it — far enough under to
+            // clear the statistics panel, which now carries the title and the
+            // example and hangs lower than the margin it was given.
+            caption_y: frame.head,
+            caption_x: (canvas.min.x + heading_right) * 0.5,
+            top: frame.head - steps.head * 1.4 - PANEL_CLEAR,
+            n,
+            max_height: trace.max_height().max(f32::EPSILON),
+            steps,
+        })
+    }
+
+    /// Smallest geometry, for a window no candidate fits: every role drops to
+    /// the readout rung, so nothing invents a size below the ladder.
+    fn cramped(frame: &Frame, trace: &TreeTrace, steps: Steps) -> Self {
+        let canvas = frame.main;
+        let n = trace.leaves.len().max(1);
+        let size = steps.readout;
+        let cell = Vec2::splat(size);
+        let block = cell * n as f32;
         let matrix_topleft =
-            Vec2::new(frame.left() + gutter, canvas.center().y + block_h * 0.5);
-        let left = matrix_topleft.x + block_h + 84.0;
+            Vec2::new(frame.left() + size * 4.0, canvas.center().y + block.y * 0.5);
+        let flat = Steps {
+            title: size,
+            head: size,
+            body: size,
+            label: size,
+            readout: size,
+        };
         Self {
             cell,
             matrix_topleft,
-            left,
-            right: canvas.max.x - leaf_room,
-            // The caption is this screen's heading, so it sits on the frame's
-            // heading line and the tree starts under it — not the other way
-            // round, which is what left the line floating over the branches.
+            left: matrix_topleft.x + block.x + size * 1.6,
+            right: canvas.max.x - size * 2.0,
+            bottom: canvas.min.y + size * 1.4,
+            top: frame.head - size * 1.4,
             caption_y: frame.head,
-            top: frame.head - 34.0,
-            bottom: canvas.min.y + 34.0,
+            caption_x: (canvas.min.x + canvas.max.x) * 0.5,
             n,
-            max_height: max_height.max(f32::EPSILON),
+            max_height: trace.max_height().max(f32::EPSILON),
+            steps: flat,
         }
     }
 
     /// Centre of matrix cell `(row, col)`.
     pub fn matrix_cell(&self, row: usize, col: usize) -> Vec2 {
         Vec2::new(
-            self.matrix_topleft.x + (col as f32 + 0.5) * self.cell,
-            self.matrix_topleft.y - (row as f32 + 0.5) * self.cell,
+            self.matrix_topleft.x + (col as f32 + 0.5) * self.cell.x,
+            self.matrix_topleft.y - (row as f32 + 0.5) * self.cell.y,
         )
+    }
+
+    /// Right edge of the row labels: the matrix edge less one gap.
+    ///
+    /// The gap is a fraction of the label size, not a constant, so a 36-pixel
+    /// label does not end up touching the cells the way a 13-pixel one could.
+    pub fn row_label_x(&self) -> f32 {
+        self.matrix_topleft.x - self.steps.label * 0.65
     }
 
     /// Horizontal position of a node, given the mean index of its leaves.
@@ -370,14 +455,28 @@ impl TreeLayout {
         self.bottom + t * (self.top - self.bottom)
     }
 
-    /// Font size of the values inside the cells.
+    /// Font size of the values inside the cells: the body rung.
     pub fn number_size(&self) -> f32 {
-        (self.cell * 0.30).clamp(9.0, 14.0)
+        self.steps.body
     }
 
-    /// Font size of the row and column labels.
-    pub fn label_size(&self) -> f32 {
-        (self.cell * 0.28).clamp(9.0, 13.0)
+    /// Font size of a cluster name left of its matrix row: one rung down.
+    ///
+    /// The same name appears twice on this screen, as a row label and as a
+    /// leaf. The row label only has to be found, not read letter by letter, so
+    /// it takes the label rung and buys the matrix the width it frees.
+    pub fn row_label_size(&self) -> f32 {
+        self.steps.label
+    }
+
+    /// Font size of the taxon names under the dendrogram: the body rung.
+    pub fn leaf_label_size(&self) -> f32 {
+        self.steps.body
+    }
+
+    /// Font size of the merge caption on the heading line: the title rung.
+    pub fn caption_size(&self) -> f32 {
+        self.steps.head
     }
 }
 
@@ -389,16 +488,6 @@ fn heat_span(trace: &TreeTrace) -> f32 {
 /// Baseline of a line given by the middle of its box.
 fn line(at: Vec2, face: Face, size: f32) -> Vec2 {
     Vec2::new(at.x, textgfx::baseline_of_middle(at.y, face, size))
-}
-
-/// Baseline for a column label, which grows upward from the matrix top.
-///
-/// A two-line label (`A+\nB`) is two line boxes tall, and `place` hangs a box
-/// downward from the baseline it is given; without the extra line the second
-/// row would start on the matrix instead of above it.
-fn column_baseline(layout: &TreeLayout, text: &str, size: f32) -> f32 {
-    let extra = text.matches('\n').count() as f32;
-    layout.matrix_topleft.y + 8.0 + extra * 1.2 * size
 }
 
 /// A drawable rectangle: a matrix cell or a node dot.
@@ -415,8 +504,6 @@ pub enum Shape {
 pub enum Part {
     /// Cluster name left of matrix row `index`.
     RowLabel(usize),
-    /// Cluster name above matrix column `index`.
-    ColLabel(usize),
     /// Taxon name under leaf `index`.
     LeafLabel(usize),
     /// One-line description of the current merge.
@@ -454,51 +541,13 @@ pub(crate) fn cluster_name(
     format!("{} {}", leaves.len(), TAXA.get(lang))
 }
 
-/// Column header variant: split a two-taxon cluster onto two lines so a wide
-/// name cannot run into its neighbours.
-fn column_label(
-    trace: &helixplay_core::tree::TreeTrace,
-    node: usize,
-    lang: Lang,
-) -> String {
-    let name = cluster_name(trace, node, lang);
-    match name.split_once('+') {
-        Some((left, right)) => format!("{left}+\n{right}"),
-        None => name,
-    }
-}
-
-/// Room the row labels need to the left of the matrix.
-///
-/// A row label is right-anchored on the matrix edge, so its whole width sits
-/// outside the cells: measure the widest cluster name — `human+Drosophila` is
-/// nine times the width of `3 taxa` — instead of reserving a constant.
-fn gutter(trace: &TreeTrace, lang: Lang) -> f32 {
-    let widest = (0..trace.nodes.len())
-        .map(|node| textgfx::width(&cluster_name(trace, node, lang), Face::Ui, 13.0))
-        .fold(0.0, f32::max);
-    (widest + 16.0).clamp(64.0, 240.0)
-}
-
-/// Room the last leaf name needs to the right of its node.
-///
-/// Leaf names are centred under their node, so half of the widest one hangs
-/// past the right edge of the tree.
-fn leaf_room(trace: &TreeTrace) -> f32 {
-    let widest = trace
-        .leaves
-        .iter()
-        .map(|name| textgfx::width(name, Face::Ui, 13.0))
-        .fold(0.0, f32::max);
-    widest * 0.5 + 12.0
-}
-
 /// Spawns every entity of the tree scene.
 fn render(ctx: &mut BuildCtx, trace: &TreeTrace, layout: TreeLayout) {
     let n = layout.n;
     let number = layout.number_size();
-    let label = layout.label_size();
-    let size = Vec2::splat(layout.cell * 0.9);
+    let row_label = layout.row_label_size();
+    let leaf_label = layout.leaf_label_size();
+    let size = layout.cell * 0.9;
 
     for row in 0..n {
         for col in 0..n {
@@ -529,38 +578,27 @@ fn render(ctx: &mut BuildCtx, trace: &TreeTrace, layout: TreeLayout) {
 
     for index in 0..n {
         let y = layout.matrix_cell(index, 0).y;
-        Run::new("", Face::Ui, label, theme::TEXT_DIM).draw(
+        Run::new("", Face::Ui, row_label, theme::TEXT_DIM).draw(
             ctx,
-            line(
-                Vec2::new(layout.matrix_topleft.x - 10.0, y),
-                Face::Ui,
-                label,
-            ),
+            line(Vec2::new(layout.row_label_x(), y), Face::Ui, row_label),
             Anchor::East,
             (Part::RowLabel(index), ViewMarker::Tree),
-        );
-        let x = layout.matrix_cell(0, index).x;
-        Run::new("", Face::Ui, label, theme::TEXT_DIM).draw(
-            ctx,
-            Vec2::new(x, layout.matrix_topleft.y + 8.0),
-            Anchor::Center,
-            (Part::ColLabel(index), ViewMarker::Tree),
         );
     }
 
     for index in 0..n {
         let x = layout.node_x(index as f32);
-        Run::new(&trace.leaves[index], Face::Ui, 13.0, theme::TEXT_DIM).draw(
+        Run::new(&trace.leaves[index], Face::Ui, leaf_label, theme::TEXT_DIM).draw(
             ctx,
-            Vec2::new(x, layout.bottom - 18.0),
+            Vec2::new(x, layout.bottom - leaf_label * 1.5),
             Anchor::Center,
             (Part::LeafLabel(index), ViewMarker::Tree),
         );
     }
 
-    Run::new("", Face::Ui, 14.0, theme::WARM).draw(
+    Run::new("", Face::Ui, layout.caption_size(), theme::WARM).draw(
         ctx,
-        Vec2::new((layout.left + layout.right) * 0.5, layout.caption_y),
+        Vec2::new(layout.caption_x, layout.caption_y),
         Anchor::Center,
         (Part::Caption, ViewMarker::Tree),
     );
@@ -702,17 +740,12 @@ pub fn sync(
     }
 
     let name_of = |node: usize| cluster_name(trace, node, loc.lang);
-    let label_size = layout.label_size();
+    let label_size = layout.row_label_size();
     for (part, mut text, mut color, mut transform, mut visibility) in &mut parts {
         match *part {
-            Part::RowLabel(index) | Part::ColLabel(index) => {
+            Part::RowLabel(index) => {
                 if index < width {
-                    let wanted = match part {
-                        Part::ColLabel(_) => {
-                            column_label(trace, active[index], loc.lang)
-                        }
-                        _ => name_of(active[index]),
-                    };
+                    let wanted = name_of(active[index]);
                     if text.0 != wanted {
                         text.0 = wanted.clone();
                     }
@@ -724,35 +757,15 @@ pub fn sync(
                     };
                     color.0 = if chosen { theme::WARM } else { theme::TEXT_DIM };
                     *visibility = Visibility::Visible;
-                    match *part {
-                        Part::RowLabel(_) => {
-                            let y = layout.matrix_cell(index, 0).y;
-                            textgfx::place(
-                                &mut transform,
-                                &wanted,
-                                Face::Ui,
-                                line(
-                                    Vec2::new(layout.matrix_topleft.x - 10.0, y),
-                                    Face::Ui,
-                                    label_size,
-                                ),
-                                Anchor::East,
-                                label_size,
-                            );
-                        }
-                        _ => {
-                            let x = layout.matrix_cell(0, index).x;
-                            let y = column_baseline(&layout, &wanted, label_size);
-                            textgfx::place(
-                                &mut transform,
-                                &wanted,
-                                Face::Ui,
-                                Vec2::new(x, y),
-                                Anchor::Center,
-                                label_size,
-                            );
-                        }
-                    }
+                    let y = layout.matrix_cell(index, 0).y;
+                    textgfx::place(
+                        &mut transform,
+                        &wanted,
+                        Face::Ui,
+                        line(Vec2::new(layout.row_label_x(), y), Face::Ui, label_size),
+                        Anchor::East,
+                        label_size,
+                    );
                 } else {
                     *visibility = Visibility::Hidden;
                 }
@@ -789,9 +802,9 @@ pub fn sync(
                     &mut transform,
                     &wanted,
                     Face::Ui,
-                    Vec2::new((layout.left + layout.right) * 0.5, layout.caption_y),
+                    Vec2::new(layout.caption_x, layout.caption_y),
                     Anchor::Center,
-                    14.0,
+                    layout.caption_size(),
                 );
             }
         }
@@ -891,30 +904,73 @@ mod tests {
 
     #[test]
     fn the_axis_maps_leaves_and_root() {
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), Sheet::Stage);
-        let layout = TreeLayout::compute(&frame, 4, 0.5, 110.0, 60.0);
+        let window = Vec2::new(1600.0, 900.0);
+        let frame = Frame::of(window, Template::Figure);
+        let trace = EXAMPLES[0].trace(DistanceModel::P, Linkage::Average);
+        let layout = TreeLayout::compute(window, &trace, Lang::En);
+        let last = trace.leaves.len() as f32 - 1.0;
         assert!((layout.node_x(0.0) - layout.left).abs() < 1e-4);
-        assert!((layout.node_x(3.0) - layout.right).abs() < 1e-4);
+        assert!((layout.node_x(last) - layout.right).abs() < 1e-4);
         assert!((layout.node_y(0.0) - layout.bottom).abs() < 1e-4);
-        assert!((layout.node_y(0.5) - layout.top).abs() < 1e-4);
-        assert!(layout.node_y(2.0) <= layout.top);
+        assert!((layout.node_y(layout.max_height) - layout.top).abs() < 1e-4);
         // The caption is the heading, and the tree hangs below it while the
         // leaves sit above the canvas' bottom edge.
         assert!((layout.caption_y - frame.head).abs() < 1e-4);
         assert!(layout.top < layout.caption_y);
-        assert!(layout.bottom > frame.canvas.min.y);
+        assert!(layout.bottom > frame.main.min.y);
     }
 
     #[test]
-    fn matrix_cells_do_not_overlap_the_tree() {
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), Sheet::Stage);
-        let layout = TreeLayout::compute(&frame, 6, 1.0, 110.0, 60.0);
-        let last = layout.matrix_cell(0, 5);
-        assert!(last.x + layout.cell * 0.5 <= layout.left);
+    fn the_matrix_keeps_clear_of_the_tree_and_the_floor() {
+        let window = Vec2::new(1600.0, 900.0);
+        let frame = Frame::of(window, Template::Figure);
+        let trace = EXAMPLES[1].trace(DistanceModel::P, Linkage::Average);
+        let layout = TreeLayout::compute(window, &trace, Lang::En);
+        let n = layout.n;
+        let last = layout.matrix_cell(0, n - 1);
+        assert!(last.x + layout.cell.x * 0.5 <= layout.left);
         // The gutter is outside the left edge of the screen, not on it: the
         // row labels are anchored there.
-        assert!((layout.matrix_topleft.x - frame.left() - 110.0).abs() < 1e-4);
-        assert!(layout.matrix_topleft.y - layout.cell * 6.0 > frame.canvas.min.y);
-        assert!(layout.matrix_topleft.y + 16.0 < frame.canvas.max.y);
+        assert!(layout.matrix_topleft.x > frame.left());
+        assert!(layout.matrix_topleft.y - layout.cell.y * n as f32 >= frame.main.min.y);
+        // The block fills the frame at this size, so containment is the only
+        // thing to assert: nothing pokes out of the canvas.
+        assert!(layout.matrix_topleft.y <= frame.main.max.y);
+        assert!(
+            layout.matrix_topleft.y - layout.cell.y * n as f32 - 0.5 >= frame.main.min.y
+        );
+    }
+
+    /// The screen offers a ladder, and takes the largest size that fits: the
+    /// four ape names are what stops it, not the canvas.
+    #[test]
+    fn the_largest_type_that_fits_wins() {
+        let window = Vec2::new(1600.0, 900.0);
+        let apes = EXAMPLES[0].trace(DistanceModel::P, Linkage::Average);
+        let apes_layout = TreeLayout::compute(window, &apes, Lang::En);
+        assert_eq!(apes_layout.steps.body, 40.0);
+        // Row labels sit one rung down: the same name is already on the leaf.
+        assert_eq!(apes_layout.steps.label, 36.0);
+        assert_eq!(apes_layout.caption_size(), 47.0);
+        // The lecture slides set body text at 12 pt on a 272 pt page, which is
+        // 4.4 % of the frame height; this is the same step, and it is the
+        // reason the ladder has a 40 rung at a 900-pixel frame.
+        let slide_body: f32 = 12.0 / 272.13;
+        assert!((40.0 / 900.0 - slide_body).abs() < 1e-3);
+        // Six leaves do not fit the body rung: each name needs a gap to its
+        // neighbour, and five pitches of 106 px do not fit beside the matrix,
+        // so the screen drops one rung rather than letting the names run
+        // together. This is the documented reason to step down.
+        let strains = EXAMPLES[1].trace(DistanceModel::P, Linkage::Average);
+        let strains_layout = TreeLayout::compute(window, &strains, Lang::En);
+        assert_eq!(strains_layout.steps.body, 36.0);
+        assert_eq!(strains_layout.steps.label, 26.0);
+        // A bigger window carries a bigger rung: this is the whole point.
+        let wide = Vec2::new(1920.0, 1080.0);
+        let big = TreeLayout::compute(wide, &apes, Lang::En);
+        assert_eq!(big.steps.body, 48.0);
+        assert_eq!(big.steps.label, 43.0);
+        assert_eq!(big.caption_size(), 57.0);
+        assert!((48.0 / 1080.0 - slide_body).abs() < 1e-3);
     }
 }

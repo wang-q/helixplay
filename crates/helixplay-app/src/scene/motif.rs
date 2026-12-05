@@ -13,7 +13,7 @@ use helixsvg::Anchor;
 use helixplay_core::motif::{BASES, EXAMPLES, Example, MotifTrace};
 
 use crate::cli::Options;
-use crate::layout::{Frame, Sheet};
+use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Demo, Driver, Meta, Phase, Scene, ViewMarker};
@@ -21,7 +21,7 @@ use crate::textgfx::{self, Face, Run};
 use crate::theme;
 
 /// Sequences over a table over a shelf of bars: one column of ink, so a stage.
-const SHEET: Sheet = Sheet::Stage;
+const PAGE: Template = Template::Figure;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -35,28 +35,28 @@ pub static META: Meta = Meta {
         "每条序列各取一段窗口，比谁拼出来的表最整齐",
         "One window per sequence: which combination fits best",
     ),
-    sheet: SHEET,
+    template: PAGE,
     category: crate::scene::Category::Multiple,
     aliases: &["motif", "pattern", "pwm"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
 };
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "这一屏找的是“藏在每条序列里的同一小段”。motif 长 l、每条序列取一个窗口，位置不知道、图案也不知道，所以只能把窗口的所有搭配都试一遍。",
-    "The screen hunts one short stretch that sits in every sequence. With motif length l and one window per sequence, both the place and the pattern are unknown, so every combination of windows gets tried.",
+    "受同一个开关控制的一组基因，启动子上藏着一小段相似的序列，即结合位点；它在每条序列上位置不同，也不完全一样。要找的就是它：长 l，每条取一个窗口，位置与图案都未知，只能枚举所有组合。",
+    "A set of genes under one switch hides a similar short stretch in each promoter, the binding site; it sits at a different place in every sequence and is not quite identical. That is what we want: length l, one window per sequence, positions and pattern both unknown, so every combination is tried.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "每拍把窗口叠成一张表，每列最多的数加起来是分数：三条全一致得 12，差一个只有 11。每列「分数 + 距离」等于 3，分数最高就是离所有窗口最近的那条串。",
-    "Each step stacks the windows into a table; the largest count per column, summed, is the score - three equal give 12, one mismatch 11. In every column score plus distance is 3, so the best score is the string nearest all windows.",
+    "每一步把窗口叠成一张表，各列最大频数之和为得分：三条完全一致得 12，差一个字母得 11。每列的频数与距离之和恒为 3，故得分最高即与所有窗口距离最小的那条串。",
+    "Each step stacks the windows into a table and sums the largest count in each column: three agreeing give 12, one mismatch gives 11. Count plus distance is always 3 per column, so the top score is the string closest to all windows.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "窗口像里程表一样从左往右进位，64 种搭配逐个走完。先猜：三条序列里 motif 会不会落在同一个位置？再看末拍标出来的三个起点。",
-    "The windows carry like an odometer, left first, through all 64 combinations. Guess first: does the motif land in the same place in all three sequences? Then check the three starts marked at the end.",
+    "窗口按里程表方式从左向右进位，64 种组合逐一走完。图中标出的是末步选中的三个起点；三条序列中 motif 是否落在同一位置，可直接看出。",
+    "The windows advance like an odometer, through all 64 combinations. The three starts marked at the end are the ones selected; whether the motif sits at the same offset in all three sequences can be read off directly.",
 );
 
 const OPENING: Phrase = Phrase::new(
-    "每条序列各取一段，怎么搭最像同一个 motif？",
-    "One window per sequence: which combination looks most alike?",
+    "每条序列各取一段，哪一组窗口彼此最像？",
+    "One window per sequence: which set of windows is most alike?",
 );
 const WALKING: Phrase = Phrase::new("起点", "starts");
 const SCORE: Phrase = Phrase::new("分", "score");
@@ -127,7 +127,7 @@ impl Layout {
     /// and the score -- so it measures the canvas rather than the stage: the
     /// stage has given the footer its share and could not hold it.
     pub fn compute(frame: &Frame, rows: usize, width: usize, length: usize) -> Self {
-        let canvas = frame.canvas;
+        let canvas = frame.main;
         let span = (canvas.width() - 280.0).max(240.0);
         let seats = width.max(1) as f32;
         let cell_w = ((span - (seats - 1.0) * GAP) / seats).clamp(26.0, 68.0);
@@ -262,7 +262,7 @@ impl State {
             trace: Example::trace(&example),
             example,
             layout: Layout::compute(
-                &Frame::of(Vec2::new(1600.0, 900.0), SHEET),
+                &Frame::of(Vec2::new(1600.0, 900.0), PAGE),
                 example.sequences.len(),
                 example.sequences.first().map_or(0, |row| row.len()),
                 example.length,
@@ -382,6 +382,17 @@ impl Driver for State {
         self.revision
     }
 
+    fn example_count(&self) -> usize {
+        EXAMPLES.len()
+    }
+
+    fn example_index(&self) -> usize {
+        EXAMPLES
+            .iter()
+            .position(|entry| entry.id == self.example.id)
+            .unwrap_or(0)
+    }
+
     fn next_example(&mut self) {
         let index = EXAMPLES
             .iter()
@@ -400,7 +411,7 @@ impl Driver for State {
 
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.layout = Layout::compute(
-            &Frame::of(ctx.window, SHEET),
+            &Frame::of(ctx.window, PAGE),
             self.trace.rows().len(),
             self.trace.rows().first().map_or(0, Vec::len),
             self.trace.length(),
@@ -740,7 +751,7 @@ mod tests {
     use helixplay_core::motif::base_index;
 
     fn frame() -> Frame {
-        Frame::of(Vec2::new(1600.0, 900.0), SHEET)
+        Frame::of(Vec2::new(1600.0, 900.0), PAGE)
     }
 
     fn layout() -> Layout {
@@ -775,7 +786,7 @@ mod tests {
             "table {highest} is not below the rows {lowest}"
         );
         assert!(layout.score.y < layout.profile_cell_at(3, 0).y);
-        assert!(layout.score.y > frame().canvas.min.y + SCORE_BAND * 0.5);
+        assert!(layout.score.y > frame().main.min.y + SCORE_BAND * 0.5);
     }
 
     #[test]
@@ -797,7 +808,7 @@ mod tests {
         let right = layout.base_cell(0, 6).x + layout.cell.x * 0.5;
         assert!(left > -800.0 && right < 800.0);
         let top = layout.base_cell(0, 0).y + layout.cell.y * 0.5;
-        assert!(top < frame().canvas.max.y);
+        assert!(top < frame().main.max.y);
     }
 
     /// The stack of three rows, a table and a shelf of bars is 560-odd pixels
@@ -809,16 +820,16 @@ mod tests {
         let layout = layout();
         let top = layout.base_cell(0, 0).y + layout.cell.y * 0.5;
         let bottom = layout.score.y - SCORE_BAND * 0.5;
-        assert!(top <= frame.canvas.max.y, "the first row crosses the head");
+        assert!(top <= frame.main.max.y, "the first row crosses the head");
         assert!(
-            bottom >= frame.canvas.min.y,
+            bottom >= frame.main.min.y,
             "the score line leaves the canvas"
         );
         let middle = (top + bottom) * 0.5;
         assert!(
-            (middle - frame.canvas.center().y).abs() < 30.0,
+            (middle - frame.main.center().y).abs() < 30.0,
             "stack centre {middle} is not the canvas centre {}",
-            frame.canvas.center().y
+            frame.main.center().y
         );
     }
 
@@ -834,7 +845,7 @@ mod tests {
             layout.bar_base > layout.score.y + 8.0,
             "the bars stand on the score line"
         );
-        assert!(layout.score.y > frame().canvas.min.y);
+        assert!(layout.score.y > frame().main.min.y);
     }
 
     #[test]

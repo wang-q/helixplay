@@ -20,7 +20,7 @@ use helixplay_core::linkage::{
 use helixsvg::Anchor;
 
 use crate::cli::Options;
-use crate::layout::{Frame, Sheet};
+use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
@@ -28,7 +28,7 @@ use crate::textgfx::{self, Face, Run};
 use crate::theme;
 
 /// One picture: the data on the left, the arithmetic hanging off the right.
-const SHEET: Sheet = Sheet::Stage;
+const PAGE: Template = Template::FigureCaption;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -39,7 +39,7 @@ pub static META: Meta = Meta {
         "重组率不能相加，距离可以",
         "recombination fractions do not add up; distances do",
     ),
-    sheet: SHEET,
+    template: PAGE,
     category: Category::Population,
     aliases: &["linkage", "recombination", "haldane", "lod", "chiasma"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
@@ -61,16 +61,16 @@ const STEP_HEAD: Phrase = Phrase::new("算下来", "the arithmetic");
 const STAT_GAMETES: Phrase = Phrase::new("配子", "gametes");
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "同一条染色体上的两个位点，在减数分裂里会被拆开，拆开多少就是重组率。前面几屏量的是两群、两物种差多少，这一屏量同一条染色体上两个位置隔多远。",
-    "Two loci on one chromosome come apart during meiosis, and how often they do is the recombination fraction. Earlier screens measured how far apart two species sit; this one measures the distance between two positions on one chromosome.",
+    "同一条染色体上的两个位点在减数分裂中可能被交换拆开，拆开的比例即重组率。前面几节比较群体之间、物种之间的差异，本节比较同一条染色体上两个位点的距离。",
+    "Two loci on one chromosome can be separated by crossing over in meiosis, and the fraction separated is the recombination rate. Earlier sections compared populations and species; this one measures the distance between two loci on one chromosome.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "显而易见：两段各 0.30，合起来 0.60。可重组率是概率，天花板是 1/2，0.60 不可能是它——两段里各有一次交叉时，两头的组合又回到原样了。",
-    "The obvious sum: each interval recombines at 0.30, so the pair recombines at 0.60. But theta is a probability with a ceiling of one half, and 0.60 cannot be one: a crossover in each interval puts the two ends back where they started.",
+    "直觉的算法是把两段重组率相加：0.30 + 0.30 = 0.60。但重组率是概率，上限为 1/2；两段各发生一次交换时，两端的组合又恢复原状，故 0.60 不可能出现。",
+    "The intuitive sum is 0.30 + 0.30 = 0.60. But a recombination rate is a probability capped at 1/2, and one crossover in each segment restores the outer combination, so 0.60 cannot occur.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "扣掉双交换要扣两次：一次因为它在两段里各被数了一回，一次因为它把两头还原了。Haldane 把重组率换成平均交叉次数再相加，走回来是同一个 0.42。",
-    "The doubles have to come out twice: once because each was counted in both intervals, once because a double restores the outer pair. Haldane turns theta into crossovers, adds those, and walks back to the same 0.42.",
+    "双交换要扣两次：一次因为它在两段中都被计入，一次因为它还原了两端的组合。Haldane 映射把重组率换成平均交换次数后再相加，换回重组率仍为 0.42。",
+    "Double crossovers are over-counted twice: once because each segment counts them, once because they undo the outer combination. The Haldane map converts rates to mean crossover counts, adds those, and converts back to 0.42.",
 );
 
 /// Room the arithmetic needs on the right: its longest line is
@@ -140,7 +140,7 @@ pub struct Board {
 impl Board {
     /// Places the chromosome, the rows and the lines under them from the frame.
     pub fn compute(frame: &Frame) -> Self {
-        let stage = frame.stage;
+        let stage = frame.main;
         let left = stage.min.x;
         let right = stage.max.x;
         // The arithmetic is measured from the right edge, because it is the
@@ -232,7 +232,7 @@ impl State {
         let index = 0;
         let trace = linkage::trace(linkage::EXAMPLES[index]);
         let window = Vec2::new(1600.0, 900.0);
-        let board = Board::compute(&Frame::of(window, SHEET));
+        let board = Board::compute(&Frame::of(window, PAGE));
         Self {
             index,
             trace,
@@ -250,7 +250,7 @@ impl State {
     /// Rebuilds the run after the example changed.
     fn rebuild(&mut self) {
         self.trace = linkage::trace(self.example());
-        self.board = Board::compute(&Frame::of(self.window, SHEET));
+        self.board = Board::compute(&Frame::of(self.window, PAGE));
         self.revision += 1;
     }
 }
@@ -403,6 +403,14 @@ impl Driver for State {
         self.revision
     }
 
+    fn example_count(&self) -> usize {
+        linkage::EXAMPLES.len()
+    }
+
+    fn example_index(&self) -> usize {
+        self.index
+    }
+
     fn next_example(&mut self) {
         self.index = (self.index + 1) % linkage::EXAMPLES.len();
         self.rebuild();
@@ -420,7 +428,7 @@ impl Driver for State {
 
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.window = ctx.window;
-        self.board = Board::compute(&Frame::of(ctx.window, SHEET));
+        self.board = Board::compute(&Frame::of(ctx.window, PAGE));
         draw(ctx, self);
     }
 
@@ -1060,7 +1068,7 @@ mod tests {
     }
 
     fn board() -> Board {
-        Board::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET))
+        Board::compute(&Frame::of(Vec2::new(1600.0, 900.0), PAGE))
     }
 
     #[test]
@@ -1203,7 +1211,7 @@ mod tests {
         let state = state(0);
         let trace = &state.trace;
         let last = trace.timeline_len() - 1;
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
         let board = Board::compute(&frame);
         let widest = (0..6)
             .flat_map(|line| {
@@ -1217,7 +1225,7 @@ mod tests {
             })
             .fold(0.0_f32, f32::max);
         assert!(
-            board.step_x + widest <= frame.stage.max.x,
+            board.step_x + widest <= frame.main.max.x,
             "widest line {widest} ends at {}",
             board.step_x + widest
         );

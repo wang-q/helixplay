@@ -18,7 +18,7 @@ use helixplay_core::profile::{self, Example, QUERIES, ROWS, Stage, Trace};
 use helixsvg::Anchor;
 
 use crate::cli::Options;
-use crate::layout::{Frame, Sheet};
+use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
@@ -26,19 +26,19 @@ use crate::textgfx::{self, Face, Run};
 use crate::theme;
 
 /// The block and the card share one wide column; neither is a side panel.
-const SHEET: Sheet = Sheet::Stage;
+const PAGE: Template = Template::FigureCaption;
 
 /// Gap between the row labels and the first block column.
 const BLOCK_INSET: f32 = 96.0;
 /// Width the card needs: a residue, its vote bar, a count, a price and two
 /// marks, each in its own column. Taken from the right edge, so the card ends
-/// where the sheet does instead of leaving a strip of nothing on the right.
+/// where the template does instead of leaving a strip of nothing on the right.
 const CARD_W: f32 = 480.0;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
     scene: Scene::Profile,
-    name: Phrase::new("每列一张表", "A table per column"),
+    name: Phrase::new("位置特异性矩阵", "Position-specific matrix"),
     subtitle: Phrase::new(
         "同一个替换，为什么价不一样",
         "why one change costs more here",
@@ -47,7 +47,7 @@ pub static META: Meta = Meta {
         "分数依赖位置，不只是一张通用表",
         "a score can depend on where it lands",
     ),
-    sheet: SHEET,
+    template: PAGE,
     category: Category::Pairwise,
     aliases: &["profile", "profile-hmm", "pssm", "phmm"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
@@ -64,16 +64,16 @@ const SCORED: Phrase = Phrase::new("打分", "scored");
 const LADDER_HEAD: Phrase = Phrase::new("票数", "votes");
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "前几屏的价目表是全局的：同一个替换，落在哪里都同价。这一屏把表拆开——四条球蛋白排成十八列，每一列自己数四个残基、自己出一张价目表。",
-    "Every table so far was global: one substitution, one price, wherever it landed. This screen splits the table - four globins, eighteen columns, each column counting its own four residues.",
+    "前面几节的替换分数是全局的：同一个替换落在任何位置都同价。本节把表按列拆开——四条球蛋白排成十八列，每列各自统计四个残基，各自生成一张表，即位置特异性打分矩阵（PSSM）。",
+    "Earlier substitution scores were global: the same swap costs the same anywhere. This section splits the matrix by column. Four globins in eighteen columns, each column counting its own four residues and producing its own table: a position-specific scoring matrix.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "错办法是把这块压成一条共识串，再数相同字母。第 6、10 两列四个残基各不相同，共识串连一个字都选不出来；硬选一个，两条 query 也记同样的账。",
-    "The obvious wrong move folds the block into one consensus string and scores with BLOSUM or by counting matches. Columns 6 and 10 hold four different residues: no single letter stands for them, and counting gives both queries the same bill.",
+    "错误的做法是把这一块压成一条一致序列，再数相同字母。第 6、10 两列四个残基互不相同，一致序列在该列无从取值；勉强取一个，两条 query 会得到相同的分数。",
+    "The wrong approach flattens the block into a consensus and counts matches. Columns 6 and 10 have four different residues each, so the consensus has no value there; force one and two different queries score alike.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "价目只看这一列的字母有多常见：四票 +2.06，一票没有 −0.26。改在最死的列上罚 2.32，本来就有这字母的列一分不掉。真模型还有插入与缺失，屏上不做。",
-    "Price follows how often the letter appears in that column: four votes +2.06, none -0.26. Changing a dead column costs 2.32; changing one that already held the letter costs nothing. Insert and delete states are left out.",
+    "分数只看该字母在这一列有多常见，取 log2 后各位点可相加：四票全为该字母 +2.06，该列无此字母 -0.26。改动落在最保守的列罚 2.32，本就有此字母的列不罚。完整模型还含插入与缺失。",
+    "A score says how common the letter is in that column, as log2, so positions simply add up: four votes give +2.06, an absent letter -0.26. A change in the most conserved column costs 2.32, and a column already holding the letter costs nothing. The full model also has indels, not shown.",
 );
 
 /// Geometry of the block, the card and the two query rows.
@@ -137,7 +137,7 @@ pub struct Board {
 
 impl Board {
     /// Places the block from the left edge and the card from the right one,
-    /// with the three footers on the sheet's own lines.
+    /// with the three footers on the template's own lines.
     ///
     /// The block starts at the top of the safe area and grows down; the card
     /// starts on the same line, so its first residue is level with the block's
@@ -145,7 +145,7 @@ impl Board {
     /// coordinates that only worked in one window, and the card sat 260 px
     /// short of the right margin.
     pub fn compute(frame: &Frame) -> Self {
-        let stage = frame.stage;
+        let stage = frame.main;
         let row_gap = 40.0;
         // The heading sits on the frame's heading baseline, not on the edge of
         // the safe area: every other screen puts its first line there.
@@ -254,7 +254,7 @@ impl State {
         let index = 0;
         let trace = profile::trace(profile::EXAMPLES[index]);
         let window = Vec2::new(1600.0, 900.0);
-        let board = Board::compute(&Frame::of(window, SHEET));
+        let board = Board::compute(&Frame::of(window, PAGE));
         Self {
             index,
             trace,
@@ -272,7 +272,7 @@ impl State {
     /// Rebuilds the run after the example changed.
     fn rebuild(&mut self) {
         self.trace = profile::trace(self.example());
-        self.board = Board::compute(&Frame::of(self.window, SHEET));
+        self.board = Board::compute(&Frame::of(self.window, PAGE));
         self.revision += 1;
     }
 
@@ -430,6 +430,14 @@ impl Driver for State {
         self.revision
     }
 
+    fn example_count(&self) -> usize {
+        profile::EXAMPLES.len()
+    }
+
+    fn example_index(&self) -> usize {
+        self.index
+    }
+
     fn next_example(&mut self) {
         self.index = (self.index + 1) % profile::EXAMPLES.len();
         self.rebuild();
@@ -447,7 +455,7 @@ impl Driver for State {
 
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.window = ctx.window;
-        self.board = Board::compute(&Frame::of(ctx.window, SHEET));
+        self.board = Board::compute(&Frame::of(ctx.window, PAGE));
         draw(ctx, self);
     }
 
@@ -694,7 +702,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
     }
 
     // The arithmetic line, its hint, and the closing line. These three are
-    // given as baselines by the sheet, so they go straight in.
+    // given as baselines by the template, so they go straight in.
     for (y, part, size) in [
         (board.strip_y, Part::Strip, board.text),
         (board.note_y, Part::Note, board.caption()),
@@ -1256,7 +1264,7 @@ mod tests {
     }
 
     fn frame() -> Frame {
-        Frame::of(Vec2::new(1600.0, 900.0), SHEET)
+        Frame::of(Vec2::new(1600.0, 900.0), PAGE)
     }
 
     #[test]
@@ -1264,9 +1272,9 @@ mod tests {
         let frame = frame();
         let board = Board::compute(&frame);
         // The row labels start the block; the card ends the sheet.
-        assert!((board.label_x - frame.stage.min.x).abs() < 1e-4);
+        assert!((board.label_x - frame.main.min.x).abs() < 1e-4);
         assert!(
-            (board.card_x + CARD_W - frame.stage.max.x).abs() < 1e-4,
+            (board.card_x + CARD_W - frame.main.max.x).abs() < 1e-4,
             "{}",
             board.card_x + CARD_W
         );
@@ -1274,14 +1282,14 @@ mod tests {
         let last = board.mark_x
             + board.mark_gap
             + textgfx::width("P13→A", Face::Ui, board.caption());
-        assert!(last <= frame.stage.max.x, "{last}");
+        assert!(last <= frame.main.max.x, "{last}");
         // And the whole block sits between the labels and the card.
         let block_right = board.column_x(EXAMPLES[0].columns() - 1) + board.step * 0.5;
         assert!(block_right < board.card_x, "{block_right}");
     }
 
     #[test]
-    fn the_three_footers_take_the_sheet_s_lines() {
+    fn the_three_footers_take_the_template_s_lines() {
         let frame = frame();
         let board = Board::compute(&frame);
         assert!((board.strip_y - frame.foot.strip).abs() < 1e-4);

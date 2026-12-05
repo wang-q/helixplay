@@ -16,7 +16,7 @@ use helixplay_core::hwe::{self, Example, GENOTYPES, HETERO, Stage};
 use helixsvg::Anchor;
 
 use crate::cli::Options;
-use crate::layout::{Frame, Sheet};
+use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
@@ -24,21 +24,21 @@ use crate::textgfx::{self, Face, Run};
 use crate::theme;
 
 /// The table on the left, the row it opens up in the right column.
-const SHEET: Sheet = Sheet::Board;
+const PAGE: Template = Template::TableSidebar;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
     scene: Scene::Hwe,
-    name: Phrase::new("杂合子为什么少了", "Why the heterozygotes went"),
+    name: Phrase::new("哈迪–温伯格", "Hardy-Weinberg"),
     subtitle: Phrase::new(
-        "近交与分层，同一张表上分不开",
+        "哈迪–温伯格 · 杂合子偏少",
         "inbreeding and pooling look alike",
     ),
     tagline: Phrase::new(
         "F_IS 说的是少了多少，不是为什么少",
         "F_IS says how much is missing, not why",
     ),
-    sheet: SHEET,
+    template: PAGE,
     category: Category::Variation,
     aliases: &["hwe", "hardy-weinberg", "wahlund", "inbreeding"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
@@ -63,16 +63,16 @@ const STAT_OFF: Phrase = Phrase::new("偏离", "off by");
 const STAT_BETWEEN: Phrase = Phrase::new("F_ST", "F_ST");
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "等位频率定了，三种基因型的比例就跟着定了：随机交配只是一步乘法。所以一个位点的基因型表只剩一个自由度——杂合子多了还是少了。",
-    "Fix the allele frequency and the three genotype shares follow: random mating is one multiplication. So a genotype table has a single degree of freedom left - too few heterozygotes, or too many.",
+    "等位基因频率确定后，三种基因型的比例随之确定：随机交配只是一次乘法。因此一个位点的基因型表只有一个自由度——杂合子偏多还是偏少。",
+    "Once allele frequencies are fixed the genotype proportions follow: random mating is one multiplication. A genotype table for one locus therefore has a single degree of freedom, whether heterozygotes are over- or under-represented.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "看到杂合子偏少就归因于近交，是最常见的错。有一类群体一个近交的都没有：两个频率不同的亚群一合并，杂合子就少了。",
-    "Seeing too few heterozygotes and blaming inbreeding is the usual mistake. One such population is not inbred at all: pool two subpopulations at different frequencies and the heterozygotes go missing.",
+    "看到杂合子偏少就归因于近交，是最常见的误判。有一类群体并不存在近交：两个等位频率不同的亚群混合，杂合子同样会减少（Wahlund 效应）。",
+    "Reading a heterozygote deficit as inbreeding is the commonest mistake. Some populations have no inbreeding at all: mixing two subpopulations with different allele frequencies reduces heterozygotes just the same, the Wahlund effect.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "少掉的比例与亚群之间的 F_ST 相等——分层能解释的那一份，恰好就是它。所以 F_IS 只说少了多少，为什么少要看亚群。",
-    "The proportion lost equals the F_ST between the subpopulations - what pooling can explain is exactly that. F_IS says how much is missing; only the subpopulations say why.",
+    "减少的比例恰等于亚群间的 F_ST，即由分层解释的那一部分。因此 F_IS 只说明杂合子少了多少，原因需回到亚群结构去看。",
+    "The shortfall equals F_ST between the subpopulations, the part that stratification explains. F_IS therefore reports how many heterozygotes are missing, and the reason has to be sought in population structure.",
 );
 
 /// How far the split panel's counts sit below their heading.
@@ -128,7 +128,7 @@ impl Board {
     /// Places the table on the stage, the split panel in the rail, and the
     /// three lines on the frame's footer.
     pub fn compute(frame: &Frame, rows: usize, parts: usize) -> Self {
-        let stage = frame.stage;
+        let stage = frame.main;
         let rail = frame.rail.unwrap_or(stage);
         let head = frame.head;
 
@@ -210,7 +210,7 @@ impl State {
         let trace = hwe::trace(&hwe::EXAMPLES[index]);
         let window = Vec2::new(1600.0, 900.0);
         let board =
-            Board::compute(&Frame::of(window, SHEET), rows_of(&trace), parts_of(&trace));
+            Board::compute(&Frame::of(window, PAGE), rows_of(&trace), parts_of(&trace));
         Self {
             index,
             trace,
@@ -229,7 +229,7 @@ impl State {
     fn rebuild(&mut self) {
         self.trace = hwe::trace(self.example());
         self.board = Board::compute(
-            &Frame::of(self.window, SHEET),
+            &Frame::of(self.window, PAGE),
             rows_of(&self.trace),
             parts_of(&self.trace),
         );
@@ -401,6 +401,14 @@ impl Driver for State {
         self.revision
     }
 
+    fn example_count(&self) -> usize {
+        hwe::EXAMPLES.len()
+    }
+
+    fn example_index(&self) -> usize {
+        self.index
+    }
+
     fn next_example(&mut self) {
         self.index = (self.index + 1) % hwe::EXAMPLES.len();
         self.rebuild();
@@ -418,7 +426,7 @@ impl Driver for State {
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.window = ctx.window;
         self.board = Board::compute(
-            &Frame::of(ctx.window, SHEET),
+            &Frame::of(ctx.window, PAGE),
             rows_of(&self.trace),
             parts_of(&self.trace),
         );
@@ -1123,7 +1131,7 @@ mod tests {
 
     #[test]
     fn the_rows_and_the_lines_below_them_do_not_collide() {
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
         let board = Board::compute(&frame, 3, 2);
         assert!(board.row_y(0) > board.row_y(2));
         assert!(board.row_y(2) > board.shared_line);
@@ -1132,13 +1140,13 @@ mod tests {
         assert!(board.note_line > board.closing_line);
         // The table's last column is the stage's own edge, and the panel it
         // feeds starts at the rail's.
-        assert_eq!(board.deficit_x, frame.stage.max.x);
+        assert_eq!(board.deficit_x, frame.main.max.x);
         assert_eq!(board.split_x, frame.rail.expect("a board has a rail").min.x);
         assert!(board.split_line(1) > board.split_note_line);
         // The heading is the frame's first line and the columns are under it.
         assert!((board.title_line - frame.head).abs() < 1e-4);
         assert!(board.head_line < board.title_line);
-        assert!(board.split_note_line > frame.stage.min.y);
+        assert!(board.split_note_line > frame.main.min.y);
     }
 
     #[test]

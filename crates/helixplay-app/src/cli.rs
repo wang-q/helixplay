@@ -71,8 +71,8 @@ pub struct Options {
     /// Start with the HUD hidden, as if `Tab` had been pressed.
     #[arg(long)]
     pub no_hud: bool,
-    /// Draw the sheet's regions over the scene: safe area, stage, rail and the
-    /// three footer lines. For checking that a scene sits on its frame, not for
+    /// Draw the template's slots over the scene: the body, the rail and the
+    /// three footer lines. For checking that a scene sits in its slots, not for
     /// showing anyone.
     #[arg(long)]
     pub outline: bool,

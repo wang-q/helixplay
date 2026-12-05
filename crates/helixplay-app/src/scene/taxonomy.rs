@@ -14,7 +14,7 @@ use helixsvg::{Anchor, Figure, Item, P};
 
 use crate::cli::Options;
 use crate::ink;
-use crate::layout::{Frame, Sheet};
+use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
 use crate::scene::{
@@ -32,7 +32,7 @@ pub static META: Meta = Meta {
         "树先在那里：往上走，再让它长出来",
         "The tree comes first: climb it, then let it grow",
     ),
-    sheet: crate::layout::Sheet::Stage,
+    template: crate::layout::Template::Figure,
     category: Category::Phylogeny,
     aliases: &["taxonomy", "taxon", "lineage", "lca"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3, HANDOUT_4],
@@ -57,26 +57,26 @@ const LEAF_SIZE: f32 = 13.0;
 const CAPTION_SIZE: f32 = 11.0;
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "你搜到两百条同源蛋白，第一件事是看它们落在哪些物种上；「给我这个属下面所有基因组」也是在这棵树上过滤。树先在那里，难的是读它。",
-    "You find two hundred homologs and the first question is which species they sit in; \"every genome under this genus\" is a filter on the same tree. The tree already exists — reading it is the skill.",
+    "检索得到两百条同源蛋白后，第一件事是看它们分布在哪些物种上；给出该属的全部基因组，同样是在这棵树上过滤。树已经存在，难点在读取。",
+    "After a search returns two hundred homologues, the first question is which species they come from; asking for every genome in a genus is a filter on the same tree. The tree exists already, and reading it is the hard part.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "界门纲目科属种不是七层货架。一条 lineage 从 root 爬到种要十六步，大半是 clade 或 no rank；同一个等级的节点，深度可以差十格。",
-    "Kingdom, phylum, class and the rest are not seven shelves. A lineage takes sixteen steps from root to species and most of them are `clade` or `no rank`; two nodes of the same rank can sit ten levels apart.",
+    "界、门、纲、目、科、属、种并非七层等距的层级。一条世系由根到种可走十六步，其中大半是进化支或未定级；同一等级的节点深度可以相差十七层。",
+    "Kingdom, phylum, class, order, family, genus, species is not seven evenly spaced shelves. One line of descent from root to species can take sixteen steps, most of them unranked clades, and nodes of the same rank can sit seventeen levels apart.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "纸上的树都剪过：先只留几条到叶子的路径，再收掉只有一个孩子的节点。所以几个物种的树只剩几个分叉——那不是全貌，是一次查询。",
-    "Every printed tree is pruned: keep only the paths down to your leaves, then drop every node with one child. A five-species tree is left with a handful of forks — that is a query result, not the whole tree.",
+    "文献中的树都经过剪裁：只保留若干条通向叶节点的路径，再合并只有一个子节点的节点。因此几个物种的树只剩几个分叉，那不是完整分类，而是一次查询的结果。",
+    "Published trees are pruned: a few paths to leaves are kept and nodes with a single child are collapsed. A tree of a few species is therefore a few forks, which is the result of one query, not the whole classification.",
 );
 const HANDOUT_4: Phrase = Phrase::new(
-    "先猜：从叶子走到根要几格？六种生物的共同祖先落在哪一格？按 → 一格一格走，末了看一眼横切的那一刀。",
-    "Guess first: how many steps from a leaf to the root, and where do six species meet? Press → to walk it one step at a time, then watch the rank cut at the end.",
+    "按 → 逐格上行，可数出由叶到根经过的节点数，并确定六种生物的最近共同祖先所在的位置；末步横向切一刀即为一次查询。",
+    "Step up with → to count the nodes from leaf to root and to locate the most recent common ancestor of the six organisms; the cut across the tree at the end is one query.",
 );
 
 /// The question, asked before the first step up.
 const OPENING: Phrase = Phrase::new(
-    "问：一棵有几百万个名字的树上，怎么从一个物种走到它的祖先？",
-    "Q: on a tree with millions of names, how do you get from one species to its ancestors?",
+    "一棵有几百万个名字的树，怎么从一个物种走到它的祖先？",
+    "A tree with millions of names: how does one walk from a species to its ancestors?",
 );
 
 /// Taxonomy state.
@@ -93,7 +93,7 @@ impl State {
         let trace = Trace::build(&EXAMPLES[0]);
         let window = Vec2::new(1600.0, 900.0);
         let layout =
-            TaxLayout::compute(&Frame::of(window, Sheet::Stage), leaf_room(&trace));
+            TaxLayout::compute(&Frame::of(window, Template::Figure), leaf_room(&trace));
         Self {
             index: 0,
             trace,
@@ -318,6 +318,14 @@ impl Driver for State {
         self.revision
     }
 
+    fn example_count(&self) -> usize {
+        EXAMPLES.len()
+    }
+
+    fn example_index(&self) -> usize {
+        self.index
+    }
+
     fn next_example(&mut self) {
         self.index = (self.index + 1) % EXAMPLES.len();
         self.rebuild();
@@ -338,7 +346,7 @@ impl Driver for State {
 
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.layout = TaxLayout::compute(
-            &Frame::of(ctx.window, Sheet::Stage),
+            &Frame::of(ctx.window, Template::Figure),
             leaf_room(&self.trace),
         );
         render(ctx, &self.trace);
@@ -402,7 +410,10 @@ pub struct TaxLayout {
 
 impl Default for TaxLayout {
     fn default() -> Self {
-        Self::compute(&Frame::of(Vec2::new(1600.0, 900.0), Sheet::Stage), 150.0)
+        Self::compute(
+            &Frame::of(Vec2::new(1600.0, 900.0), Template::Figure),
+            150.0,
+        )
     }
 }
 
@@ -415,7 +426,7 @@ impl TaxLayout {
     /// The top stops short of the title block by the height of the two labels
     /// that hang above a fork; the bottom by the bracket the last act draws.
     pub fn compute(frame: &Frame, room: f32) -> Self {
-        let canvas = frame.canvas;
+        let canvas = frame.main;
         Self {
             left: frame.left(),
             right: (canvas.max.x - room).max(frame.left() + 240.0),
@@ -924,7 +935,7 @@ mod tests {
 
     #[test]
     fn the_root_is_on_the_left_and_the_deepest_leaf_on_the_right() {
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), Sheet::Stage);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), Template::Figure);
         let layout = TaxLayout::compute(&frame, 150.0);
         assert!((layout.x(0, 16) - layout.left).abs() < 1e-3);
         assert!((layout.x(16, 16) - layout.right).abs() < 1e-3);
@@ -932,9 +943,9 @@ mod tests {
         assert!(layout.top > layout.bottom);
         // The leaf names end where the canvas does, and the top label stays
         // under the heading.
-        assert!(layout.right + 150.0 <= frame.canvas.max.x + 1e-3);
+        assert!(layout.right + 150.0 <= frame.main.max.x + 1e-3);
         assert!(layout.top + 26.0 < frame.head, "{}", layout.top);
-        assert!(layout.bottom - 34.0 > frame.canvas.min.y);
+        assert!(layout.bottom - 34.0 > frame.main.min.y);
     }
 
     #[test]

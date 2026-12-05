@@ -20,7 +20,7 @@ use helixplay_core::fst::{self, Example, Stage, Summary, Verdict};
 use helixsvg::Anchor;
 
 use crate::cli::Options;
-use crate::layout::{Frame, Sheet};
+use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
@@ -28,7 +28,7 @@ use crate::textgfx::{self, Face, Run};
 use crate::theme;
 
 /// Two bar columns on the left, the card and the ledger in the rail.
-const SHEET: Sheet = Sheet::Board;
+const PAGE: Template = Template::TableSidebar;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -39,7 +39,7 @@ pub static META: Meta = Meta {
         "差多少要跟自己的上限比，不是跟 1 比",
         "the ratio has a ceiling, and it is not one",
     ),
-    sheet: SHEET,
+    template: PAGE,
     category: Category::Population,
     aliases: &["fst", "gst", "differentiation", "population"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3, HANDOUT_4],
@@ -70,20 +70,20 @@ const STAT_RATIO: Phrase = Phrase::new("Gst", "Gst");
 const STAT_COUNTED: Phrase = Phrase::new("已数", "counted");
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "前面四十屏都在比序列、数测序、算分数。这一屏问的是另一件事：同一个物种分成两群，群与群之间到底差了多少，这点差算大还是小。",
-    "The last forty screens compared sequences, counted runs and scored tests. This one asks something else: one species sits in two samples, and how much of its variation do the two samples have to be apart to explain?",
+    "前面各节比较序列、统计测序、计算分数；本节问的是另一类问题：同一物种分成两个群体时，群体之间差多少，这个差异算大还是算小。",
+    "Earlier sections compared sequences, counted reads and scored alignments; this one asks a different question: when one species is split into two populations, how much do they differ, and is that a lot or a little.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "显而易见的办法是看频率差：一个位点 8:2 对 4:6，差了 0.4。可两边内部都还杂着，这点差只吃掉了全体多样性的一小口——差的不是频率，是多样性。",
-    "The obvious measure is the frequency gap: a locus at 8:2 against one at 4:6 differs by 0.4. But both samples are still mixed inside, so that difference eats only a mouthful of the whole. What is measured is diversity, not frequency.",
+    "直觉的做法是比较等位频率：一个位点 8:2 对 4:6，差 0.4。但两群内部仍有变异，同样的 0.4 在多样性高的位点上只折成很小的比例。",
+    "The intuitive measure is the allele frequency difference: 8:2 against 4:6 differs by 0.4. But each population still varies internally, so the same 0.4 folds into a much smaller fraction at a site with high diversity.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "把两群合起来算一个 Ht，分开算平均的 Hs，(Ht−Hs)/Ht 就是靠'分成两群'解释的那一份。十二个位点逐个数，分子分母各自累加，最后一除。",
-    "Pool the two samples for Ht, average them apart for Hs, and (Ht - Hs) / Ht is the part that only exists because the samples are apart. Twelve loci, one at a time, numerator and denominator each added up, divided at the end.",
+    "把两群合并计 Ht，分开计算平均的 Hs，(Ht-Hs)/Ht 即由分为两群所解释的比例。十二个位点逐个数，分子分母分别累加后相除。",
+    "Pool the two populations for Ht, average the within-population Hs, and (Ht-Hs)/Ht is the share explained by the split. Count the twelve loci one by one, sum numerator and denominator, then divide.",
 );
 const HANDOUT_4: Phrase = Phrase::new(
-    "猜一猜：这个比值最大能到多少？不是 1——两群内部都还有多样性时，顶只有 (1−Hs)/(1+Hs)。所以 0.14 也可能是'已经走完三分之一'。",
-    "Guess how large the ratio can get. Not one: while both samples still hold diversity the ceiling is only (1 - Hs) / (1 + Hs). So 0.14 can also mean a third of the way up.",
+    "该比值的上限不是 1：两群内部仍有变异时，上限为 (1-Hs)/(1+Hs)。因此 0.14 也可能意味着已经走完了上限的三成四。",
+    "The ratio is not capped at 1: with variation inside the populations the ceiling is (1-Hs)/(1+Hs). A value of 0.14 can therefore be 34% of what is attainable.",
 );
 
 /// Width of the locus label column.
@@ -157,8 +157,8 @@ impl Board {
     /// and the split columns are cut out, and the card starts where the rail
     /// starts.
     pub fn compute(frame: &Frame, count: usize) -> Self {
-        let stage = frame.stage;
-        let rail = frame.rail.unwrap_or(frame.stage);
+        let stage = frame.main;
+        let rail = frame.rail.unwrap_or(frame.main);
         let head_y = frame.head;
         let label_x = stage.min.x;
         let split_x = stage.max.x;
@@ -283,7 +283,7 @@ impl State {
         let index = 0;
         let trace = fst::trace(fst::EXAMPLES[index]);
         let window = Vec2::new(1600.0, 900.0);
-        let board = Board::compute(&Frame::of(window, SHEET), trace.count());
+        let board = Board::compute(&Frame::of(window, PAGE), trace.count());
         Self {
             index,
             trace,
@@ -301,7 +301,7 @@ impl State {
     /// Rebuilds the run after the example changed.
     fn rebuild(&mut self) {
         self.trace = fst::trace(self.example());
-        self.board = Board::compute(&Frame::of(self.window, SHEET), self.trace.count());
+        self.board = Board::compute(&Frame::of(self.window, PAGE), self.trace.count());
         self.revision += 1;
     }
 }
@@ -441,6 +441,14 @@ impl Driver for State {
         self.revision
     }
 
+    fn example_count(&self) -> usize {
+        fst::EXAMPLES.len()
+    }
+
+    fn example_index(&self) -> usize {
+        self.index
+    }
+
     fn next_example(&mut self) {
         self.index = (self.index + 1) % fst::EXAMPLES.len();
         self.rebuild();
@@ -457,7 +465,7 @@ impl Driver for State {
 
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.window = ctx.window;
-        self.board = Board::compute(&Frame::of(ctx.window, SHEET), self.trace.count());
+        self.board = Board::compute(&Frame::of(ctx.window, PAGE), self.trace.count());
         draw(ctx, self);
     }
 
@@ -915,7 +923,7 @@ fn draw(ctx: &mut BuildCtx, state: &State) {
         (Part::Counted, ViewMarker::Fst),
     );
 
-    // The division, its note, and the closing line. The sheet gives these as
+    // The division, its note, and the closing line. The template gives these as
     // baselines, so they go straight in.
     for (part, y, size, color) in [
         (
@@ -1234,14 +1242,14 @@ mod tests {
     }
 
     fn frame() -> Frame {
-        Frame::of(Vec2::new(1600.0, 900.0), SHEET)
+        Frame::of(Vec2::new(1600.0, 900.0), PAGE)
     }
 
     #[test]
     fn the_bars_fill_the_stage_and_stop_before_the_share_column() {
         let frame = frame();
         let board = Board::compute(&frame, 12);
-        let stage = frame.stage;
+        let stage = frame.main;
         assert!((board.label_x - stage.min.x).abs() < 1e-4);
         assert!((board.split_x - stage.max.x).abs() < 1e-4);
         // The second bar ends where the gap column starts, and the two bars
@@ -1270,7 +1278,7 @@ mod tests {
             assert!(board.card_line(row) < board.card_line(row - 1));
         }
         assert!(board.ledger_head_line() < board.card_line(5));
-        assert!(board.counted_line() > frame.stage.min.y);
+        assert!(board.counted_line() > frame.main.min.y);
     }
 
     #[test]

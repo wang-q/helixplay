@@ -22,10 +22,10 @@ pub static META: Meta = Meta {
     name: Phrase::new("序列比对", "Sequence alignment"),
     subtitle: Phrase::new("序列比对 · 逐格回放", "Sequence alignment · cell by cell"),
     tagline: Phrase::new(
-        "打分取代代价：匹配加分，错配与空位扣分",
-        "Scores instead of costs: matches earn, mismatches pay",
+        "匹配加正分，错配与空位扣分，总分最高的排法即最优比对",
+        "Matches earn and mismatches or gaps pay; the highest total is the best alignment",
     ),
-    sheet: crate::layout::Sheet::Stage,
+    template: crate::layout::Template::Figure,
     category: crate::scene::Category::Pairwise,
     aliases: &["align", "alignment", "nw", "sw"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3, HANDOUT_4],
@@ -60,15 +60,15 @@ const NO_ALIGNMENT: Phrase =
 /// The question the screen answers, said before any cell is filled. It does not
 /// lean on the edit-distance screen: the gallery can open this one first.
 const OPENING: Phrase = Phrase::new(
-    "问：同一张表换个读法——相同 +1、错配和空位 −1，怎么排最好？",
-    "Q: the same table read as a score — +1 a match, −1 a mismatch or gap. Which arrangement is best?",
+    "同一张网格，读法换成打分：相同 +1，错配与空位 −1，总分最高的排法是什么？",
+    "The same grid read as a score, +1 for a match and -1 for a mismatch or gap: which arrangement scores highest?",
 );
 /// The same question once runs are priced instead of columns. The price itself
 /// is deliberately not in the sentence: the bar walks three price lists and
 /// the panel's last row carries the numbers.
 const OPENING_AFFINE: Phrase = Phrase::new(
-    "问：开一段空位先付一笔，每延长一格再付一笔——两段各一格还划得来吗？",
-    "Q: a gap run pays once to open and again per extra column — are two short gaps still worth it?",
+    "仿射罚分：开一段空位付一笔，每延长一格再付一笔；两段各一格，还是并成一段？",
+    "Affine gaps, one payment to open and another per extension: two gaps of one, or one gap of two?",
 );
 /// Winning-table phrases for the fill phase.
 const PICK_M: Phrase = Phrase::new("取 M，配对", "M wins: residues pair up");
@@ -99,20 +99,20 @@ const AFFINE_DONE: Phrase = Phrase::new(
 );
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "把「代价最小」换成「得分最大」：相同 +1，错配和空位各 −1。问题从改几次变成怎么排最好。这些分打哪来？「打分矩阵」那屏的价目表就是答案。",
-    "Swap cheapest for best score: +1 for a match, −1 for a mismatch or gap. The question turns from how many edits into what the best arrangement is. Where the numbers come from: the price table on the score-matrix screen.",
+    "序列比对为两条序列的每种排法打分：相同记 +1，错配与空位各记 −1，取总分最高的排法。问题由改几次变为怎么排，替换分数取自打分矩阵，空位的罚分规则见空位罚分一节。",
+    "Alignment scores every arrangement of two sequences: +1 for a match, -1 for a mismatch or a gap, and the arrangement with the highest total wins. The question changes from how many edits to how to line them up; substitution scores come from the scoring matrix, gap costs from the gap model.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "S[i][j] = max( 上 −1, 左 −1, 对角 +1 或 −1 )。还是游客的网格：对角边把两个字母配成一对，横竖是空位；只是最小换成了最大。",
-    "S[i][j] = max(above -1, left -1, diagonal +1 or -1). Still the tourist grid: a diagonal edge pairs two letters, a horizontal or vertical one is a gap - only min has become max.",
+    "S[i][j] = max(上 −1, 左 −1, 对角 +1 或 −1)，与网格最长路是同一张表：对角步把两个字母配成一对，横竖步引入一个空位，只是求和改成了取最大。",
+    "S[i][j] = max(above - 1, left - 1, diagonal +1 or -1): the same grid as the tourist problem, with a diagonal step pairing two letters, a horizontal or vertical step introducing a gap, and maximum in place of sum.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "全局从头比到尾，端部空位也付钱；前缀保留头部罚分，只让尾巴不同时用完；局部首行首列归零，答案取全表最高——常不在右下角。回溯只画一条，等价路线可能不止一条。",
-    "Global pays the end gaps; prefix keeps the opening penalty and only lets the tails go unused; local zeroes the first row and column and takes the best cell, often not the corner. The traceback draws one path; others can tie.",
+    "边界决定比对类型：全局两端空位都计罚；半全局只罚一端，用于短片段贴长参考；局部首行首列置零，最高分可在任意位置，只报一段保守区。回溯给出一条最优路径；格子青绿为正分，暗红为负分。",
+    "The boundaries define the variant: global charges gaps at both ends, semi-global at one end only, which places a short read on a long reference, and local zeroes the first row and column. Traceback returns one optimal path; cyan cells score positive, dark red negative.",
 );
 const HANDOUT_4: Phrase = Phrase::new(
-    "控制条上的「空位价目」换三档：一律 1、开 3 续 1、开 2 续 1。两处缺失那例，开 3 并成一段，开 2 又拆回。格子青绿是正分，暗红是负分。",
-    "Three gap price lists on the bar: 1 a column, open 3 / extend 1, open 2 / extend 1. On the two-deletion pair open 3 merges, open 2 splits again. Teal cells score positive, dark red negative.",
+    "空位罚分取仿射形式 G(l) = open + (l-1)*extend：开启付 open，延长付 extend。三档为线性、open 3/1、open 2/1；两处缺失在前者并成一段，后者拆成两段。",
+    "Gaps are charged affine: G(l) = open + (l-1)*extend, one payment to open a run and a smaller one per base. The dial offers a linear cost, open 3 / extend 1 and open 2 / extend 1; two deletions merge in the first and split in the last.",
 );
 
 /// Alignment state: which example, its table, and the two parameters.
@@ -276,6 +276,14 @@ impl Driver for State {
 
     fn revision(&self) -> u64 {
         self.revision
+    }
+
+    fn example_count(&self) -> usize {
+        EXAMPLES.len()
+    }
+
+    fn example_index(&self) -> usize {
+        self.index
     }
 
     fn next_example(&mut self) {

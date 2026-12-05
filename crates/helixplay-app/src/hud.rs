@@ -1,4 +1,5 @@
-//! HUD: title block, live statistics, transport bar and the help overlay.
+//! HUD: the corner panel (caption, statistics, dials), the transport, the key
+//! hints, and the two cards.
 
 use crate::figure::{Figures, Style};
 use crate::gallery::GalleryState;
@@ -11,7 +12,7 @@ use crate::scene::{Demo, Phase, Scene, UiFont, codon};
 use crate::theme;
 use crate::{Frame, Startup};
 use bevy::prelude::*;
-use bevy::text::LineHeight;
+use bevy::text::{Justify, LineHeight, TextLayout};
 use bevy::ui::{BorderRadius, UiRect};
 
 /// Height of the statistics stack.
@@ -25,8 +26,6 @@ pub const STAT_LINES: usize = 12;
 /// One text slot of the HUD.
 #[derive(Component, Clone, Copy, PartialEq, Eq)]
 pub enum Slot {
-    /// Application name.
-    Title,
     /// Scene and example name.
     Subtitle,
     /// One of the four live numbers.
@@ -108,27 +107,6 @@ pub struct FigureImage;
 const FIGURE_MAX_WIDTH: f32 = 240.0;
 const FIGURE_MAX_HEIGHT: f32 = 160.0;
 
-/// Title block; it slides out and fades while the gallery drawer is open.
-#[derive(Component)]
-pub struct TitlePanel;
-
-/// Title panel query: slide, fade and hide it under the drawer.
-type TitlePanels<'w, 's> = Query<
-    'w,
-    's,
-    (
-        &'static mut Node,
-        &'static mut BackgroundColor,
-        &'static mut Visibility,
-    ),
-    (
-        With<TitlePanel>,
-        Without<HelpPanel>,
-        Without<BarFill>,
-        Without<TransportPlate>,
-    ),
->;
-
 /// The glass pill the transport sits on.
 ///
 /// Hidden when the pill would hold nothing: a still scene prints no phase, no
@@ -138,16 +116,8 @@ type TitlePanels<'w, 's> = Query<
 pub struct TransportPlate;
 
 /// Whether the transport pill has anything in it.
-type TransportPlates<'w, 's> = Query<
-    'w,
-    's,
-    &'static mut Visibility,
-    (
-        With<TransportPlate>,
-        Without<TitlePanel>,
-        Without<HelpPanel>,
-    ),
->;
+type TransportPlates<'w, 's> =
+    Query<'w, 's, &'static mut Visibility, (With<TransportPlate>, Without<HelpPanel>)>;
 
 /// Statistics label query: the text, its colour, and the node used to hide
 /// rows that have nothing to say. The three `Without` filters keep it disjoint
@@ -162,7 +132,7 @@ type StatRows<'w, 's> = Query<
         &'static mut TextColor,
         &'static mut Node,
     ),
-    (Without<BarFill>, Without<HelpPanel>, Without<TitlePanel>),
+    (Without<BarFill>, Without<HelpPanel>),
 >;
 
 /// The progress groove. `Without<Text>` is what keeps it disjoint from
@@ -176,7 +146,6 @@ type TrackNodes<'w, 's> = Query<
         Without<Text>,
         Without<BarFill>,
         Without<HelpPanel>,
-        Without<TitlePanel>,
         Without<HelpRow>,
     ),
 >;
@@ -190,7 +159,6 @@ type HelpRowNodes<'w, 's> = Query<
         Without<Text>,
         Without<BarFill>,
         Without<HelpPanel>,
-        Without<TitlePanel>,
         Without<Track>,
     ),
 >;
@@ -349,6 +317,21 @@ fn label(slot: Slot, font: &Handle<Font>, size: f32, color: Color) -> impl Bundl
     )
 }
 
+/// Label flushed right inside its own node.
+///
+/// The corner panel is a flush-right column, and a one-line label looks right
+/// aligned without this — its node is only as wide as the text. A two-line
+/// caption is not: Bevy justifies it to the left *within* the node, so both
+/// lines started on the same left edge while every reading below them ended on
+/// the same right edge. The caption looked like the old top-left title block,
+/// carried over with the words but not with the alignment.
+fn flush_right(slot: Slot, font: &Handle<Font>, size: f32, color: Color) -> impl Bundle {
+    (
+        label(slot, font, size, color),
+        TextLayout::justify(Justify::Right),
+    )
+}
+
 /// Prose label: the shared font at a line height you can read a paragraph at.
 /// Bevy's default 1.2 is tuned for one-line labels; multi-line paragraphs run
 /// together at that spacing.
@@ -404,31 +387,11 @@ fn setup(mut commands: Commands, font: Res<UiFont>) {
             HudRoot,
         ))
         .with_children(|root| {
-            // Title block, top left: a glass panel the gallery drawer replaces.
-            root.spawn((
-                TitlePanel,
-                panel(
-                    18.0,
-                    Node {
-                        position_type: PositionType::Absolute,
-                        top: px(26.0),
-                        left: px(34.0),
-                        flex_direction: FlexDirection::Column,
-                        // Same width as the gallery drawer that replaces it, so
-                        // the slide-in lands exactly on the block it covers.
-                        width: px(380.0),
-                        padding: UiRect::new(px(22.0), px(22.0), px(18.0), px(16.0)),
-                        row_gap: px(5.0),
-                        ..default()
-                    },
-                ),
-            ))
-            .with_children(|block| {
-                block.spawn(label(Slot::Title, &text, 20.0, theme::ACCENT));
-                block.spawn(label(Slot::Subtitle, &text, 12.5, theme::TEXT_DIM));
-            });
-
-            // Live statistics, top right.
+            // One panel, top right: what this is, what it reads, and the
+            // handles for the readings that have one. The title block used to
+            // sit in the opposite corner, which cost a second piece of glass
+            // and left the middle of the screen empty; a caption belongs on
+            // the panel, the way a museum label sits on the frame.
             root.spawn(panel(
                 18.0,
                 Node {
@@ -438,12 +401,57 @@ fn setup(mut commands: Commands, font: Res<UiFont>) {
                     flex_direction: FlexDirection::Column,
                     align_items: AlignItems::End,
                     min_width: px(230.0),
-                    padding: UiRect::new(px(20.0), px(20.0), px(18.0), px(14.0)),
-                    row_gap: px(4.0),
+                    max_width: px(320.0),
+                    // Tight on purpose: the panel grew a caption, and every
+                    // pixel of its height is a pixel it may cover at the top
+                    // right of the drawing.
+                    padding: UiRect::new(px(20.0), px(20.0), px(14.0), px(12.0)),
+                    row_gap: px(2.0),
                     ..default()
                 },
             ))
             .with_children(|block| {
+                // The head: the scene, then its example, ruled off from the
+                // numbers below so the two kinds of text do not run together.
+                // The application's own name used to sit above them; it named
+                // the window, not the screen, and every reader already knows
+                // which program is open.
+                block
+                    .spawn((
+                        Node {
+                            flex_direction: FlexDirection::Column,
+                            align_items: AlignItems::End,
+                            // Stretch, so the rule under the caption is as
+                            // wide as the one under the readings: two rules
+                            // of different lengths read as two stray lines.
+                            align_self: AlignSelf::Stretch,
+                            border: UiRect::bottom(px(1.0)),
+                            padding: UiRect::bottom(px(6.0)),
+                            margin: UiRect::bottom(px(4.0)),
+                            row_gap: px(2.0),
+                            ..default()
+                        },
+                        BorderColor::all(theme::GLASS_BORDER),
+                    ))
+                    .with_children(|head| {
+                        head.spawn(flush_right(
+                            Slot::Subtitle,
+                            &text,
+                            12.0,
+                            theme::TEXT_DIM,
+                        ));
+                    });
+                // The open scene's own dials, under the title and above the
+                // numbers they move. They used to ride in the transport pill at
+                // the foot of the screen, which put the one live control as far
+                // as possible from the number it changes and left a lone
+                // capsule under the sentence on every still screen; then they
+                // sat at the bottom of this panel, where a control reads as the
+                // last line of the table. A dial is neither a reading nor a
+                // caption: it belongs on its own line, straight after the
+                // title, so the eye meets "what can I change" before "what
+                // does it read".
+                knobs::spawn(block, &text);
                 for index in 0..STAT_LINES {
                     let color = if index == 0 {
                         theme::TEXT
@@ -453,7 +461,7 @@ fn setup(mut commands: Commands, font: Res<UiFont>) {
                     block.spawn(label(Slot::Stat(index), &text, 13.0, color));
                 }
                 // The drawing under the numbers: the skeletal formula on a
-                // sheet of paper, or the space-filling model straight on the
+                // A sheet of paper, or the space-filling model straight on the
                 // glass. One plate, swapped by `I`; hidden until a codon scene
                 // shows a residue with a card.
                 block
@@ -532,10 +540,6 @@ fn setup(mut commands: Commands, font: Res<UiFont>) {
                         ));
                     });
                     bar.spawn(label(Slot::Speed, &text, 13.0, theme::TEXT_DIM));
-                    // The open scene's own dials, if it has any. They sit to
-                    // the right of the speed because they belong to the scene,
-                    // not to the transport: the same pill, a different job.
-                    knobs::spawn(bar, &text);
                 });
             });
 
@@ -552,12 +556,16 @@ fn setup(mut commands: Commands, font: Res<UiFont>) {
                 row.spawn(label(Slot::Narration, &text, 12.5, theme::TEXT));
             });
 
+            // Key hints, bottom right: out of the way of the sentence above
+            // them and of the drawing, and next to the panel of readings the
+            // hint refers to. Centred along the very bottom they read as a
+            // footer to the picture, which they are not — they are a legend
+            // for the controls.
             root.spawn(Node {
                 position_type: PositionType::Absolute,
-                bottom: px(16.0),
-                left: px(0.0),
-                width: percent(100.0),
-                justify_content: JustifyContent::Center,
+                bottom: px(14.0),
+                right: px(34.0),
+                justify_content: JustifyContent::FlexEnd,
                 align_items: AlignItems::Center,
                 column_gap: px(12.0),
                 ..default()
@@ -719,7 +727,7 @@ fn cell_spawn(row: &mut ChildSpawnerCommands, font: &Handle<Font>, index: usize)
 /// own [`Knob`]s, so neither line can promise a gesture the bar does not offer.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Dials {
-    /// No scene-owned settings: the bar ends at the speed.
+    /// No scene-owned settings: the panel is all readings.
     None,
     /// Buttons that step through a table of values.
     Press,
@@ -750,7 +758,6 @@ fn update(
     mut slots: StatRows,
     mut bar: Query<&mut Node, With<BarFill>>,
     mut panel_nodes: Query<&mut Node, (With<HelpPanel>, Without<BarFill>)>,
-    mut titles: TitlePanels,
     mut track: TrackNodes,
     mut help_rows: HelpRowNodes,
     mut plate: TransportPlates,
@@ -771,10 +778,10 @@ fn update(
         loc.text(Key::Play)
     };
 
-    // The pill exists to hold the transport and the scene's dials. With
-    // neither — a still scene whose only settings are keyboard ones — it is an
-    // empty capsule under the sentence, so it goes too.
-    let hold_nothing = still && dials == Dials::None;
+    // The pill holds the transport and nothing else — the scene's dials moved
+    // into the statistics panel. A still scene has no transport, so the pill
+    // would be an empty capsule under the sentence and it goes too.
+    let hold_nothing = still;
     let wanted = if hold_nothing {
         Visibility::Hidden
     } else {
@@ -786,24 +793,8 @@ fn update(
         }
     }
 
-    // The drawer slides over the title block, so the block fades out with it.
-    let title_fade = 1.0 - gallery.anim;
-    for (mut node, mut background, mut visibility) in &mut titles {
-        node.left = px(34.0 - gallery.anim * 60.0);
-        background.0 = theme::GLASS.with_alpha(theme::GLASS_ALPHA * title_fade);
-        let want = if title_fade > 0.01 {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        };
-        if *visibility != want {
-            *visibility = want;
-        }
-    }
-
     for (slot, mut node_text, mut color, mut node) in &mut slots {
         let wanted = match *slot {
-            Slot::Title => loc.text(Key::Title).to_owned(),
             Slot::Subtitle => subtitle(&demo, &loc),
             Slot::Stat(index) => stats.get(index).cloned().unwrap_or_default(),
             // A still scene prints neither: one state is not a position, and
@@ -817,23 +808,20 @@ fn update(
                     loc.text(Key::ShotSaved).to_owned()
                 } else if gallery.open {
                     loc.text(Key::GalleryHint).to_owned()
-                } else if still {
-                    // Space and the arrows have nothing to move; the line
-                    // names the one thing that does work.
-                    loc.text(Key::HintStill).to_owned()
                 } else {
-                    loc.text(Key::Hint).to_owned()
+                    // Space and the arrows have nothing to move on a still
+                    // scene; `E` has nothing to step through on a scene with a
+                    // single example. The line is assembled from what is live,
+                    // so it never names a key that would do nothing.
+                    loc.hint(still, demo.example_count() > 1)
                 }
             }
-            // Hidden while the toast or the gallery owns the row.
-            Slot::HintLead if toast_on || gallery.open => String::new(),
-            // "Drag the dials" is only true when the scene has dials, and only
-            // the slider kind is dragged: `codon` and `matrix` step their dial
-            // with a click.
-            Slot::HintLead if !still => loc.text(Key::HintLead).to_owned(),
-            Slot::HintLead if dials == Dials::None => String::new(),
-            Slot::HintLead if dials == Dials::Drag => loc.text(Key::HintDrag).to_owned(),
-            Slot::HintLead => loc.text(Key::HintPress).to_owned(),
+            // Hidden while the toast or the gallery owns the row, and on a
+            // still scene: the dials are the only thing to do there and the
+            // buttons show it — a line pointing at them from the far corner
+            // was one more label for something already labelled.
+            Slot::HintLead if toast_on || gallery.open || still => String::new(),
+            Slot::HintLead => loc.text(Key::HintLead).to_owned(),
             Slot::Narration => demo.narration(tick, loc.lang),
             Slot::HelpTitle => loc.text(Key::HelpTitle).to_owned(),
             // Both cells come from the same keymap row, so a rebound key
@@ -878,7 +866,6 @@ fn update(
             node.display = shown;
         }
         let base = match *slot {
-            Slot::Title => theme::ACCENT,
             Slot::Subtitle | Slot::Stat(1..) => theme::TEXT_DIM,
             Slot::Stat(_) => theme::TEXT,
             Slot::Phase => theme::WARM,
@@ -895,13 +882,8 @@ fn update(
             Slot::HandoutPara(_) => theme::TEXT_SECONDARY,
             Slot::HandoutFooter => theme::TEXT_DIM,
         };
-        let alpha = match *slot {
-            Slot::Title | Slot::Subtitle => title_fade,
-            _ => 1.0,
-        };
-        let tone = base.with_alpha(alpha);
-        if color.0 != tone {
-            color.0 = tone;
+        if color.0 != base {
+            color.0 = base;
         }
     }
 
@@ -991,7 +973,7 @@ fn tick_toast(time: Res<Time>, mut toast: ResMut<ShotToast>) {
 /// Puts the current residue's drawing under the card numbers.
 ///
 /// A system of its own on purpose: [`update`] already mutates `Node` on the
-/// stats rows, the bar, the help card and the title block, so a fifth `Node`
+/// stats rows, the bar and the help card, so a fourth `Node`
 /// query there would need one more `Without` on every one of them.
 fn paint_figure(
     demo: Res<Demo>,
@@ -1067,12 +1049,13 @@ mod tests {
         assert_eq!(rate_text(8.0), "8");
     }
 
-    /// The pill is only hidden when it would hold nothing at all: a still
-    /// scene keeps its dials, and exactly one screen is both still and
-    /// dial-free. If this list changes, look at the bar before the test.
+    /// The pill holds the transport and nothing else — the dials moved into
+    /// the statistics panel — so every still scene hides it, whatever dials it
+    /// has. `frames` is no longer the only one: the spectrum and the codon
+    /// wheel are still too, and their dials are on the glass.
     #[test]
-    fn the_transport_pill_is_empty_only_on_a_frame_with_no_dials() {
-        let empty: Vec<Scene> = Scene::ALL
+    fn the_transport_pill_only_appears_on_a_replay() {
+        let still: Vec<Scene> = Scene::ALL
             .iter()
             .copied()
             .filter(|scene| {
@@ -1080,10 +1063,12 @@ mod tests {
                     scene: Some(format!("{scene:?}").to_ascii_lowercase()),
                     ..Default::default()
                 });
-                !demo.replayable() && demo.knobs(Lang::Zh).is_empty()
+                !demo.replayable()
             })
             .collect();
-        assert_eq!(empty, vec![Scene::Frames], "the pill empties for {empty:?}");
+        assert!(still.len() > 1, "the pill hid on {still:?}");
+        assert!(still.contains(&Scene::Frames), "{still:?}");
+        assert!(still.contains(&Scene::Spectrum), "{still:?}");
     }
 
     #[test]
@@ -1127,7 +1112,43 @@ mod tests {
         });
         assert_eq!(
             subtitle(&demo, &loc(Lang::Zh)),
-            "换零钱 · 逐金额递推 · 1/3/4 凑 6（贪心输）"
+            "找零问题 · 逐金额递推\n1/3/4 凑 6（贪心非最优）（3/3）"
         );
+    }
+
+    /// The counter says which specimen, so it counts from one; a scene with a
+    /// single example prints nothing, because `1/1` announces a choice there
+    /// is not.
+    #[test]
+    fn the_counter_counts_from_one_and_hides_when_there_is_one() {
+        let many = Demo::new(&Options {
+            scene: Some("change".to_owned()),
+            ..Default::default()
+        });
+        assert!(subtitle(&many, &loc(Lang::Zh)).ends_with("（1/3）"));
+        // Bracketed on both sides of a name that has slashes of its own, so the
+        // position cannot be read as one more amount.
+        let first = subtitle(&many, &loc(Lang::Zh));
+        assert!(first.ends_with("1/3/5 凑 10（1/3）"), "{first}");
+        let one = Demo::new(&Options {
+            scene: Some("wave".to_owned()),
+            ..Default::default()
+        });
+        assert!(!subtitle(&one, &loc(Lang::Zh)).contains('（'));
+    }
+
+    /// The hint line names `E` only where the key moves something.
+    ///
+    /// Four scenes (`chain`, `magic`, `sketch`, `wave`) have a single example
+    /// and an empty `next_example`; the line used to offer the key anyway.
+    #[test]
+    fn the_hint_line_drops_the_key_a_scene_cannot_use() {
+        let loc = loc(Lang::Zh);
+        assert!(loc.hint(false, true).contains("E 样例"));
+        assert!(!loc.hint(true, false).contains("E 样例"));
+        // A still scene loses the transport group as well, and keeps the rest.
+        assert!(!loc.hint(true, true).contains("空格"));
+        assert!(loc.hint(true, true).contains("E 样例"));
+        assert!(loc.hint(true, true).ends_with("G 画廊 · H 帮助"));
     }
 }

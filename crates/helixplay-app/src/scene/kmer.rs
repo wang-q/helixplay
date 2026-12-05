@@ -15,7 +15,7 @@ use helixplay_core::kmer::{EXAMPLES, KmerTrace, Params};
 use helixsvg::Anchor;
 
 use crate::cli::Options;
-use crate::layout::{Frame, Sheet};
+use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Phrase};
 use crate::scene::{BuildCtx, Demo, Driver, Knob, Meta, Phase, Scene, ViewMarker};
 use crate::textgfx::{self, Face, Run};
@@ -23,7 +23,7 @@ use crate::theme;
 
 /// Two strips and the index they are looked up in: one figure in two columns,
 /// with no footer under it, so it may use the canvas.
-const SHEET: Sheet = Sheet::Stage;
+const PAGE: Template = Template::Figure;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -34,7 +34,7 @@ pub static META: Meta = Meta {
         "先用 k 个字找候选，只在候选处细比",
         "Find candidates with k letters, then align only there",
     ),
-    sheet: SHEET,
+    template: PAGE,
     category: crate::scene::Category::Pairwise,
     aliases: &["kmer", "k-mer", "seed", "seeds"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3, HANDOUT_4],
@@ -82,20 +82,20 @@ const DONE_NEAR: Phrase = Phrase::new(
 );
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "两条长序列逐格比对的格子数是长度相乘。绝大多数格子离任何合理比对都很远，先花很小的代价把它们排除掉。",
-    "Cell-by-cell alignment of two long strings has length times length cells. Nearly all of them are far from any sensible alignment; rule them out cheaply first.",
+    "两条长序列逐格比对的格数为长度之积。绝大多数格离任何合理比对都很远，可以先用很小的代价排除。",
+    "Aligning two long sequences cell by cell costs the product of their lengths. Most of those cells are nowhere near a plausible alignment and can be ruled out cheaply first.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "做法：把 ref 切成 k 个字母的重叠片，建成右边那张索引表；再把 read 的每个窗口拿去查，查到的地方就叫种子。",
-    "The method: cut the reference into overlapping k-letter slices, keep the index on the right, then look up each window of the read. A match is called a seed.",
+    "做法：把参考序列切成重叠的 k-mer，建成右侧的索引表；再用读长的每个窗口查表，命中的位置称为种子。",
+    "The method: cut the reference into overlapping k-mers and build the index on the right; then look up every window of the read, and call each hit a seed.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "索引只认一模一样的 k 个字，错一个字母就查不到。容错不是重扫 ref：把窗口的每个单字母变体都拿去查表。",
-    "The index only finds identical k-mers: one wrong letter and the lookup misses. Tolerance is not a rescan of the reference — every single-letter variant of the window is looked up instead.",
+    "索引只匹配完全相同的 k 个字母，错一个字母即查不到。容错不靠重扫参考序列，而是把窗口的每个单字母变体都查一遍。",
+    "The index matches exactly k letters, so one wrong letter finds nothing. Tolerance does not come from rescanning the reference but from looking up every single-letter variant of the window.",
 );
 const HANDOUT_4: Phrase = Phrase::new(
-    "先猜：容错一位要付多少？k=4 时每窗 1 次变 13 次。用控制条上的 k 换四档，同一段读长查出 5、7、3、7 个种子。",
-    "Guess first: what does one mismatch cost? At k=4 a window goes from one lookup to thirteen. The k dial on the bar has four settings: the same read seeds 5, 7, 3, 7 times.",
+    "容错一位的代价：k=4 时每个窗口由 1 次查询变为 13 次。控制条的 k 有四档，同一段读长分别查出 5、7、3、7 个种子。",
+    "Tolerating one mismatch costs: at k=4 each window goes from one lookup to thirteen. The dial offers four values of k, and the same read yields 5, 7, 3 and 7 seeds.",
 );
 
 /// Seeding state: which example, which setting, and the trace they produce.
@@ -124,7 +124,7 @@ impl State {
         let trace = EXAMPLES[0].trace_with(params);
         let window = Vec2::new(1600.0, 900.0);
         let layout = KmerLayout::compute(
-            &Frame::of(window, SHEET),
+            &Frame::of(window, PAGE),
             trace.target.len(),
             trace.index.len(),
         );
@@ -151,7 +151,7 @@ impl State {
         }
         self.trace = self.example().trace_with(self.params);
         self.layout = KmerLayout::compute(
-            &Frame::of(self.window, SHEET),
+            &Frame::of(self.window, PAGE),
             self.trace.target.len(),
             self.trace.index.len(),
         );
@@ -248,6 +248,14 @@ impl Driver for State {
         self.revision
     }
 
+    fn example_count(&self) -> usize {
+        EXAMPLES.len()
+    }
+
+    fn example_index(&self) -> usize {
+        self.index
+    }
+
     fn next_example(&mut self) {
         self.index = (self.index + 1) % EXAMPLES.len();
         self.params = self.example().params();
@@ -289,7 +297,7 @@ impl Driver for State {
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.window = ctx.window;
         self.layout = KmerLayout::compute(
-            &Frame::of(ctx.window, SHEET),
+            &Frame::of(ctx.window, PAGE),
             self.trace.target.len(),
             self.trace.index.len(),
         );
@@ -343,7 +351,7 @@ impl KmerLayout {
     /// board would have confined both columns to the stage and left the bottom
     /// third of the page empty, so the pair takes the canvas.
     pub fn compute(frame: &Frame, target_len: usize, index_rows: usize) -> Self {
-        let canvas = frame.canvas;
+        let canvas = frame.main;
         let seats = target_len.max(1) as f32;
         // The record name hangs off the left of residue 0, so it is part of
         // the group's width.
@@ -667,7 +675,7 @@ mod tests {
     use super::*;
 
     fn frame() -> Frame {
-        Frame::of(Vec2::new(1600.0, 900.0), SHEET)
+        Frame::of(Vec2::new(1600.0, 900.0), PAGE)
     }
 
     #[test]
@@ -684,8 +692,8 @@ mod tests {
         assert!(layout.name_pos(0).x < layout.residue_pos(0, 0).x);
         // Both ends of the list, and the word over it, on the page.
         let last = layout.index_pos(17).y;
-        assert!(last > frame.canvas.min.y + 20.0, "{last}");
-        assert!(layout.title_y < frame.canvas.max.y);
+        assert!(last > frame.main.min.y + 20.0, "{last}");
+        assert!(layout.title_y < frame.main.max.y);
     }
 
     /// The pair -- strips, legend and list -- is centred on the canvas as one
@@ -698,13 +706,13 @@ mod tests {
         let bottom = layout.index_pos(17).y;
         let middle = (top + bottom) * 0.5;
         assert!(
-            (middle - frame.canvas.center().y).abs() < 1.0,
+            (middle - frame.main.center().y).abs() < 1.0,
             "list centre {middle} vs canvas centre {}",
-            frame.canvas.center().y
+            frame.main.center().y
         );
         let strips =
             (layout.target_y + layout.text * 0.5 + layout.legend_pos(1).y - 8.0) * 0.5;
-        assert!((strips - frame.canvas.center().y).abs() < 12.0);
+        assert!((strips - frame.main.center().y).abs() < 12.0);
         // And the group is horizontally centred, gutter and list included.
         let left = layout.name_pos(0).x - 60.0;
         let right = layout.index_x + 116.0;

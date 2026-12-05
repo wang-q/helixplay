@@ -23,7 +23,7 @@ use helixplay_core::quant::{self, Example, QuantTrace};
 use helixsvg::Anchor;
 
 use crate::cli::Options;
-use crate::layout::{Frame, Sheet};
+use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Demo, Driver, Meta, Phase, Scene, ViewMarker};
@@ -31,18 +31,18 @@ use crate::textgfx::{self, Face, Run};
 use crate::theme;
 
 /// The table and the bars share one column: the bars are what the table feeds.
-const SHEET: Sheet = Sheet::Stage;
+const PAGE: Template = Template::Figure;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
     scene: Scene::Quant,
     name: Phrase::new("转录本定量", "Transcript abundance"),
-    subtitle: Phrase::new("read 分给剪接体", "Reads split across isoforms"),
+    subtitle: Phrase::new("read 分给转录本", "Reads split across isoforms"),
     tagline: Phrase::new(
         "不知道谁多，就一轮轮把份额挪过去",
         "Split, count, repeat until the split stops moving",
     ),
-    sheet: SHEET,
+    template: PAGE,
     category: crate::scene::Category::Probability,
     aliases: &["quant", "em", "abundance", "rnaseq", "rsem"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
@@ -56,12 +56,12 @@ const FITS: Phrase = Phrase::new("可解释", "fits");
 const TOTAL: Phrase = Phrase::new("合计", "expected");
 /// Caption under the table.
 const TABLE_CAPTION: Phrase = Phrase::new(
-    "格子是这条 read 分给该剪接体的比例",
+    "格子是这条 read 分给该转录本的比例",
     "each cell is the fraction of that read credited to the isoform",
 );
 /// Caption under the bars.
 const BAR_CAPTION: Phrase = Phrase::new(
-    "条上的数是这个剪接体的丰度，条的长度就按它画",
+    "条上的数是这个转录本的丰度，条的长度就按它画",
     "the number on a bar is that isoform's abundance, and the bar is drawn to it",
 );
 /// The even split, shown once there is something to compare it with.
@@ -76,16 +76,16 @@ const NOT_YET: Phrase = Phrase::new("还没分", "not split yet");
 const START: Phrase = Phrase::new("开始", "start");
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "二代测序只给短 read，不给「这条来自哪个剪接体」。落在共享外显子里的 read，凡是有这个外显子的剪接体都解释得通。",
-    "Short reads do not say which isoform they came from. A read inside a shared exon fits every isoform that carries that exon.",
+    "二代测序只给出短 read，不给出这条 read 来自哪个转录本。落在共享外显子上的 read，对所有包含该外显子的转录本都成立。",
+    "Short-read sequencing gives reads, not the isoform each read came from. A read inside a shared exon is consistent with every isoform that contains that exon.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "两个未知数互相卡住：不知道丰度就没法分 read，不知道 read 归谁就没法算丰度。做法是轮流——按当前丰度把每条 read 分下去，再按条数重算丰度。",
-    "The two unknowns block each other: no abundance means no split, no split means no count. So take turns - split each read by the current abundances, then turn the counts back into abundances.",
+    "两个未知量互相制约：不知丰度则无法分配 read，不知 read 归属则无法估计丰度。做法是交替进行——按当前丰度把每条 read 分配下去，再按分配结果重算丰度（EM 算法）。",
+    "Two unknowns constrain each other: without abundances the reads cannot be assigned, and without assignments the abundances cannot be estimated. The method alternates: allocate every read under the current abundances, then re-estimate the abundances from the allocation.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "第一轮从「三条一样多」出发，得到的正是平均分——它看着合理，不会回头把共享的 read 挪给独有 read 多的那个。往后每轮只挪一点，挪不动就停。猜猜谁会掉？",
-    "The first pass from equal abundances is the even split: it looks reasonable, and never comes back to give the shared reads to the isoform with more unique ones. Later rounds move less and less until nothing moves. Which isoform falls?",
+    "第一轮从三条等量出发，得到的是平均分配：看似合理，但它不会把共享的 read 转给独有外显子更多的转录本。此后每轮只移动少量份额，直至不再变化。",
+    "Starting from three equal isoforms gives an even split, which looks reasonable and never moves a shared read towards the isoform with more unique exons. Later rounds move small shares until nothing changes.",
 );
 
 /// A bar or a cell the replay repaints.
@@ -152,7 +152,7 @@ impl Board {
     pub fn compute(frame: &Frame) -> Self {
         // This screen writes nothing under the picture, so its table and bars
         // take the whole canvas rather than stopping at the footer's line.
-        let canvas = frame.canvas;
+        let canvas = frame.main;
         let table_left = canvas.min.x;
         // The column heads are the screen's first line: they sit on the
         // frame's heading baseline like every other screen's.
@@ -251,7 +251,7 @@ impl State {
         let index = 0;
         let trace = quant::trace(&quant::EXAMPLES[index]);
         let window = Vec2::new(1600.0, 900.0);
-        let board = Board::compute(&Frame::of(window, SHEET));
+        let board = Board::compute(&Frame::of(window, PAGE));
         Self {
             index,
             trace,
@@ -269,7 +269,7 @@ impl State {
     /// Rebuilds the run after the example changed.
     fn rebuild(&mut self) {
         self.trace = quant::trace(self.example());
-        self.board = Board::compute(&Frame::of(self.window, SHEET));
+        self.board = Board::compute(&Frame::of(self.window, PAGE));
         self.revision += 1;
     }
 
@@ -384,7 +384,7 @@ impl Driver for State {
             Lang::Zh => {
                 if tick == 1 {
                     format!(
-                        "第 1 轮：三条一样多，每条 read 平均分给能解释它的剪接体，再数一遍——{moved}。这一步就是平均分。"
+                        "第 1 轮：三条一样多，每条 read 平均分给能解释它的转录本，再数一遍——{moved}。这一步就是平均分。"
                     )
                 } else {
                     let counts: Vec<String> = (0..example.isoforms.len())
@@ -437,6 +437,14 @@ impl Driver for State {
         self.revision
     }
 
+    fn example_count(&self) -> usize {
+        quant::EXAMPLES.len()
+    }
+
+    fn example_index(&self) -> usize {
+        self.index
+    }
+
     fn next_example(&mut self) {
         self.index = (self.index + 1) % quant::EXAMPLES.len();
         self.rebuild();
@@ -453,7 +461,7 @@ impl Driver for State {
 
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.window = ctx.window;
-        self.board = Board::compute(&Frame::of(self.window, SHEET));
+        self.board = Board::compute(&Frame::of(self.window, PAGE));
         draw(ctx, self);
     }
 
@@ -488,12 +496,12 @@ fn settled_line(trace: &QuantTrace, example: &Example, lang: Lang) -> String {
     if apart < 0.01 {
         return match lang {
             Lang::Zh => format!(
-                "{} 轮后不动了：{}。没有共享 read，平均分本来就是答案——这一屏只是把它数了出来。",
+                "{} 轮后不动了：{}。没有共享 read 时平均分本来就是答案，这里只是把它算了出来。",
                 last,
                 list.join("、")
             ),
             Lang::En => format!(
-                "settled after {last} rounds: {}. No read is shared, so the even split was the answer all along - this screen only counted it.",
+                "settled after {last} rounds: {}. No read is shared, so the even split was the answer all along; this only computed it.",
                 list.join(", ")
             ),
         };

@@ -13,7 +13,7 @@ use helixsvg::Anchor;
 use helixplay_core::chain::{Block, Chain, EXAMPLES, GRID, Stage, Trace};
 
 use crate::cli::Options;
-use crate::layout::{Frame, Sheet};
+use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Demo, Driver, Meta, Phase, Scene, ViewMarker};
@@ -21,41 +21,41 @@ use crate::textgfx::{self, Face, Run};
 use crate::theme;
 
 /// The plot has to be square and 560 px is what the blocks need, so the picture
-/// wants the whole canvas: a `board` would hand it a `stage` 370 px tall and the
-/// blocks would have to shrink by a third. The column is not a rail either - it
-/// belongs beside the plot, on the same centre line.
-const SHEET: Sheet = Sheet::Stage;
+/// wants the whole body: a two-column template would hand it a 370 px main slot
+/// and the blocks would have to shrink by a third. The column is not a side
+/// panel either — it belongs beside the plot, on the same centre line.
+const PAGE: Template = Template::Figure;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
     scene: Scene::Chain,
-    name: Phrase::new("链化", "Chaining hits"),
-    subtitle: Phrase::new("块连成链 · 接谁更赚", "Blocks into chains"),
+    name: Phrase::new("共线性链", "Colinear chaining"),
+    subtitle: Phrase::new("共线性链 · 接谁最优", "Blocks into chains"),
     tagline: Phrase::new(
-        "一堆命中的块，哪些该接、按什么顺序",
-        "A pile of hits: which joins pay, in what order",
+        "在命中块中选出共线性的最优链",
+        "Choosing the best colinear chain from a set of hits",
     ),
-    sheet: SHEET,
+    template: PAGE,
     category: crate::scene::Category::Pairwise,
     aliases: &["chain", "chaining", "axtchain", "synteny", "blocks"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3, HANDOUT_4],
 };
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "点阵给出一堆命中块，库里一对基因组有上百万块。问题于是从“像不像”变成“哪些块属于同一段血缘”，答案是一条链。",
-    "A dot matrix gives a pile of hits; a genome pair gives millions. The question is no longer whether a stretch matches but which hits belong together - and the answer is a chain.",
+    "点阵比对最后交出的不是一串对齐的字母，而是一组命中块——两条序列上彼此相似的一段。一对基因组能有上百万块，大半来自重复序列。要挑的是其中同向、不交叉的那一串：一条共线性链。",
+    "A dot plot does not hand back a string of aligned letters but a set of blocks, each a stretch where the two sequences look alike. A genome pair yields millions, mostly repeats. What we want is the run that keeps the same order on both axes without crossing: one colinear chain.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "最直白的错办法：按分数从高到低，能接在链尾就接。它从不问这一跳要付多少空格——接上之后账才到。",
-    "The obvious wrong way sorts the blocks by score and appends whatever fits behind the tail. It never asks what the jump costs; the bill arrives afterwards.",
+    "最直接的做法是按分数从高到低贪心：能接在链尾就接。分数与「接上要跨多少格」是两回事，代价要等接上之后才结算。",
+    "The direct approach is greedy by score: take blocks from the top and append whatever fits the chain's end. Score and the gap a join must cross are two different things, and the bill is settled only after the join.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "正确的做法是每块问一句“接谁最赚”：自己的分，加上前驱那条链的分，再减掉两轴之间的空格。换一个前驱，总分就换一个数。",
-    "The right way asks every block which predecessor pays: its own score plus the predecessor's chain, minus the gaps on both axes. Change the predecessor and the total changes.",
+    "正确做法是对每一块求「以它结尾的最优链」：它自身分数 + 某个前驱的最优链 − 两轴间空格的罚分，在全部合格前驱中取最大。合格指在两轴上都排在它前面、不交叉。",
+    "The correct recurrence asks, for each block, the best chain ending there: its own score, plus one predecessor's best chain, minus the gap penalty between them, maximised over every legal predecessor — one that comes earlier on both axes and does not cross.",
 );
 const HANDOUT_4: Phrase = Phrase::new(
-    "看这一屏：贪心先拿最高分那块，它落在重复带上；下一块能接的只有末端那块，一接跳 44 格。逐块算的停在主对角线，四块净得 46 分。",
-    "Watch it happen: greedy starts on the biggest block, which sits on the repeat band, and the only block that still fits is the last one - a 44-base jump. The chain pass stays on the diagonal and nets 46.",
+    "图中贪心先取最高分的块，它落在重复序列上；能与之相接的只有末端块，衔接要跨 44 格。逐块求最优的链停在主对角线上，四块净得 46 分。",
+    "Here greedy takes the highest-scoring hit, which sits on a repeat; the only hit it can reach is the last one, and the join spans 44 cells. The chained answer stays on the main diagonal and nets 46 over four hits.",
 );
 
 const OPENING: Phrase = Phrase::new(
@@ -80,8 +80,8 @@ const NO_PRED: Phrase = Phrase::new("没有前驱", "no predecessor");
 const ANSWER: Phrase = Phrase::new("两条链的净分", "the two nets");
 const APART: Phrase = Phrase::new("差", "apart");
 const WATCH: Phrase = Phrase::new(
-    "先看贪心怎么串，再看逐块怎么算",
-    "greedy first, then the chain pass",
+    "贪心先接链，逐块再求最优：两者差在哪里？",
+    "Greedy joins first, then the best chain per block: where do they differ?",
 );
 const COUNT: Phrase = Phrase::new("块", "blocks");
 const COUNT_ONE: Phrase = Phrase::new("块", "block");
@@ -152,7 +152,7 @@ pub struct Layout {
 
 impl Default for Layout {
     fn default() -> Self {
-        Self::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET))
+        Self::compute(&Frame::of(Vec2::new(1600.0, 900.0), PAGE))
     }
 }
 
@@ -165,7 +165,7 @@ impl Layout {
     /// rather than off its top: the four lines of type are the caption of the
     /// whole plot, and the plot has no other caption.
     pub fn compute(frame: &Frame) -> Self {
-        let canvas = frame.canvas;
+        let canvas = frame.main;
         // The height is the binding constraint: a square 560 tall leaves the
         // column its 260 px beside it with room to spare on both sides.
         // 52 px of the height are the target axis' name and its breathing
@@ -482,7 +482,7 @@ impl Driver for State {
     fn next_example(&mut self) {}
 
     fn build(&mut self, ctx: &mut BuildCtx) {
-        self.layout = Layout::compute(&Frame::of(ctx.window, SHEET));
+        self.layout = Layout::compute(&Frame::of(ctx.window, PAGE));
         render(ctx, self.layout, &self.trace);
         self.revision += 1;
     }
@@ -1025,24 +1025,24 @@ mod tests {
             Vec2::new(1280.0, 720.0),
             Vec2::new(1920.0, 1080.0),
         ] {
-            let frame = Frame::of(window, SHEET);
+            let frame = Frame::of(window, PAGE);
             let layout = Layout::compute(&frame);
             let corner = layout.at(GRID, GRID);
             // The plot is square, so the top-right corner is what would leave.
-            assert!(corner.x < frame.canvas.max.x, "{window:?}");
-            assert!(corner.y < frame.canvas.max.y, "{window:?}");
-            assert!(layout.origin.x > frame.canvas.min.x, "{window:?}");
-            assert!(layout.origin.y > frame.canvas.min.y, "{window:?}");
+            assert!(corner.x < frame.main.max.x, "{window:?}");
+            assert!(corner.y < frame.main.max.y, "{window:?}");
+            assert!(layout.origin.x > frame.main.min.x, "{window:?}");
+            assert!(layout.origin.y > frame.main.min.y, "{window:?}");
             // The target axis is named above the top-left corner, and that name
             // is the highest ink on the screen.
             assert!(
-                layout.target_name().y < frame.canvas.max.y,
+                layout.target_name().y < frame.main.max.y,
                 "the axis name reaches the title block: {window:?}"
             );
             // The column ends to the right of the plot and inside the canvas.
             assert!(layout.column > corner.x, "{window:?}");
             assert!(
-                layout.column + COLUMN_WIDTH <= frame.canvas.max.x,
+                layout.column + COLUMN_WIDTH <= frame.main.max.x,
                 "{window:?}"
             );
         }

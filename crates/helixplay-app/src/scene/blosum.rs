@@ -19,7 +19,7 @@ use helixplay_core::blosum::{self, Counts, Example, LETTERS, ROWS, SIDE, Stage, 
 use helixsvg::Anchor;
 
 use crate::cli::Options;
-use crate::layout::{Frame, Sheet};
+use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
@@ -27,19 +27,19 @@ use crate::textgfx::{self, Face, Run};
 use crate::theme;
 
 /// The block and the table it feeds are one picture in two panels, side by
-/// side and centred, so one sheet with nothing in a right column.
-const SHEET: Sheet = Sheet::Stage;
+/// side and centred, so one template with nothing in a right column.
+const PAGE: Template = Template::FigureCaption;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
     scene: Scene::Blosum,
-    name: Phrase::new("对数优势", "Log-odds"),
-    subtitle: Phrase::new("一格分数怎么算出来", "how one score is computed"),
+    name: Phrase::new("对数几率", "Log-odds"),
+    subtitle: Phrase::new("对数几率 · 一格分数怎么算", "how one score is computed"),
     tagline: Phrase::new(
-        "分数是比随机多多少，不是数了多少",
-        "a score says how much more often than chance, not how often",
+        "分数是对数几率：观测频率与随机期望之比取对数",
+        "A score is a log-odds: the observed frequency over the random expectation",
     ),
-    sheet: SHEET,
+    template: PAGE,
     category: Category::Pairwise,
     aliases: &["blosum", "log-odds", "logodds", "blosum62", "scoring"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
@@ -59,16 +59,16 @@ const MOST: Phrase = Phrase::new("最多", "most");
 const UNSEEN: Phrase = Phrase::new("没出现", "unseen");
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "右边这张表不是定出来的，是数出来的。六条序列排成十列，每列六个字母配成十五对，一百五十对落进十六个格子——打分矩阵那一屏只读表，从没说过这些数从哪来。",
-    "The table on the right was counted, not decreed. Six rows, ten columns, fifteen pairs per column, one hundred and fifty in all into sixteen cells. The matrix screen reads such a table and never says where it came from.",
+    "右边这张表不是规定的，是从比对数据中统计出来的。六条序列排成十列，每列六个残基配成十五对，共一百五十对，落入十六个格子；把频率与随机期望相比取对数，就是分数。",
+    "The matrix is not prescribed, it is counted. Six sequences aligned into ten columns give fifteen pairs per column, a hundred and fifty in all, falling into sixteen cells; the score is the log of the observed frequency over the random expectation.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "最省事的错办法是把次数当分数。E–E 只比 L–E 多一对，却从 −2.1 变成 +0.2：差别不在数了多少，在「随机该出现多少次」。",
-    "The obvious wrong move is to score by count. E–E beats L–E by a single pair yet scores +0.2 against -2.1: what decides is not how often it was counted but how often it should be.",
+    "把出现次数直接当作分数会出错。E-E 比 L-E 只多一对，分数却从 -2.1 变为 +0.2：差别不在计数，而在随机情况下该出现多少次。",
+    "Using counts as scores goes wrong. E-E is only one pair more common than L-E, yet its score runs from -2.1 to +0.2: what separates them is not how often they were seen but how often they would be seen by chance.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "三步：数对、除以期望、取对数 2·log2。1 倍 0 分，2 倍 +2。真实的表用几十万个块，先按 62% 聚类，不聚类对角就被灌满（第二个样例）。",
-    "Three steps: count, divide by chance, take 2·log2. One time over is 0, twice over +2. The real table counts hundreds of thousands of blocks, clustered above 62% first - unclustered, the diagonal swamps all (second example).",
+    "三步：数对、除以期望、取 2*log2。观测与期望相等记 0 分，两倍记 +2。实用的矩阵由几十万个保守块统计而来，块先按 62% 一致性聚类；不聚类，对角线会被近缘序列灌满（见第二个样例）。",
+    "Three steps: count pairs, divide by the expectation, take 2*log2. Equal to expectation scores 0, twice as often +2. Working matrices count hundreds of thousands of conserved blocks, clustered at 62% identity first; unclustered, the diagonal floods with close relatives, as in the second example.",
 );
 
 /// Room left of the 4x4 grid for the letters naming its rows.
@@ -130,7 +130,7 @@ impl Board {
     /// the whole of it centred, which leaves equal margins instead of one
     /// stranded band on the right.
     pub fn compute(frame: &Frame, columns: usize) -> Self {
-        let stage = frame.stage;
+        let stage = frame.main;
         let heading_line = frame.head;
         let header_line = heading_line - 30.0;
         let top = header_line - 38.0;
@@ -210,7 +210,7 @@ impl State {
         let trace = blosum::trace(blosum::EXAMPLES[index]);
         let window = Vec2::new(1600.0, 900.0);
         let board =
-            Board::compute(&Frame::of(window, SHEET), blosum::EXAMPLES[index].columns());
+            Board::compute(&Frame::of(window, PAGE), blosum::EXAMPLES[index].columns());
         Self {
             index,
             trace,
@@ -229,7 +229,7 @@ impl State {
     fn rebuild(&mut self) {
         self.trace = blosum::trace(self.example());
         self.board =
-            Board::compute(&Frame::of(self.window, SHEET), self.example().columns());
+            Board::compute(&Frame::of(self.window, PAGE), self.example().columns());
         self.revision += 1;
     }
 
@@ -511,6 +511,14 @@ impl Driver for State {
         self.revision
     }
 
+    fn example_count(&self) -> usize {
+        blosum::EXAMPLES.len()
+    }
+
+    fn example_index(&self) -> usize {
+        self.index
+    }
+
     fn next_example(&mut self) {
         self.index = (self.index + 1) % blosum::EXAMPLES.len();
         self.rebuild();
@@ -529,7 +537,7 @@ impl Driver for State {
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.window = ctx.window;
         self.board =
-            Board::compute(&Frame::of(ctx.window, SHEET), self.example().columns());
+            Board::compute(&Frame::of(ctx.window, PAGE), self.example().columns());
         draw(ctx, self);
     }
 
@@ -1143,15 +1151,15 @@ mod tests {
     /// the frame's footer, so the screen does not sit against one edge.
     #[test]
     fn the_two_panels_are_centred_and_the_lines_are_on_the_footer() {
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
         let board = Board::compute(&frame, 10);
         let left = board.block_x(0) - 24.0;
         let right = board.grid_x(SIDE - 1) + board.cell.x * 0.5;
-        assert!(left > frame.stage.min.x);
-        assert!(right < frame.stage.max.x);
+        assert!(left > frame.main.min.x);
+        assert!(right < frame.main.max.x);
         // Equal margins either side, to within a letter's width.
-        let before = left - frame.stage.min.x;
-        let after = frame.stage.max.x - right;
+        let before = left - frame.main.min.x;
+        let after = frame.main.max.x - right;
         assert!((before - after).abs() < 30.0, "{before} vs {after}");
         // The grid's last row stops above the arithmetic line, and the three
         // lines sit on the footer's own baselines.

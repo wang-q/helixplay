@@ -17,7 +17,7 @@ use helixplay_core::permutation::{self, DRAWS, Example, GROUP, Stage};
 use helixsvg::Anchor;
 
 use crate::cli::Options;
-use crate::layout::{Frame, Sheet};
+use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
@@ -25,18 +25,18 @@ use crate::textgfx::{self, Face, Run};
 use crate::theme;
 
 /// The value table and its strip are one column; the ledger is the other one.
-const SHEET: Sheet = Sheet::Board;
+const PAGE: Template = Template::TableSidebar;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
     scene: Scene::Permutation,
-    name: Phrase::new("一个差算不算大", "Is the gap real"),
-    subtitle: Phrase::new("p 值的分母是重新分组的次数", "the denominator of a p value"),
+    name: Phrase::new("置换检验", "Permutation test"),
+    subtitle: Phrase::new("置换检验 · p 值的分母", "the denominator of a p value"),
     tagline: Phrase::new(
         "分母是 B+1，不是 B：原样不动那一份也在里面",
         "the denominator is B + 1, not B: the split you started with counts too",
     ),
-    sheet: SHEET,
+    template: PAGE,
     category: Category::Probability,
     aliases: &[
         "permutation",
@@ -67,16 +67,16 @@ const STAT_VALUES: Phrase = Phrase::new("数", "values");
 const STAT_DRAWS: Phrase = Phrase::new("洗牌", "draws");
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "显著性那一屏拿到一列 p 值就开始截，而那一列是怎么来的从没演过。这一屏只回答一件事：十二个数分成两组、差 45，这个 45 凭什么变成一个 p。",
-    "The significance screen took a column of p values and started cutting; where that column came from was never shown. This screen answers one thing: twelve numbers split into two groups with a gap of 45, and how that gap becomes a p.",
+    "显著性一节拿到一列 p 值后直接截断，而这一列 p 值的来源从未演示。本节只回答一件事：十二个数分成两组、差为 45，这个 45 如何变为一个 p 值。",
+    "The significance section takes a column of p values and cuts it, never showing where the column came from. This section answers one question: twelve numbers split into two groups with a difference of 45, how does 45 become a p value.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "最顺手的算法是数：把标签重发二十四次，看有几次差得一样多。一次都没有，于是写下 p = 0.000——错在分母。原样不动的那一份也在里面，所以分子至少是 1。",
-    "The handiest algorithm counts: deal the labels out again twenty-four times and see how often the gap comes out as wide. Never - so the paper writes p = 0.000, wrong denominator. The split you started with counts too.",
+    "最直接的做法是重排标签若干次，统计差值不小于观测的次数。若一次也没有，便写 p = 0.000——错在分母：原样不动的那一次也在其中，分子至少为 1。",
+    "The direct method permutes the labels and counts differences at least as large. If none occur it writes p = 0.000, which is wrong in the denominator: the unchanged arrangement is one of the permutations, so the numerator is at least one.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "十二个数只有 924 种分法，全试一遍是 0.002，而洗牌最小只能报 0.040——差的十八倍全是洗牌次数。",
-    "Twelve numbers have only 924 splits, so all of them can be tried: the answer is 0.002, while twenty-four draws cannot report below 0.040. That eighteen-fold gap is the draw count.",
+    "十二个数只有 924 种分组，全部枚举得 p = 0.002；而洗牌法最少只能报 0.040，相差十八倍，全部来自洗牌次数不足。",
+    "Twelve numbers admit only 924 splits, and enumerating them gives p = 0.002; shuffling can report no lower than 0.040. The eighteenfold gap comes entirely from too few shuffles.",
 );
 
 /// How wide the strip plot's axis runs, either side of zero.
@@ -164,7 +164,7 @@ pub struct Board {
 impl Board {
     /// Places the data, the strip and the ledger from the frame.
     pub fn compute(frame: &Frame) -> Self {
-        let stage = frame.stage;
+        let stage = frame.main;
         // A window too narrow for two columns drops the rail, and the frame has
         // already said so: the ledger then starts where the table does.
         let rail = frame.rail.unwrap_or(stage);
@@ -261,7 +261,7 @@ impl State {
         let index = 0;
         let trace = permutation::trace(permutation::EXAMPLES[index]);
         let window = Vec2::new(1600.0, 900.0);
-        let board = Board::compute(&Frame::of(window, SHEET));
+        let board = Board::compute(&Frame::of(window, PAGE));
         Self {
             index,
             trace,
@@ -279,7 +279,7 @@ impl State {
     /// Rebuilds the run after the example changed.
     fn rebuild(&mut self) {
         self.trace = permutation::trace(self.example());
-        self.board = Board::compute(&Frame::of(self.window, SHEET));
+        self.board = Board::compute(&Frame::of(self.window, PAGE));
         self.revision += 1;
     }
 }
@@ -384,6 +384,14 @@ impl Driver for State {
         self.revision
     }
 
+    fn example_count(&self) -> usize {
+        permutation::EXAMPLES.len()
+    }
+
+    fn example_index(&self) -> usize {
+        self.index
+    }
+
     fn next_example(&mut self) {
         self.index = (self.index + 1) % permutation::EXAMPLES.len();
         self.rebuild();
@@ -403,7 +411,7 @@ impl Driver for State {
 
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.window = ctx.window;
-        self.board = Board::compute(&Frame::of(ctx.window, SHEET));
+        self.board = Board::compute(&Frame::of(ctx.window, PAGE));
         draw(ctx, self);
     }
 
@@ -532,12 +540,12 @@ fn closing_text(trace: &permutation::Trace, tick: usize, lang: Lang) -> String {
 fn report_text(trace: &permutation::Trace, tick: usize, lang: Lang) -> String {
     match lang {
         Lang::Zh => format!(
-            "分母写 {DRAWS} 就是 {}，写 {DRAWS} 加一就是 {}。两句话在屏幕上只差一个字符，在论文里差一次能不能发表。",
+            "分母写 {DRAWS} 就是 {}，写 {DRAWS} 加一就是 {}。两种写法只差一个字符，报出的 p 值却差一个量级。",
             permutation::fixed(trace.naive(tick)),
             permutation::fixed(trace.exact(tick))
         ),
         Lang::En => format!(
-            "with {DRAWS} underneath the answer is {}; with {DRAWS} plus one it is {}. One character apart on screen, and the difference between publishable and not.",
+            "with {DRAWS} underneath the answer is {}; with {DRAWS} plus one it is {}. One character apart, and the reported p differs by an order of magnitude.",
             permutation::fixed(trace.naive(tick)),
             permutation::fixed(trace.exact(tick))
         ),
@@ -1066,7 +1074,7 @@ mod tests {
     }
 
     fn board() -> Board {
-        Board::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET))
+        Board::compute(&Frame::of(Vec2::new(1600.0, 900.0), PAGE))
     }
 
     #[test]
@@ -1103,7 +1111,7 @@ mod tests {
 
     #[test]
     fn the_table_hangs_from_the_frame_s_heading() {
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
         let board = Board::compute(&frame);
         assert_eq!(board.head_line, frame.head);
         // And the three lines under everything are the frame's, not this
@@ -1116,10 +1124,10 @@ mod tests {
 
     #[test]
     fn the_strip_fills_the_stage_and_the_ledger_opens_the_rail() {
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
         let board = Board::compute(&frame);
-        assert_eq!(board.plot_x, frame.stage.min.x);
-        assert!((board.plot_w - frame.stage.width()).abs() < 1e-4);
+        assert_eq!(board.plot_x, frame.main.min.x);
+        assert!((board.plot_w - frame.main.width()).abs() < 1e-4);
         let rail = frame.rail.expect("a board has a right column");
         assert_eq!(board.ledger_x, rail.min.x);
         assert_eq!(board.ledger_value_x, rail.max.x);

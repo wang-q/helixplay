@@ -15,7 +15,7 @@ use helixplay_core::magic::{
 };
 
 use crate::cli::Options;
-use crate::layout::{Frame, Sheet};
+use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Demo, Driver, Meta, Phase, Scene, ViewMarker};
@@ -24,18 +24,18 @@ use crate::theme;
 use helixsvg::Anchor;
 
 /// Sixty-four plates and one caption under them, with no footer of its own.
-const SHEET: Sheet = Sheet::Stage;
+const PAGE: Template = Template::Figure;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
     scene: Scene::Magic,
-    name: Phrase::new("为什么是二十", "Why twenty"),
-    subtitle: Phrase::new("密码史 · 三次二十，一次实验", "Three twenties, one test"),
+    name: Phrase::new("密码的由来", "Origin of the code"),
+    subtitle: Phrase::new("密码史 · 三次推导一次实验", "Three twenties, one test"),
     tagline: Phrase::new(
-        "64 个三联体、20 个氨基酸，中间那八年全是理论",
-        "Eight years of theory between 64 codons and 20 acids",
+        "64 个三联体对应 20 个氨基酸：1953 至 1961 年的理论推导",
+        "Sixty-four triplets for twenty acids: the theory of 1953 to 1961",
     ),
-    sheet: SHEET,
+    template: PAGE,
     category: crate::scene::Category::GeneticCode,
     aliases: &["magic", "twenty", "history"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
@@ -54,16 +54,16 @@ pub const CLASSES: usize = 20;
 pub const SHIFTS: usize = 3;
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "1953 年只确定了两头：DNA 四个字母，蛋白二十个。中间怎么映射是空白。一个碱基 4 种、两个 16 种，都不够 20；三个 64 种才够。",
-    "In 1953 only the ends were known: DNA over four letters, protein over twenty. One base gives 4, two give 16, neither reaches 20; three give 64.",
+    "1953 年只确定了两端：DNA 有 4 种碱基，蛋白质有 20 种氨基酸，中间的对应关系是空白。一个碱基 4 种、两个 16 种，都不足以编码 20 种；三个 64 种才够。",
+    "In 1953 only the two ends were known: four bases in DNA, twenty amino acids in protein, nothing in between. One base gives 4 combinations and two give 16, neither enough for 20; three give 64, which is.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "码字要么“逗号自由”：任意两个接起来，跨界三联体不能还是码字。AAA/CCC/GGG/UUU 自己接自己就废，剩下 60 个按移位分成 20 组，每组只留一个。",
-    "Make the codons comma-free: glue any two and the triplets across the seam must not be codons. AAA/CCC/GGG/UUU fail on their own; the other 60 fall into 20 classes of shifts, one each at most.",
+    "DNA 上没有标点，三联体一个挨一个。要让读法唯一，任意两个码字相连时，跨界那三个不能又是码字。AAA、CCC、GGG、UUU 自连即失效；余下 60 个每三个互为移位，分 20 组各取一个。",
+    "DNA carries no punctuation; triplets sit side by side. For reading to be unique, no two codewords may be joined so that a triplet across the seam is itself a codeword. AAA, CCC, GGG and UUU fail on themselves; the remaining 60 fall into 20 shift classes, one codeword each.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "三次构造都得到 20，看着不像巧合。可 poly-U 一测就是苯丙氨酸，而理论刚把 UUU 扔掉。真实密码几乎用满 64 格：靠同义密码子换容错。",
-    "Three constructions all reached 20, which looked like more than luck. Then poly-U came out as phenylalanine, and the theory had just dropped UUU. The real code fills nearly all 64, buying tolerance with synonyms.",
+    "三次独立的理论构造都得到 20，看似巧合。但 poly-U 只测出苯丙氨酸，而理论恰好把 UUU 排除掉了。真实密码表几乎用满 64 格：几个码字对应同一氨基酸，错一个碱基常常还是它。",
+    "Three independent constructions landed on 20, which looks like no coincidence. But poly-U reads as phenylalanine, and the theory had just excluded UUU. The real table uses nearly all 64: several codons per amino acid, so one wrong base often still gives it.",
 );
 
 /// Codon count at this many bases.
@@ -81,7 +81,7 @@ const DASH: &str = "—";
 
 const OPENING: Phrase = Phrase::new(
     "1953：DNA 四个字母，蛋白二十个，中间怎么映射？",
-    "1953: DNA has four letters, proteins twenty; how do they map?",
+    "1953: four letters in DNA, twenty amino acids in protein, and what maps one to the other?",
 );
 const THREE_BASES: Phrase = Phrase::new(
     "至少三个碱基：两个只有 16 种，三个有 64 种。",
@@ -100,16 +100,16 @@ const ONE_EACH: Phrase = Phrase::new(
     "One per class, so 20 at most - and Golomb showed 20 is reached.",
 );
 const POLY_U: Phrase = Phrase::new(
-    "poly-U 做出来是苯丙氨酸，可 UUU 刚被扔掉。理论出局。",
-    "poly-U reads as phenylalanine, and UUU was just dropped.",
+    "poly-U 测出苯丙氨酸，而 UUU 刚被理论排除：理论出局",
+    "poly-U translated to phenylalanine, and the theory had just ruled out UUU: the theory was out",
 );
 const LONER_NOTE: Phrase = Phrase::new(
     "周期 1：移位还是它自己，读不出边界",
     "Period one: every shift is itself, so no boundary",
 );
 const SETTLED: Phrase = Phrase::new(
-    "真实密码几乎用满 64 格：不是密度，是容错。",
-    "The real code fills nearly all 64: tolerance, not density.",
+    "真实密码几乎用满 64 格，用同义密码子换取容错",
+    "The real code uses nearly all 64 triplets, buying error tolerance with synonymous codons",
 );
 
 /// The loner that the experiment says is phenylalanine: `UUU`.
@@ -136,7 +136,7 @@ pub struct Layout {
 
 impl Default for Layout {
     fn default() -> Self {
-        Self::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET))
+        Self::compute(&Frame::of(Vec2::new(1600.0, 900.0), PAGE))
     }
 }
 
@@ -161,7 +161,7 @@ impl Layout {
     /// scene picked alone. There is no footer line on this screen, so the
     /// canvas is the whole room.
     pub fn compute(frame: &Frame) -> Self {
-        let canvas = frame.canvas;
+        let canvas = frame.main;
         let width = (canvas.width() - 2.0 * SIDE).max(400.0);
         let col = (width / CLASSES as f32).min(COL_MAX);
         let cell = Vec2::new(col - GAP, ROW_STEP - 12.0);
@@ -417,7 +417,7 @@ impl Driver for State {
     fn next_example(&mut self) {}
 
     fn build(&mut self, ctx: &mut BuildCtx) {
-        self.layout = Layout::compute(&Frame::of(ctx.window, SHEET));
+        self.layout = Layout::compute(&Frame::of(ctx.window, PAGE));
         render(ctx, self.layout, &self.classes, &self.loners);
         self.revision += 1;
     }
@@ -558,7 +558,7 @@ mod tests {
     use super::*;
 
     fn layout() -> Layout {
-        Layout::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET))
+        Layout::compute(&Frame::of(Vec2::new(1600.0, 900.0), PAGE))
     }
 
     #[test]
@@ -596,14 +596,14 @@ mod tests {
             + half.x;
         let top = layout.at(Cell::Group { class: 0, shift: 0 }).y + half.y;
         let bottom = layout.at(Cell::Loner { index: 0 }).y - half.y;
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
-        assert!(left >= frame.canvas.min.x, "{left}");
-        assert!(right <= frame.canvas.max.x, "{right}");
-        assert!(top <= frame.canvas.max.y, "{top}");
-        assert!(bottom >= frame.canvas.min.y, "{bottom}");
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
+        assert!(left >= frame.main.min.x, "{left}");
+        assert!(right <= frame.main.max.x, "{right}");
+        assert!(top <= frame.main.max.y, "{top}");
+        assert!(bottom >= frame.main.min.y, "{bottom}");
         // The grid, the loner row and the caption are centred as one picture.
         assert!((left + right).abs() < 1.0, "off centre: {left} {right}");
-        assert!(layout.caption_y() > frame.canvas.min.y);
+        assert!(layout.caption_y() > frame.main.min.y);
     }
 
     #[test]

@@ -21,7 +21,7 @@ use helixplay_core::evalue::{
 use helixsvg::Anchor;
 
 use crate::cli::Options;
-use crate::layout::{Frame, Sheet};
+use crate::layout::{Frame, Steps, Template};
 use crate::loc::{Lang, Phrase};
 use crate::scene::{
     BuildCtx, Category, Demo, Driver, Knob, Meta, Phase, Scene, ViewMarker,
@@ -30,7 +30,7 @@ use crate::textgfx::{self, Face, Run};
 use crate::theme;
 
 /// One picture with no table beside it: the bars own the whole canvas.
-const SHEET: Sheet = Sheet::Stage;
+const PAGE: Template = Template::Figure;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -41,34 +41,33 @@ pub static META: Meta = Meta {
         "E value · a bigger library says less",
     ),
     tagline: Phrase::new(
-        "同样的 24 分，在小库里是证据，在大库里是噪音",
-        "The same 24 points: evidence in a small library, noise in a large one",
+        "E 值随搜索空间增大：同一个分数在大库中不构成证据",
+        "E grows with the search space: the same score stops being evidence in a large library",
     ),
-    sheet: SHEET,
+    template: PAGE,
     category: Category::Probability,
     aliases: &["evalue", "e-value", "significance", "blast", "karlin"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3, HANDOUT_4],
 };
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "点阵那一屏留下一句「统计显著性没做」。分数 24 是高是低，不看这段比对，看你翻的库多大：同一个数，在细菌基因组里稀有，在 GenBank 里满地都是。",
-    "The dot-matrix screen ended by admitting significance was not done. Whether 24 points is high depends not on the alignment but on how big a library you searched: the same number is rare in a bacterial genome and everywhere in GenBank.",
+    "点阵比对留下一个未答的问题：统计显著性。分数 24 是高是低，不取决于这段比对本身，而取决于搜索的库有多大。同一个分数在细菌基因组中罕见，在 GenBank 中常见。",
+    "Dot plots left one question open: statistical significance. Whether a score of 24 is high does not depend on the alignment but on the size of the library searched; the same score is rare in one bacterial genome and common in GenBank.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "两个省事的比法都错：比原始分，60 永远压 30；比 identity，20 bp 全对最漂亮。但 20 个匹配只值 20 分，60 bp 错九处是 24 分。",
-    "Both easy comparisons are wrong: raw score says 60 beats 30 forever, and identity crowns a 20 bp perfect match. But 20 matches buy only 20 points, and 60 bp with nine mismatches buys 24.",
+    "两种简便的比较都不正确：比原始分，60 永远高于 30；比一致性，20 bp 全对最高。但按 BLASTN 的 +1/−3，20 个匹配只得 20 分，60 bp 错九处仍得 24 分。",
+    "Two convenient comparisons both fail: by raw score, 60 always beats 30; by identity, 20 of 20 is best. But under BLASTN's +1/−3, twenty matches score 20, while 60 bp with nine errors still scores 24.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "E = K·m·n·e^(−λS)。m·n 是搜索空间，λ 与 K 由打分系统定；E 是「偶然也能到这个分数」的次数，少于千分之一才算证据。",
-    "E = K·m·n·e^(−λS). m·n is the search space; λ and K come from the scoring system. E is the number of chance hits reaching this score; below one in a thousand is evidence.",
+    "E = K*m*n*e^(-lambda*S)。m*n 为搜索空间，lambda 与 K 由打分系统决定。E 表示偶然也能达到该分数的期望次数，小于千分之一方可作为证据。",
+    "E = K*m*n*e^(-lambda*S). m*n is the search space, and lambda and K are fixed by the scoring system. E is the expected number of chance hits at that score; below one in a thousand it counts as evidence.",
 );
 const HANDOUT_4: Phrase = Phrase::new(
-    "拖库大小：一百万碱基时门槛 20 分，一万亿时 30 分。灰柱是偶然也够得着的分数，蓝柱是够不着的；灰色吞掉蓝色的那一刻，它就不再是证据。",
-    "Drag the library: a megabase needs 20 points, a terabase 30. Grey bars are scores chance reaches, blue ones it does not; the moment grey eats the blue, the match stops being evidence.",
+    "拖动库大小：一百万碱基时门槛 20 分，一万亿时 30 分。灰柱为偶然可达到的分数段，蓝柱为不可达到的部分；灰色覆盖蓝色之处，该分数不再构成证据。",
+    "Drag the library size: a million bases put the cut at 20, a trillion at 30. Grey bars are scores chance can reach, blue bars the rest; where grey swallows blue, the score is no longer evidence.",
 );
 
 /// Panel labels.
-const LIBRARY: Phrase = Phrase::new("库", "library");
 const QUERY: Phrase = Phrase::new("查询", "query");
 const SCORE: Phrase = Phrase::new("分数", "score");
 const CUT: Phrase = Phrase::new("门槛", "cut");
@@ -84,8 +83,8 @@ const THRESHOLD: Phrase = Phrase::new("显著线", "the cut");
 /// The dial.
 const LIBRARY_DIAL: Phrase = Phrase::new("库大小", "library");
 
-/// Verdicts under the plot.
-const SHORT: Phrase = Phrase::new("差", "short by");
+/// The gap to the cut, said the way the narration says it.
+const SHORT: Phrase = Phrase::new("还差", "short by");
 const OVER: Phrase = Phrase::new("过线", "over by");
 const EXACT: Phrase = Phrase::new("正好压线", "right on the line");
 
@@ -172,10 +171,12 @@ impl Driver for State {
         Phase::Scan
     }
 
+    /// The library is not repeated here: its value is written on the dial, and
+    /// a number printed twice on one panel is a number the reader has to check
+    /// against itself. Everything else is a reading with no handle.
     fn stats(&self, _tick: usize, lang: Lang) -> Vec<String> {
         let params = self.tail.params();
         vec![
-            format!("{} {}", LIBRARY.get(lang), size(self.database)),
             format!("{} {} bp", QUERY.get(lang), params.query),
             format!("{} {:.0}", SCORE.get(lang), self.tail.score()),
             // The answer is on the glass from the first frame: nothing is held
@@ -189,21 +190,30 @@ impl Driver for State {
         ]
     }
 
-    /// The one sentence the dial rewrites: same score, bigger library.
+    /// The one sentence the dial rewrites: same score, bigger library — and
+    /// whether that score is enough.
+    ///
+    /// The verdict used to be printed under the plot, on the frame's closing
+    /// line, and it read as a headline the figure had been captioned under.
+    /// It belongs in the spoken line: this screen's last word is a 旁白, not a
+    /// paragraph (`LESSONS.md` §116).
     fn narration(&self, _tick: usize, lang: Lang) -> String {
         let score = self.tail.score();
+        let verdict = verdict(score as i64 - self.tail.needed() as i64, lang);
         match lang {
             Lang::Zh => format!(
-                "{} 的库里，{:.0} 分等于 {} 次偶然命中；库大十倍，这个数就大十倍",
+                "{} 的库里，{:.0} 分等于 {} 次偶然命中，{}；库大十倍，这个数就大十倍",
                 size(self.database),
                 score,
-                scientific(self.tail.observed())
+                scientific(self.tail.observed()),
+                verdict
             ),
             Lang::En => format!(
-                "In a {} library, {:.0} points turn up {} times by chance; ten times the library, ten times that",
+                "In a {} library, {:.0} points turn up {} times by chance, {}; ten times the library, ten times that",
                 size(self.database),
                 score,
-                scientific(self.tail.observed())
+                scientific(self.tail.observed()),
+                verdict
             ),
         }
     }
@@ -218,6 +228,14 @@ impl Driver for State {
 
     fn revision(&self) -> u64 {
         self.revision
+    }
+
+    fn example_count(&self) -> usize {
+        EXAMPLES.len()
+    }
+
+    fn example_index(&self) -> usize {
+        self.index
     }
 
     fn next_example(&mut self) {
@@ -267,7 +285,11 @@ impl Driver for State {
     }
 
     fn build(&mut self, ctx: &mut BuildCtx) {
-        self.layout = Layout::compute(&Frame::of(ctx.window, SHEET), COLUMNS);
+        self.layout = Layout::compute(
+            &Frame::of(ctx.window, PAGE),
+            COLUMNS,
+            Steps::of(ctx.window.y),
+        );
         render(ctx, &self.tail, self.layout);
     }
 
@@ -288,6 +310,17 @@ fn size(database: f64) -> String {
         format!("{} Gb", trim(database / 1e9))
     } else {
         format!("{} Mb", trim(database / 1e6))
+    }
+}
+
+/// The gap to the cut as a clause: "还差 1 分", "过线 4 分", "正好压线".
+///
+/// Negative when the score falls short — the case the screen usually shows.
+fn verdict(margin: i64, lang: Lang) -> String {
+    match margin {
+        0 => EXACT.get(lang).to_owned(),
+        short if short < 0 => format!("{} {}", SHORT.get(lang), points(-short, lang)),
+        over => format!("{} {}", OVER.get(lang), points(over, lang)),
     }
 }
 
@@ -335,8 +368,24 @@ fn scientific(value: f64) -> String {
 // Layout
 // ---------------------------------------------------------------------------
 
-/// Room left of the plot for the decade labels.
-const AXIS_GUTTER: f32 = 108.0;
+/// Gap between a decade label and the plot's left edge, and between the same
+/// label and the figure's left edge.
+const GUTTER_GAP: f32 = 14.0;
+
+/// How wide the picture is, as a multiple of its height.
+///
+/// On a 1600×900 window that is 857 px of the 1540-px canvas: a picture with a
+/// margin on both sides, instead of the band it used to be. The band was not a
+/// decision — `right` was `canvas.max.x - 110`, a leftover constant with no
+/// comment — and it read as a stretched figure because the bars stop at the
+/// floor around score 42 while the plot ran on to 48: the right fifth of the
+/// picture was empty grid (user, 2026-12-05: "图过宽了 … 应该左右对称").
+///
+/// 3:2 is the ratio the reader settled on, one viewing after 2:1: at 2:1 the
+/// picture still read as a band with margins rather than as a figure on a
+/// page. It is a judgement about one picture, not a new rule — the next plot
+/// starts from 2:1 and asks.
+const FIGURE_ASPECT: f32 = 1.5;
 
 /// Ends of the log axis, in powers of ten.
 ///
@@ -360,38 +409,86 @@ pub struct Layout {
     pub base: f32,
     /// Height of the plot area.
     pub height: f32,
-    /// Baseline of the scores and the axis name, under the axis.
+    /// Baseline of the scores, under the axis.
     pub tick_line: f32,
-    /// Baseline of the verdict, the picture's own last line.
-    pub readout_line: f32,
-    /// Left edge of the verdict: the frame's, like every other screen's last
-    /// line, even though the plot area starts further right.
-    pub readout_x: f32,
+    /// Baseline of the vertical axis's name, over the plot.
+    pub caption_line: f32,
+    /// Left edge of the names printed beside the picture: the picture's own
+    /// left edge, the gutter of decade labels outside it. Not the frame's —
+    /// this page has one figure and centres it (`FIGURE_ASPECT`).
+    pub axis_name_x: f32,
+    /// Size of every word on the screen: the decade labels, the axis names,
+    /// the threshold's label, the marker on the observed score.
+    ///
+    /// One rung, T5, because all of them are the same kind of thing —
+    /// instrumentation printed on a figure — and the body of this screen is
+    /// the plot itself. The verdict that used to sit under it at body size
+    /// read as a headline the picture had been captioned *under*; it is gone
+    /// now, and the narration says it (`LESSONS.md` §116).
+    pub text: f32,
 }
 
 impl Default for Layout {
     fn default() -> Self {
-        Self::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET), COLUMNS)
+        Self::compute(
+            &Frame::of(Vec2::new(1600.0, 900.0), PAGE),
+            COLUMNS,
+            Steps::of(900.0),
+        )
     }
 }
 
 impl Layout {
-    /// Fits `columns` columns into the frame's canvas.
+    /// Sets `columns` columns of the picture on the page.
     ///
-    /// The canvas, not the stage: this screen has no arithmetic or note line,
-    /// and its axis has to sit above the verdict anyway. The verdict itself is
-    /// the frame's closing line — the same height the previous screen puts its
-    /// last sentence on, so stepping between the two does not move the words.
-    pub fn compute(frame: &Frame, columns: usize) -> Self {
-        let canvas = frame.canvas;
-        let left = canvas.min.x + AXIS_GUTTER;
-        let right = canvas.max.x - 110.0;
-        let width = (right - left).max(200.0);
-        let readout_line = frame.foot.closing;
-        let base = readout_line + 62.0;
-        // A little air above the plot for the name of the y axis, which sits
-        // in the corner the tallest bar does not reach.
-        let height = (canvas.max.y - 14.0 - base).max(160.0);
+    /// The canvas, not the stage: this screen has no arithmetic or note line.
+    /// Nothing is printed under the axis any more — the verdict that used to
+    /// sit on the frame's closing line is gone (the narration says it) — so
+    /// the picture owns the whole canvas, and the only thing that keeps the
+    /// axis off the bottom margin is the row of scores hanging under it.
+    ///
+    /// The picture is sized by its height and centred, not spread across the
+    /// canvas: see [`FIGURE_ASPECT`]. Type comes from [`Steps::readout`] and
+    /// nowhere else. Everything that has to move with it is measured from it:
+    /// the gutter is the width of the widest decade label as printed, the
+    /// numerals hang one numeral-height under the axis, and the plot stops
+    /// under a caption band that holds the name of the vertical axis.
+    pub fn compute(frame: &Frame, columns: usize, steps: Steps) -> Self {
+        let canvas = frame.main;
+        let text = steps.readout;
+        let gutter = textgfx::width(&decade_label(FLOOR_POWER), Face::Mono, text)
+            + 2.0 * GUTTER_GAP;
+
+        // The axis stands on the scores' row: their box is 0.95 + 0.265 of the
+        // type, and one more type-height of air keeps that row from merging
+        // with the HUD's narration line, which is drawn just under the frame.
+        let base = canvas.min.y + text * 2.2;
+        // The vertical axis cannot be titled beside itself — there is no
+        // rotated type — so its name goes over the plot, the way a figure's
+        // caption does, and the bars stop under it instead of running through
+        // it.
+        let caption_line = canvas.max.y - textgfx::baseline(Face::Ui, text);
+        let top = caption_line - text * 0.35;
+        let height = (top - base).max(160.0);
+
+        // A figure is a picture on the page, not a band across it: twice as
+        // wide as tall, and never wider than the canvas it is set in. `Figure`
+        // has no second column to fill, so nothing stretches the picture — the
+        // width follows the height, which is the one dimension the window
+        // fixes.
+        let room = (canvas.width() - gutter).max(200.0);
+        let width = (height * FIGURE_ASPECT).min(room).max(200.0);
+
+        // Centred as one block, the decade labels included: the picture's left
+        // edge is the widest label's, not the frame's. The frame's rule —
+        // sentences start at `frame.left()` — is for text pages; a page with
+        // one picture centres it, and that is what makes the two margins
+        // equal. A narrow window falls back to the old full-width fit: when
+        // `room` is the smaller term, `block` is the canvas and `left` lands
+        // on the gutter as before.
+        let block = gutter + width;
+        let left = canvas.center().x - block * 0.5 + gutter;
+
         let column = width / columns.max(1) as f32;
         Self {
             left,
@@ -399,9 +496,10 @@ impl Layout {
             bar: (column * 0.72).max(4.0),
             base,
             height,
-            tick_line: base - 20.0,
-            readout_line,
-            readout_x: frame.left(),
+            tick_line: base - text * 0.95,
+            caption_line,
+            axis_name_x: left - gutter,
+            text,
         }
     }
 
@@ -450,20 +548,38 @@ pub struct Bar {
     pub column: usize,
 }
 
-/// The two pieces of text the dial rewrites.
+/// The one piece of text the dial rewrites: the score of the alignment that
+/// was found, at the head of its line.
 #[derive(Component)]
-pub enum Part {
-    /// Score of the alignment that was found, at the head of its line.
-    Observed,
-    /// The verdict under the plot.
-    Readout,
+pub struct Observed;
+
+/// That label, so the bars and it can mutate `Transform` in the same system:
+/// one `Without` on each side keeps the two queries disjoint.
+type ObservedLabels<'w, 's> = Query<
+    'w,
+    's,
+    (&'static mut Text2d, &'static mut Transform),
+    (With<Observed>, Without<Bar>),
+>;
+
+/// How a decade of ten is printed on the axis: `1`, `1e3`, `1e-12`.
+fn decade_label(power: i32) -> String {
+    if power == 0 {
+        "1".to_owned()
+    } else {
+        format!("1e{power}")
+    }
 }
 
 /// Spawns the bars, the axis, the two rules and the slots that change.
 fn render(ctx: &mut BuildCtx, tail: &Tail, layout: Layout) {
     let columns = tail.columns();
-    let tick_text = (layout.column * 0.24).clamp(9.0, 13.0);
     let lang = ctx.lang;
+    // Every word here is a reading printed on the figure: the decade labels
+    // and the axis names name the picture, the threshold's label marks a rule.
+    // One rung, because the picture is the body — there is no sentence under
+    // it, and the answer is spoken by the narration line.
+    let label = layout.text;
 
     for column in 0..columns {
         ctx.commands.spawn((
@@ -478,8 +594,8 @@ fn render(ctx: &mut BuildCtx, tail: &Tail, layout: Layout) {
     // 40. Eight and forty-eight are the ends of the axis and carry the title
     // instead of a number, since a label there would hang off the plot.
     for score in (16..48).step_by(8) {
-        let label = score.to_string();
-        Run::new(&label, Face::Mono, tick_text, theme::TEXT_SECONDARY).draw(
+        let label_text = score.to_string();
+        Run::new(&label_text, Face::Mono, label, theme::TEXT_SECONDARY).draw(
             ctx,
             Vec2::new(layout.score_x(score as f64), layout.tick_line),
             Anchor::Center,
@@ -487,37 +603,30 @@ fn render(ctx: &mut BuildCtx, tail: &Tail, layout: Layout) {
         );
     }
 
-    // Both axes name themselves: counts down the side, scores under the bars.
-    // The names share the score line and the first decade's baseline, so the
-    // figure's two captions sit on rows of their own rather than drifting.
-    Run::new(AXIS_X.get(lang), Face::Ui, 13.0, theme::TEXT_DIM).draw(
+    // The axis name shares the score line, at its right end: the row under the
+    // plot is the only place a horizontal name can go, and the vertical one is
+    // up in the caption band over the bars.
+    Run::new(AXIS_X.get(lang), Face::Ui, label, theme::TEXT_DIM).draw(
         ctx,
         Vec2::new(layout.right(columns), layout.tick_line),
         Anchor::East,
         ViewMarker::Evalue,
     );
-    Run::new(AXIS_Y.get(lang), Face::Ui, 13.0, theme::TEXT_DIM).draw(
+    Run::new(AXIS_Y.get(lang), Face::Ui, label, theme::TEXT_DIM).draw(
         ctx,
-        Vec2::new(
-            layout.left - AXIS_GUTTER * 0.92,
-            layout.base + layout.height + 2.0,
-        ),
+        Vec2::new(layout.axis_name_x, layout.caption_line),
         Anchor::West,
         ViewMarker::Evalue,
     );
 
     // Every third power of ten: eight labels read; twenty-two would not.
     for power in (FLOOR_POWER..TOP_POWER).step_by(3) {
-        let label = if power == 0 {
-            "1".to_owned()
-        } else {
-            format!("1e{power}")
-        };
-        Run::new(&label, Face::Mono, 11.0, theme::TEXT_DIM).draw(
+        let text = decade_label(power);
+        Run::new(&text, Face::Mono, label, theme::TEXT_DIM).draw(
             ctx,
             Vec2::new(
-                layout.left - 10.0,
-                textgfx::baseline_of_middle(layout.grid_y(power), Face::Mono, 11.0),
+                layout.left - GUTTER_GAP,
+                textgfx::baseline_of_middle(layout.grid_y(power), Face::Mono, label),
             ),
             Anchor::East,
             ViewMarker::Evalue,
@@ -531,14 +640,14 @@ fn render(ctx: &mut BuildCtx, tail: &Tail, layout: Layout) {
     Run::new(
         &format!("{} {}", THRESHOLD.get(lang), "0.001"),
         Face::Ui,
-        12.5,
+        label,
         theme::WARM,
     )
     .draw(
         ctx,
         Vec2::new(
             layout.right(columns) - 4.0,
-            textgfx::baseline_of_middle(cut_y + 14.0, Face::Ui, 12.5),
+            textgfx::baseline_of_middle(cut_y + label * 0.55, Face::Ui, label),
         ),
         Anchor::East,
         ViewMarker::Evalue,
@@ -550,18 +659,11 @@ fn render(ctx: &mut BuildCtx, tail: &Tail, layout: Layout) {
     let score = tail.score();
     let x = layout.score_x(score);
     dashed_vertical(ctx, layout, x, theme::ACCENT);
-    Run::new("", Face::Ui, 13.0, theme::ACCENT).draw(
+    Run::new("", Face::Ui, label, theme::ACCENT).draw(
         ctx,
         Vec2::new(x, layout.base + layout.height - 2.0),
         Anchor::Center,
-        (Part::Observed, ViewMarker::Evalue),
-    );
-
-    Run::new("", Face::Ui, 15.0, theme::ACCENT).draw(
-        ctx,
-        Vec2::new(layout.readout_x, layout.readout_line),
-        Anchor::West,
-        (Part::Readout, ViewMarker::Evalue),
+        (Observed, ViewMarker::Evalue),
     );
 }
 
@@ -610,7 +712,7 @@ fn dashed_vertical(ctx: &mut BuildCtx, layout: Layout, x: f32, color: Color) {
 // Drawing
 // ---------------------------------------------------------------------------
 
-/// Repaints the bars, the label on the observed line and the verdict.
+/// Repaints the bars and the label on the observed line.
 ///
 /// No tick in the signature and nothing held back: the figure *is* the state.
 /// What changes underneath is the dial — and the only thing a drag moves is
@@ -618,8 +720,8 @@ fn dashed_vertical(ctx: &mut BuildCtx, layout: Layout, x: f32, color: Color) {
 pub fn sync(
     demo: Res<Demo>,
     loc: Res<crate::loc::Loc>,
-    mut bars: Query<(&Bar, &mut Sprite, &mut Transform), Without<Part>>,
-    mut parts: Query<(&Part, &mut Text2d, &mut Transform), Without<Bar>>,
+    mut bars: Query<(&Bar, &mut Sprite, &mut Transform), Without<Observed>>,
+    mut labels: ObservedLabels,
     mut gizmos: Gizmos,
 ) {
     let Some(state) = demo.driver::<State>() else {
@@ -664,40 +766,21 @@ pub fn sync(
     }
 
     let score = tail.score();
-    let needed = tail.needed();
-    for (part, mut text, mut transform) in &mut parts {
-        match *part {
-            Part::Observed => {
-                let wanted = format!("{} {:.0}", OBSERVED.get(lang), score);
-                if text.0 != wanted {
-                    text.0 = wanted;
-                }
-                // Centred over a line that moves with the dial, and the label
-                // grows from "观测" to "观测 24": re-seat it on both.
-                textgfx::place(
-                    &mut transform,
-                    &text.0,
-                    Face::Ui,
-                    Vec2::new(layout.score_x(score), layout.base + layout.height - 2.0),
-                    Anchor::Center,
-                    13.0,
-                );
-            }
-            Part::Readout => {
-                let margin = score as i64 - needed as i64;
-                let verdict = match margin {
-                    0 => EXACT.get(lang).to_owned(),
-                    short if short < 0 => {
-                        format!("{} {}", SHORT.get(lang), points(-short, lang))
-                    }
-                    over => format!("{} {}", OVER.get(lang), points(over, lang)),
-                };
-                let wanted = format!("E = {} · {verdict}", scientific(tail.observed()));
-                if text.0 != wanted {
-                    text.0 = wanted;
-                }
-            }
+    for (mut text, mut transform) in &mut labels {
+        let wanted = format!("{} {:.0}", OBSERVED.get(lang), score);
+        if text.0 != wanted {
+            text.0 = wanted;
         }
+        // Centred over a line that moves with the dial, and the label grows
+        // from "观测" to "观测 24": re-seat it on both.
+        textgfx::place(
+            &mut transform,
+            &text.0,
+            Face::Ui,
+            Vec2::new(layout.score_x(score), layout.base + layout.height - 2.0),
+            Anchor::Center,
+            layout.text,
+        );
     }
 }
 
@@ -775,32 +858,47 @@ mod tests {
         assert_eq!(state.example_name(Lang::En), "60 bp at 85%");
     }
 
-    /// The panel carries the answer from the first frame: five rows, no dashes
-    /// waiting for a scan that does not exist.
+    /// The panel carries the answer from the first frame: four readings and no
+    /// dashes waiting for a scan that does not exist. The library is on the
+    /// dial, not among the readings — printed in both places it would be the
+    /// same number twice.
     #[test]
     fn the_panel_has_every_number_at_once() {
         let state = state();
         let rows = state.stats(0, Lang::Zh);
-        assert_eq!(rows.len(), 5);
-        assert!(rows[0].contains("Gb"), "{rows:?}");
-        assert!(rows[2].contains("24"), "{rows:?}");
-        assert!(rows[3].starts_with("E "), "{rows:?}");
-        assert!(rows[4].contains("25"), "{rows:?}");
+        assert_eq!(rows.len(), 4);
+        assert!(rows[0].contains("300"), "{rows:?}");
+        assert!(rows[1].contains("24"), "{rows:?}");
+        assert!(rows[2].starts_with("E "), "{rows:?}");
+        assert!(rows[3].contains("25"), "{rows:?}");
         assert!(!rows.iter().any(|row| row.ends_with('-')), "{rows:?}");
         assert_eq!(rows, state.stats(999, Lang::Zh));
     }
 
-    /// The verdict is the gap between the score and the cut, and it changes
-    /// side where the lesson says it does.
+    /// The cut the panel prints walks up the dial, step by step.
     #[test]
-    fn the_verdict_follows_the_dial() {
+    fn the_cut_follows_the_dial() {
         let mut state = state();
         state.slide(0, 0.0);
         let passing = state.stats(0, Lang::Zh);
-        assert!(passing[4].contains("20"), "{passing:?}");
+        assert!(passing[3].contains("20"), "{passing:?}");
         state.slide(0, 1.0);
         let failing = state.stats(0, Lang::Zh);
-        assert!(failing[4].contains("30"), "{failing:?}");
+        assert!(failing[3].contains("30"), "{failing:?}");
+    }
+
+    /// The verdict left the plot and lives in the spoken line: the same score
+    /// in a bigger library is a miss, and the sentence says by how much.
+    #[test]
+    fn the_narration_carries_the_verdict() {
+        let mut state = state();
+        let said = state.narration(0, Lang::Zh);
+        assert!(said.contains("还差 1 分"), "{said}");
+        assert!(said.contains("0.00336"), "{said}");
+        state.slide(0, 0.0);
+        let small = state.narration(0, Lang::Zh);
+        assert!(small.contains("过线 4 分"), "{small}");
+        assert!(state.narration(0, Lang::En).contains("over by 4 points"));
     }
 
     /// The cut is printed by the same formatter the line is labelled with, or
@@ -812,28 +910,126 @@ mod tests {
 
     /// Nothing is drawn outside the frame, and the score's own line is inside
     /// the plot it divides.
+    ///
+    /// The plot now runs to the bottom margin: with the verdict gone, the last
+    /// row of words is the scores under the axis, and that row's box — not a
+    /// closing line — is what keeps the axis off the frame's edge.
     #[test]
     fn the_plot_fits_inside_the_frame() {
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
-        let layout = Layout::compute(&frame, COLUMNS);
-        assert!(layout.left > frame.canvas.min.x);
-        assert!(layout.right(COLUMNS) < frame.canvas.max.x);
-        assert!(layout.base > frame.canvas.min.y);
-        assert!(layout.base + layout.height < frame.canvas.max.y);
-        // The verdict is the frame's closing line, above the narration, and it
-        // starts where every other screen's last line starts.
-        assert!((layout.readout_line - frame.foot.closing).abs() < 1e-4);
-        assert!((layout.readout_x - frame.left()).abs() < 1e-4);
-        assert!(layout.readout_line < layout.base);
-        assert!(layout.readout_line > frame.canvas.min.y);
-        // The score numbers sit under the axis and clear the readout.
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
+        let layout = Layout::compute(&frame, COLUMNS, Steps::of(900.0));
+        assert!(layout.left > frame.main.min.x);
+        assert!(layout.right(COLUMNS) < frame.main.max.x);
+        assert!(layout.base > frame.main.min.y);
+        assert!(layout.base + layout.height < frame.main.max.y);
+        // The scores hang under the axis and stay inside the canvas.
         assert!(layout.tick_line < layout.base);
-        assert!(layout.tick_line > layout.readout_line + 10.0);
+        assert!(
+            layout.tick_line - layout.text * 0.265 > frame.main.min.y + 4.0,
+            "{}",
+            layout.tick_line - layout.text * 0.265
+        );
+        // The axis name starts at the picture's left edge, which is the gutter
+        // of labels — the figure is centred as a block, so that edge sits
+        // inside the frame rather than on it.
+        assert!(layout.axis_name_x > frame.main.min.x);
+        // The picture took the room the verdict used to hold: its axis is
+        // lower than the closing line every other screen writes on.
+        assert!(layout.base < frame.foot.closing, "{}", layout.base);
         let x = layout.score_x(24.0);
         assert!(x > layout.left && x < layout.right(COLUMNS));
         // And the cut's line falls between the top and the floor.
         let y = layout.top_of(SIGNIFICANT);
         assert!(y > layout.base && y < layout.base + layout.height);
+    }
+
+    /// The picture sits in the middle of the page: the margin left of its
+    /// labels equals the margin right of its last column.
+    ///
+    /// It used to start at the frame's left edge and stop 110 px short of the
+    /// frame's right one — a band across the page, not a figure (user,
+    /// 2026-12-05: "左端是顶平的，右端边缘空了一点 … 应该左右对称"). The
+    /// block that is centred includes the gutter: centring the bars alone
+    /// would leave the labels hanging outside the symmetry.
+    #[test]
+    fn the_figure_is_centred_on_the_page() {
+        for height in [900.0, 1080.0] {
+            let frame = Frame::of(Vec2::new(height * 16.0 / 9.0, height), PAGE);
+            let layout = Layout::compute(&frame, COLUMNS, Steps::of(height));
+            let left_margin = layout.axis_name_x - frame.main.min.x;
+            let right_margin = frame.main.max.x - layout.right(COLUMNS);
+            assert!(
+                (left_margin - right_margin).abs() < 1e-3,
+                "{left_margin} vs {right_margin} at {height}"
+            );
+            assert!(left_margin > 40.0, "{left_margin} at {height}");
+            // A picture, not a band: twice as wide as tall, unless the window
+            // is too narrow to hold that — then it keeps the gutter and fills.
+            let width = layout.right(COLUMNS) - layout.left;
+            assert!(
+                width <= layout.height * FIGURE_ASPECT + 1.0,
+                "{width} at {height}"
+            );
+        }
+    }
+
+    /// One size, the readout rung, and no rung of its own for the verdict.
+    ///
+    /// The old sizes were 11, 12.5, 13, 13 and 15 — five values and no rule,
+    /// which is why the axis was unreadable from the back of the room. Body
+    /// (40) was the first correction and overshot: one sentence at body size
+    /// with nothing but a plot under it reads as a headline, and the picture
+    /// looks captioned under it rather than shown by it. Caption (36) still
+    /// looked large, and 32 was still a caption of its own — the verdict is a
+    /// reading of the plot, so it takes the reading rung and keeps its
+    /// distinction in the accent colour.
+    #[test]
+    fn the_words_take_the_readout_rung() {
+        for (height, text) in [(900.0, 26.0), (1080.0, 32.0)] {
+            let layout = Layout::compute(
+                &Frame::of(Vec2::new(height * 16.0 / 9.0, height), PAGE),
+                COLUMNS,
+                Steps::of(height),
+            );
+            assert_eq!(layout.text, text);
+            assert_eq!(layout.text, Steps::of(height).readout);
+            // A taller window still has room: the plot grows with it.
+            assert!(layout.height > 160.0, "{height}");
+        }
+    }
+
+    /// However tall the type, the widest decade label still fits the gutter and
+    /// the numerals still hang under the axis instead of across it.
+    #[test]
+    fn the_labels_fit_the_gutter_they_were_measured_for() {
+        for height in [900.0, 1080.0] {
+            let frame = Frame::of(Vec2::new(height * 16.0 / 9.0, height), PAGE);
+            let layout = Layout::compute(&frame, COLUMNS, Steps::of(height));
+            let widest = decade_label(FLOOR_POWER);
+            let width = textgfx::width(&widest, Face::Mono, layout.text);
+            // The widest label starts a gap inside the picture's own left
+            // edge — the edge the gutter was measured against.
+            assert!(
+                layout.left - width - GUTTER_GAP >= layout.axis_name_x,
+                "{width} at {height}"
+            );
+            // The numerals' box: its top sits on the axis, its bottom above
+            // the verdict.
+            let top = layout.tick_line + layout.text * 0.935;
+            assert!(top <= layout.base + 1.0, "{top} at {height}");
+            assert!(
+                layout.tick_line - layout.text * 0.265 > frame.main.min.y + 4.0,
+                "{height}"
+            );
+            // The axis names itself over the plot, and the tallest bar stops
+            // under it instead of running through it.
+            let plot_top = layout.base + layout.height;
+            assert!(
+                plot_top < layout.caption_line - layout.text * 0.3,
+                "{plot_top} vs {} at {height}",
+                layout.caption_line
+            );
+        }
     }
 
     /// The log axis is a log axis: the tallest bar is the far end of four

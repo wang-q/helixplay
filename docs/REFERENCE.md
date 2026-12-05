@@ -4,7 +4,7 @@
 **"这个演示依据的是哪份材料、对应哪一章、我们改了什么"**。每份来源用同一模板：是什么 →
 它讲哪些内容 → 我们取用了什么、放弃什么 → 深入阅读指路。
 
-八份**内容来源**：一份主参考（讲义，算法正文的依据），一份副参考（另一门课把动态编程
+八份**内容来源**：一份主参考（讲义，算法正文的依据），一份副参考（另一门课把动态规划
 从一维讲到二维的讲法；那门课一共 19 讲，完整目录见 §2.5），一份图源（密码子轮的版式依据），
 一份数据源（氨基酸的理化数值与备选密码表），一份博客（把序列比到图上这条思路，§8），
 两份同作者的工程代码：k-mer 频谱与 GenomeScope（§9）、分类树的遍历与查询（§10）；
@@ -14,8 +14,8 @@
 
 | 来源 | 许可 | 形式 | 给了我们什么 | 详见 |
 | --- | --- | --- | --- | --- |
-| [Bioinformatics lecture notes](https://mpop.gitbook.io/bioinformatics-lecture-notes)（Mihai Pop，马里兰大学） | 站点未声明开放许可 | 在线 GitBook，7 部分约 70 节；每页可加 `.md` 取 Markdown | 编辑距离、动态编程、比对打分、局部比对、层次聚类、距离法建树的定义与递推式 | §1 |
-| *Dynamic Programming: Edit Distance*（D. Lopresti，CSE 308-408 Lecture 10，2007） | 公开领域（作者声明） | 84 页幻灯片 PDF；同一门课共 19 讲，全系列见 §2.5 | 换零钱（一维 DP）、曼哈顿游客（网格最长路）、LCS、编辑距离的引入顺序与贪心反例 | §2 |
+| [Bioinformatics lecture notes](https://mpop.gitbook.io/bioinformatics-lecture-notes)（Mihai Pop，马里兰大学） | 站点未声明开放许可 | 在线 GitBook，7 部分约 70 节；每页可加 `.md` 取 Markdown | 编辑距离、动态规划、比对打分、局部比对、层次聚类、距离法建树的定义与递推式 | §1 |
+| *Dynamic Programming: Edit Distance*（D. Lopresti，CSE 308-408 Lecture 10，2007） | 公开领域（作者声明） | 84 页幻灯片 PDF；同一门课共 19 讲，全系列见 §2.5 | 找零问题（一维 DP）、曼哈顿游客（网格最长路）、LCS、编辑距离的引入顺序与贪心反例 | §2 |
 | NHGRI 遗传密码轮（`genome.gov` 的 `Genetic-code.jpg`，讲义站点内嵌引用） | 美国政府作品，通常视为公有领域 | 一张圆形密码子轮 JPEG | 四层环的层序、`U/C/A/G` 的顺时针顺序、外圈氨基酸的排布 | §3 |
 | *The Genetic Code*（A. R. O. Cavalcanti，2006，Flash 7 课件，用户个人收藏） | 未声明许可，按个人学习用途解析 | `Genetic_Code[0].swf`，44 帧、343 条文本 | 20 种氨基酸的分子量 / 等电点 / 极性 / 体积 / 组成 / 必需性，17 套 NCBI 密码表 | §4、`docs/AMINO-ACIDS.md` |
 | *Understanding Partial Order Alignment*（J. Simpson，Simpson Lab blog，2015-05-01） | 博客未声明许可，按个人学习用途引用 | 一篇带图与 Python 实现的博文 | 部分序图的三条性质、图上 DP 只有"斜/左"遍历前驱、先拓扑排序、写回时复用节点 | §8 |
@@ -98,7 +98,7 @@ Mihai Pop（`pop-lab.org`）在 UMD 讲授本科与研究生生物信息学课�
 ### 2.1 是什么
 
 D. Lopresti 在 Lehigh 的 CSE 308-408（Fall 2007）第 10 讲，标题就叫 *Dynamic Programming:
-Edit Distance*。84 页幻灯片，一路从"换零钱"这种一维问题推到"编辑距离"这种二维问题，
+Edit Distance*。84 页幻灯片，一路从"找零问题"这种一维问题推到"编辑距离"这种二维问题，
 中间用曼哈顿游客和 LCS 做桥。作者在课上声明材料属公开领域，用户从网上找到这份 PDF。
 同一目录下还有整门课的其余 18 讲，一并列在 §2.5。
 
@@ -121,7 +121,7 @@ Edit Distance*。84 页幻灯片，一路从"换零钱"这种一维问题推到"
 1. **贪心的答案也存进轨迹。** 幻灯片只在黑板上比较，我们把贪心路线（`CoinTrace::greedy`、
    `TourTrace::greedy`）算进同一份轨迹，画面才能把两条路线叠在一起，右上角并排给出两个分数。
 2. **一维场景不叫 "DPChange"。** 幻灯片把一维版本叫 `DPChange`，这里按教学顺序放在
-   "动态编程"之前，函数名就叫 `change()`，文件名 `core/src/change.rs`。
+   "动态规划"之前，函数名就叫 `change()`，文件名 `core/src/change.rs`。
 3. **平手规则写死。** 幻灯片说"并列时随便挑一个"，这里固定成"硬币按给入顺序、格子优先
    走上"，因此同一个样例每次都得到同一条轨迹（截图和测试才能稳定）。
 4. **LCS 不做场景。** 见 `BASICS.md` §2.6：它和 `align` 场景几乎是同一张表。
@@ -152,11 +152,11 @@ Edit Distance*。84 页幻灯片，一路从"换零钱"这种一维问题推到"
 | 6 | Perl Programming 3 | 32 | 备查：同上 |
 | 7 | Restriction Mapping | 36 | **已用**：部分酶切图谱做成了 `digest` 场景（§2.7）；双酶切没取 |
 | 8 | Finding Regulatory Motifs in DNA Sequences | 68 | **已用**：穷举 + profile 打分做成了 `motif` 场景（§2.13）；Gold Bug 类比、Median String 与搜索树遍历没取 |
-| 9 | Greedy Algorithms and Genome Rearrangements | 48 | **已用**：排序反转做成了 `reversal` 场景（§2.8），断点那一段正是 `change` 贪心反例的正统讲法 |
+| 9 | Greedy Algorithms and Genome Rearrangements | 48 | **已用**：反转排序做成了 `reversal` 场景（§2.8），断点那一段正是 `change` 贪心反例的正统讲法 |
 | 10 | Dynamic Programming: Edit Distance | 84 | **已用**：§2.2 那四张表全部出自这里 |
 | 11 | Dynamic Programming: Variations | 51 | **部分已用**：PAM250 那张表做成了 `matrix` 场景（§2.9）；带状比对与 BLOSUM 没取，局部对齐早就在 `align` 的「模式」里 |
 | 12 | Divide and Conquer | 49 | 备查：Hirschberg 线性空间比对 |
-| 13 | Graph Algorithms in Bioinformatics | 68 | **已用**：测序拼接做成了 `sbh` 场景（§2.11）；SSP→TSP 的对照是那屏的第二个按钮（§2.15） |
+| 13 | Graph Algorithms in Bioinformatics | 68 | **已用**：最短超串做成了 `sbh` 场景（§2.11）；SSP→TSP 的对照是那屏的第二个按钮（§2.15） |
 | 14 | Genetic Pattern Matching 1 | 43 | 备查：重复序列与后缀树，`kmer` 的上位 |
 | 15 | Genetic Pattern Matching 2 | 40 | **已用**：点阵、种子与延伸做成了 `dotplot` 场景（§2.14），它的 BLAST 统计显著性单独做成了 `evalue`（§16）；近似匹配的 Landau-Vishkin 没取 |
 | 16 | Clustering Techniques | 55 | **已用**：k-means 做成了 `cluster` 场景（§2.10）；层次聚类那一半早就在 `tree`（UPGMA = 平均距离的凝聚）；团图 / CAST 没取 |
@@ -220,7 +220,7 @@ threading + 分支限界——那是一棵搜索树，和 `tour` 的网格只是
 
 ---
 
-### 2.8 第 9 讲：排序反转取了什么
+### 2.8 第 9 讲：反转排序取了什么
 
 `reversal` 场景取第 20–30 页的贪心与断点两段：
 
@@ -278,7 +278,7 @@ BLOSUM 也没接：它和 PAM 的差别是"数出来的方式"，屏上多一张
 
 ---
 
-### 2.11 第 13 讲：测序拼接取了什么
+### 2.11 第 13 讲：最短超串取了什么
 
 `sbh` 场景取第 17–33 页这条线：先把"拼回基因组"摊成最短超串（NP-complete），再把点换成
 (l−1)-mer、把读串换成边，问题于是变成线性可解的欧拉路径。
@@ -517,8 +517,10 @@ Flash Player 在 2020 年底停止支持、Win11 已移除，原文件双击打�
 
 ### 5.1 为什么单列一节
 
-讲义卡不是论文摘要，是贴在展品旁边的说明牌：读者只肯给它几十秒、一百来字，读不懂就按
-`Esc`。这类文本有自己的经验证据，和"把知识写成段落"是两件事。§5.4 的三份材料分别管
+讲义卡不是论文摘要，也不是科普稿，是贴在展品旁边的说明牌：读者只肯给它几十秒、一百来字，
+读不懂就按 `Esc`。这类文本有自己的经验证据，和"把知识写成段落"是两件事。**语域按教材，
+不按公众号**（2026-12-05 用户："AI 味实在太重"）：设问自答、拟人对仗、宏大比喻收尾、
+"猜猜 / 试试 / 点一下"这类第二人称祈使，是四种被点名的病症，见 `LESSONS.md` §121。§5.4 的三份材料分别管
 认知负荷、展签措辞、交互阅读里的自我解释；下面六条是我们从中挑出来、并且真的落进
 `scene/<场景>.rs` 的。
 
@@ -534,9 +536,9 @@ Flash Player 在 2020 年底停止支持、Win11 已移除，原文件双击打�
 | 一段只说一件事，先说要紧的；不描述读者已经看见的东西，说它为什么重要 | Powerhouse 展签指南、Getty 导览指南（一件展品 1–3 个要点） | 段数随场景（2–4 段），第一段第一句就给出"这一屏在算什么" |
 | 每个记号都要定义：颜色、线型、数字的位置、缩写 | 图注规范（图注必须自足，读者不必回正文找符号） | 颜色、线、数字、描边都要在某一段里交代，但不单独开一节 |
 | 删掉与理解无关的修饰；用分段做结构线索 | Mayer 一致性原则（效应量 0.86）、信号原则（0.69） | 不写比喻段子，不介绍历史；用段距分层，不立小标题 |
-| 先让读者猜，再给他看结果；问题要聚焦到"为什么这一步" | POE（预测—观察—解释）、自我解释研究、Distill 的"先猜后揭晓" | 每份讲义的末段以"先猜……"开头，再给按键与要看的位置 |
-| 第二人称、主动语态、口语 | Mayer 个性化原则、Powerhouse / Ekarv 文本法 | 全篇用"你/这一屏"，不写"用户可观察到" |
-| 有硬上限 | 展签 25–75 词、单屏 ≤100 词 | 单段 ≤80 汉字 / ≤240 字符（英文），测试会拦 |
+| 先让读者猜，再给他看结果；问题要聚焦到"为什么这一步" | POE（预测—观察—解释）、自我解释研究、Distill 的"先猜后揭晓" | **只落在课堂动线上，不写进讲义**：预测由讲的人在按 → 之前口头提出，卡上只写陈述句与核对位置（2026-12-05 改；旧写法"末段以先猜开头"是 AI 味的来源之一） |
+| 陈述句、术语先行、主动语态 | Mayer 一致性原则、Powerhouse 展签法、教材语域 | 定义、符号、递推、复杂度；不写"你"，不写"这一屏"，不设问答，不给对仗收尾 |
+| 有硬上限 | 展签 25–75 词、单屏 ≤100 词 | 单段 ≤100 汉字 / ≤300 字符（英文），测试会拦 |
 
 ### 5.3 一份讲义的验收问题
 
@@ -546,7 +548,8 @@ Flash Player 在 2020 年底停止支持、Win11 已移除，原文件双击打�
 2. **公式**：里面每个符号，是否在出现处或前一段定义过？没定义就是没写完。
 3. **画面**：遮住所有文字，只看画面，还有哪个颜色 / 线型 / 数字位置猜不出来？补进任何
    一段都行，不必单开"画面怎么读"。
-4. **末段**：有没有一个可以先猜的答案？猜完要按哪个键、看哪里才算核对过？
+4. **末段**：有没有给出可核对的结果与核对的位置（哪个数、哪一格、哪个键）？预测是
+   课堂动作，不必印在卡上。
 
 ### 5.4 出处
 
@@ -581,7 +584,7 @@ Flash Player 在 2020 年底停止支持、Win11 已移除，原文件双击打�
 | `LOPRESTI-L10` | Lopresti 的 Lecture 10（见 §2） | `crates/helixplay-core/src/change.rs`、`src/tour.rs` |
 | `LOPRESTI-L18` | Lopresti 的 Lecture 18，RNA 折叠部分（见 §2.6） | `crates/helixplay-core/src/rna.rs`、`docs/BASICS.md` §10 |
 | `LOPRESTI-L7` | Lopresti 的 Lecture 7，部分酶切图谱（见 §2.7） | `crates/helixplay-core/src/digest.rs`、`docs/BASICS.md` §11 |
-| `LOPRESTI-L9` | Lopresti 的 Lecture 9，排序反转与断点（见 §2.8） | `crates/helixplay-core/src/reversal.rs`、`docs/BASICS.md` §12 |
+| `LOPRESTI-L9` | Lopresti 的 Lecture 9，反转排序与断点（见 §2.8） | `crates/helixplay-core/src/reversal.rs`、`docs/BASICS.md` §12 |
 | `LOPRESTI-L11` | Lopresti 的 Lecture 11，替换矩阵那张 PAM250 表（见 §2.9） | `crates/helixplay-core/src/matrix.rs`、`docs/BASICS.md` §5.2 |
 | `LOPRESTI-L16` | Lopresti 的 Lecture 16，Lloyd 的 k 均值与平方误差（见 §2.10） | `crates/helixplay-core/src/cluster.rs`、`docs/BASICS.md` §13 |
 | `LOPRESTI-L8` | Lopresti 的 Lecture 8，motif 的 profile、Score 与穷举（见 §2.13） | `crates/helixplay-core/src/motif.rs`、`docs/BASICS.md` §16 |
@@ -596,8 +599,8 @@ Flash Player 在 2020 年底停止支持、Win11 已移除，原文件双击打�
 | `PGR-SKETCH` | 同一个 `pgr` 里的 `dist` 命令族，FracMinHash 与 Mash 距离（见 §11） | `crates/helixplay-core/src/sketch.rs`、`docs/BASICS.md` §22 |
 | `PGR-CHAIN` | 同一个 `pgr` 里的 `chain` 命令族，把命中块串成链（见 §12） | `crates/helixplay-core/src/chain.rs`、`docs/BASICS.md` §23 |
 | `PGR-WAVE` | 同一个 `pgr` 里的波前模块（`libs/pgi/wave.rs`），按编辑次数推进的比对（见 §13） | `crates/helixplay-core/src/wave.rs`、`docs/BASICS.md` §24 |
-| `JONES-FITCH` | Jones & Pevzner 第 10 章的小简约（最大简约、Fitch 两遍），见 §15 | `crates/helixplay-core/src/fitch.rs`、`docs/BASICS.md` §26 |
-| `JONES-HMM` | Jones & Pevzner 第 11 章，隐马氏、公平赌场与 CpG 岛（见 §14） | `crates/helixplay-core/src/hmm.rs`、`docs/BASICS.md` §25 |
+| `JONES-FITCH` | Jones & Pevzner 第 10 章的最大简约（最大简约、Fitch 两遍），见 §15 | `crates/helixplay-core/src/fitch.rs`、`docs/BASICS.md` §26 |
+| `JONES-HMM` | Jones & Pevzner 第 11 章，隐马尔可夫、公平赌场与 CpG 岛（见 §14） | `crates/helixplay-core/src/hmm.rs`、`docs/BASICS.md` §25 |
 | `DURBIN-HMM` | Durbin et al. 的赌场例子，HMM 的通行讲法（见 §14.4） | `docs/BASICS.md` §25 |
 | `CPG-1987` | Gardiner-Garden & Frommer 的 CpG 岛判据（见 §14.4） | `crates/helixplay-core/src/hmm.rs` 的发射概率 |
 | `KARLIN-BLAST` | Karlin & Altschul (1990) 与 Altschul et al. (1990)：E 值与 BLAST（见 §16） | `crates/helixplay-core/src/evalue.rs`、`docs/BASICS.md` §27 |
@@ -640,13 +643,13 @@ Flash Player 在 2020 年底停止支持、Win11 已移除，原文件双击打�
 
 ---
 
-## 8. 部分序比对（`POA-POST`）
+## 8. 部分顺序比对（`POA-POST`）
 
 ### 8.1 是什么
 
 Jared Simpson 的博文 *Understanding Partial Order Alignment for Multiple Sequence Alignment*
 （2015-05-01，`simpsonlab.github.io`）。讲 nanopolish 调 poaV2 做 read 纠错时用到的
-部分序比对：为什么不把多序列比对压平成两条字符串，而是把已有序列画成一张图，然后
+部分顺序比对：为什么不把多序列比对压平成两条字符串，而是把已有序列画成一张图，然后
 把新 read 比到这张图上。带一张图、一段伪代码和一份 Python 实现。
 
 博文没有许可声明，按个人学习用途引用；正文不入库，离线副本放 `ref/simpsonlab-poa/`。
@@ -981,7 +984,7 @@ GenomeScope 那套负二项混合拟合。
   （`pgr` 的移植源）；WFA（Marco-Sola et al. 2020）把"按 d 分层 + 每条对角线只存最远点"
   这套说法定型，屏幕上的两个计数（`2d + 1` 与 `(d + 1)²`）也来自它。
 
-## 14. 隐马氏（`JONES-HMM`）
+## 14. 隐马尔可夫（`JONES-HMM`）
 
 ### 14.1 是什么
 
@@ -1021,7 +1024,7 @@ Jones & Pevzner 第 11 章用两个例子讲同一件事。先是"公平赌场"�
 - CpG 岛的定义：Gardiner-Garden & Frommer, *J. Mol. Biol.* 196, 261–282 (1987)。
 - 解码：Viterbi, *IEEE Trans. Inf. Theory* 13, 260–269 (1967)。
 
-## 15. 小简约（`JONES-FITCH`）
+## 15. 最大简约（`JONES-FITCH`）
 
 ### 15.1 是什么
 
@@ -1052,7 +1055,7 @@ Fitch 的贡献是把这件事变成一次向上、一次向下的两遍扫描�
 ### 15.4 出处
 
 - 教材：Jones & Pevzner, *An Introduction to Bioinformatics Algorithms*, MIT Press 2004，
-  第 10 章（中译本《生物信息学算法导论》第 10 章）；小简约在 §10.9–10.11。
+  第 10 章（中译本《生物信息学算法导论》第 10 章）；最大简约在 §10.9–10.11。
 - Fitch 原文：Fitch, *Systematic Zoology* 20, 406–416 (1971)。
 - 加权版本（Sankoff）：Sankoff, *SIAM J. Appl. Math.* 28, 35–46 (1975)。
 
@@ -1268,8 +1271,8 @@ Ferragina 与 Manzini 2000 年把这件事做成了索引（FM-index）：最后
 
 ### 20.1 是什么
 
-RNA-seq 测的是一管片段，短 read 落在剪接体的某个外显子上。同一个基因的几个剪接体共享外显子，
-一条 read 因此能对上好几个剪接体；"每个剪接体各占多少"这个问题没有直接答案，因为：
+RNA-seq 测的是一管片段，短 read 落在转录本的某个外显子上。同一个基因的几个转录本共享外显子，
+一条 read 因此能对上好几个转录本；"每个转录本各占多少"这个问题没有直接答案，因为：
 不知道丰度就分不了 read，不知道 read 归谁就算不出丰度。
 
 EM 的解法是把两件事轮流当已知：先给一组丰度，按比例把每条 read 分下去（E 步）；再按分到的
@@ -1278,10 +1281,10 @@ EM 的解法是把两件事轮流当已知：先给一组丰度，按比例把�
 
 ### 20.2 我们取用的
 
-- **兼容集来自序列本身**：一个剪接体把它的外显子按顺序拼起来，read 的碱基是它的子串就算能
-  解释。跨拼接点的 read 因此只认带着那个拼接点的剪接体——屏上 `E1|E2`、`E1|E3`、`E3|E4`
+- **兼容集来自序列本身**：一个转录本把它的外显子按顺序拼起来，read 的碱基是它的子串就算能
+  解释。跨拼接点的 read 因此只认带着那个拼接点的转录本——屏上 `E1|E2`、`E1|E3`、`E3|E4`
   三条就是这么定的。
-- **E 步按 θ 比例分配**：一条 read 分给某个剪接体的份额是 `θ_i / Σ θ_j`（分母只数能解释它的
+- **E 步按 θ 比例分配**：一条 read 分给某个转录本的份额是 `θ_i / Σ θ_j`（分母只数能解释它的
   那几个）。所有兼容位置等权，没有比对质量。
 - **M 步按条数重算**：`θ_i = 分到 i 的条数 / 总条数`。
 - **从均分出发**。第一轮的结果正好是"把共享 read 平分"，屏上把它单独列成"平均分"作对照——
@@ -1293,7 +1296,7 @@ EM 的解法是把两件事轮流当已知：先给一组丰度，按比例把�
 
 - **没有有效长度**。真实模型里丰度 `θ` 是"片段来自转录本 i"的概率，报告的是
   `τ_i = θ_i / ℓ_i`（`ℓ_i` 是有效长度），因为长转录本在同样丰度下给出更多片段。屏上不分
-  θ 与 τ：样例的三条剪接体长度接近，分了只会多一层换算。
+  θ 与 τ：样例的三条转录本长度接近，分了只会多一层换算。
 - **没有片段长度分布、链特异性、质量分数、测序错误模型**。read 是"能"与"不能"，不是"多像"。
 - **没有比对**。真实流程先用 Bowtie / kallisto 之类把 read 放上去（多映射会带权重），再对
   "每条 read 的候选集合"跑 EM；屏上直接从读串的包含关系得到候选集，跳过了上游。
@@ -1312,7 +1315,7 @@ EM 的解法是把两件事轮流当已知：先给一组丰度，按比例把�
 - （另一条路，未搬）Bray, N.L. et al., "Near-optimal probabilistic RNA-seq quantification",
   *Nature Biotechnology* 34, 525–527 (2016)：kallisto 用伪比对跳过逐条比对，EM 只跑在
   k-mer 兼容集上。屏上没讲伪比对。
-- 本地没有实现，讲义也没有这一课；教学用的样例是本仓库自己设计的（四个外显子拼三个剪接体）。
+- 本地没有实现，讲义也没有这一课；教学用的样例是本仓库自己设计的（四个外显子拼三个转录本）。
 
 ---
 
@@ -1427,11 +1430,11 @@ Q30 = 0.001（千分之一）    Q10 = 0.1（十分之一）    Q20 = 0.01
   27(21), 2987–2993 (2011)：位点模型与 `QUAL` 的算法，`samtools`/`bcftools` 的实现依据。
 - 本地没有实现，讲义里也没有这一课（`spectrum` 只把 Q30 当成一个输入参数）；两个样例是
   本仓库自己设计的。
-## 23. 对数优势与替换计分（`BLOSUM` / `HENIKOFF-1992`）
+## 23. 对数几率与替换计分（`BLOSUM` / `HENIKOFF-1992`）
 
 ### 23.1 是什么
 
-`matrix` 那一屏读的是 250-PAM，讲义末句说"表是数出来的"。数这张表的办法叫**对数优势**
+`matrix` 那一屏读的是 250-PAM，讲义末句说"表是数出来的"。数这张表的办法叫**对数几率**
 （log-odds）：
 
 ```text
@@ -1692,7 +1695,7 @@ HMMER 3 手册的 tutorial 拿 4 条球蛋白当第一个例子——人 α、�
   区间（31–57），四票每列都在，所以「n 票」的算术不用为空位另设分母。段里既有四票全同的列
   （屏上第 1、5、13 列，即文件第 36 的 `G`、40 的 `L`、48 的 `P`），也有四票各不相同的列
   （第 2、6、10、12、14 列，即 37 `G A Q V`、41 `G E I V`、45 `V L K T`、47 `Y F H T`、
-  49 `W T E A`），「每列一张表」的正反两面都在一屏里。
+  49 `W T E A`），「位置特异性矩阵」的正反两面都在一屏里。
 - **拉普拉斯 +1、背景 1/20 的 log2 优势**：`p = (n+1)/24`、`q = 1/20`，价目只有五档：0 票
   −0.26、1 票 +0.74、2 票 +1.32、3 票 +1.74、4 票 +2.06。以「百分之一比特」的整数存
   （−26 / 74 / 132 / 174 / 206），账目用整数加，屏上除 100 打印——一帧的数因此加得起来
@@ -1710,7 +1713,7 @@ HMMER 3 手册的 tutorial 拿 4 条球蛋白当第一个例子——人 α、�
 - **只做发射，不做 I / D 与 Baum–Welch**：插入与缺失状态、前向-后向、参数学习都留着，
   屏上只说一句「真模型还有两个状态」，空位沿用 `align` 的仿射价目。`BASICS.md` §41 那条空白
   因此只补了一半——补的是「从比对建表」，不是「训练模型」。
-- **不用 Plan7 架构**：局部 / 全局、多 hit、E 值都是搜索器的事，与「每列一张表」无关。
+- **不用 Plan7 架构**：局部 / 全局、多 hit、E 值都是搜索器的事，与「位置特异性矩阵」无关。
 - **不用 HMMER 实际跑出来的分数**：屏上的数按上面那条公式手算，谁都能在纸上核对；HMMER 的
   分数带 Plan7 的长度校正与转移先验，对不上账。
 
@@ -1970,7 +1973,7 @@ d = −½·ln(1 − 2θ)          θ = (1 − e^{−2d})/2
 
 ### 34.1 是什么
 
-`blosum` 那一屏把"同一列里两个字母互换了多少次"数成对数优势，得到一张表。可是那张表还
+`blosum` 那一屏把"同一列里两个字母互换了多少次"数成对数几率，得到一张表。可是那张表还
 不能直接拿去算显著性：分数加得越大，随机序列也越容易攒出高分，需要一个尺度把"分数"换成
 "概率"。
 
@@ -2017,7 +2020,7 @@ Karlin & Altschul 1990 给了这个尺度：设字母的背景频率是 `p_i`、
   这一篇；`K` 与 E 值的形状见同作者的后续工作。
 - 没有讲义可依：`ref/` 十九讲没有打分矩阵的统计基础；`pgr` / `nwr` 里也没有。第十五次。
 
-## 35. 一个差算不算大（`PHIPSON-SMYTH-PERMUTATION`）
+## 35. 置换检验（`PHIPSON-SMYTH-PERMUTATION`）
 
 ### 35.1 是什么
 
@@ -2080,7 +2083,7 @@ Karlin & Altschul 1990 给了这个尺度：设字母的背景频率是 `p_i`、
   `3/10001 = 0.0003`。**那多出来的一次就是"原样不动"那一份**，一个真实发表过的数字上能看见它。
 - 方法本身不在讲义里（那一页只报结果、不给算法），所以仍然算"去读论文另找一屏"的第十六次。
 
-## 36. 杂合子为什么少了（`HARDY-WEINBERG-WAHLUND`）
+## 36. 哈迪–温伯格（`HARDY-WEINBERG-WAHLUND`）
 
 ### 36.1 是什么
 
@@ -2152,7 +2155,7 @@ F_ST = Var(p) / (p̄ q̄)          H_T = 2p̄q̄,   H_S = 2(p̄q̄ − Var(p)) ,
 - 没有讲义可依：`ref/` 十九讲里检索 `hardy` / `weinberg` 都是零命中；`pgr` / `nwr` 里也没有。
   第十七次。
 
-## 37. 两个位点在不在一起（`LEWONTIN-KOJIMA-LD`）
+## 37. 连锁不平衡（`LEWONTIN-KOJIMA-LD`）
 
 ### 37.1 是什么
 

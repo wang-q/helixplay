@@ -10,7 +10,7 @@ use helixplay_core::change::{CoinTrace, EXAMPLES};
 use helixsvg::Anchor;
 
 use crate::cli::Options;
-use crate::layout::{Frame, Sheet};
+use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Demo, Driver, Meta, Phase, Scene, ViewMarker};
@@ -18,71 +18,71 @@ use crate::textgfx::{self, Face, Run};
 use crate::theme;
 
 /// The amount line and the tray fill the width; the caption rides above them.
-const SHEET: Sheet = Sheet::Stage;
+const PAGE: Template = Template::Figure;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
     scene: Scene::Change,
-    name: Phrase::new("换零钱", "Coin change"),
-    subtitle: Phrase::new("换零钱 · 逐金额递推", "Coin change · amount by amount"),
+    name: Phrase::new("找零问题", "Coin change"),
+    subtitle: Phrase::new("找零问题 · 逐金额递推", "Coin change · amount by amount"),
     tagline: Phrase::new(
-        "每个金额只算一次：一维的动态编程",
+        "每个金额只算一次：一维动态规划",
         "Every amount is solved once: dynamic programming on a line",
     ),
-    sheet: crate::layout::Sheet::Stage,
+    template: crate::layout::Template::Figure,
     category: crate::scene::Category::Basics,
     aliases: &["change", "coins", "coin-change"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3, HANDOUT_4],
 };
 
-/// Coins the reader is spending.
-const COINS: Phrase = Phrase::new("硬币", "coins");
+/// The denominations on the table.
+const COINS: Phrase = Phrase::new("面额", "denominations");
 /// Amount under the cursor.
 const AMOUNT: Phrase = Phrase::new("金额", "amount");
 /// Amount still to be paid during the traceback.
-const REMAINING: Phrase = Phrase::new("剩余", "left");
-/// Optimal count.
-const FEWEST: Phrase = Phrase::new("最少硬币", "fewest coins");
+const REMAINING: Phrase = Phrase::new("待凑", "left to pay");
+/// The value of f(n): fewest coins for this amount.
+const BEST: Phrase = Phrase::new("最优", "best");
 /// Largest-coin-first count.
 const GREEDY: Phrase = Phrase::new("贪心", "greedy");
-/// How much of the line is filled.
-const COMPUTED: Phrase = Phrase::new("已算", "computed");
+/// How much of the row is filled.
+const COMPUTED: Phrase = Phrase::new("已填", "filled");
 /// Start of the traceback.
 const BACK: Phrase = Phrase::new("回溯", "backtrack");
 /// The three marks inside a box, named once above the row.
 const CAPTION: Phrase = Phrase::new(
-    "框上角小字是金额，中间是凑它最少要几枚，右下 +c 是最后用的那枚",
-    "top corner = amount · middle = fewest coins · +c = the coin used last",
+    "每格左上角是金额 n，中间是 f(n)，右下 +c 是最后用掉的那枚硬币",
+    "left corner: amount n · centre: f(n) · +c: the coin used last",
 );
 
 /// The question the screen answers, said before any box is filled.
 const OPENING: Phrase = Phrase::new(
-    "每个金额最少要几枚硬币？从 0 往上，一格算一个金额",
-    "Fewest coins for each amount? Start at zero, one box per amount",
+    "每个金额的最少硬币数怎么求？从 0 开始逐格求 f(n)",
+    "How many coins for every amount? Fill f(n) from zero upwards",
 );
 /// Which coin the winning candidate used.
 const USE: Phrase = Phrase::new("用", "use");
 /// Closing sentence.
 const DONE: Phrase = Phrase::new(
-    "回到 0：这条路径就是最少的硬币组合",
-    "back at zero: this is the fewest-coin combination",
+    "回溯到 0，这条路径即用硬币最少的方案",
+    "back at zero: this path is a fewest-coin solution",
 );
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "硬币 1、3、5 无限供应，凑 10 最少几枚？一行方框是金额 0 到 10，每格是那个金额的答案：f(n) = min( f(n−c) + 1 )。",
-    "Coins of 1, 3 and 5, unlimited. Fewest coins to make 10? The row is amounts 0 to 10, each box holding that amount's answer: f(n) = min( f(n−c) + 1 ).",
+    "面额 1、3、5 不限量，凑出 10 最少几枚？f(n) 是凑出 n 的最少硬币数，方框是金额 0 到 10，f(n) = min{ f(n-c) + 1 }。",
+    "Denominations 1, 3 and 5, unlimited supply: fewest coins for 10? f(n) is the fewest coins for n, the boxes are amounts 0 to 10, and f(n) = min{ f(n-c) + 1 }.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "框中是 f(n)，角落 +c 是最后用的硬币。先猜 1/3/5 凑 10：贪心也 2 枚。按 E 两次到 1/3/4 凑 6：贪心 4+1+1，输给 3+3。",
-    "The big number is f(n); +c in the corner is the coin used last. Guess 1/3/5 for 10: greedy also gets there in two. Press E twice for 1/3/4 to 6 — greedy pays 4+1+1 and loses to 3+3.",
+    "格内是 f(n)，右下 +c 是最后用的那枚。面额 1、3、5 时贪心也只要 2 枚；1/3/4 凑 6 的样例中，贪心取 4+1+1 共 3 枚，最优解 3+3 为 2 枚。",
+    "The cell holds f(n); +c in the corner is the coin used last. With 1, 3 and 5 greedy also needs two. In the 1, 3 and 4 to 6 example, greedy takes 4+1+1 for three coins while 3+3 takes two.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "不存表会怎样？凑 10 分的表只有 11 格，纯递归却要算 129 次——同一个金额被反复重算。存下来，每格只算一次。",
-    "Why a table and not plain recursion? The row for 10 holds 11 boxes; plain recursion solves them 129 times over, the same amount again and again. Stored, each box is solved once.",
+    "若直接递归、不保存中间结果，同一个金额会在不同分支中被反复求解；存入表中，每个金额只算一次，时间由指数降为线性。",
+    "Plain recursion keeps no results: the same amount is solved again in every branch that reaches it. With a table each amount is solved once, and the running time drops from exponential to linear.",
 );
 const HANDOUT_4: Phrase = Phrase::new(
-    "找零和比 DNA 是一回事：拿到一条新序列，先去找最像的，像的往往功能也像。比对要允许插入删除，这就是后面几屏在做的事。",
-    "Making change and comparing DNA are one errand: a biologist with a new sequence looks for the closest one, since close usually means similar function. That search has to tolerate insertions and deletions; the next screens practise it.",
+    "这是动态规划最小的一维例子：状态只有一个（金额），转移只有加法。后面几节的比对表把状态换成一对前缀、代价换成得分，方法不变。",
+    "This is the smallest one-dimensional case: one state, the amount, and one operation, add. The alignment tables on later screens take a pair of prefixes as the state and a score as the cost; the method is the same.",
 );
 
 /// Coin-change state: which example, its trace, and where the line sits.
@@ -164,7 +164,7 @@ impl Driver for State {
         vec![
             format!("{} {coins}", COINS.get(lang)),
             position,
-            format!("{} {fewest}", FEWEST.get(lang)),
+            format!("{} {fewest}", BEST.get(lang)),
             format!("{} {greedy}", GREEDY.get(lang)),
             format!(
                 "{} {}/{}",
@@ -234,6 +234,14 @@ impl Driver for State {
         self.revision
     }
 
+    fn example_count(&self) -> usize {
+        EXAMPLES.len()
+    }
+
+    fn example_index(&self) -> usize {
+        self.index
+    }
+
     fn next_example(&mut self) {
         self.index = (self.index + 1) % EXAMPLES.len();
         self.rebuild();
@@ -250,7 +258,7 @@ impl Driver for State {
 
     fn build(&mut self, ctx: &mut BuildCtx) {
         let count = self.trace.target as usize + 1;
-        self.layout = ChangeLayout::compute(&Frame::of(ctx.window, SHEET), count);
+        self.layout = ChangeLayout::compute(&Frame::of(ctx.window, PAGE), count);
         render(ctx, &self.trace, self.layout);
     }
 
@@ -289,7 +297,7 @@ pub struct ChangeLayout {
 
 impl Default for ChangeLayout {
     fn default() -> Self {
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
         Self::compute(&frame, 11)
     }
 }
@@ -302,7 +310,7 @@ impl ChangeLayout {
     /// canvas has left, so a tall window does not push the line against the
     /// top.
     pub fn compute(frame: &Frame, count: usize) -> Self {
-        let canvas = frame.canvas;
+        let canvas = frame.main;
         let count = count.max(1);
         let avail_w = canvas.width().max(120.0);
         let gap = 10.0;
@@ -769,8 +777,8 @@ mod tests {
         let demo = demo(Some("change-greedy"));
         let lines = demo.stats(demo.timeline_len() - 1, Lang::Zh);
         assert_eq!(lines.len(), 5);
-        assert_eq!(lines[0], "硬币 1 / 3 / 4");
-        assert_eq!(lines[2], "最少硬币 2");
+        assert_eq!(lines[0], "面额 1 / 3 / 4");
+        assert_eq!(lines[2], "最优 2");
         assert_eq!(lines[3], "贪心 3");
     }
 
@@ -792,7 +800,7 @@ mod tests {
     }
 
     fn frame(window: Vec2) -> Frame {
-        Frame::of(window, SHEET)
+        Frame::of(window, PAGE)
     }
 
     #[test]
@@ -804,7 +812,7 @@ mod tests {
         let last = layout.cell_center(10);
         assert!(last.x - first.x > 0.0);
         assert!(
-            last.x + layout.cell.x * 0.5 <= frame.canvas.max.x,
+            last.x + layout.cell.x * 0.5 <= frame.main.max.x,
             "{frame:?}"
         );
     }
@@ -816,13 +824,13 @@ mod tests {
         let lowest = layout.cell_center(0).y - layout.cell.y * 0.5;
         assert!(layout.tray_y < lowest, "{frame:?}");
         assert!(
-            layout.tray_y - layout.coin_radius > frame.canvas.min.y,
+            layout.tray_y - layout.coin_radius > frame.main.min.y,
             "{frame:?}"
         );
         // The caption needs its room above the line, and the whole block has to
         // stay inside the canvas.
         let caption = layout.caption_line();
-        assert!(caption < frame.canvas.max.y, "{caption}");
+        assert!(caption < frame.main.max.y, "{caption}");
         assert!(caption > layout.cell_center(0).y + layout.cell.y * 0.5);
     }
 }

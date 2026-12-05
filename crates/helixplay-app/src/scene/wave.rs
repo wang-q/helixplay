@@ -12,7 +12,7 @@ use helixplay_core::wave::{EXAMPLES, Move, Stage, Trace};
 use helixsvg::Anchor;
 
 use crate::cli::Options;
-use crate::layout::{Frame, Sheet};
+use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Demo, Driver, Meta, Phase, Scene, ViewMarker};
@@ -20,7 +20,7 @@ use crate::textgfx::{self, Face, Run};
 use crate::theme;
 
 /// An edit graph and the column that reads it, as one block on the stage.
-const SHEET: Sheet = Sheet::Stage;
+const PAGE: Template = Template::Figure;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -31,32 +31,32 @@ pub static META: Meta = Meta {
         "同一张表，只碰付得起的那几格",
         "The same table, only the cells you can afford",
     ),
-    sheet: SHEET,
+    template: PAGE,
     category: crate::scene::Category::Pairwise,
     aliases: &["wave", "wavefront", "wfa", "myers", "editgraph"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3, HANDOUT_4],
 };
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "两条三 G 的基因组差不了多少，可比对表有 10^18 格。一格一格填，内存先爆——而表里绝大多数格子，最后都不在最优路径上。",
-    "Two 3 G genomes differ little, yet the table holds 10^18 cells. Filling it one cell at a time runs out of memory first, and most of those cells never lie on the best path.",
+    "两个各含三十亿碱基的基因组，差别只占很小一部分；可比对表是长乘宽，10^18 格，逐格填内存先耗尽。真正走得通的路，只占表中很窄的一条。",
+    "Two genomes of three billion bases each differ in only a small part, yet the table is length times width, 10^18 cells; filling it cell by cell runs out of memory first. The path that works is only a narrow strip of that table.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "最直白的错办法是照比对那几屏按行填：第 i 行只依赖第 i−1 行，内存能省下来，但要填的格数还是长乘宽。",
-    "The obvious wrong way is to fill the alignment tables row by row: row i needs only row i-1, so memory drops, but the number of cells is still length times width.",
+    "退一步按行填写：第 i 行只依赖第 i-1 行，内存能省到两行，可要填的格数仍是长乘宽。",
+    "Backing off to row by row saves memory — row i needs only row i-1 — but the number of cells filled is still length times width.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "波前换一个轴走：不比填到第几行，比已经付了几次编辑。第 d 波只碰付得起 d 次编辑的格子，每条对角线只留走得最远的那一点；匹配段免费，沿着斜线滑过去。",
-    "The wavefront walks another axis: not which row, but how many edits are paid. Wave d touches only the cells that d edits can reach, one furthest point per diagonal, and a run of matches slides down the diagonal for free.",
+    "波前法换一条轴：不按填到第几行，而按已付几次编辑推进。差 d 个编辑，路径最多离开主对角线 d 格，第 d 波只碰 −d 到 +d 那几条对角线；每条只留走得最远的一点，匹配段直接滑过。",
+    "The wavefront changes axis: it advances by edits already paid, not by row filled. With d edits apart, an optimal path strays at most d cells from the diagonal, so wave d touches only the diagonals between −d and +d, one furthest point each; matches cost nothing and are slid along.",
 );
 const HANDOUT_4: Phrase = Phrase::new(
-    "先猜一句：两条序列差 5 个编辑时，这一屏只碰 36 格，表里有 306 格。要是差 100 个呢？",
-    "Guess first: with 5 edits between the strands this screen touches 36 of the 306 cells. What if the gap were 100?",
+    "两条序列相差 5 个编辑时，这里只访问 36 格，而表中已有 306 格；相差 100 个编辑时，访问格数与表的大小相比可以忽略。",
+    "With five edits between the sequences this screen touches 36 cells out of 306; with a hundred edits, the number touched is negligible against the size of the table.",
 );
 
 const OPENING: Phrase = Phrase::new(
-    "同一张表，换个填法会不会更快？",
-    "Same table - does the order of filling change the cost?",
+    "同一张表，换一种填法：要付几次编辑，格数能少多少？",
+    "Same table, another fill order: fewer cells, how many edits?",
 );
 const ASK: Phrase = Phrase::new("这一波付了几次编辑？", "how many edits so far?");
 const WAVES: Phrase = Phrase::new("波次", "wave");
@@ -128,7 +128,7 @@ pub struct Layout {
 
 impl Default for Layout {
     fn default() -> Self {
-        Self::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET), 12, 10)
+        Self::compute(&Frame::of(Vec2::new(1600.0, 900.0), PAGE), 12, 10)
     }
 }
 
@@ -141,7 +141,7 @@ impl Layout {
     pub fn compute(frame: &Frame, columns: u32, rows: u32) -> Self {
         // No footer of its own: the readings are in the column, so the picture
         // may use the whole canvas rather than stopping above an empty strip.
-        let stage = frame.canvas;
+        let stage = frame.main;
         let cell = ((stage.height() - AXIS_PAD - TARGET_PAD - 16.0)
             / rows.max(1) as f32)
             .min(
@@ -373,7 +373,7 @@ impl Driver for State {
 
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.layout =
-            Layout::compute(&Frame::of(ctx.window, SHEET), self.columns(), self.rows());
+            Layout::compute(&Frame::of(ctx.window, PAGE), self.columns(), self.rows());
         render(ctx, self.layout, &self.trace);
         self.revision += 1;
     }
@@ -799,8 +799,8 @@ mod tests {
             Vec2::new(1280.0, 800.0),
             Vec2::new(1024.0, 720.0),
         ] {
-            let frame = Frame::of(window, SHEET);
-            let canvas = frame.canvas;
+            let frame = Frame::of(window, PAGE);
+            let canvas = frame.main;
             let layout = Layout::compute(&frame, 16, 17);
             // The graph's two far corners, with the letters and the axis names
             // that hang outside them.
@@ -826,7 +826,7 @@ mod tests {
 
     #[test]
     fn the_plot_runs_up_and_right() {
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
         let layout = Layout::compute(&frame, 16, 17);
         assert!(layout.at(1, 0).x > layout.at(0, 0).x);
         assert_eq!(layout.at(1, 0).y, layout.at(0, 0).y);
@@ -836,7 +836,7 @@ mod tests {
 
     #[test]
     fn the_column_clears_the_grid() {
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
         let layout = Layout::compute(&frame, 16, 17);
         assert!(layout.column > layout.at(16, 0).x);
         assert!(layout.column - layout.at(16, 0).x <= COLUMN_GAP + 1.0);
@@ -902,7 +902,7 @@ mod tests {
     #[test]
     fn the_heads_come_from_the_trace() {
         let state = state();
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
         let layout = Layout::compute(&frame, 16, 17);
         for wave in state.trace.waves() {
             for head in &wave.heads {

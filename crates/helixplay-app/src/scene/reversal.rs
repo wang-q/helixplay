@@ -11,7 +11,7 @@ use helixplay_core::reversal::{self, ReversalTrace, Strategy};
 use helixsvg::Anchor;
 
 use crate::cli::Options;
-use crate::layout::{Frame, Sheet};
+use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
 use crate::scene::{
@@ -22,7 +22,7 @@ use crate::theme;
 
 /// A row of blocks with two readings under them: one picture across the canvas,
 /// and the two readings are the frame's first two footer lines.
-const SHEET: Sheet = Sheet::Stage;
+const PAGE: Template = Template::FigureCaption;
 
 /// How far the bracket rises over the top edge of the row.
 const BRACKET_RISE: f32 = 26.0;
@@ -36,16 +36,16 @@ const TICK_TAIL: f32 = 14.0;
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
     scene: Scene::Reversal,
-    name: Phrase::new("排序反转", "Sorting by reversals"),
+    name: Phrase::new("反转排序", "Sorting by reversals"),
     subtitle: Phrase::new(
-        "排序反转 · 一次翻一段",
+        "反转排序 · 一次翻一段",
         "Sorting by reversals · one span at a time",
     ),
     tagline: Phrase::new(
         "把基因组翻回 1 2 3…，最少几步",
         "Flip a genome back to 1 2 3…: how few moves will do?",
     ),
-    sheet: SHEET,
+    template: PAGE,
     category: Category::Mapping,
     aliases: &["reversal", "reversals", "rearrangement", "sorting"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
@@ -53,8 +53,8 @@ pub static META: Meta = Meta {
 
 /// The question, asked before any motion.
 const OPENING: Phrase = Phrase::new(
-    "问：一次翻一段，最少几步能排回 1 2 3…？显然的办法是一位一位修，它常常不是最少",
-    "Q: flipping one span at a time, how few moves sort this back to 1 2 3…? Fixing one block at a time is obvious, and often not shortest",
+    "一次反转一段，最少几步排回 1 2 3…？逐位修常常不是最少",
+    "One reversal flips one stretch: fewest steps back to 1 2 3 ...? Fixing block by block is rarely fewest",
 );
 /// One flip.
 const FLIP: Phrase = Phrase::new("把这一段翻过来", "flip this span");
@@ -90,16 +90,16 @@ const BREAKS: Phrase = Phrase::new("断点", "breakpoints");
 const HOME: Phrase = Phrase::new("就位", "in place");
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "基因组可以写成一串编号：第 1 块、第 5 块、第 3 块……一次反转把中间一段整个倒过来。难题是倒几次能变回 1 2 3…，而显然的办法是一位一位修。",
-    "A genome is a list of numbered blocks, and one reversal turns a span of it around. The question is how few turns restore 1 2 3…, and the obvious move fixes one block at a time.",
+    "基因组可以写成一串编号。一次反转把其中一段整体倒置。问题是至少反转几次才能得到 1 2 3 …，而最直接的做法是逐个归位。",
+    "A genome can be written as a list of numbers, and one reversal flips a stretch end for end. The question is how few reversals return it to 1 2 3 ..., and the direct approach fixes one block at a time.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "最省事的错办法：把 1 找出来翻到最前，再把 2 翻到第二格，一路修下去。它每一步都对，但编号 6 1 2 3 4 5 要五步，而整体翻一次再翻一次只要两步。",
-    "The obvious wrong move: find 1 and flip it to the front, then 2 into the second slot. Every step is correct, yet 6 1 2 3 4 5 takes five of them where two suffice.",
+    "最直接的做法：把 1 翻到最前，再把 2 翻到第二位，依次归位。每步都正确，但 6 1 2 3 4 5 需要五步，而整体翻转两次只需两步。",
+    "The direct approach brings 1 to the front, then 2 to the second place, and so on. Every step is legal, yet 6 1 2 3 4 5 takes five of them where two whole-list reversals take two.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "红线是断点：相邻两块编号不相邻的地方。一个反转最多消两个断点，所以步数不少于断点一半。看数字：贪心前三步断点一个没动，最优每次都消两个。",
-    "A red tick marks a breakpoint, where neighbouring blocks are not consecutive. One reversal clears at most two, so the distance is at least half the count. Watch the numbers: the greedy clears none in its first three moves.",
+    "红线标出断点：相邻两块编号不相邻的位置。一次反转最多消除两个断点，故步数不少于断点数的一半。贪心的前三步一个断点也未消除，最优解每步消除两个。",
+    "Red lines mark breakpoints, where adjacent blocks are not consecutive numbers. One reversal removes at most two, so the optimum is at least half the breakpoint count. Greedy removes none in its first three steps; the optimum removes two each time.",
 );
 
 /// Sorting state: which genome, which strategy, and the run they produce.
@@ -234,6 +234,14 @@ impl Driver for State {
         self.revision
     }
 
+    fn example_count(&self) -> usize {
+        reversal::EXAMPLES.len()
+    }
+
+    fn example_index(&self) -> usize {
+        self.index
+    }
+
     fn next_example(&mut self) {
         self.index = (self.index + 1) % reversal::EXAMPLES.len();
         self.resort();
@@ -267,7 +275,7 @@ impl Driver for State {
 
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.layout = ReversalLayout::compute(
-            &Frame::of(ctx.window, SHEET),
+            &Frame::of(ctx.window, PAGE),
             self.trace.start.len(),
         );
         render(ctx, &self.trace, self.layout);
@@ -305,7 +313,7 @@ pub struct ReversalLayout {
 
 impl Default for ReversalLayout {
     fn default() -> Self {
-        Self::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET), 6)
+        Self::compute(&Frame::of(Vec2::new(1600.0, 900.0), PAGE), 6)
     }
 }
 
@@ -317,7 +325,7 @@ impl ReversalLayout {
     /// they move from the `-120` this scene used to pick on its own to
     /// `foot.strip` / `foot.note`.
     pub fn compute(frame: &Frame, count: usize) -> Self {
-        let stage = frame.stage;
+        let stage = frame.main;
         let span = (stage.width() * 0.72).clamp(360.0, 1080.0);
         let step = (span / count.max(1) as f32).min(150.0);
         let side = (step * 0.8).clamp(32.0, 120.0);
@@ -329,7 +337,7 @@ impl ReversalLayout {
         // otherwise the empty band under the row is twice the one over it.
         //
         // The band it centres in is the heading to this screen's last footer
-        // line, not `stage`: the stage runs up into the title block, so
+        // line, not the slot: the slot runs up to the top of the safe area, so
         // centring on it lifts the row and leaves the bottom half bare.
         let above = side * 0.5 + BRACKET_RISE + LABEL_PAD + label;
         let below = side * 0.5 + TICK_DROP + TICK_TAIL;
@@ -616,17 +624,14 @@ mod tests {
 
     #[test]
     fn the_row_stays_inside_the_canvas() {
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
         for count in [3usize, 6, 7, 9] {
             let layout = ReversalLayout::compute(&frame, count);
             let left = layout.block_pos(0).x - layout.block.x * 0.5;
             let right = layout.block_pos(count - 1).x + layout.block.x * 0.5;
+            assert!(left >= frame.main.min.x, "{count} blocks run off the left");
             assert!(
-                left >= frame.canvas.min.x,
-                "{count} blocks run off the left"
-            );
-            assert!(
-                right <= frame.canvas.max.x,
+                right <= frame.main.max.x,
                 "{count} blocks run off the right"
             );
             assert!(layout.block.x > 0.0 && layout.block.y > 0.0);

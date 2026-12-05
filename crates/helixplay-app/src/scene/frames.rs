@@ -14,14 +14,14 @@ use helixplay_core::frames::{self, FRAMES, Frame, FramesTrace};
 use helixsvg::Anchor;
 
 use crate::cli::Options;
-use crate::layout::{Frame as SheetFrame, Sheet};
+use crate::layout::{Frame as PageFrame, Template};
 use crate::loc::{Lang, Phrase};
 use crate::scene::{BuildCtx, Demo, Driver, Meta, Phase, Scene, ViewMarker};
 use crate::textgfx::{self, Face, Run};
 use crate::theme;
 
 /// Six rows of letters, one picture across the canvas.
-const SHEET: Sheet = Sheet::Stage;
+const PAGE: Template = Template::Figure;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -32,23 +32,23 @@ pub static META: Meta = Meta {
         "挪一个碱基，读出来的蛋白全变",
         "Move one base and the protein is gone",
     ),
-    sheet: SHEET,
+    template: PAGE,
     category: crate::scene::Category::GeneticCode,
     aliases: &["frames", "frame", "orf", "reading"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
 };
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "上一屏只回答“一个三联体读什么”，没说从哪里开始切。DNA 里没有标点：同一条链从第一个、第二个、第三个碱基起都能切，反链再三种，一共六种读法。",
-    "The wheel answered what one triplet codes for; it never said where a codon starts. DNA carries no punctuation: the same strand can be cut from its first, second or third base, and the other strand adds three more.",
+    "上一节只说明一个三联体编码什么，未说明从哪里开始切分。DNA 没有标点：同一条链从第 1、2、3 个碱基起都可读，反向链另有三种，共六种读框。",
+    "The previous screen said what a triplet encodes, not where the reading starts. DNA has no punctuation: one strand can be read from base 1, 2 or 3, the reverse strand adds three more, and that is six frames.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "六行上下对齐，所以竖着看是同一个碱基：变的是切法，不是字母。大多数切法很快就撞上终止密码子，或根本没有起始密码子——读出来是一串碎片，不是蛋白。",
-    "The six rows share one column axis, so a column holds one base: the cutting moves, the letters do not. Most cuts hit a stop almost at once, or never meet a start at all, and the row reads as fragments rather than a protein.",
+    "六行上下对齐，同一列是同一个碱基：变化的是切分位置，不是字母。多数读框很快遇到终止密码子，或根本没有起始密码子，读出的是一串短肽而非完整蛋白。",
+    "The six rows are aligned so a column is one base: what changes is the cut, not the letters. Most frames hit a stop codon quickly or have no start at all, and yield a short peptide rather than a protein.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "圈暖色的那一行从起始读到终止；别的框有的读到第四格就撞上 UGA，有的连起始 ATG 都没有。先猜：把同一段换成反链重写（E 换样例），圈住的会跳到哪一行？",
-    "The ringed row reads from start to stop; the others either hit UGA by the fourth codon or never meet an ATG at all. Guess first: write the same molecule the other way round (E) and which row gets ringed?",
+    "暖色圈出的一行从起始密码子读到终止密码子；其余读框中，有的在第 4 个密码子即遇 TGA，有的连 ATG 也没有。把同一段序列改写为反向链（按 E 切换样例），圈出的行会移到另一处。",
+    "The warm row runs from a start codon to a stop; other frames hit TGA by the fourth codon, or have no ATG at all. Rewrite the same stretch as the reverse strand, the second example, and the marked row moves.",
 );
 
 /// The last tick, when one frame wins.
@@ -215,6 +215,14 @@ impl Driver for State {
         self.revision
     }
 
+    fn example_count(&self) -> usize {
+        frames::EXAMPLES.len()
+    }
+
+    fn example_index(&self) -> usize {
+        self.index
+    }
+
     fn next_example(&mut self) {
         self.index = (self.index + 1) % frames::EXAMPLES.len();
         self.reload();
@@ -232,7 +240,7 @@ impl Driver for State {
 
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.layout =
-            Layout::compute(&SheetFrame::of(ctx.window, SHEET), self.trace.bases());
+            Layout::compute(&PageFrame::of(ctx.window, PAGE), self.trace.bases());
         render(ctx, &self.trace, self.layout);
     }
 
@@ -270,21 +278,21 @@ pub struct Layout {
 
 impl Default for Layout {
     fn default() -> Self {
-        Self::compute(&SheetFrame::of(Vec2::new(1600.0, 900.0), SHEET), 33)
+        Self::compute(&PageFrame::of(Vec2::new(1600.0, 900.0), PAGE), 33)
     }
 }
 
 impl Layout {
     /// Fits six rows of `bases` letters into the canvas.
-    pub fn compute(frame: &SheetFrame, bases: usize) -> Self {
+    pub fn compute(frame: &PageFrame, bases: usize) -> Self {
         let bases = bases.max(1) as f32;
-        let band_top = frame.canvas.max.y;
-        let band_bottom = frame.canvas.min.y;
+        let band_top = frame.main.max.y;
+        let band_bottom = frame.main.min.y;
         let band = band_top - band_bottom;
         // The six rows are one picture and are centred on the canvas; the width
         // is what `<` leaves once the row labels and the statistics panel are
         // clear.
-        let width = (frame.canvas.width() - 460.0).clamp(360.0, 980.0);
+        let width = (frame.main.width() - 460.0).clamp(360.0, 980.0);
         let cell = (width / bases).clamp(12.0, 28.0);
         let letter = (cell * 0.62).clamp(10.0, 18.0);
         let acid = letter * 0.86;
@@ -314,7 +322,7 @@ impl Layout {
             *y += shift;
         }
 
-        let centre = frame.canvas.center().x;
+        let centre = frame.main.center().x;
         Self {
             cell,
             first: centre - (bases - 1.0) * cell * 0.5 + 26.0,
@@ -680,30 +688,30 @@ mod tests {
 
     #[test]
     fn the_six_rows_stay_inside_the_gutters() {
-        let frame = SheetFrame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let frame = PageFrame::of(Vec2::new(1600.0, 900.0), PAGE);
         for entry in frames::EXAMPLES {
             let trace = entry.trace();
             let layout = Layout::compute(&frame, trace.bases());
             let top = layout.headers[0] + 12.0;
             assert!(
-                top <= frame.canvas.max.y,
+                top <= frame.main.max.y,
                 "{} starts above the canvas",
                 entry.id
             );
             let bottom = layout.rows[FRAMES - 1] - layout.acid_dy - layout.acid;
             assert!(
-                bottom >= frame.canvas.min.y,
+                bottom >= frame.main.min.y,
                 "{} runs off the bottom",
                 entry.id
             );
             let left = layout.label_x;
             let right = layout.first + (trace.bases() - 1) as f32 * layout.cell;
-            assert!(left >= frame.canvas.min.x, "{} off the left", entry.id);
-            assert!(right <= frame.canvas.max.x, "{} off the right", entry.id);
+            assert!(left >= frame.main.min.x, "{} off the left", entry.id);
+            assert!(right <= frame.main.max.x, "{} off the right", entry.id);
             // The six rows are one picture: their letters straddle the middle.
             let middle = (layout.first + right) * 0.5;
             assert!(
-                (middle - frame.canvas.center().x).abs() < 60.0,
+                (middle - frame.main.center().x).abs() < 60.0,
                 "{} is off centre",
                 entry.id
             );

@@ -12,7 +12,7 @@ use helixsvg::Anchor;
 use helixplay_core::dotplot::{EXAMPLES, Example, MIN_SPAN, Params};
 
 use crate::cli::Options;
-use crate::layout::{Frame, Sheet};
+use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Demo, Driver, Knob, Meta, Phase, Scene, ViewMarker};
@@ -20,49 +20,49 @@ use crate::textgfx::{self, Face, Run};
 use crate::theme;
 
 /// One matrix with its two axes, and one line under it: a stage.
-const SHEET: Sheet = Sheet::Stage;
+const PAGE: Template = Template::Figure;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
     scene: Scene::DotPlot,
     name: Phrase::new("点阵与种子", "Dot matrix and seeds"),
     subtitle: Phrase::new(
-        "种子延伸 · 对角线先说话",
+        "种子延伸 · 对角线即相似段",
         "Seed and extend · diagonals first",
     ),
     tagline: Phrase::new(
         "两条序列当坐标轴，点连成线的地方才值得比",
         "Two sequences as axes: the dots that line up are worth aligning",
     ),
-    sheet: SHEET,
+    template: PAGE,
     category: crate::scene::Category::Pairwise,
     aliases: &["dotplot", "dot", "seed", "seeds", "blast"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3, HANDOUT_4],
 };
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "全表 320 格，库里却有几十亿个碱基——没人会把每条都排满一张表。把两条序列当两根轴，短串一致处打一个点：点连成的线，才是“像”的地方。",
-    "The full table is 320 cells; a database holds billions of bases, and nobody fills that table per sequence. Put the sequences on the axes and drop a dot where a short exact match starts: the line the dots form is where the similarity is.",
+    "全表 320 格，而库中有数十亿碱基，不可能把每条序列都排满。把两条序列作为两个坐标轴，短串相同处打点；点连成的对角线才是相似的区域。",
+    "The full table has 320 cells, a library has billions of bases, and no one aligns every pair. Put the two sequences on the axes and dot each matching short word: the diagonals that form are where the similarity is.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "最直白的错办法是只认完全相同的长串：错一个字母就断。所以一条对角线会虚成几截；每截够长才留下，再往外延伸、允许几个错配，几截才接回一整段。",
-    "The obvious wrong way trusts only exact matches: one wrong letter breaks them. So a diagonal arrives in pieces, only long pieces survive, and extending them past a few mismatches joins them back into one stretch.",
+    "最直接的做法只认完全一致的长串，错一个字母即中断，一条对角线因此断成数截。每截足够长才保留，再向两侧延伸并允许少量错配，数截即可接回一段。",
+    "The direct version keeps only exactly matching runs, so one wrong letter breaks a diagonal into pieces. Pieces long enough survive, are extended outwards allowing a few mismatches, and several pieces rejoin into one segment.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "种子能有多长？容忍 k 个错配，就把长 n 切成 k+1 段：k 个错配最多毁掉 k 段，总有一段全对，所以 l ≤ n/(k+1)。",
-    "How long can a seed be? To tolerate k mismatches, cut n into k+1 pieces: k mismatches spoil at most k of them, so one piece matches exactly and l <= n/(k+1).",
+    "种子可以有多长？允许 k 个错配时，把长 n 的串切成 k+1 段，k 个错配最多破坏 k 段，故至少一段完全正确：l <= n/(k+1)。",
+    "How long can a seed be? With k mismatches allowed, cut a window of length n into k+1 pieces; k mismatches spoil at most k of them, so one is exact: l <= n/(k+1).",
 );
 const HANDOUT_4: Phrase = Phrase::new(
-    "「种子」从 1 个字换到 3 个：点从八十掉到十几个，答案没变。BLAST 用 11 个字，这里用 1 才看得见点——长种子省查找，也漏掉短相似。",
-    "The seed button goes from one to three letters: dots fall from eighty to a dozen and the answer holds. BLAST uses 11; one is the length whose dots you can see. Long seeds save lookups and miss short matches.",
+    "把种子长度由 1 增到 3，点数由八十降到十几个，结论不变。BLAST 默认 11 个字母；这里用 1 才看得见点。长种子减少查找次数，也漏掉较短的相似段。",
+    "Raising the seed from one letter to three cuts the dots from eighty to a dozen and leaves the answer alone. BLAST uses eleven by default; one is used here so that dots are visible. Long seeds search faster and miss shorter similarities.",
 );
 
 /// Bar knob: the seed length.
 const SEED_LABEL: Phrase = Phrase::new("种子", "seed");
 
 const OPENING: Phrase = Phrase::new(
-    "二十乘十六的表可以排满，几十亿条不行——点阵能替它吗？",
-    "A 20 by 16 table fits on screen; billions do not - can a dot matrix stand in?",
+    "二十乘十六的表可以排满，几十亿条怎么排？点阵把两条序列当轴，一致处打点",
+    "A 20 by 16 table can be filled; billions of pairs cannot. The dot plot puts the sequences on the axes and dots the matches, so how is a real search done?",
 );
 const SCAN_ROW: Phrase = Phrase::new("行", "row");
 const SCAN_HITS: Phrase = Phrase::new("点", "dots");
@@ -100,7 +100,7 @@ pub struct Layout {
 
 impl Default for Layout {
     fn default() -> Self {
-        Self::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET), 20, 16)
+        Self::compute(&Frame::of(Vec2::new(1600.0, 900.0), PAGE), 20, 16)
     }
 }
 
@@ -111,7 +111,7 @@ impl Layout {
     /// canvas: the stage proper would leave it a third of the page too short
     /// for the twenty rows the examples have.
     pub fn compute(frame: &Frame, rows: usize, columns: usize) -> Self {
-        let canvas = frame.canvas;
+        let canvas = frame.main;
         let rows = rows.max(1) as f32;
         let columns = columns.max(1) as f32;
         let vertical = (canvas.height() - AXIS_BAND - CAPTION_BAND) / rows;
@@ -395,6 +395,17 @@ impl Driver for State {
         self.revision
     }
 
+    fn example_count(&self) -> usize {
+        EXAMPLES.len()
+    }
+
+    fn example_index(&self) -> usize {
+        EXAMPLES
+            .iter()
+            .position(|entry| entry.id == self.example.id)
+            .unwrap_or(0)
+    }
+
     fn next_example(&mut self) {
         let index = EXAMPLES
             .iter()
@@ -427,7 +438,7 @@ impl Driver for State {
 
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.layout = Layout::compute(
-            &Frame::of(ctx.window, SHEET),
+            &Frame::of(ctx.window, PAGE),
             self.trace.query().len(),
             self.trace.target().len(),
         );
@@ -664,7 +675,7 @@ mod tests {
     use super::*;
 
     fn layout() -> Layout {
-        Layout::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET), 20, 16)
+        Layout::compute(&Frame::of(Vec2::new(1600.0, 900.0), PAGE), 20, 16)
     }
 
     #[test]
@@ -686,7 +697,7 @@ mod tests {
 
     #[test]
     fn the_matrix_stays_clear_of_the_panels() {
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
         let layout = Layout::compute(&frame, 20, 16);
         let left = layout.cell_at(0, 0).x - layout.cell.x * 0.5;
         let right = layout.cell_at(0, 15).x + layout.cell.x * 0.5;
@@ -694,8 +705,8 @@ mod tests {
         let bottom = layout.cell_at(19, 0).y - layout.cell.y * 0.5;
         assert!(right < 520.0, "matrix runs under the statistics panel");
         assert!(left > frame.left());
-        assert!(top + AXIS_BAND <= frame.canvas.max.y + 1.0);
-        assert!(bottom >= frame.canvas.min.y);
+        assert!(top + AXIS_BAND <= frame.main.max.y + 1.0);
+        assert!(bottom >= frame.main.min.y);
         assert!(layout.caption.y < bottom);
     }
 

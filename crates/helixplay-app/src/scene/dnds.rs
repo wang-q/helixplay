@@ -26,7 +26,7 @@ use helixplay_core::dnds::{self, Example, Stage, Verdict};
 use helixsvg::Anchor;
 
 use crate::cli::Options;
-use crate::layout::{Frame, Sheet};
+use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
@@ -35,7 +35,7 @@ use crate::theme;
 
 /// Two sequences and the codon being read on the left, the ledger they feed on
 /// the right: a table and its running total, so a board.
-const SHEET: Sheet = Sheet::Board;
+const PAGE: Template = Template::TableSidebar;
 
 /// Room at either end of the sequence band.
 const SEQ_INSET: f32 = 12.0;
@@ -54,7 +54,7 @@ pub static META: Meta = Meta {
         "数密码子会把净化看成正选择",
         "counting codons reads purifying selection as positive",
     ),
-    sheet: SHEET,
+    template: PAGE,
     category: Category::Population,
     aliases: &[
         "dnds",
@@ -80,16 +80,16 @@ const SYN_ROW: Phrase = Phrase::new("同义", "syn");
 const NON_ROW: Phrase = Phrase::new("非同义", "non");
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "上一屏的轮子只说了一个三联体读什么，没说过两个物种的同一段基因会差几个碱基。差在第三位常常没事，差在第二位就换氨基酸——同一处变化，代价不一样。",
-    "The wheel said what one triplet codes for; it never said what two copies of a gene do when they differ. A change in the third position often costs nothing, one in the second always changes the protein.",
+    "上一节的密码表只说明一个三联体编码什么，没有说明两个物种的同一段基因差几个碱基。第三位改变常常不改变氨基酸，第二位改变则几乎总是改变——同一处变化，代价不同。",
+    "The codon table says what a triplet encodes, not how many bases two species differ by. A change in the third position often keeps the amino acid and one in the second almost never does: the same substitution, a different cost.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "显然的办法是数密码子：氨基酸变了的算非同义、没变的算同义，四比二就是 2.0，报正选择。错的是分母——能同义地变的位置不是第三位，要按简并度一个个数。",
-    "The obvious way counts codons: four changed the protein, two did not, so the ratio is 2.0 and the gene is picked out as positively selected. The denominator is wrong - synonymous sites are counted codon by codon, not one per triplet.",
+    "直觉的做法是数密码子：氨基酸改变的记为非同义，未改变的记为同义，四比二得 2.0，据此报告正选择。错在分母：可同义改变的位置并不等于第三位，须按每个密码子的简并度逐一计数。",
+    "The intuitive method counts codons: changes that alter the amino acid are non-synonymous, the rest synonymous, four against two gives 2.0, and positive selection is declared. The denominator is wrong: synonymous sites are not simply third positions, and degeneracy must be counted codon by codon.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "一个密码子有两处差异时，两种顺序都可能发生，两条都算再取平均；最后还要补上「同一处变了两次」。同一条参考，两个物种给出 2.0 与 0.34。猜猜另一个是多少？",
-    "Where a codon has two differences either order could have come first, so both are walked and averaged; then the changes a site can hide are put back. One reference, two species: 2.0 and 0.34. Guess the third.",
+    "一个密码子有两处差异时，先发生哪一处无法确定；两条路径都计入再取平均，并补上同一处发生两次替换的情形。同一份数据，按密码子数是 2.0，按位点校正后是 0.34。",
+    "When a codon differs at two sites, which changed first is unknown: count both paths and average, and add the case of two substitutions at one site. On the same data, counting codons gives 2.0 and the site-corrected ratio gives 0.34.",
 );
 
 /// Geometry of the two sequence rows, the card and the ledger.
@@ -180,7 +180,7 @@ impl Board {
     /// the margin with a third of the screen empty beside it. The ledger goes
     /// in the rail, where its totals line up as a column of their own.
     pub fn compute(frame: &Frame, bases: usize, codons: usize) -> Self {
-        let stage = frame.stage;
+        let stage = frame.main;
         let rail = frame.rail.unwrap_or(stage);
         let span = (stage.width() - 2.0 * SEQ_INSET).max(1.0);
         let gaps = codons.saturating_sub(1) as f32 * CODON_GAP;
@@ -272,7 +272,7 @@ impl State {
         let window = Vec2::new(1600.0, 900.0);
         let example = dnds::EXAMPLES[index];
         let board =
-            Board::compute(&Frame::of(window, SHEET), example.bases(), example.codons());
+            Board::compute(&Frame::of(window, PAGE), example.bases(), example.codons());
         Self {
             index,
             trace,
@@ -292,7 +292,7 @@ impl State {
         self.trace = dnds::trace(self.example());
         let example = self.example();
         self.board = Board::compute(
-            &Frame::of(self.window, SHEET),
+            &Frame::of(self.window, PAGE),
             example.bases(),
             example.codons(),
         );
@@ -425,6 +425,14 @@ impl Driver for State {
         self.revision
     }
 
+    fn example_count(&self) -> usize {
+        dnds::EXAMPLES.len()
+    }
+
+    fn example_index(&self) -> usize {
+        self.index
+    }
+
     fn next_example(&mut self) {
         self.index = (self.index + 1) % dnds::EXAMPLES.len();
         self.rebuild();
@@ -443,7 +451,7 @@ impl Driver for State {
         self.window = ctx.window;
         let example = self.example();
         self.board = Board::compute(
-            &Frame::of(ctx.window, SHEET),
+            &Frame::of(ctx.window, PAGE),
             example.bases(),
             example.codons(),
         );
@@ -1707,11 +1715,11 @@ mod tests {
     #[test]
     fn the_band_covers_the_codon_it_is_reading() {
         let example = &EXAMPLES[0];
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
         let board = Board::compute(&frame, example.bases(), example.codons());
         // The band spans the stage, first base to last.
-        assert!(board.base_x(0) > frame.stage.min.x);
-        assert!(board.base_x(example.bases() - 1) < frame.stage.max.x);
+        assert!(board.base_x(0) > frame.main.min.x);
+        assert!(board.base_x(example.bases() - 1) < frame.main.max.x);
         // And it is wider than the three bases it covers, so the gaps inside a
         // codon are inside the band too.
         assert!(board.band_width() > board.base_pitch * 2.0);
@@ -1722,12 +1730,12 @@ mod tests {
     #[test]
     fn the_card_and_the_ledger_keep_to_their_columns() {
         let example = &EXAMPLES[0];
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
         let board = Board::compute(&frame, example.bases(), example.codons());
         let rail = frame.rail.expect("a board has a rail");
         // The card sits inside the stage, the ledger inside the rail.
-        assert!(board.card_x >= frame.stage.min.x);
-        assert!(board.card_x + CARD_W <= frame.stage.max.x);
+        assert!(board.card_x >= frame.main.min.x);
+        assert!(board.card_x + CARD_W <= frame.main.max.x);
         assert!(board.ledger_x >= rail.min.x);
         // Both values columns and the verdict stay inside the rail's right
         // edge, where the statistics card above them ends.

@@ -33,7 +33,7 @@ pub static META: Meta = Meta {
         "不假设速度一样，叶子就不在同一高度",
         "No equal-rate assumption, so leaves stop lining up",
     ),
-    sheet: crate::layout::Sheet::Stage,
+    template: crate::layout::Template::Figure,
     category: crate::scene::Category::Phylogeny,
     aliases: &["nj", "neighbor", "neighbour", "neighbor-joining"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
@@ -59,22 +59,22 @@ const HEAD_D: Phrase = Phrase::new("距离", "d");
 const HEAD_R: Phrase = Phrase::new("行和", "r");
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "UPGMA 假设每条枝的突变速度一样，画出来叶子都在一条横线上。真实数据常常不是：有的谱系快、有的慢，树就会歪。",
-    "UPGMA assumes every branch mutates at the same rate, so all leaves end on one line. Real data rarely behaves: some lineages run fast, others slow, and the tree leans.",
+    "UPGMA 假定各枝的突变速率相同，故所有叶节点等高。真实数据常不满足：有的谱系速率快、有的慢，树因此不等高。",
+    "UPGMA assumes every branch mutates at the same rate, so all leaves end up level. Real data often disagree, some lineages fast and some slow, and the tree stops being level.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "邻接法只问谁该做邻居：Q = (n−2)·d(i,j) − r_i − r_j，r 是这一行之和。离别人都很远的两个，Q 被拉低——那是长枝，不是亲缘近。",
-    "Neighbour joining asks only who should be neighbours: Q = (n−2)·d(i,j) − r_i − r_j, where r is the row sum. Two taxa far from everyone get a low Q — long branches, not close relatives.",
+    "邻接法只问谁与谁应为邻居：Q = (n-2)*d(i,j) - r_i - r_j，r 为该行距离之和。只比 d 会被长枝骗过；减去两行之和，等于只问「彼此近、且都远离其余」，长枝也能得最小 Q。",
+    "Neighbour joining only asks who should be neighbours: Q = (n-2)*d(i,j) - r_i - r_j, with r the row sum. Comparing d alone is fooled by long branches; subtracting both row sums asks whether the pair is close to each other and far from the rest, so long branches can still give the smallest Q.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "先猜：右边最深和最浅的叶子差多少？按 → 看每次合并分出的两根枝长，末了矩阵收掉，只剩这棵叶子不对齐的树。",
-    "Guess first: how far apart are the deepest and shallowest leaves? Press → to watch each join hand out two limbs; at the end the matrix goes away and the uneven tree is all that is left.",
+    "图中最深与最浅的叶节点相差若干代。按 → 可逐步查看每次合并分出的两根枝长；末了距离矩阵被收掉，只余这棵叶节点不等高的树。",
+    "The deepest and shallowest leaves differ by a measurable number of generations. Step through with → to read the two branch lengths each merge creates; at the end the matrix is gone and the uneven tree remains.",
 );
 
 /// The question, asked before the first join.
 const OPENING: Phrase = Phrase::new(
-    "问：速度不一样时树怎么建？先扣掉「离别人远」的部分，再看谁最近",
-    "Q: how do we build the tree when rates differ? Subtract how far each sits from the rest, then look for the closest pair",
+    "各枝速度不同时，树怎么建？先扣除离群的部分，再取最近的一对",
+    "How is a tree built when rates differ? Subtract how far each is from the rest, then take the closest pair",
 );
 /// Closing sentence.
 const DONE: Phrase = Phrase::new(
@@ -231,6 +231,14 @@ impl Driver for State {
         self.revision
     }
 
+    fn example_count(&self) -> usize {
+        EXAMPLES.len()
+    }
+
+    fn example_index(&self) -> usize {
+        self.index
+    }
+
     fn next_example(&mut self) {
         self.index = (self.index + 1) % EXAMPLES.len();
         self.rebuild();
@@ -332,7 +340,7 @@ impl Default for NjLayout {
 impl NjLayout {
     /// Fits the triangle and the tree side by side, across the canvas.
     ///
-    /// The pair is one picture, not a table with a side panel, so the sheet is
+    /// The pair is one picture, not a table with a side panel, so the template is
     /// `Stage` and both halves live in its canvas: the matrix starts inside the
     /// left edge and the tree ends short of the right one, where the leaf names
     /// hang. What is left to this scene is how wide a cell is and how far apart
@@ -340,7 +348,7 @@ impl NjLayout {
     pub fn compute(window: Vec2, n: usize, max_depth: f32) -> Self {
         let n = n.max(1);
         let canvas =
-            crate::layout::Frame::of(window, crate::layout::Sheet::Stage).canvas;
+            crate::layout::Frame::of(window, crate::layout::Template::Figure).main;
         let cell = ((canvas.width() * 0.20) / n as f32).clamp(30.0, 54.0);
         let matrix_left = canvas.min.x + 40.0;
         let matrix_top = n as f32 * cell * 0.5 + 10.0;

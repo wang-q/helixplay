@@ -18,12 +18,16 @@ use helixplay_core::net::{self, Block, Fill, NetTrace, Space};
 use helixsvg::Anchor;
 
 use crate::cli::Options;
-use crate::layout::{Frame, Sheet};
+use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Demo, Driver, Meta, Phase, Scene, ViewMarker};
 use crate::textgfx::{self, Face, Run};
 use crate::theme;
+
+/// One picture: the axis, its fills and the queue it came from. The closing
+/// line is the narration, which the HUD draws outside the frame.
+const PAGE: Template = Template::Figure;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -34,7 +38,7 @@ pub static META: Meta = Meta {
         "先铺最好的，剩下的空位分给下一个",
         "Best chain first; the leftovers go to the next",
     ),
-    sheet: crate::layout::Sheet::Stage,
+    template: PAGE,
     category: crate::scene::Category::Pairwise,
     aliases: &["net", "chainnet", "ucsc", "hierarchy", "intron"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
@@ -65,20 +69,20 @@ const TURNED: Phrase = Phrase::new("拒", "turned away");
 
 /// The question the screen answers, said before any chain is tried.
 const OPENING: Phrase = Phrase::new(
-    "问：同一段参考上有六条互相重叠的链，谁解释哪一段？",
-    "Q: six chains disagree about the same reference. Who explains which stretch?",
+    "同一段参考上有六条互相重叠的链，哪条链解释哪一段？",
+    "Six chains overlap on one stretch of reference: which chain explains which part?",
 );
 const HANDOUT_1: Phrase = Phrase::new(
-    "链化给出一条链：一串有序的块。库里一对基因组有几千条，它们互相重叠、抢同一段参考，问题于是变成「这一段由谁解释」。",
-    "Chaining gives one chain: blocks in order. A genome pair gives thousands, overlapping and competing for the same stretch - so the question becomes who explains which part.",
+    "共线性链只给一条答案：一组有序的命中块。但一对基因组有数千条链，互相重叠，重复序列、基因家族、假基因都在抢同一段参考。于是问题变了：这一段该由谁解释。",
+    "One colinear chain answers once: an ordered set of blocks. But a genome pair holds thousands of chains that overlap, and repeats, gene families and pseudogenes all compete for the same stretch. The question becomes which chain explains this piece.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "做法是按分数从高到低插。最好的那条占住它那一段，它两边剩下的、以及它自己两块之间的缝，都成为更小的空位；后面的链只能落进空位里，落一次深一层。",
-    "Insert them best score first. The top chain takes its span; what is left on either side, and the gaps between its own blocks, become smaller spaces. A later chain may only land in one of those, one level deeper.",
+    "做法是按分数从高到低逐条放置。最高分的链占住它覆盖的整段；它两侧、以及链内两块之间没盖住的地方，成了更小的空位。后来的链只能落进空位，层级因此比造出它的那条链深一层。",
+    "Chains go in from the highest score down. The best takes the whole span it covers; its flanks, plus the stretches between its blocks that it leaves uncovered, become smaller holes. Later chains may only fall into holes, so each sits one level below the chain that made the hole.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "所以覆盖不是「对齐/没对齐」的开关，而是层数：同一段参考可以由三层不同来源解释。装不下的链被丢掉——这是 net 的正常输出，不是算错了。",
-    "Coverage is therefore a depth, not a switch: one stretch can be explained by three sources, one inside the next. A chain that fits nowhere is dropped - that is the net's normal output, not an error.",
+    "所以覆盖不是「对上／没对上」的开关，而是层数：同一段参考可由三层不同来源解释。只读第 1 层，剩下的就是最可信的一份；装不下的链被丢掉，这是 net 的正常输出，不是算错了。",
+    "So coverage is a depth, not a yes-or-no: one stretch can be explained by three sources at once. Reading only level 1 leaves the most trusted piece; chains that do not fit are dropped, which is normal output, not a mistake.",
 );
 
 /// Marks a bar on the canvas.
@@ -152,7 +156,7 @@ impl Board {
     /// narration — so the picture takes the canvas and the level tags sit just
     /// inside the page's left edge, where the axis begins.
     pub fn compute(frame: &Frame) -> Self {
-        let canvas = frame.canvas;
+        let canvas = frame.main;
         let left = frame.left() + 76.0;
         // The stack is a fixed shape: the axis on top, three rows one bar apart,
         // then the turned-away row, the caption and the spaces. Anchoring it at
@@ -160,7 +164,7 @@ impl Board {
         // is drawn in; the queue is pinned to the bottom because it is the input
         // the whole picture is about.
         let axis_y = canvas.center().y + 246.0;
-        let width = (frame.stage.max.x - left).max(320.0);
+        let width = (frame.main.max.x - left).max(320.0);
         Self {
             left,
             unit: width / net::REF as f32,
@@ -206,7 +210,7 @@ impl State {
         let index = 0;
         let trace = net::trace(&net::EXAMPLES[index]);
         let window = Vec2::new(1600.0, 900.0);
-        let board = Board::compute(&Frame::of(window, Sheet::Stage));
+        let board = Board::compute(&Frame::of(window, PAGE));
         Self {
             index,
             trace,
@@ -224,7 +228,7 @@ impl State {
     /// Rebuilds the net after the example changed.
     fn rebuild(&mut self) {
         self.trace = net::trace(self.example());
-        self.board = Board::compute(&Frame::of(self.window, Sheet::Stage));
+        self.board = Board::compute(&Frame::of(self.window, PAGE));
         self.revision += 1;
     }
 
@@ -351,6 +355,14 @@ impl Driver for State {
         self.revision
     }
 
+    fn example_count(&self) -> usize {
+        net::EXAMPLES.len()
+    }
+
+    fn example_index(&self) -> usize {
+        self.index
+    }
+
     fn next_example(&mut self) {
         self.index = (self.index + 1) % net::EXAMPLES.len();
         self.rebuild();
@@ -367,7 +379,7 @@ impl Driver for State {
 
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.window = ctx.window;
-        self.board = Board::compute(&Frame::of(self.window, Sheet::Stage));
+        self.board = Board::compute(&Frame::of(self.window, PAGE));
         draw(ctx, self);
     }
 

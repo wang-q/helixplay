@@ -221,8 +221,8 @@ pub static EXAMPLES: &[CoinExample] = &[
     },
     CoinExample {
         id: "change-greedy",
-        zh: "1/3/4 凑 6（贪心输）",
-        en: "1/3/4 to 6, greedy loses",
+        zh: "1/3/4 凑 6（贪心非最优）",
+        en: "1/3/4 to 6, greedy not optimal",
         denominations: &[1, 3, 4],
         target: 6,
     },

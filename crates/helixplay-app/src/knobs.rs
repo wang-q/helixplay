@@ -1,11 +1,22 @@
-//! Scene knobs in the transport bar.
+//! Scene knobs in the statistics panel.
 //!
 //! Every scene that lets the reader change something — the alignment mode, the
 //! seed length, the number of centres — used to spell that out as a key of its
 //! own, which meant a shortcut that did nothing on seventeen other screens and
 //! a help card that promised keys the current screen did not honour. The dials
-//! now live where they can be read: one labelled button per dial, in the bar
-//! that already holds the phase, the progress and the speed.
+//! now live where they can be read: one labelled button per dial, in the panel
+//! that holds the numbers they move.
+//!
+//! They sat in the transport pill once, at the foot of the screen. That put the
+//! one live control as far as possible from the reading it changes, and on a
+//! still screen — where the pill holds nothing else — left a lone capsule
+//! floating under the sentence. Then they moved into the panel, but to the
+//! bottom of it, under the numbers, where the last button of a stack of
+//! readings reads as one more reading. A dial is neither: it is the one thing
+//! on this screen the reader may move. So it goes on its own line straight
+//! under the title, ruled off from the numbers below it — the title says what
+//! the screen is, the dials say what you may change about it, and only then do
+//! the readings start.
 //!
 //! Two kinds of dial: a **step** button, pressed to move to the next value in a
 //! table, and a **range** dial, which draws a hairline under its value and is
@@ -15,9 +26,9 @@
 //! itself ([`Knob::fill`]); the mapping back from a drag position to a value
 //! belongs to the scene ([`Driver::slide`](crate::scene::Driver::slide)).
 //!
-//! `MAX` is a hard ceiling because the bar is laid out once; it went from two
+//! `MAX` is a hard ceiling because the panel is laid out once: it went from two
 //! to three when the spectrum screen asked for depth, error rate and repeats.
-//! A fourth dial needs a second row, not four narrower buttons.
+//! A fourth dial needs a second column, not four narrower buttons.
 
 use bevy::prelude::*;
 use bevy::ui::RelativeCursorPosition;
@@ -32,12 +43,14 @@ use crate::theme;
 /// Most knobs any one scene may declare. Checked by a test in `scene`.
 pub const MAX: usize = 3;
 
-/// Fill behind a button at rest, over the glass pill.
-const REST_FILL: f32 = 0.06;
+/// Fill behind a button at rest, over the panel's glass. A little more than a
+/// pill's, because this fill is the only thing that says "a control, not a
+/// reading" now that the button sits among the readings.
+const REST_FILL: f32 = 0.12;
 /// Fill while the pointer is on it.
-const HOVER_FILL: f32 = 0.14;
+const HOVER_FILL: f32 = 0.22;
 /// Fill while the button is held down.
-const PRESS_FILL: f32 = 0.20;
+const PRESS_FILL: f32 = 0.30;
 
 /// One button slot. Two exist; a scene with fewer leaves the rest hidden.
 #[derive(Component)]
@@ -59,104 +72,127 @@ pub struct KnobTrack(pub usize);
 #[derive(Component)]
 pub struct KnobFill(pub usize);
 
-/// The hairline between the transport and the scene's own buttons.
-#[derive(Component)]
-pub struct KnobDivider;
+/// The colour of the rule between the handles and the readings below them.
+const SEPARATOR: Color = Color::srgba(1.0, 1.0, 1.0, 0.16);
 
-/// Adds the divider and the button slots to the transport pill.
+/// The stack of dials: one button per knob, then a rule.
+#[derive(Component)]
+pub struct KnobStack;
+
+/// Adds the dials to the statistics panel.
 ///
-/// Called from the HUD's node tree, so the buttons inherit the pill's glass and
-/// travel with it. Everything starts hidden: a scene without knobs keeps the
-/// bar it had.
-pub fn spawn(bar: &mut ChildSpawnerCommands, font: &Handle<Font>) {
-    bar.spawn((
-        KnobDivider,
-        Node {
-            width: px(1.0),
-            height: px(20.0),
-            display: Display::None,
-            ..default()
-        },
-        BackgroundColor(theme::GLASS_BORDER),
-    ));
-    for index in 0..MAX {
-        bar.spawn((
-            KnobSlot(index),
-            RelativeCursorPosition::default(),
+/// One column straight under the title, right-aligned with the text above and
+/// below it, ruled off from the numbers that follow. Called from the HUD's node
+/// tree, so the dials inherit the panel's glass and travel with it. The whole
+/// stack starts hidden: a scene without knobs keeps the panel it had, rule and
+/// all.
+pub fn spawn(panel: &mut ChildSpawnerCommands, font: &Handle<Font>) {
+    panel
+        .spawn((
+            KnobStack,
             Node {
-                height: px(26.0),
-                padding: UiRect::horizontal(px(10.0)),
-                column_gap: px(6.0),
-                align_items: AlignItems::Center,
-                border_radius: BorderRadius::all(px(8.0)),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::End,
+                // Six, not two: three dials stacked two pixels apart read as
+                // one striped block, and the hand needs to see where one
+                // control ends and the next begins.
+                row_gap: px(6.0),
+                // The rule goes *below* the dials, not above them: they sit
+                // straight under the title now, and the title block already
+                // draws its own rule. What the line has to separate is the
+                // handles from the readings they move, below.
+                margin: UiRect::bottom(px(8.0)),
+                padding: UiRect::bottom(px(8.0)),
+                border: UiRect::bottom(px(1.0)),
                 display: Display::None,
                 ..default()
             },
-            BackgroundColor(Color::NONE),
+            BorderColor::all(SEPARATOR),
         ))
-        .with_children(|slot| {
-            slot.spawn((
-                KnobLabel(index),
-                Text::new(""),
-                TextFont {
-                    font: font.clone().into(),
-                    font_size: 11.5.into(),
-                    ..default()
-                },
-                TextColor(theme::TEXT_DIM),
-            ));
-            // The same separator the phase and the speed use: "模式 · 全局比对"
-            // reads as a label and a value, "模式 全局比对" reads as one phrase.
-            slot.spawn((
-                Text::new("·"),
-                TextFont {
-                    font: font.clone().into(),
-                    font_size: 11.5.into(),
-                    ..default()
-                },
-                TextColor(theme::TEXT_DIM),
-            ));
-            slot.spawn((
-                KnobValue(index),
-                Text::new(""),
-                TextFont {
-                    font: font.clone().into(),
-                    font_size: 12.5.into(),
-                    ..default()
-                },
-                TextColor(theme::ACCENT),
-            ));
-            // The range dial's track, hung under the text so a step button's
-            // layout does not change by a pixel. Absolute, so it costs the slot
-            // no height; hidden until a range dial takes the slot.
-            slot.spawn((
-                KnobTrack(index),
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: px(10.0),
-                    right: px(10.0),
-                    bottom: px(3.0),
-                    height: px(2.0),
-                    border_radius: BorderRadius::all(px(1.0)),
-                    display: Display::None,
-                    ..default()
-                },
-                BackgroundColor(theme::TRACK),
-            ))
-            .with_children(|track| {
-                track.spawn((
-                    KnobFill(index),
-                    Node {
-                        width: percent(0.0),
-                        height: percent(100.0),
-                        border_radius: BorderRadius::all(px(1.0)),
-                        ..default()
-                    },
-                    BackgroundColor(theme::ACCENT),
-                ));
-            });
+        .with_children(|stack| {
+            for index in 0..MAX {
+                stack
+                    .spawn((
+                        KnobSlot(index),
+                        RelativeCursorPosition::default(),
+                        Node {
+                            height: px(26.0),
+                            padding: UiRect::horizontal(px(10.0)),
+                            column_gap: px(6.0),
+                            justify_content: JustifyContent::End,
+                            align_items: AlignItems::Center,
+                            border_radius: BorderRadius::all(px(8.0)),
+                            display: Display::None,
+                            ..default()
+                        },
+                        BackgroundColor(Color::NONE),
+                    ))
+                    .with_children(|slot| {
+                        slot.spawn((
+                            KnobLabel(index),
+                            Text::new(""),
+                            TextFont {
+                                font: font.clone().into(),
+                                font_size: 12.5.into(),
+                                ..default()
+                            },
+                            TextColor(theme::TEXT_DIM),
+                        ));
+                        // The same separator the statistics use: "库大小 · 3 Gb"
+                        // reads as a label and a value, "库大小 3 Gb" reads as
+                        // one phrase.
+                        slot.spawn((
+                            Text::new("·"),
+                            TextFont {
+                                font: font.clone().into(),
+                                font_size: 12.5.into(),
+                                ..default()
+                            },
+                            TextColor(theme::TEXT_DIM),
+                        ));
+                        slot.spawn((
+                            KnobValue(index),
+                            Text::new(""),
+                            TextFont {
+                                font: font.clone().into(),
+                                font_size: 13.5.into(),
+                                ..default()
+                            },
+                            TextColor(theme::ACCENT),
+                        ));
+                        // The range dial's track, hung under the text so a step
+                        // button's layout does not change by a pixel. Absolute,
+                        // so it costs the slot no height; hidden until a range
+                        // dial takes the slot.
+                        slot.spawn((
+                            KnobTrack(index),
+                            Node {
+                                position_type: PositionType::Absolute,
+                                left: px(10.0),
+                                right: px(10.0),
+                                bottom: px(3.0),
+                                height: px(2.0),
+                                border_radius: BorderRadius::all(px(1.0)),
+                                display: Display::None,
+                                ..default()
+                            },
+                            BackgroundColor(theme::TRACK),
+                        ))
+                        .with_children(|track| {
+                            track.spawn((
+                                KnobFill(index),
+                                Node {
+                                    width: percent(0.0),
+                                    height: percent(100.0),
+                                    border_radius: BorderRadius::all(px(1.0)),
+                                    ..default()
+                                },
+                                BackgroundColor(theme::ACCENT),
+                            ));
+                        });
+                    });
+            }
         });
-    }
 }
 
 /// Slot query: the hover test and the two pieces the tint needs. Public so the
@@ -206,7 +242,7 @@ type SlotBoxes<'w, 's> = Query<
         &'static mut Node,
         &'static mut BackgroundColor,
     ),
-    (Without<KnobDivider>, Without<KnobTrack>, Without<KnobFill>),
+    (Without<KnobStack>, Without<KnobTrack>, Without<KnobFill>),
 >;
 
 /// Rail query: one hairline per range dial.
@@ -214,7 +250,7 @@ type Tracks<'w, 's> = Query<
     'w,
     's,
     (&'static KnobTrack, &'static mut Node),
-    (Without<KnobDivider>, Without<KnobSlot>, Without<KnobFill>),
+    (Without<KnobStack>, Without<KnobSlot>, Without<KnobFill>),
 >;
 
 /// Fill query: the lit part of a rail.
@@ -222,16 +258,16 @@ type Fills<'w, 's> = Query<
     'w,
     's,
     (&'static KnobFill, &'static mut Node),
-    (Without<KnobDivider>, Without<KnobSlot>, Without<KnobTrack>),
+    (Without<KnobStack>, Without<KnobSlot>, Without<KnobTrack>),
 >;
 
-/// The hairline between the transport and the scene's knobs.
-type Divider<'w, 's> = Query<
+/// The stack of dials, shown or hidden as a whole.
+type Stack<'w, 's> = Query<
     'w,
     's,
     &'static mut Node,
     (
-        With<KnobDivider>,
+        With<KnobStack>,
         Without<KnobSlot>,
         Without<KnobTrack>,
         Without<KnobFill>,
@@ -248,7 +284,7 @@ pub fn sync(
     mut values: Query<(&KnobValue, &mut Text, &mut TextColor), Without<KnobLabel>>,
     mut tracks: Tracks,
     mut fills: Fills,
-    mut divider: Divider,
+    mut stack: Stack,
 ) {
     let knobs = demo.knobs(loc.lang);
     // Read the hover first: the loop below takes the slots mutably, and the
@@ -323,7 +359,7 @@ pub fn sync(
     } else {
         Display::Flex
     };
-    for mut node in &mut divider {
+    for mut node in &mut stack {
         if node.display != shown {
             node.display = shown;
         }

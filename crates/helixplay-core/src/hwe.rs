@@ -142,7 +142,7 @@ pub static EXAMPLES: [Example; 2] = [
         zh: "同一个频率，三种来历",
         en: "One frequency, three histories",
         question: "杂合子少了四成——是这群人在近交吗？",
-        question_en: "Heterozygotes are down by a third: is this population inbred?",
+        question_en: "Heterozygotes are down by 38%: is this population inbred?",
         rows: [
             Population {
                 zh: "随机交配",

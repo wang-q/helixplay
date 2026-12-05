@@ -15,13 +15,13 @@ use crate::scene::{BuildCtx, Driver, Meta, Phase, Scene};
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
     scene: Scene::Dp,
-    name: Phrase::new("动态编程", "Dynamic programming"),
-    subtitle: Phrase::new("动态编程 · 逐格递推", "Dynamic programming · cell by cell"),
+    name: Phrase::new("动态规划", "Dynamic programming"),
+    subtitle: Phrase::new("动态规划 · 逐格递推", "Dynamic programming · cell by cell"),
     tagline: Phrase::new(
-        "子问题被反复用到，表才需要填一次",
-        "Subproblems repeat, so each cell is filled once",
+        "重叠子问题只解一次，每格由三个邻居决定",
+        "Overlapping subproblems solved once, each cell from three neighbours",
     ),
-    sheet: crate::layout::Sheet::Stage,
+    template: crate::layout::Template::Figure,
     category: crate::scene::Category::Pairwise,
     aliases: &["dp", "dynamic", "dynamic-programming"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
@@ -34,8 +34,8 @@ const DISTANCE: Phrase = Phrase::new("距离", "distance");
 /// The state, named. The question comes first: a reader who does not know what
 /// the screen is for will not care what D[i][j] is called.
 const IDEA_STATE: Phrase = Phrase::new(
-    "问：两条序列改到一样最少几步？状态 D[i][j]：A 前 i 个与 B 前 j 个的最小代价",
-    "Q: fewest edits to make the sequences equal? State D[i][j]: cheapest match of the first i and j letters",
+    "两条序列改到一样最少几步？状态 D[i][j] 是 A 前 i 个与 B 前 j 个的最小代价",
+    "The fewest edits between two sequences? State D[i][j] is the cost for the first i of A against the first j of B",
 );
 /// The three candidates.
 const IDEA_MOVE: Phrase = Phrase::new(
@@ -54,16 +54,16 @@ const IDEA_ANSWER: Phrase = Phrase::new(
 );
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "把 ABBA 改成 ACA 最少几步？5 行 4 列，首行首列是空串，小到能一眼看完：行是 A 的前 i 个字符，列是 B 的前 j 个。",
-    "How many edits turn ABBA into ACA? Five rows, four columns, both starting from the empty string — small enough to read at a glance. Rows are the first i letters of A, columns the first j of B.",
+    "把 ABBA 改成 ACA 最少需几步？5 行 4 列，首行与首列为空串：行为 A 的前 i 个字符，列为 B 的前 j 个字符。",
+    "How many edits turn ABBA into ACA? Five rows and four columns, both starting from the empty string: rows are the first i letters of A, columns the first j of B.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "D[i][j] = min( 上 + 1, 左 + 1, 对角 + 0 或 + 1 )：删、插、替换或保留，三选一。",
-    "D[i][j] = min(above + 1, left + 1, diagonal + 0 or + 1): delete, insert, substitute or keep.",
+    "D[i][j] = min(上 + 1, 左 + 1, 对角 + 0 或 + 1)，分别对应删除、插入、保留或替换。",
+    "D[i][j] = min(above + 1, left + 1, diagonal + 0 or + 1): delete, insert, keep or substitute.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "当前格有描边和三条候选线。按 → 走一格，先看旁白给的三个候选，自己猜它选哪个；右下角是总答案，回溯线沿途就是操作。",
-    "The current cell is outlined, with lines to its three candidates. Press → once: read the candidates in the caption and guess the winner. The corner holds the answer; the traceback line is the edit script.",
+    "当前格带描边，并有指向三个候选格的连线。按 → 前进一格：先读旁白给出的三个候选值，判断本格取自哪一格；右下角为总答案，回溯线经过的格即操作序列。",
+    "The current cell is outlined and linked to its three candidates. Press → once: read the three values in the caption and see which one the cell takes. The bottom-right corner holds the answer, and the traceback is the edit script.",
 );
 
 /// Dynamic-programming state: which example and its table.
@@ -173,6 +173,14 @@ impl Driver for State {
 
     fn revision(&self) -> u64 {
         self.revision
+    }
+
+    fn example_count(&self) -> usize {
+        EXAMPLES.len()
+    }
+
+    fn example_index(&self) -> usize {
+        self.index
     }
 
     fn next_example(&mut self) {

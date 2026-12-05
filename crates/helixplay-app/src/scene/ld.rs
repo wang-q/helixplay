@@ -16,7 +16,7 @@ use helixplay_core::ld::{self, Example, HAPLOTYPES, Stage};
 use helixsvg::Anchor;
 
 use crate::cli::Options;
-use crate::layout::{Frame, Sheet};
+use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
@@ -26,21 +26,21 @@ use crate::theme;
 /// The table, the subtraction it feeds, the ratio and the curve that ratio is
 /// plotted on: one chain read left to right, not a table with a panel beside
 /// it. A stage.
-const SHEET: Sheet = Sheet::Stage;
+const PAGE: Template = Template::Figure;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
     scene: Scene::Ld,
-    name: Phrase::new("两个位点在不在一起", "Do the two loci travel together"),
+    name: Phrase::new("连锁不平衡", "Linkage disequilibrium"),
     subtitle: Phrase::new(
-        "r² 量的是关联，不是连锁",
+        "连锁不平衡 · r² 的上限",
         "r2 measures association, not linkage",
     ),
     tagline: Phrase::new(
         "上限由频率定，不由连锁定",
         "the ceiling comes from the frequencies",
     ),
-    sheet: SHEET,
+    template: PAGE,
     category: Category::Population,
     aliases: &[
         "ld",
@@ -52,16 +52,16 @@ pub static META: Meta = Meta {
 };
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "「连锁不平衡」这个名字两头都靠不住：检出它不能说明两个位点在一条染色体上，也不能说明群体不在平衡。它只说明四种单倍型不按频率相乘分布。",
-    "The name fails at both ends: detecting it puts the loci nowhere in particular, and says nothing about equilibrium. It only says the four haplotypes do not follow the product of the allele frequencies.",
+    "连锁不平衡这一名称两端都容易误解：检出它既不说明两个位点在一条染色体上，也不说明群体不处于平衡。它只说明四种单倍型的频率不按各自频率之积分布。",
+    "Linkage disequilibrium is misread at both ends of its name: it shows neither that two loci share a chromosome nor that the population is out of equilibrium. It shows only that the four haplotype frequencies do not equal the products of allele frequencies.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "差出来的那一点叫 D。D 随频率走，所以再除以两个位点各自的方差，开方得到 r——它就是两列 0/1 数据的相关系数。",
-    "What independence leaves over is D. D moves with the frequencies, so divide it by the variance of both loci: that is the correlation of two 0/1 columns.",
+    "偏离量记为 D。D 随等位频率变化，故再除以两个位点频率的方差并开方，得 r，即两列 0/1 数据的相关系数。",
+    "The deviation is D. D moves with allele frequency, so divide by the variance at the two loci and take the square root: r, the correlation coefficient of two columns of zeros and ones.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "先猜：D 压到顶（要有空格才会这样），r² 还能多大？频率是 0.6 和 0.3 时上限只有 0.643——那里的 0.643 就是满分。",
-    "Guess first: with D at its bound, how large can r2 still be? At frequencies 0.6 and 0.3 the ceiling is 0.643 - a full score right there.",
+    "r² 到不了 1，除非两个位点频率相等或互补；否则四格会在相关系数到顶前就不够分。第三个样例 AB 格为空，D 已到上限，r² 仍只有 0.643——那是该频率下的满分。",
+    "r² cannot reach 1 unless the two loci have equal or complementary frequencies; otherwise the four cells run out of room first. In the third example AB is empty, D is at its ceiling, and r² is still 0.643 - a full score at those frequencies.",
 );
 
 const TABLE_NOTE: Phrase =
@@ -69,7 +69,7 @@ const TABLE_NOTE: Phrase =
 const FORMULA_HEAD: Phrase = Phrase::new("差出来的那一点", "what is left over");
 const RATIO_HEAD: Phrase = Phrase::new("r²", "r2");
 const CEILING_HEAD: Phrase = Phrase::new("上限", "ceiling");
-const POINT_NOTE: Phrase = Phrase::new("这一页落在哪", "where this table lands");
+const POINT_NOTE: Phrase = Phrase::new("四格落在哪", "where this table lands");
 const STAT_FREQ: Phrase = Phrase::new("p_A / p_B", "p_A / p_B");
 const STAT_RESIDUAL: Phrase = Phrase::new("D", "D");
 const STAT_RATIO: Phrase = Phrase::new("r²", "r2");
@@ -205,7 +205,7 @@ impl State {
         let index = 0;
         let trace = ld::trace(ld::EXAMPLES[index]);
         let window = Vec2::new(1600.0, 900.0);
-        let board = Board::compute(&Frame::of(window, SHEET));
+        let board = Board::compute(&Frame::of(window, PAGE));
         Self {
             index,
             trace,
@@ -223,7 +223,7 @@ impl State {
     /// Rebuilds the run after the example changed.
     fn rebuild(&mut self) {
         self.trace = ld::trace(self.example());
-        self.board = Board::compute(&Frame::of(self.window, SHEET));
+        self.board = Board::compute(&Frame::of(self.window, PAGE));
         self.revision += 1;
     }
 }
@@ -301,7 +301,7 @@ impl Driver for State {
                     .join(" / ");
                 match lang {
                     Lang::Zh => format!(
-                        "100 条单倍型落进四格：AB {cells}。一格一个数，这就是这一屏全部的输入。",
+                        "100 条单倍型落进四格：AB {cells}。一格一个数，这就是全部输入。",
                     ),
                     Lang::En => format!(
                         "a hundred haplotypes fall into four cells: AB {cells}. That is the whole input."
@@ -391,6 +391,14 @@ impl Driver for State {
         self.revision
     }
 
+    fn example_count(&self) -> usize {
+        ld::EXAMPLES.len()
+    }
+
+    fn example_index(&self) -> usize {
+        self.index
+    }
+
     fn next_example(&mut self) {
         self.index = (self.index + 1) % ld::EXAMPLES.len();
         self.rebuild();
@@ -407,7 +415,7 @@ impl Driver for State {
 
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.window = ctx.window;
-        self.board = Board::compute(&Frame::of(ctx.window, SHEET));
+        self.board = Board::compute(&Frame::of(ctx.window, PAGE));
         draw(ctx, self);
     }
 
@@ -1241,7 +1249,7 @@ mod tests {
 
     #[test]
     fn the_layout_keeps_the_lines_clear_of_the_table() {
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
         let board = Board::compute(&frame);
         // The plot sits under the ratio it belongs to and above the line that
         // names it.
@@ -1262,7 +1270,7 @@ mod tests {
     fn the_dot_sits_on_the_curve_it_belongs_to() {
         for index in 0..ld::EXAMPLES.len() {
             let example = ld::EXAMPLES[index];
-            let board = Board::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET));
+            let board = Board::compute(&Frame::of(Vec2::new(1600.0, 900.0), PAGE));
             let x = board.x_of(example.second());
             let dot = board.y_of(example.r2().expect("ratio"));
             let top = board.y_of(example.ceiling().expect("ceiling"));

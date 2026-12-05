@@ -21,15 +21,15 @@ use helixplay_core::fdr::{self, ALPHA, Example, Rule, Stage};
 use helixsvg::Anchor;
 
 use crate::cli::Options;
-use crate::layout::{Frame, Sheet};
+use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
 use crate::textgfx::{self, Face, Run};
 use crate::theme;
 
-/// The list, its axis and the answer column are one picture, so one sheet.
-const SHEET: Sheet = Sheet::Stage;
+/// The list, its axis and the answer column are one picture, so one template.
+const PAGE: Template = Template::FigureCaption;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -40,7 +40,7 @@ pub static META: Meta = Meta {
         "0.05 管的是每一次检验，不是这张单子",
         "five percent is a promise per test, not per list",
     ),
-    sheet: SHEET,
+    template: PAGE,
     category: Category::Probability,
     aliases: &[
         "fdr",
@@ -72,16 +72,16 @@ const FLAT: Phrase = Phrase::new("平线", "flat");
 const KEPT: Phrase = Phrase::new("收下", "kept");
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "上一屏问一个分数算不算数。可一项研究要查两万个基因：每个 p 都小于 0.05，单子上就有一千个假货——0.05 管的是每一次检验，不是这张单子。",
-    "The last screen asked whether one score survived its library. A study tests twenty thousand genes: with every p under five percent the list carries a thousand false hits. Five percent is a promise per test, not per list.",
+    "上一节问的是一个分数可不可信。一项研究要同时检验两万个基因：即使它们全都真的无差异，各按 0.05 判断也会报出一千个「显著」。0.05 管的是每一次检验，管不了整张报告单。",
+    "The last section asked whether one score is trustworthy. A study tests twenty thousand genes: even if none of them differ, judging each at 0.05 reports a thousand. 0.05 governs each test, not the whole report.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "两个现成的办法都不好：照 0.05 收，二十个里混进两个假的；除以检验数（Bonferroni）只留 2 个，漏掉 6 个真的。一个太松，一个太紧。",
-    "The two obvious rules both fail: report everything under 0.05 and two of the twenty are noise; divide by the number of tests (Bonferroni) and two rows survive while six real ones are lost. One too loose, one too tight.",
+    "两种现成做法都不理想：按 0.05 直接截取，二十个里混入两个假阳性；按 Bonferroni 除以检验数，只保留 2 个，漏掉 6 个真阳性。前者过松，后者过严。",
+    "Both ready-made answers fall short: cutting at 0.05 keeps two false positives among twenty, while dividing by the test count keeps 2 and loses 6 true ones. One is too loose, the other too strict.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "把 p 排序，画一条随名次升高的线：第 k 名与 k×0.05/20 比，收到最后一个越线的名次。它从平线的顶走到 0.05 的底。猜猜它留下几个？",
-    "Sort the p-values and draw a line that rises with the rank: rank k against k x 0.05/20, keeping the top k rows up to the last rank under it. It starts on the flat cutoff and ends on 0.05, the two ends. Guess how many it keeps.",
+    "BH 换一个问法：不看每一次，而看收下的这一批里假的至多占几成。把 p 从小到大排，第 k 名跟 k*0.05/20 比，取最后一个越线的名次截断——按此收下，假的比例平均不超过 5%。",
+    "BH asks a different question: not about each test, but about the share of false ones among those accepted. Sort the p values; compare the k-th with k*0.05/20; cut after the last rank above the line. What is kept then holds false findings at 5% on average.",
 );
 
 /// Geometry of the twenty rows and the axis.
@@ -125,13 +125,13 @@ impl Board {
     /// Places the list and its axis on the stage, the three lines on the
     /// frame's footer.
     ///
-    /// One sheet, not two: the dots and the truth column are two more columns
+    /// One template, not two: the dots and the truth column are two more columns
     /// of the same twenty rows, read left to right, so the axis takes every
     /// pixel between the p column and the answer. Twenty rows is what decides
     /// the pitch — the list is given the stage's whole height and the rows are
     /// spread over it.
     pub fn compute(frame: &Frame, count: usize) -> Self {
-        let stage = frame.stage;
+        let stage = frame.main;
         let title_line = frame.head;
         let head_line = title_line - 28.0;
         let top_y = head_line - 24.0;
@@ -198,7 +198,7 @@ impl State {
         let index = 0;
         let trace = fdr::trace(fdr::EXAMPLES[index]);
         let window = Vec2::new(1600.0, 900.0);
-        let board = Board::compute(&Frame::of(window, SHEET), trace.count());
+        let board = Board::compute(&Frame::of(window, PAGE), trace.count());
         Self {
             index,
             trace,
@@ -216,7 +216,7 @@ impl State {
     /// Rebuilds the run after the example changed.
     fn rebuild(&mut self) {
         self.trace = fdr::trace(self.example());
-        self.board = Board::compute(&Frame::of(self.window, SHEET), self.trace.count());
+        self.board = Board::compute(&Frame::of(self.window, PAGE), self.trace.count());
         self.revision += 1;
     }
 }
@@ -364,6 +364,14 @@ impl Driver for State {
         self.revision
     }
 
+    fn example_count(&self) -> usize {
+        fdr::EXAMPLES.len()
+    }
+
+    fn example_index(&self) -> usize {
+        self.index
+    }
+
     fn next_example(&mut self) {
         self.index = (self.index + 1) % fdr::EXAMPLES.len();
         self.rebuild();
@@ -380,7 +388,7 @@ impl Driver for State {
 
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.window = ctx.window;
-        self.board = Board::compute(&Frame::of(ctx.window, SHEET), self.trace.count());
+        self.board = Board::compute(&Frame::of(ctx.window, PAGE), self.trace.count());
         draw(ctx, self);
     }
 
@@ -460,8 +468,8 @@ fn strip_text(trace: &fdr::Trace, step: &fdr::Step, stage: Stage, lang: Lang) ->
 fn note_text(trace: &fdr::Trace, stage: Stage, lang: Lang) -> String {
     match stage {
         Stage::Ask => match lang {
-            Lang::Zh => "横轴是 p，从 1e-4 到 1（对数）；两条竖线是现成的门槛，那条斜线是这一屏要试的".to_owned(),
-            Lang::En => "the axis is p, 1e-4 to 1, on a log scale; the two dotted verticals are the rules already on the shelf, the rising line is the one this screen tries".to_owned(),
+            Lang::Zh => "横轴是 p，从 1e-4 到 1（对数）；两条竖线是现成的门槛，那条斜线是待检验的阈值".to_owned(),
+            Lang::En => "the axis is p, 1e-4 to 1, on a log scale; the two dotted verticals are the rules already on the shelf, the rising line is the threshold being tried".to_owned(),
         },
         Stage::Sort => match lang {
             Lang::Zh => format!(
@@ -1059,7 +1067,7 @@ mod tests {
 
     #[test]
     fn the_axis_puts_small_p_on_the_left() {
-        let board = Board::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET), 20);
+        let board = Board::compute(&Frame::of(Vec2::new(1600.0, 900.0), PAGE), 20);
         assert!((board.x_of(1e-4) - board.plot_left).abs() < 0.01);
         assert!((board.x_of(1.0) - board.plot_right).abs() < 0.01);
         assert!(board.x_of(0.0025) < board.x_of(0.05));
@@ -1069,7 +1077,7 @@ mod tests {
 
     #[test]
     fn the_rows_and_the_three_lines_do_not_collide() {
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
         let board = Board::compute(&frame, 20);
         // The heading is the frame's first line, the columns are under it.
         assert!((board.title_line - frame.head).abs() < 1e-4);

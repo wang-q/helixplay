@@ -15,51 +15,54 @@ use helixsvg::Anchor;
 use helixplay_core::hmm::{EXAMPLES, STATES, Stage, Trace, trace};
 
 use crate::cli::Options;
-use crate::layout::{Frame, Sheet};
+use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Demo, Driver, Meta, Phase, Scene, ViewMarker};
 use crate::textgfx::{self, Face, Run};
 use crate::theme;
 
-/// One band of columns, one row per state: a single picture, so one sheet.
-const SHEET: Sheet = Sheet::Stage;
+/// One band of columns, one row per state: a single picture, so one template.
+const PAGE: Template = Template::FigureCaption;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
     scene: Scene::Hmm,
-    name: Phrase::new("隐马氏", "Hidden Markov"),
-    subtitle: Phrase::new("隐马氏 · 看不见的状态", "HMM · the state you cannot see"),
+    name: Phrase::new("隐马尔可夫", "Hidden Markov"),
+    subtitle: Phrase::new(
+        "隐马尔可夫 · 看不见的状态",
+        "HMM · the state you cannot see",
+    ),
     tagline: Phrase::new(
         "看不见的状态，靠一串证据反推",
         "A hidden state, recovered from a run of evidence",
     ),
-    sheet: SHEET,
+    template: PAGE,
     category: crate::scene::Category::Probability,
     aliases: &["hmm", "viterbi", "markov", "hidden-markov"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
 };
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "基因组没有标签，只有字母。要判断哪一段是 CpG 岛、哪一段是基因，先假设一个看不见的状态，再问这串字母最可能由哪条状态路走出来。",
-    "Genomes carry no labels, only letters. Deciding which stretch is a CpG island, or a gene, starts by assuming a hidden state and asking which state path best explains the letters.",
+    "基因组没有标注，只有字母。判断某一段是否为 CpG 岛或基因，像只看点数、猜荷官何时换了灌铅骰子：先假定一组看不见的状态，再问这串字母最可能由哪条状态路径产生。",
+    "A genome carries no annotation, only letters. Deciding whether a stretch is a CpG island or a gene is like watching dice rolls and guessing when the dealer switched to a loaded die: assume a set of hidden states and ask which state path most likely produced these letters.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "最直白的办法是数：6 出得多就判灌铅，CG 多就判岛。可一次 6 说明不了什么，而换一次状态要付代价——阈值法里没有这个代价，边界只能靠手感调。",
-    "The obvious method is to count: many sixes means a loaded die, many CGs means an island. But one six proves little, and switching states costs something. A threshold has no such cost, so its boundary is tuned by hand.",
+    "最直接的做法是计数：G 多则判为 GC 丰富区，CG 多则判为岛。但单个 G 说明不了什么，而状态转换要付代价；阈值法中没有这项代价，边界只能凭经验调整。",
+    "The direct approach counts: many G means a GC-rich region, many CG an island. But a single G proves nothing, and switching state has a cost; a threshold has no such cost, so its boundary is set by hand.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "每列两个数：读到这一位、以公平或灌铅收尾的最好解释。取大的那个，记下它从哪来；回溯从最后一列往回走，箭头连起来就是判定。负数越接近 0 越好。",
-    "Each column holds two numbers: the best explanation of the letters so far, ending in fair or loaded. Keep the larger, note where it came from, and walk back from the last column. Closer to zero is better.",
+    "每列保存两个数：读到该位、分别以公平骰子或灌铅骰子结束的最优对数似然。取较大者并记录其来源；由末列回溯，箭头连成的路径即判定结果。数值越接近 0 越好。",
+    "Each column keeps two numbers: the best log-likelihood of the prefix ending in the fair die or in the loaded die. Take the larger, record where it came from, and trace back from the last column; the arrows are the call. Values closer to zero are better.",
 );
 
 const OPENING_DICE: Phrase = Phrase::new(
-    "只看到点数，能说出他哪几次换了骰子吗？",
-    "Seeing only the rolls, can you tell when the die was swapped?",
+    "只看到点数，哪几段换成了灌铅骰子？",
+    "Only the rolls are visible: which stretches switched to the loaded die?",
 );
 const OPENING_CPG: Phrase = Phrase::new(
-    "这一段里，岛从哪一格开始、到哪一格结束？",
-    "Where does the island start and end in this stretch?",
+    "这一段里，岛的起点与终点在哪一格？",
+    "Within this stretch, which cells mark the start and end of the island?",
 );
 const FAIR: Phrase = Phrase::new("公平", "fair");
 const LOADED: Phrase = Phrase::new("灌铅", "loaded");
@@ -122,7 +125,7 @@ impl Layout {
     /// down between examples.
     pub fn compute(frame: &Frame, columns: usize) -> Self {
         let columns = columns.max(1) as f32;
-        let room = (frame.stage.width() - LABEL_PAD).max(CELL_MIN);
+        let room = (frame.main.width() - LABEL_PAD).max(CELL_MIN);
         let cell = (room / columns).clamp(CELL_MIN, CELL_MAX);
         let block = LETTER_PAD + 2.0 * cell + ROW_GAP + STRIP_GAP + STRIP + LEGEND_GAP;
         let width = columns * cell;
@@ -130,8 +133,8 @@ impl Layout {
         // stage; pushed off the left margin when a long sequence fills it, so
         // the row labels still have somewhere to hang.
         let left =
-            frame.stage.min.x + ((frame.stage.width() - width) * 0.5).max(LABEL_PAD);
-        let top = frame.stage.max.y - (frame.stage.height() - block).max(0.0) * 0.5;
+            frame.main.min.x + ((frame.main.width() - width) * 0.5).max(LABEL_PAD);
+        let top = frame.main.max.y - (frame.main.height() - block).max(0.0) * 0.5;
         Self {
             origin: Vec2::new(left, top - LETTER_PAD),
             cell,
@@ -394,6 +397,14 @@ impl Driver for State {
         self.revision
     }
 
+    fn example_count(&self) -> usize {
+        EXAMPLES.len()
+    }
+
+    fn example_index(&self) -> usize {
+        self.index
+    }
+
     fn next_example(&mut self) {
         self.index = (self.index + 1) % EXAMPLES.len();
         self.rebuild();
@@ -409,7 +420,7 @@ impl Driver for State {
     }
 
     fn build(&mut self, ctx: &mut BuildCtx) {
-        let frame = Frame::of(ctx.window, SHEET);
+        let frame = Frame::of(ctx.window, PAGE);
         self.layout = Layout::compute(&frame, self.trace.columns());
         render(ctx, self.layout, &self.trace, self.names());
     }
@@ -798,16 +809,16 @@ mod tests {
     /// both the narrowest and the widest example.
     #[test]
     fn the_band_fits_the_stage() {
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
         for columns in [12, 23] {
             let layout = Layout::compute(&frame, columns);
             let last = layout.cell_center(columns - 1, 1);
-            assert!(last.x < frame.stage.max.x, "{columns}: {last:?}");
-            assert!(layout.left() > frame.stage.min.x, "{columns}");
+            assert!(last.x < frame.main.max.x, "{columns}: {last:?}");
+            assert!(layout.left() > frame.main.min.x, "{columns}");
             // The legend under the strip is the band's last line.
             assert!(layout.spot(0).y - 26.0 > frame.foot.strip, "{columns}");
             // The letters are the first, under the top of the safe area.
-            assert!(layout.letter(0).y < frame.stage.max.y, "{columns}");
+            assert!(layout.letter(0).y < frame.main.max.y, "{columns}");
             // The row label hangs to the left of the first cell, inside the
             // safe area and clear of the cell it names.
             let label = textgfx::width("公平", Face::Ui, 14.0);

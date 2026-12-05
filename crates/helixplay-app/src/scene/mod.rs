@@ -332,14 +332,12 @@ pub struct Meta {
     pub tagline: Phrase,
     /// Gallery section.
     pub category: Category,
-    /// Which sheet this scene is set on.
+    /// The composition this scene is set in.
     ///
-    /// Filled in for every scene, but only a handful are actually drawn from
-    /// it so far: the rest still place their own regions. Until a scene is
-    /// migrated this field is the closest of the three to what it looks like
-    /// today, not a promise — a screen that turns out to need a different
-    /// sheet changes one line when it is migrated.
-    pub sheet: crate::layout::Sheet,
+    /// Every scene names one, and the template it asks for hands it the slots it
+    /// may draw in. A screen that turns out to need a different composition
+    /// changes this one line — it does not re-cut the split itself.
+    pub template: crate::layout::Template,
     /// `--scene` spellings, lowercase.
     pub aliases: &'static [&'static str],
     /// Handout paragraphs in reading order.
@@ -649,6 +647,25 @@ pub trait Driver: Send + Sync {
     /// Example name for the subtitle, without the scene name.
     fn example_name(&self, lang: Lang) -> String;
 
+    /// How many examples this scene has.
+    ///
+    /// One means a single specimen: the caption prints no counter, and the hint
+    /// line drops `E` — pressing it would do nothing, and a key that promises a
+    /// move it cannot make is worse than no key at all (four scenes did exactly
+    /// that until 2026-12-05). The default says "one"; a scene reports itself
+    /// only when it has something to step through.
+    fn example_count(&self) -> usize {
+        1
+    }
+
+    /// Which example is open, zero-based.
+    ///
+    /// The caption counts from one, because it tells the reader which specimen
+    /// they are looking at, not an array offset.
+    fn example_index(&self) -> usize {
+        0
+    }
+
     /// Bumped whenever the drawing must be rebuilt.
     fn revision(&self) -> u64;
 
@@ -883,15 +900,50 @@ impl Demo {
         self.current().narration(tick, lang)
     }
 
-    /// `场景名 · 样例名`, the line above the drawing.
+    /// `场景名\n样例名 · 2/5`, the two lines above the drawing.
+    /// Two lines, not one: what this screen is, then which data it shows.
+    /// One line was wide enough on the eight- or nine-word scenes to wrap
+    /// inside a word once the panel had a width; and they are two facts, so
+    /// they read better stacked, the way a caption stacks a title and a
+    /// specimen number.
+    ///
+    /// The counter rides on the specimen line rather than on the hint line,
+    /// because it is a fact about the data, not about the keyboard: a reader
+    /// who never presses `E` still learns that this colour scheme has six
+    /// examples and that this is the second. It prints nothing when there is
+    /// only one — `1/1` is a reading that says "no choice here", and the hint
+    /// line already drops the key.
     pub fn subtitle(&self, lang: Lang) -> String {
         let head = self.scene.meta().subtitle.get(lang);
         let example = self.current().example_name(lang);
         if example.is_empty() {
             head.to_owned()
         } else {
-            format!("{head} · {example}")
+            format!("{head}\n{example}{}", self.counter(lang))
         }
+    }
+
+    /// `（2/5）` when this scene has more than one example, nothing when it has
+    /// one.
+    ///
+    /// Bracketed, not ` · 2/5`: several specimen names carry slashes of their
+    /// own (`1/3/5 凑 10`), and an appended `· 1/3` beside it reads as more of
+    /// the same list rather than as a position in a different one.
+    fn counter(&self, lang: Lang) -> String {
+        let count = self.current().example_count();
+        if count < 2 {
+            return String::new();
+        }
+        let index = self.current().example_index() + 1;
+        match lang {
+            Lang::Zh => format!("（{index}/{count}）"),
+            Lang::En => format!(" ({index}/{count})"),
+        }
+    }
+
+    /// How many examples the open scene has.
+    pub fn example_count(&self) -> usize {
+        self.current().example_count()
     }
 
     /// Advances to the next example of the open scene.
@@ -1154,11 +1206,12 @@ fn in_table(demo: Res<Demo>) -> bool {
 
 /// Draws the current scene's frame over it, when `--outline` asked for one.
 ///
-/// The point is to see whether a scene actually sits on its sheet: a table that
-/// starts four pixels inside the safe area, or a footer line that drifted up,
-/// is otherwise only visible by stepping between two screens and trusting your
-/// eye. Colours are deliberately not in the theme: this is a measuring tool,
-/// and it should never look like part of the picture.
+/// The point is to see whether a scene actually sits in its slots: a table that
+/// starts four pixels inside the main slot, a column that drifted into the gap,
+/// or a footer line that moved is otherwise only visible by stepping between
+/// two screens and trusting your eye. Colours are deliberately not in the
+/// theme: this is a measuring tool, and it should never look like part of the
+/// picture.
 pub fn paint_outline(
     outline: Res<crate::layout::Outline>,
     demo: Res<Demo>,
@@ -1171,37 +1224,25 @@ pub fn paint_outline(
     let Some(window) = windows.iter().next() else {
         return;
     };
-    let frame = crate::layout::Frame::of(
-        Vec2::new(window.width(), window.height()),
-        META[demo.scene().index()].sheet,
-    );
+    let template = META[demo.scene().index()].template;
+    let frame =
+        crate::layout::Frame::of(Vec2::new(window.width(), window.height()), template);
     let safe = Color::srgb(0.35, 0.85, 1.0);
-    let stage = Color::srgb(1.0, 0.72, 0.25);
+    let main = Color::srgb(1.0, 0.72, 0.25);
     let rail = Color::srgb(0.55, 1.0, 0.45);
     let foot = Color::srgb(1.0, 0.45, 0.65);
 
-    let sheet = META[demo.scene().index()].sheet;
-    match sheet {
-        // A stage scene draws into the whole canvas; its footer lines would
-        // cut straight across the picture, so only the head is shown.
-        crate::layout::Sheet::Stage => {
-            box_2d(&mut gizmos, frame.canvas, stage);
-            ticks(&mut gizmos, &frame, frame.head, foot);
-        }
-        crate::layout::Sheet::Board => {
-            box_2d(&mut gizmos, frame.safe, safe);
-            box_2d(&mut gizmos, frame.stage, stage);
-            if let Some(rail_rect) = frame.rail {
-                box_2d(&mut gizmos, rail_rect, rail);
-            }
-            for y in [
-                frame.head,
-                frame.foot.strip,
-                frame.foot.note,
-                frame.foot.closing,
-            ] {
-                ticks(&mut gizmos, &frame, y, foot);
-            }
+    box_2d(&mut gizmos, frame.main, main);
+    if let Some(column) = frame.rail {
+        // The safe border only earns its place when there is a second column:
+        // it is the edge the column is measured against.
+        box_2d(&mut gizmos, frame.safe, safe);
+        box_2d(&mut gizmos, column, rail);
+    }
+    ticks(&mut gizmos, &frame, frame.head, foot);
+    if frame.has_foot() {
+        for y in [frame.foot.strip, frame.foot.note, frame.foot.closing] {
+            ticks(&mut gizmos, &frame, y, foot);
         }
     }
 }
@@ -1617,13 +1658,27 @@ mod tests {
     }
 
     #[test]
-    fn every_sheet_has_scenes_on_it() {
-        // A sheet nobody stands on is a sheet whose margins will drift back to
-        // whatever the first scene to use it happened to need.
-        for sheet in [crate::layout::Sheet::Stage, crate::layout::Sheet::Board] {
-            let count = META.iter().filter(|meta| meta.sheet == sheet).count();
-            assert!(count >= 3, "{sheet:?} has only {count}");
+    fn every_template_has_a_scene_on_it() {
+        // A template nobody is set on is not a reservation: it drifts back to
+        // whatever the first scene to use it happened to need. `FigureSidebar`
+        // has exactly one client (`phred`); `Figure` has most of them.
+        use crate::layout::Template;
+        for template in [
+            Template::Figure,
+            Template::FigureCaption,
+            Template::TableSidebar,
+            Template::FigureSidebar,
+        ] {
+            let count = META.iter().filter(|meta| meta.template == template).count();
+            assert!(count >= 1, "{template:?} has no scene");
         }
+        // One picture with nothing beside it is the shape most screens have;
+        // if it empties out, a template that means the same thing crept in.
+        let picture = META
+            .iter()
+            .filter(|meta| meta.template == Template::Figure)
+            .count();
+        assert!(picture >= 10, "only {picture} scenes on Figure");
     }
 
     #[test]
@@ -1981,11 +2036,13 @@ mod handout_tests {
                     let text = phrase.get(lang);
                     let chars = text.chars().count();
                     assert!(chars > 20, "{scene:?} is a stub: {text}");
-                    // One idea per paragraph, at label length: past this it
-                    // reads as an essay and the beginner stops.
+                    // One idea per paragraph. 100 characters is about one
+                    // complete textbook sentence with its recurrence — at 80
+                    // the Chinese was arriving with the verb dropped, which
+                    // reads as a slide caption rather than prose (2026-12-05).
                     let limit = match lang {
-                        Lang::Zh => 80,
-                        Lang::En => 240,
+                        Lang::Zh => 100,
+                        Lang::En => 300,
                     };
                     assert!(
                         chars <= limit,

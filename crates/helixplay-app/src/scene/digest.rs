@@ -12,12 +12,15 @@ use helixplay_core::digest::{self, DigestTrace, StepKind};
 use helixsvg::Anchor;
 
 use crate::cli::Options;
-use crate::layout::{Frame, Sheet};
+use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
 use crate::textgfx::{self, Face, Run};
 use crate::theme;
+
+/// The strand in the wide slot, the verdicts under it.
+const PAGE: Template = Template::FigureCaption;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -28,10 +31,10 @@ pub static META: Meta = Meta {
         "Partial digest · lengths back to sites",
     ),
     tagline: Phrase::new(
-        "只有一堆片段长度，切点在哪",
-        "Only a pile of fragment lengths: where were the cuts?",
+        "由片段长度集合反推切点位置",
+        "Recovering cut sites from a set of fragment lengths",
     ),
-    sheet: crate::layout::Sheet::Stage,
+    template: PAGE,
     category: Category::Mapping,
     aliases: &["digest", "partial", "mapping", "restriction"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
@@ -39,8 +42,8 @@ pub static META: Meta = Meta {
 
 /// The question, asked before any motion.
 const OPENING: Phrase = Phrase::new(
-    "问：胶上只剩一堆片段长度，切点在哪？最长的那条就是整条链，两端由此已知",
-    "Q: the gel gave only fragment lengths — where were the cuts? The longest one is the whole strand",
+    "胶上只剩片段长度，切点怎么反推？最长的一条是整条链，两端由此已知",
+    "Only fragment lengths remain: how are the cut sites recovered? The longest fragment is the whole chain, so both ends are known",
 );
 /// A site went in.
 const PLACE: Phrase = Phrase::new(
@@ -49,8 +52,8 @@ const PLACE: Phrase = Phrase::new(
 );
 /// A site was rejected.
 const PRUNE: Phrase = Phrase::new(
-    "这一支砍掉：它要的长度集合里没有，往下放也不可能成立",
-    "this branch dies: the length it needs is absent, so nothing below it can work",
+    "剪掉这一支：它要的长度不在集合里，继续放也不可能成立",
+    "Prune this branch: a length it needs is missing, so no continuation can work",
 );
 /// The multiset emptied.
 const ACCEPT: Phrase = Phrase::new(
@@ -102,16 +105,16 @@ const NEXT: Phrase = Phrase::new("下一个", "next");
 const EMPTY: Phrase = Phrase::new("集合已空", "multiset empty");
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "部分酶切只让酶切一部分位点，胶上因此出现所有两两距离，却不知道谁配谁。最省事的错办法是拿最长片段当相邻两点的间距——最长那条其实是整条链。",
-    "A partial digest cuts only some sites, so the gel shows every pairwise distance but never which pair made which fragment. The obvious wrong move is to read the longest fragment as a gap between neighbours; it is the whole strand.",
+    "部分酶切只让一部分位点被切开，电泳因此给出所有两两距离，却不同时给出对应关系。把最长片段当作相邻两点的间距是错误的：最长的那条是整条链。",
+    "Partial digestion cuts only some sites, so the gel gives every pairwise distance but not which pair is which. Reading the longest fragment as the spacing between adjacent sites is wrong: the longest fragment is the whole chain.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "最长片段是整条链，两端已知。之后每一步看剩下的最大长度 y：它离左端 y 或离右端 y，只有两支。它欠的距离都得还在集合里，缺一条就死。",
-    "The longest fragment is the whole strand, so both ends are known. After that the largest length left, y, sits either y from one end or y from the other. It dies as soon as one distance it owes is missing.",
+    "最长片段为整条链，两端已知。此后每步取剩余集合中的最大长度 y：该片段到左端或到右端恰为 y，只有两种可能；它所需的其余距离必须仍在集合中，缺一条则该分支不可行。",
+    "The longest fragment is the chain, so both ends are known. Each step then takes the largest remaining length y: it lies y from the left end or y from the right, two possibilities only, and every distance it implies must still be in the set or the branch is dead.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "按 → 一格：先放 5，再试 4（它欠的 1 不在集合里，立刻剪掉），再放 2 就凑齐了。集合里没有的长度画成缺一格的红标——看到它，这一支到头了。",
-    "Press → once per move: place 5, try 4 (the 1 it owes is missing, pruned at once), then place 2 and the multiset empties. A length the multiset lacks is drawn as a red empty slot — that is where a branch ends.",
+    "按 → 逐步进行：先放 5；再试 4，其所需的 1 不在集合中，立即剪除；改放 2 后集合吻合。集合中缺失的长度以红色短标记出，表示该分支到此为止。",
+    "Step through with →: place 5, try 4, whose implied 1 is missing from the set and is pruned at once, then place 2 and the set agrees. A length missing from the set is marked in red: that branch ends here.",
 );
 
 /// Search state: which example, its trace, and where everything goes.
@@ -238,6 +241,14 @@ impl Driver for State {
         self.revision
     }
 
+    fn example_count(&self) -> usize {
+        digest::EXAMPLES.len()
+    }
+
+    fn example_index(&self) -> usize {
+        self.index
+    }
+
     fn next_example(&mut self) {
         self.index = (self.index + 1) % digest::EXAMPLES.len();
         self.research();
@@ -255,7 +266,7 @@ impl Driver for State {
 
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.layout = DigestLayout::compute(
-            &Frame::of(ctx.window, Sheet::Stage),
+            &Frame::of(ctx.window, PAGE),
             self.trace.width,
             self.trace.fragments.len(),
             self.trace.site_count(),
@@ -305,12 +316,7 @@ pub struct DigestLayout {
 
 impl Default for DigestLayout {
     fn default() -> Self {
-        Self::compute(
-            &Frame::of(Vec2::new(1600.0, 900.0), Sheet::Stage),
-            10,
-            10,
-            4,
-        )
+        Self::compute(&Frame::of(Vec2::new(1600.0, 900.0), PAGE), 10, 10, 4)
     }
 }
 
@@ -322,7 +328,7 @@ impl DigestLayout {
     /// screen writes there. So the picture takes the stage and the numbers stop
     /// above the first of those lines.
     pub fn compute(frame: &Frame, width: u32, chips: usize, sites: usize) -> Self {
-        let stage = frame.stage;
+        let stage = frame.main;
         let left = frame.left() + 64.0;
         let right = (stage.max.x - 64.0).max(left + 200.0);
         let span = right - left;
@@ -836,14 +842,14 @@ mod tests {
 
     #[test]
     fn the_strand_spans_the_window_without_touching_the_edges() {
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), Sheet::Stage);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
         for width in [6u32, 11, 20] {
             let layout = DigestLayout::compute(&frame, width, 10, 4);
             assert_eq!(layout.x_of(0), layout.origin_x);
             let right = layout.x_of(width);
             assert!(right > layout.x_of(0), "width {width} runs backwards");
             assert!(
-                right <= frame.stage.max.x,
+                right <= frame.main.max.x,
                 "width {width} runs off the stage: {right}"
             );
             assert!(layout.x_of(1) > layout.x_of(0));
@@ -852,12 +858,12 @@ mod tests {
 
     #[test]
     fn every_chip_slot_stays_inside_the_window() {
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), Sheet::Stage);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
         for entry in digest::EXAMPLES {
             let layout = DigestLayout::compute(&frame, 20, entry.fragments.len(), 4);
             let last = layout.chip_pos(entry.fragments.len());
             assert!(
-                last.x + layout.chip.x * 0.5 <= frame.stage.max.x,
+                last.x + layout.chip.x * 0.5 <= frame.main.max.x,
                 "{} runs off the right edge",
                 entry.id
             );
@@ -871,7 +877,7 @@ mod tests {
 
     #[test]
     fn the_verdict_and_the_count_are_the_frame_s_footer() {
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), Sheet::Stage);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
         let layout = DigestLayout::compute(&frame, 10, 10, 4);
         assert!((layout.caption_y - frame.foot.strip).abs() < 1e-4);
         assert!((layout.caption_y - layout.caption_step - frame.foot.note).abs() < 1e-4);

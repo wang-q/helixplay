@@ -18,7 +18,7 @@ use helixplay_core::likelihood::{self, Example, Stage, TOPOLOGIES, Trace};
 use helixsvg::Anchor;
 
 use crate::cli::Options;
-use crate::layout::{Frame, Sheet};
+use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
@@ -33,18 +33,18 @@ const ROOT: usize = 6;
 const NODES: usize = 7;
 
 /// The tree on the stage, the ledger in the rail.
-const SHEET: Sheet = Sheet::Board;
+const PAGE: Template = Template::TableSidebar;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
     scene: Scene::Likelihood,
-    name: Phrase::new("给树打分", "scoring a tree"),
-    subtitle: Phrase::new("八个位点，两种分组", "eight sites, two pairings"),
+    name: Phrase::new("最大似然", "Maximum likelihood"),
+    subtitle: Phrase::new("最大似然 · 八个位点两种分组", "eight sites, two pairings"),
     tagline: Phrase::new(
         "数变更看不见枝长，似然看得见",
         "counting cannot see a branch length; likelihood can",
     ),
-    sheet: SHEET,
+    template: PAGE,
     category: Category::Phylogeny,
     aliases: &["likelihood", "ml", "felsenstein", "pruning"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
@@ -73,16 +73,16 @@ const COLUMNS: [Phrase; 6] = [
 const TOTAL_LABEL: &str = "sum";
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "前面几屏要么建树、要么数变更，都把每次变更标成同一个价。这一屏给一棵给定的树打分：枝长就这么长，这份数据出现的概率有多大。",
-    "The screens before this one build a tree or count changes on one, and both price every change the same. This screen scores a given tree: with these branch lengths, how probable is this data?",
+    "前面几节或建树、或数改变次数，都把每次改变记为同一代价。本节为一棵给定的树打分：枝长固定，观测到这份数据的概率有多大。",
+    "Earlier sections built trees or counted changes, charging every change the same. This one scores a given tree: with branch lengths fixed, how likely is the data?",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "算法只有一句：每个内部节点给两种祖先状态各留一个数，记下假如这里是 0 或 1，下面两条叶子有多像；叶子上是观测，根上按枝长加权求和，这一位点的概率就出来了。",
-    "The algorithm fits in a sentence: every internal node keeps one number per ancestral state - how alike its two tips would be if the ancestor read 0, or 1 - and the root mixes the two group sums through its own branch.",
+    "算法只有一句：每个内部节点保留两个数——该节点取 0 或取 1 时，其下子树的似然。每条枝按长度折成替换概率，父节点把子节点的两个数加权相加；根节点按先验取平均，即得该位点的概率。",
+    "The algorithm is one sentence: every internal node keeps two numbers, the likelihood below it given state 0 or 1. Each branch turns its length into substitution probabilities, a parent weights its children's numbers by them, and the root averages over states by prior: the probability of the site.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "数变更只比个数，两边一样多就没有答案；似然按枝长开价，长枝上的变更便宜。样例里两边都数出 12 处，似然差 0.676 纳特；把枝长抹平，差正好变成 0。",
-    "Counting compares totals, so a tie leaves it speechless; likelihood prices each change by its branch. Both pairings need twelve changes here, yet the likelihoods sit 0.676 nats apart - flatten the branches and the gap is zero.",
+    "数改变次数只比较个数，两边相同则无法区分；似然按枝长计代价，长枝上的改变更可能发生。样例中两边都数出 12 处改变，似然相差 0.676 nat；把枝长抹平后差值恰为 0。",
+    "Counting changes compares totals and cannot separate two trees with the same count; likelihood charges by branch length, where changes on long branches are cheaper. Both trees here need 12 changes and differ by 0.676 nats; flatten the branch lengths and the difference is exactly zero.",
 );
 
 /// Geometry of the tree, the ledger and the bills.
@@ -132,7 +132,7 @@ impl Board {
     /// Places the tree on the stage, the ledger in the rail and the three
     /// lines on the frame's footer.
     pub fn compute(frame: &Frame, sites: usize) -> Self {
-        let stage = frame.stage;
+        let stage = frame.main;
         let rail = frame.rail.unwrap_or(stage);
         let title_line = frame.head;
         let row_top = title_line - 76.0;
@@ -208,7 +208,7 @@ impl State {
         let index = 0;
         let trace = likelihood::trace(&likelihood::EXAMPLES[index]);
         let window = Vec2::new(1600.0, 900.0);
-        let board = Board::compute(&Frame::of(window, SHEET), trace.sites());
+        let board = Board::compute(&Frame::of(window, PAGE), trace.sites());
         let spots = layout(board);
         Self {
             index,
@@ -228,7 +228,7 @@ impl State {
     /// Rebuilds the run after the example changed.
     fn rebuild(&mut self) {
         self.trace = likelihood::trace(self.example());
-        self.board = Board::compute(&Frame::of(self.window, SHEET), self.trace.sites());
+        self.board = Board::compute(&Frame::of(self.window, PAGE), self.trace.sites());
         self.spots = layout(self.board);
         self.revision += 1;
     }
@@ -937,6 +937,14 @@ impl Driver for State {
         self.revision
     }
 
+    fn example_count(&self) -> usize {
+        likelihood::EXAMPLES.len()
+    }
+
+    fn example_index(&self) -> usize {
+        self.index
+    }
+
     fn next_example(&mut self) {
         self.index = (self.index + 1) % likelihood::EXAMPLES.len();
         self.rebuild();
@@ -954,7 +962,7 @@ impl Driver for State {
 
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.window = ctx.window;
-        self.board = Board::compute(&Frame::of(ctx.window, SHEET), self.trace.sites());
+        self.board = Board::compute(&Frame::of(ctx.window, PAGE), self.trace.sites());
         self.spots = layout(self.board);
         draw(ctx, self);
     }
@@ -1087,7 +1095,7 @@ mod tests {
 
     #[test]
     fn the_tree_and_the_ledger_keep_to_their_columns() {
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
         let board = Board::compute(&frame, 8);
         // Heading first, then the legend, then the tree: the legend explains
         // the two numbers at the join, so it sits above the root, not below
@@ -1103,8 +1111,8 @@ mod tests {
         assert!((board.bill_line - frame.foot.strip).abs() < 1e-4);
         assert!((board.closing_line - frame.foot.closing).abs() < 1e-4);
         // Four tips inside the stage, the ledger inside the rail.
-        assert!(board.tip_x(0) > frame.stage.min.x);
-        assert!(board.tip_x(3) < frame.stage.max.x);
+        assert!(board.tip_x(0) > frame.main.min.x);
+        assert!(board.tip_x(3) < frame.main.max.x);
         let rail = frame.rail.expect("a board has a rail");
         assert_eq!(board.panel_x, rail.min.x);
         let sum = textgfx::width("00000000", Face::Mono, board.text);

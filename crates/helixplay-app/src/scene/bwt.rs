@@ -14,7 +14,7 @@ use helixplay_core::bwt::{self, Index, Search};
 use helixsvg::Anchor;
 
 use crate::cli::Options;
-use crate::layout::{Frame, Sheet};
+use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Demo, Driver, Meta, Phase, Scene, ViewMarker};
@@ -22,8 +22,8 @@ use crate::textgfx::{self, Face, Run};
 use crate::theme;
 
 /// The square and the band it feeds, as one figure: they belong side by side,
-/// so the sheet has no rail to pull them apart.
-const SHEET: Sheet = Sheet::Stage;
+/// so the template has no rail to pull them apart.
+const PAGE: Template = Template::Figure;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -34,10 +34,10 @@ pub static META: Meta = Meta {
         "Burrows–Wheeler · one letter at a time",
     ),
     tagline: Phrase::new(
-        "数出现次数，可以一次都不读原文",
-        "Occurrences counted without reading the text",
+        "出现次数即区间宽度，全程不必读原文",
+        "An occurrence count is an interval width, read without touching the text",
     ),
-    sheet: SHEET,
+    template: PAGE,
     category: crate::scene::Category::Pairwise,
     aliases: &["bwt", "fm", "fm-index", "burrows-wheeler"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
@@ -69,20 +69,20 @@ const TIMES: Phrase = Phrase::new("次", "times");
 
 /// The question the screen answers, said before any letter is read.
 const OPENING: Phrase = Phrase::new(
-    "问：GATTA 在这 12 个字母里出现两次——不逐位比原文，靠什么数出来？",
-    "Q: GATTA occurs twice in these 12 letters. How is it counted without comparing the text?",
+    "GATTA 在这 12 个字母里出现两次；不逐位读原文，怎么数出来？",
+    "GATTA occurs twice in these twelve letters; how is it counted without reading the text?",
 );
 const HANDOUT_1: Phrase = Phrase::new(
-    "把一条序列定位到基因组上，要么逐位比，要么先建索引。k 元组索引按 k 元组建表：一格一个 k-mer，能查的长度被 k 定死，表本身又是第二份数据。",
-    "Locating a sequence on a genome is either a scan or an index. A k-mer index keeps one entry per k-mer: the length that can be looked up is fixed by k, and the table is a second copy of the data.",
+    "把一条序列定位到基因组上，可以逐位比较，也可以先建索引。k-mer 索引按 k-mer 建表：一个 k-mer 一格，可查长度由 k 固定，索引本身又是第二份数据。",
+    "Locating a sequence in a genome can be done by comparing base by base, or by building an index first. A k-mer index has one entry per k-mer: the searchable length is fixed by k, and the index is a second copy of the data.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "换个做法：把原文的每种轮转排好序，只留最后一列。排好的行按前缀成段，于是「出现几次」变成「这段有多宽」。",
-    "Instead, write out every rotation, sort them, keep the last column. Sorted rows group by prefix, so occurrences become the width of one band.",
+    "BWT 换一种索引：把原文的所有轮转排序，只保留最后一列。排序后前缀相同的行相邻，于是出现几次变成区间有多宽。",
+    "The BWT is another index: sort every rotation of the text and keep only the last column. Rows with a common prefix end up adjacent, so how often something occurs becomes how wide an interval is.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "模式从右往左读，一个字母切一次区间：数末列里「到上界有几个它、到下界有几个它」，两个数就是新上下界。全程不读原文，这一列还能反推原文。",
-    "Read the pattern right to left; each letter cuts the band: count it above the band's two edges in the last column, and those counts become the new edges. The text is never read - the column rebuilds it.",
+    "模式从右向左读，每读一个字母缩窄一次区间：以末列中小于该字母的字符数为起点，加上区间内该字母此前出现的次数，得到新的上下界。全程不访问原文；逆变换可由这一列还原原文。",
+    "The pattern is read right to left and each letter narrows the interval: the count of smaller letters in the last column, plus that letter's occurrences inside the old interval, gives the new bounds. The text itself is never touched, and the same column can be inverted back to it.",
 );
 
 /// Marks one cell of the square.
@@ -150,7 +150,7 @@ impl Board {
     /// pinning it to the left edge would leave one huge empty margin instead of
     /// two small ones.
     pub fn compute(frame: &Frame, rows: usize) -> Self {
-        let canvas = frame.canvas;
+        let canvas = frame.main;
         let span = rows as f32;
         // Two label columns to the left, and a cell of air under the square for
         // its caption.
@@ -268,7 +268,7 @@ impl State {
         let square = Index::build(entry.text);
         let search = square.search(entry.pattern);
         let window = Vec2::new(1600.0, 900.0);
-        let board = Board::compute(&Frame::of(window, SHEET), square.len());
+        let board = Board::compute(&Frame::of(window, PAGE), square.len());
         Self {
             index,
             square,
@@ -289,7 +289,7 @@ impl State {
         let entry = self.example();
         self.square = Index::build(entry.text);
         self.search = self.square.search(entry.pattern);
-        self.board = Board::compute(&Frame::of(self.window, SHEET), self.square.len());
+        self.board = Board::compute(&Frame::of(self.window, PAGE), self.square.len());
         self.revision += 1;
     }
 
@@ -466,6 +466,14 @@ impl Driver for State {
         self.revision
     }
 
+    fn example_count(&self) -> usize {
+        bwt::EXAMPLES.len()
+    }
+
+    fn example_index(&self) -> usize {
+        self.index
+    }
+
     fn next_example(&mut self) {
         self.index = (self.index + 1) % bwt::EXAMPLES.len();
         self.rebuild();
@@ -482,7 +490,7 @@ impl Driver for State {
 
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.window = ctx.window;
-        self.board = Board::compute(&Frame::of(self.window, SHEET), self.square.len());
+        self.board = Board::compute(&Frame::of(self.window, PAGE), self.square.len());
         draw(ctx, self);
     }
 
@@ -843,9 +851,9 @@ mod tests {
 
     #[test]
     fn the_square_and_its_panel_fit_the_canvas() {
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
         let board = Board::compute(&frame, 13);
-        let canvas = frame.canvas;
+        let canvas = frame.main;
         // Two number columns left of the square, then the square, then the
         // panel: the whole figure has to sit inside the canvas.
         assert!(

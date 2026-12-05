@@ -24,7 +24,7 @@ use helixplay_core::sketch::{Convert, K, SCALES, STRANDS, Side, Trace, WINDOWS};
 use helixsvg::Anchor;
 
 use crate::cli::Options;
-use crate::layout::{Frame, Sheet};
+use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
 use crate::scene::{
@@ -34,7 +34,7 @@ use crate::textgfx::{self, Face, Run};
 use crate::theme;
 
 /// Four acts on one axis, with nothing under them but the narration: a stage.
-const SHEET: Sheet = Sheet::Stage;
+const PAGE: Template = Template::Figure;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -45,27 +45,27 @@ pub static META: Meta = Meta {
         "排不完的表，就只比一小撮 k-mer",
         "When the table is too big, compare a sample of k-mers",
     ),
-    sheet: SHEET,
+    template: PAGE,
     category: Category::Phylogeny,
     aliases: &["sketch", "mash", "jaccard", "ani", "fracminhash", "dist"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3, HANDOUT_4],
 };
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "两台笔记本上比几千个基因组，凭什么几秒钟就出距离矩阵？因为这一屏根本不比对：它只数两边共有多少个 k-mer。",
-    "How does a laptop order thousands of genomes in seconds? Because this screen never aligns anything: it only counts how many k-mers the two sides share.",
+    "在两台笔记本上比较数千个基因组，能在数秒内得到距离矩阵，原因是这里不做比对，只统计两边共有多少个 k-mer。",
+    "Comparing thousands of genomes on two laptops in seconds works because nothing here aligns at all: it counts the k-mers the two sides share.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "最顺手的错读法是把重合度当相似度：两边各留一半，就以为碱基只对了一半。可一个 k-mer 有十二个字，攒够十二个字全对才算一次重合。",
-    "The easy mistake reads the overlap as the identity: half the sets shared, so half the bases must agree. But a k-mer is twelve letters, and only twelve agreeing letters count as one hit.",
+    "常见的误读是把重合度当作相似度：两边各留一半，便以为碱基只有一半相同。但一个 k-mer 含十二个碱基；若每个碱基一致的概率是 s，整个 k-mer 全对只有 s 的十二次方。",
+    "The common misreading takes the shared fraction as sequence identity: half the k-mers shared, so half the bases alike. But a k-mer holds twelve bases; if each base agrees with probability s, the whole k-mer agrees only with probability s to the twelfth.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "整条切出 289 个 k-mer，全比一遍也不算贵。贵的是几百万条序列两两相比，所以只留哈希值最小的一小撮——两边用同一道阈值，留下的集合才可比。",
-    "A strand gives 289 k-mers, and comparing them all is cheap; comparing millions of strands pairwise is not. So keep the k-mers below a hash threshold — the same threshold on both sides, or the samples mean nothing.",
+    "整条序列可切出 289 个 k-mer，全部比较并不昂贵；昂贵的是数百万条序列的两两比较。因此只保留哈希值最小的一小部分——两边使用同一阈值，保留的集合才可比。",
+    "One sequence yields 289 k-mers and comparing them all is cheap; comparing millions of sequences pairwise is not. So only the smallest hashes are kept, and both sides must use the same threshold for the sets to be comparable.",
 );
 const HANDOUT_4: Phrase = Phrase::new(
-    "先猜一个数：两条序列的 k-mer 只有一半重合，碱基相似度是多少？不是 50%。控制条右端的阈值往左拖，抽的点越少，读出来的数越跳。",
-    "Guess before reading on: if the two k-mer sets share exactly half, how similar are the bases? Not fifty percent. Drag the threshold at the right end of the bar to the left, and the fewer points left, the more the number jumps.",
+    "两条序列的 k-mer 只有一半重合时，碱基相似度并非 50%。把控制条右端的阈值向左拖，保留的点越少，估计值波动越大。",
+    "Half the k-mers shared does not mean 50% identity. Drag the threshold on the right of the dial to the left: fewer sketches kept, wider the spread of the estimate.",
 );
 
 const OPENING: Phrase = Phrase::new(
@@ -138,7 +138,7 @@ impl State {
     pub fn new(_options: &Options) -> Self {
         Self {
             trace: Trace::build(),
-            layout: Layout::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET)),
+            layout: Layout::compute(&Frame::of(Vec2::new(1600.0, 900.0), PAGE)),
             revision: 0,
         }
     }
@@ -359,7 +359,7 @@ impl Driver for State {
     }
 
     fn build(&mut self, ctx: &mut BuildCtx) {
-        self.layout = Layout::compute(&Frame::of(ctx.window, SHEET));
+        self.layout = Layout::compute(&Frame::of(ctx.window, PAGE));
         render(ctx, self.layout, &self.trace);
         self.revision += 1;
     }
@@ -1402,7 +1402,7 @@ mod tests {
 
     #[test]
     fn the_drawing_fits_between_the_gutters() {
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
         let layout = Layout::compute(&frame);
         // The strips run from the page's left edge to its right edge, like
         // every other screen's picture.
@@ -1410,23 +1410,23 @@ mod tests {
         assert!((layout.right - frame.safe.max.x).abs() < 1e-4);
         let corner = layout.cell_at(2, 2);
         assert!(corner.x + layout.cell.x / 2.0 < layout.right);
-        assert!(corner.y - layout.cell.y / 2.0 > frame.canvas.min.y);
+        assert!(corner.y - layout.cell.y / 2.0 > frame.main.min.y);
     }
 
     /// All four acts share one span: the hash axis, the conversion chain and
     /// the matrix never run past the strips.
     #[test]
     fn every_act_stays_inside_the_page() {
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
         let layout = Layout::compute(&frame);
-        assert!(layout.quantile_x(0.0) >= frame.canvas.min.x);
-        assert!(layout.quantile_x(1.0) <= frame.canvas.max.x);
+        assert!(layout.quantile_x(0.0) >= frame.main.min.x);
+        assert!(layout.quantile_x(1.0) <= frame.main.max.x);
         for index in 0..4 {
             let at = layout.block_at(index);
             assert!(at.x > layout.left && at.x < layout.right);
         }
-        assert!(layout.cloud + 90.0 < frame.canvas.max.y);
-        assert!(layout.cloud - 104.0 - 8.0 > frame.canvas.min.y);
+        assert!(layout.cloud + 90.0 < frame.main.max.y);
+        assert!(layout.cloud - 104.0 - 8.0 > frame.main.min.y);
     }
 
     #[test]

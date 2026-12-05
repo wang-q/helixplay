@@ -19,7 +19,7 @@ use helixplay_core::matrix::{
 use helixsvg::Anchor;
 
 use crate::cli::Options;
-use crate::layout::{Frame, Sheet};
+use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Phrase};
 use crate::scene::{
     BuildCtx, Category, Demo, Driver, Knob, Meta, Phase, Scene, ViewMarker,
@@ -30,7 +30,7 @@ use crate::theme;
 /// The grid is 23 cells tall and takes the screen's whole height; the readout
 /// beside it is what five of those cells are worth. One picture with its
 /// figures, not a table and a panel, so a stage.
-const SHEET: Sheet = Sheet::Stage;
+const PAGE: Template = Template::Figure;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -41,10 +41,10 @@ pub static META: Meta = Meta {
         "Substitution matrix · a score per cell",
     ),
     tagline: Phrase::new(
-        "R 换 K 只掉一点分，换 W 就废了——表把这件事实写成数字",
-        "R for K costs little, R for W costs everything: the table says how much",
+        "替换的代价由统计得到：R/K 得正分，C/W 得负分",
+        "Substitution costs are counted: R/K scores positive, C/W negative",
     ),
-    sheet: SHEET,
+    template: PAGE,
     category: Category::Pairwise,
     aliases: &["matrix", "pam", "pam250", "substitution"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
@@ -72,21 +72,21 @@ const PROMPT: Phrase = Phrase::new(
 
 /// Closing line under the ledger.
 const CAPTION: Phrase = Phrase::new(
-    "这条比对是表挑出来的；怎么填表是比对屏的事",
+    "这条比对是表挑出来的；怎么填表是比对那一节的事",
     "the table chose this alignment; filling the grid is the align screen's job",
 );
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "同一条比对，统一打分只认「相同 +1、不同 -1」。可 R 换 K，两者都是碱性，蛋白照样干活；换成 W 就废了。表把它写成数字：R/K +3，C/W -8。",
-    "Under flat scoring every difference costs the same. Yet R for K keeps the charge and the protein still works, while R for W breaks it. The table says how much: R/K +3, C/W -8.",
+    "同一条比对，也可以一律记相同 +1、不同 -1。但 R 换成 K 时两者都是碱性氨基酸，蛋白功能往往不受影响；换成 W 则多半失活。打分表把这一事实写成数字：R/K 为 +3，C/W 为 -8。",
+    "Score the same alignment with +1 for identical and -1 for different, reading the letters alone. R to K swaps one basic residue for another and the protein usually still works; R to W usually does not. A scoring matrix writes that down: R/K is +3, C/W is -8.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "最省事的错办法：只看相同不同。它会把这屏那条比对记成 -3 分，而表给出 14 分——差别全在「不同但它们是一类」的格子上，统一打分把这类换法一并罚了。",
-    "The obvious wrong move is to score equality alone. It rates this alignment -3 where the table gives 14; the difference sits in the cells that hold two different residues of one family, which flat scoring punishes anyway.",
+    "只看相同与不同会出错：它把这里的比对记为 -3 分，而打分表给出 14 分。差别全在不同但同类的格子上，统一打分把这类替换一并罚了。",
+    "Looking only at identical versus different goes wrong: it scores this alignment at -3, where the matrix gives 14. The difference lies in the cells for different-but-similar pairs, which a flat score punishes alike.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "同一张网格：最后一行和最后一列都是空位，对角线永远是这一行最大的数。比对屏里每个格子都从这里查一次，分就是这些格子加起来。表是数出来的——怎么数，下一屏。",
-    "One grid for everything: the last row and column hold the gap, and the diagonal tops its row. Every cell of the align table reads one of these and the score is their sum. The table was counted; the next screen counts it.",
+    "同一张网格：最后一行与最后一列是空位，对角线恒为该行最大值。比对一节每格都查一次表，总分即这些格子之和。表中的数由统计得到，方法见下一节。",
+    "The same grid: the last row and column are gaps, and the diagonal is always the largest entry in its row. Every cell of an alignment looks the table up once, and the score is their sum. The numbers are counted, not chosen; how, on the next screen.",
 );
 
 /// Which peptide pair is open, read off which price list.
@@ -107,7 +107,7 @@ impl State {
         let trace = matrix::EXAMPLES[0].trace(table);
         let window = Vec2::new(1600.0, 900.0);
         let layout =
-            MatrixLayout::compute(&Frame::of(window, SHEET), trace.lookups.len());
+            MatrixLayout::compute(&Frame::of(window, PAGE), trace.lookups.len());
         Self {
             index: 0,
             table,
@@ -224,6 +224,14 @@ impl Driver for State {
         self.revision
     }
 
+    fn example_count(&self) -> usize {
+        matrix::EXAMPLES.len()
+    }
+
+    fn example_index(&self) -> usize {
+        self.index
+    }
+
     fn next_example(&mut self) {
         self.index = (self.index + 1) % matrix::EXAMPLES.len();
         self.reread();
@@ -264,7 +272,7 @@ impl Driver for State {
 
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.layout = MatrixLayout::compute(
-            &Frame::of(ctx.window, SHEET),
+            &Frame::of(ctx.window, PAGE),
             self.trace.lookups.len(),
         );
         render(ctx, &self.trace, self.table, self.layout);
@@ -347,7 +355,7 @@ impl MatrixLayout {
     /// stretched beside a grid three times its height; its three lines at the
     /// foot take the frame's, where every other screen puts them.
     pub fn compute(frame: &Frame, columns: usize) -> Self {
-        let canvas = frame.canvas;
+        let canvas = frame.main;
         let cell = ((canvas.height() - 18.0) / BLOCK as f32).clamp(12.0, 26.0);
         let origin = Vec2::new(frame.left(), canvas.max.y - 9.0);
         let panel_x = origin.x + BLOCK as f32 * cell + PANEL_GAP;
@@ -744,7 +752,7 @@ mod tests {
     }
 
     fn frame() -> Frame {
-        Frame::of(Vec2::new(1600.0, 900.0), SHEET)
+        Frame::of(Vec2::new(1600.0, 900.0), PAGE)
     }
 
     #[test]
@@ -753,14 +761,14 @@ mod tests {
         let layout = MatrixLayout::compute(&frame, 5);
         let top = layout.origin.y;
         let bottom = top - BLOCK as f32 * layout.cell;
-        assert!((top - (frame.canvas.max.y - 9.0)).abs() < 1e-4, "{top}");
-        assert!(bottom >= frame.canvas.min.y, "{bottom}");
+        assert!((top - (frame.main.max.y - 9.0)).abs() < 1e-4, "{top}");
+        assert!(bottom >= frame.main.min.y, "{bottom}");
         assert!((layout.origin.x - frame.left()).abs() < 1e-4);
         // The readout starts past the block, and its middle sits on the
         // canvas's middle rather than being stretched beside a taller grid.
         assert!(layout.panel_x > layout.origin.x + BLOCK as f32 * layout.cell);
-        assert!((layout.score_y - (frame.canvas.center().y - 10.0)).abs() < 1e-4);
-        assert!(layout.read_y < frame.canvas.max.y, "{}", layout.read_y);
+        assert!((layout.score_y - (frame.main.center().y - 10.0)).abs() < 1e-4);
+        assert!(layout.read_y < frame.main.max.y, "{}", layout.read_y);
     }
 
     #[test]

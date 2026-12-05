@@ -19,13 +19,15 @@ use helixplay_core::codon::{Base, Codon, Group, codon_count, spans};
 
 use crate::cli::Options;
 use crate::figure::Style;
-use crate::layout::{Frame, Sheet};
+use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Phrase};
 use crate::scene::{BuildCtx, Demo, Driver, Knob, Meta, Phase, Scene, ViewMarker};
 use crate::theme;
 
 /// A wheel and the key beside it, sized against the frame's canvas.
-const SHEET: Sheet = Sheet::Stage;
+/// One picture, with the key to its colour code read in the band the wheel
+/// leaves on its left. The wheel is the whole answer; the key annotates it.
+const PAGE: Template = Template::Figure;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -39,7 +41,7 @@ pub static META: Meta = Meta {
         "三个碱基决定一个氨基酸：从内圈读到外圈",
         "Three bases pick one amino acid: read inwards out",
     ),
-    sheet: SHEET,
+    template: PAGE,
     category: crate::scene::Category::GeneticCode,
     aliases: &["codon", "genetic-code", "code"],
     handout: &[HANDOUT_1, HANDOUT_2],
@@ -114,12 +116,12 @@ const START_NOTE: Phrase = Phrase::new("同时是起始密码子", "also the sta
 const STOP_NOTE: Phrase = Phrase::new("翻译在这里结束", "translation ends here");
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "这一屏不计算，只查表：三个碱基有 64 种，61 个编码氨基酸、3 个终止；两个只有 16 种，不够用。颜色按性质分，左边那排色标就是图例。",
-    "Nothing is computed here, only looked up. Two bases give 16 combinations, not the 20 amino acids; three give 64 - 61 name one, 3 are stop. Colour is the chemical family — the swatches on the left are the key.",
+    "本节不计算，只查表：三个碱基有 64 种组合，其中 61 个编码氨基酸、3 个为终止；两个碱基只有 16 种，不足以编码 20 种氨基酸。颜色按侧链性质划分，左侧色标即图例。",
+    "This screen computes nothing, it looks things up: three bases give 64 triplets, 61 of them coding and 3 stop; two bases give only 16, too few for 20 amino acids. Colours follow side-chain class, and the strip on the left is the legend.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "暖色扇区是当前密码子。多数氨基酸有好几个密码子，第三位变了往往还是它：AUU 换成 AUC 仍是 Ile；但 AUG 换成 AUA 就不是了。点那一圈试试。",
-    "The warm wedge is the current codon. Most amino acids have several codons, and changing the third base often keeps the same one: AUU to AUC is still Ile — but AUG to AUA is not. Click that ring.",
+    "暖色扇区为当前密码子。同一氨基酸常由多个密码子编码，第三位改变往往仍编码同一氨基酸：AUU 与 AUC 均为 Ile；AUG 为 Met，换成 AUA 则为 Ile。",
+    "The warm sector is the current codon. One amino acid is often encoded by several codons, and a change in the third base frequently keeps it: AUU and AUC are both Ile, while AUG is Met and AUA is Ile.",
 );
 
 /// Codon-wheel state: the triplet being read and the wheel geometry.
@@ -307,6 +309,16 @@ impl Driver for State {
         self.revision
     }
 
+    /// `E` walks the code wheel one triplet at a time, so the counter counts
+    /// triplets — 64 of them, in the wheel's own order.
+    fn example_count(&self) -> usize {
+        Codon::ALL.len()
+    }
+
+    fn example_index(&self) -> usize {
+        self.codon.index()
+    }
+
     fn next_example(&mut self) {
         let next = self.codon.stepped(1);
         self.set_codon(next);
@@ -335,7 +347,7 @@ impl Driver for State {
     }
 
     fn build(&mut self, ctx: &mut BuildCtx) {
-        let frame = Frame::of(ctx.window, SHEET);
+        let frame = Frame::of(ctx.window, PAGE);
         self.wheel = Wheel::compute(&frame);
         render(
             ctx.commands,
@@ -442,20 +454,20 @@ pub struct Wheel {
 
 impl Default for Wheel {
     fn default() -> Self {
-        Self::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET))
+        Self::compute(&Frame::of(Vec2::new(1600.0, 900.0), PAGE))
     }
 }
 
 impl Wheel {
     /// Fits the largest wheel that clears the title block and the transport
-    /// bar — that is, the largest circle the frame's canvas holds.
+    /// bar — that is, the largest circle the frame's picture slot holds.
     pub fn compute(frame: &Frame) -> Self {
-        let canvas = frame.canvas;
-        let radius = (canvas.width() * 0.5)
-            .min(canvas.height() * 0.5)
+        let slot = frame.main;
+        let radius = (slot.width() * 0.5)
+            .min(slot.height() * 0.5)
             .clamp(110.0, 400.0);
         Self {
-            center: canvas.center(),
+            center: slot.center(),
             radius,
         }
     }
@@ -558,8 +570,9 @@ impl Wheel {
 
 /// Where the side-chain colour key sits.
 ///
-/// The key fills the band the wheel already reserves on its left, so it costs
-/// no width: the layout only has to keep it off the circle.
+/// The key fills the narrow left column: its own slot, not a band the wheel
+/// was made to leave free. The heading sits above the swatches, the rows run
+/// down from it, and the whole block is centred on the wheel's waist.
 #[derive(Clone, Copy, Debug)]
 pub struct Key {
     /// Left edge of the swatch column.
@@ -569,10 +582,10 @@ pub struct Key {
 }
 
 impl Key {
-    /// Places the key left of the wheel, inside the canvas.
+    /// Places the key left of the wheel, inside the picture.
     pub fn compute(frame: &Frame, wheel: &Wheel) -> Self {
         let edge = wheel.center.x - wheel.radius - KEY_CLEAR;
-        let left = (edge - KEY_WIDTH).max(frame.canvas.min.x + 16.0);
+        let left = (edge - KEY_WIDTH).max(frame.main.min.x + 16.0);
         let rows = (LEGEND.len() + 1) as f32;
         Self {
             left,
@@ -624,7 +637,7 @@ mod wheel_tests {
     use super::*;
 
     fn wheel() -> Wheel {
-        Wheel::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET))
+        Wheel::compute(&Frame::of(Vec2::new(1600.0, 900.0), PAGE))
     }
 
     #[test]
@@ -656,15 +669,12 @@ mod wheel_tests {
     }
 
     #[test]
-    fn the_key_sits_left_of_the_wheel_inside_the_window() {
+    fn the_key_sits_left_of_the_wheel_inside_the_picture() {
         for size in [Vec2::new(1600.0, 900.0), Vec2::new(1000.0, 620.0)] {
-            let frame = Frame::of(size, SHEET);
+            let frame = Frame::of(size, PAGE);
             let wheel = Wheel::compute(&frame);
             let key = Key::compute(&frame, &wheel);
-            assert!(
-                key.left >= frame.canvas.min.x,
-                "{size:?}: off the left edge"
-            );
+            assert!(key.left >= frame.main.min.x, "{size:?}: off the left edge");
             assert!(
                 key.left + KEY_WIDTH <= wheel.center.x - wheel.radius,
                 "{size:?}: reaches into the wheel"
@@ -747,8 +757,8 @@ mod wheel_tests {
 
     #[test]
     fn a_smaller_window_shrinks_the_wheel_without_clamping_to_nothing() {
-        let big = Wheel::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET));
-        let small = Wheel::compute(&Frame::of(Vec2::new(1280.0, 720.0), SHEET));
+        let big = Wheel::compute(&Frame::of(Vec2::new(1600.0, 900.0), PAGE));
+        let small = Wheel::compute(&Frame::of(Vec2::new(1280.0, 720.0), PAGE));
         assert!(small.radius < big.radius);
         assert!(small.radius >= 110.0);
     }
@@ -1109,7 +1119,7 @@ mod draw_tests {
     use helixplay_core::codon::AminoAcid;
 
     fn wheel() -> Wheel {
-        Wheel::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET))
+        Wheel::compute(&Frame::of(Vec2::new(1600.0, 900.0), PAGE))
     }
 
     /// Blocks of the amino-acid band for one family, as `(first slot, len)`.

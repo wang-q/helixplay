@@ -13,7 +13,7 @@ use helixplay_core::rna::{
 };
 
 use crate::cli::Options;
-use crate::layout::{Frame, Sheet};
+use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Demo, Driver, Knob, Meta, Phase, Scene, ViewMarker};
@@ -23,7 +23,7 @@ use helixsvg::Anchor;
 
 /// A base row with the arcs over it, and the three readings are the frame's
 /// three footer lines.
-const SHEET: Sheet = Sheet::Stage;
+const PAGE: Template = Template::FigureCaption;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -37,7 +37,7 @@ pub static META: Meta = Meta {
         "一条序列自己配自己：最多几对，或者最省多少能量",
         "The most pairs one sequence can form with itself, or the lowest energy",
     ),
-    sheet: SHEET,
+    template: PAGE,
     category: crate::scene::Category::Multiple,
     aliases: &["rna", "fold", "folding", "nussinov", "structure", "energy"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3, HANDOUT_4],
@@ -57,13 +57,13 @@ const SETTLED: Phrase = Phrase::new("已定碱基", "settled");
 
 /// The question, asked before any motion: counting.
 const OPENING_PAIRS: Phrase = Phrase::new(
-    "问：这条 RNA 自己会折成什么样？答案是最多能配成几对，而且弧线不许相交",
-    "Q: what does this RNA fold into? The answer is the most pairs it can form, with no arcs crossing",
+    "这条 RNA 自己会折成什么样？答案是配成最多对，且弧线不许相交",
+    "How does this RNA fold? The most pairs, with no arcs crossing",
 );
 /// The question again, this time with a price on every pair.
 const OPENING_ENERGY: Phrase = Phrase::new(
-    "问：同一个问题，但每对都有价——GC -3、AU -2、GU -1，取总能量最低",
-    "Q: the same question with a price on every pair - GC -3, AU -2, GU -1 - so the lowest total wins",
+    "同一个问题，但每对都有价：GC -3、AU -2、GU -1，哪种配法能量最低？",
+    "The same question with a price per pair, GC -3, AU -2, GU -1: which pairing has the lowest energy?",
 );
 /// The whole sequence is solved by counting.
 const TOTAL_PAIRS: Phrase = Phrase::new(
@@ -97,20 +97,20 @@ const TRACE_SKIP: Phrase = Phrase::new(
 );
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "一条 RNA 会自己折起来：配上的碱基连成弧线，弧线不许相交。最省事的错办法是从两头往中间配，一遇到不配的碱基就停了——右手边还有一大段没看。",
-    "An RNA folds on itself: paired bases are joined by arcs, and arcs may not cross. The obvious wrong move is to pair inwards from both ends and stop at the first mismatch, leaving half the sequence unread.",
+    "一条 RNA 会自身折叠：配对的碱基连成弧线，弧线不得相交。最直接的做法是从两端向中间配对，遇到不能配对的碱基即停止，右端往往还有一大段未被考虑。",
+    "An RNA folds on itself: paired bases form arcs, and the arcs may not cross. The direct approach pairs from both ends inwards and stops at the first base that will not pair, leaving a long stretch on the right unexamined.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "E(i,j) 问 i 到 j 最多几对：j 不配就抄 E(i,j-1)，某个 k 配给 j 就是 E(i,k-1)+1+E(k+1,j-1)。按长度从小到大填。",
-    "E(i,j) asks the most pairs inside i..j: either j is unpaired and the answer is E(i,j-1), or some k pairs with j for E(i,k-1)+1+E(k+1,j-1). Fill by increasing length.",
+    "E(i,j) 表示 i 到 j 之间最多能配成多少对：若 j 不配对，取 E(i,j-1)；若 j 与某个 k 配对，取 E(i,k-1) + 1 + E(k+1,j-1)。按区间长度由小到大填表。",
+    "E(i,j) is the most pairs between i and j: if j is unpaired, E(i,j-1); if j pairs with some k, E(i,k-1) + 1 + E(k+1,j-1). Fill the table by increasing interval length.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "按 → 一格：虚线是这次考虑过的每个 k，实线是选中的那个；方框表示 j 干脆不配。环里至少留四个碱基，所以 GGGAAAUCCC 只能配三档，不是四档。",
-    "Press → once: dashed arcs are every k considered, the solid arc is the winner, and a box means j stays unpaired. A hairpin keeps four bases in its loop, so GGGAAAUCCC gets three rungs, not four.",
+    "按 → 逐步查看：虚线为本次考虑过的每个 k，实线为选中的 k；方框表示 j 不参与配对。本模型要求环内至少 4 个碱基，故 GGGAAAUCCC 只能配成 3 对，而非 4 对。",
+    "Step with → to see each k considered as a dashed arc and the chosen one solid; a box means j stays unpaired. This model needs at least four bases in a loop, so GGGAAAUCCC forms three pairs, not four.",
 );
 const HANDOUT_4: Phrase = Phrase::new(
-    "控制条上的「目标」换计分：数对只看能配几对；能量按 GC -3、AU -2、GU -1 求和取最低。同一条序列：数对 4 对，按价 3 对，-9 比 -6 省。",
-    "The goal dial on the bar changes what is scored: counting asks how many pairs fit; pricing sums GC -3, AU -2, GU -1 and takes the lowest total. Same sequence: four pairs counted, three priced, -9 beats -6.",
+    "控制条切换计分方式：数对只计配成几对；能量按 GC -3、AU -2、GU -1 求和取最小值。GGCAAAAGCCUUUU 数对得 4 对（含 G-U），能量只得 3 对 GC，-9 优于 -6。",
+    "The dial switches the objective: maximise pairs, or minimise energy with GC -3, AU -2 and GU -1. GGCAAAAGCCUUUU gives 4 pairs by count, G-U included, but 3 G-C pairs by energy, where -9 beats -6.",
 );
 
 /// The scoring table, as the statistics panel names it.
@@ -290,6 +290,14 @@ impl Driver for State {
         self.revision
     }
 
+    fn example_count(&self) -> usize {
+        rna::EXAMPLES.len()
+    }
+
+    fn example_index(&self) -> usize {
+        self.index
+    }
+
     fn next_example(&mut self) {
         self.index = (self.index + 1) % rna::EXAMPLES.len();
         self.refold();
@@ -317,8 +325,7 @@ impl Driver for State {
     }
 
     fn build(&mut self, ctx: &mut BuildCtx) {
-        self.layout =
-            RnaLayout::compute(&Frame::of(ctx.window, SHEET), self.trace.len());
+        self.layout = RnaLayout::compute(&Frame::of(ctx.window, PAGE), self.trace.len());
         render(ctx, &self.trace, self.layout);
     }
 
@@ -373,7 +380,7 @@ pub struct RnaLayout {
 
 impl Default for RnaLayout {
     fn default() -> Self {
-        Self::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET), 10)
+        Self::compute(&Frame::of(Vec2::new(1600.0, 900.0), PAGE), 10)
     }
 }
 
@@ -386,7 +393,7 @@ impl RnaLayout {
     /// fit between the heading and that first line, which is one free number:
     /// how tall the arcs may stand.
     pub fn compute(frame: &Frame, len: usize) -> Self {
-        let stage = frame.stage;
+        let stage = frame.main;
         let span = (stage.width() * 0.7).max(240.0);
         let advance = (span / len.max(1) as f32).min(MAX_ADVANCE);
         let text = (advance * 0.58).clamp(12.0, 26.0);
@@ -877,13 +884,13 @@ mod tests {
 
     #[test]
     fn the_row_stays_inside_the_window() {
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
         for len in [10usize, 16, 40] {
             let layout = RnaLayout::compute(&frame, len);
             let first = layout.base_pos(0).x - layout.advance * 0.5;
             let last = layout.base_pos(len - 1).x + layout.advance * 0.5;
-            assert!(first >= frame.canvas.min.x, "{len} runs off the left");
-            assert!(last <= frame.canvas.max.x, "{len} runs off the right");
+            assert!(first >= frame.main.min.x, "{len} runs off the left");
+            assert!(last <= frame.main.max.x, "{len} runs off the right");
             assert!((first + last).abs() < 0.5, "{len} is not centred");
             // The arcs and the numbering both stay between the heading and the
             // first footer line.
@@ -932,7 +939,7 @@ mod tests {
         assert!(RnaLayout::arc_height(MIN_LOOP + 1) >= 80.0);
         // On a screen too short for the widest arc, the cap holds and nesting
         // survives: a wider span still draws outside a narrower one.
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), SHEET);
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
         let tight = RnaLayout::compute(&frame, 40);
         for span in MIN_LOOP..30usize {
             assert!(tight.arc_reach(span) <= tight.arc_reach(span + 1));

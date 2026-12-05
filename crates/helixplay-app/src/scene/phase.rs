@@ -17,7 +17,7 @@ use helixplay_core::phase::{self, Example, PhaseTrace};
 use helixsvg::Anchor;
 
 use crate::cli::Options;
-use crate::layout::{Frame, Sheet};
+use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
@@ -26,7 +26,7 @@ use crate::theme;
 
 /// The site axis on the left, the block list it produces on the right. One
 /// picture across the canvas, and no footer of its own.
-const SHEET: Sheet = Sheet::Stage;
+const PAGE: Template = Template::Figure;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -37,7 +37,7 @@ pub static META: Meta = Meta {
         "定相块能连多长，取决于 read 跨多远",
         "A block reaches as far as the reads do",
     ),
-    sheet: SHEET,
+    template: PAGE,
     category: Category::Variation,
     aliases: &["phase", "phasing", "haplotype", "diploid", "whatshap"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
@@ -57,16 +57,16 @@ const CONFLICTS: Phrase = Phrase::new("冲突", "conflicts");
 const NOTHING_YET: Phrase = Phrase::new("还没连", "nothing joined");
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "每个位点有两份碱基：一条来自父方，一条来自母方。屏幕上看得见两份，看不见哪份和哪份在一条染色体上。",
-    "Every site shows two alleles, one from each parent. What the screen cannot show is which allele sits next to which on a chromosome.",
+    "二倍体每个位点有两份碱基，一份来自父方、一份来自母方。测序只能读出这两份是什么，读不出哪两份在同一条染色体上——而「两个突变是在同一条，还是分在两条」常常正是要问的。",
+    "A diploid site carries two bases, one from each parent. Sequencing reports what the two are, but not which copies share a chromosome — and whether two variants sit on the same copy or on different ones is often exactly the question.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "read 是唯一的线索：一条 read 跨两个位点，说它们同相还是反相。顺着这些关系连下去，一串位点就成了一段定相块。",
-    "Reads are the only clue: a read spanning two sites says whether they are on the same copy. Chain those statements and the sites become one phase block.",
+    "read 是唯一的线索：一条 read 跨过两个杂合位点，就说清了这两处碱基的相——落在同一条上叫同相，分在两条上叫反相。沿这些关系一路连下去，一串位点就成了一个定相块。",
+    "The only clue is the read: one read spanning two heterozygous sites says how their bases are phased — same copy is in phase, different copies are in anti-phase. Chaining such relations ties a run of sites into one phased block.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "没有 read 跨过的地方，两块之间谁先谁后不知道——短读只能拼出碎块。一条 read 与别人说反了，屏上报出来，不硬并。",
-    "Where no read crosses, the two blocks have no knowable order, so short reads leave short blocks. A read that disagrees with the rest is reported, not forced in.",
+    "没有 read 跨越的位置，两个块之间的先后无法确定——短读只能拼出碎块。若一条 read 与其余 read 矛盾，图中会标出，而不强行合并。",
+    "Where no read spans the gap, the order of two blocks is undetermined, and short reads yield only fragments. A read contradicting the others is marked rather than merged by force.",
 );
 
 /// A rectangle whose width or colour the replay changes.
@@ -149,7 +149,7 @@ impl Board {
     /// canvas rather than stopping at the footer's first line — the seven read
     /// lines alone need more than the stage's height.
     pub fn compute(frame: &Frame, sites: usize, reads: usize) -> Self {
-        let canvas = frame.canvas;
+        let canvas = frame.main;
         let head = frame.head;
 
         let label_x = canvas.min.x + LABEL_INSET;
@@ -247,7 +247,7 @@ impl State {
         let window = Vec2::new(1600.0, 900.0);
         let example = phase::EXAMPLES[index];
         let board = Board::compute(
-            &Frame::of(window, SHEET),
+            &Frame::of(window, PAGE),
             example.sites.len(),
             example.reads.len(),
         );
@@ -270,7 +270,7 @@ impl State {
         self.trace = phase::trace(self.example());
         let example = self.example();
         self.board = Board::compute(
-            &Frame::of(self.window, SHEET),
+            &Frame::of(self.window, PAGE),
             example.sites.len(),
             example.reads.len(),
         );
@@ -434,6 +434,14 @@ impl Driver for State {
         self.revision
     }
 
+    fn example_count(&self) -> usize {
+        phase::EXAMPLES.len()
+    }
+
+    fn example_index(&self) -> usize {
+        self.index
+    }
+
     fn next_example(&mut self) {
         self.index = (self.index + 1) % phase::EXAMPLES.len();
         self.rebuild();
@@ -452,7 +460,7 @@ impl Driver for State {
         self.window = ctx.window;
         let example = self.example();
         self.board = Board::compute(
-            &Frame::of(self.window, SHEET),
+            &Frame::of(self.window, PAGE),
             example.sites.len(),
             example.reads.len(),
         );
@@ -892,7 +900,7 @@ mod tests {
     }
 
     fn frame() -> Frame {
-        Frame::of(Vec2::new(1600.0, 900.0), SHEET)
+        Frame::of(Vec2::new(1600.0, 900.0), PAGE)
     }
 
     fn board(example: &Example) -> Board {
@@ -913,7 +921,7 @@ mod tests {
 
     #[test]
     fn every_row_hangs_inside_the_canvas() {
-        let canvas = frame().canvas;
+        let canvas = frame().main;
         for example in phase::EXAMPLES {
             let board = board(example);
             // The haplotype cells, the axis and the strips are a fixed block at

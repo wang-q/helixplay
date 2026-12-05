@@ -10,7 +10,7 @@ use helixplay_core::tour::{EXAMPLES, TourFrom, TourTrace};
 use helixsvg::Anchor;
 
 use crate::cli::Options;
-use crate::layout::{Frame, Sheet};
+use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Demo, Driver, Meta, Phase, Scene, ViewMarker};
@@ -18,7 +18,7 @@ use crate::textgfx::{self, Face, Run};
 use crate::theme;
 
 /// The grid is the picture: it takes the whole canvas.
-const SHEET: Sheet = Sheet::Stage;
+const PAGE: Template = Template::Figure;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -26,10 +26,10 @@ pub static META: Meta = Meta {
     name: Phrase::new("曼哈顿游客", "Manhattan tourist"),
     subtitle: Phrase::new("曼哈顿游客 · 取最大", "Manhattan tourist · max path"),
     tagline: Phrase::new(
-        "网格上的最长路：贪心只顾眼前，会看走眼",
-        "Longest path on a grid: greedy looks one street ahead",
+        "网格上的最长路：贪心只比较相邻一步",
+        "Longest path on a grid: greedy compares one step at a time",
     ),
-    sheet: crate::layout::Sheet::Stage,
+    template: crate::layout::Template::Figure,
     category: crate::scene::Category::Basics,
     aliases: &["tour", "mtp", "manhattan"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
@@ -56,8 +56,8 @@ const START: Phrase = Phrase::new(
 );
 /// The question the screen answers, said before any vertex is scored.
 const OPENING: Phrase = Phrase::new(
-    "每个路口最多能捡多少？只看上面和左边两个来源",
-    "Most you can collect at each corner? Two sources only: above and left",
+    "每个路口最多能捡多少？只取决于上方与左方两个来源",
+    "The most collectable at each corner? It depends only on the two neighbours above and left",
 );
 /// Closing sentence.
 const DONE: Phrase = Phrase::new(
@@ -66,18 +66,18 @@ const DONE: Phrase = Phrase::new(
 );
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "从左上走到右下，只准向东或向南。格子里不是最短距离，是走到这里最多能捡多少：S[i][j] = max( 上邻 + 南街, 左邻 + 东街 )。",
-    "Walk from top left to bottom right, east or south only. A box is not the shortest distance but the most you can collect standing there: S[i][j] = max(above + south street, left + east street).",
+    "从左上走到右下，只允许向东或向南。格中的数不是最短距离，而是到达该格时最多能取得多少：S[i][j] = max(上邻 + 南向街道, 左邻 + 东向街道)。",
+    "Walk from the top left to the bottom right, east or south only. The number in a cell is not a shortest distance but the most that can be collected on the way: S[i][j] = max(above + south street, left + east street).",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "暖色实线是回溯出的最优路线，红色虚线是贪心——每一步只挑眼前更宽的那条街。先猜贪心能拿几分，再按 → 走到头：它在起点拿走 8，就再没机会捡下面两个 5。",
-    "The solid warm line is the best route, the dashed red one greedy — each step takes the wider street right there. Guess greedy's score, then press → to the end: it takes 8 at the start and never reaches the two 5s below.",
+    "暖色实线为回溯得到的最优路径，红色虚线为贪心路径——每步只选当前较大的街道。贪心在起点取得 8 分，此后无法再取得下方的两个 5。",
+    "The warm line is the traceback of the optimum; the red dashed line is greedy, which takes the larger street at each step. Greedy collects 8 at the start and never reaches the two 5s below.",
 );
 
 /// Where the same grid shows up again, so three screens read as one idea.
 const HANDOUT_3: Phrase = Phrase::new(
-    "这张网格会再出现两次：编辑距离和比对把边上的数换成 +1 或 −1，网格和走法完全一样。",
-    "This grid comes back twice: edit distance and alignment swap the weights for +1 and -1, and keep the grid and the moves exactly as they are.",
+    "这张网格在后续出现两次：编辑距离与序列比对把边上的数字换成 +1 或 -1，网格与走法不变。",
+    "The same grid returns twice: edit distance and alignment replace the street numbers with +1 and -1, and the grid and the walks are unchanged.",
 );
 
 /// Tourist state: which grid, its trace, and where the grid sits.
@@ -227,6 +227,14 @@ impl Driver for State {
         self.revision
     }
 
+    fn example_count(&self) -> usize {
+        EXAMPLES.len()
+    }
+
+    fn example_index(&self) -> usize {
+        self.index
+    }
+
     fn next_example(&mut self) {
         self.index = (self.index + 1) % EXAMPLES.len();
         self.rebuild();
@@ -243,7 +251,7 @@ impl Driver for State {
 
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.layout = TourLayout::compute(
-            &Frame::of(ctx.window, SHEET),
+            &Frame::of(ctx.window, PAGE),
             self.trace.rows,
             self.trace.cols,
         );
@@ -270,7 +278,7 @@ pub struct TourLayout {
 
 impl Default for TourLayout {
     fn default() -> Self {
-        Self::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET), 3, 3)
+        Self::compute(&Frame::of(Vec2::new(1600.0, 900.0), PAGE), 3, 3)
     }
 }
 
@@ -280,7 +288,7 @@ impl TourLayout {
     /// `step` is capped by the canvas — width as well as height, with room under
     /// the last row for its street weights — so the whole grid stays inside it.
     pub fn compute(frame: &Frame, rows: usize, cols: usize) -> Self {
-        let canvas = frame.canvas;
+        let canvas = frame.main;
         let rows = rows.max(1);
         let cols = cols.max(1);
         let step = (canvas.width() / (cols - 1).max(1) as f32)
@@ -647,7 +655,7 @@ mod tests {
     }
 
     fn frame() -> Frame {
-        Frame::of(Vec2::new(1600.0, 900.0), SHEET)
+        Frame::of(Vec2::new(1600.0, 900.0), PAGE)
     }
 
     #[test]
@@ -661,10 +669,10 @@ mod tests {
             let left = layout.vertex(0, 0).x - half;
             let right = layout.vertex(0, cols - 1).x + half;
             let case = format!("{rows}x{cols}");
-            assert!(top <= frame.canvas.max.y, "{case} top {top}");
-            assert!(bottom >= frame.canvas.min.y, "{case} bottom {bottom}");
-            assert!(left >= frame.canvas.min.x, "{case} left {left}");
-            assert!(right <= frame.canvas.max.x, "{case} right {right}");
+            assert!(top <= frame.main.max.y, "{case} top {top}");
+            assert!(bottom >= frame.main.min.y, "{case} bottom {bottom}");
+            assert!(left >= frame.main.min.x, "{case} left {left}");
+            assert!(right <= frame.main.max.x, "{case} right {right}");
             assert!(layout.step >= 64.0, "{case} step {}", layout.step);
         }
     }

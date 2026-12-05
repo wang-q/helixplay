@@ -25,7 +25,7 @@ use helixplay_core::lambda::{
 use helixsvg::Anchor;
 
 use crate::cli::Options;
-use crate::layout::{Frame, Sheet};
+use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
@@ -38,26 +38,26 @@ pub static META: Meta = Meta {
     name: Phrase::new("λ 从哪来", "Where lambda comes from"),
     subtitle: Phrase::new("一张表能不能用", "whether a table is usable"),
     tagline: Phrase::new(
-        "乘一个正数可以，加一个常数不行",
-        "scaling a table is safe; shifting it is not",
+        "整表同乘一个正数，λ 同比缩放；每格加常数则 λ 不存在",
+        "Scaling the table scales lambda; adding a constant leaves no lambda at all",
     ),
-    sheet: crate::layout::Sheet::Stage,
+    template: PAGE,
     category: Category::Probability,
     aliases: &["lambda", "karlin", "scoring-system", "nats"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
 };
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "显著性那一屏把 λ 当作打分系统的常数，拿来就算 E 值。可这个常数是从表里解出来的：十六格按各自的出现概率加权求和，和等于 1 的那个正根就是 λ。",
-    "The significance screen took lambda as a constant and went straight to the E value. But it is solved out of the table: weight sixteen cells by how often they occur, and the root of that sum reaching one is lambda.",
+    "显著性一节把 lambda 当作打分系统的常数直接使用。它其实由打分表解出：十六格按各自的出现概率加权求和，和函数等于 1 的那个正根即 lambda。这个尺度下，随机比对的平均得分恰为零。",
+    "The significance screen uses lambda as a constant of the scoring system. It is solved from the matrix: weight the sixteen cells by their probabilities, and the positive root where the sum function equals 1 is lambda. At that scale a random alignment averages zero.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "两条看起来无害的改法结果相反。整张表乘一个正数，只是换了单位，λ 跟着除以这个数；给每格加一个常数，期望分数从负变正，曲线再也不回到 1，λ 就没有了。",
-    "Two harmless edits end differently. Scaling the table only changes units, so lambda divides by the same number; adding a constant to every cell makes the expected score positive, the curve never returns to one, and lambda is gone.",
+    "两种看似无害的改动结果相反。整张表乘以一个正数只改变单位，lambda 随之除以该数；每格加上一个常数会使期望分数由负变正，和函数不再回到 1，lambda 不存在。",
+    "Two harmless-looking edits give opposite results. Multiplying the matrix by a positive number changes units only, and lambda divides by it; adding a constant to every cell turns the expected score positive, the sum function never returns to 1, and no lambda exists.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "曲线从 (0, 1) 出发——十六格的概率和是 1——在 0 处的斜率就是期望分数。斜率为负，它先扎下去再回来，回来的地方就是 λ；这张表恰好是 ln 3。",
-    "The curve leaves (0, 1) because the sixteen probabilities sum to one, and its slope there is the expected score. A negative slope means it dips and comes back, and where it comes back is lambda; for this +1/-1 table that is exactly ln 3.",
+    "和函数自 (0, 1) 出发，因为十六格概率之和为 1；在 0 处的斜率为期望分数。斜率为负时函数先下降再回升，回升处即 lambda；此处该值为 ln 3。",
+    "The sum function starts at (0, 1) because the sixteen probabilities sum to 1, and its slope at 0 is the expected score. With a negative slope it dips and rises, and where it returns to 1 is lambda; here that value is ln 3.",
 );
 
 /// Column letters sit above the grid, row letters beside it.
@@ -80,9 +80,9 @@ fn is_match(cell: usize) -> bool {
 }
 
 /// Three blocks across one stage: the grid, the curve it is a slope of, and the
-/// algebra that skips the loop. None of them is a side panel, so the sheet is
+/// algebra that skips the loop. None of them is a side panel, so the template is
 /// a single wide column.
-const SHEET: Sheet = Sheet::Stage;
+const PAGE: Template = Template::FigureCaption;
 
 /// Where the table, the curve, the algebra and the three lines sit.
 #[derive(Clone, Copy)]
@@ -143,9 +143,9 @@ impl Board {
     /// The block hangs from the frame's heading line, and its three parts are
     /// measured off the stage's edges: the grid from the left, the algebra
     /// column from the right, the plot in what is left between them. The three
-    /// lines at the bottom are the sheet's footers, not another set of numbers.
+    /// lines at the bottom are the template's footers, not another set of numbers.
     pub fn compute(frame: &Frame) -> Self {
-        let stage = frame.stage;
+        let stage = frame.main;
         let head_y = frame.head;
         let label_x = stage.min.x;
         let grid_left = label_x + 40.0;
@@ -180,7 +180,7 @@ impl Board {
         }
     }
 
-    /// Baseline of the sheet's heading.
+    /// Baseline of the template's heading.
     pub fn head_line(&self) -> f32 {
         textgfx::baseline_of_middle(self.head_y, Face::Ui, self.text * 1.15)
     }
@@ -312,7 +312,7 @@ impl State {
         let index = 0;
         let trace = lambda::trace(lambda::EXAMPLES[index]);
         let window = Vec2::new(1600.0, 900.0);
-        let board = Board::compute(&Frame::of(window, SHEET));
+        let board = Board::compute(&Frame::of(window, PAGE));
         Self {
             index,
             trace,
@@ -330,7 +330,7 @@ impl State {
     /// Rebuilds the walk after the table changed.
     fn rebuild(&mut self) {
         self.trace = lambda::trace(self.example());
-        self.board = Board::compute(&Frame::of(self.window, SHEET));
+        self.board = Board::compute(&Frame::of(self.window, PAGE));
         self.revision += 1;
     }
 }
@@ -456,6 +456,14 @@ impl Driver for State {
         self.revision
     }
 
+    fn example_count(&self) -> usize {
+        lambda::EXAMPLES.len()
+    }
+
+    fn example_index(&self) -> usize {
+        self.index
+    }
+
     fn next_example(&mut self) {
         self.index = (self.index + 1) % lambda::EXAMPLES.len();
         self.rebuild();
@@ -473,7 +481,7 @@ impl Driver for State {
 
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.window = ctx.window;
-        self.board = Board::compute(&Frame::of(ctx.window, SHEET));
+        self.board = Board::compute(&Frame::of(ctx.window, PAGE));
         draw(ctx, self);
     }
 
@@ -597,7 +605,7 @@ fn strip_text(trace: &lambda::Trace, tick: usize, lang: Lang) -> String {
             Lang::En => "four equally common letters, so every cell weighs a sixteenth and only the score changes".to_owned(),
         },
         Stage::Solve => match lang {
-            Lang::Zh => "f 大于 1 说明 λ 猜大了，把上界挪过来；小于 1 就把下界挪过来".to_owned(),
+            Lang::Zh => "f 大于 1 说明试探值偏高，取上界；小于 1 则取下界".to_owned(),
             Lang::En => "f above one means lambda was too big, so the top comes down; below one the bottom goes up".to_owned(),
         },
         Stage::Report => {
@@ -636,7 +644,7 @@ fn note_text(trace: &lambda::Trace, tick: usize, lang: Lang) -> String {
             ),
         },
         Stage::Solve => match lang {
-            Lang::Zh => "每次对折：区间长度减半，猜的位数多一位".to_owned(),
+            Lang::Zh => "每次对折：区间长度减半，精度多一位".to_owned(),
             Lang::En => {
                 "every probe halves the bracket: one more decimal each time".to_owned()
             }
@@ -1360,7 +1368,7 @@ mod tests {
 
     #[test]
     fn the_plain_curve_fits_and_the_dip_shows() {
-        let board = Board::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET));
+        let board = Board::compute(&Frame::of(Vec2::new(1600.0, 900.0), PAGE));
         let plain = EXAMPLES[0];
         // Every sampled point of every table has to land inside the frame,
         // even the ones the clamp is not needed for.
@@ -1399,7 +1407,7 @@ mod tests {
 
     #[test]
     fn the_bracket_narrows_inside_the_axis() {
-        let board = Board::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET));
+        let board = Board::compute(&Frame::of(Vec2::new(1600.0, 900.0), PAGE));
         for index in [0, 1] {
             let trace = lambda::trace(EXAMPLES[index]);
             let (low, high) = trace.bracket(trace.timeline_len() - 1).unwrap();
@@ -1411,7 +1419,7 @@ mod tests {
 
     #[test]
     fn the_columns_clear_the_lines_under_them() {
-        let board = Board::compute(&Frame::of(Vec2::new(1600.0, 900.0), SHEET));
+        let board = Board::compute(&Frame::of(Vec2::new(1600.0, 900.0), PAGE));
         // The grid sits between the heading and the running total.
         assert!(board.grid_top < board.head_y);
         assert!(board.cell_y(15) > board.sum_y);

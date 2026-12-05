@@ -22,34 +22,34 @@ use crate::theme;
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
     scene: Scene::Fitch,
-    name: Phrase::new("小简约", "Small parsimony"),
-    subtitle: Phrase::new("小简约 · 逐列投票", "Parsimony · column by column"),
+    name: Phrase::new("最大简约", "Maximum parsimony"),
+    subtitle: Phrase::new("最大简约 · 逐列求最少变更", "Parsimony · column by column"),
     tagline: Phrase::new(
-        "树给定，每一列自己投票",
-        "A given tree, and every column votes",
+        "树给定，每一列各算一次最少变更",
+        "A given tree, and every column scored on its own",
     ),
-    sheet: crate::layout::Sheet::Stage,
+    template: crate::layout::Template::Figure,
     category: crate::scene::Category::Phylogeny,
     aliases: &["fitch", "parsimony", "cladogram"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
 };
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "建树还有另一半：前面两屏把两条序列压成一个距离，这一屏不用距离，逐列问这一列谁支持谁。两种办法会给出不同的树。",
-    "Tree building has a second half: the two screens before squeeze sequences into distances, this one asks which column supports which split. The two methods can disagree.",
+    "建树还有另一半：前两节把两条序列压缩成一个距离，本节不用距离，而是逐列判断该列支持哪个内部节点的赋值。两种方法可能给出不同的树。",
+    "Building a tree has another half: the previous sections compressed two sequences into one distance, while this one uses no distance and lets each column vote on the states at internal nodes. The two methods can disagree about the tree.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "最省事的算法是数一列里有几种字母、减一。A G G A 只有两种，它说改一次；可两个 A 分在两侧，各自都得从 G 改回来，实际上要两次。",
-    "The cheap rule counts the letters in a column and subtracts one. A G G A has two letters, so it says one change; but the two As sit on opposite sides and each has to change back, so it costs two.",
+    "逐列数种类是最直接的做法：数一列中有几种字母再减一。A G G A 只有两种，据此认为需一次改变；但两个 A 分居两侧，各自都要从 G 变来，实际需两次。",
+    "The direct algorithm counts the distinct letters in a column and subtracts one. A G G A has two, suggesting one change; but the two As sit on opposite sides and each must change from G, so two changes are needed.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "向上：两个孩子有共同字母就取交集，没有就取并集、付一次。向下：根从集合里挑一个，孩子照父的字母挑，挑不到就是这条枝上的替换。",
-    "Upward: take the intersection when the children share a letter, otherwise the union and pay one. Downward: the root picks from its set, a child follows its parent when it can — when it cannot, that edge carries the change.",
+    "自下而上：两子节点有共同字母则取交集，无则取并集并计一次改变。自上而下：根从集合中任选一个字母，子节点优先取父节点的字母，取不到则该枝发生一次替换。",
+    "Bottom-up: if the two children share a letter take the intersection, otherwise take the union and count one change. Top-down: pick a letter for the root, give each child its parent's letter where possible, and charge a substitution where it is not.",
 );
 
 const OPENING: Phrase = Phrase::new(
-    "四个字母，先数一数有几种，猜这一列要改几次。",
-    "Four letters: count the kinds, then guess how many changes this column needs.",
+    "四个字母，先数有几种，再判断这一列最少要改几次。",
+    "Four letters: count the kinds, then decide the fewest changes this column needs.",
 );
 const COLUMN: Phrase = Phrase::new("列", "column");
 const COST: Phrase = Phrase::new("本列", "this column");
@@ -61,7 +61,7 @@ const RIGHT: Phrase = Phrase::new("右枝", "right");
 const ROOT_NAME: Phrase = Phrase::new("根", "root");
 const DASH: &str = "—";
 const HANDOUT_WHY: Phrase = Phrase::new(
-    "两次数出来的答案只差在夹心列上，这就是树的形状在说话。",
+    "两次数出来的答案只差在夹心列上，差别来自树的形状。",
     "the two tallies differ only on the sandwich columns, which is the tree speaking",
 );
 
@@ -94,7 +94,7 @@ impl Default for Layout {
     fn default() -> Self {
         Self::compute(&crate::layout::Frame::of(
             Vec2::new(1600.0, 900.0),
-            crate::layout::Sheet::Stage,
+            crate::layout::Template::Figure,
         ))
     }
 }
@@ -107,7 +107,7 @@ impl Layout {
     /// room for — capped, because a very tall window would otherwise pull the
     /// three levels so far apart that the branches stop reading as one tree.
     pub fn compute(frame: &crate::layout::Frame) -> Self {
-        let canvas = frame.canvas;
+        let canvas = frame.main;
         let pitch = ((canvas.height() - 110.0) * 0.5).clamp(110.0, 218.0);
         let half = (canvas.width() * 0.5 - 100.0).clamp(240.0, 440.0);
         let step = half * 2.0 / (LEAVES as f32 - 1.0);
@@ -455,6 +455,14 @@ impl Driver for State {
         self.revision
     }
 
+    fn example_count(&self) -> usize {
+        fitch::EXAMPLES.len()
+    }
+
+    fn example_index(&self) -> usize {
+        self.index
+    }
+
     fn next_example(&mut self) {
         self.index = (self.index + 1) % fitch::EXAMPLES.len();
         self.rebuild();
@@ -472,7 +480,7 @@ impl Driver for State {
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.layout = Layout::compute(&crate::layout::Frame::of(
             ctx.window,
-            crate::layout::Sheet::Stage,
+            crate::layout::Template::Figure,
         ));
         render(ctx, self.layout, self.example());
     }
@@ -757,7 +765,7 @@ mod tests {
         let demo = demo(Some("fitch"));
         let text = demo.narration(0, Lang::Zh);
         assert!(text.contains("第 1 列"), "{text}");
-        assert!(text.contains("猜"), "{text}");
+        assert!(text.contains("最少要改几次"), "{text}");
         let stats = demo.stats(0, Lang::Zh);
         assert_eq!(stats[0], "列 1/6");
         assert!(stats[1].ends_with('—'), "{}", stats[1]);
@@ -810,17 +818,17 @@ mod tests {
     fn the_tree_fits_its_frame() {
         let frame = crate::layout::Frame::of(
             Vec2::new(1600.0, 900.0),
-            crate::layout::Sheet::Stage,
+            crate::layout::Template::Figure,
         );
         let layout = Layout::compute(&frame);
         for node in 0..NODES {
             let at = layout.node(node);
             let size = Layout::box_size(node);
-            assert!(at.x + size.x * 0.5 < frame.canvas.max.x, "{node}: {at:?}");
-            assert!(at.x - size.x * 0.5 > frame.canvas.min.x, "{node}: {at:?}");
+            assert!(at.x + size.x * 0.5 < frame.main.max.x, "{node}: {at:?}");
+            assert!(at.x - size.x * 0.5 > frame.main.min.x, "{node}: {at:?}");
         }
-        assert!(layout.root_y + INNER_BOX.y * 0.5 + NAME_GAP + 4.0 < frame.canvas.max.y);
-        assert!(layout.leaf_y - LEAF_BOX.y * 0.5 - TAXON_GAP > frame.canvas.min.y);
+        assert!(layout.root_y + INNER_BOX.y * 0.5 + NAME_GAP + 4.0 < frame.main.max.y);
+        assert!(layout.leaf_y - LEAF_BOX.y * 0.5 - TAXON_GAP > frame.main.min.y);
         assert!(layout.root_y > layout.inner_y);
         assert!(layout.inner_y > layout.leaf_y);
     }
@@ -831,25 +839,25 @@ mod tests {
     fn a_small_window_shortens_the_tree() {
         let big = Layout::compute(&crate::layout::Frame::of(
             Vec2::new(1600.0, 900.0),
-            crate::layout::Sheet::Stage,
+            crate::layout::Template::Figure,
         ));
         let frame = crate::layout::Frame::of(
             Vec2::new(1100.0, 620.0),
-            crate::layout::Sheet::Stage,
+            crate::layout::Template::Figure,
         );
         let small = Layout::compute(&frame);
         assert!(small.root_y - small.leaf_y < big.root_y - big.leaf_y);
         // And still fits: the levels close up rather than the leaves falling
         // through the bottom edge.
-        assert!(small.leaf_y - LEAF_BOX.y * 0.5 - TAXON_GAP > frame.canvas.min.y);
-        assert!(small.root_y + INNER_BOX.y * 0.5 + NAME_GAP < frame.canvas.max.y);
+        assert!(small.leaf_y - LEAF_BOX.y * 0.5 - TAXON_GAP > frame.main.min.y);
+        assert!(small.root_y + INNER_BOX.y * 0.5 + NAME_GAP < frame.main.max.y);
     }
 
     #[test]
     fn the_root_sits_between_its_two_children() {
         let layout = Layout::compute(&crate::layout::Frame::of(
             Vec2::new(1600.0, 900.0),
-            crate::layout::Sheet::Stage,
+            crate::layout::Template::Figure,
         ));
         let left = layout.node(4).x;
         let right = layout.node(5).x;

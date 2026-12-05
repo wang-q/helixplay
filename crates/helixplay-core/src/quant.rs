@@ -116,9 +116,9 @@ const ISOFORMS: [Isoform; 3] = [
 pub static EXAMPLES: [Example; 2] = [
     Example {
         id: "quant-shared",
-        zh: "三个剪接体，十二条 read",
+        zh: "三个转录本，十二条 read",
         en: "three isoforms, twelve reads",
-        question: "十二条 read 落在一个基因的三个剪接体上，每个各占多少？",
+        question: "十二条 read 落在一个基因的三个转录本上，每个各占多少？",
         exons: &EXONS,
         isoforms: &ISOFORMS,
         reads: &[
@@ -158,7 +158,7 @@ pub static EXAMPLES: [Example; 2] = [
         id: "quant-clean",
         zh: "每条 read 各认一个",
         en: "every read fits one isoform",
-        question: "如果每条 read 只落在一个剪接体里，还需要一轮轮地猜吗？",
+        question: "如果每条 read 只落在一个转录本里，还需要一轮轮地猜吗？",
         exons: &EXONS,
         isoforms: &ISOFORMS,
         reads: &[

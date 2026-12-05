@@ -28,16 +28,13 @@ use crate::theme;
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
     scene: Scene::Dispersion,
-    name: Phrase::new("重复之间的抖动", "Between replicates"),
-    subtitle: Phrase::new(
-        "同一件事做三遍，差多少才算差",
-        "three runs of the same thing",
-    ),
+    name: Phrase::new("过度离散", "Overdispersion"),
+    subtitle: Phrase::new("过度离散 · 差异多少算差异", "three runs of the same thing"),
     tagline: Phrase::new(
         "方差不是均值的函数，一个基因也估不出自己的噪声",
         "variance is not a function of the mean, and one gene cannot measure its own noise",
     ),
-    sheet: crate::layout::Sheet::Board,
+    template: crate::layout::Template::TableSidebar,
     category: Category::Probability,
     aliases: &["dispersion", "overdispersion", "negative-binomial", "bcv"],
     handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
@@ -61,16 +58,16 @@ const STAT_GENES: Phrase = Phrase::new("基因", "genes");
 const STAT_EACH: Phrase = Phrase::new("每条件", "each");
 
 const HANDOUT_1: Phrase = Phrase::new(
-    "前面几十屏都在算一个数：一个丰度、一个分数、一个比值。这一屏问这些数抖多少——同一份样本做三遍，答案会差多远。",
-    "The last forty screens each produced one number: an abundance, a score, a ratio. This one asks how far that number wobbles when the same sample is run three times.",
+    "前面各节都在估计一个数——一个丰度、一个分数、一个比值。本节讨论这些估计值的波动：同一份样品重复三次，结果会相差多少。",
+    "Earlier sections each estimated a number, an abundance, a score, a ratio. This one asks how much those estimates wobble when the same sample is measured three times.",
 );
 const HANDOUT_2: Phrase = Phrase::new(
-    "最顺手的检验假设方差等于均值，也就是 Poisson。可生物学重复不是同一份样品：三遍之间的差比计数噪声大得多，按 Poisson 算，六个基因里四个显著。",
-    "The handiest test assumes the variance equals the mean, which is Poisson. But biological replicates are not one sample: they differ by far more than counting noise, and under Poisson four of these six genes come out significant.",
+    "最方便的做法是假定方差等于均值，即泊松分布。但生物学重复并非同一份样品：三次之间的差异远大于计数噪声，按泊松检验，六个基因中有四个显著。",
+    "The convenient assumption is variance equal to mean, which is Poisson. Biological replicates are not the same sample, though: the spread between them far exceeds counting noise, and a Poisson test calls four of six genes significant.",
 );
 const HANDOUT_3: Phrase = Phrase::new(
-    "一个基因只有四个自由度，估不出自己的噪声；把 Σ(V−m) 与 Σm² 各自累加再相除，借用邻居的信息。同一张表，四个显著变成一个都不到 1.96。",
-    "One gene has four degrees of freedom and cannot measure its own noise; add up sum(V - m) and sum(m^2) apart, divide once, and it borrows from its neighbours. Same table, four significant become none over 1.96.",
+    "单个基因只有四个自由度，估出的离散度几乎全是噪声；把各基因的 (V-m) 与 m^2 分别累加再相除，即借用全体基因的信息估计一个共同的离散度。同一张表下，四个显著降为零。",
+    "One gene has four degrees of freedom, so its own dispersion is almost pure noise; summing (V-m) and m^2 over all genes and dividing borrows information from the whole set to estimate one shared dispersion. The same table then yields no significant gene at all.",
 );
 
 /// Where the table, the plot and the ledger sit.
@@ -121,17 +118,18 @@ pub struct Board {
 impl Board {
     /// Places the table, the plot and the lines under them.
     ///
-    /// Every coordinate here comes from the sheet: the table starts at its left
+    /// Every coordinate here comes from the template: the table starts at its left
     /// edge, the plot ends at the stage's right edge, the ledger fills the rail,
-    /// and the three lines under everything are the sheet's footers. What is
+    /// and the three lines under everything are the template's footers. What is
     /// left to this scene is the *inside* of those regions — eight columns with
     /// a gap after the third, rows 44 apart — which is the part that is actually
     /// about this table.
     pub fn compute(window: Vec2) -> Self {
-        let frame = crate::layout::Frame::of(window, crate::layout::Sheet::Board);
+        let frame =
+            crate::layout::Frame::of(window, crate::layout::Template::TableSidebar);
         let label_x = frame.left();
-        let stage = frame.stage;
-        let rail = frame.rail.unwrap_or(frame.stage);
+        let stage = frame.main;
+        let rail = frame.rail.unwrap_or(frame.main);
         // Offsets inside the first column: three counts, a gap, three more,
         // a wider gap, and the last one.
         let columns = [58.0, 104.0, 150.0, 222.0, 268.0, 314.0, 390.0, 466.0];
@@ -373,6 +371,14 @@ impl Driver for State {
         self.revision
     }
 
+    fn example_count(&self) -> usize {
+        dispersion::EXAMPLES.len()
+    }
+
+    fn example_index(&self) -> usize {
+        self.index
+    }
+
     fn next_example(&mut self) {
         self.index = (self.index + 1) % dispersion::EXAMPLES.len();
         self.rebuild();
@@ -563,7 +569,7 @@ fn closing_text(trace: &dispersion::Trace, lang: Lang) -> String {
     let phi = trace.phi();
     if phi_thousandths_is_zero(trace) {
         return match lang {
-            Lang::Zh => "重复真的只差在计数上，φ 归零，两种算法给出同一批 z——这一屏的差别全靠 φ".to_owned(),
+            Lang::Zh => "重复真的只差在计数上，φ 归零，两种算法给出同一批 z，差别全在 φ".to_owned(),
             Lang::En => {
                 "the repeats differ by counting alone, phi is zero, and both methods return the same z: all of the difference is phi".to_owned()
             }
