@@ -53,11 +53,42 @@
 use bevy::mesh::Mesh2d;
 use bevy::prelude::*;
 use bevy::sprite_render::{AlphaMode2d, ColorMaterial, MeshMaterial2d};
-use helixsvg::{Figure, Item, Vars};
+use helixsvg::{Figure, Item, Var, Vars};
 
 use crate::ink;
+use crate::layout::Frame;
 use crate::scene::{BuildCtx, ViewMarker};
 use crate::textgfx::Run;
+
+/// The page's numbers, under the names a figure lays itself out with.
+///
+/// A drawing that carries its own layout needs to know one thing about the
+/// window: where the page put it. That is the slots, the heading line and the
+/// three footer baselines — the same twelve numbers for every screen, so no
+/// scene has to compute them twice or spell them differently.
+///
+/// This is the seam between the two layers: `layout.rs` cuts the window into
+/// slots, the figure fills them. What travels is the slot, never the picture —
+/// a bar's width, a row's pitch and a card's rows all stay in the file, where
+/// the arithmetic is one `let` away from the number they depend on.
+pub fn page(frame: &Frame, vars: &mut Vars) {
+    let rail = frame.rail.unwrap_or(frame.main);
+    let mut put = |name: &str, value: f32| {
+        vars.insert(name.to_owned(), Var::Num(value));
+    };
+    put("page_left", frame.main.min.x);
+    put("page_bottom", frame.main.min.y);
+    put("page_right", frame.main.max.x);
+    put("page_top", frame.main.max.y);
+    put("rail_left", rail.min.x);
+    put("rail_bottom", rail.min.y);
+    put("rail_right", rail.max.x);
+    put("rail_top", rail.max.y);
+    put("head", frame.head);
+    put("foot_strip", frame.foot.strip);
+    put("foot_note", frame.foot.note);
+    put("foot_closing", frame.foot.closing);
+}
 
 /// Which layer of which scene's figure an entity is.
 ///

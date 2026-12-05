@@ -11,14 +11,42 @@
 //!
 //! `$name` is resolved **before parsing**, by substituting the literal the
 //! caller gave. That is the whole mechanism, and it is deliberately the
-//! smallest one that works: a variable is a *name for a literal*, not an
-//! expression, so the language keeps its promise of being data rather than a
-//! program (no arithmetic, no loops — see `docs/HELIXSVG.md` §2).
+//! smallest one that works: a variable is a *name for a literal*.
 //!
 //! A `$` inside a quoted string is text, not a variable: `"$10"` is a price.
 //! A `$` in a comment is a comment. Both are the same rule — the substitution
 //! works on the source the parser would read, so anything the parser treats
 //! literally stays literal.
+//!
+//! # 算术：折在解析前
+//!
+//! A picture laid out by hand has to be able to say `(1600 - 62 - 74 - 92) / 2`
+//! somewhere, or the person editing it gets a pencil. So the source may compute:
+//!
+//! ```text
+//! let bar_w = max( ( $gap_x - $bar1_x - 26 ) / 2, 80 );
+//! rect ( $bar1_x, $row_y ) ( $( $bar1_x + $bar_w ), $row_y ) fill=track;
+//! ```
+//!
+//! `let` names a number for the rest of the file; `$( … )` puts one inside a
+//! statement. Both fold **before parsing** ([`crate::calc`]): the parser, the
+//! IR and the SVG only ever see the number. No control flow, no names invented
+//! at run time — nothing here can decide *whether* to draw a thing, only how
+//! far along it is.
+//!
+//! # 一份一份：`$i`
+//!
+//! Inside a statement that mentions a run, `$i` is which copy this is, from
+//! one. A `let` may ask for a run of its own the same way:
+//!
+//! ```text
+//! let row_y = $top_y - ( $i - 1 ) * $row_gap for $rows;
+//! ```
+//!
+//! That is the whole loop the language has: a statement copied once per datum,
+//! and the copy's number available to the arithmetic. A chart with twelve rows
+//! is one `let` and four statements, not twelve of anything.
+
 //!
 //! # A column of numbers, not one number
 //!
@@ -80,8 +108,21 @@ pub type Vars = BTreeMap<String, Var>;
 pub fn substitute(src: &str, vars: &Vars) -> Result<String, Vec<Diag>> {
     let mut out = String::with_capacity(src.len() + 64);
     let mut diags = Vec::new();
+    // `let` binds for the rest of the file, on top of what the caller gave.
+    let mut scope = vars.clone();
     for seg in split(src) {
-        match expand(&seg, vars) {
+        if begins_with_let(&seg.text) {
+            match bind(&seg, &mut scope) {
+                Ok(()) => {}
+                Err(mut found) => diags.append(&mut found),
+            }
+            // A definition is not a statement, so the parser never sees it —
+            // but the lines it occupied stay, or every diagnostic below it
+            // would point one line too high.
+            out.push_str(&"\n".repeat(seg.text.matches('\n').count()));
+            continue;
+        }
+        match expand(&seg, &scope) {
             Ok(text) => out.push_str(&text),
             Err(mut found) => diags.append(&mut found),
         }
@@ -91,6 +132,194 @@ pub fn substitute(src: &str, vars: &Vars) -> Result<String, Vec<Diag>> {
     } else {
         Err(diags)
     }
+}
+
+/// The name whose value is which copy of a statement this is, from one.
+///
+/// Reserved: a scene cannot bind it, and a statement that mentions it is never
+/// taken for one that runs.
+const COPY: &str = "i";
+
+/// Whether this segment is a definition rather than a statement.
+fn begins_with_let(text: &str) -> bool {
+    text[head(text)..]
+        .strip_prefix("let")
+        .is_some_and(|rest| rest.starts_with(|c: char| c.is_whitespace()))
+}
+
+/// Binds one definition: `let name = 算式;` or `let name = 算式 for 个数;`.
+///
+/// The second form is a run — one number per copy the file will make — and it
+/// is the only repetition the language has, which is why `$i` is the number
+/// that needs no binding.
+fn bind(seg: &Seg, scope: &mut Vars) -> Result<(), Vec<Diag>> {
+    let text = &seg.text;
+    let after_let = head(text) + "let".len();
+    let trimmed = text[after_let..].trim_start();
+    let body_at = after_let + (text[after_let..].len() - trimmed.len());
+    let body = trimmed.trim_end();
+    let body = body.strip_suffix(';').map(str::trim_end).unwrap_or(body);
+    let fail = |at: usize, msg: String| Err(vec![one(seg, at, msg)]);
+
+    let Some(equal) = body.find('=') else {
+        return fail(body_at, "`let` 写成 `let 名字 = 算式;`".to_string());
+    };
+    let name = body[..equal].trim();
+    let rhs = body[equal + 1..].trim();
+    if name.is_empty() || !name.chars().all(|c| c.is_alphanumeric() || c == '_') {
+        return fail(body_at, format!("`{name}` 不是一个名字"));
+    }
+    if name.starts_with(|c: char| c.is_ascii_digit()) {
+        return fail(body_at, format!("`{name}` 以数字开头，不能当名字"));
+    }
+    if name == COPY {
+        return fail(
+            body_at,
+            "`i` 是保留名：一条语句的第几份自己就是 `$i`，不用定值".to_string(),
+        );
+    }
+    if scope.contains_key(name) {
+        return fail(body_at, format!("`{name}` 前面已经定过一次，换个名字"));
+    }
+    if rhs.is_empty() {
+        return fail(body_at, format!("`let {name} =` 后面少了算式"));
+    }
+
+    // The right-hand side is an expression; ` for n` after it asks for a run.
+    let rhs_at = body_at + body.find(rhs).unwrap_or(0);
+    let expr_at = rhs_at + (rhs.len() - rhs.trim_start().len());
+    let (expr, repeat) = match find_for(rhs) {
+        Some(at) => {
+            let tail = &rhs[at + 3..];
+            let count = tail.trim();
+            let count_at = rhs_at + at + 3 + (tail.len() - tail.trim_start().len());
+            (rhs[..at].trim_end(), Some((count, count_at)))
+        }
+        None => (rhs, None),
+    };
+
+    let value = match repeat {
+        None => Var::Num(defined(expr, scope, None, place(seg, expr_at))?),
+        Some((count_src, count_at)) => {
+            let count = defined(count_src, scope, None, place(seg, count_at))?.round();
+            if !(0.0..=4096.0).contains(&count) {
+                return fail(count_at, format!("`for {count}` 不是一份的个数"));
+            }
+            let mut run = Vec::with_capacity(count as usize);
+            for index in 0..count as usize {
+                run.push(defined(expr, scope, Some(index), place(seg, expr_at))?);
+            }
+            Var::Nums(run)
+        }
+    };
+    scope.insert(name.to_string(), value);
+    Ok(())
+}
+
+/// Where `for` starts in a definition's right-hand side, at bracket depth zero.
+fn find_for(rhs: &str) -> Option<usize> {
+    let bytes = rhs.as_bytes();
+    let mut depth = 0i32;
+    for (i, byte) in bytes.iter().enumerate() {
+        match byte {
+            b'(' => depth += 1,
+            b')' => depth -= 1,
+            b' ' | b'\t' | b'\n' if depth == 0 => {
+                let rest = &rhs[i + 1..];
+                if let Some(tail) = rest.strip_prefix("for")
+                    && tail.starts_with(|c: char| c.is_whitespace())
+                {
+                    return Some(i + 1);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// (line, column) of a byte offset inside a segment, in characters.
+fn place(seg: &Seg, at: usize) -> (u32, u32) {
+    let mut line = seg.line;
+    let mut col = seg.col;
+    for ch in seg.text[..at.min(seg.text.len())].chars() {
+        if ch == '\n' {
+            line += 1;
+            col = 1;
+        } else {
+            col += 1;
+        }
+    }
+    (line, col)
+}
+
+/// A diagnostic at a byte offset of a segment.
+fn one(seg: &Seg, at: usize, msg: String) -> Diag {
+    let (line, col) = place(seg, at);
+    Diag { line, col, msg }
+}
+
+/// A number a definition needs: names resolve to one number each, and `$i` is
+/// the copy being built, if there is one.
+fn defined(
+    src: &str,
+    scope: &Vars,
+    index: Option<usize>,
+    at: (u32, u32),
+) -> Result<f32, Vec<Diag>> {
+    let mut lookup = |name: &str, _pos: usize| -> Result<f32, String> {
+        if name == COPY {
+            return match index {
+                Some(i) => Ok((i + 1) as f32),
+                None => Err("`let` 不在任何一份里，不能用 `$i`".to_string()),
+            };
+        }
+        match scope.get(name) {
+            Some(Var::Num(n)) => Ok(*n),
+            Some(_) => Err("是一串值，算式里只能出现一个数".to_string()),
+            None => Err(format!("没有给 `$` 变量 `{name}` 定值")),
+        }
+    };
+    crate::calc::eval(src, &mut lookup).map_err(|fail| {
+        vec![Diag {
+            line: at.0,
+            col: at.1 + fail.at as u32,
+            msg: fail.msg,
+        }]
+    })
+}
+
+/// A number a statement needs: a run is the copy's element, a scalar is itself.
+fn computed(
+    src: &str,
+    vars: &Vars,
+    row: Option<usize>,
+    at: (u32, u32),
+) -> Result<f32, Vec<Diag>> {
+    let mut lookup = |name: &str, _pos: usize| -> Result<f32, String> {
+        if name == COPY {
+            return Ok(row.map(|i| i as f32 + 1.0).unwrap_or(1.0));
+        }
+        let Some(value) = vars.get(name) else {
+            return Err(format!("没有给 `$` 变量 `{name}` 定值"));
+        };
+        let picked = match row {
+            Some(i) => value.item(i),
+            None => Some(value.clone()),
+        };
+        match picked {
+            Some(Var::Num(n)) => Ok(n),
+            Some(_) => Err("是一串值，算式里只能出现一个数".to_string()),
+            None => Err(format!("变量 `{name}` 没有第 {} 项", row.unwrap_or(0) + 1)),
+        }
+    };
+    crate::calc::eval(src, &mut lookup).map_err(|fail| {
+        vec![Diag {
+            line: at.0,
+            col: at.1 + fail.at as u32,
+            msg: fail.msg,
+        }]
+    })
 }
 
 /// One statement of the source, with where it starts.
@@ -195,6 +424,10 @@ fn expand(seg: &Seg, vars: &Vars) -> Result<String, Vec<Diag>> {
     let mut diags = Vec::new();
     let mut count: Option<usize> = None;
     for (line, col, name) in &refs {
+        // `$i` is the copy, so it exists in every copy and never sets the count.
+        if name == COPY {
+            continue;
+        }
         match vars.get(name.as_str()) {
             None => {
                 let hint = nearest(name, &names(vars))
@@ -404,6 +637,44 @@ fn render(
         let start = (line, col);
         let bang = i;
         i += 1;
+        // `$( … )`: one expression, folded here, so the parser only sees a
+        // number. Its brackets may nest; the first unbalanced `)` ends it.
+        if chars.get(i) == Some(&'(') {
+            let mut depth = 0i32;
+            let mut close = None;
+            let mut k = i;
+            while k < chars.len() {
+                match chars[k] {
+                    '(' => depth += 1,
+                    ')' => {
+                        depth -= 1;
+                        if depth == 0 {
+                            close = Some(k);
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+                k += 1;
+            }
+            let Some(close) = close else {
+                diags.push(Diag {
+                    line: start.0,
+                    col: start.1,
+                    msg: "`$(` 的括号没有关上".to_string(),
+                });
+                break;
+            };
+            let expr: String = chars[i + 1..close].iter().collect();
+            let at = (start.0, start.1 + 2);
+            match computed(&expr, vars, row, at) {
+                Ok(value) => out.push_str(&number(value)),
+                Err(mut found) => diags.append(&mut found),
+            }
+            col += (close - bang + 1) as u32;
+            i = close + 1;
+            continue;
+        }
         let mut name = String::new();
         while i < chars.len() && (chars[i].is_alphanumeric() || chars[i] == '_') {
             name.push(chars[i]);
@@ -414,8 +685,14 @@ fn render(
             diags.push(Diag {
                 line: start.0,
                 col: start.1,
-                msg: "`$` 后面要一个名字：`$left`、`$tick_line`".to_string(),
+                msg: "`$` 后面要一个名字：`$left`、`$tick_line`，或者一段算式 `$( … )`"
+                    .to_string(),
             });
+            continue;
+        }
+        // The copy number, for a statement that is repeated.
+        if name == COPY {
+            out.push_str(&number(row.map(|i| i as f32 + 1.0).unwrap_or(1.0)));
             continue;
         }
         match vars.get(&name) {

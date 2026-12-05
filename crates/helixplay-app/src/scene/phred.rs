@@ -33,7 +33,7 @@ use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Category, Demo, Meta, Phase, Scene, ViewMarker};
 use crate::scene_figure;
-use crate::scene_layout::{self, Geometry, Shape, lead};
+use crate::scene_layout::{self, GridBars, lead};
 use crate::scene_story::{Model, Story};
 use crate::textgfx::{self, Face, Run};
 use crate::theme;
@@ -160,12 +160,7 @@ impl Board {
     ///
     /// Every size comes from `assets/scenes/phred/layout.txt`; what is left
     /// here is the arithmetic that turns a shape into positions.
-    pub fn compute(frame: &Frame, reads: usize, shape: &Geometry) -> Self {
-        assert_eq!(
-            shape.shape,
-            Shape::GridBars,
-            "phred's layout.txt asks for a shape this screen cannot lay out"
-        );
+    pub fn compute(frame: &Frame, reads: usize, shape: &GridBars) -> Self {
         let canvas = frame.main;
         let column = frame.rail.unwrap_or(frame.main);
         let head = frame.head;
@@ -313,7 +308,7 @@ impl Model for Phred {
     /// One row per read, one column per site: the board reads the specimen for
     /// its read count and the file for its cell shape.
     fn plan(frame: &Frame, example: &Self::Example, _trace: &Trace) -> Board {
-        Board::compute(frame, example.reads.len(), scene_layout::geometry("phred"))
+        Board::compute(frame, example.reads.len(), scene_layout::grid_bars("phred"))
     }
 
     fn timeline_len(trace: &Trace) -> usize {
@@ -1024,7 +1019,7 @@ mod tests {
         Board::compute(
             &frame(),
             example.reads.len(),
-            scene_layout::geometry("phred"),
+            scene_layout::grid_bars("phred"),
         )
     }
 
@@ -1035,7 +1030,7 @@ mod tests {
     /// stops noticing it and that is the point.
     #[test]
     fn the_chip_comes_from_the_layout_file() {
-        let standard = scene_layout::geometry("phred");
+        let standard = scene_layout::grid_bars("phred");
         let mut wider = *standard;
         wider.cell = 120.0;
 

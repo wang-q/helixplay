@@ -25,7 +25,6 @@ use crate::scene::{BuildCtx, Category, Meta, Phase, Scene, ViewMarker};
 use crate::scene_figure;
 use crate::scene_reel::{self, Still};
 use crate::scene_story::{Model, Story};
-use crate::textgfx::{self, Face};
 use crate::theme;
 
 /// Two bar columns on the left, the card and the ledger in the rail.
@@ -64,187 +63,14 @@ const LEDGER_POOLED: Phrase = Phrase::asset("fst", "ledger.pooled");
 /// The stage heading over the bars.
 const HEADING: Phrase = Phrase::asset("fst", "heading");
 
-/// Width of the locus label column.
-const LABEL_W: f32 = 62.0;
-/// Width of the share column at the right end of the stage.
-const SPLIT_W: f32 = 92.0;
-/// Width of the gap column.
-const GAP_W: f32 = 74.0;
-/// Gap between the two samples' bars.
-const BAR_GAP: f32 = 26.0;
+/// The six numbers the card carries, in the order it prints them: the two
+/// frequencies, their gap, the diversity kept inside, the pooled one, and the
+/// part the split explains. The rail's height follows this list, so a row
+/// added or dropped moves the ledger with it.
+const CARD: [Phrase; 6] = [CARD_P1, CARD_P2, CARD_GAP, CARD_HS, CARD_HT, CARD_BETWEEN];
 
-/// Geometry of the two columns of bars, the card and the lines under them.
-#[derive(Clone, Copy)]
-pub struct Board {
-    /// Left edge of the locus label.
-    pub label_x: f32,
-    /// Left edge of the first sample's bar.
-    pub bar1_x: f32,
-    /// Left edge of the second sample's bar.
-    pub bar2_x: f32,
-    /// Length of a bar at frequency one.
-    pub bar_width: f32,
-    /// Right edge of the gap column.
-    pub gap_x: f32,
-    /// Right edge of the split column.
-    pub split_x: f32,
-    /// Height of the panel heading.
-    pub head_y: f32,
-    /// Height of the column headings and the frequency ruler.
-    pub axis_y: f32,
-    /// Centre of the first row.
-    pub top_y: f32,
-    /// Distance between rows.
-    pub row_gap: f32,
-    /// Height of the card heading.
-    pub card_head_y: f32,
-    /// Left edge of the card's labels and the right edge of their values.
-    pub card_label_x: f32,
-    /// Right edge of the value column.
-    pub card_value_x: f32,
-    /// Height of the first row of numbers.
-    pub card_row_y: f32,
-    /// Distance between the number rows.
-    pub card_row_gap: f32,
-    /// Height of the ledger heading.
-    pub ledger_head_y: f32,
-    /// Height of the ledger's two totals.
-    pub ledger_row_y: f32,
-    /// Height of the counted line.
-    pub count_y: f32,
-    /// Height of the division line.
-    pub strip_y: f32,
-    /// Height of the line under it.
-    pub note_y: f32,
-    /// Height of the closing line.
-    pub closing_y: f32,
-    /// Font size for values and labels.
-    pub text: f32,
-    /// Font size for the headings and the ruler.
-    pub small: f32,
-}
-
-impl Board {
-    /// Places the two bar columns in the stage and the card in the rail.
-    ///
-    /// The old numbers were a fixed frame that happened to work in one window:
-    /// the bars were 200 px wide whatever the stage had room for, and the card
-    /// started at x = 210 — inside the stage, printed over the split column,
-    /// with its second value column at 780, ten pixels past the right margin.
-    /// Now the bars take the width the stage has left once the label, the gap
-    /// and the split columns are cut out, and the card starts where the rail
-    /// starts.
-    pub fn compute(frame: &Frame, count: usize) -> Self {
-        let stage = frame.main;
-        let rail = frame.rail.unwrap_or(frame.main);
-        let head_y = frame.head;
-        let label_x = stage.min.x;
-        let split_x = stage.max.x;
-        let gap_x = split_x - SPLIT_W;
-        let bar2_right = gap_x - GAP_W;
-        let bar1_x = label_x + LABEL_W;
-        let bar_width = ((bar2_right - bar1_x - BAR_GAP) * 0.5).max(80.0);
-        let axis_y = head_y - 26.0;
-        let top_y = axis_y - 34.0;
-        // The rows fill what is left of the stage: the bar of the last locus
-        // used to reach four pixels into the footer line under it.
-        let row_gap =
-            ((top_y - stage.min.y - 24.0) / (count.max(1) - 1) as f32).clamp(16.0, 30.0);
-        Self {
-            label_x,
-            bar1_x,
-            bar2_x: bar1_x + bar_width + BAR_GAP,
-            bar_width,
-            gap_x,
-            split_x,
-            head_y,
-            axis_y,
-            top_y,
-            row_gap,
-            card_head_y: head_y,
-            card_label_x: rail.min.x,
-            card_value_x: rail.max.x,
-            card_row_y: head_y - 44.0,
-            card_row_gap: 30.0,
-            ledger_head_y: head_y - 216.0,
-            ledger_row_y: head_y - 250.0,
-            count_y: head_y - 300.0,
-            strip_y: frame.foot.strip,
-            note_y: frame.foot.note,
-            closing_y: frame.foot.closing,
-            text: 20.0,
-            small: 15.0,
-        }
-    }
-
-    /// Baseline of the panel heading.
-    pub fn head_line(&self) -> f32 {
-        textgfx::baseline_of_middle(self.head_y, Face::Ui, self.text * 1.15)
-    }
-
-    /// Baseline of the two sample headings.
-    pub fn axis_line(&self) -> f32 {
-        textgfx::baseline_of_middle(self.axis_y, Face::Ui, self.small)
-    }
-
-    /// Baseline of the frequency ruler under them.
-    pub fn ruler_line(&self) -> f32 {
-        textgfx::baseline_of_middle(self.axis_y - 19.0, Face::Mono, self.small * 0.8)
-    }
-
-    /// Baseline of a bar row: its label, its gap and its share.
-    pub fn row_line(&self, index: usize) -> f32 {
-        textgfx::baseline_of_middle(self.row_y(index), Face::Mono, self.small)
-    }
-
-    /// Baseline of the card's heading.
-    pub fn card_head_line(&self) -> f32 {
-        textgfx::baseline_of_middle(self.card_head_y, Face::Ui, self.text * 0.9)
-    }
-
-    /// Baseline of card row `row`, shared by its label and its value.
-    pub fn card_line(&self, row: usize) -> f32 {
-        textgfx::baseline_of_middle(
-            self.card_row_y - row as f32 * self.card_row_gap,
-            Face::Mono,
-            self.text,
-        )
-    }
-
-    /// Baseline of the ledger's heading.
-    pub fn ledger_head_line(&self) -> f32 {
-        textgfx::baseline_of_middle(self.ledger_head_y, Face::Ui, self.text * 0.9)
-    }
-
-    /// Baseline of a ledger row.
-    pub fn ledger_line(&self, row: usize) -> f32 {
-        textgfx::baseline_of_middle(
-            self.ledger_row_y - row as f32 * 30.0,
-            Face::Mono,
-            self.text,
-        )
-    }
-
-    /// Baseline of the counted line.
-    pub fn counted_line(&self) -> f32 {
-        textgfx::baseline_of_middle(self.count_y, Face::Ui, self.small)
-    }
-
-    /// Centre of a row, counting loci from one.
-    pub fn row_y(&self, index: usize) -> f32 {
-        self.top_y - (index - 1) as f32 * self.row_gap
-    }
-
-    /// Right end of a bar at `frequency`.
-    pub fn bar_end(&self, sample: usize, frequency: f64) -> f32 {
-        let base = if sample == 0 {
-            self.bar1_x
-        } else {
-            self.bar2_x
-        };
-        base + self.bar_width * frequency as f32
-    }
-}
+/// The ledger's two totals.
+const LEDGER: [Phrase; 2] = [LEDGER_BETWEEN, LEDGER_POOLED];
 
 /// What this screen offers and how it says it.
 ///
@@ -262,7 +88,7 @@ pub type State = Story<Fst>;
 impl Model for Fst {
     type Trace = fst::Trace;
     type Example = &'static fst::Example;
-    type Plan = Board;
+    type Plan = Frame;
 
     const SCENE: Scene = Scene::Fst;
     const TEMPLATE: Template = PAGE;
@@ -287,8 +113,10 @@ impl Model for Fst {
         fst::trace(example)
     }
 
-    fn plan(frame: &Frame, _example: &Self::Example, trace: &fst::Trace) -> Board {
-        Board::compute(frame, trace.count())
+    /// 这一屏的版面在 `assets/scenes/fst/figure.hxs` 里：场景只需要知道窗口把页
+    /// 切在哪儿，剩下的列宽、行距、卡片的每一行都是图自己算的。
+    fn plan(frame: &Frame, _example: &Self::Example, _trace: &fst::Trace) -> Frame {
+        *frame
     }
 
     fn timeline_len(trace: &fst::Trace) -> usize {
@@ -506,11 +334,6 @@ fn at(vars: &mut Vars, name: &str, value: f32) {
     vars.insert(name.to_string(), Var::Num(value));
 }
 
-/// A point the same way.
-fn point(vars: &mut Vars, name: &str, at: Vec2) {
-    vars.insert(name.to_string(), Var::Point(at.x, at.y));
-}
-
 /// A colour as the file writes one: `#rrggbbaa`, eight bits a channel.
 ///
 /// The language does no arithmetic on colours, so a tint the scene computes —
@@ -527,157 +350,38 @@ fn text(vars: &mut Vars, name: &str, value: &str) {
 
 /// Everything `assets/scenes/fst/figure.hxs` needs to say this tick.
 ///
-/// The drawing's own shape — where a row's three columns sit, which face a
-/// number is set in, which sentences the screen has — is in the file. What is
-/// here is only what this tick decides: which rows the walk has reached, what
-/// the card is showing, what the arithmetic came to.
+/// The drawing states its own shape: the columns, the row pitch, the card's rows
+/// and the three footer lines are `let`s in the file, computed from the page's
+/// numbers and the number of loci. What is left here is only what this tick
+/// decides — which rows the walk has reached, what the card is showing, what the
+/// arithmetic came to, and the colours that follow from those. Not one
+/// coordinate is computed in this file.
 fn vars(story: &State, tick: usize, lang: Lang) -> Vars {
-    let board = story.plan;
     let trace = &story.trace;
     let step = trace.step(tick);
     let stage = trace.stage(tick);
     let count = trace.count();
     let mut vars = Vars::new();
 
-    // One point per single-line label.
-    let left = board.label_x - 4.0;
-    point(&mut vars, "heading_at", Vec2::new(left, board.head_line()));
-    point(
-        &mut vars,
-        "sample_one_at",
-        Vec2::new(board.bar1_x, board.axis_line()),
-    );
-    point(
-        &mut vars,
-        "sample_two_at",
-        Vec2::new(board.bar2_x, board.axis_line()),
-    );
-    point(
-        &mut vars,
-        "gap_head_at",
-        Vec2::new(board.gap_x, board.axis_line()),
-    );
-    point(
-        &mut vars,
-        "split_head_at",
-        Vec2::new(board.split_x, board.axis_line()),
-    );
-    point(
-        &mut vars,
-        "card_head_at",
-        Vec2::new(board.card_label_x, board.card_head_line()),
-    );
-    point(
-        &mut vars,
-        "ledger_head_at",
-        Vec2::new(board.card_label_x, board.ledger_head_line()),
-    );
-    point(
-        &mut vars,
-        "counted_at",
-        Vec2::new(board.card_label_x, board.counted_line()),
-    );
-    point(&mut vars, "strip_at", Vec2::new(left, board.strip_y));
-    point(&mut vars, "note_at", Vec2::new(left, board.note_y));
-    point(&mut vars, "closing_at", Vec2::new(left, board.closing_y));
+    // The page: where the window cut its slots. The file turns them into columns
+    // and rows; the scene never sees either.
+    scene_figure::page(&story.plan, &mut vars);
 
-    // The five sizes the screen uses.
-    at(&mut vars, "heading_size", board.text * 1.15);
-    at(&mut vars, "head_size", board.text * 0.9);
-    at(&mut vars, "strip_size", board.text * 1.08);
-    at(&mut vars, "ruler_size", board.small * 0.8);
-    at(&mut vars, "small", board.small);
-    at(&mut vars, "text", board.text);
+    // How many of a thing this screen has: loci, card rows, ledger rows. The
+    // file repeats a statement once per item, so these three numbers decide the
+    // height of two lists and the spacing of the whole chart.
+    at(&mut vars, "rows", count as f32);
+    at(&mut vars, "card_rows", CARD.len() as f32);
+    at(&mut vars, "ledger_rows", LEDGER.len() as f32);
 
-    // The frequency ruler: three ticks, one run of two bases each.
-    let line = board.ruler_line();
-    let ruler = |shift: f32| {
-        vec![
-            (board.bar1_x + board.bar_width * shift, line),
-            (board.bar2_x + board.bar_width * shift, line),
-        ]
-    };
-    vars.insert("ruler_zero".to_string(), Var::Points(ruler(0.0)));
-    vars.insert("ruler_half".to_string(), Var::Points(ruler(0.5)));
-    vars.insert("ruler_one".to_string(), Var::Points(ruler(1.0)));
-    word(&mut vars, "dim75", theme::TEXT_DIM.with_alpha(0.75));
-
-    // The marks: a track and a fill for each column of each row, the diagonal
-    // joining the two columns of a row, and the band over the locus under the
-    // cursor. Each is a pair of corners, so they arrive as runs and the file
-    // copies one statement per row — the bars are the run's arithmetic, and a
-    // tick is drawn in one go rather than edited after the fact.
-    let mut track_a = Vec::with_capacity(count * 2);
-    let mut track_b = Vec::with_capacity(count * 2);
-    let mut fill_a = Vec::with_capacity(count * 2);
-    let mut fill_b = Vec::with_capacity(count * 2);
-    let mut fill_color = Vec::with_capacity(count * 2);
-    let mut link_a = Vec::with_capacity(count);
-    let mut link_b = Vec::with_capacity(count);
+    // One entry per locus: the two frequencies the bars are drawn from, the
+    // colours that follow from whether the walk has reached the row, and the
+    // three strings it prints.
+    let mut p1 = Vec::with_capacity(count);
+    let mut p2 = Vec::with_capacity(count);
+    let mut bar1_color = Vec::with_capacity(count);
+    let mut bar2_color = Vec::with_capacity(count);
     let mut link_color = Vec::with_capacity(count);
-    for row in 1..=count {
-        let locus = trace.locus(row - 1);
-        let walked = row <= step.walked;
-        let y = board.row_y(row);
-        for (sample, base) in [(0, board.bar1_x), (1, board.bar2_x)] {
-            // The two columns lean apart: the first sits five above its row's
-            // centre, the second five below, and the diagonal spans the gap.
-            let lift = if sample == 0 { 5.0 } else { -5.0 };
-            let top = y + lift - 5.0;
-            let bottom = y + lift + 5.0;
-            track_a.push((base, top));
-            track_b.push((base + board.bar_width, bottom));
-            let frequency = if sample == 0 { locus.p1() } else { locus.p2() };
-            // A bar at frequency zero is still one pixel: a row that keeps
-            // nothing inside has to look like a row, not like a missing one.
-            let width = (board.bar_width * frequency as f32).max(1.0);
-            fill_a.push((base, top));
-            fill_b.push((base + width, bottom));
-            fill_color.push(ink::hex(if !walked {
-                theme::GAP.with_alpha(0.55)
-            } else if sample == 0 {
-                theme::ACCENT
-            } else {
-                theme::WARM
-            }));
-        }
-        link_a.push((board.bar_end(0, locus.p1()), y + 5.0));
-        link_b.push((board.bar_end(1, locus.p2()), y - 5.0));
-        link_color.push(ink::hex(if walked {
-            theme::GAP
-        } else {
-            theme::GAP.with_alpha(0.35)
-        }));
-    }
-    vars.insert("track_a".to_string(), Var::Points(track_a));
-    vars.insert("track_b".to_string(), Var::Points(track_b));
-    vars.insert("fill_a".to_string(), Var::Points(fill_a));
-    vars.insert("fill_b".to_string(), Var::Points(fill_b));
-    vars.insert("fill_color".to_string(), Var::Words(fill_color));
-    vars.insert("link_a".to_string(), Var::Points(link_a));
-    vars.insert("link_b".to_string(), Var::Points(link_b));
-    vars.insert("link_color".to_string(), Var::Words(link_color));
-
-    // The cursor band: one row, and no row at all before the walk starts. The
-    // empty run is the whole statement's absence (`docs/HELIXSVG.md` §2.10).
-    let (mut cursor_a, mut cursor_b) = (Vec::new(), Vec::new());
-    if let Some(index) = step.locus {
-        let half_x = (board.split_x - board.label_x + 26.0) / 2.0;
-        let center = Vec2::new(
-            (board.label_x + board.split_x) / 2.0 - 12.0,
-            board.row_y(index + 1),
-        );
-        cursor_a.push((center.x - half_x, center.y - board.row_gap / 2.0));
-        cursor_b.push((center.x + half_x, center.y + board.row_gap / 2.0));
-    }
-    vars.insert("cursor_a".to_string(), Var::Points(cursor_a));
-    vars.insert("cursor_b".to_string(), Var::Points(cursor_b));
-    word(&mut vars, "cursor_fill", theme::ACCENT.with_alpha(0.09));
-
-    // Twelve rows: three runs of points, three of strings, three of colours.
-    let mut label_at = Vec::with_capacity(count);
-    let mut gap_at = Vec::with_capacity(count);
-    let mut split_at = Vec::with_capacity(count);
     let mut names = Vec::with_capacity(count);
     let mut gaps = Vec::with_capacity(count);
     let mut splits = Vec::with_capacity(count);
@@ -686,23 +390,41 @@ fn vars(story: &State, tick: usize, lang: Lang) -> Vars {
     let mut split_color = Vec::with_capacity(count);
     for row in 1..=count {
         let locus = trace.locus(row - 1);
-        let line = board.row_line(row);
-        label_at.push((board.label_x, line));
-        gap_at.push((board.gap_x, line));
-        split_at.push((board.split_x, line));
+        let walked = row <= step.walked;
+        let focus = step.locus == Some(row - 1);
+        p1.push(locus.p1() as f32);
+        p2.push(locus.p2() as f32);
+        // A row the walk has not reached keeps its bars at 55% of `gap`, which is
+        // what makes the two columns read as "not counted yet" rather than as
+        // short bars.
+        let unfilled = ink::hex(theme::GAP.with_alpha(0.55));
+        bar1_color.push(if walked {
+            ink::hex(theme::ACCENT)
+        } else {
+            unfilled.clone()
+        });
+        bar2_color.push(if walked {
+            ink::hex(theme::WARM)
+        } else {
+            unfilled
+        });
+        link_color.push(ink::hex(if walked {
+            theme::GAP
+        } else {
+            theme::GAP.with_alpha(0.35)
+        }));
         names.push(format!("L{row:02}"));
         gaps.push(fst::show(locus.gap()));
         // The share is blank until the walk reaches the locus; a blank run is
         // zero wide, which is what keeps the right edge straight.
-        splits.push(if row <= step.walked {
+        splits.push(if walked {
             format!("+{}", fst::show(locus.between()))
         } else {
             String::new()
         });
-        let focus = step.locus == Some(row - 1);
         name_color.push(ink::hex(if focus {
             theme::TEXT
-        } else if row <= step.walked {
+        } else if walked {
             theme::TEXT_SECONDARY
         } else {
             theme::TEXT_DIM
@@ -714,9 +436,11 @@ fn vars(story: &State, tick: usize, lang: Lang) -> Vars {
             theme::ACCENT.with_alpha(0.7)
         }));
     }
-    vars.insert("row_label_at".to_string(), Var::Points(label_at));
-    vars.insert("row_gap_at".to_string(), Var::Points(gap_at));
-    vars.insert("row_split_at".to_string(), Var::Points(split_at));
+    vars.insert("p1".to_string(), Var::Nums(p1));
+    vars.insert("p2".to_string(), Var::Nums(p2));
+    vars.insert("bar1_color".to_string(), Var::Words(bar1_color));
+    vars.insert("bar2_color".to_string(), Var::Words(bar2_color));
+    vars.insert("link_color".to_string(), Var::Words(link_color));
     vars.insert("row_names".to_string(), Var::Texts(names));
     vars.insert("row_gaps".to_string(), Var::Texts(gaps));
     vars.insert("row_splits".to_string(), Var::Texts(splits));
@@ -724,60 +448,47 @@ fn vars(story: &State, tick: usize, lang: Lang) -> Vars {
     vars.insert("row_gap_color".to_string(), Var::Words(gap_color));
     vars.insert("row_split_color".to_string(), Var::Words(split_color));
 
-    // The card: six named rows, each a label and a right-aligned value.
+    // The cursor band is one row, and no row at all before the walk starts: an
+    // empty run is the whole statement's absence (`docs/HELIXSVG.md` §2.10), so
+    // nothing in the file has to know whether there is a cursor.
+    let band = match step.locus {
+        Some(index) => vec![(index + 1) as f32],
+        None => Vec::new(),
+    };
+    vars.insert("band_index".to_string(), Var::Nums(band));
+    word(&mut vars, "cursor_fill", theme::ACCENT.with_alpha(0.09));
+    word(&mut vars, "dim75", theme::TEXT_DIM.with_alpha(0.75));
+
+    // The card: six named rows, each a label and a right-aligned value. The gap
+    // row is set in the reading colour and the share — the answer — in accent;
+    // both are the drawing's emphasis, so they are chosen here by position and
+    // nowhere else.
     let values = card_values(trace, tick);
-    let card = [CARD_P1, CARD_P2, CARD_GAP, CARD_HS, CARD_HT, CARD_BETWEEN];
-    let mut card_label_at = Vec::with_capacity(card.len());
-    let mut card_value_at = Vec::with_capacity(card.len());
-    let mut card_labels = Vec::with_capacity(card.len());
-    let mut card_values_text = Vec::with_capacity(card.len());
-    let mut card_value_color = Vec::with_capacity(card.len());
-    for (row, phrase) in card.iter().enumerate() {
-        let line = board.card_line(row);
-        card_label_at.push((board.card_label_x, line));
-        card_value_at.push((board.card_value_x, line));
+    let mut card_labels = Vec::with_capacity(CARD.len());
+    let mut card_marks = Vec::with_capacity(CARD.len());
+    let mut card_value_color = Vec::with_capacity(CARD.len());
+    for (row, phrase) in CARD.iter().enumerate() {
         card_labels.push(phrase.get(lang).to_owned());
-        card_values_text.push(values[row].clone());
+        card_marks.push(values[row].clone());
         card_value_color.push(ink::hex(match row {
             2 => theme::TEXT,
             5 => theme::ACCENT,
             _ => theme::TEXT_SECONDARY,
         }));
     }
-    vars.insert("card_label_at".to_string(), Var::Points(card_label_at));
-    vars.insert("card_value_at".to_string(), Var::Points(card_value_at));
     vars.insert("card_labels".to_string(), Var::Texts(card_labels));
-    vars.insert("card_values".to_string(), Var::Texts(card_values_text));
+    vars.insert("card_values".to_string(), Var::Texts(card_marks));
     vars.insert("card_value_color".to_string(), Var::Words(card_value_color));
 
     // The ledger: two totals, one of them the numerator.
-    let ledger = [LEDGER_BETWEEN, LEDGER_POOLED];
     let totals = [fst::show(step.between), fst::show(step.pooled)];
-    let mut ledger_label_at = Vec::with_capacity(ledger.len());
-    let mut ledger_value_at = Vec::with_capacity(ledger.len());
-    let mut ledger_labels = Vec::with_capacity(ledger.len());
-    let mut ledger_value_color = Vec::with_capacity(ledger.len());
-    for (row, phrase) in ledger.iter().enumerate() {
-        let line = board.ledger_line(row);
-        ledger_label_at.push((board.card_label_x, line));
-        ledger_value_at.push((board.card_value_x, line));
-        ledger_labels.push(phrase.get(lang).to_owned());
-        ledger_value_color.push(ink::hex(if row == 0 {
-            theme::ACCENT
-        } else {
-            theme::TEXT
-        }));
-    }
-    vars.insert("ledger_label_at".to_string(), Var::Points(ledger_label_at));
-    vars.insert("ledger_value_at".to_string(), Var::Points(ledger_value_at));
+    let ledger_labels = LEDGER.iter().map(|p| p.get(lang).to_owned()).collect();
+    let ledger_color = [theme::ACCENT, theme::TEXT].map(ink::hex).to_vec();
     vars.insert("ledger_labels".to_string(), Var::Texts(ledger_labels));
     vars.insert("ledger_values".to_string(), Var::Texts(totals.to_vec()));
-    vars.insert(
-        "ledger_value_color".to_string(),
-        Var::Words(ledger_value_color),
-    );
+    vars.insert("ledger_value_color".to_string(), Var::Words(ledger_color));
 
-    // The words that stand alone.
+    // The words that stand alone, and the one that is only said at the end.
     text(&mut vars, "heading", HEADING.get(lang));
     text(&mut vars, "sample_one", SAMPLE_ONE.get(lang));
     text(&mut vars, "sample_two", SAMPLE_TWO.get(lang));
@@ -813,9 +524,10 @@ fn vars(story: &State, tick: usize, lang: Lang) -> Vars {
 /// One tick's whole picture: the screen's file, compiled against that tick's
 /// numbers.
 ///
-/// The bars, the diagonal and the cursor band are in the file with everything
-/// else, so a tick is one compile and nothing else — no entity is spawned,
-/// moved or recoloured, and tick `t` cannot inherit anything from tick `t - 1`.
+/// A tick is one compile and nothing else — no entity is spawned, moved or
+/// recoloured, and tick `t` cannot inherit anything from tick `t - 1`. Where
+/// every mark sits is the file's business; what the marks are made of is this
+/// tick's.
 fn still(story: &State, tick: usize, lang: Lang) -> Still {
     Still::of(scene_figure::compile("fst", &vars(story, tick, lang)))
 }
@@ -835,44 +547,222 @@ mod tests {
         state
     }
 
-    fn frame() -> Frame {
-        Frame::of(Vec2::new(1600.0, 900.0), PAGE)
+    /// Every rectangle in a still, as `(left, bottom, right, top)`.
+    fn rects(still: &Still) -> Vec<(f32, f32, f32, f32)> {
+        still
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                helixsvg::Item::Rect { min, max, .. } => {
+                    Some((min.x, min.y, max.x, max.y))
+                }
+                _ => None,
+            })
+            .collect()
     }
 
-    #[test]
-    fn the_bars_fill_the_stage_and_stop_before_the_share_column() {
-        let frame = frame();
-        let board = Board::compute(&frame, 12);
-        let stage = frame.main;
-        assert!((board.label_x - stage.min.x).abs() < 1e-4);
-        assert!((board.split_x - stage.max.x).abs() < 1e-4);
-        // The second bar ends where the gap column starts, and the two bars
-        // share whatever the stage had left.
-        let bar2_end = board.bar2_x + board.bar_width;
-        assert!(
-            (bar2_end - (board.gap_x - GAP_W)).abs() < 1e-3,
-            "{bar2_end}"
-        );
-        assert!(board.bar_width > 200.0, "{}", board.bar_width);
-        // Every row stays inside the stage, above the first footer line.
-        let last = board.row_y(12);
-        assert!(last - 5.0 > stage.min.y, "{last}");
-        assert!(last > board.strip_y, "{last}");
+    /// The two columns of bars: everything ten pixels tall. The cursor band is
+    /// a row high, so it is not in here.
+    fn bars(still: &Still) -> Vec<(f32, f32, f32, f32)> {
+        rects(still)
+            .into_iter()
+            .filter(|r| (r.3 - r.1 - 10.0).abs() < 1e-3)
+            .collect()
     }
 
+    /// How far a bar reaches at frequency one — the longest thing in the stage.
+    fn bar_width(still: &Still) -> f32 {
+        bars(still).iter().map(|r| r.2 - r.0).fold(0.0, f32::max)
+    }
+
+    /// The full-length rails, one per row of both columns.
+    fn tracks(still: &Still) -> Vec<(f32, f32, f32, f32)> {
+        let width = bar_width(still);
+        bars(still)
+            .into_iter()
+            .filter(|r| (r.2 - r.0 - width).abs() < 1e-2)
+            .collect()
+    }
+
+    /// The centre of every row, in order down the page. The first column's
+    /// rails sit on the row itself; the second column's are ten pixels lower.
+    fn row_centres(still: &Still) -> Vec<f32> {
+        let tracks = tracks(still);
+        let left = tracks.iter().map(|r| r.0).fold(f32::INFINITY, f32::min);
+        let mut centres: Vec<f32> = tracks
+            .iter()
+            .filter(|r| (r.0 - left).abs() < 1e-2)
+            .map(|r| r.1)
+            .collect();
+        centres.sort_by(|a, b| b.partial_cmp(a).expect("a page has a top"));
+        centres
+    }
+
+    /// Every mark this screen draws is inside the page it was given. Twelve
+    /// rows of bars, a card and a ledger placed by the file's own arithmetic;
+    /// one wrong `let` and something lands on the footer line.
     #[test]
-    fn the_card_sits_in_the_rail_and_its_values_end_at_its_edge() {
-        let frame = frame();
-        let board = Board::compute(&frame, 12);
-        let rail = frame.rail.expect("a board has a rail");
-        assert!((board.card_label_x - rail.min.x).abs() < 1e-4);
-        assert!((board.card_value_x - rail.max.x).abs() < 1e-4);
-        // Six rows, one under another, and the ledger under them.
-        for row in 1..6 {
-            assert!(board.card_line(row) < board.card_line(row - 1));
+    fn every_mark_stays_on_the_page() {
+        for (index, example) in EXAMPLES.iter().enumerate() {
+            let state = state(index);
+            let safe = state.plan.safe;
+            for tick in 0..state.trace.timeline_len() {
+                for lang in [Lang::Zh, Lang::En] {
+                    let still = still(&state, tick, lang);
+                    for (left, bottom, right, top) in rects(&still) {
+                        // The cursor band runs a little past the stage on both
+                        // sides; nothing else leaves the page.
+                        assert!(
+                            left >= safe.min.x - 26.0 && right <= safe.max.x + 2.0,
+                            "{} {tick}: [{left}, {right}]",
+                            example.id
+                        );
+                        assert!(
+                            bottom >= safe.min.y && top <= safe.max.y + 1.0,
+                            "{} {tick}: [{bottom}, {top}]",
+                            example.id
+                        );
+                    }
+                    for item in &still.items {
+                        if let helixsvg::Item::Line { pts, .. } = item {
+                            for p in pts {
+                                assert!(
+                                    p.x >= safe.min.x && p.x <= safe.max.x,
+                                    "{} {tick}: line at {}",
+                                    example.id,
+                                    p.x
+                                );
+                                assert!(
+                                    p.y >= safe.min.y && p.y <= safe.max.y,
+                                    "{} {tick}: line at {}",
+                                    example.id,
+                                    p.y
+                                );
+                            }
+                        }
+                    }
+                }
+            }
         }
-        assert!(board.ledger_head_line() < board.card_line(5));
-        assert!(board.counted_line() > frame.main.min.y);
+    }
+
+    /// The rows fill what the stage has left, evenly, inside the pitch limits
+    /// the file states: twelve loci use the height, five would not be thrown
+    /// to the four corners.
+    #[test]
+    fn the_rows_are_evenly_spaced() {
+        let state = state(0);
+        let still = still(&state, 3, Lang::Zh);
+        let centres = row_centres(&still);
+        assert_eq!(centres.len(), 12);
+        let pitches: Vec<f32> = centres.windows(2).map(|w| w[0] - w[1]).collect();
+        for pitch in &pitches {
+            assert!((pitch - pitches[0]).abs() < 1e-3, "{pitches:?}");
+            assert!((16.0..=30.0).contains(pitch), "{pitch}");
+        }
+        // The last row still clears the footer, the first sits under the ruler.
+        let page = state.plan.main;
+        assert!(centres[11] - 5.0 > page.min.y, "{}", centres[11]);
+        assert!(centres[0] < state.plan.head - 50.0, "{}", centres[0]);
+    }
+
+    /// A bar ends where its own frequency says, on every row of both columns —
+    /// and a row that keeps nothing inside is still one pixel of bar, not a
+    /// hole in the column.
+    #[test]
+    fn a_bar_ends_where_its_frequency_says() {
+        let state = state(0);
+        let still = still(&state, state.trace.timeline_len() - 1, Lang::Zh);
+        let width = bar_width(&still);
+        let tracks = tracks(&still);
+        let lefts: Vec<f32> = {
+            let mut seen: Vec<f32> = tracks.iter().map(|r| r.0).collect();
+            seen.sort_by(|a, b| a.partial_cmp(b).expect("a page has a left"));
+            seen.dedup_by(|a, b| (*a - *b).abs() < 1e-2);
+            seen
+        };
+        assert_eq!(lefts.len(), 2, "two columns");
+        let fills = bars(&still);
+        for row in 0..state.trace.count() {
+            let locus = state.trace.locus(row);
+            for (sample, left) in lefts.iter().enumerate() {
+                let frequency = if sample == 0 { locus.p1() } else { locus.p2() };
+                let want = (width * frequency as f32).max(1.0);
+                assert!(
+                    fills
+                        .iter()
+                        .any(|r| (r.0 - left).abs() < 1e-2
+                            && (r.2 - r.0 - want).abs() < 1e-2),
+                    "row {row} column {sample}: no bar of {want} at {left}"
+                );
+            }
+        }
+        // A bar never reaches past its own rail.
+        for fill in &fills {
+            let rail = tracks
+                .iter()
+                .find(|t| (t.0 - fill.0).abs() < 1e-2 && (t.3 - fill.3).abs() < 1e-2);
+            let rail = rail.expect("every bar sits on a rail");
+            assert!(fill.2 <= rail.2 + 1e-2, "{fill:?} beyond {rail:?}");
+        }
+    }
+
+    /// The band is the cursor, so it moves with it and is absent before the
+    /// walk starts.
+    #[test]
+    fn the_band_sits_on_the_row_under_the_cursor() {
+        let state = state(0);
+        let page = state.plan.main;
+        let band = |tick: usize| {
+            let still = still(&state, tick, Lang::Zh);
+            let width = page.width() + 26.0;
+            rects(&still)
+                .into_iter()
+                .find(|r| (r.2 - r.0 - width).abs() < 1e-2)
+        };
+        assert_eq!(band(0), None);
+        let centres = row_centres(&still(&state, 3, Lang::Zh));
+        let (_, bottom, _, top) = band(3).expect("a band over the third locus");
+        let centre = (bottom + top) / 2.0;
+        assert!(
+            (centre - centres[2]).abs() < 1e-2,
+            "{centre} vs {:?}",
+            centres[2]
+        );
+        assert!((top - bottom) > 15.0, "the band is a row, not a hairline");
+    }
+
+    /// The card's values end at the rail's right edge, and its labels start at
+    /// its left one: the rail is the column, and the file reads it as one.
+    #[test]
+    fn the_card_and_the_ledger_end_at_the_rail() {
+        let state = state(0);
+        let rail = state.plan.rail.expect("this screen has a rail");
+        let figure = scene_figure::compile("fst", &vars(&state, 3, Lang::Zh));
+        let mut values = 0;
+        let mut labels = 0;
+        for item in &figure.items {
+            let helixsvg::Item::Text {
+                pos, anchor, size, ..
+            } = item
+            else {
+                continue;
+            };
+            if (*size - 20.0).abs() < 1e-3 && pos.x > rail.min.x - 1.0 {
+                assert!(
+                    (pos.x - rail.max.x).abs() < 1e-2,
+                    "a value at {} is not on the rail's edge {}",
+                    pos.x,
+                    rail.max.x
+                );
+                values += 1;
+            }
+            if (*size - 15.0).abs() < 1e-3 && (*anchor == helixsvg::Anchor::West) {
+                labels += 1;
+            }
+        }
+        assert_eq!(values, 8, "six card rows and two totals");
+        assert!(labels >= 3, "the card's labels and the counts");
     }
 
     #[test]
@@ -1099,85 +989,5 @@ mod tests {
                 assert_eq!(lines, count, "{}: tick {tick}", example.id);
             }
         }
-    }
-
-    /// A bar ends where its own frequency says, on every row of both columns —
-    /// and a row that keeps nothing inside is still one pixel of bar, not a
-    /// hole in the column.
-    #[test]
-    fn a_bar_ends_where_its_frequency_says() {
-        let state = state(0);
-        let board = Board::compute(&frame(), state.trace.count());
-        let ended = |still: &Still, base: f32, top: f32, to: f32| {
-            still.items.iter().any(|item| {
-                matches!(
-                    item,
-                    helixsvg::Item::Rect { min, max, .. }
-                        if (min.x - base).abs() < 1e-3
-                            && (min.y - top).abs() < 1e-3
-                            && (max.x - to).abs() < 1e-3
-                )
-            })
-        };
-        // The report counts every row, so every bar is at full colour by then.
-        let still = still(&state, state.trace.timeline_len() - 1, Lang::Zh);
-        for row in 1..=state.trace.count() {
-            let locus = state.trace.locus(row - 1);
-            for (sample, base) in [(0, board.bar1_x), (1, board.bar2_x)] {
-                let frequency = if sample == 0 { locus.p1() } else { locus.p2() };
-                let top = board.row_y(row) + if sample == 0 { 0.0 } else { -10.0 };
-                let width = (board.bar_width * frequency as f32).max(1.0);
-                assert!(
-                    ended(&still, base, top, base + width),
-                    "row {row} column {sample}: no bar of {width} at {base}"
-                );
-                // The track is its own full-length box under the bar.
-                assert!(ended(&still, base, top, base + board.bar_width));
-            }
-        }
-    }
-
-    /// The band is the cursor, so it moves with it and is absent before the
-    /// walk starts.
-    #[test]
-    fn the_band_sits_on_the_row_under_the_cursor() {
-        let state = state(0);
-        let board = Board::compute(&frame(), state.trace.count());
-        let band = |tick: usize| {
-            let still = still(&state, tick, Lang::Zh);
-            let width = board.split_x - board.label_x + 26.0;
-            still.items.iter().find_map(|item| match item {
-                helixsvg::Item::Rect { min, max, .. }
-                    if (max.x - min.x - width).abs() < 1e-3 =>
-                {
-                    Some(((min.y + max.y) / 2.0, max.y - min.y))
-                }
-                _ => None,
-            })
-        };
-        assert_eq!(band(0), None);
-        let (center, height) = band(3).expect("a band over the third locus");
-        assert!((center - board.row_y(3)).abs() < 1e-3, "{center}");
-        assert!((height - board.row_gap).abs() < 1e-3, "{height}");
-    }
-
-    #[test]
-    fn the_bands_sit_on_their_rows() {
-        let board = Board::compute(&frame(), 12);
-        assert!(board.row_y(1) > board.row_y(2));
-        assert!((board.row_y(1) - board.top_y).abs() < 1e-6);
-        // A bar at frequency one ends exactly at the track's end.
-        assert!((board.bar_end(0, 1.0) - (board.bar1_x + board.bar_width)).abs() < 1e-6);
-        assert!((board.bar_end(1, 0.0) - board.bar2_x).abs() < 1e-6);
-    }
-
-    #[test]
-    fn the_rows_are_all_inside_the_frame() {
-        let board = Board::compute(&frame(), 12);
-        // The last row sits above the division line, and the first below the
-        // column headings.
-        assert!(board.row_y(12) > board.strip_y);
-        assert!(board.row_y(1) < board.axis_y);
-        assert!(board.row_y(12) - board.row_gap / 2.0 > board.note_y);
     }
 }

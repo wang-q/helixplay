@@ -419,6 +419,7 @@ impl Compiler {
                 let pos = self.point(at, xf);
                 let mut keys = self.keys(keys.clone());
                 let anchor = keys.anchor(&mut self.diags);
+                let valign = keys.valign(&mut self.diags);
                 let size = keys.num("size", &mut self.diags).unwrap_or(12.0) * xf.s;
                 let mono = keys.flag("mono", &mut self.diags);
                 let color = keys
@@ -427,13 +428,18 @@ impl Compiler {
                     .unwrap_or(Rgba::rgb(0.95, 0.97, 1.0));
                 let _style = self.resolve_style(&mut keys);
                 self.report_leftovers(&keys);
+                let face = if mono { Face::Mono } else { Face::Ui };
+                // The point a run is placed on is its baseline; a figure that
+                // is laid out in rows thinks in the middle of a line, and the
+                // distance between the two is the face's own numbers.
+                let pos = P::new(pos.x, pos.y + valign.shift(face, size));
                 self.push(Item::Text {
                     pos,
                     anchor,
                     text: text.clone(),
                     size,
                     color,
-                    face: if mono { Face::Mono } else { Face::Ui },
+                    face,
                 });
             }
             Stmt::Math { at, latex, keys } => {
@@ -864,14 +870,39 @@ fn mapped(item: Item, xf: Xf) -> Item {
 }
 
 /// Every key the language accepts, for the "did you mean" hint.
-pub const KEY_NAMES: [&str; 23] = [
-    "stroke", "fill", "width", "dash", "arrow", "cap", "opacity", "anchor", "size",
-    "color", "mono", "name", "style", "at", "rotate", "scale", "radius", "gap", "depth",
-    "mode", "support", "inline", "display",
+pub const KEY_NAMES: [&str; 24] = [
+    "stroke", "fill", "width", "dash", "arrow", "cap", "opacity", "anchor", "valign",
+    "size", "color", "mono", "name", "style", "at", "rotate", "scale", "radius", "gap",
+    "depth", "mode", "support", "inline", "display",
 ];
 
 struct Keys {
     items: Vec<Key>,
+}
+
+/// Which part of a line of text its point names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum VAlign {
+    /// The baseline. Default, and what a point on a page usually means.
+    Base,
+    /// The middle of the line box: what a row of a table means.
+    Middle,
+    /// The top of the ascent.
+    Top,
+    /// The bottom of the descent.
+    Bottom,
+}
+
+impl VAlign {
+    /// How far the baseline sits from the named edge, in pixels, upwards.
+    fn shift(self, face: Face, size: f32) -> f32 {
+        match self {
+            VAlign::Base => 0.0,
+            VAlign::Middle => -(face.ascent() - face.descent()) * 0.5 * size,
+            VAlign::Top => -face.ascent() * size,
+            VAlign::Bottom => face.descent() * size,
+        }
+    }
 }
 
 impl Keys {
@@ -973,6 +1004,43 @@ impl Keys {
                     msg: "`anchor=` 要 `w` `c` 或 `e`".to_string(),
                 });
                 Anchor::West
+            }
+        }
+    }
+
+    /// `valign=` for `text`: which part of the line the point names.
+    ///
+    /// The default is the baseline, because that is what a point on a page
+    /// means; `middle` is what a row means, and a row is how a figure that
+    /// lays itself out thinks.
+    fn valign(&mut self, diags: &mut Vec<Diag>) -> VAlign {
+        let Some(k) = self.take("valign") else {
+            return VAlign::Base;
+        };
+        match k.value {
+            Some(Value::Ident(name)) => {
+                match name.as_str() {
+                    "base" => VAlign::Base,
+                    "middle" => VAlign::Middle,
+                    "top" => VAlign::Top,
+                    "bottom" => VAlign::Bottom,
+                    _ => {
+                        diags.push(Diag {
+                        line: k.line,
+                        col: k.col,
+                        msg: format!("`valign={name}` 不认识，只有 `base` `middle` `top` `bottom`"),
+                    });
+                        VAlign::Base
+                    }
+                }
+            }
+            _ => {
+                diags.push(Diag {
+                    line: k.line,
+                    col: k.col,
+                    msg: "`valign=` 要 `base` `middle` `top` 或 `bottom`".to_string(),
+                });
+                VAlign::Base
             }
         }
     }

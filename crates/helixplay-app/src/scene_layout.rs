@@ -42,24 +42,22 @@
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
-/// Which arrangement a screen asks to be laid out in.
+/// One screen's content shape, parsed once.
 ///
-/// One variant so far. It exists now rather than later because the file has to
-/// say *what* it is describing: `cell: 100` means the width of a chip in a
-/// pileup, and a second screen will bring a second shape (a plot with a fixed
-/// width-to-height, a table with rows).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Shape {
+/// The variant says which arrangement a screen is drawn in; the fields say what
+/// that arrangement needs. They are kept apart rather than in one wide struct
+/// because a chip's width means nothing to a screen of paired bars, and a field
+/// that nobody reads is a number that drifts from the screen it was tuned for.
+#[derive(Clone, Copy, Debug)]
+pub enum Geometry {
     /// A grid of chips — one per read and site — with a column of bars beside
     /// it. `phred`.
-    GridBars,
+    GridBars(GridBars),
 }
 
-/// One screen's content shape, parsed once.
+/// The facts a grid of chips needs.
 #[derive(Clone, Copy, Debug)]
-pub struct Geometry {
-    /// Which arrangement this is.
-    pub shape: Shape,
+pub struct GridBars {
     /// Width of one chip.
     pub cell: f32,
     /// Distance between two chips on one row.
@@ -87,9 +85,9 @@ pub struct Geometry {
     /// The three type sizes printed inside the figure: residue and value,
     /// label, and the small print on ticks and scores.
     pub number: f32,
-    /// See [`Geometry::number`].
+    /// See [`GridBars::number`].
     pub text: f32,
-    /// See [`Geometry::number`].
+    /// See [`GridBars::number`].
     pub small: f32,
 }
 
@@ -160,6 +158,13 @@ pub fn geometry(dir: &str) -> &'static Geometry {
     })
 }
 
+/// The grid of `dir`, or a panic naming the file when it is not registered.
+pub fn grid_bars(dir: &str) -> &'static GridBars {
+    match geometry(dir) {
+        Geometry::GridBars(shape) => shape,
+    }
+}
+
 /// `assets/scenes/<dir>/layout.txt`, for the messages.
 fn path(dir: &str) -> String {
     format!("assets/scenes/{dir}/layout.txt")
@@ -203,34 +208,39 @@ fn parse(dir: &str, source: &'static str) -> Geometry {
     };
 
     let (shape, line) = take("shape");
-    let shape = match shape {
-        "grid+bars" => Shape::GridBars,
+    let geometry = match shape {
+        "grid+bars" => Geometry::GridBars(parse_grid_bars(&file, &mut take)),
         other => panic!(
-            "{file}:{line}: unknown shape {other:?}; the shapes so far are `grid+bars`"
+            "{file}:{line}: unknown shape {other:?}; the shape so far is `grid+bars`"
         ),
-    };
-    let [number_size, text_size, small_size] = triple(&file, take("type"));
-
-    let geometry = Geometry {
-        shape,
-        cell: number(&file, take("cell")),
-        cell_gap: number(&file, take("cell_gap")),
-        cell_height: number(&file, take("cell_height")),
-        cell_height_limits: limits(&file, take("cell_height_limits")),
-        label_inset: number(&file, take("label_inset")),
-        column_offset: number(&file, take("column_offset")),
-        row_gap_limits: limits(&file, take("row_gap_limits")),
-        bar_label: number(&file, take("bar_label")),
-        bar_value: number(&file, take("bar_value")),
-        bar_min: number(&file, take("bar_min")),
-        bar_height: number(&file, take("bar_height")),
-        number: number_size,
-        text: text_size,
-        small: small_size,
     };
 
     assert!(map.is_empty(), "{file}: unknown keys {map:?}");
     geometry
+}
+
+/// The facts a grid of chips states.
+fn parse_grid_bars(
+    file: &str,
+    take: &mut dyn FnMut(&str) -> (&'static str, usize),
+) -> GridBars {
+    let [number_size, text_size, small_size] = triple(file, take("type"));
+    GridBars {
+        cell: number(file, take("cell")),
+        cell_gap: number(file, take("cell_gap")),
+        cell_height: number(file, take("cell_height")),
+        cell_height_limits: limits(file, take("cell_height_limits")),
+        label_inset: number(file, take("label_inset")),
+        column_offset: number(file, take("column_offset")),
+        row_gap_limits: limits(file, take("row_gap_limits")),
+        bar_label: number(file, take("bar_label")),
+        bar_value: number(file, take("bar_value")),
+        bar_min: number(file, take("bar_min")),
+        bar_height: number(file, take("bar_height")),
+        number: number_size,
+        text: text_size,
+        small: small_size,
+    }
 }
 
 /// One number, with the line it came from in the message.
@@ -293,8 +303,7 @@ mod tests {
     /// The file the screen actually draws from, read back as numbers.
     #[test]
     fn the_pileup_reads_back_as_the_shape_it_draws() {
-        let shape = geometry("phred");
-        assert_eq!(shape.shape, Shape::GridBars);
+        let shape = grid_bars("phred");
         assert_eq!(shape.cell, 100.0);
         assert_eq!(shape.cell_gap, 12.0);
         assert_eq!(shape.cell_height, 0.62);

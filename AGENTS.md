@@ -66,18 +66,25 @@
   表、用 `copy::say(dir, key, lang, &fill)` 成句（样例：`fst` 的旁白、统计面板、条带算式、
   图注、收尾句）；
   画在 `figure.hxs` 里，场景只在 `build` 里给一份 `Vars`、调 `scene_figure::draw`，`sync` 里
-  数字变了就 `scene_figure::rebind`，字变了就 `scene_figure::reletter`（同一份新图，样例：
-  `evalue` 三层、`spectrum` 两层、`phred` 两层且每拍重编、`fst` 一层只有字且每拍换字）；
-  **形状**在 `layout.txt` 里，场景把 `scene_layout::geometry(dir)` 交给自己的
-  `compute`（样例：`phred`）。搬不搬是一个场景一次的决定，
-  不是"顺手"：搬了就有六条要守——两份文案的键必须一一对应，改完必须重跑字体子集，
+  数字变了就 `scene_figure::rebind`（同一份新图，样例：`evalue` 三层、`spectrum` 两层、
+  `phred` 两层且每拍重编）；**走胶片的屏没有 `sync`**，每拍整张 `Still` 重画（样例：
+  `change`、`fst`）；字都不进 mesh，走 `scene_reel` 的 `Still` 或场景的 `Text2d`；
+  **形状**在 `layout.txt` 里，场景按自己画的形状取（`scene_layout::grid_bars`，样例：
+  `phred`）。搬不搬是一个场景一次的决定，
+  不是"顺手"：搬了就有五条要守——两份文案的键必须一一对应，改完必须重跑字体子集，
   **图里只留算数之外的东西**（数字走 `Vars`/序列，深度走 `layer`，判据见 `LESSONS.md` §137–§140），
-  **一条 `text` 语句的条数不能随拍变**（`reletter` 按"第 n 条"找实体；会长的列表留在场景），
+  **（`draw` 路径）一条 `text` 语句的条数不能随拍变**（按"第 n 条"找实体；会长的列表
+  留在场景），
   **字符串不带引号转义**（句子里有 `"` 就留在场景，中文引号统一用 `「」`），
   **`layout.txt` 只写这一屏的形状**（一格多宽、列距、图内字号；边距与字号阶梯是版的一份，
-  行数列数是数据，都不进这个文件），
+  行数列数是数据，都不进这个文件），**图自己会算的屏就不该再有 `layout.txt`**（数字写成
+  `figure.hxs` 里的 `let`：`fst`），
   **句子的模板只替换不计算**（没有 `{:.0}`、没有条件、没有循环；条件措辞写两条 key 由代码
-  挑，数字先格式化再填；同名必须同义，判据见 `LESSONS.md` §143）。
+  挑，数字先格式化再填；同名必须同义，判据见 `LESSONS.md` §143），
+  **版面进图的写法**（`fst`）：列、行距、卡片每一行写成文件开头的 `let`，`$( … )` 里只有
+  数与 `min/max/clamp`，一列用 `let … for $rows` 加 `$i` 展开；一条 `let` 独占一行、写在
+  用它的语句之前，`$i` 是保留名。页的槽位由 `scene_figure::page(frame, &mut vars)` 交进来，
+  场景不再算任何一个坐标（`LESSONS.md` §147）。
 - **新做的屏，或要重做的屏，优先写成一条胶片**（`app/src/scene_reel.rs`，样例 `change`、
   `fst`）：场景写 `fn still(trace, plan, tick, lang) -> Still`，`paint` 里把整条时间轴算完交给
   `scene_reel::mount`，`sync` 与 `Part` / `Shape` 命名表都不要了。判据一句话：**每拍都要

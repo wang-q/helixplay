@@ -1,56 +1,99 @@
 // 群体分化：两列条、一个读数卡、一张账、三行页脚。
 //
-// 全屏一张图，没有一样东西留在场景的 Rust 里。条、斜线、游标以前是 Sprite，
-// 由 `sync` 每拍改宽度、角度与颜色；现在它们是序列——第 i 个位点的一对端点、
-// 一格的颜色——由场景按拍算好送进来，这条语句照行复制一遍。于是每一拍都是一张
-// 完整的图（`scene_reel` 的一格），不必"先摆好再改"。
+// 全屏一张图，连版面都是这张图算的。`let` 把窗口给的槽位化成列与行（页左、页右、
+// 页底、抬头线、页脚三行来自 `scene_figure::page`），`$( … )` 把式子折成数，
+// `let … for $rows` 一次给出十二行的中心。场景交上来的只有这一拍的事实：哪几行
+// 走到了、每个位点两群的频率、卡片讲哪一行、几句话——没有一个坐标。
 //
-// 十二行是几组序列：位点名、频率差、归给分子的那一份、两列轨道与条、斜线、
-// 游标带。条数与位点数都是十二，两个样例共有，所以这一屏的槽位不会随样例移动。
+// 语言没有条件，所以颜色仍由场景按状态挑好：数过的 accent、没到的 gap 压在轨道上、
+// 游标下那一行最亮。凡是这一拍才知道的颜色都走 `#rrggbbaa`，由场景混完再送。
 //
-// 颜色里凡是"这一拍才知道"的都走 `#rrggbbaa`：语言不做颜色算术，已数过的条
-// 是 accent、还没到的是 gap 压在轨道上，那个混合由场景算完再送。
+// 空的序列就是"这份数据没有这种标记"：还没开始数时 `$band_index` 是空的，游标
+// 那一条语句自己消失，不必由谁来删。
 
-// 图题与两列的名字。
-text $heading_at $heading size=$heading_size color=text_dim;
-text $sample_one_at $sample_one size=$small color=text_dim;
-text $sample_two_at $sample_two size=$small color=text_dim;
-text $gap_head_at $gap_head size=$small anchor=e color=text_dim;
-text $split_head_at $split_head size=$small anchor=e color=text_dim;
+// ═══ 尺寸：这一屏的形状。改这里就是改这张图。
+let text = 20;
+let small = 15;
+let heading_size = $( $text * 1.15 );
+let head_size = $( $text * 0.9 );
+let strip_size = $( $text * 1.08 );
+let ruler_size = $( $small * 0.8 );
+let label_w = 62;
+let split_w = 92;
+let gap_w = 74;
+let bar_gap = 26;
+let bar_min = 80;
 
-// 频率尺：0.0 靠左端、0.5 居中、1.0 靠右端，两条柱各一组。
-text $ruler_zero "0.0" size=$ruler_size mono anchor=w color=$dim75;
-text $ruler_half "0.5" size=$ruler_size mono anchor=c color=$dim75;
-text $ruler_one "1.0" size=$ruler_size mono anchor=e color=$dim75;
+// ═══ 舞台：位点名一列、两列条、缺口一列、份额一列。两列条平分剩下的宽度。
+let split_x = $page_right;
+let gap_x = $( $split_x - $split_w );
+let bar2_right = $( $gap_x - $gap_w );
+let bar1_x = $( $page_left + $label_w );
+let bar_w = $( max( ( $bar2_right - $bar1_x - $bar_gap ) / 2, $bar_min ) );
+let bar2_x = $( $bar1_x + $bar_w + $bar_gap );
 
-// 游标带：位点下那一行。没有游标的两拍，两条端点序列是空的，这条语句什么也不画。
-rect $cursor_a $cursor_b fill=$cursor_fill;
+// ═══ 行：抬头下面先是列头与频率尺，然后是位点。行距把舞台剩下的高度分给
+// 十二行，两头各有上下限——五个位点不该散到四角，二十个也不该挤成一条。
+let axis_y = $( $head - 26 );
+let ruler_y = $( $axis_y - 19 );
+let top_y = $( $axis_y - 34 );
+let row_gap = $( clamp( ( $top_y - $page_bottom - 24 ) / max( $rows - 1, 1 ), 16, 30 ) );
+let row_y = $top_y - ( $i - 1 ) * $row_gap for $rows;
 
-// 两列条：每行先一条底轨，再一条按频率伸出的条。轨道是 palette 的 track，
-// 条的颜色每行不同（数过的 accent / warm，没到的 alpha 0.55）。
-rect $track_a $track_b fill=track;
-rect $fill_a $fill_b fill=$fill_color;
+// ═══ 右栏：读数卡、账、已经数掉的位点数。卡片下面那张账跟着卡片的行数走。
+let card_y = $( $head - 44 );
+let card_bottom = $( $card_y - ( $card_rows - 1 ) * 30 );
+let ledger_y = $( $card_bottom - 22 );
+let ledger_row_y = $( $ledger_y - 34 );
+let count_y = $( $ledger_row_y - ( $ledger_rows - 1 ) * 30 - 20 );
 
-// 两群之间那条斜线：从一个位点在左列伸到哪儿，连到右列伸到哪儿。
-line $link_a $link_b stroke=$link_color width=1.8;
+// ═══ 图题与两列的名字。
+text ($( $page_left - 4 ), $head) $heading size=$heading_size valign=middle color=text_dim;
+text ($bar1_x, $axis_y) $sample_one size=$small valign=middle color=text_dim;
+text ($bar2_x, $axis_y) $sample_two size=$small valign=middle color=text_dim;
+text ($gap_x, $axis_y) $gap_head size=$small anchor=e valign=middle color=text_dim;
+text ($split_x, $axis_y) $split_head size=$small anchor=e valign=middle color=text_dim;
 
-// 十二行：位点名、频率差、这一位点归给分子的那一份。
-text $row_label_at $row_names size=$small mono anchor=w color=$row_name_color;
-text $row_gap_at $row_gaps size=$small mono anchor=e color=$row_gap_color;
-text $row_split_at $row_splits size=$small mono anchor=e color=$row_split_color;
+// ═══ 频率尺：0.0 靠左端、0.5 居中、1.0 靠右端，两条柱各一组。
+text ($bar1_x, $ruler_y) "0.0" size=$ruler_size mono anchor=w valign=middle color=$dim75;
+text ($bar2_x, $ruler_y) "0.0" size=$ruler_size mono anchor=w valign=middle color=$dim75;
+text ($( $bar1_x + $bar_w * 0.5 ), $ruler_y) "0.5" size=$ruler_size mono anchor=c valign=middle color=$dim75;
+text ($( $bar2_x + $bar_w * 0.5 ), $ruler_y) "0.5" size=$ruler_size mono anchor=c valign=middle color=$dim75;
+text ($( $bar1_x + $bar_w ), $ruler_y) "1.0" size=$ruler_size mono anchor=e valign=middle color=$dim75;
+text ($( $bar2_x + $bar_w ), $ruler_y) "1.0" size=$ruler_size mono anchor=e valign=middle color=$dim75;
 
-// 读数卡：抬头的这一句，六行名字与六个数。
-text $card_head_at $card_head size=$head_size color=text_secondary;
-text $card_label_at $card_labels size=$small anchor=w color=text_dim;
-text $card_value_at $card_values size=$text mono anchor=e color=$card_value_color;
+// ═══ 游标带：位点下那一行，从标签列左边一点到份额列右边一点。
+rect ($( $page_left - 25 ), $( $top_y - ( $band_index - 1 ) * $row_gap - $row_gap / 2 )) ($( $page_right + 1 ), $( $top_y - ( $band_index - 1 ) * $row_gap + $row_gap / 2 )) fill=$cursor_fill;
 
-// 账：两个总和与已经数掉的位点数。
-text $ledger_head_at $ledger_head size=$head_size color=text_dim;
-text $ledger_label_at $ledger_labels size=$small anchor=w color=text_dim;
-text $ledger_value_at $ledger_values size=$text mono anchor=e color=$ledger_value_color;
-text $counted_at $counted size=$small color=text_dim;
+// ═══ 两列条：每行先一条等长的底轨，再一条按频率伸出的条。频率 0 也留一像素：
+// 一个什么也没留下的位点要像一行，不能像缺了一行。
+rect ($bar1_x, $row_y) ($( $bar1_x + $bar_w ), $( $row_y + 10 )) fill=track;
+rect ($bar2_x, $( $row_y - 10 )) ($( $bar2_x + $bar_w ), $row_y) fill=track;
+rect ($bar1_x, $row_y) ($( $bar1_x + max( $bar_w * $p1, 1 ) ), $( $row_y + 10 )) fill=$bar1_color;
+rect ($bar2_x, $( $row_y - 10 )) ($( $bar2_x + max( $bar_w * $p2, 1 ) ), $row_y) fill=$bar2_color;
 
-// 页脚三行：算式、注、只在末拍出现的那句比较。
-text $strip_at $strip size=$strip_size color=text_secondary;
-text $note_at $note size=$text color=text_dim;
-text $closing_at $closing size=$text color=$closing_color;
+// ═══ 两群之间那条斜线：左列伸到哪儿，连到右列伸到哪儿。两条柱因此一上一下
+// 错开十像素，斜线正好跨过中间那五像素的缝。
+line ($( $bar1_x + $bar_w * $p1 ), $( $row_y + 5 )) ($( $bar2_x + $bar_w * $p2 ), $( $row_y - 5 )) stroke=$link_color width=1.8;
+
+// ═══ 十二行：位点名、频率差、这一位点归给分子的那一份。份额没走到时是空串，
+// 空串零宽，右边界因此还是齐的。
+text ($page_left, $row_y) $row_names size=$small mono anchor=w valign=middle color=$row_name_color;
+text ($gap_x, $row_y) $row_gaps size=$small mono anchor=e valign=middle color=$row_gap_color;
+text ($split_x, $row_y) $row_splits size=$small mono anchor=e valign=middle color=$row_split_color;
+
+// ═══ 读数卡：抬头一句，六行名字与六个数，数靠右栏的右边界。
+text ($rail_left, $head) $card_head size=$head_size valign=middle color=text_secondary;
+text ($rail_left, $( $card_y - ( $i - 1 ) * 30 )) $card_labels size=$small anchor=w valign=middle color=text_dim;
+text ($rail_right, $( $card_y - ( $i - 1 ) * 30 )) $card_values size=$text mono anchor=e valign=middle color=$card_value_color;
+
+// ═══ 账：两个总和，以及已经数掉的位点数。
+text ($rail_left, $ledger_y) $ledger_head size=$head_size valign=middle color=text_dim;
+text ($rail_left, $( $ledger_row_y - ( $i - 1 ) * 30 )) $ledger_labels size=$small anchor=w valign=middle color=text_dim;
+text ($rail_right, $( $ledger_row_y - ( $i - 1 ) * 30 )) $ledger_values size=$text mono anchor=e valign=middle color=$ledger_value_color;
+text ($rail_left, $count_y) $counted size=$small valign=middle color=text_dim;
+
+// ═══ 页脚三行：算式、注、只在末拍出现的那句比较。这三行是基线，页给的也是基线。
+text ($( $page_left - 4 ), $foot_strip) $strip size=$strip_size color=text_secondary;
+text ($( $page_left - 4 ), $foot_note) $note size=$text color=text_dim;
+text ($( $page_left - 4 ), $foot_closing) $closing size=$text color=$closing_color;

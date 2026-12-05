@@ -1,0 +1,329 @@
+//! 算式：`let` 与 `$( … )` 里的 `+ - * / min max clamp abs round floor ceil`。
+//!
+//! 这门语言仍然是数据。算式**在解析前**就折成一个数：`$( 62 + 20 )` 到了语法树里
+//! 只有 `82`，到了 IR 里还是 `82`，SVG 里也是 `82`。所以三道代价都不存在——
+//! 字体子集扫到的仍是字面量（不扫算式，算式里本来也只有数），诊断仍指向作者写的
+//! 那一行那一列，`svg(ir)` 与读入端仍一一对应。
+//!
+//! 加的是一条判据清楚的边界：**能算的只有数，不能有名字、条件和循环**。图要由人来
+//! 改时（版面写在 `figure.hxs` 里），总得有一个地方能写 `(1600 - 62 - 74 - 92) / 2`；
+//! 让人心算，就是把算术从一门会报错的语言搬进草稿纸。见 `docs/HELIXSVG.md` §2.9.1。
+
+use std::fmt;
+
+/// 一处算式错误：`at` 是算式里的第几个字符（从 0 起）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Fail {
+    /// 出错的字符位置。
+    pub at: usize,
+    /// 错在哪儿，以及该写什么。
+    pub msg: String,
+}
+
+impl Fail {
+    fn new(at: usize, msg: impl Into<String>) -> Self {
+        Self {
+            at,
+            msg: msg.into(),
+        }
+    }
+}
+
+impl fmt::Display for Fail {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.msg)
+    }
+}
+
+/// 把 `src` 折成一个数。`lookup` 收 `$名字` 与位置，它决定这个名字是几，或者为什么
+/// 不是数——一个算式自己不知道 `$bar_width` 是多少，也不该知道。
+pub fn eval(
+    src: &str,
+    lookup: &mut dyn FnMut(&str, usize) -> Result<f32, String>,
+) -> Result<f32, Fail> {
+    let mut parser = Parser {
+        chars: src.chars().collect(),
+        pos: 0,
+        lookup,
+    };
+    let value = parser.value()?;
+    parser.space();
+    if parser.pos < parser.chars.len() {
+        let rest: String = parser.chars[parser.pos..].iter().take(12).collect();
+        return Err(Fail::new(
+            parser.pos,
+            format!("算式在这里就结束了，后面还有 `{rest}`"),
+        ));
+    }
+    if !value.is_finite() {
+        return Err(Fail::new(0, "算式没有得到一个有限的数"));
+    }
+    Ok(value)
+}
+
+/// 递归下降：`value` 管加减，`term` 管乘除，`unary` 管负号，`primary` 管数与括号。
+struct Parser<'a> {
+    chars: Vec<char>,
+    pos: usize,
+    lookup: &'a mut dyn FnMut(&str, usize) -> Result<f32, String>,
+}
+
+impl Parser<'_> {
+    fn space(&mut self) {
+        while self.pos < self.chars.len() && self.chars[self.pos].is_whitespace() {
+            self.pos += 1;
+        }
+    }
+
+    fn peek(&mut self) -> Option<char> {
+        self.space();
+        self.chars.get(self.pos).copied()
+    }
+
+    fn value(&mut self) -> Result<f32, Fail> {
+        let mut out = self.term()?;
+        loop {
+            match self.peek() {
+                Some('+') => {
+                    self.pos += 1;
+                    out += self.term()?;
+                }
+                Some('-') => {
+                    self.pos += 1;
+                    out -= self.term()?;
+                }
+                _ => return Ok(out),
+            }
+        }
+    }
+
+    fn term(&mut self) -> Result<f32, Fail> {
+        let mut out = self.unary()?;
+        loop {
+            match self.peek() {
+                Some('*') => {
+                    self.pos += 1;
+                    out *= self.unary()?;
+                }
+                Some('/') => {
+                    let at = self.pos;
+                    self.pos += 1;
+                    let rhs = self.unary()?;
+                    if rhs == 0.0 {
+                        return Err(Fail::new(at, "除以 0"));
+                    }
+                    out /= rhs;
+                }
+                _ => return Ok(out),
+            }
+        }
+    }
+
+    fn unary(&mut self) -> Result<f32, Fail> {
+        match self.peek() {
+            Some('-') => {
+                self.pos += 1;
+                Ok(-self.unary()?)
+            }
+            Some('+') => {
+                self.pos += 1;
+                self.unary()
+            }
+            _ => self.primary(),
+        }
+    }
+
+    fn primary(&mut self) -> Result<f32, Fail> {
+        let at = self.pos;
+        // `$( … )` is a group: it may wrap a whole expression, here or in a
+        // `let`, and it costs nothing extra to read it as one.
+        if self.chars.get(self.pos) == Some(&'$')
+            && self.chars.get(self.pos + 1) == Some(&'(')
+        {
+            self.pos += 1;
+        }
+        match self.peek() {
+            Some('(') => {
+                self.pos += 1;
+                let value = self.value()?;
+                if self.peek() != Some(')') {
+                    return Err(Fail::new(at, "括号没有关上"));
+                }
+                self.pos += 1;
+                Ok(value)
+            }
+            Some('$') => {
+                self.pos += 1;
+                let name = self.name();
+                if name.is_empty() {
+                    return Err(Fail::new(at, "`$` 后面要一个名字"));
+                }
+                (self.lookup)(&name, at).map_err(|msg| Fail::new(at, msg))
+            }
+            Some(c) if c.is_ascii_digit() || c == '.' => self.number(),
+            Some(c) if c.is_alphabetic() => self.call(),
+            Some(c) => Err(Fail::new(at, format!("算式里没有 `{c}` 这个写法"))),
+            None => Err(Fail::new(at, "算式没写完")),
+        }
+    }
+
+    fn name(&mut self) -> String {
+        let mut name = String::new();
+        while self.pos < self.chars.len()
+            && (self.chars[self.pos].is_alphanumeric() || self.chars[self.pos] == '_')
+        {
+            name.push(self.chars[self.pos]);
+            self.pos += 1;
+        }
+        name
+    }
+
+    fn number(&mut self) -> Result<f32, Fail> {
+        let at = self.pos;
+        let mut text = String::new();
+        while self.pos < self.chars.len()
+            && (self.chars[self.pos].is_ascii_digit() || self.chars[self.pos] == '.')
+        {
+            text.push(self.chars[self.pos]);
+            self.pos += 1;
+        }
+        text.parse()
+            .map_err(|_| Fail::new(at, format!("`{text}` 不是一个数")))
+    }
+
+    fn call(&mut self) -> Result<f32, Fail> {
+        let at = self.pos;
+        let name = self.name();
+        if self.peek() != Some('(') {
+            return Err(Fail::new(
+                at,
+                format!(
+                    "算式里没有 {name}；要取变量写 `${name}`，要函数写 min/max/clamp/abs/round/floor/ceil"
+                ),
+            ));
+        }
+        self.pos += 1;
+        let mut args = Vec::new();
+        loop {
+            args.push(self.value()?);
+            match self.peek() {
+                Some(',') => self.pos += 1,
+                Some(')') => {
+                    self.pos += 1;
+                    break;
+                }
+                _ => return Err(Fail::new(at, format!("`{name}(` 的括号没有关上"))),
+            }
+        }
+        let wanted = match name.as_str() {
+            "min" | "max" => 2,
+            "clamp" => 3,
+            "abs" | "round" | "floor" | "ceil" => 1,
+            _ => {
+                return Err(Fail::new(
+                    at,
+                    format!(
+                        "没有叫 `{name}` 的函数，只有 min/max/clamp/abs/round/floor/ceil"
+                    ),
+                ));
+            }
+        };
+        if args.len() != wanted {
+            return Err(Fail::new(
+                at,
+                format!("`{name}` 要 {wanted} 个参数，这里给了 {}", args.len()),
+            ));
+        }
+        Ok(match name.as_str() {
+            "min" => args[0].min(args[1]),
+            "max" => args[0].max(args[1]),
+            "clamp" => {
+                let (value, low, high) = (args[0], args[1], args[2]);
+                if low > high {
+                    return Err(Fail::new(at, "`clamp` 的下界比上界大"));
+                }
+                if value < low {
+                    low
+                } else if value > high {
+                    high
+                } else {
+                    value
+                }
+            }
+            "abs" => args[0].abs(),
+            "round" => args[0].round(),
+            "floor" => args[0].floor(),
+            _ => args[0].ceil(),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 不算变量的算式：运算符优先级、括号、负号、函数。
+    fn plain(src: &str) -> Result<f32, Fail> {
+        eval(src, &mut |name, _| {
+            Err(format!("没有给 `$` 变量 `{name}` 定值"))
+        })
+    }
+
+    #[test]
+    fn arithmetic_folds_the_way_a_reader_writes_it() {
+        assert_eq!(plain("(1600 - 62 - 74 - 92) / 2").unwrap(), 686.0);
+        assert_eq!(plain("2 + 3 * 4").unwrap(), 14.0);
+        assert_eq!(plain("(2 + 3) * 4").unwrap(), 20.0);
+        assert_eq!(plain("-3 + 1").unwrap(), -2.0);
+        assert_eq!(plain("2 - -3").unwrap(), 5.0);
+        assert_eq!(plain(" 7 ").unwrap(), 7.0);
+        assert_eq!(plain("0.5 * 4").unwrap(), 2.0);
+    }
+
+    #[test]
+    fn the_functions_are_the_ones_a_layout_needs() {
+        assert_eq!(plain("max(80, 30)").unwrap(), 80.0);
+        assert_eq!(plain("min(80, 30)").unwrap(), 30.0);
+        assert_eq!(plain("clamp(4, 16, 30)").unwrap(), 16.0);
+        assert_eq!(plain("clamp(40, 16, 30)").unwrap(), 30.0);
+        assert_eq!(plain("clamp(20, 16, 30)").unwrap(), 20.0);
+        assert_eq!(plain("round(2.6)").unwrap(), 3.0);
+        assert_eq!(plain("floor(2.6)").unwrap(), 2.0);
+        assert_eq!(plain("ceil(2.2)").unwrap(), 3.0);
+        assert_eq!(plain("abs(-2.5)").unwrap(), 2.5);
+        assert_eq!(plain("max(80, 30) + 1").unwrap(), 81.0);
+    }
+
+    #[test]
+    fn a_name_comes_from_the_caller_and_nowhere_else() {
+        let mut vars = std::collections::BTreeMap::new();
+        vars.insert("left", 100.0f32);
+        vars.insert("width", 24.0f32);
+        let value = eval("($left - 4) / $width", &mut |name, _| {
+            vars.get(name)
+                .copied()
+                .ok_or_else(|| format!("没有给 `$` 变量 `{name}` 定值"))
+        })
+        .unwrap();
+        assert_eq!(value, 4.0);
+    }
+
+    #[test]
+    fn a_mistake_says_where_and_what_to_write() {
+        assert_eq!(plain("1 / 0").unwrap_err().at, 2);
+        assert!(plain("1 / 0").unwrap_err().msg.contains("除以 0"));
+        assert!(plain("2 +").unwrap_err().msg.contains("没写完"));
+        assert!(plain("(2 + 3").unwrap_err().msg.contains("括号没有关上"));
+        assert!(plain("2 3").unwrap_err().msg.contains("后面还有"));
+        assert!(
+            plain("clamp(1, 2)")
+                .unwrap_err()
+                .msg
+                .contains("要 3 个参数")
+        );
+        assert!(plain("clamp(1, 3, 2)").unwrap_err().msg.contains("下界"));
+        assert!(plain("sqrt(4)").unwrap_err().msg.contains("没有叫 `sqrt`"));
+        assert!(plain("width * 2").unwrap_err().msg.contains("`$width`"));
+        assert!(plain("2 # 3").unwrap_err().msg.contains("后面还有"));
+    }
+}

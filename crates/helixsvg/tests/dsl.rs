@@ -313,3 +313,124 @@ fn an_empty_layer_is_refused() {
     let msg = err("line (0, 0) (1, 0);\nlayer 1;\nlayer 2;\ncircle (0, 0) r=1;");
     assert!(msg.contains("没有任何图元"), "{msg}");
 }
+
+// ---------------------------------------------------------------- 算术
+
+use helixsvg::{Var, Vars, compile_with};
+
+/// A `let` and a `$()` fold before parsing, so the parser only ever reads a
+/// number — which is what keeps the IR, the diagnostics and the font subset
+/// exactly where they were.
+#[test]
+fn a_let_folds_into_the_number_the_statement_writes() {
+    let fig = ok("let bar = (100 - 20) / 2;\nrect (0, 0) ($( $bar ), 10) fill=gap;");
+    let Item::Rect { max, .. } = &fig.items[0] else {
+        panic!("应该是一个矩形");
+    };
+    assert_eq!(max.x, 40.0);
+}
+
+/// 一行一份：`let … for n` 是一串数，语句按它复制，`$i` 是这一份的号。
+#[test]
+fn a_run_of_rows_is_one_let_and_one_statement() {
+    let fig = ok("let row = 100 - ( $i - 1 ) * 30 for 3;\n\
+         rect (0, $row) (10, $( $row + 1 )) fill=gap;");
+    let tops: Vec<f32> = fig
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Rect { min, .. } => Some(min.y),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(tops, vec![100.0, 70.0, 40.0]);
+}
+
+/// 份数可以是调用方给的一个数——这是「十二行」写进文件的方式。
+#[test]
+fn the_number_of_copies_can_come_from_the_caller() {
+    let mut vars = Vars::new();
+    vars.insert("rows".to_string(), Var::Num(4.0));
+    vars.insert(
+        "names".to_string(),
+        Var::Texts(
+            ["L01", "L02", "L03", "L04"]
+                .iter()
+                .map(|s| s.to_string())
+                .collect(),
+        ),
+    );
+    let fig = compile_with(
+        "let row = 400 - ( $i - 1 ) * 20 for $rows;\ntext (0, $row) $names size=12 valign=middle;",
+        &vars,
+    )
+    .expect("应该编译得过");
+    assert_eq!(fig.items.len(), 4);
+}
+
+/// `$i` 在一份里就是这一份的号，从头数起是 1。
+#[test]
+fn the_copy_number_starts_at_one() {
+    let fig = ok("let n = $i for 3;\nrect (0, $n) (1, $( $n + 100 )) fill=gap;");
+    let bottoms: Vec<f32> = fig
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Rect { max, .. } => Some(max.y),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(bottoms, vec![101.0, 102.0, 103.0]);
+}
+
+/// `valign=middle` 把一个点从基线挪到行心，用的是这一个字面的度量。
+#[test]
+fn valign_places_a_line_by_its_middle() {
+    let fig = ok("text (0, 0) \"x\" size=10 valign=middle;");
+    let Item::Text { pos, .. } = &fig.items[0] else {
+        panic!("应该是一段文字");
+    };
+    let want = -(helixsvg::font::ascent() - helixsvg::font::descent()) * 0.5 * 10.0;
+    assert!((pos.y - want).abs() < 1e-4, "{} vs {want}", pos.y);
+}
+
+/// 没写 `valign` 就还是基线：老图一个像素都不动。
+#[test]
+fn text_still_lands_on_its_baseline_by_default() {
+    let fig = ok("text (0, 0) \"x\" size=10;");
+    let Item::Text { pos, .. } = &fig.items[0] else {
+        panic!("应该是一段文字");
+    };
+    assert_eq!(pos.y, 0.0);
+    assert!(err("text (0, 0) \"x\" valign=center;").contains("`valign=center`"));
+}
+
+/// `let` 不留给解析器，但行号要留住：错在第 4 行就得说第 4 行。
+#[test]
+fn a_definition_keeps_the_lines_under_it_where_they_were() {
+    let msg = err("let a = 1;\nlet b = 2;\nlet c = 3;\ncircle (0, 0) r=1 missing=1;");
+    assert!(msg.starts_with("4:"), "{msg}");
+}
+
+/// 名字只在这一张图里，错了要说清楚错在哪个名字。
+#[test]
+fn a_definition_is_checked_when_it_is_written() {
+    assert!(err("let a = $nope + 1;").contains("`nope`"));
+    assert!(err("let a = 1;\nlet a = 2;").contains("已经定过"));
+    assert!(err("let i = 1;").contains("保留名"));
+    assert!(err("let = 1;").contains("不是一个名字"));
+    assert!(err("let a = 1 / 0;").contains("除以 0"));
+    assert!(err("let a = 1 for -1;").contains("个数"));
+}
+
+/// 算式里只能有一个数：一串值要靠 `$i` 一份一份拿，不能整个进算式。
+#[test]
+fn an_expression_takes_one_number_and_not_a_column() {
+    let mut vars = Vars::new();
+    vars.insert("run".to_string(), Var::Nums(vec![1.0, 2.0]));
+    let msg = match compile_with("let a = $run * 2;", &vars) {
+        Ok(_) => panic!("应该报错"),
+        Err(diags) => diags.iter().map(|d| d.to_string()).collect::<String>(),
+    };
+    assert!(msg.contains("一串值"), "{msg}");
+}

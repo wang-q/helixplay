@@ -8,6 +8,7 @@
 //!
 //! Command line: `hxs`. Spec: `docs/HELIXSVG.md`. Renderer: `helixplay-app`.
 
+pub mod calc;
 pub mod font;
 pub mod ir;
 pub mod math;
