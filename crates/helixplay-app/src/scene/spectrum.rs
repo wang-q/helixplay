@@ -810,7 +810,7 @@ fn vars(trace: &Spectrum, layout: SpectrumLayout, reading: Reading, lang: Lang) 
     );
     vars.insert(
         "mark_top".to_string(),
-        Var::Num(layout.base + layout.height * 0.72),
+        Var::Num(f64::from(layout.base + layout.height * 0.72)),
     );
     vars.insert("guess_x".to_string(), Var::Nums(guess_x.to_vec()));
     vars.insert(
@@ -823,7 +823,7 @@ fn vars(trace: &Spectrum, layout: SpectrumLayout, reading: Reading, lang: Lang) 
     );
     vars.insert(
         "guess_top".to_string(),
-        Var::Num(layout.base + layout.height * 0.9),
+        Var::Num(f64::from(layout.base + layout.height * 0.9)),
     );
 
     vars.insert(
@@ -835,7 +835,7 @@ fn vars(trace: &Spectrum, layout: SpectrumLayout, reading: Reading, lang: Lang) 
 
 /// One number under the name the file spells it with.
 fn at(vars: &mut Vars, name: &str, value: f32) {
-    vars.insert(name.to_string(), Var::Num(value));
+    vars.insert(name.to_string(), Var::Num(f64::from(value)));
 }
 
 /// Where the two rows of flags stand, after the rows have been spread out.

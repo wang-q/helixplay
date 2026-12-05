@@ -60,11 +60,13 @@
   `dp` / `edit` 各自成文件，虽然共用 `align` 的递推，但数据与预设属于场景。
 - `helixplay-app/src/scene/<scene>.rs`：这一屏的状态、样例切换、统计行、旁白、讲义文案、
   参数开关和绘制（布局 + `render` + `sync`）。中英文案作为 `Phrase` 常量写在用它的函数旁边。
-  **例外是已经搬到 `assets/scenes/<scene>/` 的场景**：文案与讲义在两份 `copy.*.txt` 里，
+  **例外是已经搬出来的场景**：文案与讲义在两份 `copy.*.txt` 里，
   场景只用 `Phrase::asset(dir, key)` 点名字（样例：`edit`、`evalue`、`fst`、`phred`、
-  `spectrum`）；**句子也在这两份文件里**——文本带 `{name}` 洞，场景每拍填一张 `Fill`
-  表、用 `copy::say(dir, key, lang, &fill)` 成句（样例：`fst` 的旁白、统计面板、条带算式、
-  图注、收尾句）；
+  `spectrum`，都在 `assets/scenes/<scene>/`）；**句子也在这两份文件里**——文本带
+  `{name}` / `{name:2}` / `{name:0}` 洞，场景每拍交**一袋数**（`Var::Num`，`f64`，不预先格式
+  化成串），**句子以模板进 `Vars`、由图在编译这一拍填洞**（样例：`fst` 的条带算式、图注、
+  收尾句）；说出来的行（旁白、统计面板）走 `copy::say(dir, key, lang, &vars)`，与图共用同一个
+  填洞函数与同一种数字写法；
   画在 `figure.hxs` 里，场景只在 `build` 里给一份 `Vars`、调 `scene_figure::draw`，`sync` 里
   数字变了就 `scene_figure::rebind`（同一份新图，样例：`evalue` 三层、`spectrum` 两层、
   `phred` 两层且每拍重编）；**走胶片的屏没有 `sync`**，每拍整张 `Still` 重画（样例：
@@ -79,12 +81,21 @@
   **`layout.txt` 只写这一屏的形状**（一格多宽、列距、图内字号；边距与字号阶梯是版的一份，
   行数列数是数据，都不进这个文件），**图自己会算的屏就不该再有 `layout.txt`**（数字写成
   `figure.hxs` 里的 `let`：`fst`），
-  **句子的模板只替换不计算**（没有 `{:.0}`、没有条件、没有循环；条件措辞写两条 key 由代码
-  挑，数字先格式化再填；同名必须同义，判据见 `LESSONS.md` §143），
+  **句子的模板只替换不计算**（洞是 `{name}` / `{name:digits}`，只有数或一句话，没有条件、
+  没有循环；条件措辞写两条 key 由代码挑；**同名必须同义**——句子的 `gap` 是 Ht−Hs、卡片的
+  `gap` 是 p1−p2；数字只由 `helixsvg::spell` 写一次，判据见 `LESSONS.md` §143、§149），
   **版面进图的写法**（`fst`）：列、行距、卡片每一行写成文件开头的 `let`，`$( … )` 里只有
   数与 `min/max/clamp`，一列用 `let … for $rows` 加 `$i` 展开；一条 `let` 独占一行、写在
   用它的语句之前，`$i` 是保留名。页的槽位由 `scene_figure::page(frame, &mut vars)` 交进来，
   场景不再算任何一个坐标（`LESSONS.md` §147）。
+- **不搬位置，搬内容**（样例 `fst`，2026-12-05）：用户三条判据——"关于一个场景的东西都应该在
+  一个地方"、"资产就应该待在资产目录里"、"把场景的 Rust 尽量简化"——落地的办法不是把 `.rs`
+  挪进 `assets/`（Rust 模块树与 `cargo package` 都要求 `.rs` 在 `src/` 里），也不是把资产挪到
+  `src/` 旁边（那 `assets/` 就不再是资产），而是**两边各归其位，把代码里的场景细节写进资产**。
+  `fst` 的读数卡与账本连行序、强调都在 `copy.zh.txt`：
+  `card.rows: p1 | p2 | gap = text | hs | ht | between = accent`（`|` 分列，`= ink` 上色，
+  名字既是值也是标签键）——`copy::rows(dir, key)` 读它，Rust 不知道有几行。版面在
+  `figure.hxs` 的 `let`，代码里一个坐标都没有。
 - **新做的屏，或要重做的屏，优先写成一条胶片**（`app/src/scene_reel.rs`，样例 `change`、
   `fst`）：场景写 `fn still(trace, plan, tick, lang) -> Still`，`paint` 里把整条时间轴算完交给
   `scene_reel::mount`，`sync` 与 `Part` / `Shape` 命名表都不要了。判据一句话：**每拍都要

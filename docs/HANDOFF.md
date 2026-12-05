@@ -17,15 +17,18 @@
 已随最后一屏一起删掉，`grep` 不到就是没退回去）。**场景资源这一轴开了个头**：文案
 （`edit`、`evalue`、`fst`、`phred`、`spectrum`）五屏、整图（`evalue`、`spectrum`、`phred`）
 三屏、形状（`phred` 的 `grid+bars`）一屏、版面（`fst` 的 `figure.hxs` 自己算）一屏、
-句子（`fst` 的六处文字与值表）一屏，判据与代价见
-§1.0、§1.1 第 5 条与 `LESSONS.md` §136–§143；剩下四十六屏一行没动，登记一个场景是一行。**2026-12-04 补了版式层**：`Template` 从两种
+句子（`fst` 的六处文字与值表）一屏、**面板**（`fst` 的读数卡与账本连行序、强调都在
+`copy.zh.txt`）一屏、**版面的所有权**（`fst` 的资产仍在 `assets/scenes/fst/`，位置不搬、
+内容进文件）一屏、**句子的拼法**（`{name:2}` 的洞由语言填，`Fill` 与 `fst::show` 一起删掉）
+一屏，判据与代价见
+§1.0、§1.1 第 5 条与 `LESSONS.md` §136–§148；剩下四十六屏一行没动，登记一个场景是一行。**2026-12-04 补了版式层**：`Template` 从两种
 变四种（`Figure` / `FigureCaption` / `TableSidebar` / `FigureSidebar`），两条轴独立——底下要不要那三行、一块
 还是两块；场景只声明一种、只拿槽（`main` / `rail` / `foot`），页脚带与分栏线都不再由场景
 自己决定（`docs/LAYOUT.md` §2）。`phred` 是 `FigureSidebar` 的第一个客户；`codon` 试过"左栏图例
 + 右栏轮子"又退回 `Figure`——轮子挪进 2/3 槽就压上统计面板，"图例 + 大图"目前确实是一幅图，
-不是两栏。网页包 `dist-web/` 是 2026-12-05 22:31 编的
-（`tools/build_wasm.ps1 -Release`），带 `phred` 的整图、已搬的文案与 `fst` 自己算的版面，
-**五十一屏全在包里**，没有落后的屏。
+不是两栏。网页包 `dist-web/` 是 2026-12-06 00:18 编的
+（`tools/build_wasm.ps1 -Release`），带 `phred` 的整图、已搬的文案、`fst` 自己算的版面与
+`fst` 自己填的句子，**五十一屏全在包里**，没有落后的屏。
 浏览器里用户已手工看过几屏，不逐屏验收——场景还在完善，网页验收排在场景之后
 （§1.2 第一条）。
 
@@ -54,10 +57,23 @@
 被 §138 推翻）、§138、§139。
 
 **句子这一轴也开了第一屏（2026-12-05 晚，`fst`）**：旁白、统计面板四行、条带算式、图注、
-卡片标题、收尾句与四档评语，全部搬进 `assets/scenes/fst/copy.{zh,en}.txt`，写成带 `{name}`
-洞的句子；`copy::say` 只做替换，值由场景每拍填一张 `Fill` 表。验收是"每个样例 × 每个 tick ×
+卡片标题、收尾句与四档评语，全部搬进 `fst` 自己的 `assets/scenes/fst/copy.{zh,en}.txt`，写成带 `{name}`
+洞的句子；`copy::say` 只做替换，值由场景每拍填一张 `Fill` 表（这一版后来被下一段的写法取代）。验收是"每个样例 × 每个 tick ×
 两种语言"的六处文字**逐字节相同**（360 行，零差异）。判据四条见 `LESSONS.md` §143，一句话是
 **模板只替换、裁决留 Rust**。剩下四十屏同构，按"句子占比"排而不是按屏号排。
+
+**句子改成"图里拼"（2026-12-05 晚第三波，`fst`）。** 用户问："为什么 DSL 不能拼句子？拼个
+句子又没有什么难的东西。"难的从来不是拼，是**数字的写法**——句子在 `copy.*.txt`、数字在
+`Trace`，只有调用方同时看得见两者，所以拼一直留在 Rust（`Fill::with("gap", show(..))`）。
+现在语言自己认洞：一个 `Var::Text` 里的 `{name}` / `{name:2}` / `{name:0}` 在**替换这一拍**
+由同一个 `vars` 填掉（`helixsvg::interpolate`），两位小数、去尾零、`0.0` 留一位的写法只有
+一处（`helixsvg::spell`）；`copy::say` 与它共用同一份，因为说出来的行和画出来的行必须是
+同一句、同一种数字。于是 `fst` 的场景只**挑哪一句**（`card_key`/`closing_key`/阶段键），
+`Fill`（40 行）、core 的 `fst::show`、`strip_text`/`note_text`/`verdict_text`/`closing_line`
+与 `card_head` 全删；`Vars` 里出现的数是 `f64`（读数是场景算的，坐标才是 `f32`）。
+**验收**：两个样例 × 15 拍的 30 张静帧与改造前**逐字节相同**；闸门全绿（app 633、core 574、
+helixsvg 27 + dsl 36 + 其余不变）。这条路翻过两次车（同名两义、`f32` 翻面），见
+`LESSONS.md` §149 与 `HELIXSVG.md` §2.9.2。
 
 **版面也搬进了图（2026-12-05 晚第二波，`fst`）**：语言补了四件**编译期**的东西——`let`
 （一个数）、`let … for n`（一列数）、`$( … )`（算式，解析前就折成字面量）、`$i`（这是第
@@ -110,7 +126,7 @@
 563 行、内容 521、版面 172、脚手架 105。于是落两刀：① `scene_story.rs` 的 `Model` + `Story<M>`
 把"走一遍"收成一份（样例、run、版面、每拍句子、画法是 `Model` 的；`Driver` 只实现一次），
 `fst` 1,407 → 1,370；② `scene_figure` 补上**文字也会重编**（`reletter` 与 `rebind` 吃同一份
-新编译的图，身份是槽位），`fst` 整屏的字进 `assets/scenes/fst/figure.hxs`，1,370 → 1,249。
+新编译的图，身份是槽位），`fst` 整屏的字进 `figure.hxs`（在 `assets/scenes/fst/`），1,370 → 1,249。
 验收：只有 `note` 与 `closing` 两行像素动了（`"…"` 改成 `「…」`，DSL 字符串没有转义），其余
 逐像素相同；英文版与第二个样例另各拍一张。`Story` 后来铺到五屏，一次性投入已收回；两刀合起来的
 经验与边界（槽位不能随拍变、空层不给实体、带引号的句子进不了文件）见 `LESSONS.md` §141。
@@ -505,16 +521,18 @@ linkage-disequilibrium screen and the assembly skeleton view`（`ld` 屏 + `sbh`
    一次性投入的 253 行已经收回。剩下约三十屏同构，照搬每屏 **−30～50**（估收益时把"哪一刀"
    分开算，见 `LESSONS.md` §142 末段）。
    **这一步减的是"每屏抄一遍的答案"，不是屏的内容**——屏自己的话由下一条接走。
-5. **句子搬家的口子已经开了（`fst`），剩下四十屏。** 形态固定：`copy.*.txt` 里写带 `{name}`
-   的句子 → 场景里 `fn fill(trace, tick, lang) -> Fill` 填一张值表 → 六处文字各写一句
-   `say(key, lang, &fill)`。判据四条在 `LESSONS.md` §143：**模板只替换**（没有格式说明符、
-   没有条件、没有循环）、**一屏一张值表但同名必须同义**（位点差 `gap` / 累计差 `between` /
-   平均差 `mean` 分开命名，撞名是这条路上唯一必踩的坑）、**数字只格式化一次**（图和句子印
-   同一个字符串）、**验收靠 dump 不靠截图**（每 tick × 两语的输出逐字节比）。按句子占比排：
+5. **句子搬家的口子已经开了（`fst`），剩下四十屏。** 形态（2026-12-05 晚定型）：`copy.*.txt`
+   里写带 `{name:2}` 洞的句子 → 场景每拍交**一袋数**（`fn facts(trace, tick, lang) -> Vars`，
+   数字原样进去，不预先格式化成串）→ 句子**以模板进 `Vars`**，图在编译这一拍把洞填掉
+   （`text (...) $strip size=…;`）。场景只挑哪一句（`card_key` / `closing_key` / 阶段键）。
+   判据在 `LESSONS.md` §143 与 §149：**模板只替换**（没有条件、没有循环）、**同名必须同义**
+   （句子的 `gap` 是 Ht − Hs，卡片的 `gap` 是 p1 − p2；撞名这条路上踩过一次）、**写法只有一处**
+   （`helixsvg::spell`，图与 `copy::say` 共用）、**验收靠 dump 不靠截图**（每 tick × 两语逐字节
+   比）。按句子占比排：
    `dnds`（约 400 行）、`lambda`（360）、`ld`（330）、`linkage`（330）、`blosum`（310）、
    `hwe`（290），`fst` 自己已经做完（283）。**按屏号排没有意义，按"这一屏有多少句"排。**
    搬的时候顺手把这一屏的标题、讲义、标签一起搬（`SOURCES` 加一行，与 `edit` 同一动作）。
-7. **胶片铺开（当前主线，2026-12-05 晚）。** 两屏已迁：`change`（手画 `Still`）与 `fst`
+6. **胶片铺开（当前主线，2026-12-05 晚）。** 两屏已迁：`change`（手画 `Still`）与 `fst`
    （图本来就在 `figure.hxs`，`fn still(...) = Still::of(scene_figure::compile(dir, &vars(...)))`）。
    两种形态各一条：**画在 Rust 里的屏**写 `fn still(trace, plan, tick, lang) -> Still`；
    **图已经在文件里的屏**只写一行 `Still::of(...)`。`paint` 里把 `0..timeline_len()` 全算成
@@ -531,10 +549,34 @@ linkage-disequilibrium screen and the assembly skeleton view`（`ld` 屏 + `sbh`
    觉得"有点亮"，是沿一行扫出颜色分段、跟 `Board` 算出来的坐标逐个对上才认出来的
    （`LESSONS.md` §145）。共享件里凡是建 `ColorMaterial` 的地方都要 `alpha_mode:
    AlphaMode2d::Blend`。
-6. **下一屏搬谁**：`digest`、`dispersion`、`fdr` 都是"轴 + 数据"或"表"，结构不比 `spectrum`
+7. **下一屏搬谁**：`digest`、`dispersion`、`fdr` 都是"轴 + 数据"或"表"，结构不比 `spectrum`
    复杂；`fdr` 有二十行表格（一行一个 Sprite），要先有"行"这种数据形状才好搬。**别挑**
    `codon`（109 块由表生成，能搬但搬完是一张死图）。判据还是那一句：**这一屏的画能不能只用
    `Item` 的语句说出来**，以及"每拍变的能不能写成 `vars`"——`phred` 之后这一条没有疑问了。
+8. **两条框架级的路，用户已点头（2026-12-05："这两条路都可以做"）。**
+   - **语言加"一行"这种量（`Records`）。** `fst` 的 `vars` 里有十二个平行的 `Vec`，同一个循环
+     里 push 十二次，只因为图按名字一列一列取（`$row_names`、`$row_gaps`、`$bar1_color`…）。
+     若 `Var` 多一种"一行几个值"，一条语句就能按**列名**取（语法未定：`$loci:gap` 之类），
+     `Row` 结构与十二个 `Vec` 并成一次 `insert`。动的是语言（`vars.rs` 的 `item`/`literal` +
+     诊断），代价与 `$i` 同级；`fst` 约省 60–80 行，别的屏同样受益。
+   - **`Model` 的默认实现。** `plan` 在八屏里七屏是算自己的 `Board`、一屏是 `*frame`；
+     `name`/`trace`/`timeline_len`/`speed`/`paint` 八屏几乎一样。把"页就是页"做成默认、
+     把转发方法收进 `scene_story`，一屏省十几行、八屏一起受益。**关联类型在 stable 上没有
+     默认值**，要兑现只能把 `type Plan` / `fn plan` 从 trait 里删掉、`Story.plan` 恒为 `Frame`，
+     需要表格几何的屏在 `build` 里自己算一句（`story.plan` 全仓只出现 13 次，改动是机械的）。
+     这一步改框架、不改画面。
+   两条都不属于"搬几屏"，做完五十一屏一起变短；顺序建议先 `Records`（`fst` 当场受益），
+   再 `Model`（面最大、但不减屏内容）。
+
+9. **不搬位置，搬内容（`fst`，2026-12-05 晚）。** 用户三条判据："关于一个场景的东西，都应该在
+   一个地方"、"资产就应该待在资产目录里。不要想着调位置了"、"把场景的 Rust 尽量简化，尽量往
+   场景里面去放"。前两条否掉了两个方向——`.rs` 不能出 `src/`（`cargo package`、rustdoc 的来源
+   路径），资产不能进 `src/`（`assets/` 就不再是资产）。落地方式是**各归其位，把代码里的场景
+   细节写进资产**：`fst` 的读数卡与账本连行序、强调都在 `copy.zh.txt` 的
+   `card.rows: p1 | p2 | gap = text | hs | ht | between = accent` 里，`copy::rows` 读它，
+   Rust 不知道有几行；版面在 `figure.hxs` 的 `let`，代码没有坐标。**判据**：想知道一屏说什么、
+   长什么样，翻 `assets/scenes/fst/` 三个文件；只有"这一拍算出什么、挑哪句"才看 `fst.rs`。
+   **不要再动文件位置**。
 
 **候选池空了，第四次；这一轮把最后两条也落了。** `ld`（两个位点在不在一条路上）与 `sbh` 的
 第三格旋钮「画法」（全图 / 骨架）都随 `c379645` 提交；上一批 `dispersion` / `linkage` /
@@ -626,7 +668,7 @@ linkage-disequilibrium screen and the assembly skeleton view`（`ld` 屏 + `sbh`
   **旁白是讲台上说的话，可以提示按哪个键、看哪一格；讲义是读物，只写陈述。** 两处不必同一语域，
   但都不该拟人。判据见 `LESSONS.md` §121。
 - **浏览器里看一眼（不用再跑）。** 场景还在完善，**别把 WebGPU 验收排在场景前面**
-  （用户 2026-11-30 明确）。`dist-web/` 是 2026-12-02 02:18 重编的（`tools/build_wasm.ps1
+  （用户 2026-11-30 明确）。`dist-web/` 是 2026-12-06 00:18 重编的（`tools/build_wasm.ps1
   -Release`），五十一屏全在包里。双击 `dist-web/serve.cmd`
   就能开；下次动过画布、字体或新场景再跑一次同样的命令。浏览器里用户已经手工看过几屏，不逐屏
   验收。真要一看，值得留意的

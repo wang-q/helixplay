@@ -994,9 +994,18 @@ fn vars(state: &State, lang: Lang) -> Vars {
         "key_title".to_string(),
         Var::Text(FAMILY.get(lang).to_owned()),
     );
-    vars.insert("key_title_size".to_string(), Var::Num(KEY_TITLE_SIZE));
-    vars.insert("key_mark_size".to_string(), Var::Num(KEY_MARK_SIZE));
-    vars.insert("key_label_size".to_string(), Var::Num(KEY_LABEL_SIZE));
+    vars.insert(
+        "key_title_size".to_string(),
+        Var::Num(f64::from(KEY_TITLE_SIZE)),
+    );
+    vars.insert(
+        "key_mark_size".to_string(),
+        Var::Num(f64::from(KEY_MARK_SIZE)),
+    );
+    vars.insert(
+        "key_label_size".to_string(),
+        Var::Num(f64::from(KEY_LABEL_SIZE)),
+    );
     let heading = key.heading();
     vars.insert(
         "key_heading".to_string(),

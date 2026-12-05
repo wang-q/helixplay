@@ -3055,7 +3055,7 @@ VanLiere 与 Rosenberg 把这个上限摊开统计过：两个位点的频率各
 | `dN/dS` 与「净化选择」 | `Trace::omega()` 与 `verdict()` | 同上 |
 | 「按密码子数 4 / 2」 | `Trace::naive` | `trace()` |
 | 每一行的两条横条 | `Locus::first` / `second` 除以 `SAMPLE` | `core/fst.rs` |
-| 横条之间的斜线 | 同一位点的 `p1` 与 `p2` | `scene/fst.rs` 的 `Shape::Link` |
+| 横条之间的斜线 | 同一位点的 `p1` 与 `p2` | `assets/scenes/fst/figure.hxs` 的 `line` |
 | 「差」那一列 | `Locus::gap()` | 同上 |
 | 「归给分化」那一列 | `Locus::between()` | 同上 |
 | 卡片的 Hs / Ht | `Locus::within()` / `Locus::pooled()` | `core/fst.rs` |

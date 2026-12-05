@@ -28,11 +28,12 @@
 //! walk computed. The file carries the sentence, the scene carries the values.
 //!
 //! The holes are the whole mechanism, and deliberately: no conditionals, no
-//! loops, no format specifiers. A sentence that needs to say different things
-//! on different data gets two keys and the scene picks one — the choice is
-//! arithmetic and stays in Rust. A value that needs rounding is rounded before
-//! it is handed over, so the screen shows one number and not two spellings of
-//! it.
+//! loops. `{name}` is two places after the point, `{name:0}` a whole number,
+//! `{name:3}` a finer reading, and a text value goes in as it stands — the same
+//! spelling [`helixsvg::interpolate`] gives a sentence that is *drawn*, because
+//! both read one bag of values and print one set of digits. A sentence that
+//! needs to say different things on different data gets two keys and the scene
+//! picks one — the choice is a judgement and stays in Rust.
 //!
 //! The files are embedded with `include_str!`, the same way the residue
 //! pictures under `assets/amino-acids/` are: the desktop build and the browser
@@ -44,9 +45,26 @@
 //! cut down to the characters the sources use, and a character missing from it
 //! is skipped silently when the text is drawn, so a paragraph added here without
 //! rerunning that script shows up as gaps rather than an error.
+//!
+//! # Panels
+//!
+//! A card in the rail has the same rows in the same order on every tick: which
+//! rows it carries and which of them are emphasised is a decision about the
+//! screen, not about the run. That is a line in the same file, read by
+//! [`rows`]:
+//!
+//! ```text
+//! card.rows: p1 | p2 | gap = text | hs | ht | between = accent
+//! ```
+//!
+//! `|` separates rows, `= ink` colours the row before it, and the name is both
+//! the value the scene supplies and the label's key (`card.<name>`). A row
+//! added here needs no Rust.
 
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
+
+use helixsvg::{Vars, interpolate};
 
 use crate::loc::{Lang, Phrase};
 use crate::scene::Scene;
@@ -194,46 +212,75 @@ pub fn lookup(dir: &str, key: &str, lang: Lang) -> Option<&'static str> {
     entries.get(key).map(|entry| entry.text)
 }
 
-/// The values a sentence's holes are filled with.
-///
-/// Built by chaining [`with`](Fill::with), so a call reads like the sentence it
-/// feeds: `say("fst", "nar.walk", lang, &Fill::new().with("index", 1).with("p1", "0.8"))`.
-#[derive(Default)]
-pub struct Fill<'a> {
-    /// Name and already-spelled value, in the order they were given.
-    pairs: Vec<(&'a str, String)>,
+/// How a panel row is inked, as the copy file spells it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ink {
+    /// The quiet colour: a label that is there but is not the point.
+    Secondary,
+    /// The reading colour: the row that carries the answer.
+    Text,
+    /// The accent: the one row the eye should land on.
+    Accent,
 }
 
-impl<'a> Fill<'a> {
-    /// No values yet.
-    pub fn new() -> Self {
-        Self::default()
-    }
+/// One row of a panel the copy file lays out, in order.
+pub struct Row {
+    /// The row's name. The scene turns it into a value and a label.
+    pub key: &'static str,
+    /// Which of the three inks it is drawn in.
+    pub ink: Ink,
+}
 
-    /// Gives `{name}` this value.
-    ///
-    /// The value is spelled by the caller: a number is rounded where it is
-    /// computed, so the sentence and the drawing print the same digits.
-    pub fn with(mut self, name: &'a str, value: impl std::fmt::Display) -> Self {
-        self.pairs.push((name, value.to_string()));
-        self
-    }
-
-    /// The value for `name`, when it was given.
-    fn get(&self, name: &str) -> Option<&str> {
-        self.pairs
-            .iter()
-            .find(|(key, _)| *key == name)
-            .map(|(_, value)| value.as_str())
-    }
+/// The rows `key` lists, in order, with their ink.
+///
+/// A panel's shape is a decision about the screen, not about the run: which
+/// rows a card carries, and which of them are emphasised, is the same on every
+/// tick. It therefore belongs in the copy file beside the labels rather than in
+/// the scene:
+///
+/// ```text
+/// card.rows: p1 | p2 | gap = text | hs | ht | between = accent
+/// ```
+///
+/// `|` separates rows. `= ink` colours the row before it, one of `secondary`
+/// (the default), `text` or `accent`. The scene supplies a value for each name
+/// and looks the label up as `card.<name>`, so adding a row is one line here —
+/// the Rust never learns how many rows there are.
+pub fn rows(dir: &str, key: &str) -> Vec<Row> {
+    let file = format!("assets/scenes/{dir}/copy.zh.txt");
+    let Some(line) = lookup(dir, key, Lang::Zh) else {
+        panic!("{file}: no `{key}`");
+    };
+    line.split('|')
+        .map(|item| {
+            let (name, ink) = match item.split_once('=') {
+                Some((name, ink)) => (name.trim(), ink.trim()),
+                None => (item.trim(), ""),
+            };
+            let ink = match ink {
+                "" | "secondary" => Ink::Secondary,
+                "text" => Ink::Text,
+                "accent" => Ink::Accent,
+                other => panic!("{file}: `{key}`: unknown ink `{other}`"),
+            };
+            assert!(!name.is_empty(), "{file}: `{key}` has an empty row");
+            Row { key: name, ink }
+        })
+        .collect()
 }
 
 /// The sentence `key` in `dir`, in `lang`, with its holes filled.
 ///
+/// The values are the same bag a figure is compiled against, and the holes are
+/// filled by the same pass ([`helixsvg::interpolate`]): `{gap}` is a number two
+/// places after the point, `{index:0}` a whole one, a text value as it stands.
+/// A line that is *said* and a line that is *drawn* are therefore one sentence
+/// with one spelling of its numbers.
+///
 /// Panics — with the file, the line and the key — when the line is missing, a
-/// hole is unclosed, or a hole was not given a value. A sentence that renders
-/// wrong is worse than a stop that points at the line.
-pub fn say(dir: &str, key: &str, lang: Lang, fill: &Fill<'_>) -> String {
+/// hole is unclosed, or a hole has no value. A sentence that renders wrong is
+/// worse than a stop that points at the line.
+pub fn say(dir: &str, key: &str, lang: Lang, vars: &Vars) -> String {
     let file = path(dir, lang);
     let table = tables()
         .get(dir)
@@ -245,31 +292,8 @@ pub fn say(dir: &str, key: &str, lang: Lang, fill: &Fill<'_>) -> String {
     let entry = entries
         .get(key)
         .unwrap_or_else(|| panic!("{file} has no `{key}`"));
-    render(entry.text, &file, entry.line, key, fill)
-}
-
-/// Substitutes every `{name}` in one sentence, with the position to name when
-/// a hole cannot be filled.
-fn render(text: &str, file: &str, line: usize, key: &str, fill: &Fill<'_>) -> String {
-    let mut out = String::with_capacity(text.len() + 32);
-    let mut rest = text;
-    while let Some(open) = rest.find('{') {
-        out.push_str(&rest[..open]);
-        let after = &rest[open + 1..];
-        let Some(close) = after.find('}') else {
-            panic!("{file}:{line}: `{key}` has a `{{` with no `}}`");
-        };
-        let name = &after[..close];
-        match fill.get(name) {
-            Some(value) => out.push_str(value),
-            None => panic!(
-                "{file}:{line}: `{key}` asks for `{{{name}}}` and was not given it"
-            ),
-        }
-        rest = &after[close + 1..];
-    }
-    out.push_str(rest);
-    out
+    interpolate(entry.text, vars)
+        .unwrap_or_else(|why| panic!("{file}:{line}: `{key}` {why}", line = entry.line))
 }
 
 /// The handout of `scene`, when its copy lives in assets.
@@ -360,6 +384,7 @@ pub fn problems() -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use helixsvg::Var;
 
     #[test]
     fn every_registered_pair_carries_the_same_keys() {
@@ -384,37 +409,60 @@ mod tests {
     }
 
     #[test]
-    fn a_sentence_is_filled_from_the_values_it_was_given() {
-        let fill = Fill::new()
-            .with("index", 3)
-            .with("ht", "0.48")
-            .with("hs", "0.4")
-            .with("gap", "0.08")
-            .with("running", "0.16")
-            .with("extra", "unused");
+    fn a_panel_row_list_is_read_in_order_with_its_ink() {
+        let card = rows("fst", "card.rows");
+        assert_eq!(card.len(), 6);
+        assert_eq!(card[0].key, "p1");
+        assert_eq!(card[1].ink, Ink::Secondary);
+        assert_eq!(card[2].key, "gap");
+        assert_eq!(card[2].ink, Ink::Text);
+        assert_eq!(card[5].ink, Ink::Accent);
+        let ledger = rows("fst", "ledger.rows");
         assert_eq!(
-            say("fst", "strip.walk", Lang::Zh, &fill),
+            ledger.iter().map(|row| row.key).collect::<Vec<_>>(),
+            ["between", "pooled"]
+        );
+        assert_eq!(ledger[1].ink, Ink::Text);
+    }
+
+    #[test]
+    fn a_sentence_is_filled_from_the_values_it_was_given() {
+        let vars: Vars = [
+            ("index", Var::Num(3.0)),
+            ("ht", Var::Num(0.48)),
+            ("hs", Var::Num(0.4)),
+            ("gap", Var::Num(0.08)),
+            ("running", Var::Num(0.16)),
+        ]
+        .into_iter()
+        .map(|(name, value)| (name.to_string(), value))
+        .collect();
+        assert_eq!(
+            say("fst", "strip.walk", Lang::Zh, &vars),
             "第 3 位点：Ht 0.48 − Hs 0.4 = 0.08，累到 0.16"
         );
     }
 
     #[test]
-    #[should_panic(expected = "asks for `{ht}`")]
+    #[should_panic(expected = "要 `{ht}`")]
     fn a_hole_with_no_value_stops_at_the_line_that_asks_for_it() {
-        let fill = Fill::new().with("index", 3);
-        say("fst", "strip.walk", Lang::Zh, &fill);
+        let vars: Vars = [("index", Var::Num(3.0))]
+            .into_iter()
+            .map(|(name, value)| (name.to_string(), value))
+            .collect();
+        say("fst", "strip.walk", Lang::Zh, &vars);
     }
 
     #[test]
-    #[should_panic(expected = "has a `{` with no `}`")]
     fn an_unclosed_hole_is_refused_rather_than_printed() {
-        render("a {x", "sample.zh.txt", 4, "k", &Fill::new());
+        let why = interpolate("a {x", &Vars::new()).expect_err("no closing brace");
+        assert!(why.contains("没有关上"), "{why}");
     }
 
     #[test]
     fn a_line_with_no_holes_is_the_text_it_was() {
         assert_eq!(
-            render("没有洞的句子。", "f", 1, "k", &Fill::new()),
+            interpolate("没有洞的句子。", &Vars::new()).expect("nothing to fill"),
             "没有洞的句子。"
         );
     }

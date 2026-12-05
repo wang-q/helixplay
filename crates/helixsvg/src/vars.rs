@@ -66,6 +66,29 @@
 //! scalar extension, the same one APL, numpy and Vega-Lite use: a mark plus a
 //! column of data, not a loop in the middle of a picture.
 //!
+//! # 一句话里的洞
+//!
+//! A line of prose is data too, and it is not always the same sentence: "第 3
+//! 个位点：两群 0.8 和 0.4" changes every tick. The sentence lives in the
+//! scene's copy file, the numbers live in the bag the scene hands over — so a
+//! string value may carry `{name}` holes, and they are filled from the same bag
+//! the drawing reads ([`interpolate`]):
+//!
+//! ```text
+//! text ($page_left, $foot) $strip size=20;
+//! ```
+//!
+//! with `strip.walk: 第 {index:0} 位点：两群 {p1:2} 和 {p2:2}` in the copy file.
+//! `{name}` is two places after the point, `{name:0}` a whole number, and a
+//! text value inside a hole is inserted as it stands (a sentence may name
+//! another sentence). The pass runs at substitution time, so the parser still
+//! sees one string and the SVG still sees one string: nothing about a finished
+//! sentence costs anything at run time.
+//!
+//! This is why there is no `+` for strings: the join of "one sentence and the
+//! values it mentions" is a hole, filled where the sentence is written, and
+//! not a string concatenation the author has to keep in the right order.
+//!
 //! Line numbers survive substitution, which is what keeps a diagnostic
 //! pointing at the line the author wrote. An expanded statement keeps its own
 //! line too: the copies are separated by `;` on that line, not stacked onto new
@@ -78,8 +101,11 @@ use crate::parse::{Diag, nearest};
 /// One value a figure may be given.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Var {
-    /// A number: a coordinate component, a radius, a size.
-    Num(f32),
+    /// A number: a coordinate component, a radius, a size — and the reading a
+    /// sentence prints. Kept as `f64` so a value a scene computed is the value
+    /// the language writes out: narrowing it to `f32` on the way in would move
+    /// `0.495` to the far side of its own rounding and print one digit off.
+    Num(f64),
     /// A point, written into a coordinate slot as `(x, y)`.
     Point(f32, f32),
     /// A run of text, written into a string slot already quoted.
@@ -199,7 +225,7 @@ fn bind(seg: &Seg, scope: &mut Vars) -> Result<(), Vec<Diag>> {
     };
 
     let value = match repeat {
-        None => Var::Num(defined(expr, scope, None, place(seg, expr_at))?),
+        None => Var::Num(f64::from(defined(expr, scope, None, place(seg, expr_at))?)),
         Some((count_src, count_at)) => {
             let count = defined(count_src, scope, None, place(seg, count_at))?.round();
             if !(0.0..=4096.0).contains(&count) {
@@ -275,7 +301,7 @@ fn defined(
             };
         }
         match scope.get(name) {
-            Some(Var::Num(n)) => Ok(*n),
+            Some(Var::Num(n)) => Ok(*n as f32),
             Some(_) => Err("是一串值，算式里只能出现一个数".to_string()),
             None => Err(format!("没有给 `$` 变量 `{name}` 定值")),
         }
@@ -308,7 +334,7 @@ fn computed(
             None => Some(value.clone()),
         };
         match picked {
-            Some(Var::Num(n)) => Ok(n),
+            Some(Var::Num(n)) => Ok(n as f32),
             Some(_) => Err("是一串值，算式里只能出现一个数".to_string()),
             None => Err(format!("变量 `{name}` 没有第 {} 项", row.unwrap_or(0) + 1)),
         }
@@ -668,7 +694,7 @@ fn render(
             let expr: String = chars[i + 1..close].iter().collect();
             let at = (start.0, start.1 + 2);
             match computed(&expr, vars, row, at) {
-                Ok(value) => out.push_str(&number(value)),
+                Ok(value) => out.push_str(&number(f64::from(value))),
                 Err(mut found) => diags.append(&mut found),
             }
             col += (close - bang + 1) as u32;
@@ -692,7 +718,7 @@ fn render(
         }
         // The copy number, for a statement that is repeated.
         if name == COPY {
-            out.push_str(&number(row.map(|i| i as f32 + 1.0).unwrap_or(1.0)));
+            out.push_str(&number(row.map(|i| i as f64 + 1.0).unwrap_or(1.0)));
             continue;
         }
         match vars.get(&name) {
@@ -702,7 +728,7 @@ fn render(
                     None => Some(value.clone()),
                 };
                 match picked {
-                    Some(value) => match value.literal() {
+                    Some(value) => match value.literal(vars) {
                         Ok(text) => out.push_str(&text),
                         Err(why) => diags.push(Diag {
                             line: start.0,
@@ -760,7 +786,7 @@ impl Var {
     /// Element `i` of a run; a scalar is the same value everywhere.
     fn item(&self, i: usize) -> Option<Var> {
         match self {
-            Var::Nums(items) => items.get(i).map(|n| Var::Num(*n)),
+            Var::Nums(items) => items.get(i).map(|n| Var::Num(f64::from(*n))),
             Var::Points(items) => items.get(i).map(|(x, y)| Var::Point(*x, *y)),
             Var::Texts(items) => items.get(i).cloned().map(Var::Text),
             Var::Words(items) => items.get(i).cloned().map(Var::Word),
@@ -774,15 +800,22 @@ impl Var {
     /// six places, trailing zeroes dropped, because a coordinate printed as
     /// `12.000000` reads like a measurement and is not one. A text value is
     /// quoted for the same reason: `text` takes a string, and the caller
-    /// should not have to remember to bring the quotes.
-    fn literal(&self) -> Result<String, &'static str> {
+    /// should not have to remember to bring the quotes. A text value's own
+    /// `{name}` holes are filled here, with the same values the drawing reads
+    /// ([`spell`]), so a sentence handed over as a template prints the numbers
+    /// the figure has rather than a string some caller had to assemble.
+    fn literal(&self, vars: &Vars) -> Result<String, String> {
         match self {
             Var::Num(n) => Ok(number(*n)),
-            Var::Point(x, y) => Ok(format!("({}, {})", number(*x), number(*y))),
-            Var::Text(text) => quoted(text),
+            Var::Point(x, y) => Ok(format!(
+                "({}, {})",
+                number(f64::from(*x)),
+                number(f64::from(*y))
+            )),
+            Var::Text(text) => quoted(&interpolate(text, vars)?),
             Var::Word(word) => bare(word),
             Var::Nums(_) | Var::Points(_) | Var::Texts(_) | Var::Words(_) => {
-                Err("是一串值，只能出现在一条会被重复的语句里")
+                Err("是一串值，只能出现在一条会被重复的语句里".to_string())
             }
         }
     }
@@ -793,25 +826,25 @@ impl Var {
 /// A colour name and a hexadecimal colour both travel this way — `accent`,
 /// `#6675942e` — which is why the check is about not breaking the statement
 /// rather than about being an identifier.
-fn bare(word: &str) -> Result<String, &'static str> {
+fn bare(word: &str) -> Result<String, String> {
     if word.is_empty() {
-        return Err("是一个空词");
+        return Err("是一个空词".to_string());
     }
     if word.chars().any(|c| " \t\n;=\"()".contains(c)) {
-        return Err("不是一个能裸写的词（颜色名、`mono` 这类）");
+        return Err("不是一个能裸写的词（颜色名、`mono` 这类）".to_string());
     }
     Ok(word.to_string())
 }
 
 /// A string as the DSL takes it: quoted, with no escapes.
-fn quoted(text: &str) -> Result<String, &'static str> {
+fn quoted(text: &str) -> Result<String, String> {
     // The lexer has no escapes: a quote or a newline inside the value would
     // end the string somewhere the author did not.
     if text.contains('"') {
-        return Err("里有一个引号，DSL 的字符串不能带引号");
+        return Err("里有一个引号，DSL 的字符串不能带引号".to_string());
     }
     if text.contains('\n') {
-        return Err("里有换行，一行文案只能是一行");
+        return Err("里有换行，一行文案只能是一行".to_string());
     }
     Ok(format!("\"{text}\""))
 }
@@ -821,7 +854,7 @@ fn quoted(text: &str) -> Result<String, &'static str> {
 /// The lexer takes digits and one dot, so `1e-3` is not a number it can read.
 /// Six places is finer than a logical pixel matters and coarse enough that a
 /// value computed from a division does not walk out to seventeen digits.
-fn number(n: f32) -> String {
+fn number(n: f64) -> String {
     if !n.is_finite() {
         return "0".to_string();
     }
@@ -834,6 +867,78 @@ fn number(n: f32) -> String {
     } else {
         trimmed.to_string()
     }
+}
+
+/// A number as a sentence writes it: `digits` places after the point, trailing
+/// zeroes dropped, and one place kept so a zero still reads `0.0` rather than
+/// `0.` — which is what `fst::show` used to do in Rust.
+///
+/// Two places is the default because that is what a screen shows: `0.14` is a
+/// reading, `0.1428571` is a number the reader has to round in their head.
+pub fn spell(value: f64, digits: usize) -> String {
+    if !value.is_finite() {
+        return number(value);
+    }
+    let mut text = format!("{:.*}", digits, value);
+    // Keep at least one place after the point: `0.40` shortens to `0.4`, and
+    // `0.00` to `0.0`.
+    let keep = text.find('.').map(|dot| dot + 2).unwrap_or(text.len());
+    while text.len() > keep && text.ends_with('0') {
+        text.pop();
+    }
+    text
+}
+
+/// Fills the `{name}` holes in a sentence from `vars`.
+///
+/// A hole is `{name}` — a number two places after the point, a text as it
+/// stands — or `{name:digits}` for another count of places (`{index:0}` for a
+/// whole number, `{ratio:3}` for a finer reading). Text values are inserted as
+/// they stand: a sentence may name another sentence, and the inner one is not
+/// opened a second time.
+///
+/// This is the same pass a `Var::Text` gets when it enters the figure, so a
+/// sentence and the marks it talks about are spelled from one bag of values;
+/// `copy::say` calls it too, for the lines that are said rather than drawn.
+pub fn interpolate(text: &str, vars: &Vars) -> Result<String, String> {
+    if !text.contains('{') {
+        return Ok(text.to_owned());
+    }
+    let mut out = String::with_capacity(text.len() + 16);
+    let mut rest = text;
+    while let Some(open) = rest.find('{') {
+        out.push_str(&rest[..open]);
+        let after = &rest[open + 1..];
+        let Some(close) = after.find('}') else {
+            return Err("里有一个 `{` 没有关上".to_string());
+        };
+        let hole = &after[..close];
+        let (name, digits) = match hole.split_once(':') {
+            Some((name, spec)) => {
+                let digits: usize = spec.parse().map_err(|_| {
+                    format!("里的 `{{{hole}}}` 要给一个位数，比如 `{{gap:2}}`")
+                })?;
+                if digits > 6 {
+                    return Err(format!("里的 `{{{hole}}}` 最多六位"));
+                }
+                (name, Some(digits))
+            }
+            None => (hole, None),
+        };
+        match vars.get(name) {
+            Some(Var::Num(n)) => out.push_str(&spell(*n, digits.unwrap_or(2))),
+            Some(Var::Text(text)) | Some(Var::Word(text)) => out.push_str(text),
+            Some(_) => {
+                return Err(format!(
+                    "里的 `{{{name}}}` 是一串值，句子只收一个数或一句话"
+                ));
+            }
+            None => return Err(format!("要 `{{{name}}}`，交上来的值里没有它")),
+        }
+        rest = &after[close + 1..];
+    }
+    out.push_str(rest);
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -1053,5 +1158,87 @@ mod tests {
     fn every_missing_name_is_reported_in_one_pass() {
         let diags = substitute("line ($a, 0) ($b, 0);", &Vars::new()).expect_err("two");
         assert_eq!(diags.len(), 2);
+    }
+
+    /// Two places is the default because that is what a screen shows; the
+    /// point's last zero stays so a zero reads `0.0` and not `0.`.
+    #[test]
+    fn a_sentence_spells_a_number_the_way_the_screen_has_always() {
+        assert_eq!(spell(0.14, 2), "0.14");
+        assert_eq!(spell(0.4, 2), "0.4");
+        assert_eq!(spell(0.0, 2), "0.0");
+        assert_eq!(spell(3.0, 2), "3.0");
+        assert_eq!(spell(10.0, 2), "10.0");
+        assert_eq!(spell(0.1869, 2), "0.19");
+        assert_eq!(spell(12.0, 0), "12");
+        assert_eq!(spell(0.1869, 0), "0");
+        assert_eq!(spell(0.1869, 3), "0.187");
+    }
+
+    /// The sentence and the drawing read one bag: the sentence carries the
+    /// holes, the bag carries the numbers.
+    #[test]
+    fn a_text_value_has_its_holes_filled_from_the_same_bag() {
+        let out = substitute(
+            "text (0, 0) $line size=20;",
+            &vars(&[
+                (
+                    "line",
+                    Var::Text("第 {index:0} 个位点：差 {gap}".to_string()),
+                ),
+                ("index", Var::Num(3.0)),
+                ("gap", Var::Num(0.08)),
+            ]),
+        )
+        .expect("bound");
+        assert_eq!(out, "text (0, 0) \"第 3 个位点：差 0.08\" size=20;");
+    }
+
+    /// A sentence may name another sentence — the report's last line names
+    /// one of four verdicts — and the inner one is not opened again.
+    #[test]
+    fn a_hole_may_hold_a_sentence_that_has_no_holes_of_its_own() {
+        let out = interpolate(
+            "{ratio} 走完 {share:0}%：{verdict}",
+            &vars(&[
+                ("ratio", Var::Num(0.14)),
+                ("share", Var::Num(34.0)),
+                ("verdict", Var::Text("有一部分分化".to_string())),
+            ]),
+        )
+        .expect("filled");
+        assert_eq!(out, "0.14 走完 34%：有一部分分化");
+    }
+
+    /// A hole naming a column, or naming nothing, is a mistake the author
+    /// should hear about where they wrote the `$`.
+    #[test]
+    fn a_hole_that_cannot_be_filled_is_reported_where_the_sentence_enters() {
+        let missing = substitute(
+            "text (0, 0) $line;",
+            &vars(&[("line", Var::Text("{gap}".to_string()))]),
+        )
+        .expect_err("no value");
+        assert!(missing[0].msg.contains("gap"), "{}", missing[0].msg);
+
+        let column = substitute(
+            "text (0, 0) $line;",
+            &vars(&[
+                ("line", Var::Text("{gap}".to_string())),
+                ("gap", Var::Nums(vec![0.1, 0.2])),
+            ]),
+        )
+        .expect_err("a column is not one number");
+        assert!(column[0].msg.contains("一串值"), "{}", column[0].msg);
+    }
+
+    #[test]
+    fn a_hole_asks_for_a_whole_number_with_a_zero() {
+        let diags = interpolate("{gap:x}", &vars(&[("gap", Var::Num(0.5))]))
+            .expect_err("not a count of places");
+        assert!(diags.contains("位数"), "{diags}");
+        let too_fine = interpolate("{gap:7}", &vars(&[("gap", Var::Num(0.5))]))
+            .expect_err("finer than a screen");
+        assert!(too_fine.contains("最多六位"), "{too_fine}");
     }
 }

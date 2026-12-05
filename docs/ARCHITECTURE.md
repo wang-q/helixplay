@@ -675,7 +675,8 @@ crates/helixplay-app/src/
   loc.rs        语言、`Phrase`、界面外壳文案（帮助 / 画廊 / 提示行）
   copy.rs       场景文案的外部来源：`assets/scenes/<场景>/copy.{zh,en}.txt` 的
                 登记表、解析（`key: text`）、按键取值与 `handout.N` 的顺序；
-                `say` 把一条带 `{name}` 洞的句子填成一句（`Fill` 是值表）
+                `say` 把一条带 `{name}` 洞的句子填成一句（洞从一袋 `Vars` 里取，
+                与图共用 `helixsvg::interpolate` 和 `spell`）
   scene_figure.rs 场景的画的外部来源：`assets/scenes/<场景>/figure.hxs` 的登记表、
                 按场景给的 `Vars` 编译、**一层一个 mesh** + 文字，并把 `figure.names`
                 交回场景；`rebind` 在数字变了时就地覆盖 mesh，`fingerprint` 是"该不该
@@ -768,8 +769,9 @@ crates/helixplay-app/src/
     dnds.rs     上：两行碱基与一行氨基酸（不同的位染红、当前密码子一条窄带）；
                 左：当前密码子的卡片（两个三联体、两个氨基酸、位点算式、两条顺序）；
                 右：4 格账本、`S + N` 验算、pS/pN、dS/dN、`dN/dS` 与「按密码子数」对照
-    fst.rs      整屏是一拍一张静帧（`scene_reel`，`still = Still::of(compile(...))`，
-                条与斜线也在 `figure.hxs` 里）：
+    fst.rs      一拍一张静帧（`scene_reel`，`still = Still::of(compile(...))`）。这一屏的
+                资产在 `assets/scenes/fst/`：`figure.hxs` 自己算版面，`copy.*.txt` 带句子
+                与读数卡的行序（§4 末"一屏的东西放哪儿"）：
                 左：两列频率横条（每行一条，右端是 `p`）+ 中间连线；
                 右：当前位点的六个数字与两行账本；下三行：除法、说明、末句
     coalescent.rs 倒着长的一棵树（横线 = 合并、竖线 = 一段谱系）、右栏每次合并的等待与
@@ -806,6 +808,40 @@ docs/REFERENCE.md   参考文献清单与章节映射
 docs/HANDOFF.md      当前状态、剩余空白与下一轮优先级（唯一会滚动的状态文档）
 docs/STATUS.md      第一波交付快照：有什么、欠什么、故意没做的
 ```
+
+**一屏的东西放哪儿（2026-12-05，样例 `fst`）。** 三条判据，按用户给的顺序：
+
+1. "关于一个场景的东西，都应该在一个地方。"
+2. "资产就应该待在资产目录里。不要想着调位置了。"
+3. "把场景的 Rust 尽量简化，尽量往场景里面去放。"
+
+合起来**不是**"把 `.rs` 挪进资产目录"或"把资产挪到 `src/` 旁边"——两条都试过、都被否了：`.rs`
+出了 `src/` 会与 `cargo package` 的文件集合、rustdoc 与编辑器的来源路径脱节；资产进了
+`src/`，`assets/` 就不再是资产。落地方式是**各归其位，然后把代码里的场景细节挪进资产**：
+
+```text
+assets/scenes/fst/
+  copy.zh.txt      上屏的句子、讲义，以及读数卡与账本的行序、强调
+  copy.en.txt
+  figure.hxs       整张图，连版面都是它自己算的
+crates/helixplay-app/src/scene/fst.rs
+                   这一屏的 `Model`：读 trace、拼字符串、交给图
+```
+
+"一个地方"靠的不是文件夹，而是**这一屏知道的东西都在文件里**。`fst` 现在连读数卡有几行、
+哪一行用强调色都由 `copy.zh.txt` 的一行说了算：
+
+```text
+card.rows: p1 | p2 | gap = text | hs | ht | between = accent
+ledger.rows: between = accent | pooled = text
+```
+
+`|` 分列，`= text` / `= accent` 给这一行上色（不写就是次强调）；名字既是这一行的值也是标签
+的键（`card.<名字>`），所以加一行是在文件里加一个名字，Rust 不必知道有几行（`copy::rows`）。
+图片那边同理：版面是 `figure.hxs` 的 `let`，代码没有坐标。
+
+**不搬位置，搬内容。** 想知道 `fst` 说了什么、长什么样，翻 `assets/scenes/fst/` 三个文件；
+只有"这一拍算出了什么、该挑哪句"才需要看 `fst.rs`。
 
 ## 5. 渲染
 
@@ -909,13 +945,14 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
   哪儿的账。`Scene::handout()` 因此返回 `Vec<Phrase>`：段数是文本的，不是代码里写死的
   常数，往文件里加 `handout.5` 卡片就多一段。**没搬的场景一行不动**（`Meta.handout` 仍是
   常量切片），登记的代价是 `copy.rs` 里 `SOURCES` 加一行。
-- **同一份文件也是句子的来源**（2026-12-05 晚，样例 `fst`）：一行文本可以带 `{name}` 洞，
-  `copy::say(dir, key, lang, &fill)` 用这一拍的值把它们换掉——
-  `nar.walk: 第 {index} 个位点：两群 {p1} 和 {p2}，各自还剩 Hs {hs}`。`Fill` 由场景每拍填
-  一张表（`fn fill(trace, tick, lang) -> Fill`），句子只取它要的那几个名字；条件措辞不进
-  文件，写成两条 key 由代码挑；四舍五入在填表时做完，所以**图和句子印的是同一个字符串**。
+- **同一份文件也是句子的来源**（2026-12-05 晚，样例 `fst`）：一行文本可以带 `{name}` /
+  `{name:2}` / `{name:0}` 洞，值来自场景每拍的**一袋数**（`fn facts(trace, tick, lang) -> Vars`，
+  数字原样、不预格式化）。画出来的句子走图：`text (...) $strip size=…;`，语法在**替换这一拍**
+  把文本值里的洞填掉（`helixsvg::interpolate`）；说出来的句子走 `copy::say(dir, key, lang, &vars)`，
+  调的是同一个函数。数字的写法只有一处（`helixsvg::spell`：两位、去尾零、`0.0` 留一位），
+  所以**图和句子印的是同一串数字**。条件措辞不进文件，写成两条 key 由代码挑。
   `fst` 的旁白、统计面板四行、条带算式、图注、卡片标题、收尾句与四档评语都走这条，验收是
-  "每个 tick × 两种语言"的输出逐字节相同（`LESSONS.md` §143）。
+  "每个 tick × 两种语言"的输出逐字节相同 + 30 张静帧逐字节相同（`LESSONS.md` §143、§149）。
 - **图形的去处是同一个目录**（`assets/scenes/<场景>/figure.hxs`，2026-12-05 起搬了三屏：
   `evalue`、`spectrum`、`phred`）。文案能直接搬，是因为一张纸上的字是死的；一屏的画不是——它多数
   是"按数据算出来的坐标"。所以给语言补了三件，缺一件都搬不动：

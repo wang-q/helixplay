@@ -581,7 +581,7 @@ const DEPTHS: [f32; 3] = [0.2, 0.4, 0.6];
 fn vars(tail: &Tail, layout: Layout, lang: Lang) -> Vars {
     let mut vars = Vars::new();
     let mut at = |name: &str, value: f32| {
-        vars.insert(name.to_string(), Var::Num(value));
+        vars.insert(name.to_string(), Var::Num(f64::from(value)));
     };
     let label = layout.text;
     let right = layout.right(COLUMNS);

@@ -14,10 +14,10 @@
 //! appears at the end because it is the answer.
 
 use bevy::prelude::*;
-use helixplay_core::fst::{self, Stage, Summary, Verdict};
-use helixsvg::{Var, Vars};
+use helixplay_core::fst::{self, Stage};
+use helixsvg::{Var, Vars, spell};
 
-use crate::copy::Fill;
+use crate::copy;
 use crate::ink;
 use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Phrase};
@@ -42,35 +42,6 @@ pub static META: Meta = Meta {
     // Empty: `handout.1`.. in the copy file, read by `Scene::handout`.
     handout: &[],
 };
-
-/// Column headings over the two samples.
-const SAMPLE_ONE: Phrase = Phrase::asset("fst", "sample.one");
-const SAMPLE_TWO: Phrase = Phrase::asset("fst", "sample.two");
-const GAP_HEAD: Phrase = Phrase::asset("fst", "head.gap");
-const SPLIT_HEAD: Phrase = Phrase::asset("fst", "head.split");
-
-/// Card and ledger labels.
-const CARD_P1: Phrase = Phrase::asset("fst", "card.p1");
-const CARD_P2: Phrase = Phrase::asset("fst", "card.p2");
-const CARD_GAP: Phrase = Phrase::asset("fst", "card.gap");
-const CARD_HS: Phrase = Phrase::asset("fst", "card.hs");
-const CARD_HT: Phrase = Phrase::asset("fst", "card.ht");
-const CARD_BETWEEN: Phrase = Phrase::asset("fst", "card.between");
-const LEDGER_HEAD: Phrase = Phrase::asset("fst", "ledger.head");
-const LEDGER_BETWEEN: Phrase = Phrase::asset("fst", "ledger.between");
-const LEDGER_POOLED: Phrase = Phrase::asset("fst", "ledger.pooled");
-
-/// The stage heading over the bars.
-const HEADING: Phrase = Phrase::asset("fst", "heading");
-
-/// The six numbers the card carries, in the order it prints them: the two
-/// frequencies, their gap, the diversity kept inside, the pooled one, and the
-/// part the split explains. The rail's height follows this list, so a row
-/// added or dropped moves the ledger with it.
-const CARD: [Phrase; 6] = [CARD_P1, CARD_P2, CARD_GAP, CARD_HS, CARD_HT, CARD_BETWEEN];
-
-/// The ledger's two totals.
-const LEDGER: [Phrase; 2] = [LEDGER_BETWEEN, LEDGER_POOLED];
 
 /// What this screen offers and how it says it.
 ///
@@ -137,7 +108,7 @@ impl Model for Fst {
 
     fn stats(story: &Story<Self>, tick: usize, lang: Lang) -> Vec<String> {
         let trace = &story.trace;
-        let values = fill(trace, tick, lang);
+        let values = facts(trace, tick, lang);
         // The last row swaps from "counted so far" to the ratio once the
         // division happens: the panel is about the run, not about the cursor.
         let last = match trace.stage(tick) {
@@ -154,15 +125,20 @@ impl Model for Fst {
 
     fn narration(story: &Story<Self>, tick: usize, lang: Lang) -> String {
         let trace = &story.trace;
-        match nar_key(trace.stage(tick)) {
+        let stage = trace.stage(tick);
+        if stage == Stage::Ask {
             // Before the walk there is nothing this screen can say that the
             // specimen has not already said.
-            None => match lang {
+            return match lang {
                 Lang::Zh => story.example().question.to_owned(),
                 Lang::En => story.example().question_en.to_owned(),
-            },
-            Some(key) => say(key, lang, &fill(trace, tick, lang)),
+            };
         }
+        say(
+            &format!("nar.{}", stage.key()),
+            lang,
+            &facts(trace, tick, lang),
+        )
     }
 
     fn paint(ctx: &mut BuildCtx, story: &Story<Self>) {
@@ -185,153 +161,156 @@ fn card_locus(trace: &fst::Trace, tick: usize) -> Option<usize> {
     })
 }
 
-/// The card's heading: which locus is under it, or that nothing is yet.
-fn card_head(trace: &fst::Trace, tick: usize, lang: Lang) -> String {
-    let count = trace.count();
-    match card_locus(trace, tick) {
-        None => say("card.none", lang, &Fill::new()),
-        Some(index) => match trace.stage(tick) {
-            // The division and the report belong to no single row.
-            Stage::Sum | Stage::Report => {
-                say("card.all", lang, &Fill::new().with("count", count))
-            }
-            _ => say(
-                "card.at",
-                lang,
-                &Fill::new().with("index", index + 1).with("count", count),
-            ),
-        },
+/// One number the card prints, named the way `card.rows` names it.
+///
+/// Empty while there is no locus to show: a blank run is zero wide, so the
+/// card keeps its right edge.
+fn card_value(name: &str, locus: Option<fst::Locus>) -> String {
+    let Some(locus) = locus else {
+        return String::new();
+    };
+    let value = match name {
+        "p1" => locus.p1(),
+        "p2" => locus.p2(),
+        "gap" => locus.gap(),
+        "hs" => locus.within(),
+        "ht" => locus.pooled(),
+        "between" => locus.between(),
+        other => panic!("`card.rows` has no value called `{other}`"),
+    };
+    spell(value, 2)
+}
+
+/// One total the ledger prints, named the way `ledger.rows` names it.
+fn ledger_value(name: &str, step: fst::Step) -> String {
+    match name {
+        "between" => spell(step.between, 2),
+        "pooled" => spell(step.pooled, 2),
+        other => panic!("`ledger.rows` has no value called `{other}`"),
     }
 }
 
-/// The six numbers the card carries, empty while there is no locus to show.
-fn card_values(trace: &fst::Trace, tick: usize) -> [String; 6] {
-    let Some(index) = card_locus(trace, tick) else {
-        return Default::default();
-    };
-    let locus = trace.locus(index);
-    [
-        fst::show(locus.p1()),
-        fst::show(locus.p2()),
-        fst::show(locus.gap()),
-        fst::show(locus.within()),
-        fst::show(locus.pooled()),
-        fst::show(locus.between()),
-    ]
+/// The colour a row's ink names.
+fn ink_of(ink: copy::Ink) -> Color {
+    match ink {
+        copy::Ink::Secondary => theme::TEXT_SECONDARY,
+        copy::Ink::Text => theme::TEXT,
+        copy::Ink::Accent => theme::ACCENT,
+    }
+}
+
+/// A panel row's label: `<panel>.<name>` in the copy file.
+///
+/// The name in `card.rows` is both what the row is worth and what it is called,
+/// so one word in the copy file supplies both halves and the scene never keeps
+/// a parallel list of labels.
+fn label(dir: &str, panel: &str, name: &str, lang: Lang) -> String {
+    let key = format!("{panel}.{name}");
+    copy::lookup(dir, &key, lang)
+        .unwrap_or_else(|| panic!("assets/scenes/{dir}/copy.zh.txt: no `{key}`"))
+        .to_owned()
 }
 
 /// This screen's copy directory, so the calls below read as sentences.
 const DIR: &str = "fst";
 
 /// A sentence from `assets/scenes/fst/copy.*.txt`, holes filled.
-fn say(key: &str, lang: Lang, fill: &Fill<'_>) -> String {
-    crate::copy::say(DIR, key, lang, fill)
+fn say(key: &str, lang: Lang, vars: &Vars) -> String {
+    crate::copy::say(DIR, key, lang, vars)
 }
 
-/// The numbers every sentence on this screen may mention, filled once a tick.
+/// The numbers (and the one sentence) every line on this screen may mention.
 ///
-/// One table for the whole screen rather than one per sentence: a stage asks
-/// for the holes it needs and leaves the rest. The names are the ones in
-/// `copy.*.txt`, and a value that means two different things carries two names
-/// — the locus's difference is `gap`, the run's average is `mean` — because a
-/// table with one name for two meanings would print whichever was filled last.
+/// One bag for the whole screen, and the same bag the drawing is compiled
+/// against: a sentence's `{gap}` and a mark's `$gap` are one value, spelled
+/// once. A name that would mean two things keeps two names — the locus's
+/// difference is `gap`, the run's average is `mean` — because a bag with one
+/// name for two meanings would print whichever was written last.
 ///
-/// Every number is spelt here, and nowhere else: the drawing and the sentence
-/// read the same string, so the screen cannot show 0.187 in one place and
-/// 0.19 in another.
-fn fill(trace: &fst::Trace, tick: usize, lang: Lang) -> Fill<'static> {
+/// Nothing here is a string: a number goes in as a number and the language
+/// writes it out where the sentence asks (`{gap:2}`), so the screen cannot show
+/// 0.187 in one place and 0.19 in another.
+fn facts(trace: &fst::Trace, tick: usize, lang: Lang) -> Vars {
     let step = trace.step(tick);
     let summary = trace.summary();
-    let locus = trace.locus(step.locus.unwrap_or(0));
-    let verdict = verdict_text(summary, lang);
-    Fill::new()
-        .with("index", step.locus.unwrap_or(0) + 1)
-        .with("count", trace.count())
-        .with("walked", step.walked)
-        .with("total", trace.count())
-        .with("sample", fst::SAMPLE)
-        .with("p1", fst::show(locus.p1()))
-        .with("p2", fst::show(locus.p2()))
-        .with("hs", fst::show(locus.within()))
-        .with("ht", fst::show(locus.pooled()))
-        .with("gap", fst::show(locus.between()))
-        .with("between", fst::show(step.between))
-        .with("running", fst::show(step.between))
-        .with("pooled", fst::show(step.pooled))
-        .with("ratio", fst::show(summary.fst()))
-        .with("mean", fst::show(summary.gap))
-        .with("mean_hs", fst::show(summary.within))
-        .with("ceiling", fst::show(summary.ceiling()))
-        .with("share", format!("{:.0}", 100.0 * summary.share()))
-        .with("verdict", verdict)
+    let locus = card_locus(trace, tick).map(|index| trace.locus(index));
+    let mut vars = Vars::new();
+    at(
+        &mut vars,
+        "index",
+        (step.locus.map(|i| i + 1).unwrap_or(0)) as f32,
+    );
+    at(&mut vars, "count", trace.count() as f32);
+    at(&mut vars, "walked", step.walked as f32);
+    at(&mut vars, "total", trace.count() as f32);
+    at(&mut vars, "sample", f32::from(fst::SAMPLE));
+    let each = |pick: fn(&fst::Locus) -> f64| locus.map_or(0.0, |l| pick(&l));
+    at(&mut vars, "p1", each(|l| l.p1()));
+    at(&mut vars, "p2", each(|l| l.p2()));
+    at(&mut vars, "hs", each(|l| l.within()));
+    at(&mut vars, "ht", each(|l| l.pooled()));
+    // `gap` is what a sentence means by the word: this locus's Ht - Hs. The
+    // difference of the two frequencies is a different number (the card's
+    // `card.gap`), and no sentence asks a hole for it.
+    at(&mut vars, "gap", each(|l| l.between()));
+    at(&mut vars, "between", step.between);
+    at(&mut vars, "running", step.between);
+    at(&mut vars, "pooled", step.pooled);
+    at(&mut vars, "ratio", summary.fst());
+    at(&mut vars, "mean", summary.gap);
+    at(&mut vars, "mean_hs", summary.within);
+    at(&mut vars, "ceiling", summary.ceiling());
+    at(&mut vars, "share", 100.0 * summary.share());
+    text(
+        &mut vars,
+        "verdict",
+        tpl(&format!("verdict.{}", summary.verdict().key()), lang),
+    );
+    vars
 }
 
-/// The narration key of a stage; `None` before the walk, when the specimen's
-/// own question is the line.
-fn nar_key(stage: Stage) -> Option<&'static str> {
-    match stage {
-        Stage::Ask => None,
-        Stage::Walk => Some("nar.walk"),
-        Stage::Sum => Some("nar.sum"),
-        Stage::Report => Some("nar.report"),
-    }
-}
-
-/// The arithmetic under the rows: what this locus adds, then the division.
-fn strip_text(trace: &fst::Trace, tick: usize, lang: Lang) -> String {
-    let key = match trace.stage(tick) {
-        Stage::Ask => "strip.ask",
-        Stage::Walk => "strip.walk",
-        Stage::Sum => "strip.sum",
-        Stage::Report => "strip.report",
-    };
-    say(key, lang, &fill(trace, tick, lang))
-}
-
-/// The one thing worth saying under the arithmetic.
-fn note_text(trace: &fst::Trace, tick: usize, lang: Lang) -> String {
-    let key = match trace.stage(tick) {
-        Stage::Ask => "note.ask",
-        Stage::Walk => "note.walk",
-        Stage::Sum => "note.sum",
-        Stage::Report => "note.report",
-    };
-    say(key, lang, &Fill::new())
-}
-
-/// Which of the four verdicts this run earned.
-fn verdict_key(verdict: Verdict) -> &'static str {
-    match verdict {
-        Verdict::Open => "verdict.open",
-        Verdict::Partly => "verdict.partly",
-        Verdict::Mostly => "verdict.mostly",
-        Verdict::Split => "verdict.split",
-    }
-}
-
-/// What the ratio is worth, in one sentence about this dataset.
-fn verdict_text(summary: &Summary, lang: Lang) -> String {
-    say(verdict_key(summary.verdict()), lang, &Fill::new())
-}
-
-/// The last line: what the frequency gap would have said instead.
+/// The card's heading, by key: which locus is under it, or that nothing is yet.
 ///
-/// Empty until the report, because until then there is nothing to compare.
-fn closing_line(trace: &fst::Trace, lang: Lang) -> String {
-    let key = if trace.summary().within <= 0.0 {
+/// The sentence is a template — its `{index}` and `{count}` are `facts` — so the
+/// figure writes the numbers into it, and this function only decides *which*
+/// sentence this tick gets.
+fn card_key(trace: &fst::Trace, tick: usize) -> &'static str {
+    match card_locus(trace, tick) {
+        None => "card.none",
+        // The division and the report belong to no single row.
+        Some(_) => match trace.stage(tick) {
+            Stage::Sum | Stage::Report => "card.all",
+            _ => "card.at",
+        },
+    }
+}
+
+/// The last line's key: what the frequency gap would have said instead.
+fn closing_key(trace: &fst::Trace) -> &'static str {
+    if trace.summary().within <= 0.0 {
         // Both samples fixed: the ceiling collapses onto 1 and the two
         // readings agree, which is the one case worth naming.
         "closing.fixed"
     } else {
         "closing.main"
-    };
-    let last = trace.timeline_len().saturating_sub(1);
-    say(key, lang, &fill(trace, last, lang))
+    }
+}
+
+/// A sentence's text, holes and all, from `assets/scenes/fst/copy.*.txt`.
+///
+/// The holes are filled by the language when the figure is compiled, from the
+/// same bag the drawing reads; this only fetches the line.
+fn tpl(key: &str, lang: Lang) -> &'static str {
+    copy::lookup(DIR, key, lang)
+        .unwrap_or_else(|| panic!("assets/scenes/{DIR}/copy.zh.txt: no `{key}`"))
 }
 
 /// A number under the name `figure.hxs` spells it with.
-fn at(vars: &mut Vars, name: &str, value: f32) {
-    vars.insert(name.to_string(), Var::Num(value));
+///
+/// Takes `f32` or `f64`: a coordinate the page computed is `f32`, a reading the
+/// walk computed is `f64`, and the value travels without being narrowed.
+fn at(vars: &mut Vars, name: &str, value: impl Into<f64>) {
+    vars.insert(name.to_string(), Var::Num(value.into()));
 }
 
 /// A colour as the file writes one: `#rrggbbaa`, eight bits a channel.
@@ -348,6 +327,37 @@ fn text(vars: &mut Vars, name: &str, value: &str) {
     vars.insert(name.to_string(), Var::Text(value.to_owned()));
 }
 
+/// One locus's row: the two frequencies, the three strings and the three inks
+/// the drawing puts on one line.
+///
+/// The file takes them as columns, one per name. Building a row as one value
+/// keeps those eleven columns in step: a field added here is a field every
+/// column has, and the loop that fills them stays a list of facts.
+struct Row {
+    /// First sample's allele frequency.
+    p1: f32,
+    /// Second sample's.
+    p2: f32,
+    /// Ink of the first bar.
+    bar1: String,
+    /// Ink of the second bar.
+    bar2: String,
+    /// Ink of the diagonal that joins them.
+    link: String,
+    /// `L01`.
+    name: String,
+    /// The row's frequency gap.
+    gap: String,
+    /// This locus's share of the numerator, blank before the walk reaches it.
+    split: String,
+    /// Ink of `name`.
+    name_ink: String,
+    /// Ink of `gap`.
+    gap_ink: String,
+    /// Ink of `split`.
+    split_ink: String,
+}
+
 /// Everything `assets/scenes/fst/figure.hxs` needs to say this tick.
 ///
 /// The drawing states its own shape: the columns, the row pitch, the card's rows
@@ -361,92 +371,106 @@ fn vars(story: &State, tick: usize, lang: Lang) -> Vars {
     let step = trace.step(tick);
     let stage = trace.stage(tick);
     let count = trace.count();
-    let mut vars = Vars::new();
+    // The sentences' numbers and the drawing's numbers are one bag: a `{gap}` in
+    // a line of prose and a `$gap` under a bar are the same value.
+    let mut vars = facts(trace, tick, lang);
 
     // The page: where the window cut its slots. The file turns them into columns
     // and rows; the scene never sees either.
     scene_figure::page(&story.plan, &mut vars);
 
-    // How many of a thing this screen has: loci, card rows, ledger rows. The
-    // file repeats a statement once per item, so these three numbers decide the
-    // height of two lists and the spacing of the whole chart.
+    // The card and the ledger say which rows they carry, in what order, and
+    // which of them are emphasised; the copy file owns that (`card.rows` /
+    // `ledger.rows`), the scene only fills in a value per name. So these two
+    // counts come from the files, and a row added there needs no Rust at all.
+    let card = copy::rows(DIR, "card.rows");
+    let ledger = copy::rows(DIR, "ledger.rows");
+
+    // The file repeats a statement once per item, so these three numbers decide
+    // the height of two lists and the spacing of the whole chart.
     at(&mut vars, "rows", count as f32);
-    at(&mut vars, "card_rows", CARD.len() as f32);
-    at(&mut vars, "ledger_rows", LEDGER.len() as f32);
+    at(&mut vars, "card_rows", card.len() as f32);
+    at(&mut vars, "ledger_rows", ledger.len() as f32);
 
     // One entry per locus: the two frequencies the bars are drawn from, the
-    // colours that follow from whether the walk has reached the row, and the
-    // three strings it prints.
-    let mut p1 = Vec::with_capacity(count);
-    let mut p2 = Vec::with_capacity(count);
-    let mut bar1_color = Vec::with_capacity(count);
-    let mut bar2_color = Vec::with_capacity(count);
-    let mut link_color = Vec::with_capacity(count);
-    let mut names = Vec::with_capacity(count);
-    let mut gaps = Vec::with_capacity(count);
-    let mut splits = Vec::with_capacity(count);
-    let mut name_color = Vec::with_capacity(count);
-    let mut gap_color = Vec::with_capacity(count);
-    let mut split_color = Vec::with_capacity(count);
-    for row in 1..=count {
-        let locus = trace.locus(row - 1);
-        let walked = row <= step.walked;
-        let focus = step.locus == Some(row - 1);
-        p1.push(locus.p1() as f32);
-        p2.push(locus.p2() as f32);
-        // A row the walk has not reached keeps its bars at 55% of `gap`, which is
-        // what makes the two columns read as "not counted yet" rather than as
-        // short bars.
-        let unfilled = ink::hex(theme::GAP.with_alpha(0.55));
-        bar1_color.push(if walked {
-            ink::hex(theme::ACCENT)
-        } else {
-            unfilled.clone()
-        });
-        bar2_color.push(if walked {
-            ink::hex(theme::WARM)
-        } else {
-            unfilled
-        });
-        link_color.push(ink::hex(if walked {
-            theme::GAP
-        } else {
-            theme::GAP.with_alpha(0.35)
-        }));
-        names.push(format!("L{row:02}"));
-        gaps.push(fst::show(locus.gap()));
-        // The share is blank until the walk reaches the locus; a blank run is
-        // zero wide, which is what keeps the right edge straight.
-        splits.push(if walked {
-            format!("+{}", fst::show(locus.between()))
-        } else {
-            String::new()
-        });
-        name_color.push(ink::hex(if focus {
-            theme::TEXT
-        } else if walked {
-            theme::TEXT_SECONDARY
-        } else {
-            theme::TEXT_DIM
-        }));
-        gap_color.push(ink::hex(if focus { theme::TEXT } else { theme::TEXT_DIM }));
-        split_color.push(ink::hex(if focus {
-            theme::ACCENT
-        } else {
-            theme::ACCENT.with_alpha(0.7)
-        }));
-    }
-    vars.insert("p1".to_string(), Var::Nums(p1));
-    vars.insert("p2".to_string(), Var::Nums(p2));
-    vars.insert("bar1_color".to_string(), Var::Words(bar1_color));
-    vars.insert("bar2_color".to_string(), Var::Words(bar2_color));
-    vars.insert("link_color".to_string(), Var::Words(link_color));
-    vars.insert("row_names".to_string(), Var::Texts(names));
-    vars.insert("row_gaps".to_string(), Var::Texts(gaps));
-    vars.insert("row_splits".to_string(), Var::Texts(splits));
-    vars.insert("row_name_color".to_string(), Var::Words(name_color));
-    vars.insert("row_gap_color".to_string(), Var::Words(gap_color));
-    vars.insert("row_split_color".to_string(), Var::Words(split_color));
+    // inks that follow from whether the walk has reached the row, and the three
+    // strings it prints. Building one row at a time keeps the twelve columns of
+    // the drawing in step — a field added here is a field every column has.
+    let unfilled = ink::hex(theme::GAP.with_alpha(0.55));
+    let loci: Vec<Row> = (1..=count)
+        .map(|row| {
+            let locus = trace.locus(row - 1);
+            let walked = row <= step.walked;
+            let focus = step.locus == Some(row - 1);
+            Row {
+                p1: locus.p1() as f32,
+                p2: locus.p2() as f32,
+                // A row the walk has not reached keeps its bars at 55% of
+                // `gap`, which is what makes the two columns read as "not
+                // counted yet" rather than as short bars.
+                bar1: if walked {
+                    ink::hex(theme::ACCENT)
+                } else {
+                    unfilled.clone()
+                },
+                bar2: if walked {
+                    ink::hex(theme::WARM)
+                } else {
+                    unfilled.clone()
+                },
+                link: ink::hex(if walked {
+                    theme::GAP
+                } else {
+                    theme::GAP.with_alpha(0.35)
+                }),
+                name: format!("L{row:02}"),
+                gap: spell(locus.gap(), 2),
+                // The share is blank until the walk reaches the locus; a blank
+                // run is zero wide, which keeps the right edge straight.
+                split: if walked {
+                    format!("+{}", spell(locus.between(), 2))
+                } else {
+                    String::new()
+                },
+                name_ink: ink::hex(if focus {
+                    theme::TEXT
+                } else if walked {
+                    theme::TEXT_SECONDARY
+                } else {
+                    theme::TEXT_DIM
+                }),
+                gap_ink: ink::hex(if focus { theme::TEXT } else { theme::TEXT_DIM }),
+                split_ink: ink::hex(if focus {
+                    theme::ACCENT
+                } else {
+                    theme::ACCENT.with_alpha(0.7)
+                }),
+            }
+        })
+        .collect();
+    vars.insert(
+        "p1".to_string(),
+        Var::Nums(loci.iter().map(|r| r.p1).collect()),
+    );
+    vars.insert(
+        "p2".to_string(),
+        Var::Nums(loci.iter().map(|r| r.p2).collect()),
+    );
+    let words = |pick: fn(&Row) -> &String| {
+        Var::Words(loci.iter().map(|r| pick(r).clone()).collect())
+    };
+    let texts = |pick: fn(&Row) -> &String| {
+        Var::Texts(loci.iter().map(|r| pick(r).clone()).collect())
+    };
+    vars.insert("bar1_color".to_string(), words(|r| &r.bar1));
+    vars.insert("bar2_color".to_string(), words(|r| &r.bar2));
+    vars.insert("link_color".to_string(), words(|r| &r.link));
+    vars.insert("row_name_color".to_string(), words(|r| &r.name_ink));
+    vars.insert("row_gap_color".to_string(), words(|r| &r.gap_ink));
+    vars.insert("row_split_color".to_string(), words(|r| &r.split_ink));
+    vars.insert("row_names".to_string(), texts(|r| &r.name));
+    vars.insert("row_gaps".to_string(), texts(|r| &r.gap));
+    vars.insert("row_splits".to_string(), texts(|r| &r.split));
 
     // The cursor band is one row, and no row at all before the walk starts: an
     // empty run is the whole statement's absence (`docs/HELIXSVG.md` §2.10), so
@@ -459,56 +483,67 @@ fn vars(story: &State, tick: usize, lang: Lang) -> Vars {
     word(&mut vars, "cursor_fill", theme::ACCENT.with_alpha(0.09));
     word(&mut vars, "dim75", theme::TEXT_DIM.with_alpha(0.75));
 
-    // The card: six named rows, each a label and a right-aligned value. The gap
-    // row is set in the reading colour and the share — the answer — in accent;
-    // both are the drawing's emphasis, so they are chosen here by position and
-    // nowhere else.
-    let values = card_values(trace, tick);
-    let mut card_labels = Vec::with_capacity(CARD.len());
-    let mut card_marks = Vec::with_capacity(CARD.len());
-    let mut card_value_color = Vec::with_capacity(CARD.len());
-    for (row, phrase) in CARD.iter().enumerate() {
-        card_labels.push(phrase.get(lang).to_owned());
-        card_marks.push(values[row].clone());
-        card_value_color.push(ink::hex(match row {
-            2 => theme::TEXT,
-            5 => theme::ACCENT,
-            _ => theme::TEXT_SECONDARY,
-        }));
+    // The card: every row is a label and a right-aligned value, both named by
+    // the copy file. The scene supplies the number and the ink; which row is
+    // set in the reading colour and which in accent was decided there too, so
+    // adding or reordering a row changes no line of this function.
+    let locus = card_locus(trace, tick).map(|index| trace.locus(index));
+    let mut card_labels = Vec::with_capacity(card.len());
+    let mut card_marks = Vec::with_capacity(card.len());
+    let mut card_value_color = Vec::with_capacity(card.len());
+    for row in &card {
+        card_labels.push(label(DIR, "card", row.key, lang));
+        card_marks.push(card_value(row.key, locus));
+        card_value_color.push(ink::hex(ink_of(row.ink)));
     }
     vars.insert("card_labels".to_string(), Var::Texts(card_labels));
     vars.insert("card_values".to_string(), Var::Texts(card_marks));
     vars.insert("card_value_color".to_string(), Var::Words(card_value_color));
 
-    // The ledger: two totals, one of them the numerator.
-    let totals = [fst::show(step.between), fst::show(step.pooled)];
-    let ledger_labels = LEDGER.iter().map(|p| p.get(lang).to_owned()).collect();
-    let ledger_color = [theme::ACCENT, theme::TEXT].map(ink::hex).to_vec();
+    // The ledger: the running totals, one of them the numerator.
+    let mut ledger_labels = Vec::with_capacity(ledger.len());
+    let mut ledger_values = Vec::with_capacity(ledger.len());
+    let mut ledger_value_color = Vec::with_capacity(ledger.len());
+    for row in &ledger {
+        ledger_labels.push(label(DIR, "ledger", row.key, lang));
+        ledger_values.push(ledger_value(row.key, *step));
+        ledger_value_color.push(ink::hex(ink_of(row.ink)));
+    }
     vars.insert("ledger_labels".to_string(), Var::Texts(ledger_labels));
-    vars.insert("ledger_values".to_string(), Var::Texts(totals.to_vec()));
-    vars.insert("ledger_value_color".to_string(), Var::Words(ledger_color));
+    vars.insert("ledger_values".to_string(), Var::Texts(ledger_values));
+    vars.insert(
+        "ledger_value_color".to_string(),
+        Var::Words(ledger_value_color),
+    );
 
-    // The words that stand alone, and the one that is only said at the end.
-    text(&mut vars, "heading", HEADING.get(lang));
-    text(&mut vars, "sample_one", SAMPLE_ONE.get(lang));
-    text(&mut vars, "sample_two", SAMPLE_TWO.get(lang));
-    text(&mut vars, "gap_head", GAP_HEAD.get(lang));
-    text(&mut vars, "split_head", SPLIT_HEAD.get(lang));
-    text(&mut vars, "ledger_head", LEDGER_HEAD.get(lang));
-    text(&mut vars, "card_head", &card_head(trace, tick, lang));
+    // The words that stand alone. The three at the foot of the page are the
+    // sentence for this stage, holes and all: the figure fills them from the
+    // numbers above, so picking the key is all this screen does about wording.
+    let phrase = |key| Phrase::asset(DIR, key).get(lang);
+    text(&mut vars, "heading", phrase("heading"));
+    text(&mut vars, "sample_one", phrase("sample.one"));
+    text(&mut vars, "sample_two", phrase("sample.two"));
+    text(&mut vars, "gap_head", phrase("head.gap"));
+    text(&mut vars, "split_head", phrase("head.split"));
+    text(&mut vars, "ledger_head", phrase("ledger.head"));
+    text(&mut vars, "card_head", tpl(card_key(trace, tick), lang));
+    text(&mut vars, "counted", tpl("stat.counted.line", lang));
     text(
         &mut vars,
-        "counted",
-        &say("stat.counted.line", lang, &fill(trace, tick, lang)),
+        "strip",
+        tpl(&format!("strip.{}", stage.key()), lang),
     );
-    text(&mut vars, "strip", &strip_text(trace, tick, lang));
-    text(&mut vars, "note", &note_text(trace, tick, lang));
+    text(
+        &mut vars,
+        "note",
+        tpl(&format!("note.{}", stage.key()), lang),
+    );
     let closing = if stage == Stage::Report {
-        closing_line(trace, lang)
+        tpl(closing_key(trace), lang)
     } else {
-        String::new()
+        ""
     };
-    text(&mut vars, "closing", &closing);
+    text(&mut vars, "closing", closing);
     word(
         &mut vars,
         "closing_color",
@@ -545,6 +580,12 @@ mod tests {
         state.index = index;
         state.rebuild();
         state
+    }
+
+    /// A line of the page, printed: the sentence for `key` with the holes a
+    /// tick's bag fills — the same pass the figure runs.
+    fn painted(key: &str, trace: &fst::Trace, tick: usize, lang: Lang) -> String {
+        say(key, lang, &facts(trace, tick, lang))
     }
 
     /// Every rectangle in a still, as `(left, bottom, right, top)`.
@@ -776,20 +817,26 @@ mod tests {
         // last one instead of going blank under the reader's eyes.
         assert_eq!(card_locus(trace, 13), Some(11));
         assert_eq!(card_locus(trace, 14), Some(11));
-        let values = card_values(trace, 3);
-        assert_eq!(values[0], "0.7");
-        assert_eq!(values[1], "0.4");
-        assert_eq!(values[3], "0.45");
-        assert_eq!(card_values(trace, 0)[0], "");
+        let shown = |tick| card_locus(trace, tick).map(|index| trace.locus(index));
+        assert_eq!(card_value("p1", shown(3)), "0.7");
+        assert_eq!(card_value("p2", shown(3)), "0.4");
+        assert_eq!(card_value("hs", shown(3)), "0.45");
+        assert_eq!(card_value("p1", shown(0)), "");
     }
 
     #[test]
     fn the_card_heading_says_where_the_walk_is() {
         let state = state(0);
         let trace = &state.trace;
-        assert_eq!(card_head(trace, 0, Lang::Zh), "还没开始数");
-        assert!(card_head(trace, 1, Lang::Zh).contains("第 1 个位点"));
-        assert!(card_head(trace, 13, Lang::Zh).contains("12 个位点都数完了"));
+        assert_eq!(
+            painted(card_key(trace, 0), trace, 0, Lang::Zh),
+            "还没开始数"
+        );
+        assert!(painted(card_key(trace, 1), trace, 1, Lang::Zh).contains("第 1 个位点"));
+        assert!(
+            painted(card_key(trace, 13), trace, 13, Lang::Zh)
+                .contains("12 个位点都数完了")
+        );
     }
 
     #[test]
@@ -804,17 +851,33 @@ mod tests {
                         example.id
                     );
                     assert!(
-                        !strip_text(&state.trace, tick, lang).trim().is_empty(),
+                        !painted(
+                            &format!("strip.{}", state.trace.stage(tick).key()),
+                            &state.trace,
+                            tick,
+                            lang
+                        )
+                        .trim()
+                        .is_empty(),
                         "{}: strip {tick} in {lang:?}",
                         example.id
                     );
                     assert!(
-                        !note_text(&state.trace, tick, lang).trim().is_empty(),
+                        !painted(
+                            &format!("note.{}", state.trace.stage(tick).key()),
+                            &state.trace,
+                            tick,
+                            lang
+                        )
+                        .trim()
+                        .is_empty(),
                         "{}: note {tick} in {lang:?}",
                         example.id
                     );
                     assert!(
-                        !card_head(&state.trace, tick, lang).trim().is_empty(),
+                        !painted(card_key(&state.trace, tick), &state.trace, tick, lang)
+                            .trim()
+                            .is_empty(),
                         "{}: card head {tick} in {lang:?}",
                         example.id
                     );
@@ -831,7 +894,9 @@ mod tests {
             let stage = state.trace.stage(tick);
             assert_ne!(stage, Stage::Report);
         }
-        let closing = closing_line(&state.trace, Lang::Zh);
+        let last_tick = state.trace.timeline_len() - 1;
+        let closing =
+            painted(closing_key(&state.trace), &state.trace, last_tick, Lang::Zh);
         assert!(closing.contains("0.14"), "{closing}");
         assert!(closing.contains("0.43"), "{closing}");
         assert!(closing.contains("34%"), "{closing}");
@@ -839,8 +904,20 @@ mod tests {
 
     #[test]
     fn the_two_datasets_end_differently() {
-        let first = closing_line(&state(0).trace, Lang::Zh);
-        let second = closing_line(&state(1).trace, Lang::Zh);
+        let first_state = state(0);
+        let second_state = state(1);
+        let first = painted(
+            closing_key(&first_state.trace),
+            &first_state.trace,
+            first_state.trace.timeline_len() - 1,
+            Lang::Zh,
+        );
+        let second = painted(
+            closing_key(&second_state.trace),
+            &second_state.trace,
+            second_state.trace.timeline_len() - 1,
+            Lang::Zh,
+        );
         assert_ne!(first, second);
         assert!(second.contains("各自固定"), "{second}");
         assert!(second.contains("平均差 1.0"), "{second}");
@@ -861,17 +938,34 @@ mod tests {
                     let trace = &state.trace;
                     assert!(!state.narration(tick, lang).trim().is_empty());
                     assert_eq!(state.stats(tick, lang).len(), 4);
-                    assert!(!strip_text(trace, tick, lang).trim().is_empty());
-                    assert!(!note_text(trace, tick, lang).trim().is_empty());
-                    assert!(!card_head(trace, tick, lang).trim().is_empty());
+                    let stage = trace.stage(tick).key();
+                    let lines = [
+                        painted(&format!("strip.{stage}"), trace, tick, lang),
+                        painted(&format!("note.{stage}"), trace, tick, lang),
+                        painted(card_key(trace, tick), trace, tick, lang),
+                    ];
+                    assert!(
+                        lines.iter().all(|line| !line.trim().is_empty()),
+                        "{}: a blank line at {tick} in {lang:?}",
+                        example.id
+                    );
                     assert!(
                         !example.id.is_empty(),
                         "the specimen keeps its id at {tick}"
                     );
                 }
             }
-            assert!(!closing_line(&state.trace, Lang::Zh).trim().is_empty());
-            assert!(!closing_line(&state.trace, Lang::En).trim().is_empty());
+            let last = state.trace.timeline_len() - 1;
+            assert!(
+                !painted(closing_key(&state.trace), &state.trace, last, Lang::Zh)
+                    .trim()
+                    .is_empty()
+            );
+            assert!(
+                !painted(closing_key(&state.trace), &state.trace, last, Lang::En)
+                    .trim()
+                    .is_empty()
+            );
         }
     }
 

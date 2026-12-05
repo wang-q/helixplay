@@ -171,6 +171,22 @@ pub enum Stage {
     Report,
 }
 
+impl Stage {
+    /// The word the screen's copy file uses: `strip.<key>`, `note.<key>`.
+    ///
+    /// The stages and the keys are the same four words in the same order, so a
+    /// screen can build the key instead of keeping a `match` in step with the
+    /// copy file.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Ask => "ask",
+            Self::Walk => "walk",
+            Self::Sum => "sum",
+            Self::Report => "report",
+        }
+    }
+}
+
 /// What the screen shows at one tick.
 #[derive(Clone, Copy, Debug)]
 pub struct Step {
@@ -246,6 +262,16 @@ pub enum Verdict {
 }
 
 impl Verdict {
+    /// The word the screen's copy file uses: `verdict.<key>`.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Open => "open",
+            Self::Partly => "partly",
+            Self::Mostly => "mostly",
+            Self::Split => "split",
+        }
+    }
+
     /// The band a share falls in.
     pub fn of(share: f64) -> Self {
         if share < 0.10 {
@@ -341,15 +367,6 @@ pub fn trace(example: &'static Example) -> Trace {
         example,
         steps,
         summary,
-    }
-}
-
-/// Two decimals, trailing zeros dropped.
-pub fn show(value: f64) -> String {
-    let text = format!("{value:.2}");
-    match text.strip_suffix('0') {
-        Some(rest) => rest.to_owned(),
-        None => text,
     }
 }
 
@@ -481,13 +498,5 @@ mod tests {
         assert_eq!(Verdict::of(0.89), Verdict::Mostly);
         assert_eq!(Verdict::of(0.90), Verdict::Split);
         assert_eq!(Verdict::of(1.0), Verdict::Split);
-    }
-
-    #[test]
-    fn two_decimals_lose_their_trailing_zero() {
-        assert_eq!(show(0.40), "0.4");
-        assert_eq!(show(0.144_876), "0.14");
-        assert_eq!(show(1.0), "1.0");
-        assert_eq!(show(0.05), "0.05");
     }
 }

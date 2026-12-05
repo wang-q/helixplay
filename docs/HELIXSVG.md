@@ -352,11 +352,16 @@ let figure = helixsvg::compile_with(source, &vars)?;
 
 | 变量类型 | 写成什么 | 用在哪 |
 | --- | --- | --- |
-| `Var::Num(f32)` | `12` / `-4.5`（六位小数，去尾零，不用指数） | 数字位：`size=`、`r=`、坐标的某一半 |
+| `Var::Num(f64)` | `12` / `-4.5`（六位小数，去尾零，不用指数） | 数字位：`size=`、`r=`、坐标的某一半 |
 | `Var::Point(f32, f32)` | `(12, -4)` | 整个坐标位：`circle $at r=3;` |
 | `Var::Text(String)` | `"…"`（连引号一起） | 字符串位：`text (0,0) $name anchor=w;` |
 | `Var::Word(String)` | 裸词：`accent`、`#6675942e` | 标识符位：`fill=$tint`、`stroke=$tone` |
 | `Var::Nums` / `Points` / `Texts` / `Words` | 同上的第 i 项 | 见 §2.10 |
+
+**`Num` 是 `f64`，点仍是 `f32`。** 坐标、半径、字号到头来都是 `f32`（那是渲染端的数），
+但**读数**是场景算出来的 `f64`，句子按它印两位小数。窄成 `f32` 会在 `0.495` 这种值上翻面：
+`f64` 的 0.495 略小于 0.495，印 `0.49`；`f32` 的略大，印 `0.5`。一条屏上两个数字不该因为
+路过哪个类型而差一位，所以数字**原样**进来，只有坐标才在折算式时落成 `f32`（§2.9.1）。
 
 **`Word` 与 `Text` 是两种文本，因为槽位是两种。** `text (0,0) $name` 要一个带引号的
 字符串，`fill=$tint` 要一个裸标识符——把颜色名写成 `"accent"` 是语法错，把一句话写成
@@ -414,6 +419,42 @@ rect ($bar1_x, $row_y) ($( $bar1_x + $bar_w ), $row_y) fill=track;
 `$rail_top` `$rail_bottom`、`$head`、`$foot_strip` `$foot_note` `$foot_closing`，十二个数，
 每屏一样。版式（边距、分栏比、字号阶梯、页脚三行）仍是一份 `layout.rs`；图只负责把这些
 槽位化成列与行。第一屏是 `fst`：它的 `figure.hxs` 里没有一个来自场景的坐标。
+
+### 2.9.2 句子：洞与位数，句子在图里拼
+
+一句话里也有数字，而且每拍都不一样："第 3 位点：Ht 0.49 − Hs 0.45 = 0.04"。句子本身
+是资产（`copy.*.txt`，两种语言两份），数字是这一拍的事实——**拼的地方是图**，不是调用方。
+
+```text
+// assets/scenes/fst/copy.zh.txt
+strip.walk: 第 {index:0} 位点：Ht {ht:2} − Hs {hs:2} = {gap:2}，累到 {running:2}
+```
+
+```text
+// assets/scenes/fst/figure.hxs
+text ($( $page_left - 4 ), $foot_strip) $strip size=$strip_size color=text_secondary;
+```
+
+场景交上来的是 `$strip` 这个 **模板**（`Var::Text`，洞里什么都没有填）和同一袋数字；替换
+的时候，文本值自己的 `{名字}` 由**同一个 `vars`** 填上（`vars::interpolate`）。所以：
+
+| 写法 | 印出来的是 |
+| --- | --- |
+| `{name}` | 这个数的两位小数，去尾零：`0.04`、`0.4`、`0.0` |
+| `{name:0}` | 整数：`3`、`12`、`34` |
+| `{name:3}` | 三位（最多六位） |
+| `{name}` 而值是文本 | 原样插入——句子可以点名另一句（`{verdict}`） |
+
+**为什么不是 `+`。** 字符串拼接要求作者记住"先写哪半、再写哪半"，而句子是资产里的一整句：
+把数字留在句子里当洞，句子就还能整句替换、整句翻译。洞在**解析之前**填掉，所以解析器
+看到的仍是一个字符串，IR、SVG、字体子集都不用知道有这回事——只有诊断的列号会往后挪。
+
+**洞只收一个数或一句话**：拿一列值（§2.10）去填 `{gap}` 会报"是一串值"，缺值会报哪一句
+要它，都指在 `$名字` 上。这条不引入任何运行期：`text` 语句里最后还是那一句字面量。
+
+**代价（2026-12-05 量的）。** 数字走 `f64` 进语言，两位小数的写法只有一处（`vars::spell`），
+与 `copy::say` 共用；`fst` 的 30 张静帧与改造前逐字节相同。这条路上翻过两次车，见
+`LESSONS.md` §149。
 
 ### 2.10 序列：一条语句，一列数据
 
@@ -620,6 +661,9 @@ assets/scenes/spectrum/figure.hxs   // 轴、网格、十倍列编号、轴名�
 assets/scenes/phred/figure.hxs      // 两行标签、每一格、格底的短横、四条轨道、四条概率条
 assets/scenes/fst/figure.hxs        // 整屏：图题、频率尺、十二行的条与斜线、游标带、卡、账、页脚
 ```
+
+四行都在各自的 `assets/scenes/<场景>/` 里；场景的代码在 `src/scene/<场景>.rs`，
+不搬位置（见 `ARCHITECTURE.md` §4 末"一屏的东西放哪儿"）。
 
 - 场景在 `build` 里调 `scene_figure::draw(ctx, "evalue", &vars, marker, &depths)`，拿回编译
   好的 `Figure`：`figure.names` 里是文件用 `point name=` 定下的地标。

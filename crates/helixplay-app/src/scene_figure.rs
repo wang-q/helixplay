@@ -74,7 +74,7 @@ use crate::textgfx::Run;
 pub fn page(frame: &Frame, vars: &mut Vars) {
     let rail = frame.rail.unwrap_or(frame.main);
     let mut put = |name: &str, value: f32| {
-        vars.insert(name.to_owned(), Var::Num(value));
+        vars.insert(name.to_owned(), Var::Num(f64::from(value)));
     };
     put("page_left", frame.main.min.x);
     put("page_bottom", frame.main.min.y);

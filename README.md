@@ -829,10 +829,10 @@ crates/helixplay-app/    Bevy 2D 视图、HUD、输入、回放
 web/                     Trunk 的网页壳（canvas、引导、静态服务器）
 assets/fonts/            内嵌的 Noto Sans SC 子集（等宽的 Fira Mono 来自 Bevy，无单独文件）
 assets/amino-acids/      20 种氨基酸的平面结构式与三维模型（编译时内嵌）
-assets/scenes/           各屏自己的文案、讲义、形状与画（`<场景>/copy.{zh,en}.txt`，`edit`、
-                        `evalue`、`phred`、`spectrum`；`<场景>/figure.hxs`，`evalue`、`spectrum`、
-                        `phred`、`fst`；`<场景>/layout.txt`，`phred`（`fst` 的形状写在
-                        自己的 `figure.hxs` 里，见 `docs/HELIXSVG.md` §2.9.1））
+assets/scenes/           各屏自己的目录：`<场景>/copy.{zh,en}.txt` 文案、讲义与面板的行序
+                        （`edit`、`evalue`、`fst`、`phred`、`spectrum`）、`<场景>/figure.hxs`
+                        画（`codon`、`evalue`、`fst`、`phred`、`spectrum`）、`<场景>/layout.txt`
+                        形状（`phred`；`fst` 的形状写在自己的 `figure.hxs` 里）
 docs/                    架构、状态、教学正文与文档图
 tools/                   字体子集、网页打包脚本
 ```

@@ -775,7 +775,7 @@ fn vars(state: &Story<Phred>, tick: usize, lang: Lang) -> Vars {
 
 /// One number under the name the file spells it with.
 fn at(vars: &mut Vars, name: &str, value: f32) {
-    vars.insert(name.to_string(), Var::Num(value));
+    vars.insert(name.to_string(), Var::Num(f64::from(value)));
 }
 
 /// A colour as the file writes one: `#rrggbbaa`, eight bits a channel.
