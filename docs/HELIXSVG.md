@@ -83,7 +83,7 @@ TikZ 的表达力毋庸置疑，但它的语法是 TeX 的副产品，不是为"
 | `wedge` | `wedge center=<坐标> inner=<数> outer=<数> from=<度> to=<度> 键…;` | 环形扇区（轮盘、进度环那一格）；两条半径夹一圈带子，`fill` 填带子、`stroke` 描轮廓 |
 | `rect` | `rect <角> <角> [radius=<数>] 键…;` | 两角给出矩形；`radius` 圆角 |
 | `circle` | `circle <圆心> r=<数> 键…;` | |
-| `text` | `text <位置> "文本" 键…;` | 正文；横向锚点由 `anchor=` 给，纵向恒为基线 |
+| `text` | `text <位置> "文本" 键…;` | 正文；横向锚点由 `anchor=` 给，纵向恒为基线；`rotate=` 把它在原地转过来 |
 | `math` | `math <位置> "LaTeX" [inline] 键…;` | 公式；引号内原样交给 LaTeX 排版，不做转义 |
 | `point` | `point <位置> name=<标识> [dot] 键…;` | 不可见坐标；`dot` 额外画一个点 |
 | `tree` | `tree <位置> "Newick" depth=<数> 键…;` | 一棵树；`<位置>` 是根，y 上是叶子的中点 |
@@ -162,7 +162,8 @@ TikZ 的表达力毋庸置疑，但它的语法是 TeX 的副产品，不是为"
 
 两种东西，两条语句，**没有第三种**。
 
-- `text <位置> "…"` 是正文，允许中文。渲染端用 `Text2d` 画，**不转轮廓**。
+- `text <位置> "…"` 是正文，允许中文。渲染端用 `Text2d` 画，**不转轮廓**；`rotate=` 是把它
+  整个连盒子一起转过来（不用轮廓的旋转，字形仍由文本管线出）。
 - `math <位置> "…"` 是公式，引号里是 LaTeX。**数学只能出现在这条语句里**，`text` 里没有
   `$…$`。
 
@@ -436,7 +437,9 @@ rect ($bar1_x, $row_y) ($( $bar1_x + $bar_w ), $row_y) fill=track;
   但它占过的行留住：写在 `let` 下面的诊断仍指在作者看的那一行。
 - `let 名字 = 算式 for 个数;` 定**一列**数：算式按 `$i = 1..个数` 各算一遍，`$名字` 于是
   是一个序列（§2.10）。个数可以是一个变量（`for $rows`）——这就是"十二行"写进文件的
-  方式，也是这门语言唯一的重复。
+  方式，也是这门语言唯一的重复。个数还可以直接写成一摞值（`for $span_start`）：那时份数
+  就是那列有几项。文件里已经有这一列时，另交一个"几项"是同一个数说两遍；`for` 收一列就是
+  在说"一列一列地来"，与语句那边的规则是同一句。
 - `$( 算式 )` 把一段算式放进语句的任意位置：坐标的一半、`size=`、`r=`。
 - 算式里能写：数、`$名字`（单个数；复制时是这个的第 i 项）、`+ - * /`、括号、负号，以及
   `min(a,b)` `max(a,b)` `clamp(x,lo,hi)` `abs` `round` `floor` `ceil`、`sin(x)` `cos(x)`
@@ -660,7 +663,7 @@ Item =
   | Rect     { min: Vec2, max: Vec2, radius: f32, style }
   | Circle   { center: Vec2, r: f32, style }
   | Text     { pos: Vec2, anchor: Anchor, text: String, size: f32, color: Color,
-               face: Face }                                  // Ui / Mono（`mono` 键）
+               face: Face, rotate: f32 }        // Ui / Mono（`mono` 键）；rotate 是度
   | Math     { pos: Vec2, anchor: Anchor, latex: String, size: f32, color: Color,
                metrics: MathBox, parts: Vec<MathPart> }               // 见下
   | Point    { pos: Vec2, name: String, dot: bool }                        // 不画，除非 dot
@@ -687,6 +690,8 @@ Style {
 1. `size` 是**所有可见图元**的包围盒，`point` 不算。
 2. `items` 的顺序就是叠放顺序，没有 z 字段；要压在上面就写在后面。
 3. `Text` 与 `Math` 的 `pos` 是**基线上的锚点**，不是包围盒中心；`anchor` 只影响横向。
+   `Text` 的 `rotate` 是**绕自己那个盒子的中心**转的度数（逆时针为正），所以转过来的那段
+   字仍落在给它那一点上——`anchor=c valign=middle` 时，那一点就是盒子的中心。
 
 `Math` 是**复合项**，不是一堆 `Glyph`。`metrics` 在编译期就算好（宽度、基线到顶、基线到底），
 所以下游任何一步都不用再排版就能摆位——包围盒、锚点对齐、`Figure.size` 全都吃它。
@@ -721,13 +726,18 @@ SVG 在这套体系里不是渲染通道，是**两种用途的序列化**：给
 <path d="M … L … C … Z" fill stroke stroke-width stroke-dasharray stroke-linecap opacity>
 <rect x y width height rx>
 <circle cx cy r>
-<text x y font-size text-anchor fill>…</text>
+<text x y [transform="rotate(a cx cy)"] font-size text-anchor fill>…</text>
 ```
 
 ### 4.2 y 轴
 
 IR 是 y 向上，SVG 是 y 向下。**翻转只在写出端发生一次**：坐标写成 `(x, -y)`，
 `viewBox` 写成 `0 -H W H`，不用 `transform`。读入端取负还原。round-trip 测试专门盯这一条。
+
+**唯一的例外是一段转过来的字**：`rotate=` 写出端写成 `transform="rotate(a cx cy)"`，
+角度取反（y 翻过来，转向也跟着反），中轴仍取那个盒子的中心、`y` 取负。这不是第二处翻转，
+是同一处翻转的另一个出口：一条 `<text>` 没有"绕哪个点"的语法，只能用 `transform` 说，而
+`transform` 里的角度活在 SVG 的坐标系里。
 
 **这是第一处翻转，不是唯一一处。** 公式排版引擎自己还有一套：ratex 的 `DisplayList` 用
 em 作单位、**y 向下、基线在布局空间 `y = height` 处**。那套换算必须在 `math` 适配器里
@@ -788,7 +798,7 @@ assets/scenes/spectrum/figure.hxs   // 轴、网格、十倍列编号、轴名�
 assets/scenes/phred/figure.hxs      // 两行标签、每一格、格底的短横、四条轨道、四条概率条
 assets/scenes/fst/figure.hxs        // 整屏：图题、频率尺、十二行的条与斜线、游标带、卡、账、页脚
 assets/scenes/fdr/figure.hxs        // 整屏：二十行、对数轴、两条竖门槛、升线、收下的块、下方三行
-assets/scenes/codon/figure.hxs      // 整屏：四圈的半径与每一格的两个角、八十四块、左侧色标
+assets/scenes/codon/figure.hxs      // 整屏：四圈的半径与每一格的两个角、八十四块、每块的字与转向、左侧色标
 assets/scenes/edit/figure.hxs       // 整屏：格的边长与起笔、光标框、回溯圈、候选线与路径、两行结果
 ```
 
@@ -955,10 +965,10 @@ hxs figures/tree.hxs -s > tree.svg    # 写到标准输出，只配一个输入
    ＋ 每个字形一个 `Text2d`"，`dispersion` 的账本行是第一个客户。~~`Text` 的基线锚~~
    **已通**：`app/src/textgfx.rs` 是唯一入口，`nj` 与 `dispersion` 两屏先迁（§5.4），
    2026-12-05 核过全仓：51 个场景文件里 46 个已走 `textgfx`，`Text2d::new` 只剩 13 处
-   （`splice` 6 处表格格与列头、`codon` 4 处图例与旋转的楔形标签、`cluster` 1 处竖排轴名，
+   （`splice` 6 处表格格与列头、`codon` 4 处色键的字、`cluster` 1 处竖排轴名，
    另两处是 `textgfx` / `mathgfx` 自己的入口），"逐屏换过去"这条基本结清。
    2026-12-05 起**第一个纯图屏接上了图元**：`codon` 的轮盘是 109 个 `Item::Wedge` 拼成的
-   一张 `Figure`，`ink` 填它、标签仍是场景的 `Text2d`（要沿半径转）。这条路的判据与代价
+   一张 `Figure`，`ink` 填它；八十四块上的字 2026-12-06 也进了图（`rotate=`，§2.9）。这条路的判据与代价
    见 `LESSONS.md` §135；下一批候选是 `poa` 的 DAG 与 `digest` 的括号。
 4. ~~树的布局~~ **矩形那半已通**：`src/newick.rs` 读 Newick、`src/tree.rs` 出坐标，接在
    `tree` 语句上（`figures/tree.hxs` 就是例子）。`phylogram` 与 `cladogram` 两种 `mode`

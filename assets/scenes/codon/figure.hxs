@@ -3,9 +3,9 @@
 // Eighty-four blocks are laid out here: the three base rings put one block per
 // slot, the amino-acid band one per family, so a family of four codons lights
 // and reads as one. What the scene hands over is each block's colour — which
-// slot is lit is a judgement — plus the centre, the radius and the key's left
-// edge, because the rotated labels and the click picker read the same numbers.
-// The radii, the two angles of every slot and every row of the key are this
+// slot is lit is a judgement — and the letters printed on it, because a lit
+// wedge turns its own label dark. The radii, the two angles of every slot, the
+// place and turn of every label, the key's corner and every row of it are this
 // page's arithmetic.
 
 // Angles here are degrees, the unit `wedge from=` takes and the unit `sin` and
@@ -49,6 +49,48 @@ wedge center=($cx, $cy) inner=$r1_in outer=$r1_out from=$a1_from to=$a1_to fill=
 wedge center=($cx, $cy) inner=$r2_in outer=$r2_out from=$a2_from to=$a2_to fill=$tint2;
 wedge center=($cx, $cy) inner=$r3_in outer=$r3_out from=$( 90 - ( ( $span_start + $span_len ) * $s3 - $g3 ) ) to=$( 90 - ( $span_start * $s3 + $g3 ) ) fill=$tint3;
 
+// ═══ 每一圈的字母：一圈一条语句，中线、字号、转向都由这一页算。
+//
+// 字放在槽的中线上，`anchor=c valign=middle` 让那一点就是它自己那个盒子的中心；
+// `rotate=` 绕盒子中心转，所以转过之后仍落在槽的中间（HELIXSVG §2.12）。
+// 只有第一圈正立，其余三圈顺着半径读：过了九点半径指向左边，字会倒过来，
+// 于是左半边再翻半圈——`floor( $b / 180 )` 问的就是"在哪半边"。
+//
+// 字号是两种约束里小的那个：一圈的字高（带宽的 0.62）与一个字能占的弦长（每槽的
+// 弧长乘 0.72，六十四格的三个字母靠它才不挨着）。弧长是长度，所以用 tau 而不是 360。
+let tau = 6.2831855;
+let n0 = $( 360 / $s0 );
+let n1 = $( 360 / $s1 );
+let n2 = $( 360 / $s2 );
+let n3 = $( 360 / $s3 );
+let l0 = $( ( $r0_in + $r0_out ) * 0.5 );
+let l1 = $( ( $r1_in + $r1_out ) * 0.5 );
+let l2 = $( ( $r2_in + $r2_out ) * 0.5 );
+let l3 = $( ( $r3_in + $r3_out ) * 0.5 );
+let z0 = $( clamp( min( ( $r0_out - $r0_in ) * 0.62, $tau * $l0 / $n0 * 0.72 ), 9, 34 ) );
+let z1 = $( clamp( min( ( $r1_out - $r1_in ) * 0.62, $tau * $l1 / $n1 * 0.72 ), 9, 34 ) );
+let z2 = $( clamp( min( ( $r2_out - $r2_in ) * 0.62, $tau * $l2 / $n2 * 0.72 ), 9, 34 ) );
+let z3 = $( clamp( min( ( $r3_out - $r3_in ) * 0.62, $tau * $l3 / $n3 * 0.72 ), 9, 34 ) );
+
+// 每一槽的中线与那条半径上的方向；`$i` 从 1 起，所以减半个槽。
+let b0 = $( ( $i - 0.5 ) * $s0 ) for $n0;
+let b1 = $( ( $i - 0.5 ) * $s1 ) for $n1;
+let b2 = $( ( $i - 0.5 ) * $s2 ) for $n2;
+// 每一段的份数就是那两列有几项（`for` 收一摞值就是它有几项），不另交一个数。
+let b3 = $( ( $span_start + $span_len * 0.5 ) * $s3 ) for $span_start;
+let t1 = $( 90 - $b1 + 180 * floor( $b1 / 180 ) ) for $b1;
+let t2 = $( 90 - $b2 + 180 * floor( $b2 / 180 ) ) for $b2;
+let t3 = $( 90 - $b3 + 180 * floor( $b3 / 180 ) ) for $b3;
+
+text ($( $cx + sin( $b0 ) * $l0 ), $( $cy + cos( $b0 ) * $l0 ))
+     $label0 mono anchor=c valign=middle size=$z0 color=$ink0;
+text ($( $cx + sin( $b1 ) * $l1 ), $( $cy + cos( $b1 ) * $l1 ))
+     $label1 mono anchor=c valign=middle size=$z1 color=$ink1 rotate=$t1;
+text ($( $cx + sin( $b2 ) * $l2 ), $( $cy + cos( $b2 ) * $l2 ))
+     $label2 mono anchor=c valign=middle size=$z2 color=$ink2 rotate=$t2;
+text ($( $cx + sin( $b3 ) * $l3 ), $( $cy + cos( $b3 ) * $l3 ))
+     $label3 mono anchor=c valign=middle size=$z3 color=$ink3 rotate=$t3;
+
 // The key: one heading, then five rows of swatch, class letter and family name.
 // The sizes are the key's own — 13 for the heading, 10 for the letter that has
 // to fit inside a 16 px swatch — not the text ladder, because the key is part
@@ -59,6 +101,17 @@ let key_gap = 10;
 let key_title_size = 13;
 let key_mark_size = 10;
 let key_label_size = 15;
+
+// Where the block sits: one column to the left of the wheel's edge, and a
+// heading plus five rows centred on the wheel's waist. `$page_left` is the
+// picture's left edge, so a narrow window pushes the column in rather than off
+// the page. Written here rather than handed in, so the row spacing above and
+// the block's height are one number.
+let key_clear = 30;
+let key_width = 110;
+let key_rows = 6;
+let key_left = $( max( $cx - $radius - $key_clear - $key_width, $page_left + 16 ) );
+let key_top = $( $cy + $key_row * $key_rows * 0.5 );
 
 // The heading sits `rows` above the middle of the block, and the rows run down
 // from it. Six rows of room: the heading and the five classes.

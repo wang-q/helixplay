@@ -14,6 +14,9 @@ tagline: 插入、删除、替换各记 1，右下角就是距离
 
 opening: 插入、删除、替换各算一步，最少要改几步？格子里记的就是这个数
 
+# 一句话怎么称呼一个格子：`D` 是"距离"的首字母，方括号里是行与列。
+cell: D[{row:0}][{col:0}]
+
 say.ask: nar=opening | stat=stat.fill
 say.fill.border: nar=nar.fill.border | stat=stat.fill
 say.fill.cell: nar=nar.fill.cell | stat=stat.fill

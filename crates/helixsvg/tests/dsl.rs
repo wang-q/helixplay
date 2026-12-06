@@ -394,6 +394,30 @@ fn the_number_of_copies_can_come_from_the_caller() {
     assert_eq!(fig.items.len(), 4);
 }
 
+/// 份数也可以直接写成一摞值：一列有几个，就复制几份。
+///
+/// 文件里已经有这一列时，再让场景另交一个「几项」是同一个数说两遍；`for` 收一摞
+/// 值就是在说「一列一列地来」，和语句那边的规则是一样的。
+#[test]
+fn the_number_of_copies_can_be_a_run_itself() {
+    let mut vars = Vars::new();
+    vars.insert("tops".to_string(), Var::Nums(vec![100.0, 70.0, 40.0]));
+    let fig = compile_with(
+        "let row = $( $tops + 5 ) for $tops;\nrect (0, $row) (10, $( $row + 1 )) fill=gap;",
+        &vars,
+    )
+    .expect("应该编译得过");
+    let bottoms: Vec<f32> = fig
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Rect { max, .. } => Some(max.y),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(bottoms, vec![106.0, 76.0, 46.0]);
+}
+
 /// `$i` 在一份里就是这一份的号，从头数起是 1。
 #[test]
 fn the_copy_number_starts_at_one() {
@@ -429,6 +453,62 @@ fn text_still_lands_on_its_baseline_by_default() {
     };
     assert_eq!(pos.y, 0.0);
     assert!(err("text (0, 0) \"x\" valign=center;").contains("`valign=center`"));
+}
+
+/// `rotate=` 把一段字在原地转过来：中轴是它自己那个盒子的中心，宽高跟着换。
+#[test]
+fn a_turned_run_turns_in_place() {
+    let flat = ok("text (0, 0) \"abc\" size=10 mono anchor=c valign=middle;");
+    let up = ok("text (0, 0) \"abc\" size=10 mono anchor=c valign=middle rotate=90;");
+    let centre = |fig: &helixsvg::Figure| {
+        P::new(
+            (fig.bounds.min.x + fig.bounds.max.x) * 0.5,
+            (fig.bounds.min.y + fig.bounds.max.y) * 0.5,
+        )
+    };
+    let (a, b) = (centre(&flat), centre(&up));
+    assert!(
+        (a.x - b.x).abs() < 1e-3 && (a.y - b.y).abs() < 1e-3,
+        "中点不动"
+    );
+    // 三个字母、字号 10：横着是 18 宽 12 高，竖起来正好换过来。
+    let size = |fig: &helixsvg::Figure| {
+        (
+            fig.bounds.max.x - fig.bounds.min.x,
+            fig.bounds.max.y - fig.bounds.min.y,
+        )
+    };
+    let (fw, fh) = size(&flat);
+    let (uw, uh) = size(&up);
+    assert!((uw - fh).abs() < 1e-3, "{uw} vs {fh}");
+    assert!((uh - fw).abs() < 1e-3, "{uh} vs {fw}");
+}
+
+/// 转向（含组转过来的）写进 IR；不写就是零，老图一个像素都不动。
+#[test]
+fn the_turn_is_carried_into_the_ir_and_composes_with_a_group() {
+    let fig = ok("text (0, 0) \"x\" rotate=30;\ntext (0, 20) \"x\";");
+    let turns: Vec<f32> = fig
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Text { rotate, .. } => Some(*rotate),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(turns, vec![30.0, 0.0]);
+    let grouped = ok("group rotate=30 {\n  text (0, 0) \"x\" rotate=10;\n}");
+    let Item::Text { rotate, .. } = &grouped.items[0] else {
+        panic!("应该是一段文字");
+    };
+    assert!((rotate - 40.0).abs() < 1e-4, "{rotate}");
+}
+
+/// 只属于文字的键，写在别处要报错；`rotate` 是其中之一。
+#[test]
+fn a_turn_is_not_a_key_of_a_line() {
+    let message = err("line (0,0) (10,0) rotate=30;");
+    assert!(message.contains("rotate"), "{message}");
 }
 
 /// 文字槽也收数：几位小数、补几位、前面加什么，都由这一句说，场景不必先把它拼成字。

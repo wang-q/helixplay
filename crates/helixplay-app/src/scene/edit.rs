@@ -164,7 +164,10 @@ impl Model for Edit {
         // the cell under the traceback share no direction, but they name the
         // same six words, so every stage finds its slots filled.
         if let Some((row, col)) = current {
-            scene_figure::text(vars, "cell", &format!("D[{row}][{col}]"));
+            scene_figure::num(vars, "row", row as f64);
+            scene_figure::num(vars, "col", col as f64);
+            let cell = copy::say(DIR, "cell", lang, vars);
+            scene_figure::text(vars, "cell", &cell);
             scene_figure::num(vars, "value", f64::from(trace.cost(row, col)));
             let from = if tick < fill {
                 current_step.map(|step| step.from)

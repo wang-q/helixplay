@@ -57,6 +57,8 @@ pub struct Label {
     pub at: Vec2,
     /// Which horizontal edge `at` refers to.
     pub anchor: Anchor,
+    /// How far the run is turned, in degrees, about the middle of its box.
+    pub rotate: f32,
 }
 
 impl Default for Label {
@@ -68,6 +70,7 @@ impl Default for Label {
             color: Color::WHITE,
             at: Vec2::ZERO,
             anchor: Anchor::Center,
+            rotate: 0.0,
         }
     }
 }
@@ -101,6 +104,7 @@ impl Still {
                     size,
                     color,
                     face,
+                    rotate,
                 } => still.labels.push(Label {
                     text,
                     face: ink::face(face),
@@ -108,6 +112,7 @@ impl Still {
                     color: ink::paint(color),
                     at: Vec2::new(pos.x, pos.y),
                     anchor,
+                    rotate,
                 }),
                 mark => still.items.push(mark),
             }
@@ -171,6 +176,7 @@ impl Still {
                 size: label.size,
                 color: ink::tone(label.color),
                 face: ink::ir_face(label.face),
+                rotate: label.rotate,
             });
         }
         helixsvg::figure_of(items)
@@ -193,6 +199,7 @@ impl Still {
             color,
             at,
             anchor,
+            rotate: 0.0,
         });
     }
 }
@@ -262,12 +269,9 @@ pub fn mount(ctx: &mut BuildCtx, stills: Vec<Still>, marker: ViewMarker) {
     ));
 
     for (index, seed) in seeds.iter().enumerate() {
-        textgfx::Run::new(&seed.text, seed.face, seed.size, seed.color).draw(
-            ctx,
-            seed.at,
-            seed.anchor,
-            (Slot(index), marker),
-        );
+        textgfx::Run::new(&seed.text, seed.face, seed.size, seed.color)
+            .turned(seed.rotate)
+            .draw(ctx, seed.at, seed.anchor, (Slot(index), marker));
     }
 }
 
@@ -316,13 +320,14 @@ pub fn play(
             color.0 = label.color;
         }
         *visibility = Visibility::Visible;
-        textgfx::place(
+        textgfx::pose(
             &mut transform,
             &text.0,
             label.face,
             label.at,
             label.anchor,
             label.size,
+            label.rotate,
         );
     }
 }

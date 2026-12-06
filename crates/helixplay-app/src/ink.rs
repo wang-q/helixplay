@@ -642,6 +642,7 @@ mod tests {
                 size: 12.0,
                 color: Rgba::rgb(1.0, 1.0, 1.0),
                 face: helixsvg::Face::Ui,
+                rotate: 0.0,
             },
             Item::Math {
                 pos: P::new(0.0, 0.0),

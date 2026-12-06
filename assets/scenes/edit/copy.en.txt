@@ -19,6 +19,9 @@ tagline: Insert, delete and replace cost 1; the corner is the distance
 
 opening: Insert, delete and substitute cost one each: what is the fewest? The cells hold that number
 
+# How a sentence names a cell: `D` for distance, the row and the column bracketed.
+cell: D[{row:0}][{col:0}]
+
 say.ask: nar=opening | stat=stat.fill
 say.fill.border: nar=nar.fill.border | stat=stat.fill
 say.fill.cell: nar=nar.fill.cell | stat=stat.fill

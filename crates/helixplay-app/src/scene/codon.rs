@@ -94,9 +94,10 @@ const NO: Phrase = Phrase::asset(DIR, "no");
 pub struct State {
     codon: Codon,
     wheel: Wheel,
-    /// Where the colour key sits, for the same reason the wheel is kept: the
-    /// figure is recompiled against these numbers when the codon changes.
-    key: Key,
+    /// The page the wheel was measured against. Kept because the figure reads
+    /// the page's own slots (the key hugs the picture's left edge) and `sync`
+    /// has no window to ask.
+    frame: Frame,
     /// Which structure drawing the card carries. `--figure` sets the first one
     /// and the bar's button flips it; the HUD reads the value here rather than
     /// keeping a copy of its own.
@@ -119,8 +120,8 @@ impl State {
         let wheel = Wheel::compute(&frame);
         Self {
             codon: Codon::parse("AUG").expect("AUG is a codon"),
-            key: Key::compute(&frame, &wheel),
             wheel,
+            frame,
             style,
             revision: 0,
         }
@@ -241,10 +242,13 @@ impl Driver for State {
     fn build(&mut self, ctx: &mut BuildCtx) {
         let frame = Frame::of(ctx.window, PAGE);
         self.wheel = Wheel::compute(&frame);
-        self.key = Key::compute(&frame, &self.wheel);
-        // The wheel and the key are one figure, compiled from the numbers this
-        // screen just measured. The labels are not in it: a lit wedge turns its
-        // label dark, and the text of a figure is placed once.
+        self.frame = frame;
+        // The wheel, its labels and the key are one figure, compiled against
+        // the centre and radius this screen just measured. The labels are in it
+        // because the letters are the core's data and the rest — where a label
+        // sits, how big it is, how far it turns — is the page's arithmetic; a
+        // lit wedge darkens its own letter because the ink is handed in with
+        // the tint, and both change together when the codon does.
         scene_figure::draw(
             ctx,
             "codon",
@@ -252,7 +256,6 @@ impl Driver for State {
             ViewMarker::Codon,
             &DEPTHS,
         );
-        render_labels(ctx.commands, self.wheel, ctx.mono);
         // The paint system caches on this revision, and a rebuild replaces the
         // entities it would otherwise skip.
         self.revision += 1;
@@ -396,19 +399,12 @@ const LEGEND: [(Group, Phrase); 5] = [
     (Group::Stop, FAMILY_STOP),
 ];
 
-/// Distance from one key row to the next, heading included.
-const KEY_ROW: f32 = 27.0;
-/// Width the key reserves, used to keep it clear of the wheel. Wide enough for
-/// the longest English label at 15 px, so the key hugs the wheel instead of
-/// drifting to the window edge.
-const KEY_WIDTH: f32 = 110.0;
-/// Clearance between the key and the wheel's left edge.
-const KEY_CLEAR: f32 = 30.0;
 /// How far a swatch is mixed towards the background.
 ///
 /// Lighter than [`UNLIT`]: acidic and stop differ only in lightness, so shading
 /// a swatch as far down as an unread wedge would make the two reds one red. The
-/// key has to stay readable as a key; the wheel keeps its darker fill.
+/// key has to stay readable as a key; the wheel keeps its darker fill. The key's
+/// corner, its row spacing and its width are `assets/scenes/codon/figure.hxs`.
 const KEY_SHADE: f32 = 0.35;
 
 /// Geometry of the wheel for the current window.
@@ -449,55 +445,6 @@ impl Wheel {
         }
     }
 
-    /// Inner and outer radius of ring `ring`, in world units.
-    pub fn ring_radii(&self, ring: usize) -> (f32, f32) {
-        let (inner, outer) = RING_BOUNDS[ring.min(RING_BOUNDS.len() - 1)];
-        (self.radius * inner, self.radius * outer)
-    }
-
-    /// Font size that still fits a one-glyph label inside ring `ring`.
-    pub fn label_size(&self, ring: usize) -> f32 {
-        let (inner, outer) = self.ring_radii(ring);
-        let arc = (outer - inner) * 0.62;
-        let chord = TAU * (inner + outer) * 0.5 / Self::slots(ring) as f32;
-        // 0.72 keeps the 64 three-letter codes on the outer band from touching.
-        arc.min(chord * 0.72).clamp(9.0, 34.0)
-    }
-
-    /// Bearing of the centre of a run of `len` slots starting at `start`.
-    pub fn span_bearing(&self, ring: usize, start: usize, len: usize) -> f32 {
-        (start as f32 + len as f32 * 0.5) / Self::slots(ring) as f32 * TAU
-    }
-
-    /// Point at `bearing` and `radius` from the centre.
-    pub fn polar(&self, bearing: f32, radius: f32) -> Vec2 {
-        self.center + Vec2::new(bearing.sin(), bearing.cos()) * self.radius * radius
-    }
-
-    /// Centre of a run of `len` slots on `ring`, in world units.
-    pub fn span_center(&self, ring: usize, start: usize, len: usize) -> Vec2 {
-        let (inner, outer) = self.ring_radii(ring);
-        self.polar(
-            self.span_bearing(ring, start, len),
-            (inner + outer) * 0.5 / self.radius,
-        )
-    }
-
-    /// Rotation that makes a label read along its radius.
-    ///
-    /// Past 9 o'clock the radius points left and the plain formula leaves the
-    /// glyphs standing on their heads. Half a turn there makes the left half
-    /// read inward instead, which is what the printed wheel does and the only
-    /// way the label stays legible all the way round.
-    pub fn span_rotation(&self, ring: usize, start: usize, len: usize) -> Quat {
-        let mut angle =
-            std::f32::consts::FRAC_PI_2 - self.span_bearing(ring, start, len);
-        if angle < -std::f32::consts::FRAC_PI_2 {
-            angle += std::f32::consts::PI;
-        }
-        Quat::from_rotation_z(angle)
-    }
-
     /// Ring and slot under a world point, if any.
     pub fn hit(&self, point: Vec2) -> Option<Hit> {
         let offset = point - self.center;
@@ -512,32 +459,6 @@ impl Wheel {
     }
 }
 
-/// Where the side-chain colour key sits.
-///
-/// The key fills the narrow left column: its own slot, not a band the wheel
-/// was made to leave free. The heading sits above the swatches, the rows run
-/// down from it, and the whole block is centred on the wheel's waist.
-#[derive(Clone, Copy, Debug)]
-pub struct Key {
-    /// Left edge of the swatch column.
-    pub left: f32,
-    /// Centre line of the heading row.
-    pub top: f32,
-}
-
-impl Key {
-    /// Places the key left of the wheel, inside the picture.
-    pub fn compute(frame: &Frame, wheel: &Wheel) -> Self {
-        let edge = wheel.center.x - wheel.radius - KEY_CLEAR;
-        let left = (edge - KEY_WIDTH).max(frame.main.min.x + 16.0);
-        let rows = (LEGEND.len() + 1) as f32;
-        Self {
-            left,
-            top: wheel.center.y + KEY_ROW * rows * 0.5,
-        }
-    }
-}
-
 /// Which ring and slot a point landed on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Hit {
@@ -548,15 +469,56 @@ pub struct Hit {
 }
 
 #[cfg(test)]
-#[cfg(test)]
-/// One state at a frame, with the wheel and key measured for it — the
-/// picture the reader gets, without a window.
+/// One state at a frame, with the wheel measured for it — the picture the
+/// reader gets, without a window.
 fn state_at(size: Vec2) -> State {
     let frame = Frame::of(size, PAGE);
     let mut state = State::new(&Options::default());
     state.wheel = Wheel::compute(&frame);
-    state.key = Key::compute(&frame, &state.wheel);
+    state.frame = frame;
     state
+}
+
+#[cfg(test)]
+/// The labels the file draws, as `(letter, middle, size, turn)`, in source
+/// order.
+///
+/// The words are in the picture now, so a test that used to ask the wheel where
+/// a label sits asks the compiled figure instead — the same move §177 made for
+/// the colour key. `anchor=c valign=middle` writes the box's middle on the
+/// point, so the baseline the IR keeps is half a line below it.
+fn labels(state: &State, lang: Lang) -> Vec<(String, Vec2, f32, f32)> {
+    let figure = crate::scene_figure::compile(DIR, &vars(state, lang));
+    figure
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            helixsvg::Item::Text {
+                pos,
+                text,
+                size,
+                rotate,
+                face: helixsvg::Face::Mono,
+                ..
+            } => Some((
+                text.clone(),
+                Vec2::new(pos.x, pos.y + helixsvg::Face::Mono.half() * size),
+                *size,
+                *rotate,
+            )),
+            _ => None,
+        })
+        .collect()
+}
+
+#[cfg(test)]
+/// Inner and outer radius of ring `ring`, in world units.
+///
+/// The drawing has its own copy — `figure.hxs` is where the fractions are used
+/// now — so this exists for the tests that have to know where a click lands.
+fn ring_radii(wheel: &Wheel, ring: usize) -> (f32, f32) {
+    let (inner, outer) = RING_BOUNDS[ring];
+    (wheel.radius * inner, wheel.radius * outer)
 }
 
 #[cfg(test)]
@@ -566,7 +528,7 @@ fn state_at(size: Vec2) -> State {
 /// separate statement in the file, so a block's own two radii are the only
 /// thing that ties it back to the ring it came from.
 fn ring_wedges(state: &State, ring: usize) -> Vec<(f32, f32)> {
-    let (inner, outer) = state.wheel.ring_radii(ring);
+    let (inner, outer) = ring_radii(&state.wheel, ring);
     let figure = crate::scene_figure::compile(DIR, &vars(state, Lang::Zh));
     figure
         .items
@@ -625,24 +587,76 @@ mod wheel_tests {
     /// The key sits left of the wheel, inside the picture, and its rows stay
     /// within the wheel's height at both sizes.
     ///
-    /// Where the block starts is still the scene's — `Key::compute` — but the
-    /// rows are the file's, so this checks the corner and the block's height
-    /// rather than every swatch's centre.
+    /// The corner is the file's arithmetic (`figure.hxs` derives it from the
+    /// centre, the radius and the page's left edge), so this reads the compiled
+    /// figure: the heading's baseline and the swatch column's left edge. The two
+    /// numbers are the ones the scene used to hand in, at both sizes — a move
+    /// that does not move anything.
     #[test]
     fn the_key_sits_left_of_the_wheel_inside_the_picture() {
-        for size in [Vec2::new(1600.0, 900.0), Vec2::new(1000.0, 620.0)] {
+        for (size, left, top) in [
+            (Vec2::new(1600.0, 900.0), -462.0, 73.0),
+            (Vec2::new(1000.0, 620.0), -322.0, 73.0),
+        ] {
+            let state = state_at(size);
             let frame = Frame::of(size, PAGE);
-            let wheel = Wheel::compute(&frame);
-            let key = Key::compute(&frame, &wheel);
-            assert!(key.left >= frame.main.min.x, "{size:?}: off the left edge");
+            let wheel = state.wheel;
+            let figure = crate::scene_figure::compile(DIR, &vars(&state, Lang::Zh));
+            let heading = figure
+                .items
+                .iter()
+                .find_map(|item| match item {
+                    helixsvg::Item::Text { pos, text, .. }
+                        if text == FAMILY.get(Lang::Zh) =>
+                    {
+                        Some(*pos)
+                    }
+                    _ => None,
+                })
+                .expect("the key is titled");
+            assert!((heading.x - left).abs() < 1e-3, "{size:?}: {heading:?}");
             assert!(
-                key.left + KEY_WIDTH <= wheel.center.x - wheel.radius,
-                "{size:?}: reaches into the wheel"
+                heading.y < top && heading.y > top - 20.0,
+                "{size:?}: the heading sits just above the block"
             );
-            // Heading above, five rows below, all of them inside the wheel's
+            assert!(heading.x >= frame.main.min.x, "{size:?}: off the left edge");
+
+            // Five swatches in one column, clear of the wheel and inside its
             // height: the block is centred on the wheel's waist.
-            let last = key.top - KEY_ROW * LEGEND.len() as f32;
-            assert!(key.top < wheel.center.y + wheel.radius, "{size:?}: heading");
+            let swatches: Vec<(f32, f32)> = figure
+                .items
+                .iter()
+                .filter_map(|item| match item {
+                    helixsvg::Item::Rect {
+                        min, max, style, ..
+                    } => {
+                        assert!(style.fill.is_some(), "a swatch is filled");
+                        Some((min.x, max.x))
+                    }
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(swatches.len(), LEGEND.len(), "{size:?}: one swatch a row");
+            for (min, max) in &swatches {
+                assert!(
+                    (min - left).abs() < 1e-3,
+                    "{size:?}: {min} not on the column"
+                );
+                assert!(
+                    *max <= wheel.center.x - wheel.radius,
+                    "{size:?}: reaches into the wheel"
+                );
+            }
+            let rows: Vec<f32> = figure
+                .items
+                .iter()
+                .filter_map(|item| match item {
+                    helixsvg::Item::Rect { min, .. } => Some(min.y),
+                    _ => None,
+                })
+                .collect();
+            let last = rows.iter().copied().fold(f32::INFINITY, f32::min);
+            assert!(top < wheel.center.y + wheel.radius, "{size:?}: heading");
             assert!(last > wheel.center.y - wheel.radius, "{size:?}: last row");
         }
     }
@@ -650,7 +664,7 @@ mod wheel_tests {
     #[test]
     fn the_top_of_the_wheel_is_the_first_uracil_slot() {
         let wheel = wheel();
-        let (_, outer) = wheel.ring_radii(0);
+        let (_, outer) = ring_radii(&wheel, 0);
         let top = wheel.center + Vec2::Y * outer * 0.95;
         let hit = wheel.hit(top).expect("top of the first ring");
         assert_eq!(hit.ring, 0);
@@ -671,10 +685,15 @@ mod wheel_tests {
     fn each_ring_reports_its_own_slot_count() {
         let wheel = wheel();
         for ring in 0..4 {
+            let (inner, outer) = ring_radii(&wheel, ring);
+            let middle = (inner + outer) * 0.5;
             // The assertions below are the coverage check: every slot's centre
             // has to map back to that same slot.
             for slot in 0..Wheel::slots(ring) {
-                let point = wheel.span_center(ring, slot, 1);
+                // The middle of a slot, from twelve o'clock clockwise.
+                let bearing = (slot as f32 + 0.5) / Wheel::slots(ring) as f32 * TAU;
+                let point =
+                    wheel.center + Vec2::new(bearing.sin(), bearing.cos()) * middle;
                 let hit = wheel.hit(point).expect("slot centre maps back");
                 assert_eq!(hit.ring, ring, "ring {ring} slot {slot}");
                 assert_eq!(hit.slot, slot, "ring {ring} slot {slot}");
@@ -719,43 +738,76 @@ mod wheel_tests {
         assert!(small.radius >= 110.0);
     }
 
+    /// The type on a ring is the smaller of two limits — the band's height and
+    /// the arc one slot can spare — and both are the file's arithmetic now.
     #[test]
     fn labels_shrink_with_the_ring() {
-        let wheel = wheel();
+        let state = state_at(Vec2::new(1600.0, 900.0));
+        let marks = labels(&state, Lang::Zh);
+        let blocks = wedges();
+        assert_eq!(marks.len(), blocks.len(), "one label per block");
+        let size_on = |ring: usize| {
+            let at = blocks
+                .iter()
+                .position(|(r, _, _)| *r == ring)
+                .expect("ring");
+            marks[at].2
+        };
         // 64 slots on the third ring must get smaller type than 4 on the first.
-        assert!(wheel.label_size(2) < wheel.label_size(0));
-        assert!(wheel.label_size(0) <= 34.0);
+        assert!(size_on(2) < size_on(0), "{} vs {}", size_on(2), size_on(0));
+        assert!(size_on(0) <= 34.0, "{}", size_on(0));
+        assert!(size_on(2) >= 9.0, "{}", size_on(2));
     }
 
+    /// Rings 1..3 read along their radius; without the half-turn past nine
+    /// o'clock the left half is printed upside down. The first ring stays
+    /// upright — four letters, read straight.
     #[test]
     fn labels_never_stand_on_their_head() {
-        let wheel = wheel();
-        // Rings 1..3 read along their radius; without the half-turn past nine
-        // o'clock the left half is printed upside down.
-        for ring in 1..4 {
-            for slot in 0..Wheel::slots(ring) {
-                let up = wheel.span_rotation(ring, slot, 1) * Vec3::Y;
-                assert!(
-                    up.y >= -1e-4,
-                    "ring {ring} slot {slot} would read upside down"
-                );
+        let state = state_at(Vec2::new(1600.0, 900.0));
+        let marks = labels(&state, Lang::Zh);
+        let mut turned = 0;
+        for ((ring, start, len), (_, _, _, turn)) in wedges().iter().zip(&marks) {
+            if *ring == 0 {
+                assert_eq!(*turn, 0.0, "the first ring is upright");
+                continue;
             }
+            turned += 1;
+            let bearing =
+                (*start as f32 + *len as f32 * 0.5) / Wheel::slots(*ring) as f32 * 360.0;
+            let want = 90.0 - bearing + 180.0 * (bearing / 180.0).floor();
+            assert!(
+                (turn - want).abs() < 1e-3,
+                "ring {ring} slot {start}: {turn} vs {want}"
+            );
+            // Which is the same statement as "the glyphs' up stays up": after a
+            // turn of t the up vector is (-sin t, cos t), so it reads upright
+            // exactly when cos t is not negative.
+            assert!(
+                turn.to_radians().cos() >= -1e-4,
+                "ring {ring} slot {start} reads upside down"
+            );
         }
+        assert!(turned > 0, "some ring has to turn");
     }
 
     #[test]
     fn a_run_reads_from_its_own_angle_not_from_its_first_slot() {
-        let wheel = wheel();
+        let state = state_at(Vec2::new(1600.0, 900.0));
+        let wheel = state.wheel;
         let step = TAU / Wheel::slots(3) as f32;
-        // A four-slot run centred four slots after its start.
-        let bearing = wheel.span_bearing(3, 16, 4);
-        assert!((bearing - 18.0 * step).abs() < 1e-4);
-        // And the label sits on that bearing, halfway across the band.
-        let center = wheel.span_center(3, 16, 4);
-        let (inner, outer) = wheel.ring_radii(3);
-        let radius = (center - wheel.center).length();
+        // A four-slot run starting at the seventeenth slot: its label belongs on
+        // the run's own middle, eighteen slots round — not on its first slot.
+        let bearing = 18.0 * step;
+        let at = wedges()
+            .iter()
+            .position(|(ring, start, len)| *ring == 3 && *start == 16 && *len == 4)
+            .expect("Leu is a run of four");
+        let (_, middle, _, _) = labels(&state, Lang::Zh)[at].clone();
+        let (inner, outer) = ring_radii(&wheel, 3);
+        let radius = (middle - wheel.center).length();
         assert!((radius - (inner + outer) * 0.5).abs() < 0.01);
-        let direction = (center - wheel.center).normalize();
+        let direction = (middle - wheel.center).normalize();
         assert!((direction.x - bearing.sin()).abs() < 1e-3);
         assert!((direction.y - bearing.cos()).abs() < 1e-3);
     }
@@ -767,17 +819,6 @@ pub const RINGS: usize = 4;
 const INK: Color = Color::srgb(0.03, 0.04, 0.06);
 /// How far an unlit wedge is pulled towards the background.
 const UNLIT: f32 = 0.70;
-
-/// The label sitting on a wedge.
-#[derive(Component)]
-pub struct WedgeLabel {
-    /// Ring index, `0` = first base.
-    pub ring: usize,
-    /// First slot of the wedge.
-    pub slot: usize,
-    /// Slots covered by the wedge.
-    pub len: usize,
-}
 
 /// Every wedge the wheel draws, as `(ring, first slot, slot count)`.
 ///
@@ -812,38 +853,6 @@ fn class_mark(group: Group) -> char {
     }
 }
 
-/// Spawns one label per wedge.
-///
-/// The labels stay here rather than going into the file with the blocks,
-/// because a lit wedge darkens its own label: the colour follows the codon, and
-/// a figure's text is placed once and never rewritten. The rotations do too —
-/// every ring but the innermost reads along its radius.
-fn render_labels(commands: &mut Commands, wheel: Wheel, mono: &Handle<Font>) {
-    for (ring, slot, len) in wedges() {
-        let center = wheel.span_center(ring, slot, len);
-        // Only the four first-base letters stay upright; every finer ring reads
-        // along its radius, the way the printed wheel does.
-        let rotation = if ring >= 1 {
-            wheel.span_rotation(ring, slot, len)
-        } else {
-            Quat::IDENTITY
-        };
-        commands.spawn((
-            Text2d::new(label_text(ring, slot)),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: wheel.label_size(ring).into(),
-                ..default()
-            },
-            TextColor(theme::TEXT),
-            Transform::from_xyz(center.x, center.y, 10.0 + ring as f32)
-                .with_rotation(rotation),
-            WedgeLabel { ring, slot, len },
-            ViewMarker::Codon,
-        ));
-    }
-}
-
 /// The depth the figure's one mesh sits at.
 ///
 /// Below the labels (10 and up) and below the text pipeline's own plane (1),
@@ -852,36 +861,44 @@ const DEPTHS: [f32; 1] = [0.0];
 
 /// The numbers `assets/scenes/codon/figure.hxs` is compiled against.
 ///
-/// Five of them are positions the wheel owns and the rotated labels read back:
-/// where its centre is, how big it is, and where the key starts. The radii and
-/// every slot's two angles are the file's arithmetic now — the language cuts a
-/// circle in radians and draws it in degrees, and that is just multiplication.
-/// What stays here is colour, because a block's tint *is* which codon is on
-/// screen, and the amino-acid band's runs, which are the core's spans.
+/// Two of them are positions the wheel owns: where its centre is, and how big
+/// it is. Everything the picture does with them — the radii, every slot's two
+/// angles, where a label sits on its wedge and how far it turns — is the file's
+/// arithmetic. What stays here is the data: a block's tint *is* which codon is
+/// on screen, and the letters on it are the core's names for bases and amino
+/// acids. The band's runs are the core's spans.
 fn vars(state: &State, lang: Lang) -> Vars {
     let wheel = state.wheel;
     let codon = state.codon;
     let mut vars = Vars::new();
+    scene_figure::page(&state.frame, &mut vars);
     scene_figure::num(&mut vars, "cx", f64::from(wheel.center.x));
     scene_figure::num(&mut vars, "cy", f64::from(wheel.center.y));
     scene_figure::num(&mut vars, "radius", f64::from(wheel.radius));
-    scene_figure::num(&mut vars, "key_left", f64::from(state.key.left));
-    scene_figure::num(&mut vars, "key_top", f64::from(state.key.top));
 
-    // One colour column per ring, because the file paints each ring with its
-    // own statement. The tint is measured again every time the codon moves.
+    // One colour column and one letter column per ring, because the file paints
+    // and letters each ring with its own statement. Both are measured again
+    // every time the codon moves: a lit wedge turns its own label dark, and the
+    // glyphs go dark with the fill.
     let mut tints: [Vec<String>; RINGS] = Default::default();
+    let mut letters: [Vec<String>; RINGS] = Default::default();
+    let mut inks: [Vec<String>; RINGS] = Default::default();
     let mut span_start = Vec::new();
     let mut span_len = Vec::new();
     for (ring, slot, len) in wedges() {
-        tints[ring].push(ink::hex(fill(ring, slot, is_lit(ring, slot, len, codon))));
+        let lit = is_lit(ring, slot, len, codon);
+        tints[ring].push(ink::hex(fill(ring, slot, lit)));
+        letters[ring].push(label_text(ring, slot));
+        inks[ring].push(ink::hex(if lit { INK } else { theme::TEXT }));
         if ring == RINGS - 1 {
             span_start.push(slot as f32);
             span_len.push(len as f32);
         }
     }
-    for (ring, colors) in tints.into_iter().enumerate() {
-        vars.insert(format!("tint{ring}"), Var::Words(colors));
+    for ring in 0..RINGS {
+        vars.insert(format!("tint{ring}"), Var::Words(tints[ring].clone()));
+        vars.insert(format!("label{ring}"), Var::Texts(letters[ring].clone()));
+        vars.insert(format!("ink{ring}"), Var::Words(inks[ring].clone()));
     }
     vars.insert("span_start".to_owned(), Var::Nums(span_start));
     vars.insert("span_len".to_owned(), Var::Nums(span_len));
@@ -911,12 +928,15 @@ fn vars(state: &State, lang: Lang) -> Vars {
 }
 
 /// Repaints the wheel when the codon or the build changes.
+///
+/// The words come with the picture now, so this only touches meshes: a codon
+/// change bumps the revision and the screen is rebuilt, which is where the
+/// letters and their ink are compiled.
 pub fn sync(
     demo: Res<Demo>,
     loc: Res<crate::loc::Loc>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut figures: Query<(&scene_figure::FigurePart, &mut Mesh2d)>,
-    mut labels: Query<(&WedgeLabel, &mut TextColor)>,
     mut painted: Local<Option<u64>>,
 ) {
     let Some(state) = demo.driver::<State>() else {
@@ -926,24 +946,19 @@ pub fn sync(
     let lang = loc.lang;
 
     // `sync` runs sixty times a second; the codon does not. What the file is
-    // compiled against goes in here — the codon, the build, the wheel and key
-    // the window gave, the language of the key's words — because a number that
-    // reaches `vars` and not the fingerprint is a picture that never moves.
+    // compiled against goes in here — the codon, the build, the wheel the window
+    // gave (its radius moves with the window, and the key follows it), the
+    // language of the key's words — because a number that reaches `vars` and not
+    // the fingerprint is a picture that never moves.
     let stamp = scene_figure::fingerprint([
         codon.index() as u64,
         state.revision,
         state.wheel.radius.to_bits() as u64,
-        state.key.left.to_bits() as u64,
         lang as u64,
     ]);
     if *painted != Some(stamp) {
         *painted = Some(stamp);
         scene_figure::rebind(&mut meshes, &mut figures, "codon", &vars(state, lang));
-    }
-
-    for (label, mut color) in &mut labels {
-        let lit = is_lit(label.ring, label.slot, label.len, codon);
-        *color = TextColor(if lit { INK } else { theme::TEXT });
     }
 }
 
@@ -1183,7 +1198,11 @@ mod draw_tests {
     #[test]
     fn a_click_inside_a_merged_block_keeps_the_codon_under_the_cursor() {
         let wheel = wheel();
-        let point = wheel.span_center(RINGS - 1, 17, 1);
+        // The middle of slot 17 on the band: twelve o'clock round, half way out.
+        let (inner, outer) = ring_radii(&wheel, RINGS - 1);
+        let bearing = 17.5 / Wheel::slots(RINGS - 1) as f32 * TAU;
+        let point = wheel.center
+            + Vec2::new(bearing.sin(), bearing.cos()) * (inner + outer) * 0.5;
         let picked =
             pick(&wheel, Codon::parse("AUG").unwrap(), point).expect("hit the band");
         assert_eq!(picked, Codon::from_index(17));
@@ -1264,7 +1283,11 @@ mod tests {
                 .iter()
                 .filter(|item| matches!(item, helixsvg::Item::Text { .. }))
                 .count();
-            assert_eq!(words, LEGEND.len() * 2 + 1, "heading, marks and names");
+            assert_eq!(
+                words,
+                LEGEND.len() * 2 + 1 + wedges().len(),
+                "the key's heading, marks and names, then one label per block"
+            );
         }
     }
 

@@ -301,7 +301,14 @@ fn bind(seg: &Seg, scope: &mut Vars) -> Result<(), Vec<Diag>> {
     let value = match repeat {
         None => Var::Num(f64::from(defined(expr, scope, None, place(seg, expr_at))?)),
         Some((count_src, count_at)) => {
-            let count = defined(count_src, scope, None, place(seg, count_at))?.round();
+            // The count is a number, or a run — and then it is "one copy per
+            // datum", which is the same sentence the statement form says. A
+            // file that already has the column should not have to be handed its
+            // length as a second name.
+            let count = match counted_run(count_src, scope) {
+                Some(len) => len as f32,
+                None => defined(count_src, scope, None, place(seg, count_at))?.round(),
+            };
             if !(0.0..=4096.0).contains(&count) {
                 return fail(count_at, format!("`for {count}` 不是一份的个数"));
             }
@@ -314,6 +321,19 @@ fn bind(seg: &Seg, scope: &mut Vars) -> Result<(), Vec<Diag>> {
     };
     scope.insert(name.to_string(), value);
     Ok(())
+}
+
+/// The length of the run a `for` names outright, if that is what it names.
+///
+/// Only a bare `$name`: an expression is a number, and asking for "the length
+/// of `$a + 1`" would be a rule nobody could state in one sentence.
+fn counted_run(src: &str, scope: &Vars) -> Option<usize> {
+    let src = src.trim();
+    let name = src.strip_prefix('$')?;
+    if !name.chars().all(|c| c.is_alphanumeric() || c == '_') {
+        return None;
+    }
+    scope.get(name)?.run_len()
 }
 
 /// Where `for` starts in a definition's right-hand side, at bracket depth zero.

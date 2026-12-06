@@ -183,13 +183,30 @@ fn write_item(out: &mut String, item: &Item) {
             size,
             color,
             face,
+            rotate,
         } => {
             let stack = match face {
                 Face::Ui => FONT_STACK,
                 Face::Mono => MONO_STACK,
             };
+            // A turned run is turned here, where the y axis flips: a
+            // counter-clockwise angle in the figure is a clockwise one in SVG,
+            // and the pivot is the middle of the run's own box — the same pivot
+            // the renderer uses, so a preview and the screen agree.
+            let turn = if *rotate == 0.0 {
+                String::new()
+            } else {
+                let w = face.width(text, *size);
+                let (x0, x1) = span(pos.x, w, *anchor);
+                format!(
+                    " transform=\"rotate({} {} {})\"",
+                    fmt(-*rotate),
+                    fmt((x0 + x1) * 0.5),
+                    fmt(-(pos.y + face.half() * size))
+                )
+            };
             out.push_str(&format!(
-                "<text x=\"{}\" y=\"{}\" font-family=\"{stack}\" font-size=\"{}\" fill=\"{}\" text-anchor=\"{}\">{}</text>\n",
+                "<text x=\"{}\" y=\"{}\"{turn} font-family=\"{stack}\" font-size=\"{}\" fill=\"{}\" text-anchor=\"{}\">{}</text>\n",
                 fmt(pos.x),
                 fmt(-pos.y),
                 fmt(*size),
@@ -310,6 +327,15 @@ fn anchor_name(anchor: Anchor) -> &'static str {
         Anchor::West => "start",
         Anchor::Center => "middle",
         Anchor::East => "end",
+    }
+}
+
+/// The run's left and right edge, given the point `x` its anchor edge sits on.
+fn span(x: f32, w: f32, anchor: Anchor) -> (f32, f32) {
+    match anchor {
+        Anchor::West => (x, x + w),
+        Anchor::Center => (x - w * 0.5, x + w * 0.5),
+        Anchor::East => (x - w, x),
     }
 }
 

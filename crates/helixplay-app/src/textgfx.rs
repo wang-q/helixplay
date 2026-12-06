@@ -145,6 +145,9 @@ pub struct Run<'a> {
     pub size: f32,
     /// Colour.
     pub color: Color,
+    /// How far the run is turned, in degrees counter-clockwise, about the
+    /// middle of its own box. `0.0` for an upright run.
+    pub rotate: f32,
 }
 
 impl<'a> Run<'a> {
@@ -155,7 +158,18 @@ impl<'a> Run<'a> {
             face,
             size,
             color,
+            rotate: 0.0,
         }
+    }
+
+    /// The same run, turned by `degrees` about the middle of its box.
+    ///
+    /// A turned run turns **in place**: the middle of its box stays where the
+    /// baseline asked for it, which is what a label reading along a radius
+    /// wants and what the figure's `rotate=` says (`docs/HELIXSVG.md` §2.12).
+    pub fn turned(mut self, degrees: f32) -> Self {
+        self.rotate = degrees;
+        self
     }
 
     /// Draws the run with its baseline at `at` and its `anchor` edge at `at.x`.
@@ -169,7 +183,16 @@ impl<'a> Run<'a> {
         anchor: Anchor,
         extra: B,
     ) -> Entity {
-        let corner = origin(self.text, self.face, at, anchor, self.size);
+        let mut transform = Transform::from_xyz(0.0, 0.0, 1.0);
+        pose(
+            &mut transform,
+            self.text,
+            self.face,
+            at,
+            anchor,
+            self.size,
+            self.rotate,
+        );
         ctx.commands
             .spawn((
                 Text2d::new(self.text),
@@ -180,7 +203,7 @@ impl<'a> Run<'a> {
                 },
                 TextColor(self.color),
                 SpriteAnchor::TOP_LEFT,
-                Transform::from_xyz(corner.x, corner.y, 1.0),
+                transform,
                 extra,
             ))
             .id()
@@ -203,6 +226,44 @@ pub fn place(
     let corner = origin(text, face, at, anchor, size);
     transform.translation.x = corner.x;
     transform.translation.y = corner.y;
+}
+
+/// Places a run, and turns it when `rotate` is not zero.
+///
+/// The sprite is anchored by its top-left corner, so a turn about the middle of
+/// the box moves that corner: the corner is walked around the pivot and the
+/// entity's rotation set, which is the only way a `TOP_LEFT` sprite turns in
+/// place rather than about its corner. Unlike [`place`], this always writes the
+/// rotation — a player that shows one turning label after an upright one has to
+/// put it back.
+#[allow(clippy::too_many_arguments)]
+pub fn pose(
+    transform: &mut Transform,
+    text: &str,
+    face: Face,
+    at: Vec2,
+    anchor: Anchor,
+    size: f32,
+    rotate: f32,
+) {
+    let corner = origin(text, face, at, anchor, size);
+    if rotate == 0.0 {
+        transform.translation.x = corner.x;
+        transform.translation.y = corner.y;
+        transform.rotation = Quat::IDENTITY;
+        return;
+    }
+    // The pivot: half a box right of the corner, half a box down from it.
+    let pivot = Vec2::new(
+        corner.x + width(text, face, size) * 0.5,
+        corner.y - LINE_HEIGHT * size * 0.5,
+    );
+    let turn = Quat::from_rotation_z(rotate.to_radians());
+    let offset = corner - pivot;
+    let swung = turn * Vec3::new(offset.x, offset.y, 0.0);
+    transform.translation.x = pivot.x + swung.x;
+    transform.translation.y = pivot.y + swung.y;
+    transform.rotation = turn;
 }
 
 #[cfg(test)]

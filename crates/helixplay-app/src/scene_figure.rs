@@ -346,14 +346,12 @@ pub fn draw(
             size,
             color,
             face,
+            rotate,
         } = item
         {
-            Run::new(text, ink::face(*face), *size, ink::paint(*color)).draw(
-                ctx,
-                Vec2::new(pos.x, pos.y),
-                *anchor,
-                marker,
-            );
+            Run::new(text, ink::face(*face), *size, ink::paint(*color))
+                .turned(*rotate)
+                .draw(ctx, Vec2::new(pos.x, pos.y), *anchor, marker);
         }
     }
     figure

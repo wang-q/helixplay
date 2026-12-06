@@ -126,6 +126,7 @@ pub fn draw(root: &Node, opt: &Options) -> Vec<Item> {
                 size: opt.label,
                 color: opt.label_color,
                 face: Face::Ui,
+                rotate: 0.0,
             });
         }
     }
@@ -148,6 +149,7 @@ pub fn draw(root: &Node, opt: &Options) -> Vec<Item> {
                 size: opt.support,
                 color: opt.label_color,
                 face: Face::Ui,
+                rotate: 0.0,
             });
         }
     }

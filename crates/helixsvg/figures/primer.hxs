@@ -37,6 +37,11 @@ text (pivot) "pivot" anchor=w size=12 color=text;
 math (20, 215) "\bar x = \frac{1}{n}\sum_{i} x_i" size=18 color=text;
 math (200, 215) "r^2 = 0.87" inline size=12 color=text_dim;
 
+// 转过来的字：`rotate=` 是度，绕自己那个盒子的中心转（`anchor=c` 时就是那一点）。
+// 写出端把它写成 SVG 的 `rotate(a cx cy)`，角度取反——y 轴翻过来，转向也跟着反
+text (250, 100) "R" size=16 mono anchor=c valign=middle rotate=30;
+text (250, 130) "R" size=16 mono anchor=c valign=middle;
+
 // 作用域与变换：转 30° 的方块，不影响外面的任何语句
 group at=(320, 40) rotate=30 {
     rect (-14, -14) (14, 14) stroke=accent width=1;

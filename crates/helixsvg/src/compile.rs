@@ -426,6 +426,10 @@ impl Compiler {
                     .color("color", &mut self.diags)
                     .flatten()
                     .unwrap_or(Rgba::rgb(0.95, 0.97, 1.0));
+                // A turned run turns with its group, and in place: the pivot is
+                // the middle of the box, so a run placed on its middle stays
+                // where it was put (`docs/HELIXSVG.md` §2.12).
+                let rotate = keys.num("rotate", &mut self.diags).unwrap_or(0.0);
                 let _style = self.resolve_style(&mut keys);
                 self.report_leftovers(&keys);
                 let face = if mono { Face::Mono } else { Face::Ui };
@@ -440,6 +444,7 @@ impl Compiler {
                     size,
                     color,
                     face,
+                    rotate: rotate + xf.degrees(),
                 });
             }
             Stmt::Math { at, latex, keys } => {
@@ -786,6 +791,7 @@ fn item_bounds(item: &Item) -> Option<Bounds> {
             text,
             size,
             face,
+            rotate,
             ..
         } => {
             let w = face.width(text, *size);
@@ -793,10 +799,11 @@ fn item_bounds(item: &Item) -> Option<Bounds> {
             // The em box, not the ink: a figure reserves room for the font,
             // which leaves a little air above a Latin capital and none above
             // an ideograph.
-            Some(Bounds {
+            let b = Bounds {
                 min: P::new(x0, pos.y - face.descent() * size),
                 max: P::new(x1, pos.y + face.ascent() * size),
-            })
+            };
+            Some(turned(b, *rotate))
         }
         Item::Math {
             pos,
@@ -824,6 +831,35 @@ fn anchor_span(x: f32, w: f32, anchor: Anchor) -> (f32, f32) {
         Anchor::Center => (x - w * 0.5, x + w * 0.5),
         Anchor::East => (x - w, x),
     }
+}
+
+/// The box a turned run covers: its four corners swung about its own middle.
+///
+/// A run turns in place (`rotate=` pivots on the middle of the box), so the box
+/// is the same box, seen at an angle. The box a reader can draw a frame around
+/// is the axis-aligned one that holds it.
+fn turned(b: Bounds, degrees: f32) -> Bounds {
+    if degrees == 0.0 {
+        return b;
+    }
+    let middle = P::new((b.min.x + b.max.x) * 0.5, (b.min.y + b.max.y) * 0.5);
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    let at = |p: P| {
+        let (dx, dy) = (p.x - middle.x, p.y - middle.y);
+        P::new(
+            middle.x + dx * cos - dy * sin,
+            middle.y + dx * sin + dy * cos,
+        )
+    };
+    let mut out = Bounds::point(at(b.min));
+    for corner in [
+        P::new(b.min.x, b.max.y),
+        P::new(b.max.x, b.min.y),
+        P::new(b.max.x, b.max.y),
+    ] {
+        out.include(at(corner));
+    }
+    out
 }
 
 fn bezier(p0: P, c1: P, c2: P, p3: P, t: f32) -> P {
@@ -857,6 +893,7 @@ fn mapped(item: Item, xf: Xf) -> Item {
             size,
             color,
             face,
+            rotate,
         } => Item::Text {
             pos: xf.apply(pos),
             anchor,
@@ -864,6 +901,7 @@ fn mapped(item: Item, xf: Xf) -> Item {
             size: size * xf.s,
             color,
             face,
+            rotate: rotate + xf.degrees(),
         },
         other => other,
     }

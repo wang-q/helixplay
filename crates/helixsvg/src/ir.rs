@@ -333,6 +333,10 @@ pub enum Item {
         /// Which face the run is set in: prose, or the monospaced one for
         /// numbers and residues.
         face: Face,
+        /// How far the run is turned, in degrees counter-clockwise, about the
+        /// middle of its own box. `0.0` for an upright run, which is almost
+        /// every run: this is for labels that read along a radius.
+        rotate: f32,
     },
     /// Formula set by the math engine.
     ///
