@@ -1,0 +1,108 @@
+# Linkage disequilibrium - the screen's copy (English)
+#
+# One key per line, `key: text`; `#` starts a comment. The keys mirror
+# copy.zh.txt one for one (a test compares them). Rerun
+# `py -3 tools/make_font_subset.py` after editing either file.
+#
+# Holes are `{name}` (two places), `{name:0}` (a count), `{name:.3}` (three
+# places, trailing zeros kept: the share's spelling) and `{name:signed}` (three
+# places, the sign always there: `+0.250`).
+
+name: Linkage disequilibrium
+subtitle: r2 measures association, not linkage
+tagline: the ceiling comes from the frequencies
+
+handout.1: Linkage disequilibrium is misread at both ends of its name: it shows neither that two loci share a chromosome nor that the population is out of equilibrium. It shows only that the four haplotype frequencies do not equal the products of allele frequencies.
+handout.2: The deviation is D. D moves with allele frequency, so divide by the variance at the two loci and take the square root: r, the correlation coefficient of two columns of zeros and ones.
+handout.3: r2 cannot reach 1 unless the two loci have equal or complementary frequencies; otherwise the four cells run out of room first. In the third example AB is empty, D is at its ceiling, and r2 is still 0.643 - a full score at those frequencies.
+
+# Labels that never move. `table_note` and `formula` hold spaces, so they travel
+# as `Var::Text`; the rest are single words the figure says with `$copy:<key>`.
+table_note: rows locus 1, columns locus 2
+formula_head: what is left over
+formula: D = f_AB - p_A p_B
+ratio_head: r2
+ceiling_head: ceiling
+point_note: where this table lands
+axis_x: p_B
+
+# How a reading is spelled: a cell is a pair (count, share), an edge is one line.
+cell.line: {count:0}   {share:.3}
+edge_a.line: p_A {value:.3}
+edge_b.line: p_B {value:.3}
+worked.line: = {both:.3} - {expected:.3}
+residual.line: D = {residual:signed}
+ratio.value: {ratio:.3}
+ceiling.value: {ceiling:.3}
+
+# The arithmetic at the foot: four variances as the denominator, four places so
+# the division does not look like it was skipped.
+strip.line: r^2 = D^2 / (p_A q_A p_B q_B) = {square:.4} / {product:.4} = {ratio:.3}
+
+# The note beside the ceiling: the empty cells first, then where the top is.
+note.at.none: no cell is empty, so D stops at {bound:signed} and r2 at {ceiling:.3} - {ratio:.3} is the whole score.
+note.at.one: AB is empty, so D stops at {bound:signed} and r2 at {ceiling:.3} - {ratio:.3} is the whole score.
+note.at.many: {empty:0} cells are empty, so D stops at {bound:signed} and r2 at {ceiling:.3} - {ratio:.3} is the whole score.
+note.below: the ceiling at these frequencies is {ceiling:.3}, and this table reaches {ratio:.3}.
+
+report.at: a maximal D is not a maximal r2: once the two frequencies part, a full score sits below one.
+report.below: a small r2 is not a missing association: ask how high those frequencies could go first.
+
+closing.at: so do not compare it with a pair at other frequencies: convert to each one's ceiling first.
+closing.below: the number answers half the question; the other half is what that spot could reach.
+
+# What each tick says. `nar` and `stat` are on every tick; `strip` / `note` /
+# `closing` are the three footer lines that only some ticks have - the scene
+# hands an empty string when a slot is missing (zero wide, so the left edge
+# stays put) and the figure prints `$strip` / `$note` / `$closing`.
+#
+# The stage name carries the case: the ceiling's note is four sentences (empty
+# cells, and whether this table is at the top), and the report and the closing
+# split in two. `stage.phase` folds all thirteen back into four phases.
+say.ask: nar=nar.ask | stat=stat.rows.bare
+say.table: nar=nar.table | stat=stat.rows.bare
+say.edges: nar=nar.edges | stat=stat.rows.bare
+say.residual: nar=nar.residual | stat=stat.rows.throughResidual
+say.ratio: nar=nar.ratio | strip=strip.line | stat=stat.rows.throughRatio
+say.ceiling.empty.none: nar=nar.ceiling | strip=strip.line | note=note.at.none | stat=stat.rows
+say.ceiling.empty.one: nar=nar.ceiling | strip=strip.line | note=note.at.one | stat=stat.rows
+say.ceiling.empty.many: nar=nar.ceiling | strip=strip.line | note=note.at.many | stat=stat.rows
+say.ceiling.below: nar=nar.ceiling | strip=strip.line | note=note.below | stat=stat.rows
+say.report.at.none: nar=report.at | strip=strip.line | note=note.at.none | closing=closing.at | stat=stat.rows
+say.report.at.one: nar=report.at | strip=strip.line | note=note.at.one | closing=closing.at | stat=stat.rows
+say.report.at.many: nar=report.at | strip=strip.line | note=note.at.many | closing=closing.at | stat=stat.rows
+say.report.below: nar=report.below | strip=strip.line | note=note.below | closing=closing.below | stat=stat.rows
+
+stage.phase: ask=test | table=count | edges=ratio | residual=ratio | ratio=classify | ceiling.empty.none=classify | ceiling.empty.one=classify | ceiling.empty.many=classify | ceiling.below=classify | report.at.none=test | report.at.one=test | report.at.many=test | report.below=test
+
+# The narration: one line a tick.
+nar.ask: {question}
+nar.table: a hundred haplotypes fall into four cells: AB {both:.3}, Ab {firstOnly:.3}, aB {secondOnly:.3}, ab {neither:.3}. That is the whole input.
+nar.edges: the edges: locus 1 at {first:.3}, locus 2 at {second:.3}. Each number uses two cells and ignores the other two.
+nar.residual: if the loci were unrelated AB would sit at {expected:.3}; it sits at {both:.3}, a gap of {residual:signed}.
+nar.ratio: D moves with the frequencies, so divide by both variances: r2 = {ratio:.3}, the squared correlation of two 0/1 columns.
+nar.ceiling: but how high could this pair of frequencies go? No cell may be negative, so the ceiling is {ceiling:.3}.
+
+# The statistics panel: four rows, one table per case. `-` is a number this tick
+# does not have yet.
+stat.rows: stat.freq.line | stat.residual.line | stat.ratio.line | stat.ceiling.line
+stat.rows.throughRatio: stat.freq.line | stat.residual.line | stat.ratio.line | stat.ceiling.blank
+stat.rows.throughResidual: stat.freq.line | stat.residual.line | stat.ratio.blank | stat.ceiling.blank
+stat.rows.bare: stat.freq.line | stat.residual.blank | stat.ratio.blank | stat.ceiling.blank
+
+stat.freq.line: p_A / p_B {first:.3} / {second:.3}
+stat.residual.line: D {residual:signed}
+stat.residual.blank: D -
+stat.ratio.line: r2 {ratio:.3}
+stat.ratio.blank: r2 -
+stat.ceiling.line: ceiling {ceiling:.3}
+stat.ceiling.blank: ceiling -
+
+# The specimens: names and questions, keyed by the `--example` id.
+example.ld-block: One block
+example.ld-mixed: Independent
+example.ld-capped: One cell empty
+
+question.ld-block: The two loci always travel together - does that mean they are close?
+question.ld-mixed: The four cells are exactly the products - are they on different chromosomes?
+question.ld-capped: AB never occurs and D is maxed out - why is r2 only 0.64?

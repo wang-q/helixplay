@@ -3,30 +3,32 @@
 五十一屏、十类、每屏一张讲义卡；`fmt` / `clippy -D warnings` / `cargo test --workspace` 全绿。
 三条轴各有各的位置：**讲义走完了**（十九讲读完，四个教学点落地，`REFERENCE.md` §2.15）；
 **版式走完了**（五十一屏都在 `Template` 的四种版式上，场景只声明一种、只拿槽位，`LAYOUT.md` §2）；
-**场景资源在推进**——九个资产目录（`codon` / `dnds` / `edit` / `evalue` / `fdr` / `fst` /
-`lambda` / `phred` / `spectrum`），其余四十二屏一行没动。这一轮进来的是 `lambda`（§188）。
+**场景资源在推进**——十个资产目录（`codon` / `dnds` / `edit` / `evalue` / `fdr` / `fst` /
+`lambda` / `ld` / `phred` / `spectrum`），其余四十一屏一行没动。这一轮进来的是 `ld`（§189）。
 
-**`lambda` 搬完了**：一千四百行自绘屏收成 `Model` 的 `trace` / `plan` / `timeline_len` /
-带情形的 `stage`（`solve.high` / `solve.low`、`report.found` / `report.none`）与 `fn facts`；
-`Board`（二十六个字段的版面）整块删掉，改成 `figure.hxs` 里的一串 `let`。三件真事：**代数栏按
-三张表分三套句子**（`e^λ` 与 `e^2λ` 是两句不同的话，不是同一句换个洞，§188）、**`text` 上的
-`opacity=` 会被收下再丢掉**（现在报错：淡写在颜色上，不出现就交空串），以及语言缺"量出来的
-小数"（`format=num`：四位去尾零、整整一格不带 `.0`）。
+**`ld` 搬完了**：`Driver` 那一代的自绘屏（`State` + `Board` + `Shape` / `Part` + `sync`）收成
+`Model` 的 `trace` / `plan` / `timeline_len` / 带情形的 `stage`（`ceiling.empty.{none,one,many}`、
+`report.at.*`、`ceiling.below`、`report.below`）与 `fn facts`；四格、边缘、减法、读数、一百二十
+段曲线、圆点与上限刻度全在 `assets/scenes/ld/`。三件真事：**`Template::Figure` 根本没有页脚带**
+（`page()` 只对 `reserves_foot()` 的版式发 `foot_note` / `foot_closing`，旧 `ld` 用的是 Figure
+却自己读 `frame.foot`，搬进文件时撞出来——`FigureCaption` 才对）、**格子里的"计数   份额"是一行
+文案**（`cell.line: {count:0}   {share:.3}`，连接符不进代码），以及语言缺"带符号的份额"
+（`format=signed`：三位、符号常在，`+0.250` / `-0.180` / `+0.000`）。
 
 **上一轮之前搬完的七屏与改造前逐字节相同**（`--stills` 比整条时间轴，`LESSONS.md`
 §182–§184）：`*_count` 全部退场、`pick` / `mix` 进图、`Figure::lets` 把一页自己的数交回来。
 
 **判据一次比一次紧**：内容进文件，算数留在那一屏；"图算不了"只该意味着"编译器也说不出"
-（§173）。三角函数（§175）、`text rotate=`（§178）、对数与五种印法（§179、§181）、轴上的
+（§173）。三角函数（§175）、`text rotate=`（§178）、对数与七种印法（§179、§181、§188、§189）、轴上的
 位置（§180）、真值就是一个数（§182）、混色（§183）、一页自己的数（§184）都是这么进语言的。
 **还剩两样**：排序（`fdr` 的名次、`spectrum` 的标签链）与环的槽数（`FIRST/SECOND/THIRD_SLOTS`
 与图里的 `360 / 4`）——后者要有 `count( $列 )`，那是新语法，不是搬运。
 
 **语言已经能画一屏的一帧**（正式文本 `HELIXSVG.md`）：变量 `$名字`、标量与序列、按列复制
 的语句、`layer n`、编译期算术（含 `ln` / `log10` / `exp` / 比较）、`pick` 与 `mix`（值位置）、
-`Records`、`gap@0.55`、`text rotate=`、`format=` 六种印法（`num` 是量出来的小数：四位去尾
-零、整数不带点，§188）、`fixed=` / `{x:.2}`（表盘位数，与掉了尾零的 `decimals=` 分工，§186）、
-字体的五个数。`text` 没有 `opacity`：淡写走颜色的 `@`，不出现交空串。
+`Records`、`gap@0.55`、`text rotate=`、`format=` 七种印法（`num` 是量出来的小数：四位去尾
+零、整数不带点，§188；`signed` 是带符号的份额：三位、正号常在，§189）、`fixed=` / `{x:.2}`
+（表盘位数，与掉了尾零的 `decimals=` 分工，§186）、字体的五个数。`text` 没有 `opacity`：淡写走颜色的 `@`，不出现交空串。
 **数的路只有一条**：写法在印它的那一句上（§158）；同一个数在图与文案里各印一遍时走同一个
 印法名（§179）；位置也不回场景（§180）。
 
@@ -34,8 +36,8 @@
 - 版式：`Figure` / `FigureCaption` / `TableSidebar` / `FigureSidebar`；`scene_figure::page`
   只发这套版式真有的槽位。
 - 字号：T1–T5 五档，标定物 `lecture-slides/slides/ch-6.slides.pdf`，`LAYOUT.md` §1。
-- 骨架：`Story<M>` 在十二屏上成立（`dnds` / `fst` / `hwe` / `blosum` / `lambda` / `phred` /
-  `change` / `frames` / `digest` / `spectrum` / `fdr` / `edit`）。
+- 骨架：`Story<M>` 在十三屏上成立（`dnds` / `fst` / `hwe` / `blosum` / `lambda` / `ld` /
+  `phred` / `change` / `frames` / `digest` / `spectrum` / `fdr` / `edit`）。
 - HUD：标题 / 传输 / 旋钮 / 读数四块一块面板；场景设置只有旋钮一处，`--turn` / `--param` 复现。
 - 网页包 `dist-web/` 每次收尾重编（`tools/build_wasm.ps1 -Release`）；浏览器验收排在场景之后
   （用户 2026-11-30 明确），不逐屏看。
@@ -57,7 +59,7 @@
   `phylogram` / `cladogram` 共用一套布局（§2.6）；`wedge` 画环形扇区（非凸，`line … close`
   会把中间的洞填掉，§135）。
 - `vars.rs` + `compile_with`：变量（`$名字` 在解析前替换成字面量）、`Records`、`名字@不透明度`、
-  `text` 槽收数、`format=` 的六种印法（`p` / `sci` / `si` / `bases` / `plain` / `num`，句子洞同收，
+  `text` 槽收数、`format=` 的七种印法（`p` / `sci` / `si` / `bases` / `plain` / `num` / `signed`，句子洞同收，
   §2.5、§2.9、§2.10.1、§179、§181）。字段能进算式，记录不能整条进槽；拼错字段报在 `$` 上
   并列出这一行有哪些字段。
 - `scene_figure.rs`：`assets/scenes/<场景>/figure.hxs` 的登记表、按场景给的 `Vars` 编译、
@@ -130,7 +132,7 @@
    `change` / `frames` / `digest` / `spectrum` / `fdr` / `edit` 上成立，一次性投入已收回。其余同构的屏照搬每屏 −30～50，减的是
    "每屏抄一遍的答案"，不是屏的内容。
 
-5. **句子搬家还剩绝大多数屏（九屏已做：`codon` / `dnds` / `edit` / `evalue` / `fdr` / `fst` / `lambda` / `phred` / `spectrum`）。** 形态已定型：`copy.*.txt` 写带
+5. **句子搬家还剩绝大多数屏（十屏已做：`codon` / `dnds` / `edit` / `evalue` / `fdr` / `fst` / `lambda` / `ld` / `phred` / `spectrum`）。** 形态已定型：`copy.*.txt` 写带
    `{name:2}` 洞的句子 → 场景每拍交一袋数（`fn facts(trace, tick, lang) -> Vars`，数字原样进去，
    不预先格式化成串）→ 打印它的那一处把洞填掉。**两条入口，别混**：图里的槽用 `copy::case`
    （返回模板，图编译这一拍填）、嘴上说的行用 `copy::say_case`（返回填好的串）——同一个"族 + 点 +
@@ -143,19 +145,21 @@
    它们的名字（`depth` / `error` / `repeat`）已经是 `Phrase::asset`，只有值这一半留着。
    判据：模板只替换（没有条件、没有循环）、同名必须同义（`phred` 的 `read_base` 对 `base`）、
    写法只有一处（`helixsvg::spell`，尾零照它的规矩掉）、验收靠 dump 与"每 tick × 两语都渲染过"
-   的测试，不靠截图。按句子占比排：`ld`、`linkage`、`blosum`、`hwe`。顺手把
+   的测试，不靠截图。按句子占比排：`linkage`、`blosum`、`hwe`、`profile`。顺手把
    这一屏的标题、讲义、标签、样例的问句与名字一起搬（`SOURCES` 加一行、core 的 `Example` 减
    `zh`/`en`/`question`）。**按屏号排没有意义，按"这一屏有多少句"排。**
-   已做九屏之后剩下句子最多的是 `ld` / `linkage` / `blosum` / `hwe`。两条写法是上一轮与这一轮
-   立住的：**阶段名带情形**（`stage` 交 `walk.syn` / `report.<verdict>` / `solve.high`，代码只交
-   一个名字，挑哪句整段在 `say.<阶段>` 里，§187）；**同一段话按数据分几套**（`lambda` 的代数栏
-   按三张表分 `algebra.<kind>.<行号>`，因为 `e^λ` 与 `e^2λ` 是两句不同的话，§188）。
+   已做十屏之后剩下句子最多的是 `linkage` / `blosum` / `hwe` / `profile`。三条写法是最近三轮
+   立住的：**阶段名带情形**（`stage` 交 `walk.syn` / `report.<verdict>` / `solve.high` /
+   `ceiling.empty.one`，代码只交一个名字，挑哪句整段在 `say.<阶段>` 里，§187）；**同一段话按数据
+   分几套**（`lambda` 的代数栏按三张表分 `algebra.<kind>.<行号>`，因为 `e^λ` 与 `e^2λ` 是两句
+   不同的话，§188）；**一行里几个值也由文件拼**（`ld` 的 `cell.line: {count:0}   {share:.3}`，
+   两个空格是文案的，不是 `format!` 的，§189）。
 
 6. **胶片铺开（主线之一）。** 两屏已迁：`change`（手画 `Still`）与 `fst`（图本来就在文件里，
    `Still::of(compile(dir, &vars))`）。画在 Rust 里的屏写 `fn still(trace, plan, tick, lang)`；
    图在文件里的屏只写一行 `Still::of`。然后把 `sync` 与 `Shape` / `Part` 删掉、在 `Frame::Paint`
    里去掉那一行 `run_if`。**挑屏按 `draw + sync + 枚举` 的行数排**，不按屏号：`profile`、
-   `sketch`、`lambda`、`dispersion`、`net`、`ld`、`taxonomy`、`fdr`、`linkage`。一次只迁一屏，
+   `sketch`、`dispersion`、`net`、`taxonomy`、`linkage`、`blosum`、`hwe`。一次只迁一屏，
    迁完拍两张（填表拍、回溯拍），再与改造前同一 tick 逐像素差；`--stills DIR` 顺手把整条时间轴
    写成 SVG，翻一遍比逐拍截图快。**图在文件里的屏还要多一步：量像素**——`fst` 的轨道曾被不透明
    材质抹成实心 accent，肉眼只觉得"有点亮"（§145）。
@@ -177,7 +181,7 @@
    也别挑带 `mathgfx` 的行（`Item::Math` 进不了胶片，`dispersion` 账本那三行是例外，得先
    决定它们算字还是算公式）。
    判据还是那一句：**这一屏的画能不能只用 `Item` 的语句说出来**，以及"每拍变的能不能写成
-   `vars`"；不能写的（排序）留在场景，但要量清楚它是算数，不是版面（§170）。对数、五种印法
+   `vars`"；不能写的（排序）留在场景，但要量清楚它是算数，不是版面（§170）。对数、七种印法
    与轴上的位置 2026-12-07 已进语言（§179–§181），不再算"不能写"；七屏的那句"场景交 0..1"
    也全部删掉了——现在场景交的是原始数与轴的两端。**用户已定：只做这批屏，其余不动。**
    `dnds` 2026-12-07 也搬完了（§185–§187）：它是这批里句子最多的一屏，也是**第一屏用带情形的
@@ -410,6 +414,17 @@ de Bruijn 已经用掉了（`sbh` 的第三格旋钮「画法」）。**`jc69` �
 - **量出来的小数用 `format=num`，别用 `decimals=4`。** 前者四位去尾零、整整一格不带点（`-1`、
   `0`、`0.0625`），后者会把 `-1` 印成 `-1.0`——读者会以为那是测出来的精度。仪表读数（λ、区间
   两端）才是 `fixed=` / `{x:.4}`（§186、§188）。
+- **带符号的份额是 `format=signed`，不是 `+` 拼出来的串。** 三位、正号常在（`+0.250`、`+0.000`）；
+  `decimals=3` 只给负号，正的那一半会读成"没有方向"。写法仍是印它的那一句的事（§189）。
+- **图里写 `$foot_note` / `$foot_closing`，版式就得有页脚带。** `scene_figure::page` 只对
+  `reserves_foot()` 的版式（`FigureCaption` / `TableSidebar`）发这两个槽；`Figure` 只有
+  `foot_strip`。旧 `ld` 用 `Figure` 却自己读 `frame.foot.note`，搬进文件时那两行没有值（§189）。
+- **一行里几个值，由文案拼。** `cell.line: {count:0}   {share:.3}`：两个空格是文案的，不是
+  `format!` 的。判据与"槽位交数不交字"是同一条——场景交 `count` 与 `share` 两个数，谁的
+  `say` 行都行。
+- **带空格的静态字不能走 `$copy:`。** `$copy:formula` 里的空格会把句子切成几个 token，图报
+  "多了几个参数"。带空格的四句（`table_note` / `formula` / `formula_head` / `point_note`）
+  走 `Var::Text`，图里 `$formula` 这样读；只有单个裸词的才 `$copy:<键>`（§185、§189）。
 
 - **`Figure::lets` 是唯一一份，不是校验另一份。** 场景若还在别处算同一个数，删场景那份，别在
   `read` 里加 assert——两份都在就是两份都会漂（`LESSONS.md` §184）。

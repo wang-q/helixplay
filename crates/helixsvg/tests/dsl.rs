@@ -625,6 +625,25 @@ fn a_sum_keeps_its_four_places_and_drops_a_whole_one() {
     assert_eq!(printed, vec!["0.0625", "-1", "0", "0.5", "-0.1875", "0"]);
 }
 
+/// 差额的写法：三位、符号常在。`0.25` 是 `+0.250`，`0` 是 `+0.000`——这个数
+/// "往哪边差"是它的一半意思，所以正号不是装饰。
+#[test]
+fn a_diff_keeps_its_sign() {
+    let fig = ok("text (0, 0) 0.25 format=signed;\n\
+         text (0, 10) -0.18 format=signed;\n\
+         text (0, 20) 0 format=signed;\n\
+         text (0, 30) 0.6432 format=signed;");
+    let printed: Vec<&str> = fig
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Text { text, .. } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(printed, vec!["+0.250", "-0.180", "+0.000", "+0.643"]);
+}
+
 /// 表盘读数与数量读数要的是两件事：一个说"就印两位"，一个说"最多两位"。
 /// `decimals=2` 下 0.4 是 `0.4`，`fixed=2` 下 0.4 是 `0.40`——账本那一列的
 /// 两位数要对齐，靠的是后者。

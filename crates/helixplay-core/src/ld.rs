@@ -32,17 +32,13 @@ pub const SECOND_ONLY: usize = 2;
 pub const NEITHER: usize = 3;
 
 /// One dataset: the four haplotype cells of a single population.
+///
+/// The name and the question the screen asks about it are words, not numbers:
+/// they live in `assets/scenes/ld/copy.*.txt` under `example.<id>` and
+/// `question.<id>`, keyed by the id here.
 pub struct Example {
     /// Stable identifier, used by the CLI and the tests.
     pub id: &'static str,
-    /// Chinese label for the table row.
-    pub zh: &'static str,
-    /// English label.
-    pub en: &'static str,
-    /// The question the example is meant to raise.
-    pub question: &'static str,
-    /// English question.
-    pub question_en: &'static str,
     /// The four cells, in [`HAPLOTYPES`] order.
     pub counts: [u32; HAPLOTYPES],
 }
@@ -227,26 +223,14 @@ impl Trace {
 pub const EXAMPLES: [&Example; 3] = [
     &Example {
         id: "ld-block",
-        zh: "一个块",
-        en: "One block",
-        question: "两个位点永远一起出现，是不是说明它们挨得很近？",
-        question_en: "The two loci always travel together - does that mean they are close?",
         counts: [50, 0, 0, 50],
     },
     &Example {
         id: "ld-mixed",
-        zh: "各自独立",
-        en: "Independent",
-        question: "四格正好等于乘积，是不是说明它们在不同染色体上？",
-        question_en: "The four cells are exactly the products - are they on different chromosomes?",
         counts: [25, 25, 25, 25],
     },
     &Example {
         id: "ld-capped",
-        zh: "一个格是空的",
-        en: "One cell empty",
-        question: "AB 一条都没有，D 已经到顶，r² 为什么只有 0.64？",
-        question_en: "AB never occurs and D is maxed out - why is r^2 only 0.64?",
         counts: [0, 60, 30, 10],
     },
 ];
@@ -370,10 +354,6 @@ mod tests {
                     let neither = 20 - both - first_only - second_only;
                     let table = Example {
                         id: "probe",
-                        zh: "",
-                        en: "",
-                        question: "",
-                        question_en: "",
                         counts: [both, first_only, second_only, neither],
                     };
                     let (Some(ratio), Some(top)) = (table.r2(), table.ceiling()) else {
@@ -396,10 +376,6 @@ mod tests {
     fn a_fixed_locus_has_no_correlation_to_report() {
         let fixed = Example {
             id: "fixed",
-            zh: "",
-            en: "",
-            question: "",
-            question_en: "",
             counts: [20, 0, 0, 0],
         };
         assert!(fixed.r2().is_none());

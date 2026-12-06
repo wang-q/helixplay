@@ -1725,10 +1725,8 @@ fn examples() {
             None => "-".to_owned(),
         };
         println!(
-            "  {:<12} {} / {:<16} cells {:?}, p_A {}, p_B {}, D {}, r2 {} of {}",
+            "  {:<12} cells {:?}, p_A {}, p_B {}, D {}, r2 {} of {}",
             entry.id,
-            entry.zh,
-            entry.en,
             entry.counts,
             ld_fixed(ld_milli(entry.first())),
             ld_fixed(ld_milli(entry.second())),
@@ -4626,8 +4624,7 @@ fn print_hwe(entry: &'static helixplay_core::hwe::Example, steps: bool) {
 fn print_ld(entry: &'static helixplay_core::ld::Example, steps: bool) {
     let trace = ld_trace(entry);
     let total = entry.total();
-    println!("{} ({}) - {}", entry.zh, entry.id, entry.en);
-    println!("    {total} haplotypes, four cells");
+    println!("{} - {total} haplotypes, four cells", entry.id);
     println!();
     println!("             {:>6} {:>10} {:>14}", "B", "b", "");
     for (row, label) in ["A", "a"].into_iter().enumerate() {

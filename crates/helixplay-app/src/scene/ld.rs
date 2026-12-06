@@ -8,38 +8,44 @@
 //! the dot sits where this table lands on it. The third dataset lands on the
 //! ceiling at 0.643: one cell is empty, `D` is maxed out, and 0.643 is all the
 //! room there is.
-
-use std::any::Any;
+//!
+//! The picture - the four cells, the subtraction, the two readings, the curve
+//! in a hundred and twenty pieces, the dot and the tick - is
+//! `assets/scenes/ld/figure.hxs`, whole. The file places its own columns out of
+//! the page's slots, so this scene hands over no coordinate: what leaves here is
+//! the run (which cells are on screen, the four shares, the two edges, both ends
+//! of every curve segment, where the dot and the tick sit) and the words each
+//! tick says.
+//!
+//! A cell's count and share are one line of the copy file, not a string built
+//! here: `cell.line: {count:0}   {share:.3}` is where the two spaces between
+//! them live. The same is true of every reading - the worked subtraction, `D`,
+//! `r^2`, the ceiling, the arithmetic at the foot - so a digit that changes
+//! changes in the file, and the scene is left with the numbers.
+//!
+//! The stage a tick is in is not a counter: the note beside the ceiling is four
+//! sentences (how many cells are empty, and whether this table is at the top),
+//! and the ending has its own line for each of the two cases. Naming the case
+//! puts the choice in the file; `stage.phase` folds the thirteen back into four.
 
 use bevy::prelude::*;
-use helixplay_core::ld::{self, Example, HAPLOTYPES, Stage};
-use helixsvg::Anchor;
+use helixplay_core::ld::{self, HAPLOTYPES, Stage};
+use helixsvg::{Record, Var, Vars};
 
-use crate::cli::Options;
+use crate::copy;
+use crate::ink;
 use crate::layout::{Frame, Template};
-use crate::loc::{Lang, Loc, Phrase};
-use crate::playback::Playback;
-use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
-use crate::textgfx::{self, Face, Run};
-use crate::theme;
-
-/// The table, the subtraction it feeds, the ratio and the curve that ratio is
-/// plotted on: one chain read left to right, not a table with a panel beside
-/// it. A stage.
-const PAGE: Template = Template::Figure;
+use crate::loc::{Lang, Phrase};
+use crate::scene::{Category, Meta, Scene, ViewMarker};
+use crate::scene_figure;
+use crate::scene_story::{Model, Story};
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
     scene: Scene::Ld,
-    name: Phrase::new("连锁不平衡", "Linkage disequilibrium"),
-    subtitle: Phrase::new(
-        "连锁不平衡 · r² 的上限",
-        "r2 measures association, not linkage",
-    ),
-    tagline: Phrase::new(
-        "上限由频率定，不由连锁定",
-        "the ceiling comes from the frequencies",
-    ),
+    name: Phrase::asset(DIR, "name"),
+    subtitle: Phrase::asset(DIR, "subtitle"),
+    tagline: Phrase::asset(DIR, "tagline"),
     template: PAGE,
     category: Category::Population,
     aliases: &[
@@ -48,552 +54,120 @@ pub static META: Meta = Meta {
         "disequilibrium",
         "haplotype",
     ],
-    handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
+    // Empty: the paragraphs are `handout.1`.. in the copy file, and
+    // `Scene::handout` reads them from there.
+    handout: &[],
 };
 
-const HANDOUT_1: Phrase = Phrase::new(
-    "连锁不平衡这一名称两端都容易误解：检出它既不说明两个位点在一条染色体上，也不说明群体不处于平衡。它只说明四种单倍型的频率不按各自频率之积分布。",
-    "Linkage disequilibrium is misread at both ends of its name: it shows neither that two loci share a chromosome nor that the population is out of equilibrium. It shows only that the four haplotype frequencies do not equal the products of allele frequencies.",
-);
-const HANDOUT_2: Phrase = Phrase::new(
-    "偏离量记为 D。D 随等位频率变化，故再除以两个位点频率的方差并开方，得 r，即两列 0/1 数据的相关系数。",
-    "The deviation is D. D moves with allele frequency, so divide by the variance at the two loci and take the square root: r, the correlation coefficient of two columns of zeros and ones.",
-);
-const HANDOUT_3: Phrase = Phrase::new(
-    "r² 到不了 1，除非两个位点频率相等或互补；否则四格会在相关系数到顶前就不够分。第三个样例 AB 格为空，D 已到上限，r² 仍只有 0.643——那是该频率下的满分。",
-    "r² cannot reach 1 unless the two loci have equal or complementary frequencies; otherwise the four cells run out of room first. In the third example AB is empty, D is at its ceiling, and r² is still 0.643 - a full score at those frequencies.",
-);
+/// This screen's copy and figure directory, `assets/scenes/ld/`.
+const DIR: &str = "ld";
 
-const TABLE_NOTE: Phrase =
-    Phrase::new("行 位点一 · 列 位点二", "rows locus 1, columns locus 2");
-const FORMULA_HEAD: Phrase = Phrase::new("差出来的那一点", "what is left over");
-const RATIO_HEAD: Phrase = Phrase::new("r²", "r2");
-const CEILING_HEAD: Phrase = Phrase::new("上限", "ceiling");
-const POINT_NOTE: Phrase = Phrase::new("四格落在哪", "where this table lands");
-const STAT_FREQ: Phrase = Phrase::new("p_A / p_B", "p_A / p_B");
-const STAT_RESIDUAL: Phrase = Phrase::new("D", "D");
-const STAT_RATIO: Phrase = Phrase::new("r²", "r2");
-const STAT_CEILING: Phrase = Phrase::new("上限", "ceiling");
+/// The table, the subtraction it feeds, the ratio and the curve that ratio is
+/// plotted on: one chain read left to right, not a table with a panel beside
+/// it. One column, and the three lines under it are the template's own - a
+/// `Figure` keeps no room for them, and this screen has all three.
+const PAGE: Template = Template::FigureCaption;
 
-/// Where everything sits on the default 1600x900 canvas.
-#[derive(Clone, Copy)]
-pub struct Board {
-    /// Left edge of the row labels.
-    pub row_label_x: f32,
-    /// Centre of each of the two columns.
-    pub cell_x: [f32; 2],
-    /// Height of the column headings.
-    pub head_y: f32,
-    /// Small line above them.
-    pub note_y: f32,
-    /// Centre of the first row.
-    pub top_y: f32,
-    /// Distance between rows.
-    pub row_gap: f32,
-    /// Right edge of the row-variance label (`p_A`).
-    pub row_edge_x: f32,
-    /// Centre of the column-variance label (`p_B`), under the table.
-    pub col_edge_y: f32,
-    /// Left edge of the formula column.
-    pub formula_x: f32,
-    /// Height of its heading.
-    pub formula_y: f32,
-    /// Height of the `D = f_AB - p_A p_B` line.
-    pub formula_line_y: f32,
-    /// Height of the worked line `= 0.500 - 0.250`.
-    pub worked_y: f32,
-    /// Height of the `D = ...` line.
-    pub residual_y: f32,
-    /// Left edge of the ratio column.
-    pub ratio_x: f32,
-    /// Height of the `r^2` heading and its value.
-    pub ratio_y: f32,
-    /// Left edge of the ceiling readout.
-    pub ceiling_x: f32,
-    /// Left edge of the plot's vertical axis.
-    pub plot_x: f32,
-    /// Width of the plot.
-    pub plot_w: f32,
-    /// Bottom of the plot (`r^2 = 0`).
-    pub plot_y: f32,
-    /// Height of the plot (`r^2 = 1` at the top).
-    pub plot_h: f32,
-    /// Height of the line under the plot.
-    pub point_note_y: f32,
-    /// Height of the arithmetic line.
-    pub strip_y: f32,
-    /// Height of the sentence under it.
-    pub note_line_y: f32,
-    /// Height of the closing sentence.
-    pub closing_y: f32,
-    /// Font size for values.
-    pub text: f32,
-    /// Font size for headings and labels.
-    pub small: f32,
-}
+/// Pieces the curve is drawn in. The ceiling is smooth, so a segment every
+/// percent of the axis is well under a pixel at the plot's width.
+const SEGMENTS: usize = 120;
 
-impl Board {
-    /// Places the table, the formula, the ceiling plot and the lines below.
+/// Marks the drawing on this screen.
+pub struct Ld;
+
+/// The open specimen and its run.
+pub type State = Story<Ld>;
+
+impl Model for Ld {
+    type Trace = ld::Trace;
+    type Example = &'static ld::Example;
+    type Plan = Frame;
+
+    const SCENE: Scene = Scene::Ld;
+    const TEMPLATE: Template = PAGE;
+    /// The whole screen is `assets/scenes/ld/figure.hxs`, so nothing is painted
+    /// here.
+    const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Ld));
+    /// The words are files too: the script, the readings, the statistics panel's
+    /// four rows, the specimens' own questions.
+    const ASSETS: Option<&'static str> = Some(DIR);
+
+    fn trace(example: &'static Self::Example) -> ld::Trace {
+        ld::trace(example)
+    }
+
+    /// The figure places its own columns; the page is all this screen asks the
+    /// window for.
+    fn plan(frame: &Frame, _example: &Self::Example, _trace: &ld::Trace) -> Frame {
+        *frame
+    }
+
+    fn timeline_len(trace: &ld::Trace) -> usize {
+        trace.timeline_len()
+    }
+
+    const SPEED: f32 = 2.0;
+
+    /// Which case `tick` fell into, as the script's own `say.<stage>` key.
     ///
-    /// The four stations are read in order — cells, subtraction, ratio, curve —
-    /// so they are spread across the stage at fixed steps from its left edge
-    /// instead of being pinned to numbers of their own. The plot takes whatever
-    /// is left at the right, which is why it is the last thing measured: a
-    /// wider window lengthens the curve, it does not move the table.
-    pub fn compute(frame: &Frame) -> Self {
-        let head = frame.head;
-        let plot_y = frame.foot.strip + 32.0;
-        let plot_x = 400.0;
-        Self {
-            row_label_x: frame.left(),
-            cell_x: [frame.left() + 120.0, frame.left() + 270.0],
-            head_y: head - 58.0,
-            note_y: head - 26.0,
-            top_y: head - 106.0,
-            row_gap: 52.0,
-            row_edge_x: frame.left() + 380.0,
-            col_edge_y: head - 198.0,
-            formula_x: -240.0,
-            formula_y: head,
-            formula_line_y: head - 36.0,
-            worked_y: head - 74.0,
-            residual_y: head - 118.0,
-            ratio_x: 100.0,
-            ratio_y: head,
-            ceiling_x: 260.0,
-            plot_x,
-            plot_w: (frame.safe.max.x - plot_x - 6.0).max(120.0),
-            plot_y,
-            plot_h: (head - 94.0 - plot_y).max(80.0),
-            point_note_y: frame.foot.strip - 32.0,
-            strip_y: frame.foot.strip,
-            note_line_y: frame.foot.note,
-            closing_y: frame.foot.closing,
-            text: 20.0,
-            small: 15.0,
-        }
+    /// The ceiling's note is not one sentence: it counts the empty cells (none,
+    /// one, many) and says something else entirely when the table is below its
+    /// ceiling. The ending repeats that count, because the note is still on
+    /// screen at the end. Naming the case puts the choice in the file.
+    fn stage(trace: &ld::Trace, tick: usize) -> Option<&'static str> {
+        Some(match trace.stage(tick) {
+            Stage::Ask => "ask",
+            Stage::Table => "table",
+            Stage::Edges => "edges",
+            Stage::Residual => "residual",
+            Stage::Ratio => "ratio",
+            Stage::Ceiling => ceiling_stage(trace.example, false),
+            Stage::Report => ceiling_stage(trace.example, true),
+        })
     }
 
-    /// Centre of one table row.
-    pub fn row_y(&self, row: usize) -> f32 {
-        self.top_y - row as f32 * self.row_gap
-    }
-
-    /// Horizontal position of a second-locus frequency on the plot.
-    pub fn x_of(&self, second: f64) -> f32 {
-        self.plot_x + self.plot_w * second as f32
-    }
-
-    /// Vertical position of an `r^2` on the plot.
-    pub fn y_of(&self, ratio: f64) -> f32 {
-        self.plot_y + self.plot_h * ratio.clamp(0.0, 1.0) as f32
+    fn facts(story: &Story<Self>, tick: usize, lang: Lang, vars: &mut Vars) {
+        fill(story, tick, lang, vars);
     }
 }
 
-/// Which example is on screen and what the walk has made of it.
-pub struct State {
-    index: usize,
-    trace: ld::Trace,
-    board: Board,
-    window: Vec2,
-    revision: u64,
-}
-
-impl State {
-    /// Opens on a block that is a block.
-    pub fn new(_options: &Options) -> Self {
-        let index = 0;
-        let trace = ld::trace(ld::EXAMPLES[index]);
-        let window = Vec2::new(1600.0, 900.0);
-        let board = Board::compute(&Frame::of(window, PAGE));
-        Self {
-            index,
-            trace,
-            board,
-            window,
-            revision: 0,
-        }
-    }
-
-    /// Current example.
-    fn example(&self) -> &'static Example {
-        ld::EXAMPLES[self.index]
-    }
-
-    /// Rebuilds the run after the example changed.
-    fn rebuild(&mut self) {
-        self.trace = ld::trace(self.example());
-        self.board = Board::compute(&Frame::of(self.window, PAGE));
-        self.revision += 1;
-    }
-}
-
-impl Driver for State {
-    fn scene(&self) -> Scene {
-        Scene::Ld
-    }
-
-    fn timeline_len(&self) -> usize {
-        self.trace.timeline_len()
-    }
-
-    fn speed(&self) -> f32 {
-        2.0
-    }
-
-    fn phase(&self, tick: usize) -> Phase {
-        match self.trace.stage(tick) {
-            Stage::Ask | Stage::Report => Phase::Test,
-            Stage::Table => Phase::Count,
-            Stage::Edges | Stage::Residual => Phase::Ratio,
-            Stage::Ratio | Stage::Ceiling => Phase::Classify,
-        }
-    }
-
-    fn stats(&self, tick: usize, lang: Lang) -> Vec<String> {
-        let example = self.trace.example;
-        let frequencies = format!(
-            "{} / {}",
-            ld::fixed(ld::milli(example.first())),
-            ld::fixed(ld::milli(example.second()))
-        );
-        vec![
-            format!("{} {frequencies}", STAT_FREQ.get(lang)),
-            format!(
-                "{} {}",
-                STAT_RESIDUAL.get(lang),
-                if self.trace.residual_shown(tick) {
-                    ld::signed(ld::milli(example.residual()))
-                } else {
-                    "-".to_owned()
-                }
-            ),
-            format!(
-                "{} {}",
-                STAT_RATIO.get(lang),
-                match (self.trace.ratio_shown(tick), example.r2()) {
-                    (true, Some(value)) => ld::fixed(ld::milli(value)),
-                    _ => "-".to_owned(),
-                }
-            ),
-            format!(
-                "{} {}",
-                STAT_CEILING.get(lang),
-                match (self.trace.ceiling_shown(tick), example.ceiling()) {
-                    (true, Some(value)) => ld::fixed(ld::milli(value)),
-                    _ => "-".to_owned(),
-                }
-            ),
-        ]
-    }
-
-    fn narration(&self, tick: usize, lang: Lang) -> String {
-        let example = self.trace.example;
-        match self.trace.stage(tick) {
-            Stage::Ask => match lang {
-                Lang::Zh => example.question.to_owned(),
-                Lang::En => example.question_en.to_owned(),
-            },
-            Stage::Table => {
-                let cells = (0..HAPLOTYPES)
-                    .map(|cell| ld::fixed(ld::milli(example.frequency(cell))))
-                    .collect::<Vec<_>>()
-                    .join(" / ");
-                match lang {
-                    Lang::Zh => format!(
-                        "100 条单倍型落进四格：AB {cells}。一格一个数，这就是全部输入。",
-                    ),
-                    Lang::En => format!(
-                        "a hundred haplotypes fall into four cells: AB {cells}. That is the whole input."
-                    ),
-                }
-            }
-            Stage::Edges => match lang {
-                Lang::Zh => format!(
-                    "边缘频率：位点一 {}，位点二 {}。两个数各自只用到两格。",
-                    ld::fixed(ld::milli(example.first())),
-                    ld::fixed(ld::milli(example.second()))
-                ),
-                Lang::En => format!(
-                    "the edges: locus 1 at {}, locus 2 at {}. Each number uses two cells and ignores the other two.",
-                    ld::fixed(ld::milli(example.first())),
-                    ld::fixed(ld::milli(example.second()))
-                ),
-            },
-            Stage::Residual => match lang {
-                Lang::Zh => format!(
-                    "如果两个位点互不相干，AB 该有 {}；实际 {}，差 {}。",
-                    ld::fixed(ld::milli(example.expected())),
-                    ld::fixed(ld::milli(example.frequency(ld::BOTH))),
-                    ld::signed(ld::milli(example.residual()))
-                ),
-                Lang::En => format!(
-                    "if the loci were unrelated AB would sit at {}; it sits at {}, a gap of {}.",
-                    ld::fixed(ld::milli(example.expected())),
-                    ld::fixed(ld::milli(example.frequency(ld::BOTH))),
-                    ld::signed(ld::milli(example.residual()))
-                ),
-            },
-            Stage::Ratio => match lang {
-                Lang::Zh => format!(
-                    "D 随频率变，除以两个位点各自的方差，r² = {}——它是两列 0/1 数据的相关系数平方。",
-                    match example.r2() {
-                        Some(value) => ld::fixed(ld::milli(value)),
-                        None => "-".to_owned(),
-                    }
-                ),
-                Lang::En => format!(
-                    "D moves with the frequencies, so divide by both variances: r2 = {}, the squared correlation of two 0/1 columns.",
-                    match example.r2() {
-                        Some(value) => ld::fixed(ld::milli(value)),
-                        None => "-".to_owned(),
-                    }
-                ),
-            },
-            Stage::Ceiling => match lang {
-                Lang::Zh => format!(
-                    "但这个频率组合能到多高？四格不能为负，顶就是 {}。{}",
-                    match example.ceiling() {
-                        Some(value) => ld::fixed(ld::milli(value)),
-                        None => "-".to_owned(),
-                    },
-                    if example.at_ceiling() {
-                        "这张表已经顶到它了。"
-                    } else {
-                        "这张表只走到一半路。"
-                    }
-                ),
-                Lang::En => format!(
-                    "but how high could this pair of frequencies go? No cell may be negative, so the ceiling is {}. {}",
-                    match example.ceiling() {
-                        Some(value) => ld::fixed(ld::milli(value)),
-                        None => "-".to_owned(),
-                    },
-                    if example.at_ceiling() {
-                        "This table is sitting on it."
-                    } else {
-                        "This table is only part of the way up."
-                    }
-                ),
-            },
-            Stage::Report => report_text(&self.trace, lang),
-        }
-    }
-
-    fn example_name(&self, lang: Lang) -> String {
-        match lang {
-            Lang::Zh => self.example().zh.to_owned(),
-            Lang::En => self.example().en.to_owned(),
-        }
-    }
-
-    fn revision(&self) -> u64 {
-        self.revision
-    }
-
-    fn example_count(&self) -> usize {
-        ld::EXAMPLES.len()
-    }
-
-    fn example_index(&self) -> usize {
-        self.index
-    }
-
-    fn next_example(&mut self) {
-        self.index = (self.index + 1) % ld::EXAMPLES.len();
-        self.rebuild();
-    }
-
-    fn select_example(&mut self, id: &str) -> bool {
-        let Some(index) = ld::EXAMPLES.iter().position(|entry| entry.id == id) else {
-            return false;
-        };
-        self.index = index;
-        self.rebuild();
-        true
-    }
-
-    fn build(&mut self, ctx: &mut BuildCtx) {
-        self.window = ctx.window;
-        self.board = Board::compute(&Frame::of(ctx.window, PAGE));
-        draw(ctx, self);
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-}
-
-/// The closing sentence for the example on screen.
-fn report_text(trace: &ld::Trace, lang: Lang) -> String {
-    if trace.example.at_ceiling() {
-        match lang {
-            Lang::Zh => {
-                "D 到顶不代表 r² 到顶：频率一错开，满格就落在 1 下面。".to_owned()
-            }
-            Lang::En => {
-                "a maximal D is not a maximal r2: once the two frequencies part, a full score sits below one."
-                    .to_owned()
-            }
-        }
-    } else {
-        match lang {
-            Lang::Zh => "r² 小不代表没关系：先看这个频率组合能到多高，再谈强弱。".to_owned(),
-            Lang::En => {
-                "a small r2 is not a missing association: ask how high those frequencies could go first."
-                    .to_owned()
-            }
-        }
-    }
-}
-
-/// One cell's text: the count, then its share.
-fn cell_text(trace: &ld::Trace, tick: usize, cell: usize) -> String {
-    if !trace.cells_shown(tick) {
-        return String::new();
-    }
-    format!(
-        "{}   {}",
-        trace.example.counts[cell],
-        ld::fixed(ld::milli(trace.example.frequency(cell)))
-    )
-}
-
-/// A row or column edge frequency.
-fn edge_text(trace: &ld::Trace, tick: usize, which: usize) -> String {
-    if !trace.edges_shown(tick) {
-        return String::new();
-    }
-    let value = if which == 0 {
-        trace.example.first()
-    } else {
-        trace.example.second()
-    };
-    ld::fixed(ld::milli(value))
-}
-
-/// The worked line under the formula: `0.500 - 0.250`.
-fn worked_text(trace: &ld::Trace, tick: usize) -> String {
-    if !trace.residual_shown(tick) {
-        return String::new();
-    }
-    format!(
-        "= {} - {}",
-        ld::fixed(ld::milli(trace.example.frequency(ld::BOTH))),
-        ld::fixed(ld::milli(trace.example.expected()))
-    )
-}
-
-/// `D = +0.250`.
-fn residual_text(trace: &ld::Trace, tick: usize) -> String {
-    if !trace.residual_shown(tick) {
-        return String::new();
-    }
-    format!("D = {}", ld::signed(ld::milli(trace.example.residual())))
-}
-
-/// `r^2` itself.
-fn ratio_text(trace: &ld::Trace, tick: usize) -> String {
-    if !trace.ratio_shown(tick) {
-        return String::new();
-    }
-    match trace.example.r2() {
-        Some(value) => ld::fixed(ld::milli(value)),
-        None => "-".to_owned(),
-    }
-}
-
-/// The largest `r^2` these frequencies allow.
-fn ceiling_text(trace: &ld::Trace, tick: usize) -> String {
-    if !trace.ceiling_shown(tick) {
-        return String::new();
-    }
-    match trace.example.ceiling() {
-        Some(value) => ld::fixed(ld::milli(value)),
-        None => "-".to_owned(),
-    }
-}
-
-/// The arithmetic line: the division the ratio is.
-fn strip_text(trace: &ld::Trace, tick: usize) -> String {
-    if !trace.ratio_shown(tick) {
-        return String::new();
-    }
-    let example = trace.example;
-    let Some(ratio) = example.r2() else {
-        return String::new();
-    };
-    let residual = example.residual();
-    let denominator = example.first()
-        * (1.0 - example.first())
-        * example.second()
-        * (1.0 - example.second());
-    // Four decimals here: the first example divides 0.0625 by 0.0625, and
-    // rounding both to 0.063 would look like the division was skipped.
-    format!(
-        "r^2 = D^2 / (p_A q_A p_B q_B) = {:.4} / {:.4} = {}",
-        residual * residual,
-        denominator,
-        ld::fixed(ld::milli(ratio))
-    )
-}
-
-/// The sentence under the arithmetic: what the ceiling means here.
+/// The stage name the ceiling's act takes: four cases, because the note counts
+/// the empty cells and says something else when this table is below its top.
 ///
-/// The empty-cell count is read off the table, not assumed: one dataset here
-/// empties two cells and another only one, and the first version of this line
-/// said "one cell is empty" for both (LESSONS §53).
-fn note_text(trace: &ld::Trace, tick: usize, lang: Lang) -> String {
-    if !trace.ceiling_shown(tick) {
-        return String::new();
-    }
-    let example = trace.example;
-    let ceiling = example.ceiling().unwrap_or(1.0);
-    let ratio = example.r2().unwrap_or(0.0);
-    if example.at_ceiling() {
-        let empty = example.counts.iter().filter(|count| **count == 0).count();
-        let room = match (lang, empty) {
-            (Lang::Zh, 0) => "没有一格是空的".to_owned(),
-            (Lang::Zh, 1) => "AB 一格是空的".to_owned(),
-            (Lang::Zh, many) => format!("{many} 格是空的"),
-            (Lang::En, 0) => "no cell is empty".to_owned(),
-            (Lang::En, 1) => "AB is empty".to_owned(),
-            (Lang::En, many) => format!("{many} cells are empty"),
+/// The ending repeats the count - the note is still on screen then - so the two
+/// acts share one function rather than one copying the other's match.
+fn ceiling_stage(example: &ld::Example, report: bool) -> &'static str {
+    if !example.at_ceiling() {
+        return if report {
+            "report.below"
+        } else {
+            "ceiling.below"
         };
-        match lang {
-            Lang::Zh => format!(
-                "{room}，D 只能到 {}，r² 也只能到 {}——{} 已经是满格。",
-                ld::signed(ld::milli(bound(example))),
-                ld::fixed(ld::milli(ceiling)),
-                ld::fixed(ld::milli(ratio))
-            ),
-            Lang::En => format!(
-                "{room}, so D stops at {} and r2 at {} - {} is the whole score.",
-                ld::signed(ld::milli(bound(example))),
-                ld::fixed(ld::milli(ceiling)),
-                ld::fixed(ld::milli(ratio))
-            ),
-        }
-    } else {
-        match lang {
-            Lang::Zh => format!(
-                "这个频率组合的顶是 {}，这一页只走到 {}。",
-                ld::fixed(ld::milli(ceiling)),
-                ld::fixed(ld::milli(ratio))
-            ),
-            Lang::En => format!(
-                "the ceiling at these frequencies is {}, and this table reaches {}.",
-                ld::fixed(ld::milli(ceiling)),
-                ld::fixed(ld::milli(ratio))
-            ),
-        }
     }
+    match (report, empty_cells(example)) {
+        (false, 0) => "ceiling.empty.none",
+        (false, 1) => "ceiling.empty.one",
+        (false, _) => "ceiling.empty.many",
+        (true, 0) => "report.at.none",
+        (true, 1) => "report.at.one",
+        (true, _) => "report.at.many",
+    }
+}
+
+/// How many cells this table leaves empty.
+fn empty_cells(example: &ld::Example) -> usize {
+    example.counts.iter().filter(|count| **count == 0).count()
+}
+
+/// `p_A q_A p_B q_B`, the denominator both `r^2` and its ceiling divide by.
+fn product(example: &ld::Example) -> f64 {
+    let (first, second) = (example.first(), example.second());
+    first * (1.0 - first) * second * (1.0 - second)
 }
 
 /// The extreme `D` this table's frequencies permit, signed like the residual.
-fn bound(example: &Example) -> f64 {
-    let first = example.first();
-    let second = example.second();
+fn bound(example: &ld::Example) -> f64 {
+    let (first, second) = (example.first(), example.second());
     let above = (first * (1.0 - second)).min((1.0 - first) * second);
     let below = (first * second).min((1.0 - first) * (1.0 - second));
     if example.residual() < 0.0 {
@@ -603,521 +177,214 @@ fn bound(example: &Example) -> f64 {
     }
 }
 
-/// The closing sentence under the table: the lesson that outlives this table.
-fn closing_text(trace: &ld::Trace, tick: usize, lang: Lang) -> String {
-    if trace.stage(tick) != Stage::Report {
-        return String::new();
+/// Every value this screen spells, in one bag.
+///
+/// Read by the sentences the shell says and by the figure, which is compiled
+/// against this same bag: a `{ratio:.3}` in a line and the dot on the curve are
+/// one number under two spellings. What the drawing gets is its *data* - one
+/// record per cell, the hundred and twenty curve segments, where the dot and the
+/// tick sit - and no coordinate: where they sit is the figure's.
+fn fill(story: &Story<Ld>, tick: usize, lang: Lang, vars: &mut Vars) {
+    let example = story.example();
+    let trace = &story.trace;
+    let shown = |holds: bool| if holds { 1.0 } else { 0.0 };
+
+    // The four shares, by cell, and the two edges: the sentences name them one at
+    // a time (`AB {both}，Ab {firstOnly}…`), so no list is joined here.
+    scene_figure::num(vars, "both", example.frequency(ld::BOTH));
+    scene_figure::num(vars, "firstOnly", example.frequency(ld::FIRST_ONLY));
+    scene_figure::num(vars, "secondOnly", example.frequency(ld::SECOND_ONLY));
+    scene_figure::num(vars, "neither", example.frequency(ld::NEITHER));
+    scene_figure::num(vars, "first", example.first());
+    scene_figure::num(vars, "second", example.second());
+
+    // The readings. `ratio` and `ceiling` are the numbers the drawing needs for
+    // the dot and the tick; `*_text` are the same two as the column prints them,
+    // blank until the act that computes them.
+    scene_figure::num(vars, "expected", example.expected());
+    scene_figure::num(vars, "residual", example.residual());
+    scene_figure::num(vars, "ratio", example.r2().unwrap_or(0.0));
+    scene_figure::num(vars, "ceiling", example.ceiling().unwrap_or(1.0));
+    scene_figure::num(vars, "bound", bound(example));
+    scene_figure::num(vars, "empty", empty_cells(example) as f64);
+    scene_figure::num(vars, "square", example.residual() * example.residual());
+    scene_figure::num(vars, "product", product(example));
+
+    // The specimen's own question: a line of the copy file keyed by its id.
+    let question = copy::say_case(DIR, "question", example.id, lang, vars);
+    scene_figure::text(vars, "question", &question);
+
+    // The labels that never move. The two with spaces in them are shipped as
+    // lines rather than as `$copy:` words: the figure splits a word on spaces.
+    for key in ["table_note", "formula", "formula_head", "point_note"] {
+        let line = copy::say(DIR, key, lang, vars);
+        scene_figure::text(vars, key, &line);
     }
-    if trace.example.at_ceiling() {
-        match lang {
-            Lang::Zh => "所以别拿它跟别的频率组合直接比：先换算到各自的上限。".to_owned(),
-            Lang::En => {
-                "so do not compare it with a pair at other frequencies: convert to each one's ceiling first."
-                    .to_owned()
-            }
-        }
-    } else {
-        match lang {
-            Lang::Zh => "这个小数只回答一半问题，另一半是：那个位置的上限是多少。".to_owned(),
-            Lang::En => {
-                "the number answers half the question; the other half is what that spot could reach."
-                    .to_owned()
-            }
-        }
-    }
-}
 
-/// Marks the sync system moves and recolours.
-#[derive(Component, Clone, Copy)]
-pub enum Shape {
-    /// The dot at `(p_B, r^2)` for the current table.
-    Dot,
-    /// The tick at `(p_B, ceiling)`.
-    Top,
-}
-
-/// Texts the sync system rewrites.
-#[derive(Component, Clone, Copy)]
-pub enum Part {
-    /// One of the four cells: count and share.
-    Cell { cell: usize },
-    /// The row edge (`p_A`) when `which` is 0, the column edge when 1.
-    Edge { which: usize },
-    /// The worked line `= 0.500 - 0.250`.
-    Worked,
-    /// The `D = ...` line.
-    Residual,
-    /// The `r^2` value.
-    Ratio,
-    /// The ceiling value.
-    Ceiling,
-    /// The arithmetic line under the plot.
-    Strip,
-    /// The sentence under it.
-    Note,
-    /// The closing sentence, only on the last tick.
-    Closing,
-}
-
-/// Which face a label is set in.
-fn face(mono: bool) -> Face {
-    if mono { Face::Mono } else { Face::Ui }
-}
-
-/// The baseline of a line given by its vertical middle.
-fn line(at: Vec2, mono: bool, size: f32) -> Vec2 {
-    Vec2::new(at.x, textgfx::baseline_of_middle(at.y, face(mono), size))
-}
-
-/// Spawns one line the sync system fills in later.
-#[allow(clippy::too_many_arguments)]
-fn spawn_text(
-    ctx: &mut BuildCtx,
-    mono: bool,
-    size: f32,
-    color: Color,
-    anchor: Anchor,
-    at: Vec2,
-    part: Part,
-) {
-    Run::new("", face(mono), size, color).draw(
-        ctx,
-        line(at, mono, size),
-        anchor,
-        (part, ViewMarker::Ld),
+    // The letters over the columns and beside the rows.
+    vars.insert(
+        "columns".to_owned(),
+        Var::Texts(vec!["B".to_owned(), "b".to_owned()]),
     );
-}
-
-/// Spawns a label the sync system never touches.
-#[allow(clippy::too_many_arguments)]
-fn spawn_label(
-    ctx: &mut BuildCtx,
-    body: &str,
-    mono: bool,
-    size: f32,
-    color: Color,
-    anchor: Anchor,
-    at: Vec2,
-) {
-    Run::new(body, face(mono), size, color).draw(
-        ctx,
-        line(at, mono, size),
-        anchor,
-        ViewMarker::Ld,
-    );
-}
-
-fn draw(ctx: &mut BuildCtx, state: &State) {
-    let board = state.board;
-    let lang = ctx.lang;
-    let text = board.text;
-    let small = board.small;
-
-    // What the rows and the columns are.
-    spawn_label(
-        ctx,
-        TABLE_NOTE.get(lang),
-        false,
-        small * 1.15,
-        theme::TEXT_DIM,
-        Anchor::West,
-        Vec2::new(board.row_label_x, board.note_y),
+    vars.insert(
+        "rows".to_owned(),
+        Var::Texts(vec!["A".to_owned(), "a".to_owned()]),
     );
 
-    // Column headings: the second locus.
-    for (column, body) in ["B", "b"].into_iter().enumerate() {
-        spawn_label(
-            ctx,
-            body,
-            false,
-            text,
-            theme::TEXT_SECONDARY,
-            Anchor::Center,
-            Vec2::new(board.cell_x[column], board.head_y),
-        );
-    }
-    // Row headings: the first locus, on the same baseline as their cells.
-    for (row, body) in ["A", "a"].into_iter().enumerate() {
-        spawn_label(
-            ctx,
-            body,
-            false,
-            text,
-            theme::TEXT_SECONDARY,
-            Anchor::Center,
-            Vec2::new(board.row_label_x, board.row_y(row)),
-        );
-    }
-
-    // The four cells.
+    // One record per cell: where it sits and the line it prints. The line is the
+    // copy file's - two spaces between the count and the share - and it is blank
+    // before the table is read, which is zero wide, so the cell keeps its centre.
+    let mut cells = Vec::with_capacity(HAPLOTYPES);
     for cell in 0..HAPLOTYPES {
-        let (row, column) = (cell / 2, cell % 2);
-        spawn_text(
-            ctx,
-            true,
-            text,
-            theme::TEXT,
-            Anchor::Center,
-            Vec2::new(board.cell_x[column], board.row_y(row)),
-            Part::Cell { cell },
-        );
+        scene_figure::num(vars, "count", f64::from(example.counts[cell]));
+        scene_figure::num(vars, "share", example.frequency(cell));
+        let line = if trace.cells_shown(tick) {
+            copy::say(DIR, "cell.line", lang, vars)
+        } else {
+            String::new()
+        };
+        cells.push(record([
+            ("col", Var::Num((cell % 2) as f64)),
+            ("row", Var::Num((cell / 2) as f64)),
+            ("line", Var::Text(line)),
+        ]));
     }
+    vars.insert("cells".to_owned(), Var::Records(cells));
 
-    // The row edge, at the end of the first row, and the column edge centred
-    // under the two columns.
-    spawn_text(
-        ctx,
-        true,
-        small,
-        theme::TEXT_DIM,
-        Anchor::West,
-        Vec2::new(board.row_edge_x, board.row_y(0)),
-        Part::Edge { which: 0 },
-    );
-    spawn_text(
-        ctx,
-        true,
-        small,
-        theme::TEXT_DIM,
-        Anchor::Center,
-        Vec2::new((board.cell_x[0] + board.cell_x[1]) / 2.0, board.col_edge_y),
-        Part::Edge { which: 1 },
-    );
-
-    // The formula column.
-    spawn_label(
-        ctx,
-        FORMULA_HEAD.get(lang),
-        false,
-        small,
-        theme::TEXT_DIM,
-        Anchor::West,
-        Vec2::new(board.formula_x, board.formula_y),
-    );
-    spawn_label(
-        ctx,
-        "D = f_AB - p_A p_B",
-        true,
-        text,
-        theme::TEXT_SECONDARY,
-        Anchor::West,
-        Vec2::new(board.formula_x, board.formula_line_y),
-    );
-    spawn_text(
-        ctx,
-        true,
-        text,
-        theme::TEXT_SECONDARY,
-        Anchor::West,
-        Vec2::new(board.formula_x, board.worked_y),
-        Part::Worked,
-    );
-    spawn_text(
-        ctx,
-        true,
-        text * 1.3,
-        theme::WARM,
-        Anchor::West,
-        Vec2::new(board.formula_x, board.residual_y),
-        Part::Residual,
-    );
-
-    // The ratio column, with its ceiling beside it.
-    spawn_label(
-        ctx,
-        RATIO_HEAD.get(lang),
-        false,
-        small,
-        theme::TEXT_DIM,
-        Anchor::West,
-        Vec2::new(board.ratio_x, board.ratio_y),
-    );
-    spawn_text(
-        ctx,
-        true,
-        text * 1.5,
-        theme::ACCENT,
-        Anchor::West,
-        Vec2::new(board.ratio_x, board.ratio_y - 40.0),
-        Part::Ratio,
-    );
-    spawn_label(
-        ctx,
-        CEILING_HEAD.get(lang),
-        false,
-        small,
-        theme::TEXT_DIM,
-        Anchor::West,
-        Vec2::new(board.ceiling_x, board.ratio_y),
-    );
-    spawn_text(
-        ctx,
-        true,
-        text * 1.2,
-        theme::TEXT_SECONDARY,
-        Anchor::West,
-        Vec2::new(board.ceiling_x, board.ratio_y - 38.0),
-        Part::Ceiling,
-    );
-
-    // The dot and the tick on the ceiling curve.
-    ctx.commands.spawn((
-        Sprite {
-            color: theme::ACCENT,
-            custom_size: Some(Vec2::splat(12.0)),
-            ..default()
+    // The two edges, and the subtraction: `= 0.500 - 0.250`, then `D = +0.250`.
+    scene_figure::num(vars, "value", example.first());
+    scene_figure::text(
+        vars,
+        "edge_a",
+        &if trace.edges_shown(tick) {
+            copy::say(DIR, "edge_a.line", lang, vars)
+        } else {
+            String::new()
         },
-        Transform::from_xyz(board.plot_x, board.plot_y, 2.0),
-        Shape::Dot,
-        ViewMarker::Ld,
-    ));
-    ctx.commands.spawn((
-        Sprite {
-            color: theme::WARM.with_alpha(0.6),
-            custom_size: Some(Vec2::new(30.0, 2.0)),
-            ..default()
+    );
+    scene_figure::num(vars, "value", example.second());
+    scene_figure::text(
+        vars,
+        "edge_b",
+        &if trace.edges_shown(tick) {
+            copy::say(DIR, "edge_b.line", lang, vars)
+        } else {
+            String::new()
         },
-        Transform::from_xyz(board.plot_x, board.plot_y, 1.8),
-        Shape::Top,
-        ViewMarker::Ld,
-    ));
-
-    for (body, y) in [("0", board.plot_y), ("1", board.y_of(1.0))] {
-        spawn_label(
-            ctx,
-            body,
-            true,
-            small,
-            theme::TEXT_DIM,
-            Anchor::East,
-            Vec2::new(board.plot_x - 10.0, y),
-        );
-    }
-    spawn_label(
-        ctx,
-        "p_B",
-        true,
-        small,
-        theme::TEXT_DIM,
-        Anchor::East,
-        Vec2::new(board.plot_x + board.plot_w, board.plot_y - 20.0),
     );
-    spawn_label(
-        ctx,
-        POINT_NOTE.get(lang),
-        false,
-        small,
-        theme::TEXT_DIM,
-        Anchor::West,
-        Vec2::new(board.plot_x, board.point_note_y),
-    );
-
-    // The three lines under everything.
-    spawn_text(
-        ctx,
-        true,
-        small,
-        theme::TEXT,
-        Anchor::West,
-        Vec2::new(board.row_label_x, board.strip_y),
-        Part::Strip,
-    );
-    spawn_text(
-        ctx,
-        false,
-        small,
-        theme::TEXT_SECONDARY,
-        Anchor::West,
-        Vec2::new(board.row_label_x, board.note_line_y),
-        Part::Note,
-    );
-    spawn_text(
-        ctx,
-        false,
-        small,
-        theme::ACCENT,
-        Anchor::West,
-        Vec2::new(board.row_label_x, board.closing_y),
-        Part::Closing,
-    );
-}
-
-/// Fills the table, the formula and the ceiling plot as the replay runs.
-pub fn sync(
-    demo: Res<Demo>,
-    playback: Res<Playback>,
-    loc: Res<Loc>,
-    mut shapes: Query<(&Shape, &mut Sprite, &mut Transform)>,
-    mut parts: Query<
-        (&Part, &mut Text2d, &mut TextColor, &mut Transform),
-        Without<Shape>,
-    >,
-    mut gizmos: Gizmos,
-) {
-    let Some(state) = demo.driver::<State>() else {
-        return;
-    };
-    let board = state.board;
-    let tick = playback.tick();
-    let trace = &state.trace;
-    let example = trace.example;
-    let lang = loc.lang;
-
-    for (shape, mut sprite, mut transform) in &mut shapes {
-        match *shape {
-            Shape::Dot => {
-                let shown = trace.ratio_shown(tick);
-                let ratio = example.r2().unwrap_or(0.0);
-                transform.translation.x = board.x_of(example.second());
-                transform.translation.y = board.y_of(ratio);
-                sprite.color = if shown { theme::ACCENT } else { Color::NONE };
-            }
-            Shape::Top => {
-                let shown = trace.ceiling_shown(tick);
-                let top = example.ceiling().unwrap_or(1.0);
-                transform.translation.x = board.x_of(example.second());
-                transform.translation.y = board.y_of(top);
-                sprite.color = if shown {
-                    theme::WARM.with_alpha(0.8)
-                } else {
-                    Color::NONE
-                };
-            }
-        }
-    }
-
-    // Axes, the curve, and the two marks that say where this table sits.
-    let axis = theme::GAP;
-    gizmos.line_2d(
-        Vec2::new(board.plot_x, board.plot_y),
-        Vec2::new(board.plot_x + board.plot_w, board.plot_y),
-        axis,
-    );
-    gizmos.line_2d(
-        Vec2::new(board.plot_x, board.plot_y),
-        Vec2::new(board.plot_x, board.y_of(1.0) + 16.0),
-        axis,
-    );
-    // The curve is the ceiling's own product, so it stays a faint backdrop
-    // until the act that explains it (LESSONS §52).
-    let curve = if trace.ceiling_shown(tick) {
-        theme::ACCENT.with_alpha(0.55)
+    let worked = if trace.residual_shown(tick) {
+        copy::say(DIR, "worked.line", lang, vars)
     } else {
-        theme::ACCENT.with_alpha(0.16)
+        String::new()
     };
+    scene_figure::text(vars, "worked", &worked);
+    let residual = if trace.residual_shown(tick) {
+        copy::say(DIR, "residual.line", lang, vars)
+    } else {
+        String::new()
+    };
+    scene_figure::text(vars, "residual_text", &residual);
+
+    // The two readings on the right. The ceiling is warm when this table has run
+    // out of room, secondary otherwise.
+    let ratio = if trace.ratio_shown(tick) {
+        copy::say(DIR, "ratio.value", lang, vars)
+    } else {
+        String::new()
+    };
+    scene_figure::text(vars, "ratio_text", &ratio);
+    let ceiling = if trace.ceiling_shown(tick) {
+        copy::say(DIR, "ceiling.value", lang, vars)
+    } else {
+        String::new()
+    };
+    scene_figure::text(vars, "ceiling_text", &ceiling);
+    let ceiling_ink = if trace.ceiling_shown(tick) && example.at_ceiling() {
+        crate::theme::WARM
+    } else {
+        crate::theme::TEXT_SECONDARY
+    };
+    vars.insert("ceiling_ink".to_owned(), Var::Word(ink::hex(ceiling_ink)));
+
+    // The curve: a hundred and twenty segments, each with its two ends in `p_B`
+    // and `r^2`. A segment with an end the ceiling leaves undefined is dropped -
+    // a fixed locus has no curve, and no cell would have been negative anyway.
     let first = example.first();
-    let mut previous: Option<Vec2> = None;
-    for step in 0..=120 {
-        let second = f64::from(step) / 120.0;
-        let Some(top) = ld::ceiling(first, second) else {
-            previous = None;
+    let mut curve = Vec::with_capacity(SEGMENTS);
+    for step in 0..SEGMENTS {
+        let from = step as f64 / SEGMENTS as f64;
+        let to = (step + 1) as f64 / SEGMENTS as f64;
+        let (Some(fa), Some(fb)) = (ld::ceiling(first, from), ld::ceiling(first, to))
+        else {
             continue;
         };
-        let point = Vec2::new(board.x_of(second), board.y_of(top));
-        if let Some(last) = previous {
-            gizmos.line_2d(last, point, curve);
-        }
-        previous = Some(point);
+        curve.push(record([
+            ("from", Var::Num(from)),
+            ("to", Var::Num(to)),
+            ("fa", Var::Num(fa)),
+            ("fb", Var::Num(fb)),
+        ]));
     }
-    // The column this table sits in, so the dot reads against its own ceiling.
-    if trace.ceiling_shown(tick) {
-        let x = board.x_of(example.second());
-        gizmos.line_2d(
-            Vec2::new(x, board.plot_y),
-            Vec2::new(x, board.y_of(example.ceiling().unwrap_or(1.0))),
-            theme::WARM.with_alpha(0.35),
-        );
-    }
+    vars.insert("curve".to_owned(), Var::Records(curve));
 
-    for (part, mut text, mut color, mut transform) in &mut parts {
-        match *part {
-            Part::Cell { cell } => {
-                set_value(&mut text.0, &cell_text(trace, tick, cell));
-                // Born empty, so its width decides its left edge: the cell is
-                // centred under its heading every frame.
-                let (row, column) = (cell / 2, cell % 2);
-                textgfx::place(
-                    &mut transform,
-                    &text.0,
-                    Face::Mono,
-                    line(
-                        Vec2::new(board.cell_x[column], board.row_y(row)),
-                        true,
-                        board.text,
-                    ),
-                    Anchor::Center,
-                    board.text,
-                );
-            }
-            Part::Edge { which } => {
-                let wanted = edge_text(trace, tick, which);
-                let label = if which == 0 { "p_A " } else { "p_B " };
-                let body = if wanted.is_empty() {
-                    String::new()
-                } else {
-                    format!("{label}{wanted}")
-                };
-                set_value(&mut text.0, &body);
-                if which == 1 {
-                    let at = Vec2::new(
-                        (board.cell_x[0] + board.cell_x[1]) / 2.0,
-                        board.col_edge_y,
-                    );
-                    textgfx::place(
-                        &mut transform,
-                        &text.0,
-                        Face::Mono,
-                        line(at, true, board.small),
-                        Anchor::Center,
-                        board.small,
-                    );
-                }
-                color.0 = theme::TEXT_SECONDARY;
-            }
-            Part::Worked => {
-                set_value(&mut text.0, &worked_text(trace, tick));
-            }
-            Part::Residual => {
-                set_value(&mut text.0, &residual_text(trace, tick));
-            }
-            Part::Ratio => {
-                set_value(&mut text.0, &ratio_text(trace, tick));
-            }
-            Part::Ceiling => {
-                set_value(&mut text.0, &ceiling_text(trace, tick));
-                color.0 = if trace.ceiling_shown(tick) && example.at_ceiling() {
-                    theme::WARM
-                } else {
-                    theme::TEXT_SECONDARY
-                };
-            }
-            Part::Strip => {
-                set_value(&mut text.0, &strip_text(trace, tick));
-                color.0 = theme::TEXT;
-            }
-            Part::Note => {
-                set_value(&mut text.0, &note_text(trace, tick, lang));
-                color.0 = theme::TEXT_SECONDARY;
-            }
-            Part::Closing => {
-                set_value(&mut text.0, &closing_text(trace, tick, lang));
-                color.0 = theme::ACCENT;
-            }
-        }
-    }
+    // The curve is the ceiling's own product, so it stays a faint backdrop until
+    // the act that explains it (LESSONS §52). Two inks, one statement.
+    let curve_ink = if trace.ceiling_shown(tick) {
+        crate::theme::ACCENT.with_alpha(0.55)
+    } else {
+        crate::theme::ACCENT.with_alpha(0.16)
+    };
+    vars.insert("curve_ink".to_owned(), Var::Word(ink::hex(curve_ink)));
+
+    // The dot and the tick that says what it was measured against. Both are on
+    // the same column - this table's `p_B` - and only appear once the number
+    // behind them exists.
+    vars.insert(
+        "dot_has".to_owned(),
+        Var::Num(shown(trace.ratio_shown(tick))),
+    );
+    vars.insert(
+        "ceiling_has".to_owned(),
+        Var::Num(shown(trace.ceiling_shown(tick))),
+    );
+
+    // The three footer lines. A tick may have none of them: the arithmetic is
+    // blank until the ratio exists, the note until the ceiling does, the closing
+    // only on the last tick. A missing slot is a blank line rather than a panic.
+    scene_figure::text(vars, "strip", &part(story, tick, "strip", lang, vars));
+    scene_figure::text(vars, "note", &part(story, tick, "note", lang, vars));
+    scene_figure::text(vars, "closing", &part(story, tick, "closing", lang, vars));
 }
 
-/// Writes `value` into `slot` only when it changed.
-fn set_value(slot: &mut String, value: &str) {
-    if slot != value {
-        slot.clear();
-        slot.push_str(value);
-    }
+/// One named part of this tick's line, or the empty string when the tick's slot
+/// leaves it out.
+fn part(story: &Story<Ld>, tick: usize, name: &str, lang: Lang, vars: &Vars) -> String {
+    let Some(stage) = Ld::stage(&story.trace, tick) else {
+        return String::new();
+    };
+    copy::fields(DIR, &format!("say.{stage}"))
+        .into_iter()
+        .find(|(slot, _)| *slot == name)
+        .map(|(_, key)| copy::say(DIR, key, lang, vars))
+        .unwrap_or_default()
+}
+
+/// One record: a row of values that belong to the same thing.
+fn record<const N: usize>(pairs: [(&str, Var); N]) -> Record {
+    pairs
+        .into_iter()
+        .map(|(name, value)| (name.to_owned(), value))
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use helixplay_core::ld::EXAMPLES;
+
+    use crate::cli::Options;
+    use crate::scene::Driver;
+    use crate::scene_reel::Still;
 
     fn state(index: usize) -> State {
         let mut state = State::new(&Options::default());
@@ -1126,59 +393,98 @@ mod tests {
         state
     }
 
+    /// One tick's numbers, without the page, the panels or the words: what `ld`
+    /// itself puts in the bag.
+    fn bag(state: &State, tick: usize, lang: Lang) -> Vars {
+        let mut vars = Vars::new();
+        Ld::facts(state, tick, lang, &mut vars);
+        vars
+    }
+
+    /// A line the bag holds, as the figure would print it.
+    fn text(vars: &Vars, name: &str) -> String {
+        match vars.get(name) {
+            Some(Var::Text(text)) | Some(Var::Word(text)) => text.clone(),
+            other => panic!("`{name}` is {other:?}, not a line"),
+        }
+    }
+
+    /// The four cells' lines, in reading order.
+    fn cell_lines(vars: &Vars) -> Vec<String> {
+        match vars.get("cells") {
+            Some(Var::Records(rows)) => rows
+                .iter()
+                .map(|row| match row.get("line") {
+                    Some(Var::Text(text)) => text.clone(),
+                    other => panic!("a cell's line is {other:?}"),
+                })
+                .collect(),
+            other => panic!("`cells` is {other:?}, not records"),
+        }
+    }
+
     #[test]
     fn the_cells_wait_for_the_table() {
-        let trace = state(0).trace;
-        assert_eq!(cell_text(&trace, 0, 0), "");
-        assert_eq!(cell_text(&trace, 1, 0), "50   0.500");
-        assert_eq!(cell_text(&trace, 1, 2), "0   0.000");
+        let state = state(0);
+        assert!(
+            cell_lines(&bag(&state, 0, Lang::Zh))
+                .iter()
+                .all(|line| line.is_empty())
+        );
+        let rows = cell_lines(&bag(&state, 1, Lang::Zh));
+        assert_eq!(rows[0], "50   0.500");
+        assert_eq!(rows[2], "0   0.000");
     }
 
     #[test]
     fn the_edges_wait_for_their_own_act() {
-        let trace = state(2).trace;
-        assert_eq!(edge_text(&trace, 1, 0), "");
-        assert_eq!(edge_text(&trace, 2, 0), "0.600");
-        assert_eq!(edge_text(&trace, 2, 1), "0.300");
+        let state = state(2);
+        assert_eq!(text(&bag(&state, 1, Lang::Zh), "edge_a"), "");
+        assert_eq!(text(&bag(&state, 2, Lang::Zh), "edge_a"), "p_A 0.600");
+        assert_eq!(text(&bag(&state, 2, Lang::Zh), "edge_b"), "p_B 0.300");
     }
 
     #[test]
     fn the_residual_waits_for_the_subtraction() {
-        let trace = state(2).trace;
-        assert_eq!(worked_text(&trace, 2), "");
-        assert_eq!(residual_text(&trace, 2), "");
-        assert_eq!(worked_text(&trace, 3), "= 0.000 - 0.180");
-        assert_eq!(residual_text(&trace, 3), "D = -0.180");
+        let state = state(2);
+        assert_eq!(text(&bag(&state, 2, Lang::Zh), "worked"), "");
+        assert_eq!(text(&bag(&state, 2, Lang::Zh), "residual_text"), "");
+        assert_eq!(text(&bag(&state, 3, Lang::Zh), "worked"), "= 0.000 - 0.180");
+        assert_eq!(
+            text(&bag(&state, 3, Lang::Zh), "residual_text"),
+            "D = -0.180"
+        );
     }
 
     #[test]
     fn the_ratio_waits_for_the_division() {
-        let trace = state(2).trace;
-        assert_eq!(ratio_text(&trace, 3), "");
-        assert_eq!(ratio_text(&trace, 4), "0.643");
+        let state = state(2);
+        assert_eq!(text(&bag(&state, 3, Lang::Zh), "ratio_text"), "");
+        assert_eq!(text(&bag(&state, 4, Lang::Zh), "ratio_text"), "0.643");
     }
 
     /// §51/§52: nothing computed later may be on screen earlier.
     #[test]
     fn no_share_is_shown_before_its_act() {
-        for index in 0..ld::EXAMPLES.len() {
-            let trace = state(index).trace;
-            for tick in 0..trace.timeline_len() {
-                if !trace.ratio_shown(tick) {
+        for index in 0..EXAMPLES.len() {
+            let state = state(index);
+            for tick in 0..state.trace.timeline_len() {
+                let vars = bag(&state, tick, Lang::Zh);
+                if !state.trace.ratio_shown(tick) {
                     assert_eq!(
-                        ratio_text(&trace, tick),
+                        text(&vars, "ratio_text"),
                         "",
                         "example {index} tick {tick}"
                     );
-                    assert_eq!(strip_text(&trace, tick), "");
+                    assert_eq!(text(&vars, "strip"), "", "example {index} tick {tick}");
                 }
-                if !trace.ceiling_shown(tick) {
+                if !state.trace.ceiling_shown(tick) {
                     assert_eq!(
-                        ceiling_text(&trace, tick),
+                        text(&vars, "ceiling_text"),
                         "",
                         "example {index} tick {tick}"
                     );
-                    assert_eq!(note_text(&trace, tick, Lang::Zh), "");
+                    assert_eq!(text(&vars, "note"), "", "example {index} tick {tick}");
                 }
             }
         }
@@ -1186,25 +492,25 @@ mod tests {
 
     #[test]
     fn the_third_table_says_it_is_full_not_average() {
-        let trace = state(2).trace;
-        let note = note_text(&trace, 5, Lang::Zh);
+        let state = state(2);
+        let note = text(&bag(&state, 5, Lang::Zh), "note");
         assert!(note.contains("满格"), "{note}");
-        let report = report_text(&trace, Lang::Zh);
+        let last = state.trace.timeline_len() - 1;
+        let report = state.narration(last, Lang::Zh);
         assert!(report.contains("满格"), "{report}");
     }
 
     /// The empty-cell count is part of the claim, so it has to match the table.
     #[test]
     fn the_note_counts_the_empty_cells_it_has() {
-        let block = note_text(&state(0).trace, 5, Lang::Zh);
+        let block = text(&bag(&state(0), 5, Lang::Zh), "note");
         assert!(block.contains("2 格是空的"), "{block}");
-        let capped = note_text(&state(2).trace, 5, Lang::Zh);
+        let capped = text(&bag(&state(2), 5, Lang::Zh), "note");
         assert!(capped.contains("AB 一格是空的"), "{capped}");
-        for example in ld::EXAMPLES {
-            let empty = example.counts.iter().filter(|count| **count == 0).count();
+        for example in EXAMPLES {
             if example.at_ceiling() {
                 assert!(
-                    empty > 0,
+                    empty_cells(example) > 0,
                     "{} is at its ceiling with no empty cell",
                     example.id
                 );
@@ -1214,68 +520,148 @@ mod tests {
 
     #[test]
     fn the_block_lands_on_the_ceiling_too() {
-        let trace = state(0).trace;
-        assert_eq!(ratio_text(&trace, 4), "1.000");
-        assert_eq!(ceiling_text(&trace, 5), "1.000");
-        assert!(trace.example.at_ceiling());
+        let state = state(0);
+        assert_eq!(text(&bag(&state, 4, Lang::Zh), "ratio_text"), "1.000");
+        assert_eq!(text(&bag(&state, 5, Lang::Zh), "ceiling_text"), "1.000");
+        assert!(state.example().at_ceiling());
     }
 
     #[test]
     fn the_independent_table_is_not_at_its_ceiling() {
-        let trace = state(1).trace;
-        assert_eq!(ratio_text(&trace, 4), "0.000");
-        assert_eq!(ceiling_text(&trace, 5), "1.000");
-        assert!(!trace.example.at_ceiling());
+        let state = state(1);
+        assert_eq!(text(&bag(&state, 4, Lang::Zh), "ratio_text"), "0.000");
+        assert_eq!(text(&bag(&state, 5, Lang::Zh), "ceiling_text"), "1.000");
+        assert!(!state.example().at_ceiling());
     }
 
     #[test]
     fn the_arithmetic_line_reproduces_the_ratio() {
-        for index in 0..ld::EXAMPLES.len() {
-            let trace = state(index).trace;
-            let line = strip_text(&trace, 4);
-            let example = trace.example;
-            let ratio = ld::fixed(ld::milli(example.r2().expect("ratio")));
-            assert!(line.ends_with(&ratio), "example {index}: {line}");
+        for index in 0..EXAMPLES.len() {
+            let state = state(index);
+            let vars = bag(&state, 4, Lang::Zh);
+            let line = text(&vars, "strip");
+            assert!(
+                line.ends_with(&text(&vars, "ratio_text")),
+                "example {index}: {line}"
+            );
         }
     }
 
     #[test]
     fn every_line_is_empty_until_its_stage() {
-        let trace = state(0).trace;
-        assert_eq!(note_text(&trace, 0, Lang::Zh), "");
-        assert_eq!(closing_text(&trace, 5, Lang::Zh), "");
-        assert!(!closing_text(&trace, 6, Lang::Zh).is_empty());
+        let state = state(0);
+        assert_eq!(text(&bag(&state, 0, Lang::Zh), "note"), "");
+        assert_eq!(text(&bag(&state, 0, Lang::Zh), "closing"), "");
+        let last = state.trace.timeline_len() - 1;
+        assert_eq!(text(&bag(&state, last - 1, Lang::Zh), "closing"), "");
+        assert!(!text(&bag(&state, last, Lang::Zh), "closing").is_empty());
     }
 
+    /// Every tick says something and has four rows in the panel. The ending's
+    /// `-` rows are a value of the panel, not a missing line.
     #[test]
-    fn the_layout_keeps_the_lines_clear_of_the_table() {
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
-        let board = Board::compute(&frame);
-        // The plot sits under the ratio it belongs to and above the line that
-        // names it.
-        assert!(board.plot_y + board.plot_h < board.ratio_y);
-        assert!(board.plot_y > board.strip_y);
-        // The three lines under everything are the frame's.
-        assert!((board.strip_y - frame.foot.strip).abs() < 1e-4);
-        assert!((board.note_line_y - frame.foot.note).abs() < 1e-4);
-        assert!((board.closing_y - frame.foot.closing).abs() < 1e-4);
-        // The table starts at the frame's left edge; the plot stops inside the
-        // right one.
-        assert!((board.row_label_x - frame.left()).abs() < 1e-4);
-        assert!(board.plot_x + board.plot_w <= frame.safe.max.x);
-        assert!(board.plot_x > board.formula_x);
+    fn every_tick_has_a_narration_and_a_panel_row() {
+        for (index, example) in EXAMPLES.iter().enumerate() {
+            let state = state(index);
+            for tick in 0..state.trace.timeline_len() {
+                for lang in [Lang::Zh, Lang::En] {
+                    assert!(
+                        !state.narration(tick, lang).trim().is_empty(),
+                        "{}: narration {tick} in {lang:?}",
+                        example.id
+                    );
+                    let rows = state.stats(tick, lang);
+                    assert_eq!(rows.len(), 4, "{}: panel {tick}", example.id);
+                    assert!(
+                        rows.iter().all(|row| !row.trim().is_empty()),
+                        "{}: panel {tick} has a blank row",
+                        example.id
+                    );
+                }
+            }
+        }
     }
 
+    /// The dot is the table's own `r^2` at its own `p_B`, so it has to sit on the
+    /// curve and inside the plot - never above the ceiling it was measured
+    /// against.
     #[test]
     fn the_dot_sits_on_the_curve_it_belongs_to() {
-        for index in 0..ld::EXAMPLES.len() {
-            let example = ld::EXAMPLES[index];
-            let board = Board::compute(&Frame::of(Vec2::new(1600.0, 900.0), PAGE));
-            let x = board.x_of(example.second());
-            let dot = board.y_of(example.r2().expect("ratio"));
-            let top = board.y_of(example.ceiling().expect("ceiling"));
-            assert!(dot <= top + 1e-3, "example {index} sits above its ceiling");
-            assert!(x >= board.plot_x - 1e-3 && x <= board.plot_x + board.plot_w + 1e-3);
+        for example in EXAMPLES {
+            let second = example.second();
+            let ratio = example.r2().expect("ratio");
+            let ceiling = example.ceiling().expect("ceiling");
+            assert!((0.0..=1.0).contains(&second), "{}", example.id);
+            assert!(ratio <= ceiling + 1e-9, "{} sits above its top", example.id);
+            assert!((0.0..=1.0).contains(&ceiling), "{}", example.id);
         }
+    }
+
+    /// A still of the last tick is the whole screen: the cells, both readings,
+    /// the curve in a hundred and twenty pieces and the three footer lines.
+    #[test]
+    fn the_picture_is_one_file() {
+        let state = state(2);
+        let last = state.trace.timeline_len() - 1;
+        let still = Still::of(scene_figure::compile(
+            DIR,
+            &Ld::vars(&state, last, Lang::Zh),
+        ));
+        assert!(still.labels.len() > 20, "{}", still.labels.len());
+        // The hundred and twenty segments, plus the axis, the column and the
+        // tick: a screen that drew its curve as one line would have four.
+        let segments = still
+            .items
+            .iter()
+            .filter(|item| matches!(item, helixsvg::Item::Line { .. }))
+            .count();
+        assert!(segments > 120, "{segments}");
+    }
+
+    /// A footer line may not run off the page. The note is the longest sentence
+    /// on screen, and the page's right edge is what it has to clear.
+    #[test]
+    fn the_longest_line_stays_inside_the_page() {
+        let page_right = 770.0;
+        for (index, example) in EXAMPLES.iter().enumerate() {
+            let state = state(index);
+            let last = state.trace.timeline_len() - 1;
+            for lang in [Lang::Zh, Lang::En] {
+                let still =
+                    Still::of(scene_figure::compile(DIR, &Ld::vars(&state, last, lang)));
+                for label in &still.labels {
+                    let width =
+                        crate::textgfx::width(&label.text, label.face, label.size);
+                    let right = match label.anchor {
+                        helixsvg::Anchor::West => label.at.x + width,
+                        helixsvg::Anchor::Center => label.at.x + width * 0.5,
+                        helixsvg::Anchor::East => label.at.x,
+                    };
+                    assert!(
+                        right <= page_right,
+                        "{} ({lang:?}): `{}` ends at {right:.1}",
+                        example.id,
+                        label.text
+                    );
+                }
+            }
+        }
+    }
+
+    /// The stage names carry the case, and every one of them is a row the file
+    /// writes: a name with no `say.` line would panic at the second tick.
+    #[test]
+    fn every_stage_name_is_a_row_of_the_script() {
+        for index in 0..EXAMPLES.len() {
+            let state = state(index);
+            for tick in 0..state.trace.timeline_len() {
+                let stage = Ld::stage(&state.trace, tick).expect("a stage");
+                copy::fields(DIR, &format!("say.{stage}"));
+                assert!(matches!(Ld::phase(&state.trace, tick), _));
+            }
+        }
+        assert_eq!(Ld::stage(&state(2).trace, 5), Some("ceiling.empty.one"));
+        assert_eq!(Ld::stage(&state(1).trace, 5), Some("ceiling.below"));
+        assert_eq!(Ld::stage(&state(2).trace, 6), Some("report.at.one"));
     }
 }

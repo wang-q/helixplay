@@ -24,7 +24,8 @@
 //! the scenes appear in the gallery.
 
 use helixplay_core::{
-    align, blosum, change, digest, dnds, evalue, fdr, frames, fst, hwe, lambda, phred,
+    align, blosum, change, digest, dnds, evalue, fdr, frames, fst, hwe, lambda, ld,
+    phred,
 };
 
 use crate::copy;
@@ -260,6 +261,26 @@ impl Specimen for hwe::Example {
     }
 }
 
+impl Specimen for &'static ld::Example {
+    fn all() -> &'static [Self] {
+        &ld::EXAMPLES
+    }
+
+    fn id(&self) -> &'static str {
+        self.id
+    }
+
+    /// A specimen here is four cells; what it is called is prose, so the name
+    /// is `example.<id>` in the copy file.
+    fn zh(&self) -> &'static str {
+        copy::case("ld", "example", self.id, Lang::Zh)
+    }
+
+    fn en(&self) -> &'static str {
+        copy::case("ld", "example", self.id, Lang::En)
+    }
+}
+
 impl Specimen for &'static lambda::Example {
     fn all() -> &'static [Self] {
         &lambda::EXAMPLES
@@ -340,6 +361,7 @@ mod tests {
         every_specimen_names_itself::<&'static fst::Example>(&mut ids);
         every_specimen_names_itself::<hwe::Example>(&mut ids);
         every_specimen_names_itself::<&'static lambda::Example>(&mut ids);
+        every_specimen_names_itself::<&'static ld::Example>(&mut ids);
         every_specimen_names_itself::<&'static phred::Example>(&mut ids);
     }
 }

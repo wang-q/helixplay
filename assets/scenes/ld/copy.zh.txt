@@ -1,0 +1,107 @@
+# 连锁不平衡 —— 场景文案（中文）
+#
+# 一行一个键：`键: 文本`；`#` 开头是注释，空行忽略。`handout.N` 是讲义的段落，
+# 按编号顺序显示。键必须与 copy.en.txt 一一对应（`cargo test` 会比对）。
+# 改完文案跑一次 `py -3 tools/make_font_subset.py`：内嵌字体是从这里取字的。
+#
+# 句子里的洞是 `{name}`（两位小数）、`{name:0}`（整数）、`{name:.3}`（三位、留尾
+# 零，份额的写法）、`{name:signed}`（三位且符号常在：`+0.250`）。这一屏的份额全
+# 是千分位，D 与它的上下界还带符号。
+#
+# 一句话要嵌一段话时，那一段也是这里的一行（`nar.*` 引用 `question.*`）——句子
+# 不嵌句子，句子引用句子。
+
+name: 连锁不平衡
+subtitle: 连锁不平衡 · r² 的上限
+tagline: 上限由频率定，不由连锁定
+
+handout.1: 连锁不平衡这一名称两端都容易误解：检出它既不说明两个位点在一条染色体上，也不说明群体不处于平衡。它只说明四种单倍型的频率不按各自频率之积分布。
+handout.2: 偏离量记为 D。D 随等位频率变化，故再除以两个位点频率的方差并开方，得 r，即两列 0/1 数据的相关系数。
+handout.3: r² 到不了 1，除非两个位点频率相等或互补；否则四格会在相关系数到顶前就不够分。第三个样例 AB 格为空，D 已到上限，r² 仍只有 0.643——那是该频率下的满分。
+
+# ═══ 图里的静态字。带空格的两句（`table_note` / `formula`）走 `Var::Text`，
+# 其余是裸词，图里写 `$copy:<键>`。
+table_note: 行 位点一 · 列 位点二
+formula_head: 差出来的那一点
+formula: D = f_AB - p_A p_B
+ratio_head: r²
+ceiling_head: 上限
+point_note: 四格落在哪
+axis_x: p_B
+
+# ═══ 读数的写法。格子是一对（数、份额），边缘是一行，算式是一行。
+cell.line: {count:0}   {share:.3}
+edge_a.line: p_A {value:.3}
+edge_b.line: p_B {value:.3}
+worked.line: = {both:.3} - {expected:.3}
+residual.line: D = {residual:signed}
+ratio.value: {ratio:.3}
+ceiling.value: {ceiling:.3}
+
+# ═══ 底下的算式：四项方差做分母，四位数是为了看不出"约掉了"。
+strip.line: r^2 = D^2 / (p_A q_A p_B q_B) = {square:.4} / {product:.4} = {ratio:.3}
+
+# ═══ 上限那一块的注：先说空格，再说顶在哪儿。
+note.at.none: 没有一格是空的，D 只能到 {bound:signed}，r² 也只能到 {ceiling:.3}——{ratio:.3} 已经是满格。
+note.at.one: AB 一格是空的，D 只能到 {bound:signed}，r² 也只能到 {ceiling:.3}——{ratio:.3} 已经是满格。
+note.at.many: {empty:0} 格是空的，D 只能到 {bound:signed}，r² 也只能到 {ceiling:.3}——{ratio:.3} 已经是满格。
+note.below: 这个频率组合的顶是 {ceiling:.3}，这一页只走到 {ratio:.3}。
+
+report.at: D 到顶不代表 r² 到顶：频率一错开，满格就落在 1 下面。
+report.below: r² 小不代表没关系：先看这个频率组合能到多高，再谈强弱。
+
+closing.at: 所以别拿它跟别的频率组合直接比：先换算到各自的上限。
+closing.below: 这个小数只回答一半问题，另一半是：那个位置的上限是多少。
+
+# ═══ 每拍说的话。`nar` 是旁白，`stat` 是统计面板的那张表，两者每拍都有；
+# `strip` / `note` / `closing` 三行页脚是"这一拍有才有"，缺的槽位由场景补空串
+# （空串零宽，左边界不动），图里直接印 `$strip` / `$note` / `$closing`。
+#
+# 阶段名带情形：上限那一幕的注按空格数与"是否到顶"分四句，报告与收束各两句。
+# `stage.phase` 再把十一个情形折回四个相位。
+say.ask: nar=nar.ask | stat=stat.rows.bare
+say.table: nar=nar.table | stat=stat.rows.bare
+say.edges: nar=nar.edges | stat=stat.rows.bare
+say.residual: nar=nar.residual | stat=stat.rows.throughResidual
+say.ratio: nar=nar.ratio | strip=strip.line | stat=stat.rows.throughRatio
+say.ceiling.empty.none: nar=nar.ceiling | strip=strip.line | note=note.at.none | stat=stat.rows
+say.ceiling.empty.one: nar=nar.ceiling | strip=strip.line | note=note.at.one | stat=stat.rows
+say.ceiling.empty.many: nar=nar.ceiling | strip=strip.line | note=note.at.many | stat=stat.rows
+say.ceiling.below: nar=nar.ceiling | strip=strip.line | note=note.below | stat=stat.rows
+say.report.at.none: nar=report.at | strip=strip.line | note=note.at.none | closing=closing.at | stat=stat.rows
+say.report.at.one: nar=report.at | strip=strip.line | note=note.at.one | closing=closing.at | stat=stat.rows
+say.report.at.many: nar=report.at | strip=strip.line | note=note.at.many | closing=closing.at | stat=stat.rows
+say.report.below: nar=report.below | strip=strip.line | note=note.below | closing=closing.below | stat=stat.rows
+
+stage.phase: ask=test | table=count | edges=ratio | residual=ratio | ratio=classify | ceiling.empty.none=classify | ceiling.empty.one=classify | ceiling.empty.many=classify | ceiling.below=classify | report.at.none=test | report.at.one=test | report.at.many=test | report.below=test
+
+# ═══ 旁白：每拍那一句。
+nar.ask: {question}
+nar.table: 100 条单倍型落进四格：AB {both:.3}，Ab {firstOnly:.3}，aB {secondOnly:.3}，ab {neither:.3}。一格一个数，这就是全部输入。
+nar.edges: 边缘频率：位点一 {first:.3}，位点二 {second:.3}。两个数各自只用到两格。
+nar.residual: 如果两个位点互不相干，AB 该有 {expected:.3}；实际 {both:.3}，差 {residual:signed}。
+nar.ratio: D 随频率变，除以两个位点各自的方差，r² = {ratio:.3}——它是两列 0/1 数据的相关系数平方。
+nar.ceiling: 但这个频率组合能到多高？四格不能为负，顶就是 {ceiling:.3}。
+
+# ═══ 统计面板四行，四种情形各写一张表。`-` 是这一拍还没有那个数。
+stat.rows: stat.freq.line | stat.residual.line | stat.ratio.line | stat.ceiling.line
+stat.rows.throughRatio: stat.freq.line | stat.residual.line | stat.ratio.line | stat.ceiling.blank
+stat.rows.throughResidual: stat.freq.line | stat.residual.line | stat.ratio.blank | stat.ceiling.blank
+stat.rows.bare: stat.freq.line | stat.residual.blank | stat.ratio.blank | stat.ceiling.blank
+
+stat.freq.line: p_A / p_B {first:.3} / {second:.3}
+stat.residual.line: D {residual:signed}
+stat.residual.blank: D -
+stat.ratio.line: r² {ratio:.3}
+stat.ratio.blank: r² -
+stat.ceiling.line: 上限 {ceiling:.3}
+stat.ceiling.blank: 上限 -
+
+# ═══ 样例：问句与名字。键是 `--example` 的 id。
+example.ld-block: 一个块
+example.ld-mixed: 各自独立
+example.ld-capped: 一个格是空的
+
+question.ld-block: 两个位点永远一起出现，是不是说明它们挨得很近？
+question.ld-mixed: 四格正好等于乘积，是不是说明它们在不同染色体上？
+question.ld-capped: AB 一条都没有，D 已经到顶，r² 为什么只有 0.64？

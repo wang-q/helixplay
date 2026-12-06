@@ -1380,7 +1380,7 @@ pub fn spell(value: f64, digits: usize) -> String {
 /// 写在场景里（`fdr::show_p`、`evalue::scientific`、`spectrum::compact`、
 /// `evalue::size`、`codon::trimmed`）——它们不是内容，是"这个数印成什么样"的
 /// 规则，所以归语言（`docs/LESSONS.md` §179、§181）。
-pub const FORMATS: &str = "p/sci/si/bases/plain/num";
+pub const FORMATS: &str = "p/sci/si/bases/plain/num/signed";
 
 /// 一个数按 `format=` 说的印法写出来。
 ///
@@ -1399,6 +1399,9 @@ pub const FORMATS: &str = "p/sci/si/bases/plain/num";
 /// - `num`：和 `plain` 同一件事，四位：一张表按概率加权相加出来的分数
 ///   （`0.0625`、`-0.5`、`0`）。两位会把这个数印成 `0.06`，而 `spell` 会把
 ///   整整一格（`-1`）印成 `-1.0`——它是量出来的，不是仪表读数。
+/// - `signed`：三位，**符号常在**：`+0.250`、`-0.180`、`+0.000`。`ld` 的 D 与
+///   它那个上下界用它：那个数"往哪边差"是它的一半意思，三位是份额的写法
+///   （`decimals=3` 的正数没有加号，负号只在负的时候出现）。
 pub fn printed(value: f64, form: &str) -> String {
     match form {
         "p" => {
@@ -1439,6 +1442,13 @@ pub fn printed(value: f64, form: &str) -> String {
             } else {
                 trimmed.to_owned()
             }
+        }
+        "signed" => {
+            if !value.is_finite() {
+                return number(value);
+            }
+            let sign = if value < 0.0 { '-' } else { '+' };
+            format!("{sign}{:.3}", value.abs())
         }
         "sci" => {
             if !value.is_finite() || value <= 0.0 {
@@ -2001,6 +2011,16 @@ mod tests {
         // 印法名与位数的位置是同一个，写错一个要说清楚两种都收。
         let wrong = interpolate("{p:percent}", &bag).expect_err("no such form");
         assert!(wrong.contains("印法"), "{wrong}");
+    }
+
+    /// 一句话里的数也有两种读法：`{x:2}` 是最多两位（0.5 印 `0.5`），
+    /// `{x:.2}` 是就两位（0.5 印 `0.50`）。账本那句与表盘那一列用同一个说法。
+    /// 句子里的差额：`{d:signed}` 与图里的 `format=signed` 同一个出口。
+    #[test]
+    fn a_hole_can_keep_its_sign() {
+        let bag = vars(&[("d", Var::Num(-0.18)), ("z", Var::Num(0.0))]);
+        assert_eq!(interpolate("D = {d:signed}", &bag).unwrap(), "D = -0.180");
+        assert_eq!(interpolate("D = {z:signed}", &bag).unwrap(), "D = +0.000");
     }
 
     /// 一句话里的数也有两种读法：`{x:2}` 是最多两位（0.5 印 `0.5`），

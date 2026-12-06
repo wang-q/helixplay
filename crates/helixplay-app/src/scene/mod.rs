@@ -1106,7 +1106,6 @@ impl Plugin for ViewPlugin {
                 coalescent::sync.run_if(in_coalescent),
                 likelihood::sync.run_if(in_likelihood),
                 linkage::sync.run_if(in_linkage),
-                ld::sync.run_if(in_ld),
             )
                 .in_set(Frame::Paint),
         );
@@ -1377,11 +1376,6 @@ fn in_likelihood(demo: Res<Demo>) -> bool {
 /// True while the chromosome and its gametes are open.
 fn in_linkage(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Linkage
-}
-
-/// True while the haplotype table and the ceiling plot are open.
-fn in_ld(demo: Res<Demo>) -> bool {
-    demo.scene() == Scene::Ld
 }
 
 /// Loads the embedded subset font once.

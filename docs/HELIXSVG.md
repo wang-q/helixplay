@@ -189,7 +189,7 @@ text ($page_left, $row_y) $loci:name decimals=0 pad=2 prefix="L" size=$small mon
 | `prefix=` | 数前面那一截：`"+"`、行号的 `"L"` |
 | `format=` | **这个数属于哪一类量**：`p`（p 值）、`sci`（期望次数）、`si`（计数）、`bases`（碱基数）、`plain`（卡片上的测量值）。它自己定小数位，所以与 `decimals=` 同写是错 |
 
-`format=` 与前三者不同：它不收"几位"，收"什么量"。六种印法原来各写在场景里一遍
+`format=` 与前三者不同：它不收"几位"，收"什么量"。七种印法原来各写在场景里一遍
 （`fdr::show_p`、`evalue::scientific`、`spectrum::compact`、`evalue::size`、`codon::trimmed`），
 同一条规则在图与文案里各有一个出口就会漂，所以归语言（`LESSONS.md` §179、§181）：
 
@@ -201,6 +201,7 @@ text ($page_left, $row_y) $loci:name decimals=0 pad=2 prefix="L" size=$small mon
 | `bases` | Mb / Gb / Tb，整数不带 `.0` | `800 Mb`、`3 Gb`、`1.5 Tb` |
 | `plain` | 两位去尾零，整数不带点 | `6`、`32.5`、`0.2` |
 | `num` | 四位去尾零，整数不带点 —— 量出来的小数（加权相加的和、期望分数） | `0.0625`、`-0.5`、`-1`、`0` |
+| `signed` | 三位，符号常在 —— 差额（D 与它的上下界） | `+0.250`、`-0.180`、`+0.000` |
 
 **这三个键在值是字的时候也照样消费掉**，只是不起作用：同一行在这个样例里是数、在下个样例
 里是空串（那个位点还没数到），写这一句的人不该为两种情形写两条语句。字与数都写是错；
