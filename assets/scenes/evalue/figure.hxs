@@ -2,12 +2,12 @@
 //
 // 全屏一张图，连版面都是这张图算的。`let` 把页的槽位化成画面（`$page_left` /
 // `$page_right` / `$page_top` / `$page_bottom` 来自 `scene_figure::page`），柱子是一列
-// 记录（`$bars:ratio` 与 `$bars:fill`），场景交上来的没有一个坐标：字体度量、这一读的
-// 柱高与颜色、几个数，就是全部。
+// 记录（`$bars:hits` 是这一列的期望次数，`$bars:fill` 是它的颜色），场景交上来的
+// 没有一个坐标：字体度量、每一列的原始数、几个常数，就是全部。
 //
-// 对数留在场景：柱高是 E 值在轴上的位置，语言没有对数，所以 `$bars:ratio` 是 0..1。
-// 轴的两端也只有一处——`$log_min` 与 `$log_span` 就是场景算那个比例时用的两个数，
-// 每一级的 y 由它们算出来，键与标签写在同一行上，改一端不会只改一半。
+// 对数也在这里：柱高是 E 值在轴上的位置，`( log10(hits) - $log_min ) / $log_span`
+// 是一句话（LESSONS §180）。轴的两端只有一处——`$log_min` 与 `$log_span` 既是每
+// 一级的 y，也是柱高与显著线的位置，改一端不会只改一半。
 //
 // Three layers, back to front: the frame under the bars, the bars, then the two
 // rules and the label over them. A rule that judged the bars from behind them
@@ -43,7 +43,9 @@ let rule_l = $( $left - 12 );
 let rule_r = $( $right + 12 );
 let plot_top = $( $base + $height );
 let mark_x = $( $left + $column * ( $score - $first ) / $bin );
-let cut_y = $( $base + $height * $cut_ratio );
+// 轴底那一级：比它更小的 E 值贴在最下面，不跑到轴外。它由 `$log_min` 推出来。
+let log_floor = $( exp( $log_min * ln( 10 ) ) );
+let cut_y = $( $base + $height * clamp( ( log10( $cut ) - $log_min ) / $log_span, 0, 1 ) );
 let cut_x = $( $right - 4 );
 let cut_line = $( $cut_y + 0.55 * $text - $ui_half * $text );
 // 一根柱一条记录，柱心按列号走：`$i` 从 1 起，所以第一列是 `left + column / 2`。
@@ -102,12 +104,13 @@ text ($cut_x, $cut_line) $cut_label anchor=e size=$text color=warm;
 
 layer 1;
 
-// One bar per column: one record per bar carries how high it goes on the axis
+// One bar per column: one record per bar carries the expectation it stands for
 // and which colour it takes, so twenty bars are one statement and the scene has
 // one loop. Grey where chance also reaches, blue where it does not — the
 // boundary between them is the score this library demands, and watching it walk
-// right is the dial's whole point.
-rect ($( $col_x - 0.5 * $bar ), $base) ($( $col_x + 0.5 * $bar ), $( $base + max( $height * $bars:ratio, 0.6 ) )) fill=$bars:fill;
+// right is the dial's whole point. How high a bar goes is the log here.
+let bar_y = $( $base + max( $height * clamp( ( log10( max( $bars:hits, $log_floor ) ) - $log_min ) / $log_span, 0, 1 ), 0.6 ) ) for $bars;
+rect ($( $col_x - 0.5 * $bar ), $base) ($( $col_x + 0.5 * $bar ), $bar_y) fill=$bars:fill;
 
 layer 2;
 

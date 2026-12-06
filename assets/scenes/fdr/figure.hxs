@@ -2,17 +2,18 @@
 //
 // The file owns the whole picture. `let` turns the page's slots into a row
 // pitch, an axis and three baselines; the scene hands over the batch — which
-// test sits at which rank, where its p lands on the axis as a fraction, what
-// ink the row is drawn in — and no coordinate at all (LESSONS §167).
+// test sits at which rank, what p it carries, what ink the row is drawn in —
+// and no coordinate at all (LESSONS §167).
 //
 // Order is the picture's: the two bands sit under everything (the kept block is
 // the area the list covers, the cursor band is the row being tried), then the
 // two flat cutoffs, then the rising line, then the dots on the axis, then the
 // words. A still is drawn in source order, so nothing needs a depth.
 //
-// The axis is logarithmic, and logarithms are arithmetic the language does not
-// do: the scene hands each p already mapped to `0..1` across the axis, and the
-// file only multiplies by the axis width (the `spectrum` precedent).
+// The axis is logarithmic, and the logarithm is here rather than in the scene:
+// a p arrives as itself, and `( log10(p) - log_min ) / log_span` is where it
+// sits between the axis's two ends (LESSONS §180). The only thing clamped is
+// the floor — a p smaller than the axis can show stands on its left end.
 
 // ═══ 版面：页的槽位化成行距、轴与三条基线。
 let left = $page_left;
@@ -35,14 +36,25 @@ let p_x = $( $plot_left - 16 );
 let plot_right = $( $truth_x - 96 );
 let plot_w = $( $plot_right - $plot_left );
 
+// 轴底那一级：比它更小的 p 贴在最左边，不跑到轴外。它由 `$log_min` 推出来，
+// 不是另一个数（`exp` 是"十的幂"的通用写法）。
+let log_floor = $( exp( $log_min * ln( 10 ) ) );
+
 // 一行的中线与基线：二十行一条语句复制，`$i` 从 1 起。四个字号共用一条基线，
 // 所以减的是 em 的 `$mono_half` 乘字号（字体的数，见 HELIXSVG §2.12）。
 let row_y = $( $top_y - ( $i - 1 ) * $row_gap ) for $count;
 let row_line = $( $top_y - ( $i - 1 ) * $row_gap - $mono_half * $text ) for $count;
 
-// 两条现成门槛的横坐标：场景交的是"在这一根轴上的位置"，0 是左端。
-let flat_x = $( $plot_left + $flat_at * $plot_w );
-let rate_x = $( $plot_left + $rate_at * $plot_w );
+// 两条现成门槛的横坐标：同一个对数，只是数不同。
+let flat_x = $( $plot_left + ( log10( clamp( $flat, $log_floor, 1 ) ) - $log_min ) / $log_span * $plot_w );
+let rate_x = $( $plot_left + ( log10( clamp( $rate, $log_floor, 1 ) ) - $log_min ) / $log_span * $plot_w );
+
+// 二十个点各自的横坐标，与门槛同一根轴。
+let dot = $( ( log10( clamp( $rows:p, $log_floor, 1 ) ) - $log_min ) / $log_span * $plot_w ) for $rows;
+
+// 斜线每一段的两端：第 k 名与第 k+1 名的门槛，各落在轴上。
+let rx1 = $( ( log10( clamp( $risers:c1, $log_floor, 1 ) ) - $log_min ) / $log_span * $plot_w ) for $risers;
+let rx2 = $( ( log10( clamp( $risers:c2, $log_floor, 1 ) ) - $log_min ) / $log_span * $plot_w ) for $risers;
 
 // 覆盖名单的那块底、正在试的那一行：带宽与两块的上下沿。
 let band_w = $( $plot_w + 28 );
@@ -52,8 +64,8 @@ let kept_y = $( $top_y - max( $kept - 1, 0 ) * $row_gap / 2 );
 let cursor_y = $( $top_y - max( $cursor - 1, 0 ) * $row_gap );
 
 // 横轴的十倍刻度：$i 从 1 起，1e-3、1e-2、1e-1、1e0；1e-4 贴着 p 那一列另写。
-let decade_x = $( $plot_left + $i / 4 * $plot_w ) for 4;
-let decade_no = $( $i - 4 ) for 4;
+let decade_x = $( $plot_left + $i / $log_span * $plot_w ) for 4;
+let decade_no = $( $log_min + $i ) for 4;
 
 // ═══ 背后两块：收下的那一批、正在试的那一行。
 // 名单为空时高是零、不透明度是 0，语言没有条件，"不画"就是这样写的。
@@ -72,14 +84,14 @@ line ($rate_x, $( $row_y - $row_gap * 0.26 )) ($rate_x, $( $row_y + $row_gap * 0
      stroke=miss width=1.6;
 
 // ═══ 斜线：第 k 名跟 k*0.05/20 比，一小段一小段从平线长到 0.05。
-line ($( $plot_left + $risers:x1 * $plot_w ), $( $top_y - ( $risers:r1 - 1 ) * $row_gap ))
-     ($( $plot_left + $risers:x2 * $plot_w ), $( $top_y - ( $risers:r2 - 1 ) * $row_gap ))
+line ($( $plot_left + $rx1 ), $( $top_y - ( $risers:r1 - 1 ) * $row_gap ))
+     ($( $plot_left + $rx2 ), $( $top_y - ( $risers:r2 - 1 ) * $row_gap ))
      stroke=accent width=1.8 cap=round;
 
 // ═══ 二十个点：一行一个，落在它自己的 p 上，颜色由这一拍的状态定。
-rect ($( $plot_left + $rows:dot * $plot_w - 4 ),
+rect ($( $plot_left + $dot - 4 ),
       $( $top_y - ( $rows:rank - 1 ) * $row_gap - 4 ))
-     ($( $plot_left + $rows:dot * $plot_w + 4 ),
+     ($( $plot_left + $dot + 4 ),
       $( $top_y - ( $rows:rank - 1 ) * $row_gap + 4 ))
      fill=$rows:dot_ink;
 
@@ -94,14 +106,15 @@ text ($truth_x, $head_line) $copy:truth_head anchor=c size=$small color=text_dim
 text ($plot_left, $head_line) $log_min mono anchor=w size=$small color=text_dim@0.8 prefix="1e" decimals=0;
 text ($decade_x, $head_line) $decade_no mono anchor=c size=$small color=text_dim@0.8 prefix="1e" decimals=0;
 
-// 两条门槛的数写在刻度上面一行，各自与自己的竖线对齐。
-text ($flat_x, $cutoff_line) $flat mono anchor=c size=$small color=warm;
-text ($rate_x, $cutoff_line) $rate mono anchor=c size=$small color=miss;
+// 两条门槛的数写在刻度上面一行，各自与自己的竖线对齐。p 值一律四位、去尾零，
+// 小于一万分之一走指数——`format=p` 是这条规则唯一的一处。
+text ($flat_x, $cutoff_line) $flat mono anchor=c size=$small color=warm format=p;
+text ($rate_x, $cutoff_line) $rate mono anchor=c size=$small color=miss format=p;
 
 // ═══ 二十行：名次、检验、p、真假，四列共用一条基线。
 text ($left, $row_line) $rows:rank decimals=0 mono size=$small color=$rows:rank_ink;
 text ($id_x, $row_line) $rows:id mono size=$text color=$rows:id_ink;
-text ($p_x, $row_line) $rows:p mono anchor=e size=$text color=$rows:p_ink;
+text ($p_x, $row_line) $rows:p mono anchor=e size=$text color=$rows:p_ink format=p;
 text ($truth_x, $row_line) $rows:truth anchor=c size=$text color=$rows:truth_ink;
 
 // ═══ 屏底三行：算法那一行、它下面一句、只在报账那一拍出现的末句。

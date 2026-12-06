@@ -238,6 +238,10 @@ pub fn trace(example: &'static Example) -> Trace {
 ///
 /// Below `0.0001` four places would print `0`, which reads as "no test at all"
 /// rather than "an overwhelming one", so those switch to exponent form.
+///
+/// The screens do not call this: a p-value reaches the glass through the figure
+/// language's `format=p` (`vars::printed`), so the rule has one owner. This copy
+/// is the terminal table's, printed by `examples/trace.rs` (`LESSONS.md` §179).
 pub fn show_p(p: f64) -> String {
     if p < 0.0001 {
         return format!("{p:.0e}");

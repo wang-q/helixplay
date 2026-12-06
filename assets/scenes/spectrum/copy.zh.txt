@@ -40,8 +40,8 @@ legend.plain: 三段：错误 · 杂合（半深） · 纯合（全深）——�
 # 右列统计：五行，第一行是列表（`stat.rows`），其余是一句一行。
 stat.rows: stat.k | stat.kinds.line | stat.instances.line | stat.peak.line | stat.estimate.line
 stat.k: k {k:0}
-stat.kinds.line: 种类 {kinds}
-stat.instances.line: 出现 {instances}
+stat.kinds.line: 种类 {kinds:si}
+stat.instances.line: 出现 {instances:si}
 stat.peak.line: 峰位 {peak:0}
 stat.estimate.line: 估计 {peak_mb:1} Mb
 

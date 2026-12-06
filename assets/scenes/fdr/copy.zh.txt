@@ -39,28 +39,28 @@ say.report: nar=nar.report | strip=strip.report | note=note.report | stat=stat.r
 stage.phase: ask=order | sort=order | walk.pass=test | walk.over=test | report=test
 
 nar.ask: {question}
-nar.sort: 排序不改 p，只改名次：第 1 名 {first_id} 的 p 是 {first_p}，末名 {last_id} 是 {last_p}。
-nar.walk.pass: 第 {rank:0} 名 {id} 的 p 是 {p}，线在这一名是 {cutoff}——过了，收下的还是前 {kept:0} 名。
-nar.walk.over: 第 {rank:0} 名 {id} 的 p 是 {p}，线在这一名是 {cutoff}——没过，收下的还是前 {kept:0} 名。
+nar.sort: 排序不改 p，只改名次：第 1 名 {first_id} 的 p 是 {first_p:p}，末名 {last_id} 是 {last_p:p}。
+nar.walk.pass: 第 {rank:0} 名 {id} 的 p 是 {p:p}，线在这一名是 {cutoff:p}——过了，收下的还是前 {kept:0} 名。
+nar.walk.over: 第 {rank:0} 名 {id} 的 p 是 {p:p}，线在这一名是 {cutoff:p}——没过，收下的还是前 {kept:0} 名。
 nar.report: 三张单子：不校正 {plain_kept:0} 个、平线 {flat_kept:0} 个、斜线 {rising_kept:0} 个；真假两列已经填上。
 
-strip.ask: {count:0} 次检验，{count:0} 个 p——单看任何一个，{rate} 都像个法子
+strip.ask: {count:0} 次检验，{count:0} 个 p——单看任何一个，{rate:p} 都像个法子
 strip.sort: 按 p 排好：第 1 到第 {count:0} 名，点全部落进一条斜带
-strip.walk: 第 {rank:0} 名：{rank:0} × {rate} / {count:0} = {cutoff}
+strip.walk: 第 {rank:0} 名：{rank:0} × {rate:p} / {count:0} = {cutoff:p}
 strip.report: 不校正 {plain_kept:0} 个（假 {plain_false:0}）· 平线 {flat_kept:0} 个（漏 {flat_missed:0}）· 斜线 {rising_kept:0} 个（漏 {rising_missed:0}）
 
 note.ask: 横轴是 p，从 1e-4 到 1（对数）；两条竖线是现成的门槛，那条斜线是待检验的阈值
-note.sort: 左竖线是 {rate} 除以 {count:0}：一个假的都不许；右竖线是 {rate}：每次查都可能错
+note.sort: 左竖线是 {rate:p} 除以 {count:0}：一个假的都不许；右竖线是 {rate:p}：每次查都可能错
 note.walk: 收的是第 1 到第 k 名，一段前缀——不是所有越线的点
 note.report: 三条线是三个问题：每次多容易错 / 一个都不许错 / 单子里假货占几成
 
 # 末句只在报账那一拍出现，按"这一批里有没有真变"分两句。
-closing.some: 斜线收下 {rising_kept:0} 个，全是真变，代价是漏掉 {rising_missed:0} 个；{rate} 那张单子多收 {extra:0} 个，其中 {plain_false:0} 个什么也不是。
-closing.none: 这一次一个基因都没变：{rate} 还是报出 {plain_kept:0} 个，全是假的；两条门槛线一个也不收。
+closing.some: 斜线收下 {rising_kept:0} 个，全是真变，代价是漏掉 {rising_missed:0} 个；{rate:p} 那张单子多收 {extra:0} 个，其中 {plain_false:0} 个什么也不是。
+closing.none: 这一次一个基因都没变：{rate:p} 还是报出 {plain_kept:0} 个，全是假的；两条门槛线一个也不收。
 
 # 右列统计：四行，第一行是列表（`stat.rows`），其余一句一行。
 stat.rows: stat.batch | stat.rate | stat.flat | stat.kept
 stat.batch: 检验 {count:0}
-stat.rate: 每次 {rate}
-stat.flat: 平线 {flat}
+stat.rate: 每次 {rate:p}
+stat.flat: 平线 {flat:p}
 stat.kept: 收下 {kept:0}/{count:0}

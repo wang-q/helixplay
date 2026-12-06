@@ -74,11 +74,11 @@ stat.family: family {family}
 stat.side: side chain {side}
 stat.count: codons {count:0}
 stat.formula: formula {formula}
-stat.weight: molecular weight {weight}
-stat.pi: isoelectric point {pi}
-stat.polarity: polarity index {polarity}
-stat.volume: volume {volume}
-stat.composition: composition ratio {composition}
+stat.weight: molecular weight {weight:plain}
+stat.pi: isoelectric point {pi:plain}
+stat.polarity: polarity index {polarity:plain}
+stat.volume: volume {volume:plain}
+stat.composition: composition ratio {composition:plain}
 stat.essential: essential {essential}
 
 # The spoken line: one sentence for the whole codon. The reading order of the

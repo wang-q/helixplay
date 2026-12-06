@@ -69,11 +69,11 @@ stat.family: 性质 {family}
 stat.side: 侧链 {side}
 stat.count: 密码子数 {count:0}
 stat.formula: 分子式 {formula}
-stat.weight: 分子量 {weight}
-stat.pi: 等电点 {pi}
-stat.polarity: 极性指数 {polarity}
-stat.volume: 体积 {volume}
-stat.composition: 组成比 {composition}
+stat.weight: 分子量 {weight:plain}
+stat.pi: 等电点 {pi:plain}
+stat.polarity: 极性指数 {polarity:plain}
+stat.volume: 体积 {volume:plain}
+stat.composition: 组成比 {composition:plain}
 stat.essential: 必需氨基酸 {essential}
 
 # 旁白：一句读完这一个密码子。三圈的读序是它自己的句子（`rings`），填好再作洞进来。

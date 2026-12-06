@@ -105,17 +105,6 @@ fn along(database: f64) -> f32 {
     ((database.max(1.0).log10() - LOG_LOW) / (LOG_HIGH - LOG_LOW)).clamp(0.0, 1.0) as f32
 }
 
-/// Fraction of the height a bar of `hits` reaches, on a log scale.
-///
-/// The one calculation the figure cannot do — the language has no logarithm,
-/// by design — so a bar arrives as where it stands on the axis rather than as
-/// an E value, and the file multiplies by the plot's height.
-fn ratio(hits: f64) -> f32 {
-    let span = (TOP_POWER - FLOOR_POWER) as f64;
-    let power = hits.max(1e-30).log10();
-    ((power - FLOOR_POWER as f64) / span).clamp(0.0, 1.0) as f32
-}
-
 /// Which search is open, and how large its library is.
 pub struct State {
     index: usize,
@@ -158,15 +147,17 @@ impl State {
     /// The numbers the sentences say, under the names their holes use.
     ///
     /// One bag for the panel's four rows and the spoken line; the figure gets
-    /// the same bag plus what it needs to draw. Three of these are sentences
-    /// rather than numbers because the language can print neither an exponent
-    /// (`1.1e-6`), nor a unit chosen by size (`3 Gb`), nor a plural (`1 point`).
+    /// the same bag plus what it needs to draw. The expectation and the library
+    /// are numbers: how an expectation is written (`1.1e-6`) and which unit a
+    /// library takes (`3 Gb`) are the language's `format=sci` / `format=bases`.
+    /// Only the plural stays here — `1 point` against `2 points` is a sentence,
+    /// not a number (`LESSONS.md` §179).
     fn reading(&self, lang: Lang) -> Vars {
         let mut vars = Vars::new();
         scene_figure::num(&mut vars, "query", self.tail.params().query as f64);
         scene_figure::num(&mut vars, "score", self.tail.score());
-        scene_figure::text(&mut vars, "hits", &scientific(self.tail.observed()));
-        scene_figure::text(&mut vars, "size", &size(self.database));
+        scene_figure::num(&mut vars, "hits", self.tail.observed());
+        scene_figure::num(&mut vars, "size", self.database);
         scene_figure::text(
             &mut vars,
             "points",
@@ -257,7 +248,7 @@ impl Driver for State {
     fn knobs(&self, _lang: Lang) -> Vec<Knob> {
         vec![Knob::dial(
             LIBRARY_DIAL,
-            size(self.database),
+            helixsvg::printed(self.database, "bases"),
             along(self.database),
         )]
     }
@@ -312,54 +303,12 @@ impl Driver for State {
 // Numbers as the screen prints them
 // ---------------------------------------------------------------------------
 
-/// A library size in the unit that keeps the number short: Mb, Gb or Tb.
-fn size(database: f64) -> String {
-    if database >= 1e12 {
-        format!("{} Tb", trim(database / 1e12))
-    } else if database >= 1e9 {
-        format!("{} Gb", trim(database / 1e9))
-    } else {
-        format!("{} Mb", trim(database / 1e6))
-    }
-}
-
 /// "1 point", "25 points", "25 分": a score is counted, so it inflects.
 fn points(count: i64, lang: Lang) -> String {
     match lang {
         Lang::Zh => format!("{count} 分"),
         Lang::En if count == 1 => "1 point".to_owned(),
         Lang::En => format!("{count} points"),
-    }
-}
-
-/// Drops the `.0` from a whole number and keeps one decimal otherwise.
-fn trim(value: f64) -> String {
-    if (value - value.round()).abs() < 1e-9 {
-        format!("{}", value.round() as i64)
-    } else {
-        format!("{value:.1}")
-    }
-}
-
-/// An expectation, as the panel prints it: plain between 1e-3 and 1e2,
-/// scientific outside — `0.0034`, `0.81`, `1.1e-6`.
-fn scientific(value: f64) -> String {
-    if !value.is_finite() || value <= 0.0 {
-        return "0".to_owned();
-    }
-    let exponent = value.log10().floor() as i32;
-    if (-3..=2).contains(&exponent) {
-        let places = (2 - exponent).max(0) as usize;
-        let mut text = format!("{value:.places$}");
-        while text.ends_with('0') {
-            text.pop();
-        }
-        if text.ends_with('.') {
-            text.pop();
-        }
-        text
-    } else {
-        format!("{:.1}e{exponent}", value / 10f64.powi(exponent))
     }
 }
 
@@ -371,9 +320,9 @@ fn scientific(value: f64) -> String {
 ///
 /// The picture is measured from the canvas, so the file owns that arithmetic:
 /// every margin moves with the window and with the type size, and the plot's
-/// block is centred there. What cannot live in the file is what comes from
-/// outside the page — the log axis's two ends and the bars' heights, which are
-/// logarithms. The font is not on that list: its numbers are bound in every
+/// block is centred there. What comes from outside the page is the axis's two
+/// ends and the raw expectations; where a bar reaches on that axis is the file's
+/// `log10` (§180). The font is not on that list: its numbers are bound in every
 /// figure (`$ui_ascent`, `$mono_half`, `$mono_advance`), because the crate that
 /// compiles the file is the crate that ships the table.
 fn vars(tail: &Tail, window: Vec2, lang: Lang) -> Vars {
@@ -387,10 +336,9 @@ fn vars(tail: &Tail, window: Vec2, lang: Lang) -> Vars {
     scene_figure::num(&mut vars, "text", f64::from(text));
 
     // The axis's two ends, told once: the rungs are arithmetic on them, and so
-    // is the fraction a bar travels as.
+    // is where a bar or the cut line sits.
     scene_figure::num(&mut vars, "log_min", f64::from(FLOOR_POWER));
     scene_figure::num(&mut vars, "log_span", f64::from(TOP_POWER - FLOOR_POWER));
-    scene_figure::num(&mut vars, "cut_ratio", ratio(SIGNIFICANT));
 
     // The score row and the marker: where a score falls on the axis is
     // `(score − first) / bin` columns along. Handing the two constants keeps
@@ -400,7 +348,7 @@ fn vars(tail: &Tail, window: Vec2, lang: Lang) -> Vars {
     scene_figure::num(&mut vars, "score", tail.score());
     scene_figure::num(&mut vars, "count", tail.columns() as f64);
 
-    // One record per bar: how high it reaches on the axis, and which ink it
+    // One record per bar: the expectation it stands for, and which ink it
     // takes. Grey where chance also reaches, blue where it does not — the
     // judgement is the scene's, because a colour is not arithmetic.
     let bars: Vec<Record> = (0..tail.columns())
@@ -408,7 +356,7 @@ fn vars(tail: &Tail, window: Vec2, lang: Lang) -> Vars {
             let hits = tail.hits().get(column).copied().unwrap_or(0.0);
             let ink = if hits > SIGNIFICANT { "gap" } else { "accent" };
             [
-                ("ratio", Var::Num(ratio(hits).into())),
+                ("hits", Var::Num(hits)),
                 ("fill", Var::Word(ink.to_owned())),
             ]
             .into_iter()
@@ -420,8 +368,8 @@ fn vars(tail: &Tail, window: Vec2, lang: Lang) -> Vars {
 
     // The words, as sentences with holes: the figure fills them from this same
     // bag, so the label on the marker and the row on the panel spell the score
-    // once. `{cut}` is `0.001` printed the way the panel prints it.
-    scene_figure::text(&mut vars, "cut", &scientific(SIGNIFICANT));
+    // once. `{cut:sci}` is `0.001`, printed by the sentence's own hole.
+    scene_figure::num(&mut vars, "cut", SIGNIFICANT);
     scene_figure::text(
         &mut vars,
         "axis_x_name",
@@ -608,13 +556,6 @@ mod tests {
         assert!(state.narration(0, Lang::En).contains("over by 4 points"));
     }
 
-    /// The cut is printed by the same formatter the panel is labelled with, or
-    /// the number in the panel and the mark on the plot would disagree.
-    #[test]
-    fn the_cut_prints_the_way_it_is_labelled() {
-        assert_eq!(scientific(SIGNIFICANT), "0.001");
-    }
-
     /// Every sentence renders on every state this screen can be in: two
     /// searches, thirteen stops, two languages. A hole the bag does not fill is
     /// a panic, so this is the test that catches a key and a name drifting
@@ -656,22 +597,23 @@ mod tests {
         assert!(!state.set_param("nonsense", 1.0));
     }
 
-    /// Numbers are printed the way a reader says them out loud: three
-    /// significant digits in the range where a decimal still fits.
+    /// The plural is still this file's; the exponent and the unit are the
+    /// language's `format=sci` / `format=bases`, so this pins the bridge the
+    /// dial reads rather than keeping a second copy of the rule.
     #[test]
     fn numbers_stay_short() {
-        assert_eq!(scientific(0.003361), "0.00336");
-        assert_eq!(scientific(0.8062), "0.806");
-        assert_eq!(scientific(8.062), "8.06");
-        assert_eq!(scientific(1.12e-6), "1.1e-6");
-        assert_eq!(scientific(1.112e7), "1.1e7");
-        assert_eq!(size(1e6), "1 Mb");
+        assert_eq!(helixsvg::printed(0.003361, "sci"), "0.00336");
+        assert_eq!(helixsvg::printed(0.8062, "sci"), "0.806");
+        assert_eq!(helixsvg::printed(8.062, "sci"), "8.06");
+        assert_eq!(helixsvg::printed(0.00000112, "sci"), "1.1e-6");
+        assert_eq!(helixsvg::printed(11120000.0, "sci"), "1.1e7");
+        assert_eq!(helixsvg::printed(1e6, "bases"), "1 Mb");
+        assert_eq!(helixsvg::printed(3.1e9, "bases"), "3.1 Gb");
+        assert_eq!(helixsvg::printed(1e12, "bases"), "1 Tb");
         // A verdict of one point is the case that catches "1 points".
         assert_eq!(points(1, Lang::En), "1 point");
         assert_eq!(points(6, Lang::En), "6 points");
         assert_eq!(points(1, Lang::Zh), "1 分");
-        assert_eq!(size(3.1e9), "3.1 Gb");
-        assert_eq!(size(1e12), "1 Tb");
     }
 
     /// Nothing is drawn outside the page, at either window height.
@@ -826,22 +768,28 @@ mod tests {
         }
     }
 
-    /// The log axis is a log axis: the tallest bar is the far end of four
-    /// decades and the smallest is the stub at the floor.
+    /// The log axis is a log axis: the bars span it, and none runs off the top.
+    ///
+    /// The height used to be `ratio`, the one logarithm the scene owned; the
+    /// file computes it now, so the test reads the drawing (§180). Twenty
+    /// columns of counts differ by orders of magnitude, and a log axis is what
+    /// turns that into a readable spread rather than one bar and nineteen stubs.
     #[test]
-    fn the_scale_is_logarithmic() {
-        assert!(ratio(1e-12) < 0.01);
-        assert!(ratio(1e10) > 0.99);
-        assert!(ratio(1e4) > 0.7 && ratio(1e4) < 0.8);
-        // Whatever the dial does, no bar runs off the top.
-        for step in 0..STOPS {
-            let tail = Tail::build(Params {
-                database: library_at(step),
-                ..EXAMPLES[0].params
-            });
-            let tallest = tail.hits().iter().copied().fold(0.0_f64, f64::max);
-            assert!(ratio(tallest) <= 1.0, "{tallest} at step {step}");
-        }
+    fn the_bars_span_the_axis() {
+        let state = state();
+        let figure = still(&state, 900.0, Lang::Zh);
+        let heights: Vec<f32> = figure
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                Item::Rect { min, max, .. } => Some(max.y - min.y),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(heights.len(), state.tail.columns());
+        let tallest = heights.iter().copied().fold(f32::MIN, f32::max);
+        let shortest = heights.iter().copied().fold(f32::MAX, f32::min);
+        assert!(tallest > shortest * 3.0, "{tallest} vs {shortest}");
     }
 
     /// The whole plot is `assets/scenes/evalue/figure.hxs`, and this is the

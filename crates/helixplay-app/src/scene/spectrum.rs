@@ -423,37 +423,6 @@ fn plot_case(reading: Reading, repeats: bool) -> &'static str {
     }
 }
 
-/// The top rung of the count axis: the next power of ten above the tallest
-/// column, and at least a hundred.
-///
-/// The log scale is the one thing the figure cannot do — the language has `min`,
-/// `max` and `clamp`, not `log` — so how far up a bar reaches is computed here
-/// and travels as a number; where that lands in pixels is the file's.
-fn top_power(tallest: u64) -> u32 {
-    (tallest as f32 + 1.0).log10().ceil().max(2.0) as u32
-}
-
-/// Fraction of the plot's height a bar of `kinds` reaches, on that scale.
-fn ratio(kinds: u64, top: u32) -> f32 {
-    let rungs = f64::from(top) + 1.0;
-    ((kinds as f64 + 1.0).log10() / rungs).clamp(0.0, 1.0) as f32
-}
-
-/// Counts written short enough for a statistics line.
-///
-/// The one spelling the figure language cannot do: it prints decimals and a
-/// prefix, not "a million is 1.2M". Everything else about the panel — the five
-/// rows, their words, their order — is the copy file's.
-fn compact(value: u64) -> String {
-    if value >= 1_000_000 {
-        format!("{:.1}M", value as f64 / 1e6)
-    } else if value >= 1_000 {
-        format!("{:.0}k", value as f64 / 1e3)
-    } else {
-        value.to_string()
-    }
-}
-
 /// The six flags over the plot: three depths, three estimates.
 ///
 /// Each is a count on the axis, the word that names it, and the ink it is drawn
@@ -518,14 +487,13 @@ fn facts(state: &State, lang: Lang, vars: &mut Vars) {
     let trace = &state.trace;
     let columns = trace.columns();
     let tallest = trace.bins()[..columns].iter().copied().max().unwrap_or(1);
-    let top = top_power(tallest);
     let repeats = trace.has_double_depth();
     let case = plot_case(state.reading, repeats);
 
     // 句子要的数：两句话（`legend.*`、`readout.*`）与右列五行都读这一袋。
     scene_figure::num(vars, "k", trace.params().k as f64);
-    scene_figure::text(vars, "kinds", &compact(trace.kinds()));
-    scene_figure::text(vars, "instances", &compact(trace.instances()));
+    scene_figure::num(vars, "kinds", trace.kinds() as f64);
+    scene_figure::num(vars, "instances", trace.instances() as f64);
     scene_figure::num(vars, "peak", trace.peak() as f64);
     scene_figure::num(vars, "valley", trace.valley() as f64);
     scene_figure::num(vars, "mean_mb", trace.genome(Guess::Mean) / 1e6);
@@ -534,26 +502,26 @@ fn facts(state: &State, lang: Lang, vars: &mut Vars) {
     let readout = copy::say_case(DIR, "readout", case, lang, vars);
     scene_figure::text(vars, "readout", &readout);
 
-    // 图要的数：几列、顶到哪一级、每十列一个编号、两条标记的六个位置。
+    // 图要的数：几列、最高那根多高（它定顶到哪一级）、每十列一个编号、
+    // 两条标记的六个位置。顶到哪一级是对数，由图算（LESSONS §180）。
     scene_figure::num(vars, "columns", columns as f64);
-    scene_figure::num(vars, "top_power", f64::from(top));
+    scene_figure::num(vars, "tallest", tallest as f64);
     scene_figure::num(vars, "ticks", (columns / 10) as f64);
     flags(trace, state.reading, lang, vars);
     scene_figure::num(vars, "mark_3_alpha", if repeats { 0.78 } else { 0.0 });
 
-    // 一列一根柱：每根到多高（对数比），以及它在不在钟里。
-    let mut ratios = Vec::with_capacity(columns);
+    // 一列一根柱：这一列的计数（柱高是它的对数），以及它在不在钟里。
+    let mut hits = Vec::with_capacity(columns);
     let mut fills = Vec::with_capacity(columns);
     for column in 0..columns {
-        let kinds = trace.bins().get(column).copied().unwrap_or(0);
-        ratios.push(ratio(kinds, top));
+        hits.push(trace.bins().get(column).copied().unwrap_or(0) as f32);
         fills.push(if in_bell(column + 1, trace) {
             "accent"
         } else {
             "gap"
         });
     }
-    vars.insert("bar_ratio".to_owned(), Var::Nums(ratios));
+    vars.insert("bar_hits".to_owned(), Var::Nums(hits));
     vars.insert(
         "bar_fill".to_owned(),
         Var::Words(fills.into_iter().map(str::to_owned).collect()),
@@ -808,24 +776,69 @@ mod tests {
         }
     }
 
-    /// The scale is logarithmic, and the top rung is the next power of ten
-    /// above the tallest column: a thousand k-mers seen once is a stub, a
-    /// million seen once is the full height.
+    /// The scale is logarithmic: a bar's height is a straight line in
+    /// `log10(count + 1)`, and the whole plot shares one slope.
+    ///
+    /// That is the definition, not a re-statement of the file's constants: any
+    /// two bars fix the line, and every other bar has to fall on it. The heights
+    /// used to be `ratio`, computed here; the file's `log10` does it now, so the
+    /// test asks the drawing (§180).
     #[test]
     fn the_scale_is_logarithmic() {
-        let top = top_power(1_650_000);
-        let small = ratio(10, top);
-        let large = ratio(1_000_000, top);
-        assert!(large > small * 3.0, "{small} and {large}");
-        assert!(ratio(0, top) < 0.01);
+        let state = state();
+        let figure = figure_of(&state, Lang::Zh);
+        let heights: Vec<f32> = figure
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                helixsvg::Item::Rect { min, max, .. } => Some(max.y - min.y),
+                _ => None,
+            })
+            .collect();
+        let counts = state.trace.bins();
+        // The 0.6-pixel stubs are the clamped ones; a bar above them is the
+        // logarithm itself.
+        let points: Vec<(f32, f32)> = heights
+            .iter()
+            .enumerate()
+            .filter(|(_, height)| **height > 1.0)
+            .map(|(i, height)| (*height, (counts[i] as f32 + 1.0).log10()))
+            .collect();
+        assert!(points.len() >= 3, "{points:?}");
+        // Two points fix the pitch; the rest have to sit on it.
+        let (h0, l0) = points[0];
+        let (h1, l1) = points[1];
+        assert!((l1 - l0).abs() > 0.05, "two bars in one decade: {points:?}");
+        let pitch = (h1 - h0) / (l1 - l0);
+        for (height, log) in &points {
+            let want = h0 + pitch * (log - l0);
+            assert!(
+                (height - want).abs() < pitch.abs() * 0.02 + 0.5,
+                "{height} is off the line ({want}) at {log}"
+            );
+        }
     }
 
     #[test]
     fn the_bars_sit_on_the_axis() {
-        let top = top_power(1_650_000);
-        // Nothing at zero height: the thinnest bar is a stub on the axis.
-        assert!(ratio(0, top) * 20.0 < 0.6);
-        assert!(ratio(1_650_000, top) <= 1.0);
+        let state = state();
+        let figure = figure_of(&state, Lang::Zh);
+        let bars: Vec<(f32, f32)> = figure
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                helixsvg::Item::Rect { min, max, .. } => Some((min.y, max.y)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(bars.len(), state.trace.columns());
+        // Every bar stands on the one base line, and none is thinner than the
+        // stub the file gives a column with nothing in it.
+        let base = bars[0].0;
+        for (low, high) in &bars {
+            assert!((low - base).abs() < 0.01, "a bar floats off the axis");
+            assert!(high - low >= 0.599, "a bar thinner than a stub");
+        }
     }
 
     /// One state, and nothing to play: the bar keeps its dials and drops the

@@ -42,28 +42,28 @@ say.report: nar=nar.report | strip=strip.report | note=note.report | stat=stat.r
 stage.phase: ask=order | sort=order | walk.pass=test | walk.over=test | report=test
 
 nar.ask: {question}
-nar.sort: sorting changes no p, only the rank: {first_id} leads with {first_p}, {last_id} ends at {last_p}.
-nar.walk.pass: rank {rank:0} {id} holds {p}, the line sits at {cutoff} - under, so the top {kept:0} stay.
-nar.walk.over: rank {rank:0} {id} holds {p}, the line sits at {cutoff} - over, so the top {kept:0} stay.
+nar.sort: sorting changes no p, only the rank: {first_id} leads with {first_p:p}, {last_id} ends at {last_p:p}.
+nar.walk.pass: rank {rank:0} {id} holds {p:p}, the line sits at {cutoff:p} - under, so the top {kept:0} stay.
+nar.walk.over: rank {rank:0} {id} holds {p:p}, the line sits at {cutoff:p} - over, so the top {kept:0} stay.
 nar.report: three lists: {plain_kept:0} plain, {flat_kept:0} under the flat line, {rising_kept:0} under the rising one; the truth column is filled in.
 
-strip.ask: {count:0} tests, {count:0} p-values - one at a time, {rate} looks reasonable
+strip.ask: {count:0} tests, {count:0} p-values - one at a time, {rate:p} looks reasonable
 strip.sort: sorted by p: ranks 1 to {count:0}, the dots fall in a rising band
-strip.walk: rank {rank:0}: {rank:0} × {rate} / {count:0} = {cutoff}
+strip.walk: rank {rank:0}: {rank:0} × {rate:p} / {count:0} = {cutoff:p}
 strip.report: plain {plain_kept:0} ({plain_false:0} false) · flat {flat_kept:0} ({flat_missed:0} missed) · rising {rising_kept:0} ({rising_missed:0} missed)
 
 note.ask: the axis is p, 1e-4 to 1, on a log scale; the two dotted verticals are the rules already on the shelf, the rising line is the threshold being tried
-note.sort: the left vertical is {rate} over {count:0} - no false hit at all; the right one is {rate} - every test may be wrong
+note.sort: the left vertical is {rate:p} over {count:0} - no false hit at all; the right one is {rate:p} - every test may be wrong
 note.walk: what is kept is the top k rows, a prefix - not every dot left of the line
 note.report: three lines, three questions: how often one test errs, whether any may err, what share of the list errs
 
 # The last line appears only on the accounting tick, and says one of two things.
-closing.some: the rising line keeps {rising_kept:0}, all real, at the price of {rising_missed:0} left out; the {rate} list has {extra:0} more, {plain_false:0} of them nothing at all.
-closing.none: nothing changed this time: {rate} still hands back {plain_kept:0}, all of them false; the two lines keep none.
+closing.some: the rising line keeps {rising_kept:0}, all real, at the price of {rising_missed:0} left out; the {rate:p} list has {extra:0} more, {plain_false:0} of them nothing at all.
+closing.none: nothing changed this time: {rate:p} still hands back {plain_kept:0}, all of them false; the two lines keep none.
 
 # The statistics panel: four rows, the first is the list (`stat.rows`).
 stat.rows: stat.batch | stat.rate | stat.flat | stat.kept
 stat.batch: tests {count:0}
-stat.rate: per test {rate}
-stat.flat: flat {flat}
+stat.rate: per test {rate:p}
+stat.flat: flat {flat:p}
 stat.kept: kept {kept:0}/{count:0}

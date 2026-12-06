@@ -69,9 +69,13 @@ pub fn eval(
 /// 全部函数名，报错时整串说出来。
 ///
 /// `sin`/`cos` 收度、`atan2` 还度，与 `wedge from=`、`rotate=` 同一个单位；`sqrt` 与
-/// `abs` 是长度那一类。没有 `tan`、没有 `asin`：图里还没有一句话需要它们，加了就是
-/// 一份没人读的名单（见 `docs/LESSONS.md` §175）。
-const FUNCTIONS: &str = "min/max/clamp/abs/round/floor/ceil/sin/cos/atan2/sqrt";
+/// `abs` 是长度那一类。`ln`/`log10`/`exp` 是对数轴那一类：一条 p 值轴、一条期望
+/// 次数轴、一条测序深度轴都是"按十进位等距"的，位置是 `log10` 之后才成比例，而
+/// 图上没有第二条式子能替代它（`fdr`、`evalue`、`spectrum` 三屏都在等，见
+/// `docs/LESSONS.md` §179）。没有 `tan`、没有 `asin`：图里还没有一句话需要它们，
+/// 加了就是一份没人读的名单（§175）。
+const FUNCTIONS: &str =
+    "min/max/clamp/abs/round/floor/ceil/sin/cos/atan2/sqrt/ln/log10/exp";
 
 /// 递归下降：`value` 管加减，`term` 管乘除，`unary` 管负号，`primary` 管数与括号。
 struct Parser<'a> {
@@ -249,6 +253,7 @@ impl Parser<'_> {
             "min" | "max" | "atan2" => 2,
             "clamp" => 3,
             "abs" | "round" | "floor" | "ceil" | "sin" | "cos" | "sqrt" => 1,
+            "ln" | "log10" | "exp" => 1,
             _ => {
                 return Err(Fail::new(
                     at,
@@ -291,12 +296,32 @@ impl Parser<'_> {
                 }
                 y.atan2(x).to_degrees() as f32
             }
-            _ => {
+            "sqrt" => {
                 let radicand = args[0];
                 if radicand < 0.0 {
                     return Err(Fail::new(at, "`sqrt` 不能开负数"));
                 }
                 f64::from(radicand).sqrt() as f32
+            }
+            "ln" | "log10" => {
+                let value = args[0];
+                if value <= 0.0 {
+                    return Err(Fail::new(at, format!("`{name}` 不能取 0 或负数")));
+                }
+                let base = f64::from(value);
+                let out = if name == "ln" {
+                    base.ln()
+                } else {
+                    base.log10()
+                };
+                out as f32
+            }
+            _ => {
+                let out = f64::from(args[0]).exp() as f32;
+                if !out.is_finite() {
+                    return Err(Fail::new(at, "`exp` 溢出了，图里放不下这个数"));
+                }
+                out
             }
         })
     }

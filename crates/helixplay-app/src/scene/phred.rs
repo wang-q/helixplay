@@ -189,19 +189,32 @@ fn fill(story: &Story<Phred>, tick: usize, lang: Lang, vars: &mut Vars) {
     scene_figure::num(vars, "error", (1.0 - chance).max(0.0));
     scene_figure::num(vars, "q", step.q());
 
-    // What counting alone would answer, and the votes it counted. The votes are
-    // a list and the language has no loop: this is where a list becomes text.
+    // What counting alone would answer, and the votes it counted. Each vote is
+    // one line of the copy file — `{base} {count:0}`, and `· {base} {count:0}`
+    // for every one after the first — so the separator's spaces live in the
+    // file too, and this loop only concatenates what it is handed.
     let vote = step
         .vote()
         .map_or_else(|| TIE.get(lang).to_owned(), |base| base.to_string());
     scene_figure::text(vars, "vote", &vote);
-    let counts: Vec<String> = BASES
+    let mut entries = Vec::new();
+    for (index, (base, count)) in BASES
         .iter()
         .zip(step.votes)
         .filter(|(_, count)| *count > 0)
-        .map(|(base, count)| format!("{base} {count}"))
-        .collect();
-    scene_figure::text(vars, "counts", &counts.join(" · "));
+        .enumerate()
+    {
+        let mut one = Vars::new();
+        scene_figure::text(&mut one, "base", &base.to_string());
+        scene_figure::num(&mut one, "count", count as f64);
+        let key = if index == 0 {
+            "vote.first"
+        } else {
+            "vote.next"
+        };
+        entries.push(copy::say(DIR, key, lang, &one));
+    }
+    scene_figure::text(vars, "counts", &entries.concat());
 
     // How far the walk has come: reads folded in, depth at the disputed site.
     scene_figure::num(vars, "taken", tick.min(example.reads.len()) as f64);

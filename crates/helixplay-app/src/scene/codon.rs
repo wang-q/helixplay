@@ -311,40 +311,38 @@ fn bag(codon: Codon, lang: Lang) -> Vars {
     scene_figure::num(&mut vars, "count", codon_count(acid) as f64);
 
     let dash = copy::lookup(DIR, "blank", lang).expect("the copy files carry a dash");
-    let (side, formula, weight, pi, polarity, volume, composition, essential) =
-        match acid.details() {
-            Some(card) => (
-                side_name(card.side_chain).get(lang).to_owned(),
-                card.formula.to_owned(),
-                trimmed(card.weight),
-                trimmed(card.isoelectric),
-                trimmed(card.polarity),
-                trimmed(card.volume),
-                trimmed(card.composition),
-                if card.essential { YES } else { NO }.get(lang).to_owned(),
-            ),
-            None => (
-                dash.to_owned(),
-                dash.to_owned(),
-                dash.to_owned(),
-                dash.to_owned(),
-                dash.to_owned(),
-                dash.to_owned(),
-                dash.to_owned(),
-                dash.to_owned(),
-            ),
-        };
-    for (name, value) in [
-        ("side", side),
-        ("formula", formula),
-        ("weight", weight),
-        ("pi", pi),
-        ("polarity", polarity),
-        ("volume", volume),
-        ("composition", composition),
-        ("essential", essential),
-    ] {
-        scene_figure::text(&mut vars, name, &value);
+    // 五样测量值交数，印法（两位、去尾零、整数不带点）是句子洞的 `:plain`
+    // 说的（LESSONS §181）。没有卡片时八格都是那个破折号——"这个氨基酸
+    // 没有侧链数据"是一句话，不是一个零。
+    match acid.details() {
+        Some(card) => {
+            scene_figure::text(&mut vars, "side", side_name(card.side_chain).get(lang));
+            scene_figure::text(&mut vars, "formula", card.formula);
+            scene_figure::num(&mut vars, "weight", f64::from(card.weight));
+            scene_figure::num(&mut vars, "pi", f64::from(card.isoelectric));
+            scene_figure::num(&mut vars, "polarity", f64::from(card.polarity));
+            scene_figure::num(&mut vars, "volume", f64::from(card.volume));
+            scene_figure::num(&mut vars, "composition", f64::from(card.composition));
+            scene_figure::text(
+                &mut vars,
+                "essential",
+                if card.essential { YES } else { NO }.get(lang),
+            );
+        }
+        None => {
+            for name in [
+                "side",
+                "formula",
+                "weight",
+                "pi",
+                "polarity",
+                "volume",
+                "composition",
+                "essential",
+            ] {
+                scene_figure::text(&mut vars, name, dash);
+            }
+        }
     }
     vars
 }
@@ -359,13 +357,6 @@ fn side_name(side: SideChain) -> Phrase {
         SideChain::Basic => SIDE_BASIC,
         SideChain::Neutral => SIDE_NEUTRAL,
     }
-}
-
-/// Drops the trailing zeros of a two-decimal number: `6.00` reads `6`,
-/// `32.50` reads `32.5`, `0.20` reads `0.2`, exactly as the source card does.
-fn trimmed(value: f32) -> String {
-    let text = format!("{value:.2}");
-    text.trim_end_matches('0').trim_end_matches('.').to_owned()
 }
 
 // ---------------------------------------------------------------------------
@@ -1375,13 +1366,15 @@ mod tests {
         assert_eq!(demo.timeline_len(), 1, "the wheel has no clock");
     }
 
+    /// 卡片的五样测量值是数，印法由文案的 `:plain` 说：`6` 不是 `6.0`。
+    /// 那五条规则由 `dsl.rs` 看着，这里看这一屏确实用了它。
     #[test]
-    fn numbers_drop_trailing_zeros() {
-        assert_eq!(trimmed(6.0), "6");
-        assert_eq!(trimmed(32.5), "32.5");
-        assert_eq!(trimmed(0.2), "0.2");
-        assert_eq!(trimmed(174.2), "174.2");
-        assert_eq!(trimmed(0.0), "0");
-        assert_eq!(trimmed(100.0), "100");
+    fn the_card_prints_its_measures_the_way_the_source_card_does() {
+        let demo = demo("AUG");
+        let rows = demo.stats(0, Lang::Zh);
+        assert_eq!(rows.len(), 12, "{rows:?}");
+        for row in &rows {
+            assert!(!row.contains(".0"), "a trailing zero in `{row}`");
+        }
     }
 }

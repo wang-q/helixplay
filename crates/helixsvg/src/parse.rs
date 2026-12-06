@@ -901,24 +901,30 @@ impl Parser {
 /// A label is often a measurement or an index — a locus's frequency, a signed
 /// contribution, a row named `L01` — and spelling it into a string first would
 /// make the *scene* the one that knows how many places the drawing shows. So the
-/// text slot takes a bare number and the statement states its form, all three
+/// text slot takes a bare number and the statement states its form, all four
 /// keys consumed here:
 ///
 /// - `decimals=` places after the point, two by default — the same default a
 ///   sentence's `{name}` has, so a label and the prose beside it agree;
 /// - `pad=` digits in front, so `pad=2` writes `01`;
-/// - `prefix=` what goes before the number, such as `"+"` or a row's letter.
+/// - `prefix=` what goes before the number, such as `"+"` or a row's letter;
+/// - `format=` one of `p` / `sci` / `si` / `bases` / `plain` (`vars::FORMATS`),
+///   for a number that belongs to a quantity rather than to a width. It decides
+///   the places itself, so `decimals=` beside it is an error rather than a tie.
 ///
-/// The three are consumed even when the value turns out to be a string: one row
-/// can be blank until its number is known, and the statement that prints it is
-/// the same statement every row.
-fn printed_number(keys: &mut Vec<Key>) -> Option<String> {
+/// The four keys are consumed even when the value turns out to be a string: one
+/// row can be blank until its number is known, and the statement that prints it
+/// is the same statement every row.
+fn printed_number(keys: &mut Vec<Key>) -> Result<Option<String>, String> {
     let mut digits = 2;
+    let mut written = false;
     let mut pad = 0;
     let mut prefix = String::new();
+    let mut form: Option<String> = None;
     keys.retain(|k| match (&k.name[..], &k.value) {
         ("decimals", Some(Value::Num(n))) => {
             digits = n.max(0.0) as usize;
+            written = true;
             false
         }
         ("pad", Some(Value::Num(n))) => {
@@ -929,13 +935,33 @@ fn printed_number(keys: &mut Vec<Key>) -> Option<String> {
             prefix.clone_from(s);
             false
         }
+        ("format", Some(Value::Ident(name))) => {
+            form = Some(name.clone());
+            false
+        }
         _ => true,
     });
-    let at = keys.iter().position(|k| k.name == "__num")?;
-    let Some(Value::Num(value)) = keys.remove(at).value else {
-        return None;
+    if let Some(name) = &form {
+        if !crate::vars::FORMATS.split('/').any(|known| known == name) {
+            return Err(format!(
+                "没有叫 `{name}` 的印法，只有 {}（写在 `format=` 后面）",
+                crate::vars::FORMATS
+            ));
+        }
+        if written {
+            return Err("`format=` 自己定小数位，不能再写 `decimals=`".to_owned());
+        }
+    }
+    let Some(at) = keys.iter().position(|k| k.name == "__num") else {
+        return Ok(None);
     };
-    let mut text = crate::vars::spell(value, digits);
+    let Some(Value::Num(value)) = keys.remove(at).value else {
+        return Ok(None);
+    };
+    let mut text = match &form {
+        Some(name) => crate::vars::printed(value, name),
+        None => crate::vars::spell(value, digits),
+    };
     if pad > 0 {
         let (whole, tail) = match text.split_once('.') {
             Some((whole, tail)) => (whole.to_owned(), format!(".{tail}")),
@@ -949,7 +975,7 @@ fn printed_number(keys: &mut Vec<Key>) -> Option<String> {
         let zeros = pad.saturating_sub(body.chars().count());
         text = format!("{sign}{}{body}{tail}", "0".repeat(zeros));
     }
-    Some(format!("{prefix}{text}"))
+    Ok(Some(format!("{prefix}{text}")))
 }
 
 fn build_stmt(word: &str, atoms: Vec<Atom>, line: u32, col: u32) -> Result<Stmt, Diag> {
@@ -1173,8 +1199,9 @@ fn build_stmt(word: &str, atoms: Vec<Atom>, line: u32, col: u32) -> Result<Stmt,
             // number as well as a string, and this statement says how the number
             // is written. A string prints as it stands.
             let body = match (strings.len(), printed_number(&mut keys)) {
-                (1, None) => strings.remove(0),
-                (0, Some(number)) => number,
+                (_, Err(msg)) => return Err(bad(msg)),
+                (1, Ok(None)) => strings.remove(0),
+                (0, Ok(Some(number))) => number,
                 _ => {
                     return Err(bad(format!(
                         "`{word}` 写成 `{word} (x, y) \"…\"` 键…;"

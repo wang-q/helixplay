@@ -44,8 +44,8 @@ legend.plain: three stretches: errors · heterozygous (half) · homozygous (full
 # The statistics panel: five rows, the first a list (`stat.rows`).
 stat.rows: stat.k | stat.kinds.line | stat.instances.line | stat.peak.line | stat.estimate.line
 stat.k: k {k:0}
-stat.kinds.line: distinct {kinds}
-stat.instances.line: occurrences {instances}
+stat.kinds.line: distinct {kinds:si}
+stat.instances.line: occurrences {instances:si}
 stat.peak.line: peak at {peak:0}
 stat.estimate.line: size {peak_mb:1} Mb
 

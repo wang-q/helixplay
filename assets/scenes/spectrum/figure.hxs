@@ -8,9 +8,10 @@
 // only what they are read against.
 //
 // Four things arrive as runs, because how many there are is a property of the
-// run: the rungs (a spectrum's top power), the numbered columns (every tenth),
-// the bars (one per column), and nothing else. The six flags are a fixed count —
-// three depths, three estimates — so each is a statement with a name.
+// run: the rungs (one per power of ten, and the top power is the tallest
+// column's), the numbered columns (every tenth), the bars (one per column), and
+// nothing else. The six flags are a fixed count — three depths, three estimates
+// — so each is a statement with a name.
 
 // ── 版面：页的槽位化成列与行 ──
 //
@@ -41,7 +42,8 @@ let guess_top = $base + $height * 0.9;
 let label_left = $left + 52;
 let label_right = $plot_right - 52;
 
-// 网格：一级十一根线，最上面那根是顶点。
+// 网格：顶到哪一级由最高那根柱的对数定（至少一百），一级十一根线。
+let top_power = $( max( ceil( log10( $tallest + 1 ) ), 2 ) );
 let rung_top = $top_power + 1;
 let grid_y = $( $base + $height * $i / $rung_top ) for $top_power;
 let rung_no = $i for $top_power;
@@ -104,7 +106,9 @@ layer 1;
 
 // 一列一根柱：两列坐标由列宽算出来，颜色由"在不在钟里"决定。
 // 蓝色在钟里，灰色在外 —— 钟，不是平均，才是覆盖度。
+// 柱高是这一列计数的对数：两级十进位之间等距，一条从底到顶的轴（LESSONS §180）。
 let bar_x = $( $left + ( $i - 0.5 ) * $column ) for $columns;
+let bar_ratio = $( log10( $bar_hits + 1 ) / ( $top_power + 1 ) ) for $bar_hits;
 rect ($( $bar_x - $bar_w / 2 ), $base)
      ($( $bar_x + $bar_w / 2 ), $( $base + max( $height * $bar_ratio, 0.6 ) ))
      fill=$bar_fill;

@@ -530,6 +530,69 @@ fn a_text_slot_prints_a_number_the_way_the_statement_says() {
     assert_eq!(printed, vec!["0.08", "L01", "+0.4", "12.0"]);
 }
 
+/// 五种印法是场景里那五个格式化函数的搬运：同样的数印同样的字，画面才不会动。
+#[test]
+fn a_text_slot_prints_a_quantity_the_way_the_library_prints_it() {
+    let fig = ok("text (0, 0) 0.05 format=p;\n\
+         text (0, 10) 0.00002 format=p;\n\
+         text (0, 20) 0.003361 format=sci;\n\
+         text (0, 30) 0.00000112 format=sci;\n\
+         text (0, 40) 1234567 format=si;\n\
+         text (0, 50) 1500 format=si;\n\
+         text (0, 60) 1500000000000 format=bases;\n\
+         text (0, 70) 2000000000 format=bases;\n\
+         text (0, 80) 6 format=plain;\n\
+         text (0, 90) 32.5 format=plain;\n\
+         text (0, 100) 0 format=plain;");
+    let printed: Vec<&str> = fig
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Text { text, .. } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    // 四位去零 / 小于 1e-4 走指数 / 期望次数 / 计数写短 / 碱基单位 / 卡片平写。
+    assert_eq!(
+        printed,
+        vec![
+            "0.05", "2e-5", "0.00336", "1.1e-6", "1.2M", "2k", "1.5 Tb", "2 Gb", "6",
+            "32.5", "0"
+        ]
+    );
+}
+
+/// 印法自己定小数位，所以 `decimals=` 是冲突而不是覆盖；不认识的印法要点名。
+#[test]
+fn a_format_is_chosen_not_guessed() {
+    let clash = err("text (0, 0) 0.05 format=p decimals=2;");
+    assert!(clash.contains("decimals"), "{clash}");
+    let unknown = err("text (0, 0) 0.05 format=percent;");
+    assert!(unknown.contains("印法"), "{unknown}");
+}
+
+/// 一条 p 值轴、一条期望次数轴、一条深度轴都按十进位等距：位置要 `log10` 才成比例。
+#[test]
+fn logarithms_and_exponents_are_part_of_the_arithmetic() {
+    let fig = ok("text (0, 0) $( log10(1000) ) decimals=0;\n\
+         text (0, 10) $( log10(0.001) ) decimals=0;\n\
+         text (0, 20) $( ln(exp(2)) ) decimals=0;\n\
+         text (0, 30) $( exp(0) ) decimals=0;");
+    let printed: Vec<&str> = fig
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Text { text, .. } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(printed, vec!["3", "-3", "2", "1"]);
+    // 对数只对正数：0 与负数报错，不返回一个读不出来的数。
+    assert!(err("text (0, 0) $( ln(0) );").contains("ln"));
+    assert!(err("text (0, 0) $( log10(-1) );").contains("log10"));
+    assert!(err("text (0, 0) $( exp(1000) );").contains("exp"));
+}
+
 /// 一串数里有的行还是空：`""` 照旧，`decimals`/`prefix` 不会漏给编译器。
 #[test]
 fn a_text_slot_takes_a_string_and_consumes_the_number_keys() {

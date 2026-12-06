@@ -24,7 +24,7 @@ handout.4: Drag the library size: a million bases put the cut at 20, a trillion 
 axis_x: score
 axis_y: chance hits (log)
 observed.line: yours {score:0}
-cut.label: the cut {cut}
+cut.label: the cut {cut:sci}
 
 # The dial's name. The library is not printed a second time among the readings:
 # it is already written on the dial.
@@ -34,12 +34,12 @@ library: library
 stat.rows: stat.query | stat.score | stat.hits | stat.cut
 stat.query: query {query:0} bp
 stat.score: score {score:0}
-stat.hits: E {hits}
+stat.hits: E {hits:sci}
 stat.cut: cut {points}
 
 # The spoken line: one sentence, and the verdict is a hole in it filled by
 # `verdict.*`, which fills `{gap}` — how many points short or over.
-nar.line: In a {size} library, {score:0} points turn up {hits} times by chance, {verdict}; ten times the library, ten times that
+nar.line: In a {size:bases} library, {score:0} points turn up {hits:sci} times by chance, {verdict}; ten times the library, ten times that
 verdict.short: short by {gap}
 verdict.over: over by {gap}
 verdict.exact: right on the line

@@ -15,13 +15,13 @@
 //! the three lines at the foot — is `assets/scenes/fdr/figure.hxs`, whole. The
 //! file places its own rows out of the page's slots, so nothing here hands over
 //! a coordinate: what leaves this file is the batch (which test sits at which
-//! rank, where its p lands on the axis, what ink the row is drawn in) and the
-//! run's own arithmetic.
+//! rank, what p it carries, what ink the row is drawn in) and the run's own
+//! arithmetic.
 //!
-//! Two pieces of arithmetic stay, and both are arithmetic rather than layout:
-//! the **log scale** (the language has no logarithm, so a p travels as a
-//! fraction of the axis) and the **sort** (which test is at rank `k` before and
-//! after ordering). The words are the same directory's `copy.*.txt`, and so is
+//! One piece of arithmetic stays, and it is arithmetic rather than layout: the
+//! **sort** (which test is at rank `k` before and after ordering). The log scale
+//! is the figure's now — a p travels as itself and the file takes its `log10`
+//! (§180). The words are the same directory's `copy.*.txt`, and so is
 //! the script: which sentence a tick says is a stage name (`say.<stage>`), and
 //! the two middle stages differ in one judgement — whether the rank under the
 //! line passed — which the file cannot make and a sentence cannot spell.
@@ -129,16 +129,6 @@ impl Model for Fdr {
     }
 }
 
-/// Where a p-value sits across the log axis, as `0..1`.
-///
-/// The one thing the figure cannot compute: the language has no logarithm. So
-/// a p travels as its position on the axis and the file only multiplies by the
-/// axis width — the same division of labour as the `spectrum` plot (§170).
-fn axis_fraction(p: f64) -> f64 {
-    let log = p.clamp(10f64.powi(LOG_MIN as i32), 1.0).log10();
-    (log - LOG_MIN) / (LOG_MAX - LOG_MIN)
-}
-
 /// Which test a row holds at this tick.
 ///
 /// Before the sort the rows are the measurement sheet, in the order the tests
@@ -169,16 +159,15 @@ fn fill(story: &Story<Fdr>, tick: usize, lang: Lang, vars: &mut Vars) {
     let count = trace.count();
 
     // The batch, and the three lines the axis is read against. `rate` and `flat`
-    // are p-values at the width the rows print them (four places, dropping
-    // trailing zeros; exponent form below 1e-4), which is a formatting rule of
-    // `core`'s, not something the language can spell.
+    // are p-values; how many places they print is the figure's `format=p`, so
+    // they travel as numbers (§179). The axis's two ends are numbers too: where
+    // a p sits between them is `log10`'s, and the figure has it (§180).
     scene_figure::num(vars, "count", count as f64);
-    scene_figure::text(vars, "rate", &fdr::show_p(ALPHA));
-    scene_figure::text(vars, "flat", &fdr::show_p(trace.bonferroni()));
+    scene_figure::num(vars, "rate", ALPHA);
+    scene_figure::num(vars, "flat", trace.bonferroni());
     scene_figure::num(vars, "kept", step.best as f64);
     scene_figure::num(vars, "log_min", LOG_MIN);
-    scene_figure::num(vars, "flat_at", axis_fraction(trace.bonferroni()));
-    scene_figure::num(vars, "rate_at", axis_fraction(ALPHA));
+    scene_figure::num(vars, "log_span", LOG_MAX - LOG_MIN);
 
     // What the three rules each keep, and what they cost: the report's numbers.
     let plain = trace.verdict(Rule::Plain);
@@ -196,18 +185,19 @@ fn fill(story: &Story<Fdr>, tick: usize, lang: Lang, vars: &mut Vars) {
         scene_figure::num(vars, name, value as f64);
     }
 
-    // The rank under the line, and the two ends of the sorted sheet.
+    // The rank under the line, and the two ends of the sorted sheet. The p and
+    // the cutoff are numbers; the figure writes them at four places.
     scene_figure::num(vars, "rank", step.examined as f64);
     let now = trace.test_at(step.examined.max(1).min(count));
     scene_figure::text(vars, "id", now.id);
-    scene_figure::text(vars, "p", &fdr::show_p(now.p));
-    scene_figure::text(vars, "cutoff", &fdr::show_p(step.cutoff));
+    scene_figure::num(vars, "p", now.p);
+    scene_figure::num(vars, "cutoff", step.cutoff);
     let first = trace.test_at(1);
     let last = trace.test_at(count);
     scene_figure::text(vars, "first_id", first.id);
-    scene_figure::text(vars, "first_p", &fdr::show_p(first.p));
+    scene_figure::num(vars, "first_p", first.p);
     scene_figure::text(vars, "last_id", last.id);
-    scene_figure::text(vars, "last_p", &fdr::show_p(last.p));
+    scene_figure::num(vars, "last_p", last.p);
 
     // The specimen's own question, keyed by its id and quoted whole by
     // `nar.ask` — a sentence quoting a sentence.
@@ -223,14 +213,15 @@ fn fill(story: &Story<Fdr>, tick: usize, lang: Lang, vars: &mut Vars) {
 
     // The rising line, one segment per pair of neighbouring ranks: it starts on
     // the flat cutoff and ends on alpha, which is why the two dotted lines are
-    // its two ends rather than two other rules.
+    // its two ends rather than two other rules. A segment carries the two
+    // cutoffs; where they fall on the axis is the figure's logarithm.
     let risers: Vec<Record> = (1..count)
         .map(|rank| {
             [
                 ("r1", Var::Num(rank as f64)),
-                ("x1", Var::Num(axis_fraction(trace.cutoff_at(rank)))),
+                ("c1", Var::Num(trace.cutoff_at(rank))),
                 ("r2", Var::Num((rank + 1) as f64)),
-                ("x2", Var::Num(axis_fraction(trace.cutoff_at(rank + 1)))),
+                ("c2", Var::Num(trace.cutoff_at(rank + 1))),
             ]
             .into_iter()
             .map(|(name, value)| (name.to_owned(), value))
@@ -329,8 +320,7 @@ fn row(
     [
         ("rank", Var::Num(rank as f64)),
         ("id", Var::Text(test.id.to_owned())),
-        ("p", Var::Text(fdr::show_p(test.p))),
-        ("dot", Var::Num(axis_fraction(test.p))),
+        ("p", Var::Num(test.p)),
         ("rank_ink", word(rank_ink)),
         ("id_ink", word(id_ink)),
         ("p_ink", word(p_ink)),
@@ -396,30 +386,51 @@ mod tests {
         let state = state_for("fdr-panel");
         let trace = &state.trace;
         let mut before: Vec<f64> = (1..=trace.count())
-            .map(|rank| axis_fraction(test_at(trace, Stage::Ask, rank).p))
+            .map(|rank| test_at(trace, Stage::Ask, rank).p)
             .collect();
         let mut after: Vec<f64> = (1..=trace.count())
-            .map(|rank| axis_fraction(test_at(trace, Stage::Sort, rank).p))
+            .map(|rank| test_at(trace, Stage::Sort, rank).p)
             .collect();
         before.sort_by(f64::total_cmp);
         after.sort_by(f64::total_cmp);
-        assert_eq!(before, after, "the same twenty dots, in another order");
-        // And sorted, they run left to right with the rows.
-        for rank in 2..=trace.count() {
-            assert!(
-                axis_fraction(test_at(trace, Stage::Sort, rank).p)
-                    > axis_fraction(test_at(trace, Stage::Sort, rank - 1).p)
-            );
-        }
+        assert_eq!(before, after, "the same twenty p-values, in another order");
     }
 
+    /// 轴上的二十个点：小 p 在左，大 p 在右，一行一个。
+    ///
+    /// The position used to be `axis_fraction`, the one logarithm the scene
+    /// owned; the file does it now, so the test asks the drawing (§180).
     #[test]
     fn the_axis_puts_small_p_on_the_left() {
-        assert!(axis_fraction(1e-4).abs() < 1e-9);
-        assert!((axis_fraction(1.0) - 1.0).abs() < 1e-9);
-        assert!(axis_fraction(0.0025) < axis_fraction(0.05));
-        // A p-value smaller than the axis floor clamps instead of running off.
-        assert!(axis_fraction(1e-9).abs() < 1e-9);
+        let state = state_for("fdr-panel");
+        // Tick one is the sorted sheet: rank one carries the smallest p.
+        let figure = scene_figure::compile(DIR, &Fdr::vars(&state, 1, Lang::Zh));
+        let mut dots: Vec<(f32, f32)> = figure
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                // The dots are the only eight-pixel squares; the two bands are
+                // the width of the plot.
+                helixsvg::Item::Rect { min, max, .. }
+                    if (max.x - min.x - 8.0).abs() < 0.01 =>
+                {
+                    Some(((min.x + max.x) * 0.5, (min.y + max.y) * 0.5))
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(dots.len(), state.trace.count(), "one dot per row");
+        // Rows run top to bottom, and the sorted p-values run small to large:
+        // the dots must keep that order left to right.
+        dots.sort_by(|a, b| b.1.total_cmp(&a.1));
+        for pair in dots.windows(2) {
+            assert!(
+                pair[1].0 >= pair[0].0 - 0.01,
+                "a dot at {} sits left of one at {}",
+                pair[1].0,
+                pair[0].0
+            );
+        }
     }
 
     /// The whole table — rows, dots, cutoffs, rising line, the three foot lines
@@ -449,9 +460,9 @@ mod tests {
             for decade in ["1e-4", "1e-3", "1e-2", "1e-1", "1e0"] {
                 assert!(texts.contains(&decade), "{decade} missing: {texts:?}");
             }
-            // The two cutoffs, named where they cross the axis.
-            let flat = fdr::show_p(fdr::trace(fdr::EXAMPLES[0]).bonferroni());
-            assert!(texts.contains(&flat.as_str()), "{flat}");
+            // The two cutoffs, named where they cross the axis: 0.05 and its
+            // twentieth, printed at four places by `format=p`.
+            assert!(texts.contains(&"0.0025"), "flat cutoff: {texts:?}");
             assert!(texts.contains(&"0.05"), "alpha");
             // Twenty dots, and the two bands behind them.
             let rects = figure

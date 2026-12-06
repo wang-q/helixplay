@@ -1122,13 +1122,122 @@ pub fn spell(value: f64, digits: usize) -> String {
     text
 }
 
+/// 图上共有几种"印法"，报错时整串说出来。
+///
+/// 五个名字各有它在等的屏：`p` 是 `fdr` 的二十个 p 值与三处截止线，`sci` 是
+/// `evalue` 的期望次数，`si` 是 `spectrum` 的两个计数，`bases` 是 `evalue` 的
+/// 库大小（Mb / Gb / Tb），`plain` 是 `codon` 氨基酸卡的五项测量值。五种都曾
+/// 写在场景里（`fdr::show_p`、`evalue::scientific`、`spectrum::compact`、
+/// `evalue::size`、`codon::trimmed`）——它们不是内容，是"这个数印成什么样"的
+/// 规则，所以归语言（`docs/LESSONS.md` §179、§181）。
+pub const FORMATS: &str = "p/sci/si/bases/plain";
+
+/// 一个数按 `format=` 说的印法写出来。
+///
+/// 五种都比 `spell` 多知道一件事：这个数属于哪一类数量级。
+///
+/// - `p`：四舍五入到四位后去尾零；小于 `0.0001` 时四位会印成 `0`，那读起来
+///   像"一个检验都没有"，所以改走指数（`1e-6`）。
+/// - `sci`：`1e-3..1e2` 平写，小数位按指数定（越小的数印得越细），范围外
+///   `1.1e-6`。这是"一个期望次数"：`0.0034` 有三位有效数字，`1.1e-6` 不必。
+/// - `si`：`1.2M`、`12k`——一个计数写短，只到千与百万，因为再大就不是
+///   `spectrum` 的数了。
+/// - `bases`：`1.5 Tb`、`800 Mb`——碱基数按 Mb/Gb/Tb，整数不带 `.0`。
+/// - `plain`：两位去尾零，整数不带点：`6`、`32.5`、`0.2`。卡片与句子表里的
+///   测量值用它（`codon` 的氨基酸卡，§181）——它不是 `p`，因为这里没有
+///   小到要换指数的那一类数，也不是 `spell`，因为 `6.0` 该读成 `6`。
+pub fn printed(value: f64, form: &str) -> String {
+    match form {
+        "p" => {
+            if !value.is_finite() {
+                return number(value);
+            }
+            if value < 0.0001 {
+                return format!("{value:.0e}");
+            }
+            let text = format!("{value:.4}");
+            let trimmed = text.trim_end_matches('0').trim_end_matches('.');
+            if trimmed.is_empty() || trimmed == "-0" {
+                "0".to_owned()
+            } else {
+                trimmed.to_owned()
+            }
+        }
+        "plain" => {
+            if !value.is_finite() {
+                return number(value);
+            }
+            let text = format!("{value:.2}");
+            let trimmed = text.trim_end_matches('0').trim_end_matches('.');
+            if trimmed.is_empty() || trimmed == "-0" {
+                "0".to_owned()
+            } else {
+                trimmed.to_owned()
+            }
+        }
+        "sci" => {
+            if !value.is_finite() || value <= 0.0 {
+                return "0".to_owned();
+            }
+            let exponent = value.log10().floor() as i32;
+            if (-3..=2).contains(&exponent) {
+                let places = (2 - exponent).max(0) as usize;
+                let mut text = format!("{value:.places$}");
+                while text.ends_with('0') {
+                    text.pop();
+                }
+                if text.ends_with('.') {
+                    text.pop();
+                }
+                text
+            } else {
+                format!("{:.1}e{exponent}", value / 10f64.powi(exponent))
+            }
+        }
+        "si" => {
+            if !value.is_finite() {
+                return number(value);
+            }
+            if value >= 1_000_000.0 {
+                format!("{:.1}M", value / 1e6)
+            } else if value >= 1_000.0 {
+                format!("{:.0}k", value / 1e3)
+            } else {
+                spell(value, 0)
+            }
+        }
+        "bases" => {
+            if !value.is_finite() {
+                return number(value);
+            }
+            let (scaled, unit) = if value >= 1e12 {
+                (value / 1e12, "Tb")
+            } else if value >= 1e9 {
+                (value / 1e9, "Gb")
+            } else {
+                (value / 1e6, "Mb")
+            };
+            // A whole number keeps no decimal: `2 Gb`, not `2.0 Gb`.
+            let text = if (scaled - scaled.round()).abs() < 1e-9 {
+                format!("{}", scaled.round() as i64)
+            } else {
+                format!("{scaled:.1}")
+            };
+            format!("{text} {unit}")
+        }
+        _ => spell(value, 2),
+    }
+}
+
 /// Fills the `{name}` holes in a sentence from `vars`.
 ///
 /// A hole is `{name}` — a number two places after the point, a text as it
 /// stands — or `{name:digits}` for another count of places (`{index:0}` for a
-/// whole number, `{ratio:3}` for a finer reading). Text values are inserted as
-/// they stand: a sentence may name another sentence, and the inner one is not
-/// opened a second time.
+/// whole number, `{ratio:3}` for a finer reading). A hole may also name one of
+/// `FORMATS` instead of a count (`{p:p}`, `{hits:sci}`), because a sentence about
+/// a p-value reads the same numbers the line beside it prints. Text values are
+/// inserted as they stand: a sentence may name another sentence, and the inner
+/// one is not opened a second time.
 ///
 /// This is the same pass a `Var::Text` gets when it enters the figure, so a
 /// sentence and the marks it talks about are spelled from one bag of values;
@@ -1146,20 +1255,27 @@ pub fn interpolate(text: &str, vars: &Vars) -> Result<String, String> {
             return Err("里有一个 `{` 没有关上".to_string());
         };
         let hole = &after[..close];
-        let (name, digits) = match hole.split_once(':') {
+        let (name, spec) = match hole.split_once(':') {
+            Some((name, spec)) if FORMATS.split('/').any(|known| known == spec) => {
+                (name, Some(Spec::Form(spec)))
+            }
             Some((name, spec)) => {
                 let digits: usize = spec.parse().map_err(|_| {
-                    format!("里的 `{{{hole}}}` 要给一个位数，比如 `{{gap:2}}`")
+                    format!("里的 `{{{hole}}}` 要给一个位数或一种印法（{}）", FORMATS)
                 })?;
                 if digits > 6 {
                     return Err(format!("里的 `{{{hole}}}` 最多六位"));
                 }
-                (name, Some(digits))
+                (name, Some(Spec::Digits(digits)))
             }
             None => (hole, None),
         };
         match vars.get(name) {
-            Some(Var::Num(n)) => out.push_str(&spell(*n, digits.unwrap_or(2))),
+            Some(Var::Num(n)) => out.push_str(&match spec {
+                Some(Spec::Form(form)) => printed(*n, form),
+                Some(Spec::Digits(digits)) => spell(*n, digits),
+                None => spell(*n, 2),
+            }),
             Some(Var::Text(text)) | Some(Var::Word(text)) => out.push_str(text),
             Some(_) => {
                 return Err(format!(
@@ -1172,6 +1288,13 @@ pub fn interpolate(text: &str, vars: &Vars) -> Result<String, String> {
     }
     out.push_str(rest);
     Ok(out)
+}
+
+/// How a sentence's hole writes the number it names: a count of places, or one
+/// of the four forms above.
+enum Spec<'a> {
+    Digits(usize),
+    Form(&'a str),
 }
 
 #[cfg(test)]
@@ -1573,5 +1696,32 @@ mod tests {
         let too_fine = interpolate("{gap:7}", &vars(&[("gap", Var::Num(0.5))]))
             .expect_err("finer than a screen");
         assert!(too_fine.contains("最多六位"), "{too_fine}");
+    }
+
+    /// 一句话里的数与它旁边那一行印法相同：p 值句读 `{p:p}`，计数句读 `{n:si}`。
+    #[test]
+    fn a_hole_may_name_one_of_the_forms() {
+        let bag = vars(&[
+            ("p", Var::Num(0.00002)),
+            ("flat", Var::Num(0.0025)),
+            ("hits", Var::Num(0.003361)),
+            ("n", Var::Num(1234567.0)),
+            ("db", Var::Num(1.5e12)),
+            ("weight", Var::Num(6.0)),
+            ("share", Var::Num(32.5)),
+        ]);
+        assert_eq!(
+            interpolate("{p:p} · {flat:p} · {hits:sci} · {n:si} · {db:bases}", &bag)
+                .unwrap(),
+            "2e-5 · 0.0025 · 0.00336 · 1.2M · 1.5 Tb"
+        );
+        // 卡片那一类：整数不带点，半格留着。
+        assert_eq!(
+            interpolate("{weight:plain} · {share:plain}", &bag).unwrap(),
+            "6 · 32.5"
+        );
+        // 印法名与位数的位置是同一个，写错一个要说清楚两种都收。
+        let wrong = interpolate("{p:percent}", &bag).expect_err("no such form");
+        assert!(wrong.contains("印法"), "{wrong}");
     }
 }
