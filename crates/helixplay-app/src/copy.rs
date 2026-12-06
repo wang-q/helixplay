@@ -297,7 +297,13 @@ fn parse(dir: &str, source: &'static str, lang: Lang) -> BTreeMap<&'static str, 
             );
         };
         let key = key.trim();
-        let text = text.trim();
+        // The one space after the colon is the separator, and everything past it
+        // is the value — including a second space, which is how a template says
+        // it starts with one. A run of items glued into one line needs it: with
+        // every leading space eaten, `· {base}` stuck to `A 2` reads `A 2· G 1`.
+        // The end of the line is still trimmed, because an editor trims it
+        // behind the author's back and a template should not depend on that.
+        let text = text.strip_prefix(' ').unwrap_or(text).trim_end();
         assert!(!key.is_empty(), "{file}:{}: empty key", index + 1);
         assert!(
             !text.is_empty(),
@@ -659,6 +665,28 @@ mod tests {
         );
         assert_eq!(table.len(), 2);
         assert_eq!(table.get("name").map(|entry| entry.text), Some("名字"));
+    }
+
+    /// One space after the colon is the separator; a second one is content.
+    ///
+    /// The rule exists for the templates that are glued together: `vote.next`
+    /// has to begin with the space in front of its `·`, and a parser that trims
+    /// the value eats it. The trailing end is trimmed either way.
+    #[test]
+    fn a_value_keeps_the_space_it_wrote_after_the_separator() {
+        let table = parse(
+            "sample",
+            "one: {base}\ntwo:  · {base}\nthree:   {base}   \n",
+            Lang::Zh,
+        );
+        assert_eq!(table.get("one").map(|entry| entry.text), Some("{base}"));
+        assert_eq!(table.get("two").map(|entry| entry.text), Some(" · {base}"));
+        assert_eq!(
+            table.get("three").map(|entry| entry.text),
+            Some("  {base}"),
+            "everything past the separator is the author's, and the end of the \
+             line is still trimmed"
+        );
     }
 
     #[test]

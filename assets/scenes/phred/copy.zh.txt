@@ -32,7 +32,7 @@ verdict.none: 判成 —
 quality.line: 错率 {error:3} · Q{q:0}
 vote.line: 数票 {counts} → {vote}
 vote.first: {base} {count:0}
-vote.next: · {base} {count:0}
+vote.next:  · {base} {count:0}
 vote.none: 数票 —
 note.disagree: 票多的是 {vote}，证据判的是 {base}
 note.agree: 这一次票数和证据一致

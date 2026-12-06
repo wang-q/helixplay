@@ -337,10 +337,9 @@ impl Model for Dnds {
         let sum_line = copy::say(DIR, "sum_line", lang, vars);
         scene_figure::text(vars, "sum_line", &sum_line);
 
-        // The band's legend: what the two inks mean. A line, so text.
-        let legend =
-            copy::lookup(DIR, "legend", lang).expect("`legend` is in the copy file");
-        scene_figure::text(vars, "legend", legend);
+        // The band's legend is a sentence and never changes, so the figure reads
+        // it from the copy table (`$copy:legend`) rather than being handed it
+        // again on every tick.
 
         vars.insert("cells".to_owned(), Var::Records(cells));
         vars.insert("codon_rows".to_owned(), Var::Records(codon_rows));
@@ -419,14 +418,15 @@ impl Model for Dnds {
         scene_figure::text(vars, "verdict", &verdict);
 
         // What counting codons would have said, under the ledger: the count and
-        // its ratio. Two places, fixed — the ratio is a reading on a dial, and
-        // a sentence's hole drops trailing zeros, so the string is printed here
-        // rather than in the sentence (`{naive_ratio}` takes it as it stands).
-        // Two places, fixed: the ratio is a reading on a dial, and a sentence's
-        // hole drops trailing zeros, so the string is printed here and both the
-        // line and the closing sentence quote it as it stands.
+        // its ratio. The ratio is a reading on a dial, so the two places it keeps
+        // are the copy's (`naive.ratio: {ratio:.2}`) and the scene hands only the
+        // number; the line and the closing sentence then quote that one string,
+        // because a sentence quoting a sentence is not a hole inside a hole.
         let naive_ratio = match (stage, trace.naive.ratio()) {
-            (Stage::Report, Some(ratio)) => format!("{ratio:.2}"),
+            (Stage::Report, Some(ratio)) => {
+                scene_figure::num(vars, "ratio", ratio);
+                copy::say(DIR, "naive.ratio", lang, vars)
+            }
             (Stage::Report, None) => copy::lookup(DIR, "naive.undefined", lang)
                 .expect("`naive.undefined` is in the copy file")
                 .to_owned(),
@@ -470,15 +470,26 @@ impl Model for Dnds {
 /// Returns one or two records; a codon with no change has one line and a codon
 /// with one order has one, so an empty second line is simply not there.
 fn path_lines(codon: &dnds::CodonPair, lang: Lang, vars: &mut Vars) -> Vec<Record> {
-    let route = |path: &dnds::Path| {
-        path.codons
-            .iter()
-            .map(|codon| codon.rna())
-            .collect::<Vec<String>>()
-            .join(" -> ")
+    // The codon chain, glued from two templates: `route.first` for the codon the
+    // path starts on, `route.next` for every one after it, which is where the
+    // arrow and the spaces around it live. A list that becomes one line is
+    // assembled here; what it looks like is the copy's (LESSONS §181).
+    let route = |path: &dnds::Path, vars: &mut Vars| {
+        let mut chain = String::new();
+        for (index, one) in path.codons.iter().enumerate() {
+            scene_figure::text(vars, "codon", &one.rna());
+            let key = if index == 0 {
+                "route.first"
+            } else {
+                "route.next"
+            };
+            chain.push_str(&copy::say(DIR, key, lang, vars));
+        }
+        chain
     };
     let line = |path: &dnds::Path, vars: &mut Vars| {
-        scene_figure::text(vars, "route", &route(path));
+        let chain = route(path, vars);
+        scene_figure::text(vars, "route", &chain);
         scene_figure::num(vars, "path_syn", path.split.synonymous);
         scene_figure::num(vars, "path_non", path.split.nonsynonymous);
         let key = if path.valid { "path.line" } else { "path.stop" };

@@ -353,6 +353,11 @@ pub fn play(
     }
 }
 
+/// How many frames `dump` waits for the reel before calling a screen still-less.
+/// The cel is spawned while the scene builds, so two frames is already generous;
+/// a few more cost nothing and keep a slow first build from being called empty.
+const GRACE_FRAMES: u8 = 4;
+
 /// Writes every still of the open screen into `--stills DIR`, then exits.
 ///
 /// A review tool, not part of the viewer: the whole point of a reel is that the
@@ -363,6 +368,7 @@ pub fn dump(
     demo: Res<Demo>,
     cels: Query<&Cel>,
     mut written: Local<bool>,
+    mut waited: Local<u8>,
     mut exit: MessageWriter<AppExit>,
 ) {
     if *written {
@@ -372,6 +378,19 @@ pub fn dump(
         return;
     };
     let Ok(cel) = cels.single() else {
+        // A screen that draws its own board has no reel, so there is nothing to
+        // dump — and a hidden window waiting for a cel that will never come is
+        // an invisible hang. Give the build a few frames to spawn one, then say
+        // so and leave.
+        *waited += 1;
+        if *waited >= GRACE_FRAMES {
+            warn!(
+                "--stills: {} mounts no reel, so it has no stills to write",
+                demo.scene().meta().aliases[0]
+            );
+            *written = true;
+            exit.write(AppExit::error());
+        }
         return;
     };
     *written = true;

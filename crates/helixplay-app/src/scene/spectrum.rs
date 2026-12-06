@@ -330,21 +330,30 @@ impl Driver for State {
     }
 
     fn knobs(&self, lang: Lang) -> Vec<Knob> {
-        let _ = lang;
+        // The three dials' readings are sentences: the unit (`×`, `%`) and how
+        // many places each one keeps are the copy's (`knob.depth` and friends),
+        // and the only thing handed in is the number. A dip in the depth dial
+        // prints `28×`, not `28` — the multiplication sign is not this file's
+        // punctuation to write.
+        let mut one = bag(self, lang);
+        let mut read = |key: &str, value: f64| {
+            scene_figure::num(&mut one, "value", value);
+            copy::say(DIR, key, lang, &one)
+        };
         vec![
             Knob::dial(
                 DEPTH_LABEL,
-                format!("{:.0}×", self.depth),
+                read("knob.depth", self.depth),
                 along(self.depth, self.depth_range()),
             ),
             Knob::dial(
                 ERROR_LABEL,
-                format!("{:.2}%", self.error_rate * 100.0),
+                read("knob.error", self.error_rate * 100.0),
                 along(self.error_rate, ERROR_RANGE),
             ),
             Knob::dial(
                 REPEAT_LABEL,
-                format!("{:.0}%", self.repeats * 100.0),
+                read("knob.repeats", self.repeats * 100.0),
                 along(self.repeats, REPEAT_RANGE),
             ),
         ]

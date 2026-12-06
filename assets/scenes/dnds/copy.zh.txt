@@ -29,6 +29,11 @@ path.line: {route}   同义 {path_syn:plain} / 非 {path_non:plain}
 path.stop: {route}   经过终止密码子，不算
 path.tally: {orders:0} 条顺序，取平均
 
+# 一条路径的密码子链，两个模板首尾相接：`route.first` 是第一个，其余接在后面。
+# 连接符是文案的（`  -> ` 里那个空格在冒号后写了两个，见 copy.rs 的读法）。
+route.first: {codon}
+route.next:  -> {codon}
+
 # 账本下半的三行读数：只在有的那几拍出现，场景交空串（空串零宽）。
 proportion.line: pS {ps:.3}   pN {pn:.3}
 distance.line: dS {ds:.3}   dN {dn:.3}
@@ -47,6 +52,7 @@ naive.line: 按密码子数：{naive_non:0} 非同义 / {naive_syn:0} 同义 = {
 naive.none: 按密码子数：没有同义密码子，算不出比值
 # 收尾句里要嵌的那半句：`{naive}` 是它自己的一行，不在这里拼。
 naive.undefined: 无从算起
+naive.ratio: {ratio:.2}
 
 note.ask: 两个物种的同一段基因，一个密码子一个密码子对过去：变化落在第几位，决定它要不要改蛋白。
 note.walk.identical: 这个密码子一模一样：没有变化，也不占账。

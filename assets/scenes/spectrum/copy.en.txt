@@ -27,6 +27,13 @@ tallest: tallest {tallest_mb:1} Mb
 peak: peak {peak_mb:1} Mb
 
 # Name of the vertical axis. The horizontal one is named by its numbers.
+# The three dials' readings: the unit and the places are here, and the scene
+# hands only `{value}`. Depth is whole (`28×`), the error rate keeps two places
+# so its last digit lines up, the repeat share is whole percent (`12%`).
+knob.depth: {value:0}×
+knob.error: {value:.2}%
+knob.repeats: {value:0}%
+
 axis_y: distinct k-mers (log)
 
 # One line under the plot: how the number was read off it. Three readings, one

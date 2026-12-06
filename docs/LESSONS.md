@@ -4720,3 +4720,38 @@ line ($( $x_at ), $( $chrome_y + 23.5 )) ($( $x_at + 5.5 ), $( $chrome_y + 18 ))
 （`row_line` 里的 `baseline_of_middle(…, Face::Mono, 20.0)`，两个 half 差 0.065 em 就是这
 0.065 × 20 px 的来处），新版按字面自己的行心摆（`valign=middle`）。**这是修正，不是漂移**，
 所以复核时不要把它当成"搬歪了"再搬回去。
+
+## §191 清扫十一屏：还剩在 Rust 里的字，与一种看不见的死等（2026-12-07）
+
+不开新屏，把已经搬完的十一屏过一遍（`codon` / `dnds` / `edit` / `evalue` / `fdr` / `fst` /
+`lambda` / `ld` / `linkage` / `phred` / `spectrum`），看还有哪些"本该在文件里"的东西留在代码。
+五处搬了，一处是工具自己的毛病。
+
+**一、`--stills` 只对"挂了胶片"的屏有效，等不到就死等。** `scene_reel::dump` 要 `cels.single()`
+成功才写文件并退出；`evalue` / `codon` / `spectrum` 还是 `Driver` 那一代，`build` 自己画板子、
+没有 `Cel`，于是它既不写也不退——窗口是隐藏的，所以看着就是"命令卡住了"，进程还挂着（几次
+都对 430 MB 上下）。改成等四帧还等不到就 `warn!` 一句并 `AppExit::error()`；`main` 也改成 `fn main() -> AppExit`
+（`AppExit` 实现了 `Termination`），所以 shell 看到的退出码是 1，不是"写完了"的 0。
+**判据：一个只在后台写文件的运行，绝不能有"无事可做"这条路径**——有的话要把"无事可做"
+说出来、并且说给 shell 听。
+
+**二、文案值的第一个空格是分隔，第二个起是内容。** 列表拼成一行要"首项/其余"两张模板
+（§181 的 `phred` 票数），而 `· {base}` 前面那个空格是内容的：旧的读法 `text.trim()` 把它吃掉，
+渲染成 `A 2· G 1`。现在 `copy.rs` 只剥冒号后的那一个空格（`strip_prefix(' ')`），行尾仍
+`trim_end`。于是 `route.first: {codon}` / `route.next:  -> {codon}`（`dnds` 的密码子链）与
+`vote.next:  · {base} {count:0}` 都能用；有这个写法的地方有测试（`a_value_keeps_the_space_…`）。
+
+**三、每拍都一样的句子，图自己读 `$copy:`。** `dnds` 的图例原来每拍交一次
+`scene_figure::text(vars, "legend", …)`；现在图里一句 `$copy:legend`，场景那两行删掉。凡是
+"不随拍变、也不带条件"的静态字，都不该在袋子里再出现一次。
+
+**四、数的印法继续往文案搬。** `evalue` 的 `points()`（`1 point` / `2 points`）成了
+`point.one` / `point.many` 两句；`spectrum` 三个滑块读数成了 `knob.depth`（`{value:0}×`）、
+`knob.error`（`{value:.2}%`）、`knob.repeats`（`{value:0}%`）；`dnds` 的 `format!("{ratio:.2}")`
+成了 `naive.ratio: {ratio:.2}`。**场景交数，位数与单位是那一句话的**——这条已经有四处样板了。
+
+**五、一个数两处都要用时，是"场景交、图用"，不是资产。** 环的槽数（`4` / `16` / `64`）在
+`Wheel::slots`（鼠标落点要按它算第几格），图里原来又写一遍 `360 / 4`。现在场景交
+`$slot0..3`，图写 `let s0 = $( 360 / $slot0 )`。这与 §184 的"环宽只有图里那一份"不矛盾：那条是
+**图先有、场景读回**（`Figure::number`），这条是**场景先有、图来读**。判据是"谁是这件事的
+主人"——环宽是版面，槽数是数据结构。

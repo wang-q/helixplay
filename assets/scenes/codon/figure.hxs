@@ -22,27 +22,30 @@ let r2_out = $( 0.535 * $radius );
 let r3_in = $( 0.535 * $radius );
 let r3_out = $( 0.970 * $radius );
 
-// A slot is a quarter turn on the first ring, a sixteenth on the second and a
-// sixty-fourth on the last two. The gap is a tenth of a slot and belongs to the
-// block's outer edges, not to every slot in it: that is what lets adjacent
-// codons of one family share a single piece.
-let s0 = $( 360 / 4 );
+// A slot is one ring's share of a turn: a quarter on the first, a sixteenth on
+// the second, a sixty-fourth on the last two. How many slots a ring has is not
+// this page's number — `$slot0..3` arrive from the scene, which needs the same
+// count to say which slot a click landed in — so the turn is divided by the
+// name and not by a figure typed twice. The gap is a tenth of a slot and
+// belongs to the block's outer edges, not to every slot in it: that is what
+// lets adjacent codons of one family share a single piece.
+let s0 = $( 360 / $slot0 );
 let g0 = $( $s0 * 0.05 );
-let s1 = $( 360 / 16 );
+let s1 = $( 360 / $slot1 );
 let g1 = $( $s1 * 0.05 );
-let s2 = $( 360 / 64 );
+let s2 = $( 360 / $slot2 );
 let g2 = $( $s2 * 0.05 );
-let s3 = $( 360 / 64 );
+let s3 = $( 360 / $slot3 );
 let g3 = $( $s3 * 0.05 );
 
 // Bearings run clockwise from twelve o'clock; the IR runs counter-clockwise
 // from three, so both ends turn by `90 − bearing` and swap.
-let a0_from = $( 90 - ( $i * $s0 - $g0 ) ) for 4;
-let a0_to = $( 90 - ( ( $i - 1 ) * $s0 + $g0 ) ) for 4;
-let a1_from = $( 90 - ( $i * $s1 - $g1 ) ) for 16;
-let a1_to = $( 90 - ( ( $i - 1 ) * $s1 + $g1 ) ) for 16;
-let a2_from = $( 90 - ( $i * $s2 - $g2 ) ) for 64;
-let a2_to = $( 90 - ( ( $i - 1 ) * $s2 + $g2 ) ) for 64;
+let a0_from = $( 90 - ( $i * $s0 - $g0 ) ) for $slot0;
+let a0_to = $( 90 - ( ( $i - 1 ) * $s0 + $g0 ) ) for $slot0;
+let a1_from = $( 90 - ( $i * $s1 - $g1 ) ) for $slot1;
+let a1_to = $( 90 - ( ( $i - 1 ) * $s1 + $g1 ) ) for $slot1;
+let a2_from = $( 90 - ( $i * $s2 - $g2 ) ) for $slot2;
+let a2_to = $( 90 - ( ( $i - 1 ) * $s2 + $g2 ) ) for $slot2;
 
 wedge center=($cx, $cy) inner=$r0_in outer=$r0_out from=$a0_from to=$a0_to fill=$tint0;
 wedge center=($cx, $cy) inner=$r1_in outer=$r1_out from=$a1_from to=$a1_to fill=$tint1;

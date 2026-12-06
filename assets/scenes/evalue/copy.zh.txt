@@ -38,6 +38,11 @@ verdict.short: 还差 {gap}
 verdict.over: 过线 {gap}
 verdict.exact: 正好压线
 
+# 分数是"数"出来的，单位与单复数都在这里：`1 point` 与 `2 points` 是一句话，
+# 不是同一个数的两种印法。场景只交 `{count}` 这一个数。
+point.one: {count:0} 分
+point.many: {count:0} 分
+
 # 样例名：键是 `--example` 的 id。
 example.patch-60: 60 bp · 85% 一致
 example.perfect-20: 20 bp · 全对

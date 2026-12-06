@@ -37,7 +37,7 @@ verdict.none: called —
 quality.line: error {error:3} · Q{q:0}
 vote.line: votes {counts} → {vote}
 vote.first: {base} {count:0}
-vote.next: · {base} {count:0}
+vote.next:  · {base} {count:0}
 vote.none: votes —
 note.disagree: the vote says {vote}, the evidence says {base}
 note.agree: here the vote and the evidence agree

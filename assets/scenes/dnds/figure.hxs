@@ -110,8 +110,8 @@ text ($base_x, $var_y) $cells:var size=$base_size mono anchor=c valign=middle co
 text ($codon_x, $acid_y) $codon_rows:acid size=$acid_size mono anchor=c valign=middle color=pick( $codon_rows:changed > 0, warm, pick( $codon_rows:walked > 0, text_secondary, text_dim ) );
 text ($codon_x, $index_y) $codon_rows:index size=$index_size mono anchor=c valign=middle color=text_dim@0.7;
 
-// ═══ 带子下面那句图例：两个颜色各是什么意思。
-text ($legend_x, $head_y) $legend size=$legend_size valign=middle color=text_dim;
+// ═══ 带子下面那句图例：两个颜色各是什么意思。这一句每拍都一样，读文案。
+text ($legend_x, $head_y) $copy:legend size=$legend_size valign=middle color=text_dim;
 
 // ═══ 卡片：抬头、两个物种的名字、两个三联体、中间一个箭头、两个酸。
 // 还没有读出密码子时 `$card` 是空的，这些语句全部消失，只剩抬头那一句。

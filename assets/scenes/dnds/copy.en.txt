@@ -29,6 +29,11 @@ path.line: {route}   syn {path_syn:plain} / non {path_non:plain}
 path.stop: {route}   stops at a stop codon, so it does not count
 path.tally: {orders:0} orders, averaged
 
+# The codon chain of one path, two templates glued end to end: `route.first` is the
+# first, `route.next` the rest. The arrow and its spaces are the copy's.
+route.first: {codon}
+route.next:  -> {codon}
+
 # The three readings at the foot of the ledger: present on the ticks that have them,
 # absent as an empty string (zero wide).
 proportion.line: pS {ps:.3}   pN {pn:.3}
@@ -48,6 +53,7 @@ naive.line: counting codons: {naive_non:0} non / {naive_syn:0} syn = {naive_rati
 naive.none: counting codons: no synonymous codon to divide by
 # The half sentence the closing line quotes: `{naive}` is its own line, not built here.
 naive.undefined: nothing to divide
+naive.ratio: {ratio:.2}
 
 note.ask: one gene in two species, read codon by codon: which position moved decides whether the protein moved with it.
 note.walk.identical: identical, so nothing goes into the ledger.

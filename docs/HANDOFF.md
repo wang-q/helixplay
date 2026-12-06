@@ -4,8 +4,8 @@
 三条轴各有各的位置：**讲义走完了**（十九讲读完，四个教学点落地，`REFERENCE.md` §2.15）；
 **版式走完了**（五十一屏都在 `Template` 的四种版式上，场景只声明一种、只拿槽位，`LAYOUT.md` §2）；
 **场景资源在推进**——十一个资产目录（`codon` / `dnds` / `edit` / `evalue` / `fdr` / `fst` /
-`lambda` / `ld` / `linkage` / `phred` / `spectrum`），其余四十屏一行没动。这一轮进来的是
-`linkage`（§190）。
+`lambda` / `ld` / `linkage` / `phred` / `spectrum`），其余四十屏一行没动。这一轮不开新屏，把
+这十一屏扫了一遍（§191）：五处还剩在 Rust 里的字回了文件，另外抓到 `--stills` 会死等的一种情形。
 
 **`linkage` 搬完了**：`Driver` 那一代（`State` + `Board` 二十个数 + `Shape` / `Part` + `sync`）
 收成 `Model` 的 `trace` / `plan` / `timeline_len` / `stage` / `fn facts`；染色体、两个区间、菱形、
@@ -369,7 +369,9 @@ de Bruijn 已经用掉了（`sbh` 的第三格旋钮「画法」）。**`jc69` �
    （`--screenshot` 与 `--stills` 的窗口 `visible: false` + `focused: false`），渲染照常、出图
    逐像素不变，所以批量重拍不会盖住桌面、也不抢焦点——别改回可见。
    **看一整条时间轴用 `--scene <名> --stills DIR`**：每拍写一张 SVG，`diff -r` 比两份目录就是
-   逐字节验收（搬展示类改动时这是最快的判据，`fst` 一直这么做）。
+   逐字节验收（搬展示类改动时这是最快的判据，`fst` 一直这么做）。**只对挂了胶片的屏有效**——
+   `evalue` / `codon` / `spectrum` 这一代 `Driver` 自己画板子、没有 reel，`--stills` 会报一句
+   `mounts no reel` 后以非零码退出（§191），别当成卡住，也别用 `--stills` 验收这几屏。
    构图先用 `py -3 tools/shot_stats.py ink|bands|sides <png>` 看数字（外框、边距、分带墨迹），
    `diff a.png b.png` 比两张图；数字说不清才读图，一次一张。`--help-card` 与 `--no-hud` 别同时用，
    后者会把帮助卡一起藏掉。`docs/img/codon-wheel.png` 由脚本从 codon 场景原样复制 PNG，

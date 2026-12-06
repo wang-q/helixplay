@@ -303,13 +303,15 @@ impl Driver for State {
 // Numbers as the screen prints them
 // ---------------------------------------------------------------------------
 
-/// "1 point", "25 points", "25 分": a score is counted, so it inflects.
+/// "1 point", "25 points", "25 分": a score is counted, so both the unit and the
+/// plural are the copy's (`point.one` / `point.many`), and the number is the
+/// only thing that travels. A screen that spelled `format!("{count} 分")` here
+/// would carry a unit no other screen could translate.
 fn points(count: i64, lang: Lang) -> String {
-    match lang {
-        Lang::Zh => format!("{count} 分"),
-        Lang::En if count == 1 => "1 point".to_owned(),
-        Lang::En => format!("{count} points"),
-    }
+    let mut one = Vars::new();
+    scene_figure::num(&mut one, "count", count as f64);
+    let case = if count == 1 { "one" } else { "many" };
+    copy::say_case(DIR, "point", case, lang, &one)
 }
 
 // ---------------------------------------------------------------------------

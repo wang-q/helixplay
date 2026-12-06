@@ -44,6 +44,12 @@ verdict.short: short by {gap}
 verdict.over: over by {gap}
 verdict.exact: right on the line
 
+# A score is counted, so the unit and the plural are here: `1 point` against
+# `2 points` is a sentence, not two spellings of one number. The scene hands
+# `{count}` and nothing else.
+point.one: {count:0} point
+point.many: {count:0} points
+
 # Specimen names: the key is the `--example` id.
 example.patch-60: 60 bp at 85%
 example.perfect-20: 20 bp, all matching

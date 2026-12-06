@@ -859,6 +859,15 @@ fn vars(state: &State, lang: Lang) -> Vars {
     scene_figure::num(&mut vars, "cy", f64::from(wheel.center.y));
     scene_figure::num(&mut vars, "radius", f64::from(wheel.radius));
 
+    // How many slots each ring has. The number is one — `Wheel::slots` answers
+    // `hit` with it, so a point on the wheel lands in a slot that exists — and
+    // the file divides a turn by it instead of writing `360 / 4` beside it. A
+    // ring that grew a slot would otherwise keep its old angles and quietly put
+    // its labels between the blocks.
+    for ring in 0..RINGS {
+        scene_figure::num(&mut vars, &format!("slot{ring}"), Wheel::slots(ring) as f64);
+    }
+
     // One colour column and one letter column per ring, because the file paints
     // and letters each ring with its own statement. Both are measured again
     // every time the codon moves: a lit wedge turns its own label dark, and the

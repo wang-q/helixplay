@@ -71,7 +71,10 @@ pub enum Frame {
     Hud,
 }
 
-fn main() {
+/// Returns the app's own exit so a background run that could not do its work
+/// says so to the shell as well as to the log: `AppExit` implements
+/// `Termination`, and `--stills` on a screen with no reel exits non-zero.
+fn main() -> AppExit {
     let options = Options::from_env();
     let demo = Demo::new(&options);
     if let Some(unknown) = demo.unknown_example.as_deref() {
@@ -137,7 +140,7 @@ fn main() {
             .add_systems(Update, capture_screenshot);
     }
 
-    app.run();
+    app.run()
 }
 
 /// Registers the transport keys and the four global ones.
