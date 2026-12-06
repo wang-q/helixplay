@@ -15,291 +15,71 @@
 //! The algebra on the right is the same answer without the loop: with four
 //! equally common letters and a `+1/-1` table the sum is
 //! `0.25e^l + 0.75e^-l`, so `u = e^l` turns it into `u^2 - 4u + 3 = 0`.
+//!
+//! The picture - the grid, the curve in ninety-six pieces, the bracket, the
+//! probe, the diamond on the crossing, the algebra column and the three footer
+//! lines - is `assets/scenes/lambda/figure.hxs`, whole. The file places its own
+//! columns and rows out of the page's slots, so this scene hands over no
+//! coordinate: what leaves here is the run (which cell is under the cursor, the
+//! sum so far, where the bracket closed, the two ends of every curve segment)
+//! and the words each tick says.
+//!
+//! The words are the same directory's `copy.*.txt`, and so is the script. The
+//! stage a tick is in is not a counter: the search says one thing when its
+//! probe came out high and another when it came out low, and the two endings
+//! differ in every line and in the statistics panel's four rows, so the stage
+//! name carries the case (`solve.high`, `report.none`) and `say.<stage>` decides
+//! which sentence that case prints.
 
 use bevy::prelude::*;
-use helixplay_core::lambda::{
-    self, CELLS, Example, LETTERS, START, Stage, column_of, row_of,
-};
-use helixsvg::Anchor;
+use helixplay_core::lambda::{self, CELLS, LETTERS, START, Stage, column_of, row_of};
+use helixsvg::{Record, Var, Vars};
 
+use crate::copy;
+use crate::ink;
 use crate::layout::{Frame, Template};
-use crate::loc::{Lang, Loc, Phrase};
-use crate::playback::Playback;
-use crate::scene::{BuildCtx, Category, Demo, Meta, Phase, Scene, ViewMarker};
+use crate::loc::{Lang, Phrase};
+use crate::scene::{Category, Meta, Scene, ViewMarker};
+use crate::scene_figure;
 use crate::scene_story::{Model, Story};
-use crate::textgfx::{self, Face, Run};
 use crate::theme;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
     scene: Scene::Lambda,
-    name: Phrase::new("λ 从哪来", "Where lambda comes from"),
-    subtitle: Phrase::new("一张表能不能用", "whether a table is usable"),
-    tagline: Phrase::new(
-        "整表同乘一个正数，λ 同比缩放；每格加常数则 λ 不存在",
-        "Scaling the table scales lambda; adding a constant leaves no lambda at all",
-    ),
+    name: Phrase::asset(DIR, "name"),
+    subtitle: Phrase::asset(DIR, "subtitle"),
+    tagline: Phrase::asset(DIR, "tagline"),
     template: PAGE,
     category: Category::Probability,
     aliases: &["lambda", "karlin", "scoring-system", "nats"],
-    handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
+    // Empty: the paragraphs are `handout.1`.. in the copy file, and
+    // `Scene::handout` reads them from there.
+    handout: &[],
 };
 
-const HANDOUT_1: Phrase = Phrase::new(
-    "显著性一节把 lambda 当作打分系统的常数直接使用。它其实由打分表解出：十六格按各自的出现概率加权求和，和函数等于 1 的那个正根即 lambda。这个尺度下，随机比对的平均得分恰为零。",
-    "The significance screen uses lambda as a constant of the scoring system. It is solved from the matrix: weight the sixteen cells by their probabilities, and the positive root where the sum function equals 1 is lambda. At that scale a random alignment averages zero.",
-);
-const HANDOUT_2: Phrase = Phrase::new(
-    "两种看似无害的改动结果相反。整张表乘以一个正数只改变单位，lambda 随之除以该数；每格加上一个常数会使期望分数由负变正，和函数不再回到 1，lambda 不存在。",
-    "Two harmless-looking edits give opposite results. Multiplying the matrix by a positive number changes units only, and lambda divides by it; adding a constant to every cell turns the expected score positive, the sum function never returns to 1, and no lambda exists.",
-);
-const HANDOUT_3: Phrase = Phrase::new(
-    "和函数自 (0, 1) 出发，因为十六格概率之和为 1；在 0 处的斜率为期望分数。斜率为负时函数先下降再回升，回升处即 lambda；此处该值为 ln 3。",
-    "The sum function starts at (0, 1) because the sixteen probabilities sum to 1, and its slope at 0 is the expected score. With a negative slope it dips and rises, and where it returns to 1 is lambda; here that value is ln 3.",
-);
-
-/// Column letters sit above the grid, row letters beside it.
-const AXIS_X: Phrase = Phrase::new("λ", "lambda");
-const SUM_HEAD: Phrase = Phrase::new("期望分数", "expected score");
-const ALG_HEAD: Phrase = Phrase::new("纸上也能算", "the same by hand");
-const BRACKET_HEAD: Phrase = Phrase::new("二分", "bisection");
-
-const HAND: Phrase = Phrase::new(
-    "f(λ) 在 0 处等于 1，斜率就是左边那个和",
-    "f at zero is one, and its slope there is the sum on the left",
-);
-const NO_ROOT: Phrase = Phrase::new("没有正根", "no positive root");
-const STAT_CELLS: Phrase = Phrase::new("格", "cells");
-const STAT_WIDTH: Phrase = Phrase::new("区间宽", "width");
-
-/// Which of the four cells are matches: the diagonal.
-fn is_match(cell: usize) -> bool {
-    row_of(cell) == column_of(cell)
-}
+/// This screen's copy and figure directory, `assets/scenes/lambda/`.
+const DIR: &str = "lambda";
 
 /// Three blocks across one stage: the grid, the curve it is a slope of, and the
 /// algebra that skips the loop. None of them is a side panel, so the template is
 /// a single wide column.
 const PAGE: Template = Template::FigureCaption;
 
-/// Where the table, the curve, the algebra and the three lines sit.
-#[derive(Clone, Copy)]
-pub struct Board {
-    /// Left edge of the heading and the bottom lines.
-    pub label_x: f32,
-    /// Height of the heading.
-    pub head_y: f32,
-    /// Left edge of the grid.
-    pub grid_left: f32,
-    /// Top edge of the grid.
-    pub grid_top: f32,
-    /// Side of one cell.
-    pub cell: f32,
-    /// Height of the column letters.
-    pub letter_y: f32,
-    /// Right edge of the row letters.
-    pub row_letter_x: f32,
-    /// Height of the running total.
-    pub sum_y: f32,
-    /// Left edge of the plot.
-    pub plot_x: f32,
-    /// Bottom edge of the plot.
-    pub plot_y: f32,
-    /// Width of the plot.
-    pub plot_w: f32,
-    /// Height of the plot.
-    pub plot_h: f32,
-    /// Height of the axis numbers.
-    pub tick_y: f32,
-    /// Height of the reading line under the plot.
-    pub read_y: f32,
-    /// Left edge of the algebra column.
-    pub alg_x: f32,
-    /// Height of its heading.
-    pub alg_head_y: f32,
-    /// Height of its first line.
-    pub alg_top: f32,
-    /// Distance between its lines.
-    pub alg_gap: f32,
-    /// Height of the line about the bracket.
-    pub bracket_y: f32,
-    /// Height of the commentary.
-    pub strip_y: f32,
-    /// Height of the line under it.
-    pub note_y: f32,
-    /// Height of the closing line.
-    pub closing_y: f32,
-    /// Font size for values.
-    pub text: f32,
-    /// Font size for labels.
-    pub small: f32,
-}
-
-impl Board {
-    /// Places the table, the plot and the algebra across the stage.
-    ///
-    /// The block hangs from the frame's heading line, and its three parts are
-    /// measured off the stage's edges: the grid from the left, the algebra
-    /// column from the right, the plot in what is left between them. The three
-    /// lines at the bottom are the template's footers, not another set of numbers.
-    pub fn compute(frame: &Frame) -> Self {
-        let stage = frame.main;
-        let head_y = frame.head;
-        let label_x = stage.min.x;
-        let grid_left = label_x + 40.0;
-        let grid_top = head_y - 48.0;
-        let plot_x = label_x + 330.0;
-        let alg_x = stage.max.x - 540.0;
-        Self {
-            label_x,
-            head_y,
-            grid_left,
-            grid_top,
-            cell: 52.0,
-            letter_y: head_y - 34.0,
-            row_letter_x: label_x + 18.0,
-            sum_y: head_y - 304.0,
-            plot_x,
-            plot_y: head_y - 252.0,
-            plot_w: alg_x - plot_x - 60.0,
-            plot_h: 250.0,
-            tick_y: head_y - 280.0,
-            read_y: head_y - 304.0,
-            alg_x,
-            alg_head_y: head_y - 14.0,
-            alg_top: head_y - 52.0,
-            alg_gap: 40.0,
-            bracket_y: head_y - 242.0,
-            strip_y: frame.foot.strip,
-            note_y: frame.foot.note,
-            closing_y: frame.foot.closing,
-            text: 19.0,
-            small: 15.0,
-        }
-    }
-
-    /// Baseline of the template's heading.
-    pub fn head_line(&self) -> f32 {
-        textgfx::baseline_of_middle(self.head_y, Face::Ui, self.text * 1.15)
-    }
-
-    /// Baseline of a cell's score.
-    pub fn value_line(&self, cell: usize) -> f32 {
-        textgfx::baseline_of_middle(self.cell_y(cell), Face::Mono, self.text * 1.1)
-    }
-
-    /// Baseline of the column letters over the grid.
-    pub fn letter_line(&self) -> f32 {
-        textgfx::baseline_of_middle(self.letter_y, Face::Mono, self.small)
-    }
-
-    /// Baseline of the row letter beside row `row`.
-    pub fn row_letter_line(&self, row: usize) -> f32 {
-        textgfx::baseline_of_middle(
-            self.grid_top - self.cell * (row as f32 + 0.5),
-            Face::Mono,
-            self.small,
-        )
-    }
-
-    /// Baseline of the "expected score" label, and of the number under it.
-    pub fn sum_head_line(&self) -> f32 {
-        textgfx::baseline_of_middle(self.sum_y + 30.0, Face::Ui, self.small)
-    }
-
-    /// Baseline of the running total.
-    pub fn sum_line(&self) -> f32 {
-        textgfx::baseline_of_middle(self.sum_y, Face::Mono, self.text * 1.3)
-    }
-
-    /// Baseline of the "1" beside the line at one.
-    pub fn plot_one_line(&self) -> f32 {
-        textgfx::baseline_of_middle(self.plot_y_of(1.0), Face::Mono, self.small)
-    }
-
-    /// Baseline of the two numbers under the axis.
-    pub fn tick_line(&self) -> f32 {
-        textgfx::baseline_of_middle(self.tick_y, Face::Mono, self.small)
-    }
-
-    /// Baseline of the algebra heading.
-    pub fn alg_head_line(&self) -> f32 {
-        textgfx::baseline_of_middle(self.alg_head_y, Face::Ui, self.small)
-    }
-
-    /// Baseline of algebra line `line`.
-    pub fn alg_line(&self, line: usize) -> f32 {
-        textgfx::baseline_of_middle(self.alg_y(line), Face::Ui, self.text)
-    }
-
-    /// Baseline of the line about the bracket.
-    pub fn bracket_line(&self) -> f32 {
-        textgfx::baseline_of_middle(self.bracket_y, Face::Mono, self.text)
-    }
-
-    /// Baseline of its heading.
-    pub fn bracket_head_line(&self) -> f32 {
-        textgfx::baseline_of_middle(self.bracket_y + 30.0, Face::Ui, self.small)
-    }
-
-    /// Baseline of the reading line under the plot.
-    pub fn read_line(&self) -> f32 {
-        textgfx::baseline_of_middle(self.read_y, Face::Ui, self.small * 1.05)
-    }
-
-    /// Centre of one cell.
-    pub fn cell_x(&self, cell: usize) -> f32 {
-        self.grid_left + self.cell * (column_of(cell) as f32 + 0.5)
-    }
-
-    /// Centre of one cell, across.
-    pub fn cell_y(&self, cell: usize) -> f32 {
-        self.grid_top - self.cell * (row_of(cell) as f32 + 0.5)
-    }
-
-    /// Where a lambda sits along the plot.
-    pub fn plot_x_of(&self, value: f64) -> f32 {
-        let t = (value / START).clamp(0.0, 1.0) as f32;
-        self.plot_x + t * self.plot_w
-    }
-
-    /// Where a value of `f` sits up the plot, clamped to the frame.
-    pub fn plot_y_of(&self, value: f64) -> f32 {
-        let t = ((value - F_LOW) / (F_HIGH - F_LOW)).clamp(0.0, 1.0) as f32;
-        self.plot_y + t * self.plot_h
-    }
-
-    /// Height of one algebra line.
-    pub fn alg_y(&self, line: usize) -> f32 {
-        self.alg_top - line as f32 * self.alg_gap
-    }
-}
-
-/// Bottom of the plot, in units of `f`.
-const F_LOW: f64 = 0.80;
-
-/// Top of the plot. The dip reaches 0.87 and the plain table's curve comes back
-/// up to 1.95 at the right edge, so this range holds both while keeping the dip
-/// visible.
-const F_HIGH: f64 = 2.05;
-
-/// Pieces the curve is drawn in.
+/// Pieces the curve is drawn in: ninety-six segments is one every other pixel
+/// across the plot, which is finer than the line is wide.
 const SEGMENTS: usize = 96;
 
-/// A point on the curve at `index` of [`SEGMENTS`].
-fn curve_point(board: &Board, example: &Example, index: usize) -> Vec2 {
-    let value = START * index as f64 / SEGMENTS as f64;
-    Vec2::new(
-        board.plot_x_of(value),
-        board.plot_y_of(example.curve(value)),
-    )
+/// Which of the four cells are matches: the diagonal.
+fn is_match(cell: usize) -> bool {
+    row_of(cell) == column_of(cell)
 }
 
 /// What this screen offers and how it says it.
 ///
-/// The walk — which table is open, its run, its board, the rebuild after a
-/// switch — belongs to [`Story`]. This type holds only what is `lambda`'s own:
-/// the tables, the bisection's two sentences per tick, and the drawing.
+/// The walk - which table is open, its run, the rebuild after a switch -
+/// belongs to [`Story`]; this type holds what is `lambda`'s own: the case each
+/// tick fell into, and the numbers the sentences and the drawing talk about.
 pub struct Lambda;
 
 /// The open specimen and its run.
@@ -308,19 +88,25 @@ pub type State = Story<Lambda>;
 impl Model for Lambda {
     type Trace = lambda::Trace;
     type Example = &'static lambda::Example;
-    type Plan = Board;
+    type Plan = Frame;
 
     const SCENE: Scene = Scene::Lambda;
     const TEMPLATE: Template = PAGE;
+    /// The whole screen is `assets/scenes/lambda/figure.hxs`, so nothing is
+    /// painted here.
+    const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Lambda));
+    /// The words are files too: the script, the algebra column per table shape,
+    /// the statistics panel's four rows, the specimen's own question.
+    const ASSETS: Option<&'static str> = Some(DIR);
 
     fn trace(example: &'static Self::Example) -> lambda::Trace {
         lambda::trace(example)
     }
 
-    /// The sixteen cells are the same square whatever the table holds, so the
-    /// board is cut from the frame alone.
-    fn plan(frame: &Frame, _example: &Self::Example, _trace: &lambda::Trace) -> Board {
-        Board::compute(frame)
+    /// The figure places its own columns and rows; the page is all this screen
+    /// asks the window for.
+    fn plan(frame: &Frame, _example: &Self::Example, _trace: &lambda::Trace) -> Frame {
+        *frame
     }
 
     fn timeline_len(trace: &lambda::Trace) -> usize {
@@ -329,864 +115,251 @@ impl Model for Lambda {
 
     const SPEED: f32 = 2.0;
 
-    fn phase(trace: &lambda::Trace, tick: usize) -> Phase {
-        match trace.stage(tick) {
-            Stage::Ask | Stage::Report => Phase::Test,
-            Stage::Score => Phase::Score,
-            Stage::Solve => Phase::Narrow,
-        }
-    }
-
-    fn stats(story: &Story<Self>, tick: usize, lang: Lang) -> Vec<String> {
-        let trace = &story.trace;
-        let step = trace.step(tick);
-        let finished = trace.stage(tick) == Stage::Report;
-        vec![
-            format!(
-                "{} {}/{}",
-                STAT_CELLS.get(lang),
-                step.scored.min(CELLS),
-                CELLS
-            ),
-            format!("{} {}", SUM_HEAD.get(lang), lambda::show(step.running)),
-            format!(
-                "λ {}",
-                match (finished, trace.exact()) {
-                    (true, Some(value)) => lambda::fixed(value),
-                    _ => "-".to_owned(),
-                }
-            ),
-            format!(
-                "{} {}",
-                STAT_WIDTH.get(lang),
-                if trace.found(tick) {
-                    lambda::precise(trace.width(tick))
+    /// Which case `tick` fell into, as the script's own `say.<stage>` key.
+    ///
+    /// The search asks a question with two answers - the probe came out above
+    /// the line, or below it - and they are not the same sentence. The ending
+    /// asks a bigger one: a bracket to point at, or no root at all, which
+    /// changes the closing line and all four rows of the panel. Naming the case
+    /// puts the choice in the file; `stage.phase` folds all six back into three
+    /// phases.
+    fn stage(trace: &lambda::Trace, tick: usize) -> Option<&'static str> {
+        Some(match trace.stage(tick) {
+            Stage::Ask => "ask",
+            Stage::Score => "score",
+            Stage::Solve => {
+                if trace.step(tick).value > 1.0 {
+                    "solve.high"
                 } else {
-                    "-".to_owned()
-                }
-            ),
-        ]
-    }
-
-    fn narration(story: &Story<Self>, tick: usize, lang: Lang) -> String {
-        let trace = &story.trace;
-        let example = story.example();
-        let step = trace.step(tick);
-        match trace.stage(tick) {
-            Stage::Ask => match lang {
-                Lang::Zh => example.question.to_owned(),
-                Lang::En => example.question_en.to_owned(),
-            },
-            Stage::Score => {
-                let cell = step.cell.unwrap_or(0);
-                let contribution = example.contribution(cell);
-                match lang {
-                    Lang::Zh => format!(
-                        "{} 行 {} 列得 {}，乘 1/16 是 {}，Σ 到 {}。",
-                        LETTERS[row_of(cell)],
-                        LETTERS[column_of(cell)],
-                        trace.score(cell),
-                        lambda::show(contribution),
-                        lambda::show(step.running)
-                    ),
-                    Lang::En => format!(
-                        "{} by {} scores {}, a sixteenth of which is {}, taking the sum to {}.",
-                        LETTERS[row_of(cell)],
-                        LETTERS[column_of(cell)],
-                        trace.score(cell),
-                        lambda::show(contribution),
-                        lambda::show(step.running)
-                    ),
+                    "solve.low"
                 }
             }
-            Stage::Solve => match lang {
-                Lang::Zh => format!(
-                    "λ = {}，f = {}，{}",
-                    lambda::fixed(step.point),
-                    lambda::fixed(step.value),
-                    if step.value > 1.0 {
-                        format!("还高，上界收到 {}", lambda::fixed(step.high))
-                    } else {
-                        format!("低了，下界抬到 {}", lambda::fixed(step.low))
-                    }
-                ),
-                Lang::En => format!(
-                    "lambda {}, f is {}, {}",
-                    lambda::fixed(step.point),
-                    lambda::fixed(step.value),
-                    if step.value > 1.0 {
-                        format!(
-                            "still high: the top comes down to {}",
-                            lambda::fixed(step.high)
-                        )
-                    } else {
-                        format!("low: the bottom goes up to {}", lambda::fixed(step.low))
-                    }
-                ),
-            },
-            Stage::Report => report_text(trace, tick, lang),
-        }
-    }
-
-    fn paint(ctx: &mut BuildCtx, story: &Story<Self>) {
-        draw(ctx, story);
-    }
-}
-
-/// One term of `f`: the coefficient and the score it multiplies.
-fn term(share: &str, score: i32) -> String {
-    match score {
-        0 => share.to_owned(),
-        1 => format!("{share}e^λ"),
-        -1 => format!("{share}e^-λ"),
-        other => format!("{share}e^{other}λ"),
-    }
-}
-
-/// The curve written out: `f(λ) = 0.25e^λ + 0.75e^-λ`.
-fn curve_text(example: &Example) -> String {
-    let (high, low) = example.pair();
-    format!("f(λ) = {} + {}", term("0.25", high), term("0.75", low))
-}
-
-/// The reading line under the plot: what the library is doing right now.
-fn read_text(trace: &lambda::Trace, tick: usize, lang: Lang) -> String {
-    let step = trace.step(tick);
-    match trace.stage(tick) {
-        Stage::Ask => HAND.get(lang).to_owned(),
-        Stage::Score => {
-            let cell = step.cell.unwrap_or(0);
-            match lang {
-                Lang::Zh => format!(
-                    "这一格加 {}，Σ 到 {}",
-                    lambda::show(trace.example.contribution(cell)),
-                    lambda::show(step.running)
-                ),
-                Lang::En => format!(
-                    "this cell adds {}, sum now {}",
-                    lambda::show(trace.example.contribution(cell)),
-                    lambda::show(step.running)
-                ),
-            }
-        }
-        Stage::Solve => match lang {
-            Lang::Zh => format!(
-                "λ = {} → f = {}",
-                lambda::fixed(step.point),
-                lambda::fixed(step.value)
-            ),
-            Lang::En => format!(
-                "lambda {} -> f {}",
-                lambda::fixed(step.point),
-                lambda::fixed(step.value)
-            ),
-        },
-        Stage::Report => {
-            if trace.found(tick) {
-                match lang {
-                    Lang::Zh => "区间已经窄到画不出来了：菱形就落在它中间".to_owned(),
-                    Lang::En => {
-                        "the bracket is too narrow to draw: the diamond sits inside it"
-                            .to_owned()
-                    }
-                }
-            } else {
-                NO_ROOT.get(lang).to_owned()
-            }
-        }
-    }
-}
-
-/// The algebra lines: the equation always, the solution once the walk is done.
-fn algebra_text(trace: &lambda::Trace, tick: usize, line: usize, lang: Lang) -> String {
-    let example = trace.example;
-    if line == 0 {
-        return curve_text(example);
-    }
-    if trace.stage(tick) != Stage::Report {
-        return String::new();
-    }
-    // `u` stands in for the exponential the match score carries: `e^λ` for the
-    // standard table, `e^2λ` for the scaled one.
-    let (high, _) = example.pair();
-    let u = term("", high);
-    let symmetric = example.symmetric();
-    match (line, symmetric, lang) {
-        (1, true, Lang::Zh) => format!("令 u = {u}：0.25u + 0.75/u = 1"),
-        (1, true, Lang::En) => format!("u = {u}, so 0.25u + 0.75/u = 1"),
-        (1, false, Lang::Zh) => format!("u = {u}：0.25u + 0.75 = 1"),
-        (1, false, Lang::En) => format!("u = {u}, so 0.25u + 0.75 = 1"),
-        (2, true, Lang::Zh) => "u² − 4u + 3 = 0，u = 1 或 3".to_owned(),
-        (2, true, Lang::En) => "u² - 4u + 3 = 0, u = 1 or 3".to_owned(),
-        (2, false, Lang::Zh) => "u = 1：只有 λ = 0 这一根".to_owned(),
-        (2, false, Lang::En) => "u = 1, so the only root is λ = 0".to_owned(),
-        (3, true, Lang::Zh) => format!(
-            "u = 3，λ = ln 3 / {} = {}",
-            high,
-            lambda::fixed(trace.exact().unwrap_or(0.0))
-        ),
-        (3, true, Lang::En) => format!(
-            "u = 3, lambda = ln 3 / {} = {}",
-            high,
-            lambda::fixed(trace.exact().unwrap_or(0.0))
-        ),
-        (3, false, Lang::Zh) => "往上再没有根".to_owned(),
-        (3, false, Lang::En) => "no root above zero".to_owned(),
-        _ => String::new(),
-    }
-}
-
-/// The commentary under everything.
-fn strip_text(trace: &lambda::Trace, tick: usize, lang: Lang) -> String {
-    match trace.stage(tick) {
-        Stage::Ask => match lang {
-            Lang::Zh => "十六格各自乘上出现概率，加起来等于 1 的那个正 λ 就是它".to_owned(),
-            Lang::En => "weight sixteen cells by their probability: the positive lambda where the sum is one".to_owned(),
-        },
-        Stage::Score => match lang {
-            Lang::Zh => "四个字母一样常见，所以每格的权重都是 1/16，只有分数在变".to_owned(),
-            Lang::En => "four equally common letters, so every cell weighs a sixteenth and only the score changes".to_owned(),
-        },
-        Stage::Solve => match lang {
-            Lang::Zh => "f 大于 1 说明试探值偏高，取上界；小于 1 则取下界".to_owned(),
-            Lang::En => "f above one means lambda was too big, so the top comes down; below one the bottom goes up".to_owned(),
-        },
-        Stage::Report => {
-            if trace.found(tick) {
-                match lang {
-                    Lang::Zh => "二分把区间收到千分之一以内，纸上那个解正落在里面".to_owned(),
-                    Lang::En => "the bisection narrows to under a thousandth, and the hand solution sits inside".to_owned(),
-                }
-            } else {
-                match lang {
-                    Lang::Zh => "和不为负，曲线在 0 右边一直高于 1，回不来".to_owned(),
-                    Lang::En => "the sum is not negative, so the curve stays above one and never comes back".to_owned(),
+            Stage::Report => {
+                if trace.found(tick) {
+                    "report.found"
+                } else {
+                    "report.none"
                 }
             }
-        }
+        })
+    }
+
+    fn facts(story: &Story<Self>, tick: usize, lang: Lang, vars: &mut Vars) {
+        fill(story, tick, lang, vars);
     }
 }
 
-/// The one thing worth saying under the commentary.
-fn note_text(trace: &lambda::Trace, tick: usize, lang: Lang) -> String {
-    match trace.stage(tick) {
-        Stage::Ask => match lang {
-            Lang::Zh => "表不是随便写的数字：它得让 λ 存在，E 值才有个出处".to_owned(),
-            Lang::En => {
-                "a table is not free numbers: it has to make lambda exist".to_owned()
-            }
-        },
-        Stage::Score => match lang {
-            Lang::Zh => format!(
-                "16 格全加完是 {}，这就是曲线在 0 处的斜率",
-                lambda::show(trace.expected())
-            ),
-            Lang::En => format!(
-                "all sixteen cells make {}, the slope of the curve at zero",
-                lambda::show(trace.expected())
-            ),
-        },
-        Stage::Solve => match lang {
-            Lang::Zh => "每次对折：区间长度减半，精度多一位".to_owned(),
-            Lang::En => {
-                "every probe halves the bracket: one more decimal each time".to_owned()
-            }
-        },
-        Stage::Report => {
-            if trace.found(tick) {
-                match lang {
-                    Lang::Zh => "λ 的单位是 nat；换成 bit 只要除以 ln 2".to_owned(),
-                    Lang::En => {
-                        "lambda is in nats; in bits it is the same number over ln 2"
-                            .to_owned()
-                    }
-                }
-            } else {
-                match lang {
-                    Lang::Zh => "每格加一个常数，等于把整条曲线抬高一点点".to_owned(),
-                    Lang::En => "adding a constant to every cell lifts the whole curve"
-                        .to_owned(),
-                }
-            }
-        }
-    }
-}
-
-/// What the report is about: the number, or its absence.
-fn report_text(trace: &lambda::Trace, tick: usize, lang: Lang) -> String {
-    let (high, _) = trace.example.pair();
-    match (trace.found(tick), trace.bracket(tick), lang) {
-        (true, Some((low, end)), Lang::Zh) => format!(
-            "二分 {} 次，区间收到 {} 到 {}，宽 {}；纸上给的是 ln 3 / {} = {}。",
-            trace.probes(),
-            lambda::fixed(low),
-            lambda::fixed(end),
-            lambda::precise(trace.width(tick)),
-            high,
-            lambda::fixed(trace.exact().unwrap_or(0.0))
-        ),
-        (true, Some((low, end)), Lang::En) => format!(
-            "{} probes leave the bracket at {} to {}, {} wide, and the hand solution is ln 3 / {} = {}.",
-            trace.probes(),
-            lambda::fixed(low),
-            lambda::fixed(end),
-            lambda::precise(trace.width(tick)),
-            high,
-            lambda::fixed(trace.exact().unwrap_or(0.0))
-        ),
-        (_, _, Lang::Zh) => format!(
-            "十六格全加完是 {}：不是负数，曲线在 0 右边一直在 1 以上，正根不存在。",
-            lambda::show(trace.expected())
-        ),
-        (_, _, Lang::En) => format!(
-            "the sixteen cells make {}, which is not negative: the curve stays above one, so no positive root exists.",
-            lambda::show(trace.expected())
-        ),
-    }
-}
-
-/// The last line.
-fn closing_text(trace: &lambda::Trace, tick: usize, lang: Lang) -> String {
-    let (high, _) = trace.example.pair();
-    if trace.found(tick) {
-        match lang {
-            Lang::Zh => format!(
-                "λ = ln 3 / {} = {}；整张表乘 c，λ 就除 c——换单位可以，抬高度不行。",
-                high,
-                lambda::fixed(trace.exact().unwrap_or(0.0))
-            ),
-            Lang::En => format!(
-                "lambda = ln 3 / {} = {}; scale the table by c and lambda divides by c - units are safe, shifts are not.",
-                high,
-                lambda::fixed(trace.exact().unwrap_or(0.0))
-            ),
-        }
-    } else {
-        match lang {
-            Lang::Zh => format!(
-                "每格 +1 之后期望分数是 {}，f(λ) 在 λ > 0 上没下过 1：这张表算出的 E 值没有意义。",
-                lambda::show(trace.expected())
-            ),
-            Lang::En => format!(
-                "with one added to every cell the expected score is {}, and f never drops to one above zero: E values from this table mean nothing.",
-                lambda::show(trace.expected())
-            ),
-        }
-    }
-}
-
-/// Sprites the sync system moves or recolours.
-#[derive(Component, Clone, Copy)]
-pub enum Shape {
-    /// The box behind one cell.
-    Cell { cell: usize },
-    /// One piece of the curve.
-    Curve { index: usize },
-    /// The bracket the bisection has left.
-    Bracket,
-    /// The stick standing at the probe.
-    Probe,
-    /// The mark where the curve crosses one.
-    Root,
-}
-
-/// Texts the sync system rewrites.
-#[derive(Component, Clone, Copy)]
-pub enum Part {
-    /// The score written in a cell.
-    Value { cell: usize },
-    /// The running total.
-    Sum,
-    /// One line of the algebra.
-    Algebra { line: usize },
-    /// The line about the bracket.
-    Bracket,
-    /// Its heading, which stays out of the way until the search starts.
-    BracketHead,
-    /// The reading line under the plot.
-    Read,
-    /// The commentary.
-    Strip,
-    /// The sentence under it.
-    Note,
-    /// The closing line.
-    Closing,
-}
-
-fn draw(ctx: &mut BuildCtx, state: &Story<Lambda>) {
-    let board = state.plan;
-    let lang = ctx.lang;
-    let example = state.example();
-
-    Run::new(
-        match lang {
-            Lang::Zh => "一张 4×4 的得分表",
-            Lang::En => "one 4x4 scoring table",
-        },
-        Face::Ui,
-        board.text * 1.15,
-        theme::TEXT_DIM,
-    )
-    .draw(
-        ctx,
-        Vec2::new(board.label_x - 4.0, board.head_line()),
-        Anchor::West,
-        ViewMarker::Lambda,
-    );
-
-    // The sixteen cells and their scores.
-    for cell in 0..CELLS {
-        let center = Vec2::new(board.cell_x(cell), board.cell_y(cell));
-        ctx.commands.spawn((
-            Sprite {
-                color: theme::GAP.with_alpha(0.16),
-                custom_size: Some(Vec2::splat(board.cell - 4.0)),
-                ..default()
-            },
-            Transform::from_xyz(center.x, center.y, 0.4),
-            Shape::Cell { cell },
-            ViewMarker::Lambda,
-        ));
-        Run::new(
-            &format!("{:+}", example.score(cell)),
-            Face::Mono,
-            board.text * 1.1,
-            theme::TEXT_SECONDARY,
-        )
-        .draw(
-            ctx,
-            Vec2::new(center.x, board.value_line(cell)),
-            Anchor::Center,
-            (Part::Value { cell }, ViewMarker::Lambda),
-        );
-    }
-    for (index, letter) in LETTERS.iter().enumerate() {
-        let offset = board.cell * (index as f32 + 0.5);
-        Run::new(letter, Face::Mono, board.small, theme::TEXT_DIM).draw(
-            ctx,
-            Vec2::new(board.grid_left + offset, board.letter_line()),
-            Anchor::Center,
-            ViewMarker::Lambda,
-        );
-        Run::new(letter, Face::Mono, board.small, theme::TEXT_DIM).draw(
-            ctx,
-            Vec2::new(board.row_letter_x, board.row_letter_line(index)),
-            Anchor::East,
-            ViewMarker::Lambda,
-        );
-    }
-
-    // The running total under the grid.
-    Run::new(SUM_HEAD.get(lang), Face::Ui, board.small, theme::TEXT_DIM).draw(
-        ctx,
-        Vec2::new(board.grid_left, board.sum_head_line()),
-        Anchor::West,
-        ViewMarker::Lambda,
-    );
-    Run::new("", Face::Mono, board.text * 1.3, theme::TEXT).draw(
-        ctx,
-        Vec2::new(board.grid_left, board.sum_line()),
-        Anchor::West,
-        (Part::Sum, ViewMarker::Lambda),
-    );
-
-    // The plot: its floor, the line at one, the curve, the bracket and the
-    // probe.
-    ctx.commands.spawn((
-        Sprite {
-            color: theme::GAP.with_alpha(0.35),
-            custom_size: Some(Vec2::new(board.plot_w, 1.4)),
-            ..default()
-        },
-        Transform::from_xyz(board.plot_x + board.plot_w / 2.0, board.plot_y, 0.4),
-        ViewMarker::Lambda,
-    ));
-    let one = board.plot_y_of(1.0);
-    ctx.commands.spawn((
-        Sprite {
-            color: theme::GAP.with_alpha(0.8),
-            custom_size: Some(Vec2::new(board.plot_w, 1.6)),
-            ..default()
-        },
-        Transform::from_xyz(board.plot_x + board.plot_w / 2.0, one, 0.6),
-        ViewMarker::Lambda,
-    ));
-    Run::new("1", Face::Mono, board.small, theme::TEXT_DIM).draw(
-        ctx,
-        Vec2::new(board.plot_x - 10.0, board.plot_one_line()),
-        Anchor::East,
-        ViewMarker::Lambda,
-    );
-    for (value, label) in [(0.0, "0"), (START, "2")] {
-        Run::new(label, Face::Mono, board.small, theme::TEXT_DIM).draw(
-            ctx,
-            Vec2::new(board.plot_x_of(value), board.tick_line()),
-            Anchor::Center,
-            ViewMarker::Lambda,
-        );
-    }
-    Run::new(AXIS_X.get(lang), Face::Ui, board.small, theme::TEXT_DIM).draw(
-        ctx,
-        Vec2::new(board.plot_x + board.plot_w + 26.0, board.tick_line()),
-        Anchor::West,
-        ViewMarker::Lambda,
-    );
-    for index in 0..SEGMENTS {
-        ctx.commands.spawn((
-            Sprite {
-                color: Color::NONE,
-                custom_size: Some(Vec2::new(1.0, 2.0)),
-                ..default()
-            },
-            Transform::from_xyz(board.plot_x, board.plot_y, 1.2),
-            Shape::Curve { index },
-            ViewMarker::Lambda,
-        ));
-    }
-    ctx.commands.spawn((
-        Sprite {
-            color: Color::NONE,
-            custom_size: Some(Vec2::new(1.0, 2.0)),
-            ..default()
-        },
-        Transform::from_xyz(board.plot_x, board.plot_y - 10.0, 0.8),
-        Shape::Bracket,
-        ViewMarker::Lambda,
-    ));
-    ctx.commands.spawn((
-        Sprite {
-            color: Color::NONE,
-            custom_size: Some(Vec2::new(2.0, 1.0)),
-            ..default()
-        },
-        Transform::from_xyz(board.plot_x, board.plot_y, 1.4),
-        Shape::Probe,
-        ViewMarker::Lambda,
-    ));
-    ctx.commands.spawn((
-        Sprite {
-            color: Color::NONE,
-            custom_size: Some(Vec2::splat(11.0)),
-            ..default()
-        },
-        Transform::from_xyz(board.plot_x, one, 1.6)
-            .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_4)),
-        Shape::Root,
-        ViewMarker::Lambda,
-    ));
-
-    // The algebra column and the line about the bracket.
-    Run::new(ALG_HEAD.get(lang), Face::Ui, board.small, theme::TEXT_DIM).draw(
-        ctx,
-        Vec2::new(board.alg_x, board.alg_head_line()),
-        Anchor::West,
-        ViewMarker::Lambda,
-    );
-    for line in 0..4 {
-        Run::new("", Face::Ui, board.text, theme::TEXT_SECONDARY).draw(
-            ctx,
-            Vec2::new(board.alg_x, board.alg_line(line)),
-            Anchor::West,
-            (Part::Algebra { line }, ViewMarker::Lambda),
-        );
-    }
-    Run::new("", Face::Ui, board.small, theme::TEXT_DIM).draw(
-        ctx,
-        Vec2::new(board.alg_x, board.bracket_head_line()),
-        Anchor::West,
-        (Part::BracketHead, ViewMarker::Lambda),
-    );
-    Run::new("", Face::Mono, board.text, theme::TEXT_SECONDARY).draw(
-        ctx,
-        Vec2::new(board.alg_x, board.bracket_line()),
-        Anchor::West,
-        (Part::Bracket, ViewMarker::Lambda),
-    );
-
-    // The reading line under the plot, and the three lines at the bottom.
-    Run::new("", Face::Ui, board.small * 1.05, theme::TEXT_SECONDARY).draw(
-        ctx,
-        Vec2::new(board.plot_x, board.read_line()),
-        Anchor::West,
-        (Part::Read, ViewMarker::Lambda),
-    );
-    for (part, y, size, color) in [
-        (
-            Part::Strip,
-            board.strip_y,
-            board.text * 1.08,
-            theme::TEXT_SECONDARY,
-        ),
-        (Part::Note, board.note_y, board.text, theme::TEXT_DIM),
-        (Part::Closing, board.closing_y, board.text, theme::TEXT_DIM),
-    ] {
-        Run::new("", Face::Ui, size, color).draw(
-            ctx,
-            Vec2::new(board.label_x - 4.0, y),
-            Anchor::West,
-            (part, ViewMarker::Lambda),
-        );
-    }
-}
-
-/// Fills the grid, the curve and the algebra as the replay runs.
-pub fn sync(
-    demo: Res<Demo>,
-    playback: Res<Playback>,
-    loc: Res<Loc>,
-    mut shapes: Query<(&Shape, &mut Sprite, &mut Transform)>,
-    mut parts: Query<
-        (&Part, &mut Text2d, &mut TextColor, &mut Transform),
-        Without<Shape>,
-    >,
-) {
-    let Some(story) = demo.driver::<State>() else {
-        return;
-    };
-    let board = story.plan;
-    let tick = playback.tick();
+/// Every value this screen spells, in one bag.
+///
+/// Read by the sentences the shell says and by the figure, which is compiled
+/// against this same bag: a `{sum}` in a line and a `$sum` beside the grid are
+/// one number under two spellings. What the drawing gets is its *data* - one
+/// record per cell, the ninety-six curve segments, the two ends of the bracket,
+/// where the probe was taken, the four algebra lines - and no coordinate: where
+/// they sit is the figure's.
+fn fill(story: &Story<Lambda>, tick: usize, lang: Lang, vars: &mut Vars) {
+    let example = story.example();
     let trace = &story.trace;
     let step = trace.step(tick);
-    let stage = trace.stage(tick);
-    let lang = loc.lang;
-    let example = story.example();
+    let cell = step.cell.unwrap_or(0);
 
-    for (shape, mut sprite, mut transform) in &mut shapes {
-        match *shape {
-            Shape::Cell { cell } => {
-                sprite.color = if step.cell == Some(cell) {
-                    theme::ACCENT.with_alpha(0.30)
-                } else if step.scored > cell {
-                    theme::WARM.with_alpha(0.14)
-                } else {
-                    theme::GAP.with_alpha(0.16)
-                };
-                let lift = if step.cell == Some(cell) { 2.0 } else { 0.4 };
-                transform.translation.z = lift;
-            }
-            Shape::Curve { index } => {
-                // The curve appears with the search: act one is still working
-                // out its slope.
-                if stage == Stage::Ask || stage == Stage::Score {
-                    sprite.color = Color::NONE;
-                    continue;
-                }
-                let from = curve_point(&board, example, index);
-                let to = curve_point(&board, example, index + 1);
-                // Leave the frame rather than flatten against its edge.
-                let inside = example.curve(START * index as f64 / SEGMENTS as f64)
-                    <= F_HIGH
-                    && example.curve(START * (index + 1) as f64 / SEGMENTS as f64)
-                        <= F_HIGH;
-                if !inside {
-                    sprite.color = Color::NONE;
-                    continue;
-                }
-                let length = from.distance(to);
-                transform.translation =
-                    Vec3::new((from.x + to.x) / 2.0, (from.y + to.y) / 2.0, 1.2);
-                transform.rotation =
-                    Quat::from_rotation_z((to.y - from.y).atan2(to.x - from.x));
-                sprite.custom_size = Some(Vec2::new(length.max(1.0), 2.6));
-                sprite.color = theme::WARM;
-            }
-            Shape::Bracket => {
-                let Some((low, high)) = trace.bracket(tick) else {
-                    sprite.color = Color::NONE;
-                    continue;
-                };
-                let from = board.plot_x_of(low);
-                let to = board.plot_x_of(high);
-                // Once the bracket is a few pixels wide it stops being a bar
-                // and starts being noise: the diamond says the same thing.
-                if to - from < 4.0 {
-                    sprite.color = Color::NONE;
-                    continue;
-                }
-                transform.translation =
-                    Vec3::new((from + to) / 2.0, board.plot_y - 10.0, 0.8);
-                sprite.custom_size = Some(Vec2::new(to - from, 5.0));
-                sprite.color = theme::ACCENT.with_alpha(0.85);
-            }
-            Shape::Probe => {
-                let Some(probe) = step.probe else {
-                    sprite.color = Color::NONE;
-                    continue;
-                };
-                let point = trace.step(tick).point;
-                let top = board.plot_y_of(step.value);
-                transform.translation =
-                    Vec3::new(board.plot_x_of(point), (board.plot_y + top) / 2.0, 1.4);
-                sprite.custom_size = Some(Vec2::new(1.6, (top - board.plot_y).max(4.0)));
-                sprite.color = if probe == 0 {
-                    theme::TEXT_SECONDARY
-                } else {
-                    theme::ACCENT.with_alpha(0.7)
-                };
-            }
-            Shape::Root => {
-                let shown = stage == Stage::Report && trace.exact().is_some();
-                if !shown {
-                    sprite.color = Color::NONE;
-                    continue;
-                }
-                let value = trace.exact().unwrap_or(0.0);
-                transform.translation =
-                    Vec3::new(board.plot_x_of(value), board.plot_y_of(1.0), 1.6);
-                sprite.color = theme::TEXT;
-            }
-        }
-    }
+    // The sentences' numbers. `decimals=4` keeps the sum a measured quantity
+    // (trailing zeros dropped); `fixed=4` is the dial the readings share.
+    scene_figure::num(vars, "scored", step.scored as f64);
+    scene_figure::num(vars, "sum", step.running);
+    scene_figure::num(vars, "expected", trace.expected());
+    scene_figure::num(vars, "add", example.contribution(cell));
+    scene_figure::text(vars, "row", LETTERS[row_of(cell)]);
+    scene_figure::text(vars, "col", LETTERS[column_of(cell)]);
+    scene_figure::num(vars, "score", f64::from(trace.score(cell)));
+    scene_figure::num(vars, "point", step.point);
+    scene_figure::num(vars, "value", step.value);
+    scene_figure::num(vars, "low", step.low);
+    scene_figure::num(vars, "high", step.high);
+    scene_figure::num(vars, "width", trace.width(tick));
+    scene_figure::num(vars, "probes", trace.probes() as f64);
+    // The match score, which is what `u = e^(lambda s)` stands in for. Not the
+    // tick: `step` is the table's own number, and the sentences say `{step:0}`.
+    scene_figure::num(vars, "step", f64::from(example.step()));
+    scene_figure::num(vars, "exact", trace.exact().unwrap_or(0.0));
 
-    for (part, mut text, mut color, mut transform) in &mut parts {
-        match *part {
-            Part::Value { cell } => {
-                color.0 = if step.cell == Some(cell) {
-                    theme::TEXT
-                } else if is_match(cell) {
-                    theme::TEXT_SECONDARY
-                } else {
-                    theme::TEXT_DIM
-                };
-            }
-            Part::Sum => {
-                let wanted = lambda::show(step.running);
-                if text.0 != wanted {
-                    text.0 = wanted;
-                }
-                color.0 = if step.running < 0.0 {
-                    theme::ACCENT
-                } else {
-                    theme::WARM
-                };
-                textgfx::place(
-                    &mut transform,
-                    &text.0,
-                    Face::Mono,
-                    Vec2::new(board.grid_left, board.sum_line()),
-                    Anchor::West,
-                    board.text * 1.3,
-                );
-            }
-            Part::Algebra { line } => {
-                let wanted = algebra_text(trace, tick, line, lang);
-                if text.0 != wanted {
-                    text.0 = wanted;
-                }
-                color.0 = if line == 3 && trace.found(tick) {
-                    theme::ACCENT
-                } else if line == 0 {
-                    theme::TEXT
-                } else {
-                    theme::TEXT_SECONDARY
-                };
-                textgfx::place(
-                    &mut transform,
-                    &text.0,
-                    Face::Ui,
-                    Vec2::new(board.alg_x, board.alg_line(line)),
-                    Anchor::West,
-                    board.text,
-                );
-            }
-            Part::Bracket => {
-                // Mono font, so this line can only ever hold ASCII. When no
-                // root exists the whole block stays out of the way and the
-                // reading line says why in words.
-                let wanted = match trace.bracket(tick) {
-                    Some((low, high)) => format!(
-                        "{} .. {}  ({})",
-                        lambda::fixed(low),
-                        lambda::fixed(high),
-                        lambda::precise(trace.width(tick))
-                    ),
-                    None => String::new(),
-                };
-                if text.0 != wanted {
-                    text.0 = wanted;
-                }
-                color.0 = theme::TEXT;
-                textgfx::place(
-                    &mut transform,
-                    &text.0,
-                    Face::Mono,
-                    Vec2::new(board.alg_x, board.bracket_line()),
-                    Anchor::West,
-                    board.text,
-                );
-            }
-            Part::BracketHead => {
-                let wanted = if trace.bracket(tick).is_some() {
-                    BRACKET_HEAD.get(lang).to_owned()
-                } else {
-                    String::new()
-                };
-                if text.0 != wanted {
-                    text.0 = wanted;
-                }
-                textgfx::place(
-                    &mut transform,
-                    &text.0,
-                    Face::Ui,
-                    Vec2::new(board.alg_x, board.bracket_head_line()),
-                    Anchor::West,
-                    board.small,
-                );
-            }
-            Part::Read => {
-                let wanted = read_text(trace, tick, lang);
-                if text.0 != wanted {
-                    text.0 = wanted;
-                }
-                textgfx::place(
-                    &mut transform,
-                    &text.0,
-                    Face::Ui,
-                    Vec2::new(board.plot_x, board.read_line()),
-                    Anchor::West,
-                    board.small * 1.05,
-                );
-            }
-            Part::Strip => {
-                let wanted = strip_text(trace, tick, lang);
-                if text.0 != wanted {
-                    text.0 = wanted;
-                }
-                textgfx::place(
-                    &mut transform,
-                    &text.0,
-                    Face::Ui,
-                    Vec2::new(board.label_x - 4.0, board.strip_y),
-                    Anchor::West,
-                    board.text * 1.08,
-                );
-            }
-            Part::Note => {
-                let wanted = note_text(trace, tick, lang);
-                if text.0 != wanted {
-                    text.0 = wanted;
-                }
-                textgfx::place(
-                    &mut transform,
-                    &text.0,
-                    Face::Ui,
-                    Vec2::new(board.label_x - 4.0, board.note_y),
-                    Anchor::West,
-                    board.text,
-                );
-            }
-            Part::Closing => {
-                let wanted = if stage == Stage::Report {
-                    closing_text(trace, tick, lang)
-                } else {
-                    String::new()
-                };
-                if text.0 != wanted {
-                    text.0 = wanted;
-                }
-            }
-        }
+    // The specimen's own question: a line of the copy file keyed by its id.
+    let question = copy::say_case(DIR, "question", example.id, lang, vars);
+    scene_figure::text(vars, "question", &question);
+
+    // One record per cell: where it sits, what it says, and the two inks this
+    // tick gives it. The three tints and the three inks are the run's - the
+    // cell under the cursor, the cells already added, the rest - so they arrive
+    // as eight bits a channel rather than as a palette name (a name cannot carry
+    // the weight the fill needs).
+    let cells: Vec<Record> = (0..CELLS)
+        .map(|cell| {
+            let now = step.cell == Some(cell);
+            let done = step.scored > cell;
+            let fill = if now {
+                theme::ACCENT.with_alpha(0.30)
+            } else if done {
+                theme::WARM.with_alpha(0.14)
+            } else {
+                theme::GAP.with_alpha(0.16)
+            };
+            let ink = if now {
+                theme::TEXT
+            } else if is_match(cell) {
+                theme::TEXT_SECONDARY
+            } else {
+                theme::TEXT_DIM
+            };
+            record([
+                ("col", Var::Num(column_of(cell) as f64)),
+                ("row", Var::Num(row_of(cell) as f64)),
+                ("score", Var::Text(format!("{:+}", example.score(cell)))),
+                ("fill", Var::Word(ink::hex(fill))),
+                ("ink", Var::Word(ink::hex(ink))),
+            ])
+        })
+        .collect();
+    vars.insert("cells".to_owned(), Var::Records(cells));
+
+    // The four letters, twice: over the columns and beside the rows.
+    let letters = LETTERS.iter().map(|letter| letter.to_string()).collect();
+    vars.insert("letters".to_owned(), Var::Texts(letters));
+
+    // The running total, red while it is negative and warm once it is not.
+    let sum_ink = if step.running < 0.0 {
+        theme::ACCENT
+    } else {
+        theme::WARM
+    };
+    vars.insert("sum_ink".to_owned(), Var::Word(ink::hex(sum_ink)));
+
+    // The curve: ninety-six segments, each with its two ends in lambda and f.
+    // Nothing at all while the first act is still working out the slope.
+    let curve: Vec<Record> = match trace.stage(tick) {
+        Stage::Ask | Stage::Score => Vec::new(),
+        _ => (0..SEGMENTS)
+            .map(|index| {
+                let from = START * index as f64 / SEGMENTS as f64;
+                let to = START * (index + 1) as f64 / SEGMENTS as f64;
+                record([
+                    ("from", Var::Num(from)),
+                    ("to", Var::Num(to)),
+                    ("fa", Var::Num(example.curve(from))),
+                    ("fb", Var::Num(example.curve(to))),
+                ])
+            })
+            .collect(),
+    };
+    vars.insert("curve".to_owned(), Var::Records(curve));
+
+    // The bracket the last probe left. Its two ends travel as lambda; whether
+    // it is wide enough to draw is the figure's question, since the answer
+    // depends on how wide the plot is.
+    let bracket = trace.bracket(tick);
+    let (low, high) = bracket.unwrap_or((0.0, 0.0));
+    scene_figure::num(vars, "bracket_low", low);
+    scene_figure::num(vars, "bracket_high", high);
+    vars.insert(
+        "bracket_has".to_owned(),
+        Var::Num(if bracket.is_some() { 1.0 } else { 0.0 }),
+    );
+
+    // The probe: the point it was taken at and the value it found. The first
+    // probe is grey, every one after it is accent. `point` and `value` are
+    // already in the bag for the sentences; these two names are the ones the
+    // drawing asks for, so a sentence and a mark cannot drift apart.
+    vars.insert(
+        "probe_has".to_owned(),
+        Var::Num(if step.probe.is_some() { 1.0 } else { 0.0 }),
+    );
+    let probe_ink = if step.probe == Some(0) {
+        theme::TEXT_SECONDARY
+    } else {
+        theme::ACCENT.with_alpha(0.7)
+    };
+    vars.insert("probe_ink".to_owned(), Var::Word(ink::hex(probe_ink)));
+
+    // The diamond on the crossing: the hand solution, once the search has one.
+    let root = trace.stage(tick) == Stage::Report && trace.exact().is_some();
+    vars.insert(
+        "root_has".to_owned(),
+        Var::Num(if root { 1.0 } else { 0.0 }),
+    );
+
+    // The algebra column. Line 0 is the equation itself, on screen from the
+    // first tick; lines 1-3 arrive with the report. The words are per table
+    // shape (`algebra.<kind>.<line>`, keyed by `Example::key`), because
+    // `e^lambda` and `e^2lambda` are different sentences rather than one
+    // sentence with a different hole.
+    let kind = example.key();
+    let shown = trace.stage(tick) == Stage::Report;
+    let mut lines = Vec::with_capacity(4);
+    let mut inks = Vec::with_capacity(4);
+    for line in 0..4 {
+        let text = if line == 0 || shown {
+            copy::say(DIR, &format!("algebra.{kind}.{line}"), lang, vars)
+        } else {
+            String::new()
+        };
+        lines.push(text);
+        let ink = if line == 0 {
+            theme::TEXT
+        } else if line == 3 && trace.found(tick) {
+            theme::ACCENT
+        } else {
+            theme::TEXT_SECONDARY
+        };
+        inks.push(ink::hex(ink));
     }
+    vars.insert("algebra".to_owned(), Var::Texts(lines));
+    vars.insert("algebra_ink".to_owned(), Var::Words(inks));
+
+    // The two lines that only some ticks have. A stage's line leaves a slot out
+    // when the tick has nothing to put in it, and the figure prints an empty
+    // string - zero width, so the left edge is still where it was.
+    scene_figure::text(vars, "bracket", &part(story, tick, "bracket", lang, vars));
+    // The bisection's heading is a static word, but it belongs to the block, so
+    // it is there when the block is and a blank line when it is not: a text run
+    // has no opacity to fade (nothing behind it to blend with), and an empty
+    // string is zero wide, so the column's left edge does not move either way.
+    let head = if trace.bracket(tick).is_some() {
+        copy::lookup(DIR, "bracket_head", lang).unwrap_or_default()
+    } else {
+        ""
+    };
+    scene_figure::text(vars, "bracket_head", head);
+    scene_figure::text(vars, "closing", &part(story, tick, "closing", lang, vars));
+}
+
+/// One named part of this tick's line, or the empty string when the tick's slot
+/// leaves it out.
+///
+/// The shell reads `read` / `strip` / `note` off the same `say.<stage>` row for
+/// the figure (`$say:…`); these two are the ones a tick may not have, so they
+/// travel as plain text and a missing slot is a blank line rather than a panic.
+fn part(
+    story: &Story<Lambda>,
+    tick: usize,
+    name: &str,
+    lang: Lang,
+    vars: &Vars,
+) -> String {
+    let Some(stage) = Lambda::stage(&story.trace, tick) else {
+        return String::new();
+    };
+    copy::fields(DIR, &format!("say.{stage}"))
+        .into_iter()
+        .find(|(slot, _)| *slot == name)
+        .map(|(_, key)| copy::say(DIR, key, lang, vars))
+        .unwrap_or_default()
+}
+
+/// One record: a row of values that belong to the same thing.
+fn record<const N: usize>(pairs: [(&str, Var); N]) -> Record {
+    pairs
+        .into_iter()
+        .map(|(name, value)| (name.to_owned(), value))
+        .collect()
 }
 
 #[cfg(test)]
@@ -1195,6 +368,8 @@ mod tests {
 
     use crate::cli::Options;
     use crate::scene::Driver;
+    use crate::scene_phase::Phase;
+    use crate::scene_reel::Still;
     use helixplay_core::lambda::EXAMPLES;
 
     fn state(index: usize) -> State {
@@ -1202,6 +377,35 @@ mod tests {
         state.index = index;
         state.rebuild();
         state
+    }
+
+    /// One tick's numbers, without the page, the panels or the words: what
+    /// `lambda` itself puts in the bag.
+    fn bag(state: &State, tick: usize, lang: Lang) -> Vars {
+        let mut vars = Vars::new();
+        Lambda::facts(state, tick, lang, &mut vars);
+        vars
+    }
+
+    /// The one entry of a run of texts, or the empty string when it is empty.
+    fn first_text(vars: &Vars, name: &str) -> String {
+        match vars.get(name) {
+            Some(Var::Texts(items)) => items.first().cloned().unwrap_or_default(),
+            other => panic!("`{name}` is {other:?}, not a run of lines"),
+        }
+    }
+
+    /// A text the bag holds, as the figure would print it.
+    fn text(vars: &Vars, name: &str) -> String {
+        match vars.get(name) {
+            Some(Var::Text(text)) | Some(Var::Word(text)) => text.clone(),
+            other => panic!("`{name}` is {other:?}, not a line"),
+        }
+    }
+
+    /// A still of one tick, exactly as the viewer's default paint makes it.
+    fn still(state: &State, tick: usize, lang: Lang) -> Still {
+        Still::of(scene_figure::compile(DIR, &Lambda::vars(state, tick, lang)))
     }
 
     #[test]
@@ -1223,24 +427,30 @@ mod tests {
             let state = state(index);
             for tick in 0..state.trace.timeline_len() {
                 for lang in [Lang::Zh, Lang::En] {
+                    let vars = Lambda::vars(&state, tick, lang);
                     assert!(
                         !state.narration(tick, lang).trim().is_empty(),
                         "{}: narration {tick} in {lang:?}",
                         example.id
                     );
+                    for part in ["read", "strip", "note"] {
+                        let line = match vars.get("say") {
+                            Some(Var::Record(row)) => match row.get(part) {
+                                Some(Var::Text(line)) => line.clone(),
+                                other => panic!("say.{part} is {other:?}"),
+                            },
+                            other => panic!("no say record: {other:?}"),
+                        };
+                        assert!(
+                            !line.trim().is_empty(),
+                            "{}: {part} {tick} in {lang:?}",
+                            example.id
+                        );
+                    }
                     assert!(
-                        !strip_text(&state.trace, tick, lang).trim().is_empty(),
-                        "{}: strip {tick} in {lang:?}",
-                        example.id
-                    );
-                    assert!(
-                        !note_text(&state.trace, tick, lang).trim().is_empty(),
-                        "{}: note {tick} in {lang:?}",
-                        example.id
-                    );
-                    assert!(
-                        !read_text(&state.trace, tick, lang).trim().is_empty(),
-                        "{}: read {tick} in {lang:?}",
+                        !text(&vars, "closing").trim().is_empty()
+                            == (tick + 1 == state.timeline_len()),
+                        "{}: closing {tick} in {lang:?}",
                         example.id
                     );
                 }
@@ -1253,36 +463,56 @@ mod tests {
         let state = state(0);
         // The equation itself is on screen from the first tick.
         assert_eq!(
-            algebra_text(&state.trace, 0, 0, Lang::Zh),
+            first_text(&bag(&state, 0, Lang::Zh), "algebra"),
             "f(λ) = 0.25e^λ + 0.75e^-λ"
         );
-        assert_eq!(algebra_text(&state.trace, 20, 1, Lang::Zh), "");
+        // The second line waits for the report.
+        let lines = match bag(&state, 20, Lang::Zh).get("algebra") {
+            Some(Var::Texts(lines)) => lines.clone(),
+            other => panic!("no algebra: {other:?}"),
+        };
+        assert_eq!(lines.len(), 4);
+        assert_eq!(lines[1], "");
         let last = state.trace.timeline_len() - 1;
-        assert!(algebra_text(&state.trace, last, 2, Lang::Zh).contains("u = 1 或 3"));
-        assert!(algebra_text(&state.trace, last, 3, Lang::Zh).contains("1.0986"));
+        let lines = match bag(&state, last, Lang::Zh).get("algebra") {
+            Some(Var::Texts(lines)) => lines.clone(),
+            other => panic!("no algebra: {other:?}"),
+        };
+        assert!(lines[2].contains("u = 1 或 3"), "{:?}", lines[2]);
+        assert!(lines[3].contains("1.0986"), "{:?}", lines[3]);
     }
 
     #[test]
     fn the_closing_line_names_the_root() {
         let plain = state(0);
-        let closing = closing_text(&plain.trace, plain.timeline_len() - 1, Lang::Zh);
+        let last = plain.timeline_len() - 1;
+        let closing = text(&bag(&plain, last, Lang::Zh), "closing");
         assert!(closing.contains("ln 3 / 1 = 1.0986"), "{closing}");
-        let doubled_trace = state(1).trace;
-        let doubled =
-            closing_text(&doubled_trace, doubled_trace.timeline_len() - 1, Lang::Zh);
-        assert!(doubled.contains("ln 3 / 2 = 0.5493"), "{doubled}");
+        let doubled = state(1);
+        let last = doubled.timeline_len() - 1;
+        let closing = text(&bag(&doubled, last, Lang::Zh), "closing");
+        assert!(closing.contains("ln 3 / 2 = 0.5493"), "{closing}");
     }
 
     #[test]
     fn the_shifted_table_says_there_is_no_root() {
         let state = state(2);
-        let last = state.trace.timeline_len() - 1;
-        let closing = closing_text(&state.trace, state.timeline_len() - 1, Lang::Zh);
+        let last = state.timeline_len() - 1;
+        let vars = Lambda::vars(&state, last, Lang::Zh);
+        let closing = text(&vars, "closing");
         assert!(closing.contains("0.5"), "{closing}");
         assert!(!closing.contains("ln 3"), "{closing}");
-        assert!(report_text(&state.trace, last, Lang::Zh).contains("不存在"));
-        // The bracket readout has to say so as well, not print a stale zero.
-        assert_eq!(read_text(&state.trace, last, Lang::Zh), "没有正根");
+        // The reading under the plot has to say so as well, not print a stale
+        // zero; and there is no bracket to read.
+        let read = match vars.get("say") {
+            Some(Var::Record(row)) => match row.get("read") {
+                Some(Var::Text(line)) => line.clone(),
+                other => panic!("say.read is {other:?}"),
+            },
+            other => panic!("no say record: {other:?}"),
+        };
+        assert_eq!(read, "没有正根");
+        assert!(text(&vars, "bracket").is_empty());
     }
 
     #[test]
@@ -1295,92 +525,107 @@ mod tests {
         assert_eq!(state.phase(state.timeline_len() - 1), Phase::Test);
     }
 
+    /// The search's two answers are two names, not one name and an `if` inside
+    /// the sentence.
+    #[test]
+    fn the_search_names_which_way_its_probe_came_out() {
+        let state = state(0);
+        let mut high = 0;
+        let mut low = 0;
+        for tick in 0..state.timeline_len() {
+            match Lambda::stage(&state.trace, tick) {
+                Some("solve.high") => high += 1,
+                Some("solve.low") => low += 1,
+                _ => {}
+            }
+        }
+        // The plain table's root sits above the midpoint of 0..2, so the first
+        // probe comes out low and the bracket climbs: both cases happen.
+        assert!(high > 0, "no probe ever came out high");
+        assert!(low > 0, "no probe ever came out low");
+    }
+
     #[test]
     fn the_statistics_carry_the_sum_the_root_and_the_width() {
         let state = state(0);
         let rows = state.stats(0, Lang::Zh);
         assert_eq!(rows.len(), 4);
         assert_eq!(rows[0], "格 0/16");
+        // A whole number carries no place: `format=num`, not `decimals=4`.
         assert_eq!(rows[1], "期望分数 0");
         // The root is only announced once the walk has finished.
         assert_eq!(rows[2], "λ -");
+        assert_eq!(rows[3], "区间宽 -");
         let last = state.timeline_len() - 1;
         let rows = state.stats(last, Lang::Zh);
         assert_eq!(rows[0], "格 16/16");
         assert_eq!(rows[1], "期望分数 -0.5");
         assert_eq!(rows[2], "λ 1.0986");
-        assert!(rows[3].starts_with("区间宽"));
+        assert!(rows[3].starts_with("区间宽"), "{:?}", rows[3]);
     }
 
+    /// The curve is the search's, not the first act's: ninety-six segments
+    /// appear with the first probe and are gone again in the report? No - they
+    /// stay, because the report is about the crossing.
     #[test]
-    fn the_plain_curve_fits_and_the_dip_shows() {
-        let board = Board::compute(&Frame::of(Vec2::new(1600.0, 900.0), PAGE));
-        let plain = EXAMPLES[0];
-        // Every sampled point of every table has to land inside the frame,
-        // even the ones the clamp is not needed for.
-        for example in EXAMPLES {
-            for index in 0..=SEGMENTS {
-                let point = curve_point(&board, example, index);
-                assert!(
-                    point.x >= board.plot_x - 0.01
-                        && point.x <= board.plot_x + board.plot_w + 0.01,
-                    "{}: x {}",
-                    example.id,
-                    point.x
-                );
-                assert!(
-                    point.y >= board.plot_y - 0.01
-                        && point.y <= board.plot_y + board.plot_h + 0.01,
-                    "{}: y {}",
-                    example.id,
-                    point.y
-                );
-            }
+    fn the_curve_arrives_with_the_search_and_stays() {
+        let state = state(0);
+        let count = |tick: usize| match bag(&state, tick, Lang::Zh).get("curve") {
+            Some(Var::Records(segments)) => segments.len(),
+            other => panic!("no curve: {other:?}"),
+        };
+        assert_eq!(count(0), 0, "the question tick has no curve");
+        assert_eq!(count(16), 0, "the first act is still working out its slope");
+        assert_eq!(count(17), SEGMENTS);
+        assert_eq!(count(state.timeline_len() - 1), SEGMENTS);
+    }
+
+    /// Every segment ends where the next one starts, and no segment is empty:
+    /// a gap between two pieces would draw as a break in the curve.
+    #[test]
+    fn the_curve_is_one_run_of_segments() {
+        let state = state(0);
+        let segments = match bag(&state, 17, Lang::Zh).get("curve") {
+            Some(Var::Records(segments)) => segments.clone(),
+            other => panic!("no curve: {other:?}"),
+        };
+        let number = |record: &Record, field: &str| match record.get(field) {
+            Some(Var::Num(value)) => *value,
+            other => panic!("{field} is {other:?}"),
+        };
+        for pair in segments.windows(2) {
+            assert!(
+                (number(&pair[0], "to") - number(&pair[1], "from")).abs() < 1e-12,
+                "a gap in the curve"
+            );
         }
-        // The standard table's curve has to come back up inside the frame, not
-        // flatten against the top edge.
-        let top = board.plot_y_of(plain.curve(START));
-        assert!(top < board.plot_y + board.plot_h - 10.0, "{top}");
-        // And the dip has to be deep enough to see, not one pixel under the
-        // line it is supposed to cross again.
-        let mut lowest = f64::MAX;
-        for index in 0..=SEGMENTS {
-            lowest = lowest.min(plain.curve(START * index as f64 / SEGMENTS as f64));
+        for segment in &segments {
+            assert!(number(segment, "to") > number(segment, "from"));
         }
-        let dip = board.plot_y_of(1.0) - board.plot_y_of(lowest);
-        assert!(dip > 12.0, "{dip}");
+        // The last piece ends at the right edge of the axis.
+        let end = number(segments.last().expect("segments"), "to");
+        assert!((end - START).abs() < 1e-12, "{end}");
+    }
+
+    /// At least one segment of the plain table leaves the top of the frame -
+    /// that is why the figure fades the ones that do rather than clipping them.
+    #[test]
+    fn the_plain_curve_leaves_the_top_and_comes_back() {
+        let state = state(0);
+        let example = state.example();
+        let high = example.curve(START);
+        assert!(high > 1.9, "{high}");
     }
 
     #[test]
     fn the_bracket_narrows_inside_the_axis() {
-        let board = Board::compute(&Frame::of(Vec2::new(1600.0, 900.0), PAGE));
         for index in [0, 1] {
             let trace = lambda::trace(EXAMPLES[index]);
             let (low, high) = trace.bracket(trace.timeline_len() - 1).unwrap();
-            assert!(board.plot_x_of(low) >= board.plot_x - 0.01);
-            assert!(board.plot_x_of(high) <= board.plot_x + board.plot_w + 0.01);
-            assert!(board.plot_x_of(low) < board.plot_x_of(high));
+            assert!(low >= 0.0);
+            assert!(high <= START);
+            assert!(low < high);
         }
-    }
-
-    #[test]
-    fn the_columns_clear_the_lines_under_them() {
-        let board = Board::compute(&Frame::of(Vec2::new(1600.0, 900.0), PAGE));
-        // The grid sits between the heading and the running total.
-        assert!(board.grid_top < board.head_y);
-        assert!(board.cell_y(15) > board.sum_y);
-        // The plot's floor clears the bracket bar, the axis numbers and the
-        // reading line, in that order.
-        assert!(board.plot_y - 10.0 > board.tick_y);
-        assert!(board.tick_y > board.read_y);
-        assert!(board.read_y > board.strip_y);
-        // The three lines at the bottom keep their order.
-        assert!(board.strip_y > board.note_y);
-        assert!(board.note_y > board.closing_y);
-        // The plot does not run into the algebra column.
-        assert!(board.plot_x + board.plot_w < board.alg_x);
-        // The bracket block sits under the last algebra line.
-        assert!(board.alg_y(3) > board.bracket_y + 30.0);
     }
 
     #[test]
@@ -1390,5 +635,24 @@ mod tests {
         for cell in 0..CELLS {
             assert_eq!(example.score(cell) > 0, is_match(cell), "cell {cell}");
         }
+    }
+
+    /// The whole screen is one file: a tick compiles without a coordinate from
+    /// this module, and the words are on it.
+    #[test]
+    fn the_picture_is_one_file() {
+        let state = state(0);
+        let still = still(&state, 0, Lang::Zh);
+        assert!(!still.labels.is_empty(), "nothing to print");
+        let words: Vec<&str> = still
+            .labels
+            .iter()
+            .map(|label| label.text.as_str())
+            .collect();
+        assert!(words.contains(&"A"), "{words:?}");
+        assert!(
+            words.iter().any(|word| word.contains("4×4")),
+            "the heading is not in the figure: {words:?}"
+        );
     }
 }

@@ -1,0 +1,113 @@
+# λ 从哪来 —— 场景文案（中文）
+#
+# 一行一个键：`键: 文本`；`#` 开头是注释，空行忽略。`handout.N` 是讲义的段落，
+# 按编号顺序显示。键必须与 copy.en.txt 一一对应（`cargo test` 会比对）。
+# 改完文案跑一次 `py -3 tools/make_font_subset.py`：内嵌字体是从这里取字的。
+#
+# 句子里的洞是 `{name}`（两位小数）、`{name:0}`（整数）、`{name:.4}`（四位、留尾
+# 零）。这一屏的读数是仪表：λ、f、区间两端都是固定四位，落在同一条竖线上；而
+# 累加的期望分数是量出来的数，最多四位、掉尾零（`{sum:num}`）。
+#
+# 一句话要嵌一段话时，那一段也是这里的一行（`nar.*` 引用 `read.*`、`strip.*` 引
+# 用 `closing.*`）——句子不嵌句子，句子引用句子。
+
+name: λ 从哪来
+subtitle: 一张表能不能用
+tagline: 整表同乘一个正数，λ 同比缩放；每格加常数则 λ 不存在
+
+handout.1: 显著性一节把 lambda 当作打分系统的常数直接使用。它其实由打分表解出：十六格按各自的出现概率加权求和，和函数等于 1 的那个正根即 lambda。这个尺度下，随机比对的平均得分恰为零。
+handout.2: 两种看似无害的改动结果相反。整张表乘以一个正数只改变单位，lambda 随之除以该数；每格加上一个常数会使期望分数由负变正，和函数不再回到 1，lambda 不存在。
+handout.3: 和函数自 (0, 1) 出发，因为十六格概率之和为 1；在 0 处的斜率为期望分数。斜率为负时函数先下降再回升，回升处即 lambda；此处该值为 ln 3。
+
+# ═══ 图里的静态字
+heading: 一张 4×4 的得分表
+sum_head: 期望分数
+alg_head: 纸上也能算
+bracket_head: 二分
+axis_x: λ
+
+# ═══ 代数栏：三张表各一套。第 0 行是第一拍就在的等式，1–3 行随报告出现。
+# 键是 `algebra.<表>.行号`；表名由 core 的 `Example::key()` 给。
+algebra.plain.0: f(λ) = 0.25e^λ + 0.75e^-λ
+algebra.plain.1: 令 u = e^λ：0.25u + 0.75/u = 1
+algebra.plain.2: u² − 4u + 3 = 0，u = 1 或 3
+algebra.plain.3: u = 3，λ = ln 3 / 1 = {exact:.4}
+algebra.doubled.0: f(λ) = 0.25e^2λ + 0.75e^-2λ
+algebra.doubled.1: 令 u = e^2λ：0.25u + 0.75/u = 1
+algebra.doubled.2: u² − 4u + 3 = 0，u = 1 或 3
+algebra.doubled.3: u = 3，λ = ln 3 / 2 = {exact:.4}
+algebra.shifted.0: f(λ) = 0.25e^2λ + 0.75
+algebra.shifted.1: 令 u = e^2λ：0.25u + 0.75 = 1
+algebra.shifted.2: u = 1：只有 λ = 0 这一根
+algebra.shifted.3: 往上再没有根
+
+# ═══ 图下那一行读数：图在做什么，随拍变。
+read.ask: f(λ) 在 0 处等于 1，斜率就是左边那个和
+read.score: 这一格加 {add:num}，Σ 到 {sum:num}
+read.solve: λ = {point:.4} → f = {value:.4}
+read.found: 区间已经窄到画不出来了：菱形就落在它中间
+read.none: 没有正根
+
+# ═══ 二分那块：抬头在图里，这一行只有 Solve 与 Report 才有。
+bracket.line: {low:.4} .. {high:.4}  ({width:5})
+
+# ═══ 页脚三行：一段话、一句注、一句收束。
+strip.ask: 十六格各自乘上出现概率，加起来等于 1 的那个正 λ 就是它
+strip.score: 四个字母一样常见，所以每格的权重都是 1/16，只有分数在变
+strip.solve: f 大于 1 说明试探值偏高，取上界；小于 1 则取下界
+strip.found: 二分把区间收到千分之一以内，纸上那个解正落在里面
+strip.none: 和不为负，曲线在 0 右边一直高于 1，回不来
+
+note.ask: 表不是随便写的数字：它得让 λ 存在，E 值才有个出处
+note.score: 16 格全加完是 {expected:num}，这就是曲线在 0 处的斜率
+note.solve: 每次对折：区间长度减半，精度多一位
+note.found: λ 的单位是 nat；换成 bit 只要除以 ln 2
+note.none: 每格加一个常数，等于把整条曲线抬高一点点
+
+closing.found: λ = ln 3 / {step:0} = {exact:.4}；整张表乘 c，λ 就除 c——换单位可以，抬高度不行。
+closing.none: 每格 +1 之后期望分数是 {expected:num}，f(λ) 在 λ > 0 上没下过 1：这张表算出的 E 值没有意义。
+
+# ═══ 每拍说的话。`nar` 是右栏那句旁白，`read` 是图下的读数，`strip` / `note` /
+# `closing` 是三行页脚，`bracket` 是二分那块的读数，`stat` 是统计面板的那张表。
+#
+# 阶段名带情形：走动段的高/低两种（`solve.high` / `solve.low`）说的不是同一句，
+# 报告的两种（有根 / 无根）连统计面板的四行都不一样。`stage.phase` 再把它们折
+# 回三个相位。
+say.ask: nar=nar.ask | read=read.ask | strip=strip.ask | note=note.ask | stat=stat.rows.early
+say.score: nar=nar.score | read=read.score | strip=strip.score | note=note.score | stat=stat.rows.early
+say.solve.high: nar=nar.high | read=read.solve | strip=strip.solve | note=note.solve | bracket=bracket.line | stat=stat.rows.solve
+say.solve.low: nar=nar.low | read=read.solve | strip=strip.solve | note=note.solve | bracket=bracket.line | stat=stat.rows.solve
+say.report.found: nar=nar.found | read=read.found | strip=strip.found | note=note.found | bracket=bracket.line | closing=closing.found | stat=stat.rows
+say.report.none: nar=nar.none | read=read.none | strip=strip.none | note=note.none | closing=closing.none | stat=stat.rows.none
+
+stage.phase: ask=test | score=score | solve.high=narrow | solve.low=narrow | report.found=test | report.none=test
+
+# ═══ 旁白：每拍那一句。
+nar.ask: {question}
+nar.score: {row} 行 {col} 列得 {score:0}，乘 1/16 是 {add:num}，Σ 到 {sum:num}。
+nar.high: λ = {point:.4}，f = {value:.4}，还高，上界收到 {high:.4}
+nar.low: λ = {point:.4}，f = {value:.4}，低了，下界抬到 {low:.4}
+nar.found: 二分 {probes:0} 次，区间收到 {low:.4} 到 {high:.4}，宽 {width:5}；纸上给的是 ln 3 / {step:0} = {exact:.4}。
+nar.none: 十六格全加完是 {expected:num}：不是负数，曲线在 0 右边一直在 1 以上，正根不存在。
+
+# ═══ 统计面板四行，四张表都写全。`-` 是这一拍还没有那个数。
+stat.rows: stat.cells.line | stat.sum.line | stat.lambda.line | stat.width.line
+stat.rows.solve: stat.cells.line | stat.sum.line | stat.lambda.blank | stat.width.line
+stat.rows.early: stat.cells.line | stat.sum.line | stat.lambda.blank | stat.width.blank
+stat.rows.none: stat.cells.line | stat.sum.line | stat.lambda.blank | stat.width.blank
+
+stat.cells.line: 格 {scored:0}/16
+stat.sum.line: 期望分数 {sum:num}
+stat.lambda.line: λ {exact:.4}
+stat.lambda.blank: λ -
+stat.width.line: 区间宽 {width:5}
+stat.width.blank: 区间宽 -
+
+# ═══ 样例：问句与名字。键是 `--example` 的 id。
+example.lambda-plain: 标准表 +1 / −1
+example.lambda-doubled: 整体 ×2
+example.lambda-shifted: 每格 +1
+
+question.lambda-plain: 这张 +1/−1 的表，λ 该是多少？
+question.lambda-doubled: 整张表乘 2，λ 变成多少？
+question.lambda-shifted: 每格加 1，都变成非负数——还能算 λ 吗？

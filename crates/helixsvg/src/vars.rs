@@ -1380,7 +1380,7 @@ pub fn spell(value: f64, digits: usize) -> String {
 /// 写在场景里（`fdr::show_p`、`evalue::scientific`、`spectrum::compact`、
 /// `evalue::size`、`codon::trimmed`）——它们不是内容，是"这个数印成什么样"的
 /// 规则，所以归语言（`docs/LESSONS.md` §179、§181）。
-pub const FORMATS: &str = "p/sci/si/bases/plain";
+pub const FORMATS: &str = "p/sci/si/bases/plain/num";
 
 /// 一个数按 `format=` 说的印法写出来。
 ///
@@ -1396,6 +1396,9 @@ pub const FORMATS: &str = "p/sci/si/bases/plain";
 /// - `plain`：两位去尾零，整数不带点：`6`、`32.5`、`0.2`。卡片与句子表里的
 ///   测量值用它（`codon` 的氨基酸卡，§181）——它不是 `p`，因为这里没有
 ///   小到要换指数的那一类数，也不是 `spell`，因为 `6.0` 该读成 `6`。
+/// - `num`：和 `plain` 同一件事，四位：一张表按概率加权相加出来的分数
+///   （`0.0625`、`-0.5`、`0`）。两位会把这个数印成 `0.06`，而 `spell` 会把
+///   整整一格（`-1`）印成 `-1.0`——它是量出来的，不是仪表读数。
 pub fn printed(value: f64, form: &str) -> String {
     match form {
         "p" => {
@@ -1418,6 +1421,18 @@ pub fn printed(value: f64, form: &str) -> String {
                 return number(value);
             }
             let text = format!("{value:.2}");
+            let trimmed = text.trim_end_matches('0').trim_end_matches('.');
+            if trimmed.is_empty() || trimmed == "-0" {
+                "0".to_owned()
+            } else {
+                trimmed.to_owned()
+            }
+        }
+        "num" => {
+            if !value.is_finite() {
+                return number(value);
+            }
+            let text = format!("{value:.4}");
             let trimmed = text.trim_end_matches('0').trim_end_matches('.');
             if trimmed.is_empty() || trimmed == "-0" {
                 "0".to_owned()

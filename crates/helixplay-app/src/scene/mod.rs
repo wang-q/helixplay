@@ -1090,7 +1090,6 @@ impl Plugin for ViewPlugin {
                 hmm::sync.run_if(in_hmm),
                 quant::sync.run_if(in_quant),
                 dispersion::sync.run_if(in_dispersion),
-                lambda::sync.run_if(in_lambda),
                 permutation::sync.run_if(in_permutation),
                 hwe::sync.run_if(in_hwe),
                 phase::sync.run_if(in_phase),
@@ -1287,11 +1286,6 @@ fn in_quant(demo: Res<Demo>) -> bool {
 /// True while the repeat table is open.
 fn in_dispersion(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Dispersion
-}
-
-/// True while the scoring table is open.
-fn in_lambda(demo: Res<Demo>) -> bool {
-    demo.scene() == Scene::Lambda
 }
 
 /// True while the value table and its strip of draws are open.

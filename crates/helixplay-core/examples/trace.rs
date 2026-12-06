@@ -1743,19 +1743,15 @@ fn examples() {
         let last = trace.timeline_len() - 1;
         match trace.bracket(last) {
             Some((low, high)) => println!(
-                "  {:<16} {} / {:<26} expected {}, root in {} .. {}",
+                "  {:<16} expected {}, root in {} .. {}",
                 entry.id,
-                entry.zh,
-                entry.en,
                 lambda_show(entry.expected()),
                 lambda_fixed(low),
                 lambda_fixed(high)
             ),
             None => println!(
-                "  {:<16} {} / {:<26} expected {}, no positive root",
+                "  {:<16} expected {}, no positive root",
                 entry.id,
-                entry.zh,
-                entry.en,
                 lambda_show(entry.expected())
             ),
         }

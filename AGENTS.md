@@ -61,8 +61,8 @@
 - `helixplay-app/src/scene/<scene>.rs`：这一屏的状态、样例切换、统计行、旁白、讲义文案、
   参数开关和绘制（布局 + `render` + `sync`）。中英文案作为 `Phrase` 常量写在用它的函数旁边。
   **例外是已经搬出来的场景**：文案与讲义在两份 `copy.*.txt` 里，
-  场景只用 `Phrase::asset(dir, key)` 点名字（样例：`edit`、`evalue`、`fst`、`phred`、
-  `spectrum`、`fdr`，都在 `assets/scenes/<scene>/`）；**句子也在这两份文件里**——文本带
+  场景只用 `Phrase::asset(dir, key)` 点名字（样例：`codon`、`dnds`、`edit`、`evalue`、`fdr`、
+  `fst`、`lambda`、`phred`、`spectrum`，都在 `assets/scenes/<scene>/`）；**句子也在这两份文件里**——文本带
   `{name}` / `{name:2}` / `{name:0}` 洞，场景每拍交**一袋数**（`Var::Num`，`f64`，不预先格式
   化成串），**句子以模板进 `Vars`、由图在编译这一拍填洞**（样例：`fst` 的条带算式、图注、
   收尾句）；说出来的行（旁白、统计面板）走 `copy::say(dir, key, lang, &vars)`，与图共用同一个

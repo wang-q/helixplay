@@ -45,17 +45,13 @@ pub const START: f64 = 2.0;
 pub const WIDTH: f64 = 1e-3;
 
 /// One scoring table: sixteen scores, rows in [`LETTERS`] order.
+///
+/// The names and the question are the copy file's (`assets/scenes/lambda/copy.*.txt`),
+/// keyed by [`Example::id`]: what a scoring table is called under the title is
+/// prose, and prose does not belong in an arithmetic crate.
 pub struct Example {
-    /// Stable id used by `--example`.
+    /// Stable id used by `--example`, and the copy file's key.
     pub id: &'static str,
-    /// Name in the drawer.
-    pub zh: &'static str,
-    /// Name in the drawer, English.
-    pub en: &'static str,
-    /// The question the first tick asks.
-    pub question: &'static str,
-    /// The same question in English.
-    pub question_en: &'static str,
     /// Row-major scores: cell `row * 4 + column`.
     pub scores: [i32; CELLS],
 }
@@ -113,25 +109,33 @@ impl Example {
     pub fn step(&self) -> i32 {
         self.pair().0
     }
+
+    /// Which of the three shapes this table has, as the copy file's key.
+    ///
+    /// The algebra column is written out per shape rather than fitted to the
+    /// numbers: `e^lambda` and `e^2lambda` are different sentences, not the same
+    /// sentence with a different hole. `plain` and `doubled` are the symmetric
+    /// pair at one and two nats a match; `shifted` is the table that has no root
+    /// left. A fourth table would add a name here and four lines per language —
+    /// the structure is this enum, the words are the file.
+    pub fn key(&self) -> &'static str {
+        if self.symmetric() {
+            if self.step() == 1 { "plain" } else { "doubled" }
+        } else {
+            "shifted"
+        }
+    }
 }
 
 /// The `+1/-1` table on four equally common letters.
 static PLAIN: Example = Example {
     id: "lambda-plain",
-    zh: "标准表 +1 / −1",
-    en: "the standard +1 / -1 table",
-    question: "这张 +1/−1 的表，λ 该是多少？",
-    question_en: "this +1/-1 table: what is its lambda?",
     scores: [1, -1, -1, -1, -1, 1, -1, -1, -1, -1, 1, -1, -1, -1, -1, 1],
 };
 
 /// The same table doubled: the only difference is the unit.
 static DOUBLED: Example = Example {
     id: "lambda-doubled",
-    zh: "整体 ×2",
-    en: "everything doubled",
-    question: "整张表乘 2，λ 变成多少？",
-    question_en: "double every cell: what happens to lambda?",
     scores: [2, -2, -2, -2, -2, 2, -2, -2, -2, -2, 2, -2, -2, -2, -2, 2],
 };
 
@@ -139,10 +143,6 @@ static DOUBLED: Example = Example {
 /// destroys the root.
 static SHIFTED: Example = Example {
     id: "lambda-shifted",
-    zh: "每格 +1",
-    en: "one added to every cell",
-    question: "每格加 1，都变成非负数——还能算 λ 吗？",
-    question_en: "add one to every cell so nothing is negative: does lambda survive?",
     scores: [2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2],
 };
 

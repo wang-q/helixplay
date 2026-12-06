@@ -1,0 +1,120 @@
+# Where lambda comes from - the scene's copy (English)
+#
+# One key per line: `key: text`. `#` starts a comment, blank lines are skipped.
+# `handout.N` are the handout's paragraphs, shown in order. Every key here must
+# exist in copy.zh.txt and vice versa (a test compares them).
+# After editing run `py -3 tools/make_font_subset.py`: the embedded font takes
+# its characters from these files.
+#
+# Holes are `{name}` (two places), `{name:0}` (integer), `{name:.4}` (four
+# places, zeros kept). The readings on this screen are dials - lambda, f, the
+# two ends of the bracket all keep four places so they line up; the running sum
+# is a measured quantity and drops its zeros (`{sum:num}`).
+#
+# A sentence that quotes another one quotes it by key (`nar.*` names `read.*`),
+# it never nests it.
+
+name: Where lambda comes from
+subtitle: whether a table is usable
+tagline: Scaling the table scales lambda; adding a constant leaves no lambda at all
+
+handout.1: The significance screen uses lambda as a constant of the scoring system. It is solved from the matrix: weight the sixteen cells by their probabilities, and the positive root where the sum function equals 1 is lambda. At that scale a random alignment averages zero.
+handout.2: Two harmless-looking edits give opposite results. Multiplying the matrix by a positive number changes units only, and lambda divides by it; adding a constant to every cell turns the expected score positive, the sum function never returns to 1, and no lambda exists.
+handout.3: The sum function starts at (0, 1) because the sixteen probabilities sum to 1, and its slope at 0 is the expected score. With a negative slope it dips and rises, and where it returns to 1 is lambda; here that value is ln 3.
+
+# The figure's own words.
+heading: one 4x4 scoring table
+sum_head: expected score
+alg_head: the same by hand
+bracket_head: bisection
+axis_x: lambda
+
+# The algebra column: one set per table. Line 0 is the equation the first tick
+# already shows; 1-3 arrive with the report. Keys are `algebra.<table>.<line>`.
+algebra.plain.0: f(λ) = 0.25e^λ + 0.75e^-λ
+algebra.plain.1: u = e^λ, so 0.25u + 0.75/u = 1
+algebra.plain.2: u^2 - 4u + 3 = 0, u = 1 or 3
+algebra.plain.3: u = 3, lambda = ln 3 / 1 = {exact:.4}
+algebra.doubled.0: f(λ) = 0.25e^2λ + 0.75e^-2λ
+algebra.doubled.1: u = e^2λ, so 0.25u + 0.75/u = 1
+algebra.doubled.2: u^2 - 4u + 3 = 0, u = 1 or 3
+algebra.doubled.3: u = 3, lambda = ln 3 / 2 = {exact:.4}
+algebra.shifted.0: f(λ) = 0.25e^2λ + 0.75
+algebra.shifted.1: u = e^2λ, so 0.25u + 0.75 = 1
+algebra.shifted.2: u = 1, so the only root is lambda = 0
+algebra.shifted.3: no root above zero
+
+# The reading under the plot: what the plot is doing, tick by tick.
+read.ask: f at zero is one, and its slope there is the sum on the left
+read.score: this cell adds {add:num}, sum now {sum:num}
+read.solve: lambda {point:.4} -> f {value:.4}
+read.found: the bracket is too narrow to draw: the diamond sits inside it
+read.none: no positive root
+
+# The bisection block: its heading is the figure's, this line only exists from
+# the search on.
+bracket.line: {low:.4} .. {high:.4}  ({width:5})
+
+# The three footer lines: a paragraph, a note, a closing line.
+strip.ask: weight sixteen cells by their probability: the positive lambda where the sum is one
+strip.score: four equally common letters, so every cell weighs a sixteenth and only the score changes
+strip.solve: f above one means lambda was too big, so the top comes down; below one the bottom goes up
+strip.found: the bisection narrows to under a thousandth, and the hand solution sits inside
+strip.none: the sum is not negative, so the curve stays above one and never comes back
+
+note.ask: a table is not free numbers: it has to make lambda exist
+note.score: all sixteen cells make {expected:num}, the slope of the curve at zero
+note.solve: every probe halves the bracket: one more decimal each time
+note.found: lambda is in nats; in bits it is the same number over ln 2
+note.none: adding a constant to every cell lifts the whole curve
+
+closing.found: lambda = ln 3 / {step:0} = {exact:.4}; scale the table by c and lambda divides by c - units are safe, shifts are not.
+closing.none: with one added to every cell the expected score is {expected:num}, and f never drops to one above zero: E values from this table mean nothing.
+
+# What each tick says. `nar` is the line beside the walk, `read` the reading
+# under the plot, `strip` / `note` / `closing` the three footer lines, `bracket`
+# the bisection's numbers, `stat` the statistics panel's table.
+#
+# Stage names carry the case: the search says one thing when the probe came out
+# high and another when it came out low (`solve.high` / `solve.low`), and the
+# two endings differ even in the four rows of the panel. `stage.phase` folds
+# them back into three phases.
+say.ask: nar=nar.ask | read=read.ask | strip=strip.ask | note=note.ask | stat=stat.rows.early
+say.score: nar=nar.score | read=read.score | strip=strip.score | note=note.score | stat=stat.rows.early
+say.solve.high: nar=nar.high | read=read.solve | strip=strip.solve | note=note.solve | bracket=bracket.line | stat=stat.rows.solve
+say.solve.low: nar=nar.low | read=read.solve | strip=strip.solve | note=note.solve | bracket=bracket.line | stat=stat.rows.solve
+say.report.found: nar=nar.found | read=read.found | strip=strip.found | note=note.found | bracket=bracket.line | closing=closing.found | stat=stat.rows
+say.report.none: nar=nar.none | read=read.none | strip=strip.none | note=note.none | closing=closing.none | stat=stat.rows.none
+
+stage.phase: ask=test | score=score | solve.high=narrow | solve.low=narrow | report.found=test | report.none=test
+
+# The line each tick says beside the walk.
+nar.ask: {question}
+nar.score: {row} by {col} scores {score:0}, a sixteenth of which is {add:num}, taking the sum to {sum:num}.
+nar.high: lambda {point:.4}, f is {value:.4}, still high: the top comes down to {high:.4}
+nar.low: lambda {point:.4}, f is {value:.4}, low: the bottom goes up to {low:.4}
+nar.found: {probes:0} probes leave the bracket at {low:.4} to {high:.4}, {width:5} wide, and the hand solution is ln 3 / {step:0} = {exact:.4}.
+nar.none: the sixteen cells make {expected:num}, which is not negative: the curve stays above one, so no positive root exists.
+
+# The statistics panel: four rows, and all four tables spell all four out. `-`
+# is "this tick does not have that number yet".
+stat.rows: stat.cells.line | stat.sum.line | stat.lambda.line | stat.width.line
+stat.rows.solve: stat.cells.line | stat.sum.line | stat.lambda.blank | stat.width.line
+stat.rows.early: stat.cells.line | stat.sum.line | stat.lambda.blank | stat.width.blank
+stat.rows.none: stat.cells.line | stat.sum.line | stat.lambda.blank | stat.width.blank
+
+stat.cells.line: cells {scored:0}/16
+stat.sum.line: expected {sum:num}
+stat.lambda.line: lambda {exact:.4}
+stat.lambda.blank: lambda -
+stat.width.line: width {width:5}
+stat.width.blank: width -
+
+# The specimens: their question and their name, keyed by `--example`'s id.
+example.lambda-plain: the standard +1 / -1 table
+example.lambda-doubled: everything doubled
+example.lambda-shifted: one added to every cell
+
+question.lambda-plain: this +1/-1 table: what is its lambda?
+question.lambda-doubled: double every cell: what happens to lambda?
+question.lambda-shifted: add one to every cell so nothing is negative: does lambda survive?

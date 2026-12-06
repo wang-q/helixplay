@@ -269,12 +269,14 @@ impl Specimen for &'static lambda::Example {
         self.id
     }
 
+    /// The copy file's names, like `fst`'s: a specimen of this screen is a
+    /// scoring table, and what it is called under the title is prose.
     fn zh(&self) -> &'static str {
-        self.zh
+        copy::case("lambda", "example", self.id, Lang::Zh)
     }
 
     fn en(&self) -> &'static str {
-        self.en
+        copy::case("lambda", "example", self.id, Lang::En)
     }
 }
 

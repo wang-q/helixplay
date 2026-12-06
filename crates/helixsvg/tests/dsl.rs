@@ -525,6 +525,16 @@ fn the_turn_is_carried_into_the_ir_and_composes_with_a_group() {
     assert!((rotate - 40.0).abs() < 1e-4, "{rotate}");
 }
 
+/// 文字没有透明度：这个键会被当成样式收下，然后丢掉——句子编得出来，画面
+/// 不动，作者对着一条本该消失的行看。淡写在颜色上，不出现就交空串。
+#[test]
+fn a_run_has_no_opacity() {
+    let message = err("text (0, 0) \"x\" opacity=0;");
+    assert!(message.contains("opacity"), "{message}");
+    // 颜色上的 alpha 还是可以的：那是同一件事说得出的那个写法。
+    ok("text (0, 0) \"x\" color=text_dim@0.4;");
+}
+
 /// 只属于文字的键，写在别处要报错；`rotate` 是其中之一。
 #[test]
 fn a_turn_is_not_a_key_of_a_line() {
@@ -590,6 +600,29 @@ fn a_format_is_chosen_not_guessed() {
     assert!(clash.contains("decimals"), "{clash}");
     let unknown = err("text (0, 0) 0.05 format=percent;");
     assert!(unknown.contains("印法"), "{unknown}");
+}
+
+/// 一张表按概率加权相加出来的分数：四位够（`1/16` 是 `0.0625`），整整一格
+/// 不该带 `.0`。两位会把它印成 `0.06`，`decimals=` 会把 `-1` 印成 `-1.0`——
+/// 前一个是精度，后一个是小数位，两种都不是这个数的写法。
+#[test]
+fn a_sum_keeps_its_four_places_and_drops_a_whole_one() {
+    let fig = ok("text (0, 0) 0.0625 format=num;\n\
+         text (0, 10) -1 format=num;\n\
+         text (0, 20) 0 format=num;\n\
+         text (0, 30) 0.5 format=num;\n\
+         text (0, 40) -0.1875 format=num;\n\
+         text (0, 50) -0.000001 format=num;");
+    let printed: Vec<&str> = fig
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Text { text, .. } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    // 最后一项落在四位以内就是 `-0`，读成 `0`——与 `p` 的边界同一个。
+    assert_eq!(printed, vec!["0.0625", "-1", "0", "0.5", "-0.1875", "0"]);
 }
 
 /// 表盘读数与数量读数要的是两件事：一个说"就印两位"，一个说"最多两位"。

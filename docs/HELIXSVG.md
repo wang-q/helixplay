@@ -115,7 +115,7 @@ TikZ 的表达力毋庸置疑，但它的语法是 TeX 的副产品，不是为"
 | `dash` | `a,b`（段长,间隔）或 `solid` | `solid` |
 | `arrow` | `start` / `end` / `both` / `none` | `none` |
 | `cap` | `butt` / `round` | `butt` |
-| `opacity` | `0..1` | `1` |
+| `opacity` | `0..1` | `1`（`text` / `math` 没有这个键：淡写把 alpha 放在 `color=名字@0.4` 上，不出现就交空串） |
 | `anchor` | `w` / `c` / `e`（仅 `text` `math`，只管横向） | `w` |
 | `size` | 数（仅 `text` `math`，字号） | `12` |
 | `color` | 颜色（仅 `text` `math`） | `text` |
@@ -189,7 +189,7 @@ text ($page_left, $row_y) $loci:name decimals=0 pad=2 prefix="L" size=$small mon
 | `prefix=` | 数前面那一截：`"+"`、行号的 `"L"` |
 | `format=` | **这个数属于哪一类量**：`p`（p 值）、`sci`（期望次数）、`si`（计数）、`bases`（碱基数）、`plain`（卡片上的测量值）。它自己定小数位，所以与 `decimals=` 同写是错 |
 
-`format=` 与前三者不同：它不收"几位"，收"什么量"。五种印法原来各写在场景里一遍
+`format=` 与前三者不同：它不收"几位"，收"什么量"。六种印法原来各写在场景里一遍
 （`fdr::show_p`、`evalue::scientific`、`spectrum::compact`、`evalue::size`、`codon::trimmed`），
 同一条规则在图与文案里各有一个出口就会漂，所以归语言（`LESSONS.md` §179、§181）：
 
@@ -200,6 +200,7 @@ text ($page_left, $row_y) $loci:name decimals=0 pad=2 prefix="L" size=$small mon
 | `si` | 千、百万写短 | `12k`、`1.2M` |
 | `bases` | Mb / Gb / Tb，整数不带 `.0` | `800 Mb`、`3 Gb`、`1.5 Tb` |
 | `plain` | 两位去尾零，整数不带点 | `6`、`32.5`、`0.2` |
+| `num` | 四位去尾零，整数不带点 —— 量出来的小数（加权相加的和、期望分数） | `0.0625`、`-0.5`、`-1`、`0` |
 
 **这三个键在值是字的时候也照样消费掉**，只是不起作用：同一行在这个样例里是数、在下个样例
 里是空串（那个位点还没数到），写这一句的人不该为两种情形写两条语句。字与数都写是错；

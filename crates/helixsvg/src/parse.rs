@@ -913,7 +913,7 @@ impl Parser {
 ///   also a sentence's `{name:.2}`;
 /// - `pad=` digits in front, so `pad=2` writes `01`;
 /// - `prefix=` what goes before the number, such as `"+"` or a row's letter;
-/// - `format=` one of `p` / `sci` / `si` / `bases` / `plain` (`vars::FORMATS`),
+/// - `format=` one of `p` / `sci` / `si` / `bases` / `plain` / `num` (`vars::FORMATS`),
 ///   for a number that belongs to a quantity rather than to a width. It decides
 ///   the places itself, so `decimals=` beside it is an error rather than a tie.
 ///
@@ -1228,6 +1228,18 @@ fn build_stmt(word: &str, atoms: Vec<Atom>, line: u32, col: u32) -> Result<Stmt,
                 return Err(bad(format!("`{word}` 写成 `{word} (x, y) \"…\"` 键…;")));
             }
             let at = coords.remove(0);
+            // A run has no `opacity`. It would be accepted as a style key and
+            // then dropped — the sentence compiles, the picture does not change,
+            // and the author is left looking at a line that should be gone. Two
+            // things already say what this was meant to say: a faint line puts
+            // the alpha on its colour (`text_dim@0.4`), and a line that should
+            // not be there at all is an empty string (zero wide).
+            if keys.iter().any(|key| key.name == "opacity") {
+                return Err(bad(
+                    "文字没有 `opacity=`：淡写在颜色上（`color=text_dim@0.4`），不出现就交空串"
+                        .to_string(),
+                ));
+            }
             if word == "text" {
                 Ok(Stmt::Text {
                     at,

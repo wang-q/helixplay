@@ -3,20 +3,18 @@
 五十一屏、十类、每屏一张讲义卡；`fmt` / `clippy -D warnings` / `cargo test --workspace` 全绿。
 三条轴各有各的位置：**讲义走完了**（十九讲读完，四个教学点落地，`REFERENCE.md` §2.15）；
 **版式走完了**（五十一屏都在 `Template` 的四种版式上，场景只声明一种、只拿槽位，`LAYOUT.md` §2）；
-**场景资源在推进**——八个资产目录（`codon` / `dnds` / `edit` / `evalue` / `fdr` / `fst` /
-`phred` / `spectrum`），其余四十三屏一行没动。这一轮进来的是 `dnds`（§185–§187）。
+**场景资源在推进**——九个资产目录（`codon` / `dnds` / `edit` / `evalue` / `fdr` / `fst` /
+`lambda` / `phred` / `spectrum`），其余四十二屏一行没动。这一轮进来的是 `lambda`（§188）。
 
-**`dnds` 搬完了**：一千七百多行自绘屏收成 `Model` 的 `trace` / `plan` / `timeline_len` /
-带情形的 `stage`（`walk.syn`、`report.<verdict>`）与 `fn facts`；五十四处 `format!` 退进文案，
-序列带、卡片、账本、三行页脚的形状全在 `figure.hxs` 的 `let` 里。途中撞出两件真事：**reel 的
-文本池只换字、不换字体**（UI 的句子落到 Fira Mono 上，一排空心方框，§185），以及语言缺"固定
-位数"（`fixed=` / `{x:.2}`，账本那一列要 `0.40` 不是 `0.4`，§186）。
+**`lambda` 搬完了**：一千四百行自绘屏收成 `Model` 的 `trace` / `plan` / `timeline_len` /
+带情形的 `stage`（`solve.high` / `solve.low`、`report.found` / `report.none`）与 `fn facts`；
+`Board`（二十六个字段的版面）整块删掉，改成 `figure.hxs` 里的一串 `let`。三件真事：**代数栏按
+三张表分三套句子**（`e^λ` 与 `e^2λ` 是两句不同的话，不是同一句换个洞，§188）、**`text` 上的
+`opacity=` 会被收下再丢掉**（现在报错：淡写在颜色上，不出现就交空串），以及语言缺"量出来的
+小数"（`format=num`：四位去尾零、整整一格不带 `.0`）。
 
-**七屏这一轮收口了**（`LESSONS.md` §182–§184）。上一轮末尾留下三件事，都做完了：
-① `*_count` 全部退场（`for $列` 就是"这列有几项"）；② 语言加了比较、`pick`、`mix`，七屏
-里一百五十行"`if`/`match` 挑颜色"进了图；③ `Figure` 把一页自己定的数交回来（`lets`），
-`codon` 的 `RING_BOUNDS` 删了——环宽从今只有图里那一份。**七屏与改造前逐字节相同**
-（`--stills` 比整条时间轴；`phred` 那次"8429 px"是拿旧截图当基线，§183 记了怎么认出它）。
+**上一轮之前搬完的七屏与改造前逐字节相同**（`--stills` 比整条时间轴，`LESSONS.md`
+§182–§184）：`*_count` 全部退场、`pick` / `mix` 进图、`Figure::lets` 把一页自己的数交回来。
 
 **判据一次比一次紧**：内容进文件，算数留在那一屏；"图算不了"只该意味着"编译器也说不出"
 （§173）。三角函数（§175）、`text rotate=`（§178）、对数与五种印法（§179、§181）、轴上的
@@ -26,8 +24,9 @@
 
 **语言已经能画一屏的一帧**（正式文本 `HELIXSVG.md`）：变量 `$名字`、标量与序列、按列复制
 的语句、`layer n`、编译期算术（含 `ln` / `log10` / `exp` / 比较）、`pick` 与 `mix`（值位置）、
-`Records`、`gap@0.55`、`text rotate=`、`format=` 五种印法（句子洞同收）、`fixed=` / `{x:.2}`
-（表盘位数，与掉了尾零的 `decimals=` 分工，§186）、字体的五个数。
+`Records`、`gap@0.55`、`text rotate=`、`format=` 六种印法（`num` 是量出来的小数：四位去尾
+零、整数不带点，§188）、`fixed=` / `{x:.2}`（表盘位数，与掉了尾零的 `decimals=` 分工，§186）、
+字体的五个数。`text` 没有 `opacity`：淡写走颜色的 `@`，不出现交空串。
 **数的路只有一条**：写法在印它的那一句上（§158）；同一个数在图与文案里各印一遍时走同一个
 印法名（§179）；位置也不回场景（§180）。
 
@@ -58,7 +57,7 @@
   `phylogram` / `cladogram` 共用一套布局（§2.6）；`wedge` 画环形扇区（非凸，`line … close`
   会把中间的洞填掉，§135）。
 - `vars.rs` + `compile_with`：变量（`$名字` 在解析前替换成字面量）、`Records`、`名字@不透明度`、
-  `text` 槽收数、`format=` 的五种印法（`p` / `sci` / `si` / `bases` / `plain`，句子洞同收，
+  `text` 槽收数、`format=` 的六种印法（`p` / `sci` / `si` / `bases` / `plain` / `num`，句子洞同收，
   §2.5、§2.9、§2.10.1、§179、§181）。字段能进算式，记录不能整条进槽；拼错字段报在 `$` 上
   并列出这一行有哪些字段。
 - `scene_figure.rs`：`assets/scenes/<场景>/figure.hxs` 的登记表、按场景给的 `Vars` 编译、
@@ -131,7 +130,7 @@
    `change` / `frames` / `digest` / `spectrum` / `fdr` / `edit` 上成立，一次性投入已收回。其余同构的屏照搬每屏 −30～50，减的是
    "每屏抄一遍的答案"，不是屏的内容。
 
-5. **句子搬家还剩绝大多数屏（八屏已做：`codon` / `dnds` / `edit` / `evalue` / `fdr` / `fst` / `phred` / `spectrum`）。** 形态已定型：`copy.*.txt` 写带
+5. **句子搬家还剩绝大多数屏（九屏已做：`codon` / `dnds` / `edit` / `evalue` / `fdr` / `fst` / `lambda` / `phred` / `spectrum`）。** 形态已定型：`copy.*.txt` 写带
    `{name:2}` 洞的句子 → 场景每拍交一袋数（`fn facts(trace, tick, lang) -> Vars`，数字原样进去，
    不预先格式化成串）→ 打印它的那一处把洞填掉。**两条入口，别混**：图里的槽用 `copy::case`
    （返回模板，图编译这一拍填）、嘴上说的行用 `copy::say_case`（返回填好的串）——同一个"族 + 点 +
@@ -144,12 +143,13 @@
    它们的名字（`depth` / `error` / `repeat`）已经是 `Phrase::asset`，只有值这一半留着。
    判据：模板只替换（没有条件、没有循环）、同名必须同义（`phred` 的 `read_base` 对 `base`）、
    写法只有一处（`helixsvg::spell`，尾零照它的规矩掉）、验收靠 dump 与"每 tick × 两语都渲染过"
-   的测试，不靠截图。按句子占比排：`dnds`、`lambda`、`ld`、`linkage`、`blosum`、`hwe`。顺手把
+   的测试，不靠截图。按句子占比排：`ld`、`linkage`、`blosum`、`hwe`。顺手把
    这一屏的标题、讲义、标签、样例的问句与名字一起搬（`SOURCES` 加一行、core 的 `Example` 减
    `zh`/`en`/`question`）。**按屏号排没有意义，按"这一屏有多少句"排。**
-   已做八屏之后剩下句子最多的是 `lambda` / `ld` / `linkage` / `blosum` / `hwe`；`dnds` 这一轮
-   搬完时顺手把"阶段名带情形"的写法立住了（`stage` 交 `walk.syn` / `report.<verdict>`，代码只
-   交一个名字，挑哪句整段在 `say.<阶段>` 里，§187）。
+   已做九屏之后剩下句子最多的是 `ld` / `linkage` / `blosum` / `hwe`。两条写法是上一轮与这一轮
+   立住的：**阶段名带情形**（`stage` 交 `walk.syn` / `report.<verdict>` / `solve.high`，代码只交
+   一个名字，挑哪句整段在 `say.<阶段>` 里，§187）；**同一段话按数据分几套**（`lambda` 的代数栏
+   按三张表分 `algebra.<kind>.<行号>`，因为 `e^λ` 与 `e^2λ` 是两句不同的话，§188）。
 
 6. **胶片铺开（主线之一）。** 两屏已迁：`change`（手画 `Still`）与 `fst`（图本来就在文件里，
    `Still::of(compile(dir, &vars))`）。画在 Rust 里的屏写 `fn still(trace, plan, tick, lang)`；
@@ -404,6 +404,12 @@ de Bruijn 已经用掉了（`sbh` 的第三格旋钮「画法」）。**`jc69` �
 - **"不重叠"不等于"读得开"。** 两段文字之间剩 3 px，量着过了，看着是一句话（`dnds` 的
   `账本 · 记到第 15 个` 与列头 `位点`）。同一行上并排的两段，判据是"留得下一个词的空隙"，
   这一屏按 14 px 写进了测试（§187）。
+- **`text` 上没有 `opacity=`，有也不会发生。** 它会被当成样式键收下，然后丢掉：句子编得过，
+  画面一动不动。要淡写就把 alpha 放到颜色上（`color=text_dim@0.4`）；要不出现就交空串（零宽，
+  左边界不动）。2026-12-07 起这条写成了报错（`a_run_has_no_opacity`）。
+- **量出来的小数用 `format=num`，别用 `decimals=4`。** 前者四位去尾零、整整一格不带点（`-1`、
+  `0`、`0.0625`），后者会把 `-1` 印成 `-1.0`——读者会以为那是测出来的精度。仪表读数（λ、区间
+  两端）才是 `fixed=` / `{x:.4}`（§186、§188）。
 
 - **`Figure::lets` 是唯一一份，不是校验另一份。** 场景若还在别处算同一个数，删场景那份，别在
   `read` 里加 assert——两份都在就是两份都会漂（`LESSONS.md` §184）。

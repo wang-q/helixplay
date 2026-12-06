@@ -652,7 +652,10 @@ crates/helixplay-core/src/
   dispersion.rs 过度离散：对称三元组给出的组内方差、`Σ(V − m)` 与 `Σm²` 两个累加、
                 收拢后的 `φ` 与 BCV、两种误差棒各自的 z + DISPERSION_EXAMPLES
   lambda.rs     打分的表能不能用：逐格的 `p_i p_j s_ij`、期望分数、`f(λ)` 的值、
-                二分出的区间与它的宽度、`ln 3 / 步长` + LAMBDA_EXAMPLES
+                二分出的区间与它的宽度、`ln 3 / 步长` + LAMBDA_EXAMPLES。
+                屏幕是资产（`assets/scenes/lambda/`）：九十六段曲线、括弧、探针、
+                菱形、代数四行都在 `figure.hxs` 里；场景交的只有这一拍的数与形状名
+                （`Example::key()` → `algebra.<表>.<行号>`，§188）
   linkage.rs    连锁与重组：四类配子的计数、三个重组率、Haldane 的正反两向、
                 双交换的观测与期望、LOD + LINKAGE_EXAMPLES
   permutation.rs 置换检验：固定种子的 xorshift32 洗标签、每次的差、追上的次数、
@@ -789,8 +792,8 @@ crates/helixplay-app/src/
                 可选对数、底行两次报账与末句
     dispersion.rs 六行的计数表（两组各三个重复）、右上的均值方差图（点 / `V = m` 线 /
                 `m + φm²` 曲线）、右栏五个累加与判语、下三行
-    lambda.rs    左：4×4 的得分格（当前格亮）、期望分数读数；中：曲线、`f = 1` 那条线、
-                二分剩下的括号与探针；右：代数四行、二分区间；下三行
+    lambda.rs    全在文件里：左：4×4 的得分格（当前格亮）、期望分数读数；中：曲线、
+                `f = 1` 那条线、二分剩下的括号与探针；右：代数四行、二分区间；下三行
     linkage.rs   上：一条染色体与三个位点、每十个配子一个菱形、两段区间；中：四类配子的
                 双段条与计数；右：六行演算；下三行
     permutation.rs 上：两行十二个数与它们的和、差；中：一条条带，每次洗牌一个点、观察值
