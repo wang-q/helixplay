@@ -5,15 +5,72 @@
 # The keys must match copy.zh.txt one for one (a test compares them).
 # After editing, run `py -3 tools/make_font_subset.py`: the embedded font is
 # cut down to the characters used here.
+#
+# Every sentence this screen says is in this table. `say.<stage>` says which
+# line a tick says -- `nar=` is the narration under the drawing, `stat=` the
+# panel's four rows -- and `stage.phase` says which phase that stage counts as
+# (the cells' colour and the counter). The six stages are the six places inside
+# the two phases: the question, the two kinds of fill cell, the three kinds of
+# traceback cell.
 
 name: Edit distance
 subtitle: Edit distance · unit costs
 tagline: Insert, delete and replace cost 1; the corner is the distance
-unit: unit cost
-substitutions: substitutions
-insertions: insertions
-deletions: deletions
+
 opening: Insert, delete and substitute cost one each: what is the fewest? The cells hold that number
+
+say.ask: nar=opening | stat=stat.fill
+say.fill.border: nar=nar.fill.border | stat=stat.fill
+say.fill.cell: nar=nar.fill.cell | stat=stat.fill
+say.back.border: nar=nar.back.border | stat=stat.trace
+say.back.zero: nar=nar.back.zero | stat=stat.trace
+say.back.walk: nar=nar.back.walk | stat=stat.trace
+say.done: nar=nar.done | stat=stat.trace
+
+stage.phase: ask=fill | fill.border=fill | fill.cell=fill | back.border=trace | back.zero=trace | back.walk=trace | done=trace
+
+# A cell the fill is writing: a border cell has just its cost, an inside cell
+# reports all three candidates.
+nar.fill.border: {cell}  border: gaps all the way  cost {value:0}
+nar.fill.cell: {cell}  {up} {u:0} · {left} {l:0} · {diag} {d:0}  →  {direction} {value:0}（{reason}）
+
+# A cell the traceback is walking: a border, a restart, or a move from a
+# neighbour.
+nar.back.border: {back} {cell}  border: gaps all the way  cost {value:0}
+nar.back.zero: {back} {cell}  restart
+nar.back.walk: {back} {cell}  ← {direction}（{reason}）
+nar.done: back at the origin: this path is the best alignment
+
+# The words a sentence quotes. They are part of the sentence (the templates
+# name them as `{up}`), so they live in the file too.
+word.up: up
+word.left: left
+word.diag: diag
+word.back: backtrack
+word.border: border: gaps all the way
+word.restart: restart
+
+reason.same: same
+reason.sub: replace
+reason.del: delete
+reason.ins: insert
+reason.restart: restart
+reason.border: border: gaps all the way
+
+# The panel's four rows: while the table fills, identity is a dash; on the
+# traceback the three operations are counted apart.
+stat.unit: unit cost
+stat.cost: cost {cost:0}
+stat.identity.none: identity —
+stat.identity.some: identity {identity:0}%
+stat.columns: columns {columns:0}
+stat.tally: replace {subs:0} · delete {dels:0} · insert {ins:0}
+stat.fill: stat.unit | stat.cost | stat.identity.none | stat.columns
+stat.trace: stat.unit | stat.cost | stat.identity.some | stat.tally
+
+# The specimens' names under the title, keyed by their `--example` ids.
+example.edit-dna: DNA · edit distance
+example.edit-words: words · edit distance
 
 handout.1: The same problem read differently: insert, delete and substitute each cost one step, so how few edits separate two sequences? That number is the edit distance.
 handout.2: Comparing position by position is the obvious approach, and one missing letter at the start ruins it: ATATATAT against TATATATA differs in 8 places, and in 2 once shifting is allowed.

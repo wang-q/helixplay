@@ -3,15 +3,65 @@
 # 一行一个键：`键: 文本`；`#` 开头是注释，空行忽略。`handout.N` 是讲义的段落，
 # 按编号顺序显示。键必须与 copy.en.txt 一一对应（`cargo test` 会比对）。
 # 改完文案跑一次 `py -3 tools/make_font_subset.py`：内嵌字体是从这里取字的。
+#
+# 这一屏的每一句都在这张表里。`say.<阶段>` 说哪一拍说哪句——`nar=` 是页脚那行旁白，
+# `stat=` 是面板的四行；`stage.phase` 说这个阶段算哪一相（格子的颜色与进度）。六个
+# 阶段是两种相位里的六种落点：问句、填表的两种格、回溯的三种格。
 
 name: 编辑距离
 subtitle: 编辑距离 · 单位代价
 tagline: 插入、删除、替换各记 1，右下角就是距离
-unit: 单位代价
-substitutions: 替换
-insertions: 插入
-deletions: 删除
+
 opening: 插入、删除、替换各算一步，最少要改几步？格子里记的就是这个数
+
+say.ask: nar=opening | stat=stat.fill
+say.fill.border: nar=nar.fill.border | stat=stat.fill
+say.fill.cell: nar=nar.fill.cell | stat=stat.fill
+say.back.border: nar=nar.back.border | stat=stat.trace
+say.back.zero: nar=nar.back.zero | stat=stat.trace
+say.back.walk: nar=nar.back.walk | stat=stat.trace
+say.done: nar=nar.done | stat=stat.trace
+
+stage.phase: ask=fill | fill.border=fill | fill.cell=fill | back.border=trace | back.zero=trace | back.walk=trace | done=trace
+
+# 填表的一格：边界上的格子只有代价，里面的格子把三个候选都报出来。
+nar.fill.border: {cell}  边界：一路空位 代价 {value:0}
+nar.fill.cell: {cell}  {up} {u:0} · {left} {l:0} · {diag} {d:0}  →  {direction} {value:0}（{reason}）
+
+# 回溯的一格：走到边界、重开一格，或者从哪个邻居来。
+nar.back.border: {back} {cell}  边界：一路空位 代价 {value:0}
+nar.back.zero: {back} {cell}  重启
+nar.back.walk: {back} {cell}  ← {direction}（{reason}）
+nar.done: 回到起点：这条路径就是最优编辑序列
+
+# 句子里那几个词。它们是句子的一部分（模板用 `{up}` 这样引用），所以也在文件里。
+word.up: 上
+word.left: 左
+word.diag: 对角
+word.back: 回溯
+word.border: 边界：一路空位
+word.restart: 重启
+
+reason.same: 相同
+reason.sub: 替换
+reason.del: 删除
+reason.ins: 插入
+reason.restart: 重启
+reason.border: 边界：一路空位
+
+# 面板四行：填表时还不知道一致度，就印一条破折号；回溯时三种操作分开数。
+stat.unit: 单位代价
+stat.cost: 代价 {cost:0}
+stat.identity.none: 一致度 —
+stat.identity.some: 一致度 {identity:0}%
+stat.columns: 列数 {columns:0}
+stat.tally: 替换 {subs:0} · 删除 {dels:0} · 插入 {ins:0}
+stat.fill: stat.unit | stat.cost | stat.identity.none | stat.columns
+stat.trace: stat.unit | stat.cost | stat.identity.some | stat.tally
+
+# 标本的名字（标题下面那一行），按 `--example` 的 id 取。
+example.edit-dna: DNA · 编辑距离
+example.edit-words: 单词 · 编辑距离
 
 handout.1: 同一个问题换一种读法：插入、删除、替换各计 1 步，两条序列最少改几步。这个数称为编辑距离（Levenshtein distance）。
 handout.2: 逐位比较是最直觉的做法，但开头少一个字母就全错：ATATATAT 与 TATATATA 逐位差 8，允许错位后只差 2。

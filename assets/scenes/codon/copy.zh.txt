@@ -1,0 +1,88 @@
+# 遗传密码 —— 场景文案（中文）
+#
+# 一行一个键：`键: 文本`；`#` 开头是注释，空行忽略。`handout.N` 是讲义的段落，
+# 按编号顺序显示。键必须与 copy.en.txt 一一对应（`cargo test` 会比对）。
+# 改完文案跑一次 `py -3 tools/make_font_subset.py`：内嵌字体是从这里取字的。
+#
+# 这一屏没有逐拍状态，面板的十二行按 `stat.rows` 的顺序读，值是洞；
+# 停密码子没有侧链卡片，值交一个破折号，行数不变（版式不跟着数据走）。
+
+name: 遗传密码
+subtitle: 遗传密码 · 四个圈一个码
+tagline: 三个碱基决定一个氨基酸：从内圈读到外圈
+
+handout.1: 本节不计算，只查表：三个碱基有 64 种组合，其中 61 个编码氨基酸、3 个为终止；两个碱基只有 16 种，不足以编码 20 种氨基酸。颜色按侧链性质划分，左侧色标即图例。
+handout.2: 暖色扇区为当前密码子。同一氨基酸常由多个密码子编码，第三位改变往往仍编码同一氨基酸：AUU 与 AUC 均为 Ile；AUG 为 Met，换成 AUA 则为 Ile。
+
+# 旋钮：卡片上的结构图画哪一种。
+figure: 结构图
+skeletal: 平面
+model: 三维
+
+# 轮盘三圈的名字，旁白里按内到外的读序用。
+ring.inner: 内圈
+ring.middle: 中圈
+ring.outer: 外圈
+
+# 卡片四行的标签。
+codon: 密码子
+amino_acid: 氨基酸
+family: 性质
+side_chain: 侧链
+codons: 密码子数
+
+# 侧链性质五行：既是卡片的读数，也是左侧色标的名字（色标读的就是这几行）。
+family.nonpolar: 非极性
+family.polar: 极性
+family.acidic: 酸性
+family.basic: 碱性
+family.stop: 终止
+
+# 侧链构型六种。
+side.aliphatic: 脂肪族
+side.aromatic: 芳香族
+side.imino: 亚氨基
+side.acidic: 酸性
+side.basic: 碱性
+side.neutral: 中性
+
+# 侧链卡片上的五个性状。
+formula: 分子式
+weight: 分子量
+isoelectric: 等电点
+polarity: 极性指数
+volume: 体积
+composition: 组成比
+essential: 必需氨基酸
+yes: 是
+no: 否
+
+# 停密码子没有卡片：那几行的值交这个破折号，行数不变。
+
+# 面板十二行，顺序就是 `stat.rows`；停密码子时除前四行外都印破折号。
+blank: —
+
+stat.rows: stat.codon | stat.amino | stat.family | stat.side | stat.count | stat.formula | stat.weight | stat.pi | stat.polarity | stat.volume | stat.composition | stat.essential
+stat.codon: 密码子 {codon}
+stat.amino: 氨基酸 {triplet} · {name}
+stat.family: 性质 {family}
+stat.side: 侧链 {side}
+stat.count: 密码子数 {count:0}
+stat.formula: 分子式 {formula}
+stat.weight: 分子量 {weight}
+stat.pi: 等电点 {pi}
+stat.polarity: 极性指数 {polarity}
+stat.volume: 体积 {volume}
+stat.composition: 组成比 {composition}
+stat.essential: 必需氨基酸 {essential}
+
+# 旁白：一句读完这一个密码子。三圈的读序是它自己的句子（`rings`），填好再作洞进来。
+# 末尾那句注是一族三句，而不是一句里的可选洞：居中排版下，空串也会占着它前面的
+# 两个空格，整行就会偏。场景按数据挑一句，句子里没有条件。
+nar.plain: 密码子 {codon} → {triplet} · {name}   {rings}
+nar.start: 密码子 {codon} → {triplet} · {name}   {rings}  同时是起始密码子
+nar.stop: 密码子 {codon} → {triplet} · {name}   {rings}  翻译在这里结束
+rings: 内圈 {first} · 中圈 {second} · 外圈 {third}
+
+# 样例名：轮盘上的三字码就是 id。
+example: {codon} {name}

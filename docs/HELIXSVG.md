@@ -439,8 +439,17 @@ rect ($bar1_x, $row_y) ($( $bar1_x + $bar_w ), $row_y) fill=track;
   方式，也是这门语言唯一的重复。
 - `$( 算式 )` 把一段算式放进语句的任意位置：坐标的一半、`size=`、`r=`。
 - 算式里能写：数、`$名字`（单个数；复制时是这个的第 i 项）、`+ - * /`、括号、负号，以及
-  `min(a,b)` `max(a,b)` `clamp(x,lo,hi)` `abs` `round` `floor` `ceil`。除以 0 与不是有限
-  的数都报错，不返回 `inf`。
+  `min(a,b)` `max(a,b)` `clamp(x,lo,hi)` `abs` `round` `floor` `ceil`、`sin(x)` `cos(x)`
+  `atan2(y,x)` `sqrt(x)`。除以 0、开负数、`atan2(0,0)` 与不是有限的数都报错，不返回
+  `inf` 或 `nan`。
+
+**角度是度。** `wedge from=` 与 `rotate=` 都按度收，`sin`/`cos` 所以也收度、`atan2` 还
+度：一个圆的切分写成 `360 / 64`，不是 `6.283 / 64`，作者不必在弧度与度之间记一个换算。
+三角按 `f64` 求、折回 `f32`，整角于是落在该有的数上（`sin(30)` = 0.5，不是 0.49999997），
+`from=` 里印出来的仍是短数。见 `docs/LESSONS.md` §175。
+
+函数只有这一张表。没有 `tan`、没有 `asin`/`acos`、没有 `hypot`：图里还没有一句话需要
+它们，多一个名字就是一份没人读的名单；真要用时先找到那句要说的话，再加。
 
 **只有数，没有别的。** 没有条件，没有"画不画"，没有运行期：一个式子在解析前折成一个
 字面量，IR 里只有这个数，SVG 里也只有它。三条代价因此都不付——字体子集扫到的仍是字面量
@@ -779,10 +788,11 @@ assets/scenes/spectrum/figure.hxs   // 轴、网格、十倍列编号、轴名�
 assets/scenes/phred/figure.hxs      // 两行标签、每一格、格底的短横、四条轨道、四条概率条
 assets/scenes/fst/figure.hxs        // 整屏：图题、频率尺、十二行的条与斜线、游标带、卡、账、页脚
 assets/scenes/fdr/figure.hxs        // 整屏：二十行、对数轴、两条竖门槛、升线、收下的块、下方三行
-assets/scenes/codon/figure.hxs      // 轮盘：六十四个格子按氨基酸分组、四圈轮辐
+assets/scenes/codon/figure.hxs      // 整屏：四圈的半径与每一格的两个角、八十四块、左侧色标
+assets/scenes/edit/figure.hxs       // 整屏：格的边长与起笔、光标框、回溯圈、候选线与路径、两行结果
 ```
 
-六行都在各自的 `assets/scenes/<场景>/` 里；场景的代码在 `src/scene/<场景>.rs`，
+七行都在各自的 `assets/scenes/<场景>/` 里；场景的代码在 `src/scene/<场景>.rs`，
 不搬位置（见 `ARCHITECTURE.md` §4 末"一屏的东西放哪儿"）。
 
 - 场景在 `build` 里调 `scene_figure::draw(ctx, "evalue", &vars, marker, &depths)`，拿回编译
@@ -799,7 +809,7 @@ assets/scenes/codon/figure.hxs      // 轮盘：六十四个格子按氨基酸�
   代价是每拍的图元要一样多（`Still` 按顺序摆），所以会长的列表仍要换成"零项 = 这条语句
   不存在"的写法（§2.10）。
 - **版面也可以在图里**：`scene_figure::page` 把页的十二个数交给文件（§2.9.1），文件用
-  `let` 把它们化成列与行。`fst` / `phred` / `fdr` / `evalue` 走的都是这条路——它们的
+  `let` 把它们化成列与行。`fst` / `phred` / `fdr` / `evalue` / `edit` 走的都是这条路——它们的
   `figure.hxs` 里没有一个来自场景的坐标，场景只交这一拍的事实。其余屏仍是"场景算坐标、
   文件说画在哪"（§2.9），两种都可以，区别是谁承担那几行算术。
 - **图算不了的只有对数。** 语言没有 `log`（§2.9.1），所以"这根柱到多高"仍由场景交

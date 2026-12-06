@@ -1,0 +1,114 @@
+// The edit-distance table: a grid of costs, the cursor walking it, the
+// traceback path, and the two aligned sequences under the block.
+//
+// What the scene hands over is each cell's number, the fill the run mixed, the
+// words its sentences quote, and row/column pairs for the marks that walk the
+// grid. Every pixel of the layout is this page's arithmetic: the cell size, the
+// block's place in the main slot, the two result rows, and the ink around the
+// grid's edges.
+
+// The grid keeps room under itself for the two result rows, and those rows keep
+// one height on every table, whatever the grid's size.
+let result_room = 96;
+let result_inset = 62;
+let result_step = 27;
+
+// The grid is centred in what is left above those rows rather than on the whole
+// page: a short table then sits in the middle of its own space.
+let avail_w = $( max( $page_right - $page_left, 120 ) );
+let avail_h = $( max( $page_top - $page_bottom - $result_room, 120 ) );
+let across = $( $avail_w / ( $cols + 2 ) );
+let down = $( $avail_h / ( $rows + 2 ) );
+let side = $( clamp( min( $across, $down ), 20, 110 ) );
+let inset = $( $side * 0.46 );
+let body = $( clamp( $side * 0.40, 10, 18 ) );
+let head_size = $( $body * 1.05 );
+let glyph = $( $body * 1.15 );
+let bar_size = $( $body * 0.55 );
+let tag_size = $( $body * 0.85 );
+
+let block_w = $( ( $cols + 1 ) * $side );
+let block_h = $( ( $rows + 1 ) * $side );
+let mid = $( ( $page_bottom + $result_room + $page_top ) / 2 );
+let origin_x = $( ( $page_left + $page_right ) / 2 - $block_w / 2 );
+let origin_y = $( $mid + $block_h / 2 );
+let result_top = $( $page_bottom + $result_inset );
+
+// One rectangle and one number per cell, placed by the cell's row and column.
+// An unfilled cell prints a blank run, which measures zero and centres on the
+// same point, so the column's edge stays straight.
+let cell_l = $( $origin_x + ( $cells:col + 1.5 ) * $side - $inset ) for $cell_count;
+let cell_r = $( $origin_x + ( $cells:col + 1.5 ) * $side + $inset ) for $cell_count;
+let cell_b = $( $origin_y - ( $cells:row + 1.5 ) * $side - $inset ) for $cell_count;
+let cell_t = $( $origin_y - ( $cells:row + 1.5 ) * $side + $inset ) for $cell_count;
+let cell_x = $( $origin_x + ( $cells:col + 1.5 ) * $side ) for $cell_count;
+let cell_base = $( $origin_y - ( $cells:row + 1.5 ) * $side - $mono_half * $body ) for $cell_count;
+
+rect ($cell_l, $cell_b) ($cell_r, $cell_t) fill=$cells:fill;
+text ($cell_x, $cell_base) $cells:value anchor=c mono size=$body color=$cells:tone decimals=0;
+
+// Both headers count from the empty prefix, so the corner carries the same `-`
+// the result rows use; textbooks write the headers as `-ABBA`.
+let head_y = $( $origin_y - 0.5 * $side - $mono_half * $head_size );
+text ($( $origin_x + 1.5 * $side ), $head_y) "-" anchor=c mono size=$head_size color=text_dim;
+
+let col_x = $( $origin_x + ( $i + 1.5 ) * $side ) for $( $cols - 1 );
+text ($col_x, $head_y) $col_text anchor=c mono size=$head_size color=$col_tone;
+
+let row_x = $( $origin_x + 0.5 * $side );
+let row_y = $( $origin_y - ( $i + 1.5 ) * $side - $mono_half * $head_size ) for $( $rows - 1 );
+text ($row_x, $row_y) $row_text anchor=c mono size=$head_size color=$row_tone;
+
+// The two aligned rows, centred on the data columns rather than on the block:
+// the row-label gutter would otherwise pull them left of the numbers they
+// belong to. A glyph the traceback has not reached is a blank run, which takes
+// no room and leaves the column it will fill in place.
+let result_mid = $( ( $page_left + $page_right ) / 2 + $side / 2 );
+let result_w = $( $glyph_count * $side );
+let result_start = $( $result_mid - $result_w / 2 + $side / 2 );
+let glyph_x = $( $result_start + ( $i - 1 ) * $side ) for $glyph_count;
+let bottom_base = $( $result_top - $result_step );
+let bar_base = $( $result_top - $result_step / 2 );
+
+text ($glyph_x, $result_top) $top_text anchor=c mono size=$glyph color=$top_tone;
+text ($glyph_x, $bottom_base) $bottom_text anchor=c mono size=$glyph color=$bottom_tone;
+text ($glyph_x, $bar_base) $bars anchor=c mono size=$bar_size color=text_dim;
+
+// `A` and `B` name which sequence each row came from; they wait for the first
+// traced column, like the rows themselves.
+let tag_x = $( $result_start - $side * 0.95 );
+text ($tag_x, $result_top) $tag_top anchor=c mono size=$tag_size color=text_dim;
+text ($tag_x, $( $result_top - $result_step )) $tag_bottom anchor=c mono size=$tag_size color=text_dim;
+
+// The cursor frame and the ring the traceback draws, both absent outside their
+// phase: a zero-length run is the absence of the mark, not a flag to test.
+let cur_x = $( $origin_x + ( $cur_col + 1.5 ) * $side ) for $cur_count;
+let cur_y = $( $origin_y - ( $cur_row + 1.5 ) * $side ) for $cur_count;
+let cur_half = $( ( $side * 0.92 + 5 ) / 2 );
+rect ($( $cur_x - $cur_half ), $( $cur_y - $cur_half )) ($( $cur_x + $cur_half ), $( $cur_y + $cur_half )) stroke=accent width=2;
+
+let ring_x = $( $origin_x + ( $ring_col + 1.5 ) * $side ) for $ring_count;
+let ring_y = $( $origin_y - ( $ring_row + 1.5 ) * $side ) for $ring_count;
+circle ($ring_x, $ring_y) r=$( $side * 0.34 ) stroke=warm width=1.45;
+
+// The candidates for the cell being filled: the chosen route carries the
+// arrowhead, the two that lost stay faint.
+let win1_x = $( $origin_x + ( $win:c1 + 1.5 ) * $side ) for $win_count;
+let win1_y = $( $origin_y - ( $win:r1 + 1.5 ) * $side ) for $win_count;
+let win2_x = $( $origin_x + ( $win:c2 + 1.5 ) * $side ) for $win_count;
+let win2_y = $( $origin_y - ( $win:r2 + 1.5 ) * $side ) for $win_count;
+line ($win1_x, $win1_y) ($win2_x, $win2_y) stroke=accent width=1.45 arrow=end;
+
+let lose1_x = $( $origin_x + ( $lose:c1 + 1.5 ) * $side ) for $lose_count;
+let lose1_y = $( $origin_y - ( $lose:r1 + 1.5 ) * $side ) for $lose_count;
+let lose2_x = $( $origin_x + ( $lose:c2 + 1.5 ) * $side ) for $lose_count;
+let lose2_y = $( $origin_y - ( $lose:r2 + 1.5 ) * $side ) for $lose_count;
+line ($lose1_x, $lose1_y) ($lose2_x, $lose2_y) stroke=track width=1.45;
+
+// Traceback path as one segment per pair of cells, so the numbers underneath
+// stay readable.
+let seg1_x = $( $origin_x + ( $segments:c1 + 1.5 ) * $side ) for $seg_count;
+let seg1_y = $( $origin_y - ( $segments:r1 + 1.5 ) * $side ) for $seg_count;
+let seg2_x = $( $origin_x + ( $segments:c2 + 1.5 ) * $side ) for $seg_count;
+let seg2_y = $( $origin_y - ( $segments:r2 + 1.5 ) * $side ) for $seg_count;
+line ($seg1_x, $seg1_y) ($seg2_x, $seg2_y) stroke=warm width=1.45;

@@ -3,42 +3,24 @@
 五十一屏、十类、每屏一张讲义卡；`fmt` / `clippy -D warnings` / `cargo test --workspace` 全绿。
 三条轴各有各的位置：**讲义走完了**（十九讲读完，四个教学点落地，`REFERENCE.md` §2.15）；
 **版式走完了**（五十一屏都在 `Template` 的四种版式上，场景只声明一种、只拿槽位，`LAYOUT.md` §2）；
-**场景资源在推进**——文案六屏（`edit` / `evalue` / `fdr` / `fst` / `phred` / `spectrum`）、整图
-四屏（`evalue` / `fdr` / `phred` / `spectrum`）、胶片四屏（`change` / `fdr` / `fst` / `phred`）、
-**句子五屏**与**形状五屏**（`evalue` / `fdr` / `fst` / `phred` / `spectrum`），其余四十六屏一行没
-动，登记一屏是一行。
+**场景资源在推进**——文案七屏（`codon` / `edit` / `evalue` / `fdr` / `fst` / `phred` /
+`spectrum`）、整图五屏（`edit` / `evalue` / `fdr` / `phred` / `spectrum`）、胶片四屏（`change` /
+`fdr` / `fst` / `phred`）、**句子七屏**与**形状七屏**（`codon` / `edit` / `evalue` / `fdr` /
+`fst` / `phred` / `spectrum`），其余四十四屏一行没动，登记一屏是一行。
 
-**`fst` 是这一轴的样板**（第四次收口）。展示全在 `assets/scenes/fst/` 三个文件里：`figure.hxs` 管
-版面与每一笔；`copy.*.txt` 管每个字、行态墨（`ink.<状态>`）、面板清单（`panels: card | ledger`）、
-`stage.phase`、`say.<阶段>` 那张"这一拍说哪几句"的表与样例名。`fst.rs` **代码 248 行**：只剩
-`trace` / `plan` / `timeline_len` / `stage` 与 `fn facts`。判据是"内容进文件，算数留在那一屏"。
-
-**`phred` 是第二例，"整屏"那一例**（第六到第九次收口）。散文全在 `copy.*.txt`（`nar.*` /
-`closing.*` / `answer.*` / `belief.*` / `result.*`），样例的问句与名字也出了 core。**图整张在
-`figure.hxs`**：`let` 段把页的槽位化成列与行（一格 100、列距 112、行距 clamp 40..130、四条条
-`let … for 4`），格子、字母、概率条与右栏四行全是图里的语句，场景一个坐标都不交。`phred.rs`
-**代码 391 行**。两个判断各是一个名字：**阶段**（`ask` / `miss` / `turn` / `call` / `close.*`，
-八行 `stage.phase` 全是 `weigh`——阶段不必是相位，§168）与**读法**（`none` / `split` / `agree` /
-`disagree`，状态表 `answer.<状态>` + `ink.answer.<状态>`，没写的槽位就是那一拍的留白，§169）。
-
-**`spectrum` 是第三例，"没有逐拍状态"那一例**（第十次收口）。它和 `microbe` 共用一屏（一个
-`Reading` 换过去），没有时间轴，只有三个滑块：跳一下 `revision` 加一、外壳整个重建，所以**它连
-`sync` 都没有**。`spectrum.rs` **代码 589 行**只剩算数（对数比例、`top_power`、六条标注的次序、
-`plot_case`），九帧与改造前**逐像素相同**（§170）。
-
-**`fdr` 是第四例，"表"那一例**（第十一次收口，§171）。二十行一行一条记录（`$rows:rank` `:id`
-`:p` `:dot` `:truth` 加三支墨），`let row_y = $( … ) for $count` 一列复制；点、门槛、升线、两块
-底、三行字全在 `figure.hxs`。`fdr.rs` **代码 345 行**：只剩对数比例、排序（`test_at`）、每行的
-颜色与 `walk.pass` / `walk.over`。十一帧只差升线边缘 22 个像素；唯一可见改动是 `strip.ask` 把
-"二十次检验"换成 `{count:0} 次检验`。
-
-**`evalue` 是第五例，"版面"那一例**（§172；§173 更正其中一句）。它原是把坐标留在 Rust 里的唯一
-一屏：`Layout::compute` 算十个位置、三十个 `at()` 逐个交上去、`sync` 每帧重绑网格再摆一次标签；
-现在是 `figure.hxs` 的二十条 `let`，`Layout` / `sync` / `render` / `Observed` 全删，七帧**逐像素
-相同**（差 0）。**§173 更正"图读不到字体"**：`helixsvg` 带着 `assets/fonts/metrics.tsv`，
-`valign=middle` 的位移就是它算的，于是 `$ui_ascent` / `$ui_half` / `$mono_ascent` / `$mono_half`
-/ `$mono_advance` 由 `vars::font_vars()` 绑进每份图（em），`let` 不许同名。**"图算不了"只该意味
-着"编译器也说不出"**——现在只剩对数。
+**七屏已经搬成资产**（细节在 `LESSONS.md` §164–§176）。`fst` 是样板：`fst.rs` 只剩
+`trace` / `plan` / `timeline_len` / `stage` 与 `fn facts`（代码 248 行），其余是
+`Model::ASSETS` 的默认。其余六例各解决一种形状：`phred` 是"整屏"（散文、格子、四条概率条、
+右栏四行全在图里，阶段与读法各一个名字）；`spectrum` 是"没有逐拍状态"（`revision` 一变外壳
+重建，连 `sync` 都没有）；`fdr` 是"表"（二十行一条记录，`let … for $count` 一列复制）；
+`evalue` 是"版面"（`Layout` / `sync` / `render` 全删，十个位置是二十条 `let`）；`codon` 是
+"文案与几何"（三十五个 `Phrase::new` 进了文案文件，半径与每一格的角度进了图；只留中心、
+半径与色键左上角——径向标签是 `Text2d` 要旋转、拾取要知道点在哪儿：**两者是 ECS 的行为，
+不是图里的东西**）；`edit` 是"表"的完整版（一格一条记录——行 / 列 / 值 / 颜色，光标、回溯圈、
+候选线与路径段只交**行/列对**，像素位置全在图；表头、两行结果、两条总账条与 `A`/`B` 标签
+也是 `let`）。**判据一次比一次紧**：
+内容进文件，算数留在那一屏；"图算不了"只该意味着"编译器也说不出"（§173）——三角函数
+本轮进语言了（§175），现在只剩 `log` 与排序。
 
 **语言已经能画一屏的一帧**（正式文本 `HELIXSVG.md`）：变量 `$名字`、标量与序列、按列复制的
 语句、`layer n`、编译期算术、`Records`、`gap@0.55`、`text` 槽收数、字体的五个数。**数的路只有
@@ -49,8 +31,8 @@
   × 一块还是两块）；`scene_figure::page` 只发这套版式真有的槽位。
 - 字号：T1–T5 五档，标定物是 `lecture-slides/slides/ch-6.slides.pdf`（正文 4.41% 版高），
   `LAYOUT.md` §1；统计面板走 T5，不走 T3。
-- 骨架：`Story<M>` 在十屏上成立（`fst` / `hwe` / `blosum` / `lambda` / `phred` / `change` /
-  `frames` / `digest` / `spectrum` / `fdr`）。
+- 骨架：`Story<M>` 在十一屏上成立（`fst` / `hwe` / `blosum` / `lambda` / `phred` / `change` /
+  `frames` / `digest` / `spectrum` / `fdr` / `edit`）。
 - HUD：标题 / 传输 / 旋钮 / 读数四块一块面板；场景设置只有旋钮一处，`--turn` / `--param` 复现。
 - 网页包 `dist-web/` 每次收尾重编（`tools/build_wasm.ps1 -Release`）；浏览器验收排在场景之后
   （用户 2026-11-30 明确），不逐屏看。
@@ -136,14 +118,15 @@
    两条边界没变：`draw` 路径一条语句的**条数不能随拍变**（槽位是"第 n 条"），字符串**不带引号
    转义**（带 `"` 的句子进不了文件）。`spectrum` 的六条标注与收尾句已进图（§170）——它证明
    **一屏没有逐拍状态时连 `sync` 都能删**；`evalue` 也把 `sync` 删了（§172：revision 一变
-   外壳就重建，重绑与摆标签是同一件事的第二个答案）。还留着 `sync` 的是四十屏，
-   最费的一批是 `codon`、`frames`、`digest`、`dispersion`。
+   外壳就重建，重绑与摆标签是同一件事的第二个答案）。`codon` 的 `sync` 留着一个理由：它的
+   标签是 `Text2d`、要按半径旋转，进不了图，只能在那里改色。还留着 `sync` 的是四十屏，
+   最费的一批是 `frames`、`digest`、`dispersion`。
 
-4. **骨架铺到十屏，再铺按需。** `Story<M>` 已在 `fst` / `hwe` / `blosum` / `lambda` / `phred` /
-   `change` / `frames` / `digest` / `spectrum` / `fdr` 上成立，一次性投入已收回。其余同构的屏照搬每屏 −30～50，减的是
+4. **骨架铺到十一屏，再铺按需。** `Story<M>` 已在 `fst` / `hwe` / `blosum` / `lambda` / `phred` /
+   `change` / `frames` / `digest` / `spectrum` / `fdr` / `edit` 上成立，一次性投入已收回。其余同构的屏照搬每屏 −30～50，减的是
    "每屏抄一遍的答案"，不是屏的内容。
 
-5. **句子搬家还剩绝大多数屏（五屏已做：`evalue` / `fdr` / `fst` / `phred` / `spectrum`）。** 形态已定型：`copy.*.txt` 写带
+5. **句子搬家还剩绝大多数屏（七屏已做：`codon` / `edit` / `evalue` / `fdr` / `fst` / `phred` / `spectrum`）。** 形态已定型：`copy.*.txt` 写带
    `{name:2}` 洞的句子 → 场景每拍交一袋数（`fn facts(trace, tick, lang) -> Vars`，数字原样进去，
    不预先格式化成串）→ 打印它的那一处把洞填掉。**两条入口，别混**：图里的槽用 `copy::case`
    （返回模板，图编译这一拍填）、嘴上说的行用 `copy::say_case`（返回填好的串）——同一个"族 + 点 +
@@ -166,11 +149,17 @@
    写成 SVG，翻一遍比逐拍截图快。**图在文件里的屏还要多一步：量像素**——`fst` 的轨道曾被不透明
    材质抹成实心 accent，肉眼只觉得"有点亮"（§145）。
 
-7. **下一屏搬谁。** `fdr`（§171）与 `evalue`（§172）搬完了——"表"与"版面"两例。接着是
+7. **下一屏搬谁。** `fdr`（§171）、`evalue`（§172）、`codon`（§174）、`edit`（§176）搬完了
+   ——"表""版面""文案与几何""表的完整版"四例。`codon` 原先写着"别挑，搬完是一张死图"，
+   实际搬完不是：文案三十七条进两个文件、半径与每格的角度进图，只剩中心、半径与色键左上角
+   （标签要旋转、拾取要 `atan2`）。`edit` 证明"表"能整张交给图：光标框、回溯圈、候选线、
+   路径段都只交行/列对，两条总账条是 `let … for $count`——同族的 `dp` / `align` 仍走
+   `table::sync`，可以照这一例搬（`dp` 还多一个找零问题的钱包，`align` 多模式与空位价目环）。
+   接着是
    `digest` 与 `dispersion`：前者有 `sync` 与 `Gizmos`（括号要换成 `line dash=`，线段会失去
    gizmo 的抗锯齿，验收按 §171 的"看差在哪"），后者是全 `Sprite` 的表 + 图 + 账。
-   **别挑** `codon`（109 块由表生成，能搬但搬完是一张死图），也别挑带 `mathgfx` 的行
-   （`Item::Math` 进不了胶片，`dispersion` 账本那三行是例外，得先决定它们算字还是算公式）。
+   也别挑带 `mathgfx` 的行（`Item::Math` 进不了胶片，`dispersion` 账本那三行是例外，得先
+   决定它们算字还是算公式）。
    判据还是那一句：**这一屏的画能不能只用 `Item` 的语句说出来**，以及"每拍变的能不能写成
    `vars`"；不能写的（对数、排序）留在场景，但要量清楚它是算数，不是版面（§170）。
 

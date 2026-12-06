@@ -1,10 +1,13 @@
-//! The alignment table, shared by the three scenes that draw one.
+//! The alignment table, shared by the two scenes that draw one in Rust.
 //!
-//! DP, edit distance and scoring alignment differ in what a cell *means* and
-//! which numbers the panel shows; the grid, the cursor, the traceback line and
-//! the result rows are the same. That shared drawing — and the vocabulary it
-//! needs — lives here; each scene keeps its own statistics, handout and
-//! parameters.
+//! DP and scoring alignment differ in what a cell *means* and which numbers the
+//! panel shows; the grid, the cursor, the traceback line and the result rows
+//! are the same. That shared drawing — and the vocabulary it needs — lives
+//! here; each scene keeps its own statistics, handout and parameters.
+//!
+//! Edit distance draws the same grid, but from `assets/scenes/edit/figure.hxs`:
+//! it reads two things from here (the cell colours' span and the unfilled
+//! shadow) rather than the renderer, so an empty cell is still one definition.
 
 use bevy::prelude::*;
 use helixplay_core::align::{AlignTrace, StepFrom};
@@ -386,7 +389,10 @@ pub enum Part {
 }
 
 /// Shadow colour of cells the fill phase has not reached yet.
-const UNFILLED: Color = Color::srgb(0.045, 0.055, 0.072);
+///
+/// Also the background `edit` hands its figure for an empty cell: the two
+/// screens read the same grid, so the colour has one definition here.
+pub const UNFILLED: Color = Color::srgb(0.045, 0.055, 0.072);
 /// Cell fill inset, so the grid reads as a grid.
 const INSET: f32 = 0.92;
 /// Faint colour for the candidates that lost.
@@ -394,7 +400,10 @@ const LOSER: Color = Color::srgba(0.45, 0.85, 1.0, 0.16);
 
 /// Largest positive and largest negative magnitude in the table, used to
 /// normalize cell colours in each direction separately.
-fn spans(trace: &AlignTrace) -> (i32, i32) {
+///
+/// Public because `edit` mixes the same colours for the figure it hands over:
+/// the grid's ink is the table's, not that screen's.
+pub fn spans(trace: &AlignTrace) -> (i32, i32) {
     let mut positive = 1;
     let mut negative = 1;
     for step in &trace.steps {

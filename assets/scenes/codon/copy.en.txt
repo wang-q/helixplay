@@ -1,0 +1,94 @@
+# Genetic code — the scene's copy (English)
+#
+# One key per line: `key: text`; `#` starts a comment, blank lines are ignored.
+# `handout.N` are the handout paragraphs, in numbered order. Every key must
+# exist in copy.zh.txt too (`cargo test` compares the two).
+# After editing, run `py -3 tools/make_font_subset.py`: the embedded font is
+# built from the characters in here.
+#
+# This screen has no replay, so the panel's twelve rows are read in `stat.rows`
+# order and the values are holes. A stop codon has no side-chain card; its
+# values arrive as a dash, and the row count stays the same.
+
+name: Genetic code
+subtitle: Genetic code · one codon, four rings
+tagline: Three bases pick one amino acid: read inwards out
+
+handout.1: This screen computes nothing, it looks things up: three bases give 64 triplets, 61 of them coding and 3 stop; two bases give only 16, too few for 20 amino acids. Colours follow side-chain class, and the strip on the left is the legend.
+handout.2: The warm sector is the current codon. One amino acid is often encoded by several codons, and a change in the third base frequently keeps it: AUU and AUC are both Ile, while AUG is Met and AUA is Ile.
+
+# The dial: which structure drawing the card carries.
+figure: drawing
+skeletal: skeletal
+model: 3D
+
+# Names of the three rings, used in reading order by the spoken line.
+ring.inner: inner ring
+ring.middle: middle ring
+ring.outer: outer ring
+
+# Labels of the card's four rows.
+codon: codon
+amino_acid: amino acid
+family: family
+side_chain: side chain
+codons: codons
+
+# The five side-chain families: the card's reading and the names of the colour
+# key on the left, which reads the same five lines.
+family.nonpolar: nonpolar
+family.polar: polar
+family.acidic: acidic
+family.basic: basic
+family.stop: stop
+
+# The six side-chain classes.
+side.aliphatic: aliphatic
+side.aromatic: aromatic
+side.imino: imino
+side.acidic: acidic
+side.basic: basic
+side.neutral: neutral
+
+# The five measurements on the card.
+formula: formula
+weight: molecular weight
+isoelectric: isoelectric point
+polarity: polarity index
+volume: volume
+composition: composition ratio
+essential: essential
+yes: yes
+no: no
+
+# A stop codon has no card: those rows get this dash, and the row count stays.
+
+# The panel's twelve rows, in `stat.rows` order; a stop codon prints a dash in
+# all but the first four.
+blank: —
+
+stat.rows: stat.codon | stat.amino | stat.family | stat.side | stat.count | stat.formula | stat.weight | stat.pi | stat.polarity | stat.volume | stat.composition | stat.essential
+stat.codon: codon {codon}
+stat.amino: amino acid {triplet} · {name}
+stat.family: family {family}
+stat.side: side chain {side}
+stat.count: codons {count:0}
+stat.formula: formula {formula}
+stat.weight: molecular weight {weight}
+stat.pi: isoelectric point {pi}
+stat.polarity: polarity index {polarity}
+stat.volume: volume {volume}
+stat.composition: composition ratio {composition}
+stat.essential: essential {essential}
+
+# The spoken line: one sentence for the whole codon. The reading order of the
+# three rings is a sentence of its own (`rings`), handed in as a hole. The note
+# at the end is a family of three sentences rather than an optional hole: under
+# centred text an empty hole still holds its two spaces, and the line drifts.
+nar.plain: codon {codon} → {triplet} · {name}   {rings}
+nar.start: codon {codon} → {triplet} · {name}   {rings}  also the start codon
+nar.stop: codon {codon} → {triplet} · {name}   {rings}  translation ends here
+rings: inner ring {first} · middle ring {second} · outer ring {third}
+
+# The specimen's name: the triplet on the wheel is the id.
+example: {codon} {name}

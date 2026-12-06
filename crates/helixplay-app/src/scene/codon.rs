@@ -18,13 +18,13 @@ use helixplay_core::codon::{Base, Codon, Group, codon_count, spans};
 use helixsvg::{Var, Vars};
 
 use crate::cli::Options;
+use crate::copy;
 use crate::figure::Style;
 use crate::ink;
 use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Phrase};
 use crate::scene::{BuildCtx, Demo, Driver, Knob, Meta, Phase, Scene, ViewMarker};
 use crate::scene_figure;
-use crate::textgfx::{self, Face};
 use crate::theme;
 
 /// A wheel and the key beside it, sized against the frame's canvas.
@@ -32,101 +32,64 @@ use crate::theme;
 /// leaves on its left. The wheel is the whole answer; the key annotates it.
 const PAGE: Template = Template::Figure;
 
+/// This scene's copy lives in `assets/scenes/codon/`.
+///
+/// Every word the screen prints is a key in those two files: the title, the
+/// card's rows, the names of the three rings, the five colour-key families and
+/// the two notes the spoken line can end on. A row is a sentence with a hole,
+/// so the number is filled by whoever has it — the file never learns which
+/// codon is on screen.
+const DIR: &str = "codon";
+
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
     scene: Scene::Codon,
-    name: Phrase::new("遗传密码", "Genetic code"),
-    subtitle: Phrase::new(
-        "遗传密码 · 四个圈一个码",
-        "Genetic code · one codon, four rings",
-    ),
-    tagline: Phrase::new(
-        "三个碱基决定一个氨基酸：从内圈读到外圈",
-        "Three bases pick one amino acid: read inwards out",
-    ),
+    name: Phrase::asset(DIR, "name"),
+    subtitle: Phrase::asset(DIR, "subtitle"),
+    tagline: Phrase::asset(DIR, "tagline"),
     template: PAGE,
     category: crate::scene::Category::GeneticCode,
     aliases: &["codon", "genetic-code", "code"],
-    handout: &[HANDOUT_1, HANDOUT_2],
+    // Empty: the paragraphs are `handout.1`.. in the copy file, and
+    // `Scene::handout` reads them from there.
+    handout: &[],
 };
 
 /// Bar knob: which structure drawing the card carries.
-const FIGURE: Phrase = Phrase::new("结构图", "drawing");
+const FIGURE: Phrase = Phrase::asset(DIR, "figure");
 /// The skeletal formula.
-const SKELETAL: Phrase = Phrase::new("平面", "skeletal");
+const SKELETAL: Phrase = Phrase::asset(DIR, "skeletal");
 /// The space-filling model.
-const MODEL: Phrase = Phrase::new("三维", "3D");
+const MODEL: Phrase = Phrase::asset(DIR, "model");
 
-/// Innermost ring.
-const RING_INNER: Phrase = Phrase::new("内圈", "inner ring");
-/// Middle ring.
-const RING_MIDDLE: Phrase = Phrase::new("中圈", "middle ring");
-/// Outer base ring.
-const RING_OUTER: Phrase = Phrase::new("外圈", "outer ring");
-/// Label for the triplet.
-const CODON_OF: Phrase = Phrase::new("密码子", "codon");
-/// Label for the residue.
-const AMINO_ACID: Phrase = Phrase::new("氨基酸", "amino acid");
 /// Label for the chemical family.
-const FAMILY: Phrase = Phrase::new("性质", "family");
-/// Nonpolar family.
-const FAMILY_NONPOLAR: Phrase = Phrase::new("非极性", "nonpolar");
+const FAMILY: Phrase = Phrase::asset(DIR, "family");
+/// Nonpolar family; also the first row of the colour key.
+const FAMILY_NONPOLAR: Phrase = Phrase::asset(DIR, "family.nonpolar");
 /// Polar family.
-const FAMILY_POLAR: Phrase = Phrase::new("极性", "polar");
+const FAMILY_POLAR: Phrase = Phrase::asset(DIR, "family.polar");
 /// Acidic family.
-const FAMILY_ACIDIC: Phrase = Phrase::new("酸性", "acidic");
+const FAMILY_ACIDIC: Phrase = Phrase::asset(DIR, "family.acidic");
 /// Basic family.
-const FAMILY_BASIC: Phrase = Phrase::new("碱性", "basic");
+const FAMILY_BASIC: Phrase = Phrase::asset(DIR, "family.basic");
 /// Stop family.
-const FAMILY_STOP: Phrase = Phrase::new("终止", "stop");
-/// How many codons the family has.
-const CODONS_IN_FAMILY: Phrase = Phrase::new("密码子数", "codons");
-/// Side-chain label.
-const SIDE_CHAIN: Phrase = Phrase::new("侧链", "side chain");
+const FAMILY_STOP: Phrase = Phrase::asset(DIR, "family.stop");
 /// Aliphatic side chain.
-const SIDE_ALIPHATIC: Phrase = Phrase::new("脂肪族", "aliphatic");
+const SIDE_ALIPHATIC: Phrase = Phrase::asset(DIR, "side.aliphatic");
 /// Aromatic side chain.
-const SIDE_AROMATIC: Phrase = Phrase::new("芳香族", "aromatic");
+const SIDE_AROMATIC: Phrase = Phrase::asset(DIR, "side.aromatic");
 /// Imino side chain.
-const SIDE_IMINO: Phrase = Phrase::new("亚氨基", "imino");
+const SIDE_IMINO: Phrase = Phrase::asset(DIR, "side.imino");
 /// Acidic side chain.
-const SIDE_ACIDIC: Phrase = Phrase::new("酸性", "acidic");
+const SIDE_ACIDIC: Phrase = Phrase::asset(DIR, "side.acidic");
 /// Basic side chain.
-const SIDE_BASIC: Phrase = Phrase::new("碱性", "basic");
+const SIDE_BASIC: Phrase = Phrase::asset(DIR, "side.basic");
 /// Neutral side chain.
-const SIDE_NEUTRAL: Phrase = Phrase::new("中性", "neutral");
-/// Chemical formula.
-const FORMULA: Phrase = Phrase::new("分子式", "formula");
-/// Molecular weight.
-const MOLECULAR_WEIGHT: Phrase = Phrase::new("分子量", "molecular weight");
-/// Isoelectric point.
-const ISOELECTRIC_POINT: Phrase = Phrase::new("等电点", "isoelectric point");
-/// Polarity index (Grantham 1974); the word alone collided with the family line.
-const POLARITY: Phrase = Phrase::new("极性指数", "polarity index");
-/// Residue volume.
-const VOLUME: Phrase = Phrase::new("体积", "volume");
-/// Composition ratio (Grantham 1974): non-carbon atoms against side-chain carbons.
-const COMPOSITION: Phrase = Phrase::new("组成比", "composition ratio");
-/// The label is a flag, so it needs its subject to read as one.
-const ESSENTIAL: Phrase = Phrase::new("必需氨基酸", "essential");
+const SIDE_NEUTRAL: Phrase = Phrase::asset(DIR, "side.neutral");
 /// Yes.
-const YES: Phrase = Phrase::new("是", "yes");
+const YES: Phrase = Phrase::asset(DIR, "yes");
 /// No.
-const NO: Phrase = Phrase::new("否", "no");
-/// Start-codon note.
-const START_NOTE: Phrase = Phrase::new("同时是起始密码子", "also the start codon");
-/// Stop-codon note.
-const STOP_NOTE: Phrase = Phrase::new("翻译在这里结束", "translation ends here");
-
-const HANDOUT_1: Phrase = Phrase::new(
-    "本节不计算，只查表：三个碱基有 64 种组合，其中 61 个编码氨基酸、3 个为终止；两个碱基只有 16 种，不足以编码 20 种氨基酸。颜色按侧链性质划分，左侧色标即图例。",
-    "This screen computes nothing, it looks things up: three bases give 64 triplets, 61 of them coding and 3 stop; two bases give only 16, too few for 20 amino acids. Colours follow side-chain class, and the strip on the left is the legend.",
-);
-const HANDOUT_2: Phrase = Phrase::new(
-    "暖色扇区为当前密码子。同一氨基酸常由多个密码子编码，第三位改变往往仍编码同一氨基酸：AUU 与 AUC 均为 Ile；AUG 为 Met，换成 AUA 则为 Ile。",
-    "The warm sector is the current codon. One amino acid is often encoded by several codons, and a change in the third base frequently keeps it: AUU and AUC are both Ile, while AUG is Met and AUA is Ile.",
-);
-
+const NO: Phrase = Phrase::asset(DIR, "no");
 /// Codon-wheel state: the triplet being read and the wheel geometry.
 pub struct State {
     codon: Codon,
@@ -196,122 +159,42 @@ impl Driver for State {
         Phase::Read
     }
 
+    /// The card's twelve rows, read out of the copy file.
+    ///
+    /// The panel is a shape, not a list the data picks: a stop codon fills nine
+    /// of the twelve with a dash and the row count does not move. Which rows
+    /// there are and in what order is `stat.rows`; what each of them says is
+    /// `stat.<row>`, with the value arriving in the bag.
     fn stats(&self, _tick: usize, lang: Lang) -> Vec<String> {
-        let codon = self.codon;
-        let acid = codon.amino();
-        let name = match lang {
-            Lang::Zh => acid.name_zh(),
-            Lang::En => acid.name_en(),
-        };
-        let family = match acid.group() {
-            Group::Nonpolar => FAMILY_NONPOLAR,
-            Group::Polar => FAMILY_POLAR,
-            Group::Acidic => FAMILY_ACIDIC,
-            Group::Basic => FAMILY_BASIC,
-            Group::Stop => FAMILY_STOP,
-        };
-        let mut lines = vec![
-            format!("{} {}", CODON_OF.get(lang), codon.rna()),
-            format!("{} {} · {}", AMINO_ACID.get(lang), acid.triplet(), name),
-            format!("{} {}", FAMILY.get(lang), family.get(lang)),
-        ];
-        match acid.details() {
-            Some(card) => {
-                let side = match card.side_chain {
-                    SideChain::Aliphatic => SIDE_ALIPHATIC,
-                    SideChain::Aromatic => SIDE_AROMATIC,
-                    SideChain::Imino => SIDE_IMINO,
-                    SideChain::Acidic => SIDE_ACIDIC,
-                    SideChain::Basic => SIDE_BASIC,
-                    SideChain::Neutral => SIDE_NEUTRAL,
-                };
-                let flag = if card.essential { YES } else { NO };
-                lines.extend([
-                    format!("{} {}", SIDE_CHAIN.get(lang), side.get(lang)),
-                    format!("{} {}", CODONS_IN_FAMILY.get(lang), codon_count(acid)),
-                    format!("{} {}", FORMULA.get(lang), card.formula),
-                    format!("{} {}", MOLECULAR_WEIGHT.get(lang), trimmed(card.weight)),
-                    format!(
-                        "{} {}",
-                        ISOELECTRIC_POINT.get(lang),
-                        trimmed(card.isoelectric)
-                    ),
-                    format!("{} {}", POLARITY.get(lang), trimmed(card.polarity)),
-                    format!("{} {}", VOLUME.get(lang), trimmed(card.volume)),
-                    format!("{} {}", COMPOSITION.get(lang), trimmed(card.composition)),
-                    format!("{} {}", ESSENTIAL.get(lang), flag.get(lang)),
-                ]);
-            }
-            // Stop codons have no residue, so every card field reads as a dash.
-            None => {
-                lines.push(format!("{} —", SIDE_CHAIN.get(lang)));
-                lines.push(format!(
-                    "{} {}",
-                    CODONS_IN_FAMILY.get(lang),
-                    codon_count(acid)
-                ));
-                for phrase in [
-                    FORMULA,
-                    MOLECULAR_WEIGHT,
-                    ISOELECTRIC_POINT,
-                    POLARITY,
-                    VOLUME,
-                    COMPOSITION,
-                    ESSENTIAL,
-                ] {
-                    lines.push(format!("{} —", phrase.get(lang)));
-                }
-            }
-        }
-        lines
+        let vars = bag(self.codon, lang);
+        copy::items(DIR, "stat.rows")
+            .into_iter()
+            .map(|row| copy::say(DIR, row, lang, &vars))
+            .collect()
     }
 
     /// The whole reading in one line: which base sits on which ring, and the
     /// amino acid they name. The order still matters — the inner ring is read
     /// first — so the line says it instead of lighting one ring at a time.
     fn narration(&self, _tick: usize, lang: Lang) -> String {
-        let codon = self.codon;
-        let acid = codon.amino();
-        let name = match lang {
-            Lang::Zh => acid.name_zh(),
-            Lang::En => acid.name_en(),
+        let acid = self.codon.amino();
+        let mut vars = bag(self.codon, lang);
+        // A sentence inside a sentence: `rings` is filled first and handed in
+        // as a hole, the same way `evalue` hands its verdict in.
+        let rings = copy::say(DIR, "rings", lang, &vars);
+        scene_figure::text(&mut vars, "rings", &rings);
+        // Three sentences share one shape; which of them is said is the data's
+        // call, and the sentence itself carries no condition.
+        let case = match (acid.is_stop(), acid.is_start()) {
+            (true, _) => "stop",
+            (false, true) => "start",
+            (false, false) => "plain",
         };
-        let rings = format!(
-            "{} {} · {} {} · {} {}",
-            RING_INNER.get(lang),
-            codon.first.letter(),
-            RING_MIDDLE.get(lang),
-            codon.second.letter(),
-            RING_OUTER.get(lang),
-            codon.third.letter()
-        );
-        let head = format!(
-            "{} {} → {} · {}   {rings}",
-            CODON_OF.get(lang),
-            codon.rna(),
-            acid.triplet(),
-            name
-        );
-        let note = if acid.is_stop() {
-            Some(STOP_NOTE)
-        } else if acid.is_start() {
-            Some(START_NOTE)
-        } else {
-            None
-        };
-        match note {
-            Some(phrase) => format!("{head}  {}", phrase.get(lang)),
-            None => head,
-        }
+        copy::say_case(DIR, "nar", case, lang, &vars)
     }
 
     fn example_name(&self, lang: Lang) -> String {
-        let acid = self.codon.amino();
-        let name = match lang {
-            Lang::Zh => acid.name_zh(),
-            Lang::En => acid.name_en(),
-        };
-        format!("{} {name}", self.codon.rna())
+        copy::say(DIR, "example", lang, &bag(self.codon, lang))
     }
 
     fn revision(&self) -> u64 {
@@ -388,6 +271,93 @@ impl Driver for State {
     }
 }
 
+/// Every word and number this screen's sentences fill in, for one codon.
+///
+/// One bag serves the card and the spoken line, so a number is spelled once.
+/// A stop codon has no residue, so the seven measurements arrive as the copy
+/// file's dash rather than as a shorter list: the panel keeps its twelve rows
+/// and only the values change.
+fn bag(codon: Codon, lang: Lang) -> Vars {
+    let acid = codon.amino();
+    let mut vars = Vars::new();
+    scene_figure::text(&mut vars, "codon", &codon.rna());
+    scene_figure::text(&mut vars, "triplet", acid.triplet());
+    scene_figure::text(
+        &mut vars,
+        "name",
+        match lang {
+            Lang::Zh => acid.name_zh(),
+            Lang::En => acid.name_en(),
+        },
+    );
+    for (name, base) in [
+        ("first", codon.first),
+        ("second", codon.second),
+        ("third", codon.third),
+    ] {
+        scene_figure::text(&mut vars, name, &base.letter().to_string());
+    }
+    let family = match acid.group() {
+        Group::Nonpolar => FAMILY_NONPOLAR,
+        Group::Polar => FAMILY_POLAR,
+        Group::Acidic => FAMILY_ACIDIC,
+        Group::Basic => FAMILY_BASIC,
+        Group::Stop => FAMILY_STOP,
+    };
+    scene_figure::text(&mut vars, "family", family.get(lang));
+    scene_figure::num(&mut vars, "count", codon_count(acid) as f64);
+
+    let dash = copy::lookup(DIR, "blank", lang).expect("the copy files carry a dash");
+    let (side, formula, weight, pi, polarity, volume, composition, essential) =
+        match acid.details() {
+            Some(card) => (
+                side_name(card.side_chain).get(lang).to_owned(),
+                card.formula.to_owned(),
+                trimmed(card.weight),
+                trimmed(card.isoelectric),
+                trimmed(card.polarity),
+                trimmed(card.volume),
+                trimmed(card.composition),
+                if card.essential { YES } else { NO }.get(lang).to_owned(),
+            ),
+            None => (
+                dash.to_owned(),
+                dash.to_owned(),
+                dash.to_owned(),
+                dash.to_owned(),
+                dash.to_owned(),
+                dash.to_owned(),
+                dash.to_owned(),
+                dash.to_owned(),
+            ),
+        };
+    for (name, value) in [
+        ("side", side),
+        ("formula", formula),
+        ("weight", weight),
+        ("pi", pi),
+        ("polarity", polarity),
+        ("volume", volume),
+        ("composition", composition),
+        ("essential", essential),
+    ] {
+        scene_figure::text(&mut vars, name, &value);
+    }
+    vars
+}
+
+/// The card's word for a side-chain class.
+fn side_name(side: SideChain) -> Phrase {
+    match side {
+        SideChain::Aliphatic => SIDE_ALIPHATIC,
+        SideChain::Aromatic => SIDE_AROMATIC,
+        SideChain::Imino => SIDE_IMINO,
+        SideChain::Acidic => SIDE_ACIDIC,
+        SideChain::Basic => SIDE_BASIC,
+        SideChain::Neutral => SIDE_NEUTRAL,
+    }
+}
+
 /// Drops the trailing zeros of a two-decimal number: `6.00` reads `6`,
 /// `32.50` reads `32.5`, `0.20` reads `0.2`, exactly as the source card does.
 fn trimmed(value: f32) -> String {
@@ -416,9 +386,6 @@ pub const RING_BOUNDS: [(f32, f32); 4] = [
     (0.535, 0.970),
 ];
 
-/// Share of a wedge's angle left empty so neighbouring wedges read apart.
-const WEDGE_GAP: f32 = 0.10;
-
 /// Side-chain classes, in the order the colour key lists them. The labels are
 /// the ones the amino-acid card uses, so a swatch can be read off the figure.
 const LEGEND: [(Group, Phrase); 5] = [
@@ -429,28 +396,14 @@ const LEGEND: [(Group, Phrase); 5] = [
     (Group::Stop, FAMILY_STOP),
 ];
 
-/// Edge of one key swatch, in world units. Big enough to hold the class mark.
-const KEY_SWATCH: f32 = 16.0;
 /// Distance from one key row to the next, heading included.
 const KEY_ROW: f32 = 27.0;
-/// Gap between a swatch and its label.
-const KEY_GAP: f32 = 10.0;
 /// Width the key reserves, used to keep it clear of the wheel. Wide enough for
 /// the longest English label at 15 px, so the key hugs the wheel instead of
 /// drifting to the window edge.
 const KEY_WIDTH: f32 = 110.0;
 /// Clearance between the key and the wheel's left edge.
 const KEY_CLEAR: f32 = 30.0;
-/// Sizes the key sets its three kinds of word at.
-///
-/// The key is part of the drawing, so it reads at the drawing's scale rather
-/// than on the text ladder. They are handed to the file as numbers rather than
-/// written into it: the glyph's baseline is computed from the same size here,
-/// and two copies of `10` would drift apart without anything failing.
-const KEY_TITLE_SIZE: f32 = 13.0;
-const KEY_MARK_SIZE: f32 = 10.0;
-const KEY_LABEL_SIZE: f32 = 15.0;
-
 /// How far a swatch is mixed towards the background.
 ///
 /// Lighter than [`UNLIT`]: acidic and stop differ only in lightness, so shading
@@ -545,26 +498,6 @@ impl Wheel {
         Quat::from_rotation_z(angle)
     }
 
-    /// One wedge spanning `len` slots, so a run of codons reads as one block.
-    ///
-    /// Bearings run clockwise from twelve o'clock; the IR runs counter-clockwise
-    /// from three, so both ends turn by `90 − bearing` and swap.
-    pub fn wedge_range(&self, ring: usize, start: usize, len: usize) -> Wedge {
-        let (inner, outer) = self.ring_radii(ring);
-        let step = TAU / Self::slots(ring) as f32;
-        let half_gap = step * WEDGE_GAP * 0.5;
-        // The gap belongs to the block's outer edges, not to every slot in it:
-        // that is what lets adjacent codons of one family share a single piece.
-        let from = start as f32 * step + half_gap;
-        let to = (start + len) as f32 * step - half_gap;
-        Wedge {
-            inner,
-            outer,
-            from: 90.0 - to.to_degrees(),
-            to: 90.0 - from.to_degrees(),
-        }
-    }
-
     /// Ring and slot under a world point, if any.
     pub fn hit(&self, point: Vec2) -> Option<Hit> {
         let offset = point - self.center;
@@ -603,43 +536,6 @@ impl Key {
             top: wheel.center.y + KEY_ROW * rows * 0.5,
         }
     }
-
-    /// Centre of the swatch for entry `index`.
-    pub fn swatch(&self, index: usize) -> Vec2 {
-        Vec2::new(self.left + KEY_SWATCH * 0.5, self.row(index))
-    }
-
-    /// Left end of the label for entry `index`.
-    pub fn label(&self, index: usize) -> Vec2 {
-        Vec2::new(self.left + KEY_SWATCH + KEY_GAP, self.row(index))
-    }
-
-    /// Centre line of the heading above the entries.
-    pub fn heading(&self) -> Vec2 {
-        Vec2::new(self.left, self.top)
-    }
-
-    /// Centre line of the swatch and label of entry `index`.
-    fn row(&self, index: usize) -> f32 {
-        self.top - KEY_ROW * (index as f32 + 1.0)
-    }
-}
-
-/// One block of the wheel: an annular sector, in the figure layer's terms.
-///
-/// The wheel is drawn through `helixsvg`'s IR, so a block is what the language
-/// calls a `wedge`: two radii and a pair of angles, not a list of sampled
-/// points. The renderer does the sampling, once, in `ink`.
-#[derive(Clone, Copy, Debug)]
-pub struct Wedge {
-    /// Inner radius, in world units.
-    pub inner: f32,
-    /// Outer radius.
-    pub outer: f32,
-    /// Start angle in degrees, counter-clockwise (the IR's convention).
-    pub from: f32,
-    /// End angle in degrees, counter-clockwise.
-    pub to: f32,
 }
 
 /// Which ring and slot a point landed on.
@@ -649,6 +545,45 @@ pub struct Hit {
     pub ring: usize,
     /// Slot on that ring.
     pub slot: usize,
+}
+
+#[cfg(test)]
+#[cfg(test)]
+/// One state at a frame, with the wheel and key measured for it — the
+/// picture the reader gets, without a window.
+fn state_at(size: Vec2) -> State {
+    let frame = Frame::of(size, PAGE);
+    let mut state = State::new(&Options::default());
+    state.wheel = Wheel::compute(&frame);
+    state.key = Key::compute(&frame, &state.wheel);
+    state
+}
+
+#[cfg(test)]
+/// The blocks of one ring in the order the file paints them, as `(from, to)`.
+///
+/// The radii are what says which ring a block belongs to: each ring is a
+/// separate statement in the file, so a block's own two radii are the only
+/// thing that ties it back to the ring it came from.
+fn ring_wedges(state: &State, ring: usize) -> Vec<(f32, f32)> {
+    let (inner, outer) = state.wheel.ring_radii(ring);
+    let figure = crate::scene_figure::compile(DIR, &vars(state, Lang::Zh));
+    figure
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            helixsvg::Item::Wedge {
+                inner: i,
+                outer: o,
+                from,
+                to,
+                ..
+            } if (i - inner).abs() < 0.01 && (o - outer).abs() < 0.01 => {
+                Some((*from, *to))
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -687,6 +622,12 @@ mod wheel_tests {
         assert_eq!(marks.len(), Group::ALL.len());
     }
 
+    /// The key sits left of the wheel, inside the picture, and its rows stay
+    /// within the wheel's height at both sizes.
+    ///
+    /// Where the block starts is still the scene's — `Key::compute` — but the
+    /// rows are the file's, so this checks the corner and the block's height
+    /// rather than every swatch's centre.
     #[test]
     fn the_key_sits_left_of_the_wheel_inside_the_picture() {
         for size in [Vec2::new(1600.0, 900.0), Vec2::new(1000.0, 620.0)] {
@@ -698,12 +639,11 @@ mod wheel_tests {
                 key.left + KEY_WIDTH <= wheel.center.x - wheel.radius,
                 "{size:?}: reaches into the wheel"
             );
-            let last = key.swatch(LEGEND.len() - 1);
-            assert!(
-                key.heading().y < wheel.center.y + wheel.radius
-                    && last.y > wheel.center.y - wheel.radius,
-                "{size:?}: runs past the wheel's height"
-            );
+            // Heading above, five rows below, all of them inside the wheel's
+            // height: the block is centred on the wheel's waist.
+            let last = key.top - KEY_ROW * LEGEND.len() as f32;
+            assert!(key.top < wheel.center.y + wheel.radius, "{size:?}: heading");
+            assert!(last > wheel.center.y - wheel.radius, "{size:?}: last row");
         }
     }
 
@@ -751,27 +691,23 @@ mod wheel_tests {
         assert_eq!(wheel.hit(far), None);
     }
 
+    /// Every slot of the second ring is its own block, the blocks run round in
+    /// order, and each pair leaves the gap that makes a codon read alone.
     #[test]
     fn wedges_never_overlap_and_cover_the_ring() {
-        let wheel = wheel();
-        let (inner, outer) = wheel.ring_radii(1);
-        let mut previous_from = None;
-        for slot in 0..Wheel::slots(1) {
-            let wedge = wheel.wedge_range(1, slot, 1);
-            assert!((wedge.inner - inner).abs() < 0.01);
-            assert!((wedge.outer - outer).abs() < 0.01);
-            // Bearings grow clockwise, the IR's angles grow counter-clockwise:
-            // a block is still `from < to`, and the next slot sits *below* it.
-            // The gap between neighbours is what makes each codon read alone.
-            assert!(wedge.from < wedge.to, "角度要顺着环走：{wedge:?}");
-            if let Some(end) = previous_from {
-                assert!(
-                    wedge.to < end - 1e-3,
-                    "两块之间要留缝：{} 不比 {end} 低",
-                    wedge.to
-                );
+        let state = state_at(Vec2::new(1600.0, 900.0));
+        let mut blocks = ring_wedges(&state, 1);
+        assert_eq!(blocks.len(), Wheel::slots(1), "one block per slot");
+        blocks.sort_by(|a, b| a.0.partial_cmp(&b.0).expect("angles are numbers"));
+        // Bearings grow clockwise, the IR's angles grow counter-clockwise: a
+        // block is still `from < to`, and its neighbour's `from` sits above.
+        let mut previous = None;
+        for (from, to) in blocks {
+            assert!(from < to, "角度要顺着环走：{from}..{to}");
+            if let Some(end) = previous {
+                assert!(end < from, "两块之间要留缝：{end} 不比 {from} 低");
             }
-            previous_from = Some(wedge.from);
+            previous = Some(to);
         }
     }
 
@@ -916,52 +852,46 @@ const DEPTHS: [f32; 1] = [0.0];
 
 /// The numbers `assets/scenes/codon/figure.hxs` is compiled against.
 ///
-/// A block is a sector between two radii and two bearings, so it takes six
-/// runs: where its centre is, the radii, the bearings, and its tint. The tint
-/// is the codon — a lit block is its base hue brightened towards white, an
-/// unlit one pulled towards the background — which is why this is measured
-/// again every time the codon moves instead of once at build.
+/// Five of them are positions the wheel owns and the rotated labels read back:
+/// where its centre is, how big it is, and where the key starts. The radii and
+/// every slot's two angles are the file's arithmetic now — the language cuts a
+/// circle in radians and draws it in degrees, and that is just multiplication.
+/// What stays here is colour, because a block's tint *is* which codon is on
+/// screen, and the amino-acid band's runs, which are the core's spans.
 fn vars(state: &State, lang: Lang) -> Vars {
     let wheel = state.wheel;
     let codon = state.codon;
-    let mut centre = Vec::new();
-    let mut r_in = Vec::new();
-    let mut r_out = Vec::new();
-    let mut a_from = Vec::new();
-    let mut a_to = Vec::new();
-    let mut tints = Vec::new();
-    for (ring, slot, len) in wedges() {
-        let wedge = wheel.wedge_range(ring, slot, len);
-        centre.push((wheel.center.x, wheel.center.y));
-        r_in.push(wedge.inner);
-        r_out.push(wedge.outer);
-        a_from.push(wedge.from);
-        a_to.push(wedge.to);
-        tints.push(ink::hex(fill(ring, slot, is_lit(ring, slot, len, codon))));
-    }
+    let mut vars = Vars::new();
+    scene_figure::num(&mut vars, "cx", f64::from(wheel.center.x));
+    scene_figure::num(&mut vars, "cy", f64::from(wheel.center.y));
+    scene_figure::num(&mut vars, "radius", f64::from(wheel.radius));
+    scene_figure::num(&mut vars, "key_left", f64::from(state.key.left));
+    scene_figure::num(&mut vars, "key_top", f64::from(state.key.top));
 
-    // The key, five rows of swatch and name. Its colours are constant, but its
-    // words are the language's, and its position is the wheel's — so it is
-    // measured here with everything else rather than compiled once.
-    let key = state.key;
-    let mut corner_a = Vec::new();
-    let mut corner_b = Vec::new();
-    let mut swatches = Vec::new();
+    // One colour column per ring, because the file paints each ring with its
+    // own statement. The tint is measured again every time the codon moves.
+    let mut tints: [Vec<String>; RINGS] = Default::default();
+    let mut span_start = Vec::new();
+    let mut span_len = Vec::new();
+    for (ring, slot, len) in wedges() {
+        tints[ring].push(ink::hex(fill(ring, slot, is_lit(ring, slot, len, codon))));
+        if ring == RINGS - 1 {
+            span_start.push(slot as f32);
+            span_len.push(len as f32);
+        }
+    }
+    for (ring, colors) in tints.into_iter().enumerate() {
+        vars.insert(format!("tint{ring}"), Var::Words(colors));
+    }
+    vars.insert("span_start".to_owned(), Var::Nums(span_start));
+    vars.insert("span_len".to_owned(), Var::Nums(span_len));
+
+    // The key's five rows: a swatch reads as its class mixed down towards the
+    // background, lighter than an unread wedge so the two reds stay apart.
     let mut key_tints = Vec::new();
     let mut marks = Vec::new();
     let mut names = Vec::new();
-    let mut name_at = Vec::new();
-    for (index, (group, label)) in LEGEND.iter().enumerate() {
-        let swatch = key.swatch(index);
-        let half = KEY_SWATCH * 0.5;
-        corner_a.push((swatch.x - half, swatch.y - half));
-        corner_b.push((swatch.x + half, swatch.y + half));
-        // A figure's text hangs from its baseline, so a letter that has to sit
-        // in the middle of a swatch is given the baseline, not the middle.
-        swatches.push((
-            swatch.x,
-            textgfx::baseline_of_middle(swatch.y, Face::Ui, KEY_MARK_SIZE),
-        ));
+    for (group, label) in LEGEND.iter() {
         key_tints.push(ink::hex(theme::mix(
             theme::group_color(*group, 0),
             theme::BG,
@@ -969,50 +899,13 @@ fn vars(state: &State, lang: Lang) -> Vars {
         )));
         marks.push(class_mark(*group).to_string());
         names.push(label.get(lang).to_owned());
-        let at = key.label(index);
-        name_at.push((
-            at.x,
-            textgfx::baseline_of_middle(at.y, Face::Ui, KEY_LABEL_SIZE),
-        ));
     }
-
-    let mut vars = Vars::new();
-    vars.insert("centre".to_string(), Var::Points(centre));
-    vars.insert("r_in".to_string(), Var::Nums(r_in));
-    vars.insert("r_out".to_string(), Var::Nums(r_out));
-    vars.insert("a_from".to_string(), Var::Nums(a_from));
-    vars.insert("a_to".to_string(), Var::Nums(a_to));
-    vars.insert("tint".to_string(), Var::Words(tints));
-    vars.insert("key_corner_a".to_string(), Var::Points(corner_a));
-    vars.insert("key_corner_b".to_string(), Var::Points(corner_b));
-    vars.insert("key_swatch".to_string(), Var::Points(swatches));
-    vars.insert("key_tint".to_string(), Var::Words(key_tints));
-    vars.insert("key_mark".to_string(), Var::Texts(marks));
-    vars.insert("key_label".to_string(), Var::Texts(names));
-    vars.insert("key_label_at".to_string(), Var::Points(name_at));
+    vars.insert("key_tint".to_owned(), Var::Words(key_tints));
+    vars.insert("key_mark".to_owned(), Var::Texts(marks));
+    vars.insert("key_label".to_owned(), Var::Texts(names));
     vars.insert(
-        "key_title".to_string(),
+        "key_title".to_owned(),
         Var::Text(FAMILY.get(lang).to_owned()),
-    );
-    vars.insert(
-        "key_title_size".to_string(),
-        Var::Num(f64::from(KEY_TITLE_SIZE)),
-    );
-    vars.insert(
-        "key_mark_size".to_string(),
-        Var::Num(f64::from(KEY_MARK_SIZE)),
-    );
-    vars.insert(
-        "key_label_size".to_string(),
-        Var::Num(f64::from(KEY_LABEL_SIZE)),
-    );
-    let heading = key.heading();
-    vars.insert(
-        "key_heading".to_string(),
-        Var::Point(
-            heading.x,
-            textgfx::baseline_of_middle(heading.y, Face::Ui, KEY_TITLE_SIZE),
-        ),
     );
     vars
 }
@@ -1242,41 +1135,49 @@ mod draw_tests {
     /// A block's angles are what the figure layer draws from, so the geometry
     /// test lives on them: the strip's own vertices are `ink`'s business, and
     /// `ink` tests that separately (`a_wedge_is_a_strip_with_no_vertex_at_its_centre`).
+    /// Slot 0 sits just after twelve o'clock; the IR's angles grow
+    /// counter-clockwise from three, so its span is a sliver just under 90°.
     #[test]
     fn a_wedge_keeps_its_ring_and_turns_the_right_way() {
-        let wheel = wheel();
-        let wedge = wheel.wedge_range(2, 0, 1);
-        let (inner, outer) = wheel.ring_radii(2);
-        assert!((wedge.inner - inner).abs() < 0.01);
-        assert!((wedge.outer - outer).abs() < 0.01);
-        // Bearing grows clockwise from twelve; the IR's angle grows
-        // counter-clockwise from three. Slot 0 sits just after twelve o'clock,
-        // so its IR span is a sliver under 90°.
+        let state = state_at(Vec2::new(1600.0, 900.0));
+        let blocks = ring_wedges(&state, 2);
+        assert_eq!(blocks.len(), Wheel::slots(2), "one block per slot");
+        // The largest `from` is the slot whose bearing is zero.
+        let (from, to) = blocks
+            .into_iter()
+            .max_by(|a, b| a.0.partial_cmp(&b.0).expect("angles are numbers"))
+            .expect("ring 2 has blocks");
         let step = 360.0 / Wheel::slots(2) as f32;
-        let gap = step * WEDGE_GAP * 0.5;
-        assert!((wedge.to - (90.0 - gap)).abs() < 1e-3, "{wedge:?}");
-        assert!((wedge.from - (90.0 - step + gap)).abs() < 1e-3, "{wedge:?}");
+        let gap = step * 0.05;
+        assert!((to - (90.0 - gap)).abs() < 0.01, "{from}..{to}");
+        assert!((from - (90.0 - step + gap)).abs() < 0.01, "{from}..{to}");
     }
 
+    /// A merged block sweeps its whole run: the inter-slot gap shows up only at
+    /// the block's two outer edges, so a run of four is three plain slots plus
+    /// one gapped slot.
     #[test]
     fn a_merged_block_sweeps_its_whole_run() {
-        let wheel = wheel();
-        let wide = wheel.wedge_range(RINGS - 1, 16, 4);
-        let one = wheel.wedge_range(RINGS - 1, 16, 1);
-        let sweep = |wedge: &Wedge| (wedge.to - wedge.from).to_radians();
-        let one_sweep = sweep(&one);
+        let state = state_at(Vec2::new(1600.0, 900.0));
+        let band: Vec<_> = wedges()
+            .into_iter()
+            .filter(|(ring, _, _)| *ring == RINGS - 1)
+            .collect();
+        let wide_at = band
+            .iter()
+            .position(|(_, s, l)| *s == 16 && *l == 4)
+            .expect("Leu is a run of four");
+        let blocks = ring_wedges(&state, RINGS - 1);
+        assert_eq!(blocks.len(), band.len(), "one block per family run");
+        let sweep = |block: (f32, f32)| (block.1 - block.0).to_radians();
         let step = std::f32::consts::TAU / Wheel::slots(RINGS - 1) as f32;
-        // Four slots in one block: the inter-slot gap shows up only at the two
-        // outer edges, so the block is three plain slots plus one gapped slot.
-        let expected = 3.0 * step + one_sweep;
+        // Four slots with the gap only at the two outer edges.
+        let expected = 4.0 * step - 2.0 * step * 0.05;
+        let wide = sweep(blocks[wide_at]);
         assert!(
-            (sweep(&wide) - expected).abs() < 0.02,
-            "block sweeps {} rad, expected {expected}",
-            sweep(&wide)
+            (wide - expected).abs() < 0.02,
+            "block sweeps {wide} rad, expected {expected}"
         );
-        let (inner, outer) = wheel.ring_radii(RINGS - 1);
-        assert!((wide.inner - inner).abs() < 0.01);
-        assert!((wide.outer - outer).abs() < 0.01);
     }
 
     #[test]
@@ -1372,13 +1273,18 @@ mod tests {
     /// highlight on the wheel for ever, and a still shot would look right.
     #[test]
     fn another_codon_paints_another_wheel() {
+        // One colour column per ring, so the wheel's colours are the four
+        // columns read in order.
         let tints = |codon: &str| {
             let demo = demo(codon);
             let state = demo.driver::<State>().expect("codon is open");
-            match vars(state, Lang::Zh).get("tint") {
-                Some(Var::Words(tints)) => tints.clone(),
-                other => panic!("`tint` is not a run of colours: {other:?}"),
-            }
+            let vars = vars(state, Lang::Zh);
+            (0..RINGS)
+                .flat_map(|ring| match vars.get(&format!("tint{ring}")) {
+                    Some(Var::Words(tints)) => tints.clone(),
+                    other => panic!("`tint{ring}` is not a run of colours: {other:?}"),
+                })
+                .collect::<Vec<_>>()
         };
         assert_eq!(tints("AUG").len(), wedges().len());
         assert_ne!(tints("AUG"), tints("UUU"));

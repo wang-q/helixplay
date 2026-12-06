@@ -1,4 +1,5 @@
-//! 算式：`let` 与 `$( … )` 里的 `+ - * / min max clamp abs round floor ceil`。
+//! 算式：`let` 与 `$( … )` 里的 `+ - * / min max clamp abs round floor ceil`，
+//! 以及 `sin cos atan2 sqrt`。
 //!
 //! 这门语言仍然是数据。算式**在解析前**就折成一个数：`$( 62 + 20 )` 到了语法树里
 //! 只有 `82`，到了 IR 里还是 `82`，SVG 里也是 `82`。所以三道代价都不存在——
@@ -8,6 +9,10 @@
 //! 加的是一条判据清楚的边界：**能算的只有数，不能有名字、条件和循环**。图要由人来
 //! 改时（版面写在 `figure.hxs` 里），总得有一个地方能写 `(1600 - 62 - 74 - 92) / 2`；
 //! 让人心算，就是把算术从一门会报错的语言搬进草稿纸。见 `docs/HELIXSVG.md` §2.9.1。
+//!
+//! 角度一律是**度**：`wedge from=` 是度，`rotate=` 是度，`sin`/`cos` 收的也是度，
+//! `atan2` 还的也是度。作者不该为了一个圆的切分去记 6.283。算式内部按 `f64` 求三角，
+//! 折回 `f32` 时整角（30°、45°、60°）就落回 0.5、0.7071、0.866 这些该有的数上。
 
 use std::fmt;
 
@@ -60,6 +65,13 @@ pub fn eval(
     }
     Ok(value)
 }
+
+/// 全部函数名，报错时整串说出来。
+///
+/// `sin`/`cos` 收度、`atan2` 还度，与 `wedge from=`、`rotate=` 同一个单位；`sqrt` 与
+/// `abs` 是长度那一类。没有 `tan`、没有 `asin`：图里还没有一句话需要它们，加了就是
+/// 一份没人读的名单（见 `docs/LESSONS.md` §175）。
+const FUNCTIONS: &str = "min/max/clamp/abs/round/floor/ceil/sin/cos/atan2/sqrt";
 
 /// 递归下降：`value` 管加减，`term` 管乘除，`unary` 管负号，`primary` 管数与括号。
 struct Parser<'a> {
@@ -215,7 +227,8 @@ impl Parser<'_> {
             return Err(Fail::new(
                 at,
                 format!(
-                    "算式里没有 {name}；要取变量写 `${name}`，要函数写 min/max/clamp/abs/round/floor/ceil"
+                    "算式里没有 {name}；要取变量写 `${name}`，要函数写 {}",
+                    FUNCTIONS
                 ),
             ));
         }
@@ -233,15 +246,13 @@ impl Parser<'_> {
             }
         }
         let wanted = match name.as_str() {
-            "min" | "max" => 2,
+            "min" | "max" | "atan2" => 2,
             "clamp" => 3,
-            "abs" | "round" | "floor" | "ceil" => 1,
+            "abs" | "round" | "floor" | "ceil" | "sin" | "cos" | "sqrt" => 1,
             _ => {
                 return Err(Fail::new(
                     at,
-                    format!(
-                        "没有叫 `{name}` 的函数，只有 min/max/clamp/abs/round/floor/ceil"
-                    ),
+                    format!("没有叫 `{name}` 的函数，只有 {}", FUNCTIONS),
                 ));
             }
         };
@@ -270,9 +281,30 @@ impl Parser<'_> {
             "abs" => args[0].abs(),
             "round" => args[0].round(),
             "floor" => args[0].floor(),
-            _ => args[0].ceil(),
+            "ceil" => args[0].ceil(),
+            "sin" => degrees(args[0]).sin() as f32,
+            "cos" => degrees(args[0]).cos() as f32,
+            "atan2" => {
+                let (y, x) = (f64::from(args[0]), f64::from(args[1]));
+                if y == 0.0 && x == 0.0 {
+                    return Err(Fail::new(at, "`atan2` 的原点没有方向"));
+                }
+                y.atan2(x).to_degrees() as f32
+            }
+            _ => {
+                let radicand = args[0];
+                if radicand < 0.0 {
+                    return Err(Fail::new(at, "`sqrt` 不能开负数"));
+                }
+                f64::from(radicand).sqrt() as f32
+            }
         })
     }
+}
+
+/// 度换弧度，按 `f64` 算：`sin(30)` 折回 `f32` 正好是 0.5，而不是 0.49999997。
+fn degrees(value: f32) -> f64 {
+    f64::from(value).to_radians()
 }
 
 #[cfg(test)]
@@ -339,8 +371,38 @@ mod tests {
                 .contains("要 3 个参数")
         );
         assert!(plain("clamp(1, 3, 2)").unwrap_err().msg.contains("下界"));
-        assert!(plain("sqrt(4)").unwrap_err().msg.contains("没有叫 `sqrt`"));
+        assert!(plain("tan(45)").unwrap_err().msg.contains("没有叫 `tan`"));
+        assert!(plain("sin(1, 2)").unwrap_err().msg.contains("要 1 个参数"));
+        assert!(plain("sqrt(-1)").unwrap_err().msg.contains("负数"));
+        assert!(plain("atan2(0, 0)").unwrap_err().msg.contains("原点"));
         assert!(plain("width * 2").unwrap_err().msg.contains("`$width`"));
         assert!(plain("2 # 3").unwrap_err().msg.contains("后面还有"));
+    }
+
+    /// 角度是度：一个圆的切分写在图里时，作者数的是 90、45、5.625，不是 1.5708。
+    #[test]
+    fn the_angles_are_degrees_and_the_whole_ones_come_back_whole() {
+        assert_eq!(plain("sin(30)").unwrap(), 0.5);
+        assert_eq!(plain("cos(60)").unwrap(), 0.5);
+        assert_eq!(plain("sin(90)").unwrap(), 1.0);
+        assert_eq!(plain("sin(-90)").unwrap(), -1.0);
+        assert_eq!(plain("atan2(1, 1)").unwrap(), 45.0);
+        assert_eq!(plain("atan2(0, -1)").unwrap(), 180.0);
+        assert_eq!(plain("atan2(-1, 0)").unwrap(), -90.0);
+        assert_eq!(plain("sqrt(9)").unwrap(), 3.0);
+        assert_eq!(plain("sqrt(2)").unwrap(), std::f32::consts::SQRT_2);
+        assert!(
+            (plain("cos(45)").unwrap() - std::f32::consts::FRAC_1_SQRT_2).abs() < 1e-6
+        );
+        // 一个圆的半径与角度一起用：`$radius` 乘上它就该落在圆周上。
+        let mut vars = std::collections::BTreeMap::new();
+        vars.insert("r", 100.0f32);
+        let x = eval("$r * sin(90)", &mut |name, _| {
+            vars.get(name)
+                .copied()
+                .ok_or_else(|| format!("没有给 `$` 变量 `{name}` 定值"))
+        })
+        .unwrap();
+        assert_eq!(x, 100.0);
     }
 }

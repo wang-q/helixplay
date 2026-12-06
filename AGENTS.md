@@ -74,7 +74,7 @@
   mesh，走 `scene_reel` 的 `Still` 或场景的 `Text2d`；
   **形状进图**：一格多宽、列距、行距、图内字号、整块的宽高比与居中，都写成 `figure.hxs` 的
   `let`，场景只交行数、列数、每行每列的数据与**对数轴的两端**，不交一个坐标（样例：
-  `fst`、`phred`、`evalue`）。字体的数也不交：`$ui_ascent` / `$mono_half` / `$mono_advance`
+  `fst`、`phred`、`evalue`、`edit` 的网格与光标、`codon` 的半径与每格两角）。字体的数也不交：`$ui_ascent` / `$mono_half` / `$mono_advance`
   由 `helixsvg` 在每份图里绑好（它带着 `metrics.tsv`，HELIXSVG §2.12），`let` 不许重新定义；
   搬不搬是一个场景一次的决定，不是"顺手"：搬了就有五条要守——两份文案的键必须一一对应，改完必须重跑字体子集，
   **图里只留算数之外的东西**（数字走 `Vars`/序列，深度走 `layer`，判据见 `LESSONS.md` §137–§140），

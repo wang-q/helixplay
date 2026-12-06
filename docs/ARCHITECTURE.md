@@ -643,7 +643,8 @@ crates/helixplay-core/src/
   dnds.rs       同义与非同义：逐密码子的同义位点（按简并度除以三）、差异的路径平均、
                 Jukes–Cantor 校正、`dN/dS` 与数密码子的反例 + DNDS_EXAMPLES
   dp.rs         最小表格的预设（PairExample + 单位代价 trace）
-  edit.rs       编辑距离的样例与单位代价预设（文案已移到 assets，见 §6）
+  edit.rs       编辑距离的样例与单位代价预设（格子读作"改几次"；图与文案在
+                `assets/scenes/edit/`，见 §6）
   fst.rs        群体分化：逐位点的 `Hs` / `Ht` / `Ht − Hs`、分子分母各自累加、
                 `Gst` 与它的上限 `(1 − Hs)/(1 + Hs)` + FST_EXAMPLES
   coalescent.rs 溯祖：国王曼合并的等待时间（千分之一 N 的整数）、深度与总枝长的期望、
@@ -699,15 +700,19 @@ crates/helixplay-app/src/
     mod.rs      注册表：Scene / Category / Phase、Driver 契约、Demo 资源、
                 重建系统、ViewPlugin、共享几何常量
     table.rs    三张表共用的网格绘制 + 表格词汇 + 表格旁白
-    codon.rs    轮盘：几何、109 个扇区拼成一张 `helixsvg` 图元（一个 mesh）、
-                径向标签、侧链色标、氨基酸卡片、命中选择
+    codon.rs    轮盘：文案与几何都在 `assets/scenes/codon/`（`copy.*.txt` 的键、
+                `figure.hxs` 的半径与每一格的两个角）；这里剩轮盘的中心与半径
+                （径向标签与点击拾取读同一对数）、色键的左上角、每块的颜色判断、
+                径向标签（`Text2d` 要旋转，图里的字不转）、氨基酸卡片与命中选择
     frames.rs   六行字母共用一根纵轴、每框的密码子框、赢家那行整段暖色底
     magic.rs    20 列 × 3 行的分组表、每组一个 Gizmos 框、末拍按真实氨基酸上色
     change.rs   金额行、线下横线（候选 / 回溯共用一处）、硬币托盘；整屏是一拍一张静帧
                 （`scene_reel`，见 §5）
     tour.rs     街道与权重、路口分数、最优实线与贪心虚线
     dp.rs       小表格的统计与三段旁白（绘制走 table.rs）
-    edit.rs     编辑距离的统计与单位代价词汇；文案本身在 `assets/scenes/edit/`
+    edit.rs     编辑距离每一拍的那几个数：填到哪、光标在哪个格、从哪个邻居退过来、格子混
+                什么色。格、光标、回溯圈、候选线与路径段在 `assets/scenes/edit/figure.hxs`，
+                词、面板四行与阶段表在同一个目录的 `copy.*.txt`
     align.rs    全局 / 前缀 / 局部打分、模式与空位价目环、仿射旁白与统计
     splice.rs   剪接表：表头按外显子 / 内含子 / 位点分三色、位点括号、沿行下沿的跳线、
                 结果行的 `..`、模型按钮（普通 / 剪接两幕）
@@ -939,10 +944,12 @@ votes=… | note=… | belief=… | result=…`），**没写的槽位就是这�
   （序列端点 + 算好的 `#rrggbbaa`），所以它连 `draw` 都不剩。建材质一律
   `alpha_mode: AlphaMode2d::Blend`：默认的 `from_color(WHITE)` 不透明，会把 alpha 抹成 1。
 - 每个 `sync` 用 `run_if` 绑定到自己的场景。没有门控的系统会拿默认几何去画别人的场景
-  ——开发中真的发生过：比对场景上出现了一整棵树的枝条。三个表格场景（dp / edit / align）
-  共用 `table::sync`，门控是"当前场景有表"（`demo.table().is_some()`），不要为它们各写一份。
-  `splice` 是第四个用 `AlignLayout` 的屏，但它自己那份 `draw` / `sync` 还没并进来（跳步、
-  cDNA 条各有各的画法），所以它只借几何、不借绘制。
+  ——开发中真的发生过：比对场景上出现了一整棵树的枝条。两个表格场景（dp / align）共用
+  `table::sync`，门控是"当前场景有表"（`demo.table().is_some()`），不要为它们各写一份。
+  `edit` 画的是同一张表，但已经从 `assets/scenes/edit/figure.hxs` 来（2026-12-06），只借
+  `table::spans` 与 `UNFILLED` 两样颜色定义——**空着的格子是全项目同一种灰**。`splice` 是
+  用 `AlignLayout` 的第三屏，但它自己那份 `draw` / `sync` 还没并进来（跳步、cDNA 条各有各的
+  画法），所以它只借几何、不借绘制。
 - 单元格数值颜色按**正负分别归一化**，否则全局比对（大量负分）会糊成一片红。
 - 覆盖层（帮助卡、画廊）必须带半透明遮罩，否则背后的亮字会透上来；画廊还要
   `GlobalZIndex`，否则会被后建的 HUD 节点压住。
@@ -992,8 +999,8 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
   替换把数写成它自己而不是六位小数（`HELIXSVG.md` §2.9、`LESSONS.md` §158）。
   `fst` 的旁白、统计面板四行、条带算式、图注、卡片标题、收尾句与四档评语都走这条，验收是
   "每个 tick × 两种语言"的输出逐字节相同 + 30 张静帧逐字节相同（`LESSONS.md` §143、§149）。
-- **图形的去处是同一个目录**（`assets/scenes/<场景>/figure.hxs`，2026-12-05 起搬了六屏：
-  `codon`、`evalue`、`fdr`、`fst`、`phred`、`spectrum`）。文案能直接搬，是因为一张纸上的字是死的；一屏的画不是——它多数
+- **图形的去处是同一个目录**（`assets/scenes/<场景>/figure.hxs`，2026-12-05 起搬了七屏：
+  `codon`、`edit`、`evalue`、`fdr`、`fst`、`phred`、`spectrum`）。文案能直接搬，是因为一张纸上的字是死的；一屏的画不是——它多数
   是"按数据算出来的坐标"。所以给语言补了三件，缺一件都搬不动：
   1. **变量**（`$名字`，编译前替换成字面量，`HELIXSVG.md` §2.9）；
   2. **序列**（`Var::Nums`/`Points`/`Texts`/`Words`：一条语句按列复制，§2.10）——柱状图
@@ -1021,7 +1028,7 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
   要对齐，搬成一层之后十三张截图逐像素相同（`LESSONS.md` §167）。行数列数仍是数据，不进文件。
 - **还剩的空白**：`layout.rs` 的十个边距常数与五档字号阶梯仍是一份代码，该外化成
   `assets/layout.txt` **一份**（不是五十一份），与模板的两条分栏比一起等"真有第二个人要改
-  版式"时再动。四十七屏的形状与文案仍各自在 `compute` 里，一屏一次搬；装不下时的缩法
+  版式"时再动。其余四十四屏的形状与文案仍各自在 `compute` 里，一屏一次搬；装不下时的缩法
   （列数多过槽位宽度）也还没有规则，`phred` 的列数远没到。
 - 字体内嵌 Noto Sans SC 子集，字符集来自 **Rust 源码 + `crates/helixsvg/figures/*.hxs` +
   `assets/scenes/**/*.{txt,hxs}`**：`python tools/make_font_subset.py`。加文案或图里的字之后
