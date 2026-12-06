@@ -42,8 +42,8 @@ let log_floor = $( exp( $log_min * ln( 10 ) ) );
 
 // 一行的中线与基线：二十行一条语句复制，`$i` 从 1 起。四个字号共用一条基线，
 // 所以减的是 em 的 `$mono_half` 乘字号（字体的数，见 HELIXSVG §2.12）。
-let row_y = $( $top_y - ( $i - 1 ) * $row_gap ) for $count;
-let row_line = $( $top_y - ( $i - 1 ) * $row_gap - $mono_half * $text ) for $count;
+let row_y = $( $top_y - ( $i - 1 ) * $row_gap ) for $rows;
+let row_line = $( $top_y - ( $i - 1 ) * $row_gap - $mono_half * $text ) for $rows;
 
 // 两条现成门槛的横坐标：同一个对数，只是数不同。
 let flat_x = $( $plot_left + ( log10( clamp( $flat, $log_floor, 1 ) ) - $log_min ) / $log_span * $plot_w );
@@ -68,10 +68,11 @@ let decade_x = $( $plot_left + $i / $log_span * $plot_w ) for 4;
 let decade_no = $( $log_min + $i ) for 4;
 
 // ═══ 背后两块：收下的那一批、正在试的那一行。
-// 名单为空时高是零、不透明度是 0，语言没有条件，"不画"就是这样写的。
+// 名单为空时高是零、不透明度是 0，"不画"就是这样写的。收下的这一块有没
+// 有可收的，是一个比较：`0.07 * ( $kept > 0 )` 就是"有才给底色"（§182）。
 rect ($( $band_x - $band_w / 2 ), $( $kept_y - $kept_h / 2 ))
      ($( $band_x + $band_w / 2 ), $( $kept_y + $kept_h / 2 ))
-     fill=accent opacity=$kept_alpha;
+     fill=accent opacity=$( 0.07 * ( $kept > 0 ) );
 rect ($( $band_x - $band_w / 2 ), $( $cursor_y - $row_gap / 2 ))
      ($( $band_x + $band_w / 2 ), $( $cursor_y + $row_gap / 2 ))
      fill=neutral opacity=$cursor_alpha;

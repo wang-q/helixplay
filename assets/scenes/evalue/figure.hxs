@@ -49,7 +49,7 @@ let cut_y = $( $base + $height * clamp( ( log10( $cut ) - $log_min ) / $log_span
 let cut_x = $( $right - 4 );
 let cut_line = $( $cut_y + 0.55 * $text - $ui_half * $text );
 // 一根柱一条记录，柱心按列号走：`$i` 从 1 起，所以第一列是 `left + column / 2`。
-let col_x = $( $left + $column * ( $i - 0.5 ) ) for $count;
+let col_x = $( $left + $column * ( $i - 0.5 ) ) for $bars;
 
 // The axis, a little wider than the plot on both sides.
 line ($axis_l, $base) ($axis_r, $base) stroke=gap width=2;
@@ -104,13 +104,14 @@ text ($cut_x, $cut_line) $cut_label anchor=e size=$text color=warm;
 
 layer 1;
 
-// One bar per column: one record per bar carries the expectation it stands for
-// and which colour it takes, so twenty bars are one statement and the scene has
-// one loop. Grey where chance also reaches, blue where it does not — the
-// boundary between them is the score this library demands, and watching it walk
-// right is the dial's whole point. How high a bar goes is the log here.
+// One bar per column: one record per bar carries the expectation it stands for,
+// so twenty bars are one statement and the scene has one loop. Grey where chance
+// also reaches, blue where it does not — the boundary between them is the score
+// this library demands, and it is a comparison against the same `$cut` the
+// dashed line is drawn at, so the colour and the line cannot disagree. How high
+// a bar goes is the log here.
 let bar_y = $( $base + max( $height * clamp( ( log10( max( $bars:hits, $log_floor ) ) - $log_min ) / $log_span, 0, 1 ), 0.6 ) ) for $bars;
-rect ($( $col_x - 0.5 * $bar ), $base) ($( $col_x + 0.5 * $bar ), $bar_y) fill=$bars:fill;
+rect ($( $col_x - 0.5 * $bar ), $base) ($( $col_x + 0.5 * $bar ), $bar_y) fill=pick( $bars:hits > $cut, gap, accent );
 
 layer 2;
 

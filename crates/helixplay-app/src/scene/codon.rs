@@ -13,9 +13,8 @@ use std::f32::consts::TAU;
 
 use bevy::mesh::Mesh2d;
 use bevy::prelude::*;
-use helixplay_core::amino::SideChain;
 use helixplay_core::codon::{Base, Codon, Group, codon_count, spans};
-use helixsvg::{Var, Vars};
+use helixsvg::{Figure, Var, Vars};
 
 use crate::cli::Options;
 use crate::copy;
@@ -62,34 +61,6 @@ const SKELETAL: Phrase = Phrase::asset(DIR, "skeletal");
 /// The space-filling model.
 const MODEL: Phrase = Phrase::asset(DIR, "model");
 
-/// Label for the chemical family.
-const FAMILY: Phrase = Phrase::asset(DIR, "family");
-/// Nonpolar family; also the first row of the colour key.
-const FAMILY_NONPOLAR: Phrase = Phrase::asset(DIR, "family.nonpolar");
-/// Polar family.
-const FAMILY_POLAR: Phrase = Phrase::asset(DIR, "family.polar");
-/// Acidic family.
-const FAMILY_ACIDIC: Phrase = Phrase::asset(DIR, "family.acidic");
-/// Basic family.
-const FAMILY_BASIC: Phrase = Phrase::asset(DIR, "family.basic");
-/// Stop family.
-const FAMILY_STOP: Phrase = Phrase::asset(DIR, "family.stop");
-/// Aliphatic side chain.
-const SIDE_ALIPHATIC: Phrase = Phrase::asset(DIR, "side.aliphatic");
-/// Aromatic side chain.
-const SIDE_AROMATIC: Phrase = Phrase::asset(DIR, "side.aromatic");
-/// Imino side chain.
-const SIDE_IMINO: Phrase = Phrase::asset(DIR, "side.imino");
-/// Acidic side chain.
-const SIDE_ACIDIC: Phrase = Phrase::asset(DIR, "side.acidic");
-/// Basic side chain.
-const SIDE_BASIC: Phrase = Phrase::asset(DIR, "side.basic");
-/// Neutral side chain.
-const SIDE_NEUTRAL: Phrase = Phrase::asset(DIR, "side.neutral");
-/// Yes.
-const YES: Phrase = Phrase::asset(DIR, "yes");
-/// No.
-const NO: Phrase = Phrase::asset(DIR, "no");
 /// Codon-wheel state: the triplet being read and the wheel geometry.
 pub struct State {
     codon: Codon,
@@ -249,13 +220,16 @@ impl Driver for State {
         // sits, how big it is, how far it turns — is the page's arithmetic; a
         // lit wedge darkens its own letter because the ink is handed in with
         // the tint, and both change together when the codon does.
-        scene_figure::draw(
+        let figure = scene_figure::draw(
             ctx,
             "codon",
             &vars(self, ctx.lang),
             ViewMarker::Codon,
             &DEPTHS,
         );
+        // The four bands are the page's, and so is every click on them: read
+        // the edges back rather than measure the wheel twice.
+        self.wheel.read(&figure);
         // The paint system caches on this revision, and a rebuild replaces the
         // entities it would otherwise skip.
         self.revision += 1;
@@ -300,14 +274,14 @@ fn bag(codon: Codon, lang: Lang) -> Vars {
     ] {
         scene_figure::text(&mut vars, name, &base.letter().to_string());
     }
-    let family = match acid.group() {
-        Group::Nonpolar => FAMILY_NONPOLAR,
-        Group::Polar => FAMILY_POLAR,
-        Group::Acidic => FAMILY_ACIDIC,
-        Group::Basic => FAMILY_BASIC,
-        Group::Stop => FAMILY_STOP,
-    };
-    scene_figure::text(&mut vars, "family", family.get(lang));
+    // The class's name is the copy file's, looked up by the class's own key:
+    // the card and the colour key read the same line, and neither keeps a copy
+    // of the five words.
+    scene_figure::text(
+        &mut vars,
+        "family",
+        copy::case(DIR, "family", acid.group().key(), lang),
+    );
     scene_figure::num(&mut vars, "count", codon_count(acid) as f64);
 
     let dash = copy::lookup(DIR, "blank", lang).expect("the copy files carry a dash");
@@ -316,7 +290,11 @@ fn bag(codon: Codon, lang: Lang) -> Vars {
     // 没有侧链数据"是一句话，不是一个零。
     match acid.details() {
         Some(card) => {
-            scene_figure::text(&mut vars, "side", side_name(card.side_chain).get(lang));
+            scene_figure::text(
+                &mut vars,
+                "side",
+                copy::case(DIR, "side", card.side_chain.key(), lang),
+            );
             scene_figure::text(&mut vars, "formula", card.formula);
             scene_figure::num(&mut vars, "weight", f64::from(card.weight));
             scene_figure::num(&mut vars, "pi", f64::from(card.isoelectric));
@@ -326,7 +304,8 @@ fn bag(codon: Codon, lang: Lang) -> Vars {
             scene_figure::text(
                 &mut vars,
                 "essential",
-                if card.essential { YES } else { NO }.get(lang),
+                copy::lookup(DIR, if card.essential { "yes" } else { "no" }, lang)
+                    .expect("the copy files say yes and no"),
             );
         }
         None => {
@@ -347,18 +326,6 @@ fn bag(codon: Codon, lang: Lang) -> Vars {
     vars
 }
 
-/// The card's word for a side-chain class.
-fn side_name(side: SideChain) -> Phrase {
-    match side {
-        SideChain::Aliphatic => SIDE_ALIPHATIC,
-        SideChain::Aromatic => SIDE_AROMATIC,
-        SideChain::Imino => SIDE_IMINO,
-        SideChain::Acidic => SIDE_ACIDIC,
-        SideChain::Basic => SIDE_BASIC,
-        SideChain::Neutral => SIDE_NEUTRAL,
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Wheel geometry
 // ---------------------------------------------------------------------------
@@ -370,25 +337,13 @@ pub const SECOND_SLOTS: usize = 16;
 /// Third-base ring: one slot per codon.
 pub const THIRD_SLOTS: usize = 64;
 
-/// Inner and outer radius of each ring, as a fraction of [`Wheel::radius`].
-/// Order: first base, second base, third base, amino acid. The amino-acid band
-/// is the widest because it carries three-letter codes.
-pub const RING_BOUNDS: [(f32, f32); 4] = [
-    (0.100, 0.245),
-    (0.245, 0.390),
-    (0.390, 0.535),
-    (0.535, 0.970),
-];
+// The four bands' edges are not here: `figure.hxs` computes them from the
+// radius, and [`Wheel::read`] takes them back out of the compiled page. A click
+// has to land on the ring the reader sees, so the picture is the only copy.
 
-/// Side-chain classes, in the order the colour key lists them. The labels are
-/// the ones the amino-acid card uses, so a swatch can be read off the figure.
-const LEGEND: [(Group, Phrase); 5] = [
-    (Group::Nonpolar, FAMILY_NONPOLAR),
-    (Group::Polar, FAMILY_POLAR),
-    (Group::Acidic, FAMILY_ACIDIC),
-    (Group::Basic, FAMILY_BASIC),
-    (Group::Stop, FAMILY_STOP),
-];
+// The colour key lists `Group::ALL` in its own order, and each row's name is
+// the same `family.<key>` line the card reads. There is no legend table here:
+// the classes are the core's list, the words are the copy file's.
 
 /// How far a swatch is mixed towards the background.
 ///
@@ -405,6 +360,12 @@ pub struct Wheel {
     pub center: Vec2,
     /// Radius of the outermost ring edge.
     pub radius: f32,
+    /// Inner and outer radius of each band in world units, by ring index.
+    ///
+    /// Not a number this file computes: [`Wheel::read`] copies them out of the
+    /// compiled page, so the hit test and the wedges cannot disagree. All zero
+    /// until then, which is "no band at all" — nothing is hit.
+    edges: [(f32, f32); RINGS],
 }
 
 impl Default for Wheel {
@@ -424,7 +385,34 @@ impl Wheel {
         Self {
             center: slot.center(),
             radius,
+            edges: [(0.0, 0.0); RINGS],
         }
+    }
+
+    /// Takes the four bands' edges back out of the page that was just drawn.
+    ///
+    /// The file owns them — `let r0_in = $( 0.100 * $radius );` and its three
+    /// neighbours — because they are the drawing's shape, and the signs are all
+    /// that separates "clicked the second ring" from "clicked the band". This
+    /// is the only copy of those numbers, not a check on another one.
+    ///
+    /// A name the file does not define is a build bug, both files shipping
+    /// inside the binary, so it panics with the path the way a figure that
+    /// fails to compile does.
+    fn read(&mut self, figure: &Figure) {
+        for ring in 0..RINGS {
+            self.edges[ring] =
+                (edge_of(figure, ring, "in"), edge_of(figure, ring, "out"));
+        }
+    }
+
+    /// Inner and outer radius of ring `ring`, in world units.
+    ///
+    /// The hit test scans `edges` itself; this is for the tests that have to
+    /// know where a click lands and where a block sits.
+    #[cfg(test)]
+    pub fn ring(&self, ring: usize) -> (f32, f32) {
+        self.edges[ring]
     }
 
     /// Number of slots on ring `ring` (0 = first base ... 3 = amino acids).
@@ -439,14 +427,26 @@ impl Wheel {
     /// Ring and slot under a world point, if any.
     pub fn hit(&self, point: Vec2) -> Option<Hit> {
         let offset = point - self.center;
-        let distance = offset.length() / self.radius;
-        let ring = RING_BOUNDS
-            .iter()
-            .position(|(inner, outer)| distance >= *inner && distance <= *outer)?;
+        let distance = offset.length();
+        // Every point of a band answers with the slot it is nearest, gaps
+        // included: a reader aiming at a codon should not have to find the
+        // middle of the block. A wheel nobody has read yet has no bands.
+        let ring = self.edges.iter().position(|(inner, outer)| {
+            *outer > 0.0 && distance >= *inner && distance <= *outer
+        })?;
         let bearing = offset.x.atan2(offset.y).rem_euclid(TAU);
         let slots = Self::slots(ring);
         let slot = ((bearing / TAU * slots as f32) as usize).min(slots - 1);
         Some(Hit { ring, slot })
+    }
+}
+
+/// One ring edge the page computed, as world units.
+fn edge_of(figure: &Figure, ring: usize, side: &str) -> f32 {
+    let name = format!("r{ring}_{side}");
+    match figure.number(&name) {
+        Some(n) => n as f32,
+        None => panic!("{} 里没有 `{name}` 这个数", scene_figure::path(DIR)),
     }
 }
 
@@ -467,6 +467,8 @@ fn state_at(size: Vec2) -> State {
     let mut state = State::new(&Options::default());
     state.wheel = Wheel::compute(&frame);
     state.frame = frame;
+    let figure = crate::scene_figure::compile(DIR, &vars(&state, Lang::Zh));
+    state.wheel.read(&figure);
     state
 }
 
@@ -503,23 +505,13 @@ fn labels(state: &State, lang: Lang) -> Vec<(String, Vec2, f32, f32)> {
 }
 
 #[cfg(test)]
-/// Inner and outer radius of ring `ring`, in world units.
-///
-/// The drawing has its own copy — `figure.hxs` is where the fractions are used
-/// now — so this exists for the tests that have to know where a click lands.
-fn ring_radii(wheel: &Wheel, ring: usize) -> (f32, f32) {
-    let (inner, outer) = RING_BOUNDS[ring];
-    (wheel.radius * inner, wheel.radius * outer)
-}
-
-#[cfg(test)]
 /// The blocks of one ring in the order the file paints them, as `(from, to)`.
 ///
 /// The radii are what says which ring a block belongs to: each ring is a
 /// separate statement in the file, so a block's own two radii are the only
 /// thing that ties it back to the ring it came from.
 fn ring_wedges(state: &State, ring: usize) -> Vec<(f32, f32)> {
-    let (inner, outer) = ring_radii(&state.wheel, ring);
+    let (inner, outer) = state.wheel.ring(ring);
     let figure = crate::scene_figure::compile(DIR, &vars(state, Lang::Zh));
     figure
         .items
@@ -543,32 +535,42 @@ fn ring_wedges(state: &State, ring: usize) -> Vec<(f32, f32)> {
 mod wheel_tests {
     use super::*;
 
+    /// A wheel at the default window, its bands read from the page — the same
+    /// two steps `build` takes.
     fn wheel() -> Wheel {
-        Wheel::compute(&Frame::of(Vec2::new(1600.0, 900.0), PAGE))
+        state_at(Vec2::new(1600.0, 900.0)).wheel
     }
 
+    /// The key's five rows are the core's five classes, and each row's word is
+    /// the copy file's: `family.<key>` in both files, one line per class.
     #[test]
     fn the_key_names_every_side_chain_class_once() {
-        for group in [
-            Group::Nonpolar,
-            Group::Polar,
-            Group::Acidic,
-            Group::Basic,
-            Group::Stop,
-        ] {
-            let listed = LEGEND.iter().filter(|(row, _)| *row == group).count();
-            assert_eq!(listed, 1, "{group:?}");
+        for group in Group::ALL {
+            for lang in [Lang::Zh, Lang::En] {
+                let listed = copy::case(DIR, "family", group.key(), lang);
+                assert!(!listed.trim().is_empty(), "{group:?} in {lang:?}");
+            }
         }
-        assert_eq!(LEGEND.len(), 5, "one row per class, no extras");
+        // And no class is left out of the key: one swatch a row.
+        let names = 5;
+        assert_eq!(Group::ALL.len(), names, "one row per class, no extras");
     }
 
     #[test]
     fn every_swatch_carries_a_distinct_ascii_mark() {
-        let marks: Vec<char> =
-            LEGEND.iter().map(|(group, _)| class_mark(*group)).collect();
+        let marks: Vec<String> = Group::ALL
+            .iter()
+            .map(|group| {
+                copy::lookup(DIR, &format!("mark.{}", group.key()), Lang::En)
+                    .unwrap_or_else(|| panic!("{group:?} has no mark"))
+                    .to_owned()
+            })
+            .collect();
         for (index, mark) in marks.iter().enumerate() {
-            assert!(mark.is_ascii_alphabetic(), "{mark} is not ASCII");
-            assert!(!marks[index + 1..].contains(mark), "{mark} is used twice");
+            assert_eq!(mark.chars().count(), 1, "`{mark}` is not one letter");
+            let letter = mark.chars().next().expect("one letter");
+            assert!(letter.is_ascii_alphabetic(), "{mark} is not ASCII");
+            assert!(!marks[index + 1..].contains(mark), "`{mark}` is used twice");
         }
         // The mono face has no other glyphs, and the mark is the only channel
         // left once the two reds collapse under deuteranopia.
@@ -598,7 +600,9 @@ mod wheel_tests {
                 .iter()
                 .find_map(|item| match item {
                     helixsvg::Item::Text { pos, text, .. }
-                        if text == FAMILY.get(Lang::Zh) =>
+                        if text
+                            == copy::lookup(DIR, "family", Lang::Zh)
+                                .expect("a title") =>
                     {
                         Some(*pos)
                     }
@@ -627,7 +631,11 @@ mod wheel_tests {
                     _ => None,
                 })
                 .collect();
-            assert_eq!(swatches.len(), LEGEND.len(), "{size:?}: one swatch a row");
+            assert_eq!(
+                swatches.len(),
+                Group::ALL.len(),
+                "{size:?}: one swatch a row"
+            );
             for (min, max) in &swatches {
                 assert!(
                     (min - left).abs() < 1e-3,
@@ -655,7 +663,7 @@ mod wheel_tests {
     #[test]
     fn the_top_of_the_wheel_is_the_first_uracil_slot() {
         let wheel = wheel();
-        let (_, outer) = ring_radii(&wheel, 0);
+        let (_, outer) = wheel.ring(0);
         let top = wheel.center + Vec2::Y * outer * 0.95;
         let hit = wheel.hit(top).expect("top of the first ring");
         assert_eq!(hit.ring, 0);
@@ -676,7 +684,7 @@ mod wheel_tests {
     fn each_ring_reports_its_own_slot_count() {
         let wheel = wheel();
         for ring in 0..4 {
-            let (inner, outer) = ring_radii(&wheel, ring);
+            let (inner, outer) = wheel.ring(ring);
             let middle = (inner + outer) * 0.5;
             // The assertions below are the coverage check: every slot's centre
             // has to map back to that same slot.
@@ -795,7 +803,7 @@ mod wheel_tests {
             .position(|(ring, start, len)| *ring == 3 && *start == 16 && *len == 4)
             .expect("Leu is a run of four");
         let (_, middle, _, _) = labels(&state, Lang::Zh)[at].clone();
-        let (inner, outer) = ring_radii(&wheel, 3);
+        let (inner, outer) = wheel.ring(3);
         let radius = (middle - wheel.center).length();
         assert!((radius - (inner + outer) * 0.5).abs() < 0.01);
         let direction = (middle - wheel.center).normalize();
@@ -826,22 +834,6 @@ pub fn wedges() -> Vec<(usize, usize, usize)> {
         }
     }
     out
-}
-
-/// One ASCII letter per class, printed inside its swatch.
-///
-/// Colour alone is not enough: under deuteranopia the gold, acidic and stop
-/// swatches all collapse into one olive, which is exactly the pair the lighter
-/// [`KEY_SHADE`] was meant to separate. The letter is the second channel, and
-/// it has to be ASCII — the mono face has nothing else.
-fn class_mark(group: Group) -> char {
-    match group {
-        Group::Nonpolar => 'N',
-        Group::Polar => 'P',
-        Group::Acidic => 'A',
-        Group::Basic => 'B',
-        Group::Stop => 'X',
-    }
 }
 
 /// The depth the figure's one mesh sits at.
@@ -895,26 +887,35 @@ fn vars(state: &State, lang: Lang) -> Vars {
     vars.insert("span_len".to_owned(), Var::Nums(span_len));
 
     // The key's five rows: a swatch reads as its class mixed down towards the
-    // background, lighter than an unread wedge so the two reds stay apart.
+    // background, lighter than an unread wedge so the two reds stay apart. The
+    // names and the letters are the copy file's (`family.<key>`, `mark.<key>`),
+    // and the key's own title is `$copy:family` in the figure.
     let mut key_tints = Vec::new();
     let mut marks = Vec::new();
     let mut names = Vec::new();
-    for (group, label) in LEGEND.iter() {
+    for group in Group::ALL {
         key_tints.push(ink::hex(theme::mix(
-            theme::group_color(*group, 0),
+            theme::group_color(group, 0),
             theme::BG,
             KEY_SHADE,
         )));
-        marks.push(class_mark(*group).to_string());
-        names.push(label.get(lang).to_owned());
+        // One ASCII letter per class, printed inside its swatch. Colour alone
+        // is not enough: under deuteranopia the gold, acidic and stop swatches
+        // collapse into one olive, the very pair the lighter `KEY_SHADE` was
+        // meant to separate, so the letter is the second channel.
+        marks.push(
+            copy::lookup(DIR, &format!("mark.{}", group.key()), lang)
+                .expect("every side-chain class has a mark")
+                .to_owned(),
+        );
+        names.push(copy::case(DIR, "family", group.key(), lang).to_owned());
     }
     vars.insert("key_tint".to_owned(), Var::Words(key_tints));
     vars.insert("key_mark".to_owned(), Var::Texts(marks));
     vars.insert("key_label".to_owned(), Var::Texts(names));
-    vars.insert(
-        "key_title".to_owned(),
-        Var::Text(FAMILY.get(lang).to_owned()),
-    );
+
+    // The figure's own words, as every other figure reads them.
+    vars.insert("copy".to_owned(), Var::Record(copy::table(DIR, lang)));
     vars
 }
 
@@ -1022,8 +1023,10 @@ mod draw_tests {
     use super::*;
     use helixplay_core::codon::AminoAcid;
 
+    /// A wheel at the default window, its bands read from the page — the same
+    /// two steps `build` takes.
     fn wheel() -> Wheel {
-        Wheel::compute(&Frame::of(Vec2::new(1600.0, 900.0), PAGE))
+        state_at(Vec2::new(1600.0, 900.0)).wheel
     }
 
     /// Blocks of the amino-acid band for one family, as `(first slot, len)`.
@@ -1190,7 +1193,7 @@ mod draw_tests {
     fn a_click_inside_a_merged_block_keeps_the_codon_under_the_cursor() {
         let wheel = wheel();
         // The middle of slot 17 on the band: twelve o'clock round, half way out.
-        let (inner, outer) = ring_radii(&wheel, RINGS - 1);
+        let (inner, outer) = wheel.ring(RINGS - 1);
         let bearing = 17.5 / Wheel::slots(RINGS - 1) as f32 * TAU;
         let point = wheel.center
             + Vec2::new(bearing.sin(), bearing.cos()) * (inner + outer) * 0.5;
@@ -1268,7 +1271,11 @@ mod tests {
                 .iter()
                 .filter(|item| matches!(item, helixsvg::Item::Rect { .. }))
                 .count();
-            assert_eq!(swatches, LEGEND.len(), "one swatch per side-chain class");
+            assert_eq!(
+                swatches,
+                Group::ALL.len(),
+                "one swatch per side-chain class"
+            );
             let words = figure
                 .items
                 .iter()
@@ -1276,7 +1283,7 @@ mod tests {
                 .count();
             assert_eq!(
                 words,
-                LEGEND.len() * 2 + 1 + wedges().len(),
+                Group::ALL.len() * 2 + 1 + wedges().len(),
                 "the key's heading, marks and names, then one label per block"
             );
         }

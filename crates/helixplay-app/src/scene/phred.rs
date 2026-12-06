@@ -39,7 +39,7 @@ use crate::loc::{Lang, Phrase};
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
 use crate::scene_story::{Model, Story};
-use crate::theme::{BASE_COLORS, BG, TEXT, TEXT_DIM, TEXT_SECONDARY, mix};
+use crate::theme::{BASE_COLORS, TEXT_SECONDARY};
 
 /// The pileup in the wide slot, the belief panel in the narrow one: the reads
 /// are the evidence, the panel is what the evidence is worth. No footer band,
@@ -156,6 +156,21 @@ fn base_color(base: char) -> Color {
         'G' => BASE_COLORS[3],
         'T' | 'U' => BASE_COLORS[0],
         _ => TEXT_SECONDARY,
+    }
+}
+
+/// The palette name of a base's hue: what the figure mixes into a cell's ink.
+///
+/// A name rather than `#rrggbb` because a name can carry `@0.4` and can be mixed
+/// without a round trip through eight bits a channel: the figure's tint is the
+/// same colour the scene would have drawn.
+fn base_key(base: char) -> &'static str {
+    match base {
+        'A' => "base_a",
+        'C' => "base_c",
+        'G' => "base_g",
+        'T' | 'U' => "base_u",
+        _ => "text_secondary",
     }
 }
 
@@ -300,11 +315,10 @@ fn fill(story: &Story<Phred>, tick: usize, lang: Lang, vars: &mut Vars) {
         .iter()
         .enumerate()
         .map(|(index, label)| {
-            let tint = base_color(*label);
             [
                 ("label", Var::Text(label.to_string())),
-                ("label_ink", Var::Word(ink::hex(tint))),
-                ("fill", Var::Word(ink::hex(mix(BG, tint, 0.85)))),
+                // 这一条自己的色相；那条道上的浅色是它调进底色，量在图里。
+                ("tint", Var::Word(base_key(*label).to_owned())),
                 ("share", Var::Num(step.posterior[index])),
             ]
             .into_iter()
@@ -342,41 +356,23 @@ fn fill(story: &Story<Phred>, tick: usize, lang: Lang, vars: &mut Vars) {
     }
 }
 
-/// One cell: its row and column, the base called there, that read's score, and
-/// the four inks this cell's state gives them.
+/// One cell: its row and column, the base called there, that read's score, the
+/// ink its call is drawn in, and whether the replay has folded this read yet.
 ///
-/// The tints are colour arithmetic — a base mixed into the background at one of
-/// two weights, faint before the replay reaches the read and solid after — which
-/// the language does not do, so they arrive as `#rrggbbaa`.
+/// The four tints are the file's now: each is the call's hue (`tint`) mixed into
+/// the background at one of two weights, or the hue at a stated opacity, chosen
+/// by `folded` — `pick` and `mix`, both of them (LESSONS §183).
 fn cell(example: &Example, read: usize, site: usize, folded: bool) -> Record {
     let call = example
         .call(read, site)
         .expect("a cell exists only where its read reaches");
-    let tint = base_color(call.base);
-    let [fill, letter, score, gauge] = if folded {
-        [
-            mix(BG, tint, 0.30),
-            mix(tint, TEXT, 0.35),
-            TEXT_SECONDARY,
-            tint,
-        ]
-    } else {
-        [
-            mix(BG, tint, 0.10),
-            tint.with_alpha(0.45),
-            TEXT_DIM.with_alpha(0.35),
-            tint.with_alpha(0.30),
-        ]
-    };
     [
         ("site", Var::Num((site + 1) as f64)),
         ("read", Var::Num((read + 1) as f64)),
-        ("fill", Var::Word(ink::hex(fill))),
+        ("tint", Var::Word(base_key(call.base).to_owned())),
+        ("folded", Var::Num(if folded { 1.0 } else { 0.0 })),
         ("letter", Var::Text(call.base.to_string())),
-        ("letter_ink", Var::Word(ink::hex(letter))),
         ("q", Var::Num(f64::from(call.q))),
-        ("q_ink", Var::Word(ink::hex(score))),
-        ("gauge_ink", Var::Word(ink::hex(gauge))),
     ]
     .into_iter()
     .map(|(name, value)| (name.to_owned(), value))

@@ -42,6 +42,15 @@ family.acidic: acidic
 family.basic: basic
 family.stop: stop
 
+# The letter inside each swatch of the key: five distinct letters, which is what
+# separates the swatches when the two reds merge under deuteranopia. One per
+# family above, keyed by the same family name.
+mark.nonpolar: N
+mark.polar: P
+mark.acidic: A
+mark.basic: B
+mark.stop: X
+
 # The six side-chain classes.
 side.aliphatic: aliphatic
 side.aromatic: aromatic

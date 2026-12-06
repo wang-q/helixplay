@@ -348,20 +348,16 @@ fn vars(tail: &Tail, window: Vec2, lang: Lang) -> Vars {
     scene_figure::num(&mut vars, "score", tail.score());
     scene_figure::num(&mut vars, "count", tail.columns() as f64);
 
-    // One record per bar: the expectation it stands for, and which ink it
-    // takes. Grey where chance also reaches, blue where it does not — the
-    // judgement is the scene's, because a colour is not arithmetic.
+    // One record per bar: the expectation it stands for, and nothing else. Which
+    // ink it takes is a comparison against the same cutoff the dashed line is
+    // drawn at, and both are the figure's (`pick`, §182).
     let bars: Vec<Record> = (0..tail.columns())
         .map(|column| {
             let hits = tail.hits().get(column).copied().unwrap_or(0.0);
-            let ink = if hits > SIGNIFICANT { "gap" } else { "accent" };
-            [
-                ("hits", Var::Num(hits)),
-                ("fill", Var::Word(ink.to_owned())),
-            ]
-            .into_iter()
-            .map(|(name, value)| (name.to_owned(), value))
-            .collect()
+            [("hits", Var::Num(hits))]
+                .into_iter()
+                .map(|(name, value)| (name.to_owned(), value))
+                .collect()
         })
         .collect();
     vars.insert("bars".to_owned(), Var::Records(bars));

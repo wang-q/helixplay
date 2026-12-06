@@ -77,7 +77,11 @@ pub fn eval(
 const FUNCTIONS: &str =
     "min/max/clamp/abs/round/floor/ceil/sin/cos/atan2/sqrt/ln/log10/exp";
 
-/// 递归下降：`value` 管加减，`term` 管乘除，`unary` 管负号，`primary` 管数与括号。
+/// 递归下降：`value` 管或，`and` 管与，`cmp` 管比较，`sum` 管加减，`term` 管乘除，
+/// `unary` 管负号，`primary` 管数与括号。
+///
+/// 比较与逻辑是**给值位置用的**：`fill = pick( $a > $b, match, miss );` 里的条件
+/// 就是一条算式。它们只产出 0 与 1（§182），所以"真"不是一个新的类型，是一个数。
 struct Parser<'a> {
     chars: Vec<char>,
     pos: usize,
@@ -96,7 +100,60 @@ impl Parser<'_> {
         self.chars.get(self.pos).copied()
     }
 
+    /// `||`：两臂都已被求值（没有副作用，所以不必短路），真为 1。
     fn value(&mut self) -> Result<f32, Fail> {
+        let mut out = self.and()?;
+        while self.peek() == Some('|') && self.chars.get(self.pos + 1) == Some(&'|') {
+            self.pos += 2;
+            let rhs = self.and()?;
+            out = truth(out != 0.0 || rhs != 0.0);
+        }
+        Ok(out)
+    }
+
+    /// `&&`：真为 1。
+    fn and(&mut self) -> Result<f32, Fail> {
+        let mut out = self.cmp()?;
+        while self.peek() == Some('&') && self.chars.get(self.pos + 1) == Some(&'&') {
+            self.pos += 2;
+            let rhs = self.cmp()?;
+            out = truth(out != 0.0 && rhs != 0.0);
+        }
+        Ok(out)
+    }
+
+    /// 一次比较，`< <= > >= == !=`。只认一次：`a < b < c` 后面剩下 `< c`，会
+    /// 报"算式在这里就结束了"，而不是悄悄拿 0/1 再比一次。
+    fn cmp(&mut self) -> Result<f32, Fail> {
+        let out = self.sum()?;
+        let next = self.chars.get(self.pos + 1).copied();
+        let (mut op, mut width) = match self.peek() {
+            Some('<') => ("<", 1),
+            Some('>') => (">", 1),
+            Some('=') if next == Some('=') => ("==", 2),
+            Some('!') if next == Some('=') => ("!=", 2),
+            _ => return Ok(out),
+        };
+        if width == 1 && self.chars.get(self.pos + 1) == Some(&'=') {
+            op = match op {
+                "<" => "<=",
+                _ => ">=",
+            };
+            width = 2;
+        }
+        self.pos += width;
+        let rhs = self.sum()?;
+        Ok(truth(match op {
+            "<" => out < rhs,
+            "<=" => out <= rhs,
+            ">" => out > rhs,
+            ">=" => out >= rhs,
+            "==" => out == rhs,
+            _ => out != rhs,
+        }))
+    }
+
+    fn sum(&mut self) -> Result<f32, Fail> {
         let mut out = self.term()?;
         loop {
             match self.peek() {
@@ -327,6 +384,15 @@ impl Parser<'_> {
     }
 }
 
+/// 一个判断的结果：真是 1，假是 0。
+///
+/// 这门语言没有布尔类型，也不需要一个：真值只用在两个地方——乘上一个数
+/// （`0.07 * ( $kept > 0 )` 是"有保留才有底色"），或者交给 `pick` 选一个值。
+/// 两种用法都只认"是不是零"，所以 1 与 0 就够了。
+fn truth(holds: bool) -> f32 {
+    if holds { 1.0 } else { 0.0 }
+}
+
 /// 度换弧度，按 `f64` 算：`sin(30)` 折回 `f32` 正好是 0.5，而不是 0.49999997。
 fn degrees(value: f32) -> f64 {
     f64::from(value).to_radians()
@@ -341,6 +407,36 @@ mod tests {
         eval(src, &mut |name, _| {
             Err(format!("没有给 `$` 变量 `{name}` 定值"))
         })
+    }
+
+    /// 比较产出 1 与 0，逻辑收的也是同一个真值：图里没有布尔，只有一个数。
+    #[test]
+    fn a_comparison_is_one_or_zero() {
+        assert_eq!(plain("2 < 3").unwrap(), 1.0);
+        assert_eq!(plain("2 > 3").unwrap(), 0.0);
+        assert_eq!(plain("3 <= 3").unwrap(), 1.0);
+        assert_eq!(plain("3 >= 4").unwrap(), 0.0);
+        assert_eq!(plain("3 == 3").unwrap(), 1.0);
+        assert_eq!(plain("3 != 3").unwrap(), 0.0);
+        // 比较比四则低：两边先算完再比。
+        assert_eq!(plain("1 + 1 == 2").unwrap(), 1.0);
+        assert_eq!(plain("2 * 3 > 5").unwrap(), 1.0);
+        assert_eq!(plain("-1 < 0").unwrap(), 1.0);
+        // 与、或收两个真值，和 C 一样不短路 —— 这里没有副作用可省。
+        assert_eq!(plain("1 < 2 && 2 < 3").unwrap(), 1.0);
+        assert_eq!(plain("1 < 2 && 3 < 2").unwrap(), 0.0);
+        assert_eq!(plain("1 < 2 || 3 < 2").unwrap(), 1.0);
+        assert_eq!(plain("1 > 2 || 3 > 4").unwrap(), 0.0);
+        // 真值就是一个数：可以乘、可以当条件。
+        assert_eq!(plain("0.07 * (4 > 0)").unwrap(), 0.07);
+        assert_eq!(plain("0.07 * (0 > 0)").unwrap(), 0.0);
+    }
+
+    /// 比较不连写：`a < b < c` 是作者的笔误，不是"再比一次"。
+    #[test]
+    fn a_comparison_does_not_chain() {
+        let fail = plain("1 < 2 < 3").unwrap_err();
+        assert!(fail.msg.contains("后面还有"), "{}", fail.msg);
     }
 
     #[test]

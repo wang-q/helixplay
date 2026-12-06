@@ -37,15 +37,27 @@ let result_top = $( $page_bottom + $result_inset );
 // One rectangle and one number per cell, placed by the cell's row and column.
 // An unfilled cell prints a blank run, which measures zero and centres on the
 // same point, so the column's edge stays straight.
-let cell_l = $( $origin_x + ( $cells:col + 1.5 ) * $side - $inset ) for $cell_count;
-let cell_r = $( $origin_x + ( $cells:col + 1.5 ) * $side + $inset ) for $cell_count;
-let cell_b = $( $origin_y - ( $cells:row + 1.5 ) * $side - $inset ) for $cell_count;
-let cell_t = $( $origin_y - ( $cells:row + 1.5 ) * $side + $inset ) for $cell_count;
-let cell_x = $( $origin_x + ( $cells:col + 1.5 ) * $side ) for $cell_count;
-let cell_base = $( $origin_y - ( $cells:row + 1.5 ) * $side - $mono_half * $body ) for $cell_count;
+//
+// 一格的底色是中性色朝"正"或"负"那边调，调和量是这一格的分数除以那一侧的
+// 极值（两张不同：正分与负分各有自己的满格）；还没走到的那一格是那个空底色。
+// 三种情形没有条件语句，只有 `pick` 与 `mix` 各一次（LESSONS §183）。
+let cell_l = $( $origin_x + ( $cells:col + 1.5 ) * $side - $inset ) for $cells;
+let cell_r = $( $origin_x + ( $cells:col + 1.5 ) * $side + $inset ) for $cells;
+let cell_b = $( $origin_y - ( $cells:row + 1.5 ) * $side - $inset ) for $cells;
+let cell_t = $( $origin_y - ( $cells:row + 1.5 ) * $side + $inset ) for $cells;
+let cell_x = $( $origin_x + ( $cells:col + 1.5 ) * $side ) for $cells;
+let cell_base = $( $origin_y - ( $cells:row + 1.5 ) * $side - $mono_half * $body ) for $cells;
+let heat_pos = $( $cells:score / max( $span_pos, 1 ) ) for $cells;
+let heat_neg = $( -$cells:score / max( $span_neg, 1 ) ) for $cells;
 
-rect ($cell_l, $cell_b) ($cell_r, $cell_t) fill=$cells:fill;
-text ($cell_x, $cell_base) $cells:value anchor=c mono size=$body color=$cells:tone decimals=0;
+rect ($cell_l, $cell_b) ($cell_r, $cell_t)
+     fill=pick( $cells:filled > 0,
+                pick( $cells:score >= 0,
+                      mix( neutral, positive, $heat_pos ),
+                      mix( neutral, negative, $heat_neg ) ),
+                $empty );
+text ($cell_x, $cell_base) $cells:value anchor=c mono size=$body
+     color=pick( $cells:filled > 0 && $cells:score < 0, text_dim, text ) decimals=0;
 
 // Both headers count from the empty prefix, so the corner carries the same `-`
 // the result rows use; textbooks write the headers as `-ABBA`.
@@ -63,10 +75,14 @@ text ($row_x, $row_y) $row_text anchor=c mono size=$head_size color=$row_tone;
 // the row-label gutter would otherwise pull them left of the numbers they
 // belong to. A glyph the traceback has not reached is a blank run, which takes
 // no room and leaves the column it will fill in place.
+//
+// `$glyph_count` is a width here, not a count of copies: how many glyphs there
+// are is the `$top_text` run itself (the `for` below says so), but the block is
+// centred on that many columns, which is a multiplication.
 let result_mid = $( ( $page_left + $page_right ) / 2 + $side / 2 );
 let result_w = $( $glyph_count * $side );
 let result_start = $( $result_mid - $result_w / 2 + $side / 2 );
-let glyph_x = $( $result_start + ( $i - 1 ) * $side ) for $glyph_count;
+let glyph_x = $( $result_start + ( $i - 1 ) * $side ) for $top_text;
 let bottom_base = $( $result_top - $result_step );
 let bar_base = $( $result_top - $result_step / 2 );
 
@@ -82,33 +98,33 @@ text ($tag_x, $( $result_top - $result_step )) $tag_bottom anchor=c mono size=$t
 
 // The cursor frame and the ring the traceback draws, both absent outside their
 // phase: a zero-length run is the absence of the mark, not a flag to test.
-let cur_x = $( $origin_x + ( $cur_col + 1.5 ) * $side ) for $cur_count;
-let cur_y = $( $origin_y - ( $cur_row + 1.5 ) * $side ) for $cur_count;
+let cur_x = $( $origin_x + ( $cur_col + 1.5 ) * $side ) for $cur_col;
+let cur_y = $( $origin_y - ( $cur_row + 1.5 ) * $side ) for $cur_col;
 let cur_half = $( ( $side * 0.92 + 5 ) / 2 );
 rect ($( $cur_x - $cur_half ), $( $cur_y - $cur_half )) ($( $cur_x + $cur_half ), $( $cur_y + $cur_half )) stroke=accent width=2;
 
-let ring_x = $( $origin_x + ( $ring_col + 1.5 ) * $side ) for $ring_count;
-let ring_y = $( $origin_y - ( $ring_row + 1.5 ) * $side ) for $ring_count;
+let ring_x = $( $origin_x + ( $ring_col + 1.5 ) * $side ) for $ring_col;
+let ring_y = $( $origin_y - ( $ring_row + 1.5 ) * $side ) for $ring_col;
 circle ($ring_x, $ring_y) r=$( $side * 0.34 ) stroke=warm width=1.45;
 
 // The candidates for the cell being filled: the chosen route carries the
 // arrowhead, the two that lost stay faint.
-let win1_x = $( $origin_x + ( $win:c1 + 1.5 ) * $side ) for $win_count;
-let win1_y = $( $origin_y - ( $win:r1 + 1.5 ) * $side ) for $win_count;
-let win2_x = $( $origin_x + ( $win:c2 + 1.5 ) * $side ) for $win_count;
-let win2_y = $( $origin_y - ( $win:r2 + 1.5 ) * $side ) for $win_count;
+let win1_x = $( $origin_x + ( $win:c1 + 1.5 ) * $side ) for $win;
+let win1_y = $( $origin_y - ( $win:r1 + 1.5 ) * $side ) for $win;
+let win2_x = $( $origin_x + ( $win:c2 + 1.5 ) * $side ) for $win;
+let win2_y = $( $origin_y - ( $win:r2 + 1.5 ) * $side ) for $win;
 line ($win1_x, $win1_y) ($win2_x, $win2_y) stroke=accent width=1.45 arrow=end;
 
-let lose1_x = $( $origin_x + ( $lose:c1 + 1.5 ) * $side ) for $lose_count;
-let lose1_y = $( $origin_y - ( $lose:r1 + 1.5 ) * $side ) for $lose_count;
-let lose2_x = $( $origin_x + ( $lose:c2 + 1.5 ) * $side ) for $lose_count;
-let lose2_y = $( $origin_y - ( $lose:r2 + 1.5 ) * $side ) for $lose_count;
+let lose1_x = $( $origin_x + ( $lose:c1 + 1.5 ) * $side ) for $lose;
+let lose1_y = $( $origin_y - ( $lose:r1 + 1.5 ) * $side ) for $lose;
+let lose2_x = $( $origin_x + ( $lose:c2 + 1.5 ) * $side ) for $lose;
+let lose2_y = $( $origin_y - ( $lose:r2 + 1.5 ) * $side ) for $lose;
 line ($lose1_x, $lose1_y) ($lose2_x, $lose2_y) stroke=track width=1.45;
 
 // Traceback path as one segment per pair of cells, so the numbers underneath
 // stay readable.
-let seg1_x = $( $origin_x + ( $segments:c1 + 1.5 ) * $side ) for $seg_count;
-let seg1_y = $( $origin_y - ( $segments:r1 + 1.5 ) * $side ) for $seg_count;
-let seg2_x = $( $origin_x + ( $segments:c2 + 1.5 ) * $side ) for $seg_count;
-let seg2_y = $( $origin_y - ( $segments:r2 + 1.5 ) * $side ) for $seg_count;
+let seg1_x = $( $origin_x + ( $segments:c1 + 1.5 ) * $side ) for $segments;
+let seg1_y = $( $origin_y - ( $segments:r1 + 1.5 ) * $side ) for $segments;
+let seg2_x = $( $origin_x + ( $segments:c2 + 1.5 ) * $side ) for $segments;
+let seg2_y = $( $origin_y - ( $segments:r2 + 1.5 ) * $side ) for $segments;
 line ($seg1_x, $seg1_y) ($seg2_x, $seg2_y) stroke=warm width=1.45;

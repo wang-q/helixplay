@@ -510,22 +510,12 @@ fn facts(state: &State, lang: Lang, vars: &mut Vars) {
     flags(trace, state.reading, lang, vars);
     scene_figure::num(vars, "mark_3_alpha", if repeats { 0.78 } else { 0.0 });
 
-    // 一列一根柱：这一列的计数（柱高是它的对数），以及它在不在钟里。
-    let mut hits = Vec::with_capacity(columns);
-    let mut fills = Vec::with_capacity(columns);
-    for column in 0..columns {
-        hits.push(trace.bins().get(column).copied().unwrap_or(0) as f32);
-        fills.push(if in_bell(column + 1, trace) {
-            "accent"
-        } else {
-            "gap"
-        });
-    }
+    // 一列一根柱：交这一列的计数就是全部，柱高是它的对数（图算），在不在
+    // 钟里是 `$i` 与峰位两个倍数比一下（也是图算，§182）。
+    let hits: Vec<f32> = (0..columns)
+        .map(|column| trace.bins().get(column).copied().unwrap_or(0) as f32)
+        .collect();
     vars.insert("bar_hits".to_owned(), Var::Nums(hits));
-    vars.insert(
-        "bar_fill".to_owned(),
-        Var::Words(fills.into_iter().map(str::to_owned).collect()),
-    );
 }
 
 /// The bag the figure is compiled against: the run, the page's slots, the copy.
@@ -546,13 +536,6 @@ fn bag(state: &State, lang: Lang) -> Vars {
     let mut vars = Vars::new();
     facts(state, lang, &mut vars);
     vars
-}
-
-/// Whether `count` falls inside one of the genome's bells rather than the error
-/// pile or the long tail.
-fn in_bell(count: usize, trace: &Spectrum) -> bool {
-    let peak = trace.peak() as f32;
-    count as f32 >= peak * 0.55 && count as f32 <= peak * 2.4
 }
 
 #[cfg(test)]

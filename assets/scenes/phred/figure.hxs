@@ -116,9 +116,9 @@ text ($panel_left, $quality_line) $quality anchor=w size=$quality_size color=tex
 text ($panel_left, $vote_line) $votes anchor=w size=$rail_size color=$vote_ink;
 text ($panel_left, $note_line) $note anchor=w size=$rail_size color=$note_ink;
 
-// 四条概率条各自属于哪个碱基，右对齐在轨道左边。
+// 四条概率条各自属于哪个碱基，右对齐在轨道左边。标签就是那个碱基自己的色相。
 text ($rail_left, $( $bar_y - $mono_half * $bar_size ))
-     $bars:label mono anchor=e size=$bar_size color=$bars:label_ink;
+     $bars:label mono anchor=e size=$bar_size color=$bars:tint;
 
 // 条右端的概率，与轨道留最后 70 px 的距离。两位小数，尾零按全站的规矩掉。
 text ($( $panel_left + $bar_w + 12 ), $( $bar_y - $mono_half * $bar_size ))
@@ -127,12 +127,17 @@ text ($( $panel_left + $bar_w + 12 ), $( $bar_y - $mono_half * $bar_size ))
 layer 1;
 
 // 一格是这一条 read 在这一列上的判定：四个角由它自己那一行的行距与那一列的
-// 列距算，颜色是 run 混好的。
+// 列距算。四种颜色都是这一格自己的色相调出来的——叠进来之前是一层很淡的底，
+// 之后是重一点的底；字母与那条短横的墨也是同一支色相的两种浓度（§183）。
+let cell_ink_deep = $( 0.30 );
+let cell_ink_pale = $( 0.10 );
 rect ($( $col_left + ( $cells:site - 1 ) * $col_gap - $cell_w / 2 ),
       $( $band_top - ( $cells:read - 1 ) * $read_gap - $cell_h / 2 ))
      ($( $col_left + ( $cells:site - 1 ) * $col_gap + $cell_w / 2 ),
       $( $band_top - ( $cells:read - 1 ) * $read_gap + $cell_h / 2 ))
-     fill=$cells:fill;
+     fill=pick( $cells:folded > 0,
+                mix( bg, $cells:tint, $cell_ink_deep ),
+                mix( bg, $cells:tint, $cell_ink_pale ) );
 
 // 格底那条短横：这条 read 自己有多确定，长度就是它的 Q。
 rect ($( $col_left + ( $cells:site - 1 ) * $col_gap
@@ -141,16 +146,18 @@ rect ($( $col_left + ( $cells:site - 1 ) * $col_gap
      ($( $col_left + ( $cells:site - 1 ) * $col_gap
          + $cell_w * 0.82 * clamp( $cells:q / 40, 0.08, 1 ) / 2 ),
       $( $band_top - ( $cells:read - 1 ) * $read_gap - $cell_h * 0.38 + 1.25 ))
-     fill=$cells:gauge_ink;
+     fill=pick( $cells:folded > 0, $cells:tint, $cells:tint@0.30 );
 
 // 格子里的字母与分数：一格里印什么，同一个序列说了。分数是那条 read 自己的
 // Q，整数，所以 `decimals=0`，不是先拼成字再交上来。
 text ($( $col_left + ( $cells:site - 1 ) * $col_gap - 24 ),
       $( $band_top - ( $cells:read - 1 ) * $read_gap - $mono_half * $number ))
-     $cells:letter mono anchor=c size=$number color=$cells:letter_ink;
+     $cells:letter mono anchor=c size=$number
+     color=pick( $cells:folded > 0, mix( $cells:tint, text, 0.35 ), $cells:tint@0.45 );
 text ($( $col_left + ( $cells:site - 1 ) * $col_gap + 22 ),
       $( $band_top - ( $cells:read - 1 ) * $read_gap - $mono_half * $number ))
-     $cells:q decimals=0 mono anchor=c size=$( $small * 0.9 ) color=$cells:q_ink;
+     $cells:q decimals=0 mono anchor=c size=$( $small * 0.9 )
+     color=pick( $cells:folded > 0, text_secondary, text_dim@0.35 );
 
 // 共识：每一列这一拍判成什么，没判出来的是问号。
 text ($( $col_left + ( $i - 1 ) * $col_gap ), $consensus_line)
@@ -167,4 +174,4 @@ rect ($( $col_left + ( $marks:site - 1 ) * $col_gap - $cell_w * 0.55 / 2 ),
 // 四条概率条，长度是这个位点判给该碱基的概率。
 rect ($panel_left, $( $bar_y - $bar_h / 2 ))
      ($( $panel_left + max( $bar_w * $bars:share, 0 ) ), $( $bar_y + $bar_h / 2 ))
-     fill=$bars:fill;
+     fill=mix( bg, $bars:tint, 0.85 );

@@ -1,7 +1,7 @@
 // 群体分化：两列条、一个读数卡、一张账、三行页脚。
 //
 // 全屏一张图，连版面都是这张图算的。`let` 把窗口给的槽位化成列与行（页左、页右、
-// 页底、抬头线来自 `scene_figure::page`），`$( … )` 把式子折成数，`let … for $count`
+// 页底、抬头线来自 `scene_figure::page`），`$( … )` 把式子折成数，`let … for $loci`
 // 一次给出十二行的中心。场景交上来的只有这一拍的事实：哪几行走到了、每个位点两群
 // 的频率、卡片讲哪一行、几句话——没有一个坐标。
 //
@@ -50,7 +50,7 @@ let top_y = $( $axis_y - 34 );
 let strip_y = $( $top_y - ( $count - 1 ) * $row_gap - $stack_gap );
 let note_y = $( $strip_y - $foot_pitch );
 let closing_y = $( $note_y - $foot_pitch );
-let row_y = $top_y - ( $i - 1 ) * $row_gap for $count;
+let row_y = $top_y - ( $i - 1 ) * $row_gap for $loci;
 
 // ═══ 右栏：读数卡、账、已经数掉的位点数。右栏从舞台的列头那一行起，卡片下面
 // 那张账跟着卡片的行数走。读数卡的第一行因此落在玻璃面板下沿以下，数不会透上来。

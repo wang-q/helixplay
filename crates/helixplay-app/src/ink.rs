@@ -561,6 +561,7 @@ mod tests {
             names: Default::default(),
             bounds: Bounds::ORIGIN,
             splits: Vec::new(),
+            lets: Default::default(),
         }
     }
 

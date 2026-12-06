@@ -118,7 +118,9 @@
 
 use std::collections::BTreeMap;
 
-use crate::parse::{Diag, nearest};
+use crate::ir::Rgba;
+use crate::palette;
+use crate::parse::{Diag, nearest, parse_hex};
 
 /// One row of a table: a value per field name.
 ///
@@ -199,7 +201,31 @@ pub fn font_vars() -> Vars {
 /// that forgot two variables should hear about both in one run, and a scene
 /// whose two runs disagree about their length should hear about that too.
 pub fn substitute(src: &str, vars: &Vars) -> Result<String, Vec<Diag>> {
+    expand_all(src, vars, false).map(|(text, _)| text)
+}
+
+/// Expands every `$name`, and hands back the numbers the file defined for
+/// itself as well.
+///
+/// The `let` table is a decision the *drawing* made — where a band starts, how
+/// wide a gutter is — and a caller that has to agree with the picture (a hit
+/// test on a wheel, say) should ask the picture rather than keep a second copy
+/// of the number. Only this file's own `let`s are returned: the font's metrics
+/// and the caller's bag are not the page's, and a caller that reads one back
+/// would be reading its own handwriting.
+pub fn substitute_lets(src: &str, vars: &Vars) -> Result<(String, Vars), Vec<Diag>> {
+    expand_all(src, vars, true)
+}
+
+/// The one expansion pass; `substitute` and `substitute_lets` differ only in
+/// whether the definitions are collected.
+fn expand_all(
+    src: &str,
+    vars: &Vars,
+    keep_lets: bool,
+) -> Result<(String, Vars), Vec<Diag>> {
     let mut out = String::with_capacity(src.len() + 64);
+    let mut lets = Vars::new();
     let mut diags = Vec::new();
     // `let` binds for the rest of the file, on top of what the caller gave —
     // and the font's numbers sit underneath both, so a picture can set a word
@@ -213,7 +239,11 @@ pub fn substitute(src: &str, vars: &Vars) -> Result<String, Vec<Diag>> {
     for seg in split(src) {
         if begins_with_let(&seg.text) {
             match bind(&seg, &mut scope) {
-                Ok(()) => {}
+                Ok((name, value)) => {
+                    if keep_lets {
+                        lets.insert(name, value);
+                    }
+                }
                 Err(mut found) => diags.append(&mut found),
             }
             // A definition is not a statement, so the parser never sees it —
@@ -228,7 +258,7 @@ pub fn substitute(src: &str, vars: &Vars) -> Result<String, Vec<Diag>> {
         }
     }
     if diags.is_empty() {
-        Ok(out)
+        Ok((out, lets))
     } else {
         Err(diags)
     }
@@ -252,7 +282,10 @@ fn begins_with_let(text: &str) -> bool {
 /// The second form is a run — one number per copy the file will make — and it
 /// is the only repetition the language has, which is why `$i` is the number
 /// that needs no binding.
-fn bind(seg: &Seg, scope: &mut Vars) -> Result<(), Vec<Diag>> {
+///
+/// Hands back what it bound, so the caller can keep the page's own table
+/// ([`substitute_lets`]).
+fn bind(seg: &Seg, scope: &mut Vars) -> Result<(String, Var), Vec<Diag>> {
     let text = &seg.text;
     let after_let = head(text) + "let".len();
     let trimmed = text[after_let..].trim_start();
@@ -319,8 +352,8 @@ fn bind(seg: &Seg, scope: &mut Vars) -> Result<(), Vec<Diag>> {
             Var::Nums(run)
         }
     };
-    scope.insert(name.to_string(), value);
-    Ok(())
+    scope.insert(name.to_string(), value.clone());
+    Ok((name.to_string(), value))
 }
 
 /// The length of the run a `for` names outright, if that is what it names.
@@ -556,13 +589,11 @@ fn split(src: &str) -> Vec<Seg> {
 fn expand(seg: &Seg, vars: &Vars) -> Result<String, Vec<Diag>> {
     let refs = scan(&seg.text, seg.line, seg.col);
     if refs.is_empty() {
-        // No name to bind, but there may still be a `$` with no name after it,
-        // which the reporting pass has to see.
-        return if seg.text.contains('$') {
-            render(&seg.text, seg.line, seg.col, vars, None)
-        } else {
-            Ok(seg.text.clone())
-        };
+        // No name to bind, but the text may still need this pass: a `$` with no
+        // name after it (the reporting side has to see it), or a `pick` whose
+        // condition names nothing. Both are cheap to look for, and a statement
+        // that has neither comes back as it went in.
+        return render(&seg.text, seg.line, seg.col, vars, None);
     }
 
     let mut diags = Vec::new();
@@ -731,6 +762,191 @@ fn scan(text: &str, line: u32, col: u32) -> Vec<(u32, u32, String)> {
     out
 }
 
+/// `<word>(` 从这里开始吗？是就交出右括号的位置和各个参数的范围。
+///
+/// 参数按**顶层**逗号切（括号里的逗号属于那一臂，比如嵌一条取一），所以一
+/// 臂里可以再写一条 `pick` 或 `mix`。名字要一个字一个字对上：`pickle` 不是
+/// `pick`。
+fn call_at(
+    chars: &[char],
+    at: usize,
+    word: &str,
+) -> Option<(usize, Vec<(usize, usize)>)> {
+    let letters: Vec<char> = word.chars().collect();
+    if chars.len() < at + letters.len() || chars[at..at + letters.len()] != letters[..] {
+        return None;
+    }
+    let after = at + letters.len();
+    if chars
+        .get(after)
+        .is_some_and(|c| c.is_alphanumeric() || *c == '_')
+    {
+        return None;
+    }
+    let mut open = after;
+    while chars.get(open).is_some_and(|c| c.is_whitespace()) {
+        open += 1;
+    }
+    if chars.get(open) != Some(&'(') {
+        return None;
+    }
+    let mut depth = 0i32;
+    let mut close = None;
+    let mut arms = Vec::new();
+    let mut start = open + 1;
+    let mut k = open;
+    while k < chars.len() {
+        match chars[k] {
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                if depth == 0 {
+                    arms.push((start, k));
+                    close = Some(k);
+                    break;
+                }
+            }
+            ',' if depth == 1 => {
+                arms.push((start, k));
+                start = k + 1;
+            }
+            _ => {}
+        }
+        k += 1;
+    }
+    Some((close?, arms))
+}
+
+/// 一条 `pick` 取出的那个名字，已经渲染过（两臂里也能有 `$`）。
+///
+/// 条件走的是 `$( … )` 同一条求值路，所以比较与函数在里面都能写；真假的判据
+/// 只有一个：非零就是真。
+fn choose(
+    chars: &[char],
+    arms: &[(usize, usize)],
+    line: u32,
+    col: u32,
+    vars: &Vars,
+    row: Option<usize>,
+) -> Result<String, Vec<Diag>> {
+    if arms.len() != 3 {
+        return Err(vec![Diag {
+            line,
+            col,
+            msg: format!(
+                "`pick` 要三样：一个条件、真时取的名字、假时取的名字（这里给了 {}）",
+                arms.len()
+            ),
+        }]);
+    }
+    let text_of =
+        |range: &(usize, usize)| -> String { chars[range.0..range.1].iter().collect() };
+    let (cond, yes, no) = (text_of(&arms[0]), text_of(&arms[1]), text_of(&arms[2]));
+    if cond.trim().is_empty() || yes.trim().is_empty() || no.trim().is_empty() {
+        return Err(vec![Diag {
+            line,
+            col,
+            msg: "`pick` 的三样都不能空".to_string(),
+        }]);
+    }
+    let value = computed(&cond, vars, row, (line, col))?;
+    let chosen = if value != 0.0 { &arms[1] } else { &arms[2] };
+    render(&text_of(chosen), line, col + chosen.0 as u32, vars, row)
+}
+
+/// `mix( 甲, 乙, 量 )`：两个颜色按量调成一个，量夹在 0..1。
+///
+/// 混的是 sRGB 的四个通道（透明度一起），与场景里 `theme::mix` 同一个式子：
+/// 这是"一个颜色再弱一点"的唯一写法，也是场景最后一类拿不走的算术（§183）。
+/// 出来是一个字面颜色，图里其余部分照旧只认名字。
+fn blend(
+    chars: &[char],
+    arms: &[(usize, usize)],
+    line: u32,
+    col: u32,
+    vars: &Vars,
+    row: Option<usize>,
+) -> Result<String, Vec<Diag>> {
+    let fail = |at: usize, msg: String| {
+        Err(vec![Diag {
+            line,
+            col: col + at as u32,
+            msg,
+        }])
+    };
+    if arms.len() != 3 {
+        return fail(
+            arms.last().map_or(0, |range| range.1),
+            format!("`mix` 要三个：甲色、乙色、量（这里给了 {}）", arms.len()),
+        );
+    }
+    let text_of =
+        |range: &(usize, usize)| -> String { chars[range.0..range.1].iter().collect() };
+    let mut inks = Vec::new();
+    for (index, range) in arms[..2].iter().enumerate() {
+        let text = text_of(range);
+        let spelt = match render(&text, line, col + range.0 as u32, vars, row) {
+            Ok(text) => text,
+            Err(mut found) => return Err(std::mem::take(&mut found)),
+        };
+        match ink_of(&spelt) {
+            Ok(ink) => inks.push(ink),
+            Err(msg) => {
+                let name = if index == 0 { "甲色" } else { "乙色" };
+                return fail(range.0, format!("`mix` 的{name}：{msg}"));
+            }
+        }
+    }
+    let amount = match computed(&text_of(&arms[2]), vars, row, (line, col)) {
+        Ok(value) => value.clamp(0.0, 1.0),
+        Err(mut found) => return Err(std::mem::take(&mut found)),
+    };
+    let (from, to) = (inks[0], inks[1]);
+    let at = |a: f32, b: f32| a + (b - a) * amount;
+    Ok(Rgba::with_alpha(
+        at(from.r, to.r),
+        at(from.g, to.g),
+        at(from.b, to.b),
+        at(from.a, to.a),
+    )
+    .hex())
+}
+
+/// 一个颜色名写成的颜色：`accent`、`gap@0.4`、`#rrggbb`、`#rrggbbaa`。
+///
+/// 与编译器的 `color_of` 认同一套写法，只是这里读的是一段已经替换过的文本，
+/// 而以 `#` 开头的量是 `mix` 自己刚算出来的那种。
+fn ink_of(text: &str) -> Result<Rgba, String> {
+    let text = text.trim();
+    let (base, opacity) = match text.split_once('@') {
+        Some((base, spec)) => (base, Some(spec)),
+        None => (text, None),
+    };
+    // 两种写法都认：一个名字（`accent`、`text_dim`），或者一个已经写好的
+    // 字面颜色（`mix` 算出来的那种，`#rrggbb` / `#rrggbbaa`）。
+    let ink = if let Some(digits) = base.strip_prefix('#') {
+        parse_hex(digits)
+            .ok_or_else(|| format!("`{base}` 不是 `#rrggbb` 或 `#rrggbbaa`"))?
+    } else {
+        let Some(ink) = palette::get(base) else {
+            let hint = nearest(base, &palette::NAMES)
+                .map(|name| format!("，是不是 `{name}`？"))
+                .unwrap_or_default();
+            return Err(format!("没有叫 `{base}` 的颜色{hint}"));
+        };
+        ink
+    };
+    match opacity {
+        None => Ok(ink),
+        Some(spec) => match spec.trim().parse::<f32>() {
+            Ok(alpha) if (0.0..=1.0).contains(&alpha) => {
+                Ok(Rgba::with_alpha(ink.r, ink.g, ink.b, alpha))
+            }
+            _ => Err(format!("`@{spec}` 不是一个 0..1 的不透明度")),
+        },
+    }
+}
+
 /// Substitutes into one statement. `row` is the element to take from every run,
 /// or `None` when the statement mentions only scalars.
 fn render(
@@ -783,6 +999,27 @@ fn render(
                     break;
                 }
             }
+            continue;
+        }
+        // 两个值级别的东西：`pick( 条件, 这一个, 那一个 )` 取一个名字，
+        // `mix( 甲, 乙, 量 )` 把两个颜色按量调成一个。它们都是这条语句自己的
+        // 写法，不是算式里的函数——`$( … )` 里只有数，而这里的参数是名字。
+        if let Some((close, arms)) = call_at(&chars, i, "pick") {
+            match choose(&chars, &arms, line, col, vars, row) {
+                Ok(text) => out.push_str(&text),
+                Err(mut found) => diags.append(&mut found),
+            }
+            col += (close - i + 1) as u32;
+            i = close + 1;
+            continue;
+        }
+        if let Some((close, arms)) = call_at(&chars, i, "mix") {
+            match blend(&chars, &arms, line, col, vars, row) {
+                Ok(text) => out.push_str(&text),
+                Err(mut found) => diags.append(&mut found),
+            }
+            col += (close - i + 1) as u32;
+            i = close + 1;
             continue;
         }
         if c != '$' {
@@ -1723,5 +1960,43 @@ mod tests {
         // 印法名与位数的位置是同一个，写错一个要说清楚两种都收。
         let wrong = interpolate("{p:percent}", &bag).expect_err("no such form");
         assert!(wrong.contains("印法"), "{wrong}");
+    }
+
+    /// 一页自己定的数能从编译结果里读回来：`let` 是版面做的决定，读它的人
+    /// 不该再抄一份。
+    #[test]
+    fn a_page_hands_back_the_numbers_it_defined() {
+        let (text, lets) = substitute_lets(
+            "let half = $( $w * 0.5 );\nrect (0, 0) (1, $half);",
+            &vars(&[("w", Var::Num(80.0))]),
+        )
+        .expect("bound");
+        // `let` 那一行留一个空行占位（诊断要按原行号指），所以两头去空白。
+        assert_eq!(text.trim(), "rect (0, 0) (1, 40);");
+        assert_eq!(lets.get("half"), Some(&Var::Num(40.0)));
+        // 一摞数也是一条 `let`，读回来还是那一摞。
+        let (_, lets) = substitute_lets("let row = $( $i * 2 ) for 3;", &Vars::new())
+            .expect("a run of three");
+        assert_eq!(lets.get("row"), Some(&Var::Nums(vec![2.0, 4.0, 6.0])));
+    }
+
+    /// 交出去的那袋数不是这一页写的，读回来不该有它们；字体的五个度量也一样
+    /// ——问"这一页决定了什么"，不能听见自己刚才说的话。
+    #[test]
+    fn the_bag_and_the_font_are_not_the_page_s_own_numbers() {
+        let (_, lets) = substitute_lets(
+            "let half = $( $ui_half * 2 );",
+            &vars(&[("w", Var::Num(80.0))]),
+        )
+        .expect("the metric is bound");
+        assert_eq!(
+            lets.get("half"),
+            Some(&Var::Num(f64::from(crate::font::Face::Ui.half() * 2.0)))
+        );
+        assert!(
+            !lets.contains_key("w"),
+            "the caller's bag is not the page's"
+        );
+        assert!(!lets.contains_key("ui_half"));
     }
 }

@@ -232,9 +232,7 @@ fn fill(story: &Story<Fdr>, tick: usize, lang: Lang, vars: &mut Vars) {
 
     // The two bands: the block over the rows the list keeps, and the band over
     // the rank being tried. Which of them is drawn is a judgement, so it is an
-    // opacity here: zero is "not on this tick" in a language without conditions.
-    let kept = step.best;
-    scene_figure::num(vars, "kept_alpha", if kept == 0 { 0.0 } else { 0.07 });
+    // opacity here: zero is "not on this tick" (see `$kept` in the figure).
     scene_figure::num(
         vars,
         "cursor",

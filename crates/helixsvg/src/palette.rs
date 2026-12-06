@@ -27,6 +27,11 @@ pub fn get(name: &str) -> Option<Rgba> {
         "hot" => Rgba::rgb(0.95, 0.58, 0.30),
         "track" => Rgba::with_alpha(0.45, 0.85, 1.0, 0.16),
         "border" => Rgba::with_alpha(0.7, 0.85, 1.0, 0.16),
+        // 四个碱基的色相，次序是 U、C、A、G：一格是哪个碱基，说的就是这一支色。
+        "base_u" => Rgba::rgb(0.62, 0.45, 0.92),
+        "base_c" => Rgba::rgb(0.35, 0.62, 0.95),
+        "base_a" => Rgba::rgb(0.95, 0.60, 0.30),
+        "base_g" => Rgba::rgb(0.35, 0.80, 0.52),
         "none" => return None,
         _ => return None,
     };
@@ -34,7 +39,7 @@ pub fn get(name: &str) -> Option<Rgba> {
 }
 
 /// Every name `get` accepts, in the order `docs/HELIXSVG.md` lists them.
-pub const NAMES: [&str; 18] = [
+pub const NAMES: [&str; 22] = [
     "bg",
     "accent",
     "warm",
@@ -52,6 +57,10 @@ pub const NAMES: [&str; 18] = [
     "hot",
     "track",
     "border",
+    "base_u",
+    "base_c",
+    "base_a",
+    "base_g",
     "none",
 ];
 

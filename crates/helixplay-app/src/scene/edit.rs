@@ -22,7 +22,6 @@ use crate::scene::table;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
 use crate::scene_story::{Model, Story};
-use crate::theme;
 
 /// This screen's copy and figure directory, `assets/scenes/edit/`.
 const DIR: &str = "edit";
@@ -201,26 +200,16 @@ impl Model for Edit {
         }
 
         // One record per cell: the row and column the figure places it by, the
-        // number it prints (blank until filled), the fill the run mixed, and
-        // the ink its sign gives the number.
+        // number it prints (blank until filled), that number's score, and
+        // whether the cell is filled at all. The fill and the ink are the
+        // figure's: a cell is neutral shaded towards positive or negative by
+        // `score / span`, which is `mix` and a comparison (LESSONS §183), and
+        // the two spans are the widest the table reaches either way.
         let (positive, negative) = table::spans(trace);
-        let unfilled = ink::hex(table::UNFILLED);
         let cells: Vec<Record> = (0..trace.rows)
             .flat_map(|row| (0..trace.cols).map(move |col| (row, col)))
             .map(|(row, col)| {
                 let filled = trace.step_of(row, col) <= tick;
-                let value = trace.value(row, col);
-                let span = if value >= 0 { positive } else { negative };
-                let fill = if filled {
-                    ink::hex(theme::score_color(value, span))
-                } else {
-                    unfilled.clone()
-                };
-                let tone = if filled && value < 0 {
-                    "text_dim"
-                } else {
-                    "text"
-                };
                 record(&[
                     ("row", Var::Num(row as f64)),
                     ("col", Var::Num(col as f64)),
@@ -232,13 +221,16 @@ impl Model for Edit {
                             Var::Text(String::new())
                         },
                     ),
-                    ("fill", Var::Word(fill)),
-                    ("tone", Var::Word(tone.to_owned())),
+                    ("score", Var::Num(f64::from(trace.value(row, col)))),
+                    ("filled", Var::Num(if filled { 1.0 } else { 0.0 })),
                 ])
             })
             .collect();
         vars.insert("cells".to_owned(), Var::Records(cells));
-        scene_figure::num(vars, "cell_count", (trace.rows * trace.cols) as f64);
+        scene_figure::num(vars, "span_pos", f64::from(positive));
+        scene_figure::num(vars, "span_neg", f64::from(negative));
+        // 没填的那一格不是混出来的，是一张固定的底色：交名字，不交算式。
+        vars.insert("empty".to_owned(), Var::Word(ink::hex(table::UNFILLED)));
 
         // Both headers, and the residue the cursor is on lit warm.
         let lit = current;
@@ -305,6 +297,10 @@ impl Model for Edit {
             })
             .collect();
         vars.insert("bars".to_owned(), Var::Texts(bars));
+        // The only count left on this screen, and it is a width: the file
+        // centres the block on `glyph_count * side`. How many glyphs there
+        // are is the run itself — the `for` in the figure reads it (LESSONS
+        // §178).
         scene_figure::num(vars, "glyph_count", total as f64);
         scene_figure::text(vars, "tag_top", if revealed > 0 { "A" } else { "" });
         scene_figure::text(vars, "tag_bottom", if revealed > 0 { "B" } else { "" });
@@ -324,7 +320,6 @@ impl Model for Edit {
                 ])
             })
             .collect();
-        scene_figure::num(vars, "seg_count", segments.len() as f64);
         vars.insert("segments".to_owned(), Var::Records(segments));
 
         // The cursor, and the ring the traceback draws around it. Both are
@@ -334,7 +329,6 @@ impl Model for Edit {
             Some((row, col)) => (vec![row as f32], vec![col as f32]),
             None => (Vec::new(), Vec::new()),
         };
-        scene_figure::num(vars, "cur_count", cur_row.len() as f64);
         vars.insert("cur_row".to_owned(), Var::Nums(cur_row));
         vars.insert("cur_col".to_owned(), Var::Nums(cur_col));
         let (ring_row, ring_col) = if tick >= fill {
@@ -345,7 +339,6 @@ impl Model for Edit {
         } else {
             (Vec::new(), Vec::new())
         };
-        scene_figure::num(vars, "ring_count", ring_row.len() as f64);
         vars.insert("ring_row".to_owned(), Var::Nums(ring_row));
         vars.insert("ring_col".to_owned(), Var::Nums(ring_col));
 
@@ -382,8 +375,6 @@ impl Model for Edit {
                 }
             }
         }
-        scene_figure::num(vars, "win_count", win.len() as f64);
-        scene_figure::num(vars, "lose_count", lose.len() as f64);
         vars.insert("win".to_owned(), Var::Records(win));
         vars.insert("lose".to_owned(), Var::Records(lose));
     }

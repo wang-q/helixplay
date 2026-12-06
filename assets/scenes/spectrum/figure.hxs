@@ -107,8 +107,13 @@ layer 1;
 // 一列一根柱：两列坐标由列宽算出来，颜色由"在不在钟里"决定。
 // 蓝色在钟里，灰色在外 —— 钟，不是平均，才是覆盖度。
 // 柱高是这一列计数的对数：两级十进位之间等距，一条从底到顶的轴（LESSONS §180）。
+//
+// 钟的两条边是峰位的两个倍数（五成五到二点四倍）。这个数原来在场景里当
+// `in_bell`，现在只是这一句的条件：`pick` 取一个名字，判断本身是算式（§182）。
 let bar_x = $( $left + ( $i - 0.5 ) * $column ) for $columns;
 let bar_ratio = $( log10( $bar_hits + 1 ) / ( $top_power + 1 ) ) for $bar_hits;
+let bell_lo = $( 0.55 * $peak );
+let bell_hi = $( 2.4 * $peak );
 rect ($( $bar_x - $bar_w / 2 ), $base)
      ($( $bar_x + $bar_w / 2 ), $( $base + max( $height * $bar_ratio, 0.6 ) ))
-     fill=$bar_fill;
+     fill=pick( $i >= $bell_lo && $i <= $bell_hi, accent, gap );

@@ -176,6 +176,11 @@ mod tests {
             "track" => TRACK,
             // The DSL calls it `border`; here it is the glass panel's edge.
             "border" => GLASS_BORDER,
+            // The four bases, in `BASE_COLORS` order U, C, A, G.
+            "base_u" => BASE_COLORS[0],
+            "base_c" => BASE_COLORS[1],
+            "base_a" => BASE_COLORS[2],
+            "base_g" => BASE_COLORS[3],
             _ => return None,
         })
     }

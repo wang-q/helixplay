@@ -105,6 +105,21 @@ impl Group {
             Group::Stop => 4,
         }
     }
+
+    /// The name a copy file gives this class: `family.<key>`.
+    ///
+    /// A key, not a word: the file says 非极性 or nonpolar, and the card and the
+    /// colour key both read it there. The same rule `Verdict::key` and
+    /// `Stage::key` follow — one name per case, spelled once.
+    pub fn key(self) -> &'static str {
+        match self {
+            Group::Nonpolar => "nonpolar",
+            Group::Polar => "polar",
+            Group::Acidic => "acidic",
+            Group::Basic => "basic",
+            Group::Stop => "stop",
+        }
+    }
 }
 
 /// One of the twenty amino acids, or the stop signal.

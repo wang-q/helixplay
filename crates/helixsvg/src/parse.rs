@@ -479,7 +479,7 @@ fn tokenize(src: &str, diags: &mut Vec<Diag>) -> Vec<Token> {
     out
 }
 
-fn parse_hex(digits: &str) -> Option<Rgba> {
+pub(crate) fn parse_hex(digits: &str) -> Option<Rgba> {
     let q = |s: &str| u8::from_str_radix(s, 16).ok();
     match digits.len() {
         6 => Some(Rgba::rgb(

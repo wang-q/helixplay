@@ -418,6 +418,27 @@ fn the_number_of_copies_can_be_a_run_itself() {
     assert_eq!(bottoms, vec![106.0, 76.0, 46.0]);
 }
 
+/// 一页自己算出来的数能读回来：图有多高、带从哪儿起，是版面的决定，
+/// 伸手去掏它的人（命中测试）不该另抄一份。
+#[test]
+fn a_compiled_figure_hands_back_the_numbers_it_defined() {
+    let mut vars = Vars::new();
+    vars.insert("radius".to_string(), Var::Num(200.0));
+    let fig = compile_with(
+        "let inner = $( 0.100 * $radius );\nlet outer = $( 0.245 * $radius );\n\
+         let rows = $( $i * 10 ) for 4;\n\
+         circle (0, 0) r=$outer fill=gap;",
+        &vars,
+    )
+    .expect("应该编译得过");
+    assert_eq!(fig.number("inner"), Some(20.0));
+    assert_eq!(fig.number("outer"), Some(49.0));
+    // 一摞数不是「一个数」，字也不是：问不到就得说没有。
+    assert_eq!(fig.number("rows"), None, "a run is not a number");
+    assert_eq!(fig.number("radius"), None, "the bag is not the page's");
+    assert_eq!(fig.number("nothing"), None);
+}
+
 /// `$i` 在一份里就是这一份的号，从头数起是 1。
 #[test]
 fn the_copy_number_starts_at_one() {
@@ -640,4 +661,201 @@ fn an_expression_takes_one_number_and_not_a_column() {
         Err(diags) => diags.iter().map(|d| d.to_string()).collect::<String>(),
     };
     assert!(msg.contains("一串值"), "{msg}");
+}
+
+/// 值位置上可以取一：`pick( 条件, 这一个, 那一个 )`。
+///
+/// 这是"图需要挑一个名字"的唯一写法，也是排序之外图里唯一还缺的东西
+/// （`docs/LESSONS.md` §182）。条件是一条算式，所以 `>`、`&&` 都能写；
+/// 两臂是名字，于是颜色不必先在场景里挑好再当一列交上来。
+#[test]
+fn a_value_can_be_chosen_between_two_names() {
+    let fig = ok("rect (0, 0) (10, 10) fill=pick( 1 < 2, accent, gap );");
+    let Item::Rect { style, .. } = &fig.items[0] else {
+        panic!("第一个图元应该是矩形");
+    };
+    assert_eq!(
+        style.fill,
+        Some(helixsvg::palette::get("accent").expect("a colour"))
+    );
+
+    let fig = ok("rect (0, 0) (10, 10) fill=pick( 2 < 1, accent, gap );");
+    let Item::Rect { style, .. } = &fig.items[0] else {
+        panic!("第一个图元应该是矩形");
+    };
+    assert_eq!(
+        style.fill,
+        Some(helixsvg::palette::get("gap").expect("a colour"))
+    );
+}
+
+/// 两臂里也能有 `$`，所以一条按行取色的语句不必先在场景里摊成两列。
+#[test]
+fn a_chosen_arm_is_spelled_like_any_other_name() {
+    let mut vars = helixsvg::Vars::new();
+    vars.insert(
+        "rows".to_string(),
+        helixsvg::Var::Records(vec![
+            [("n".to_string(), helixsvg::Var::Num(1.0))]
+                .into_iter()
+                .collect(),
+            [("n".to_string(), helixsvg::Var::Num(0.0))]
+                .into_iter()
+                .collect(),
+        ]),
+    );
+    let figure = match helixsvg::compile_with(
+        "rect (0, 0) (10, 10) fill=pick( $rows:n > 0.5, accent, gap );",
+        &vars,
+    ) {
+        Ok(figure) => figure,
+        Err(diags) => panic!(
+            "{}",
+            diags
+                .iter()
+                .map(|d| d.to_string())
+                .collect::<Vec<_>>()
+                .join("\n")
+        ),
+    };
+    let fills: Vec<String> = figure
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Rect { style, .. } => style.fill.map(|c| format!("{c:?}")),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(fills.len(), 2, "one rect per row");
+    assert_ne!(fills[0], fills[1], "the two rows take two colours");
+}
+
+/// 一条 `pick` 里再嵌一条：两个判断就是一个四选一。
+#[test]
+fn a_pick_can_be_an_arm_of_a_pick() {
+    let fig = ok("rect (0, 0) (10, 10) fill=pick( 1, pick( 0, warm, match ), miss );");
+    let Item::Rect { style, .. } = &fig.items[0] else {
+        panic!("第一个图元应该是矩形");
+    };
+    assert_eq!(
+        style.fill,
+        Some(helixsvg::palette::get("match").expect("a colour"))
+    );
+}
+
+/// `pick` 是个名字，不是算式里的函数：参数少一个就报错，报在它自己身上。
+#[test]
+fn a_pick_says_how_many_things_it_needs() {
+    let message = err("rect (0, 0) (10, 10) fill=pick( 1, accent );");
+    assert!(message.contains("三样"), "{message}");
+    // 字符串里那个词还是字：`"pick( … )"` 不会被当成取一。
+    let fig = ok("text (0, 0) \"pick( 1, accent )\" size=12 color=text;");
+    let Item::Text { text, .. } = &fig.items[0] else {
+        panic!("第一个图元应该是字");
+    };
+    assert_eq!(text, "pick( 1, accent )");
+}
+
+/// 两个颜色按量调成一个：`mix( 甲, 乙, 量 )`。
+///
+/// 与场景里 `theme::mix` 同一个式子（sRGB 四通道线性插值，量夹在 0..1），
+/// 出来是 `#rrggbbaa`。这是"一个颜色弱一点"的唯一写法，也是最后一样只写在
+/// Rust 里的算术（`docs/LESSONS.md` §183）。
+#[test]
+fn a_colour_can_be_mixed_from_two() {
+    let fig = ok("rect (0, 0) (10, 10) fill=mix( bg, accent, 0.5 );");
+    let Item::Rect { style, .. } = &fig.items[0] else {
+        panic!("第一个图元应该是矩形");
+    };
+    let bg = helixsvg::palette::get("bg").expect("a colour");
+    let accent = helixsvg::palette::get("accent").expect("a colour");
+    // 混出来的颜色写成 `#rrggbbaa`，所以它回来时是八个位一通道的那个数——
+    // 这是搬图唯一有损的一步（`LESSONS.md` §139），差不超过一档。
+    let near = |got: f32, want: f32| (got - want).abs() <= 1.0 / 255.0;
+    let half = style.fill.expect("a colour");
+    assert!(near(half.r, (bg.r + accent.r) / 2.0), "{}", half.r);
+    assert!(near(half.g, (bg.g + accent.g) / 2.0), "{}", half.g);
+    assert!(near(half.b, (bg.b + accent.b) / 2.0), "{}", half.b);
+    assert_eq!(half.a, 1.0);
+}
+
+/// 量夹在 0..1：`mix(a, b, 2)` 就是 `b`，不是把两个通道推到界外。
+#[test]
+fn a_mix_amount_is_clamped() {
+    let figure = |amount: &str| {
+        let src = format!("rect (0, 0) (10, 10) fill=mix( bg, accent, {amount} );");
+        match compile(&src) {
+            Ok(figure) => match &figure.items[0] {
+                Item::Rect { style, .. } => style.fill,
+                _ => panic!("第一个图元应该是矩形"),
+            },
+            Err(diags) => panic!("{diags:?}"),
+        }
+    };
+    assert_eq!(figure("2"), figure("1"));
+    assert_eq!(figure("-1"), figure("0"));
+}
+
+/// 两臂与量都照常过一遍替换：一条按行取色的语句不必先摊成三列。
+#[test]
+fn a_mix_takes_its_amount_from_the_bag() {
+    let mut vars = helixsvg::Vars::new();
+    vars.insert(
+        "rows".to_string(),
+        helixsvg::Var::Records(vec![
+            [("t".to_string(), helixsvg::Var::Num(0.0))]
+                .into_iter()
+                .collect(),
+            [("t".to_string(), helixsvg::Var::Num(1.0))]
+                .into_iter()
+                .collect(),
+        ]),
+    );
+    let figure = match helixsvg::compile_with(
+        "rect (0, 0) (10, 10) fill=mix( bg, accent, $rows:t );",
+        &vars,
+    ) {
+        Ok(figure) => figure,
+        Err(diags) => panic!(
+            "{}",
+            diags
+                .iter()
+                .map(|d| d.to_string())
+                .collect::<Vec<_>>()
+                .join("\n")
+        ),
+    };
+    let fills: Vec<helixsvg::Rgba> = figure
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Rect { style, .. } => style.fill,
+            _ => None,
+        })
+        .collect();
+    assert_eq!(fills.len(), 2);
+    // 两端就是两个本色，但都过了 `#rrggbbaa` 那一道（一档之内）。
+    let near = |got: helixsvg::Rgba, want: helixsvg::Rgba| {
+        (got.r - want.r).abs() <= 1.0 / 255.0
+            && (got.g - want.g).abs() <= 1.0 / 255.0
+            && (got.b - want.b).abs() <= 1.0 / 255.0
+    };
+    assert!(near(
+        fills[0],
+        helixsvg::palette::get("bg").expect("a colour")
+    ));
+    assert!(near(
+        fills[1],
+        helixsvg::palette::get("accent").expect("a colour")
+    ));
+}
+
+/// 写错一个颜色名要说清楚是甲色还是乙色，缺参数也要说。
+#[test]
+fn a_mix_says_which_ink_it_cannot_read() {
+    let message = err("rect (0, 0) (10, 10) fill=mix( bg, acent, 0.5 );");
+    assert!(message.contains("乙色"), "{message}");
+    assert!(message.contains("accent"), "{message}");
+    let message = err("rect (0, 0) (10, 10) fill=mix( bg, accent );");
+    assert!(message.contains("三个"), "{message}");
 }

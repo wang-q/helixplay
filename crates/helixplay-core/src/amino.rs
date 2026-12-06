@@ -56,6 +56,18 @@ impl SideChain {
             SideChain::Neutral => 5,
         }
     }
+
+    /// The name a copy file gives this class: `side.<key>`.
+    pub fn key(self) -> &'static str {
+        match self {
+            SideChain::Aliphatic => "aliphatic",
+            SideChain::Aromatic => "aromatic",
+            SideChain::Imino => "imino",
+            SideChain::Acidic => "acidic",
+            SideChain::Basic => "basic",
+            SideChain::Neutral => "neutral",
+        }
+    }
 }
 
 /// One amino acid's card: formula, measurements and the two flags.

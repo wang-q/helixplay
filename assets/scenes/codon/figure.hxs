@@ -117,7 +117,7 @@ let key_top = $( $cy + $key_row * $key_rows * 0.5 );
 // from it. Six rows of room: the heading and the five classes.
 let key_at = $( $key_top - $key_row * $i ) for 5;
 
-text ($key_left, $( $key_top - $ui_half * $key_title_size )) $key_title anchor=w size=$key_title_size color=text_dim;
+text ($key_left, $( $key_top - $ui_half * $key_title_size )) $copy:family anchor=w size=$key_title_size color=text_dim;
 rect ($key_left, $( $key_at - $key_swatch / 2 )) ($( $key_left + $key_swatch ), $( $key_at + $key_swatch / 2 )) fill=$key_tint;
 text ($( $key_left + $key_swatch / 2 ), $( $key_at - $ui_half * $key_mark_size )) $key_mark anchor=c size=$key_mark_size color=bg;
 text ($( $key_left + $key_swatch + $key_gap ), $( $key_at - $ui_half * $key_label_size )) $key_label anchor=w size=$key_label_size color=text_secondary;

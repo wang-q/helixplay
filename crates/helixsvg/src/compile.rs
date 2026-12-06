@@ -22,7 +22,7 @@ pub fn compile(src: &str) -> Result<Figure, Vec<Diag>> {
 /// numbers survive it, so a diagnostic still points where the author was
 /// looking.
 pub fn compile_with(src: &str, vars: &vars::Vars) -> Result<Figure, Vec<Diag>> {
-    let src = crate::vars::substitute(src, vars)?;
+    let (src, lets) = crate::vars::substitute_lets(src, vars)?;
     let stmts = parse::parse(&src)?;
     let mut compiler = Compiler::default();
     compiler.collect_names(&stmts, Xf::IDENTITY);
@@ -35,6 +35,7 @@ pub fn compile_with(src: &str, vars: &vars::Vars) -> Result<Figure, Vec<Diag>> {
         names: compiler.names,
         bounds: compiler.bounds.unwrap_or(Bounds::point(P::new(0.0, 0.0))),
         splits: compiler.splits,
+        lets,
     })
 }
 
@@ -63,6 +64,9 @@ pub fn figure_of(items: Vec<Item>) -> Figure {
         names: BTreeMap::new(),
         bounds: bounds.unwrap_or(Bounds::point(P::new(0.0, 0.0))),
         splits: Vec::new(),
+        // Items a caller built itself have no page behind them, so there is
+        // nothing to read back.
+        lets: BTreeMap::new(),
     }
 }
 

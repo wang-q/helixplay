@@ -38,6 +38,14 @@ family.acidic: 酸性
 family.basic: 碱性
 family.stop: 终止
 
+# 色标每个色块里的那个字母：五个字母互不相同，靠它分辨色块（色盲时两种红
+# 会并成一块）。行数与上面五行一一对应，键就是那一行的 `mark.<同一族名>`。
+mark.nonpolar: N
+mark.polar: P
+mark.acidic: A
+mark.basic: B
+mark.stop: X
+
 # 侧链构型六种。
 side.aliphatic: 脂肪族
 side.aromatic: 芳香族
