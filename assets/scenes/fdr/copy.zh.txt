@@ -1,0 +1,66 @@
+# 多重检验 —— 场景文案（中文）
+#
+# 一行一个键：`键: 文本`；`#` 开头是注释，空行忽略。`handout.N` 是讲义的段落，
+# 按编号顺序显示。键必须与 copy.en.txt 一一对应（`cargo test` 会比对）。
+# 改完文案跑一次 `py -3 tools/make_font_subset.py`：内嵌字体是从这里取字的。
+
+name: 多重检验
+subtitle: 一张报告单上有几个是假的
+tagline: 0.05 管的是每一次检验，不是这张单子
+
+handout.1: 上一节问的是一个分数可不可信。一项研究要同时检验两万个基因：即使它们全都真的无差异，各按 0.05 判断也会报出一千个「显著」。0.05 管的是每一次检验，管不了整张报告单。
+handout.2: 两种现成做法都不理想：按 0.05 直接截取，二十个里混入两个假阳性；按 Bonferroni 除以检验数，只保留 2 个，漏掉 6 个真阳性。前者过松，后者过严。
+handout.3: BH 换一个问法：不看每一次，而看收下的这一批里假的至多占几成。把 p 从小到大排，第 k 名跟 k*0.05/20 比，取最后一个越线的名次截断——按此收下，假的比例平均不超过 5%。
+
+# 表格与轴上的固定字：列头、面板抬头、横轴第一格、真假两列的两种写法。
+heading: 二十个检验，按 p 排队
+rank_head: 名次
+test_head: 检验
+p_head: p
+truth_head: 真假
+truth.real: 真
+truth.null: 假
+
+# 样例自己的名字与设问：键是样例的 id（`--example` 用同一个）。
+example.fdr-panel: 八个真变
+example.fdr-null: 什么都没发生
+question.fdr-panel: 二十个基因各查一次——报告单上该写几个？
+question.fdr-null: 这一次一个基因都没变——报告单上会剩下什么？
+
+# 每一幕的一句话：`nar` 是嘴上说的，`strip` / `note` 是屏底那两行。
+# `{question}` 是上面那一问，按样例挑好再嵌进来（句子引用句子）。
+say.ask: nar=nar.ask | strip=strip.ask | note=note.ask | stat=stat.rows
+say.sort: nar=nar.sort | strip=strip.sort | note=note.sort | stat=stat.rows
+say.walk.pass: nar=nar.walk.pass | strip=strip.walk | note=note.walk | stat=stat.rows
+say.walk.over: nar=nar.walk.over | strip=strip.walk | note=note.walk | stat=stat.rows
+say.report: nar=nar.report | strip=strip.report | note=note.report | stat=stat.rows
+
+# 每一幕属于哪个相位：两个走路的分支共用一个相位，它们只差一个判断。
+stage.phase: ask=order | sort=order | walk.pass=test | walk.over=test | report=test
+
+nar.ask: {question}
+nar.sort: 排序不改 p，只改名次：第 1 名 {first_id} 的 p 是 {first_p}，末名 {last_id} 是 {last_p}。
+nar.walk.pass: 第 {rank:0} 名 {id} 的 p 是 {p}，线在这一名是 {cutoff}——过了，收下的还是前 {kept:0} 名。
+nar.walk.over: 第 {rank:0} 名 {id} 的 p 是 {p}，线在这一名是 {cutoff}——没过，收下的还是前 {kept:0} 名。
+nar.report: 三张单子：不校正 {plain_kept:0} 个、平线 {flat_kept:0} 个、斜线 {rising_kept:0} 个；真假两列已经填上。
+
+strip.ask: {count:0} 次检验，{count:0} 个 p——单看任何一个，{rate} 都像个法子
+strip.sort: 按 p 排好：第 1 到第 {count:0} 名，点全部落进一条斜带
+strip.walk: 第 {rank:0} 名：{rank:0} × {rate} / {count:0} = {cutoff}
+strip.report: 不校正 {plain_kept:0} 个（假 {plain_false:0}）· 平线 {flat_kept:0} 个（漏 {flat_missed:0}）· 斜线 {rising_kept:0} 个（漏 {rising_missed:0}）
+
+note.ask: 横轴是 p，从 1e-4 到 1（对数）；两条竖线是现成的门槛，那条斜线是待检验的阈值
+note.sort: 左竖线是 {rate} 除以 {count:0}：一个假的都不许；右竖线是 {rate}：每次查都可能错
+note.walk: 收的是第 1 到第 k 名，一段前缀——不是所有越线的点
+note.report: 三条线是三个问题：每次多容易错 / 一个都不许错 / 单子里假货占几成
+
+# 末句只在报账那一拍出现，按"这一批里有没有真变"分两句。
+closing.some: 斜线收下 {rising_kept:0} 个，全是真变，代价是漏掉 {rising_missed:0} 个；{rate} 那张单子多收 {extra:0} 个，其中 {plain_false:0} 个什么也不是。
+closing.none: 这一次一个基因都没变：{rate} 还是报出 {plain_kept:0} 个，全是假的；两条门槛线一个也不收。
+
+# 右列统计：四行，第一行是列表（`stat.rows`），其余一句一行。
+stat.rows: stat.batch | stat.rate | stat.flat | stat.kept
+stat.batch: 检验 {count:0}
+stat.rate: 每次 {rate}
+stat.flat: 平线 {flat}
+stat.kept: 收下 {kept:0}/{count:0}

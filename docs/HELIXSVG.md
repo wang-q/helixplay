@@ -601,6 +601,35 @@ layer 2;   // 压在柱上的两条规则
 没写 `layer` 的文件只有一层，`layers()` 返回一个切片——语言加这个词之前写的图不受
 影响。
 
+### 2.12 字体的数：五个总是绑好的名字
+
+一张图要把一行字"坐在"一条线上，得知道这个 face 的行心离基线多远；要算一格够不够宽，
+得知道等宽字一个字符多宽。这些是**字体的数**，不是版面的数——而 `helixsvg` 正是带那张
+表的 crate（`font.rs` 读 `assets/fonts/metrics.tsv`，渲染端读的也是它），所以它们**
+在每份图里都绑好了**，不用场景往袋里搬：
+
+| 名字 | 是什么 | em |
+| --- | --- | --- |
+| `$ui_ascent` | UI 字体的 ascent | 1.0 |
+| `$ui_half` | UI 字体行心到基线 | 0.4 |
+| `$mono_ascent` | 等宽字体的 ascent | 0.935 |
+| `$mono_half` | 等宽字体行心到基线 | 0.335 |
+| `$mono_advance` | 等宽字一个字符的宽 | 0.6 |
+
+都是 em，乘上这一句的 `size=` 就是像素：
+
+```text
+let gutter = $( 5 * $mono_advance * $text + 2 * $gap );
+let row_line = $( $top_y - ( $i - 1 ) * $row_gap - $mono_half * $text ) for $count;
+```
+
+`let` 不能用这五个名字（第二次定义报错），这是故意的：**一个度量一处定义**，就在渲染端
+也读的那张表里。别把 `0.335` 抄进文件——换了字体，抄进去的数不会跟着走，`$mono_half` 会。
+
+`face` 与 `size=` 在同一句上时，`valign=middle` 已经是这个位移，不必自己乘；要让两个
+**不同字号**共用一条基线时，才把 `$mono_half * $size` 显式减出来（`fdr` 的二十行、
+`phred` 的右栏就是这样）。
+
 ## 3. IR
 
 编译产物是一棵扁平的图元列表，坐标是**绝对坐标、y 向上**。渲染端与 SVG 写出端都只认它。
@@ -744,13 +773,16 @@ em 作单位、**y 向下、基线在布局空间 `y = height` 处**。那套换
 一个场景的**整张画**，现在是 `helixplay-app/src/scene_figure.rs` 里的**一行登记 + 一个文件**：
 
 ```text
-assets/scenes/evalue/figure.hxs     // 轴、十的每一级、分数行、两个轴名、柱、两条规则
-assets/scenes/spectrum/figure.hxs   // 轴、网格、十倍列编号、轴名、柱、六条旗标
+assets/scenes/evalue/figure.hxs     // 整屏：版面（3:2、居中、沟槽）、轴、十的每一级、分数行、
+                                    //   两个轴名、柱、两条规则、骑在观测竖线上的标签
+assets/scenes/spectrum/figure.hxs   // 轴、网格、十倍列编号、轴名、柱、六条标记
 assets/scenes/phred/figure.hxs      // 两行标签、每一格、格底的短横、四条轨道、四条概率条
 assets/scenes/fst/figure.hxs        // 整屏：图题、频率尺、十二行的条与斜线、游标带、卡、账、页脚
+assets/scenes/fdr/figure.hxs        // 整屏：二十行、对数轴、两条竖门槛、升线、收下的块、下方三行
+assets/scenes/codon/figure.hxs      // 轮盘：六十四个格子按氨基酸分组、四圈轮辐
 ```
 
-四行都在各自的 `assets/scenes/<场景>/` 里；场景的代码在 `src/scene/<场景>.rs`，
+六行都在各自的 `assets/scenes/<场景>/` 里；场景的代码在 `src/scene/<场景>.rs`，
 不搬位置（见 `ARCHITECTURE.md` §4 末"一屏的东西放哪儿"）。
 
 - 场景在 `build` 里调 `scene_figure::draw(ctx, "evalue", &vars, marker, &depths)`，拿回编译
@@ -758,17 +790,22 @@ assets/scenes/fst/figure.hxs        // 整屏：图题、频率尺、十二行�
 - **一层一张 mesh**，`depths` 一层给一个：`evalue` 是 `[0.2, 0.4, 0.6]`（框在柱下、规则在
   柱上），`spectrum` 是 `[0.2, 0.4]`，`phred` 是 `[0.2, 0.4]`（轨道与细线在格与条之下）。文件说"哪些笔画是一伙的"（§2.11），深度是场景的，
   因为谁压在谁上面取决于这一屏还有什么。
-- **数据走序列**（§2.10）：二十八根柱是 `rect $bar_a $bar_b fill=$bar_fill;` 一条语句，
-  场景给两列点、一列颜色名。柱子跟着旋钮变，不是"因为会变所以写进 Rust"——而是
-  `sync` 里数字变了就 `scene_figure::rebind` 重编一次、就地覆盖 mesh（`ink::repaint_of`）。
+- **数据走序列**（§2.10）：柱是 `rect … fill=$bars:fill;` 一条语句，场景给一列记录（每根
+  柱到多高、什么颜色）。柱子跟着旋钮变，不是"因为会变所以写进 Rust"：有逐拍状态的屏在
+  `sync` 里按指纹 `scene_figure::rebind`（`ink::repaint_of`），**没有逐拍状态的屏连这一步都
+  不需要**——`revision` 一变外壳就整个重建、`build` 把文件重编一遍（`evalue`、`spectrum`）。
 - **整张图每拍重编也行**：`fst` 把 `0..timeline_len` 每拍编译一次交给 `scene_reel`（`Still::of`），
   播放只是取第 t 张。没有实体要挪、没有槽位要记，第 t 拍因此不会继承第 t − 1 拍的任何东西。
   代价是每拍的图元要一样多（`Still` 按顺序摆），所以会长的列表仍要换成"零项 = 这条语句
   不存在"的写法（§2.10）。
 - **版面也可以在图里**：`scene_figure::page` 把页的十二个数交给文件（§2.9.1），文件用
-  `let` 把它们化成列与行。`fst` 走的就是这条路——它的 `figure.hxs` 里没有一个来自场景的
-  坐标，场景只交这一拍的事实。其余屏仍是"场景算坐标、文件说画在哪"（§2.9），两种都可以，
-  区别是谁承担那几行算术。
+  `let` 把它们化成列与行。`fst` / `phred` / `fdr` / `evalue` 走的都是这条路——它们的
+  `figure.hxs` 里没有一个来自场景的坐标，场景只交这一拍的事实。其余屏仍是"场景算坐标、
+  文件说画在哪"（§2.9），两种都可以，区别是谁承担那几行算术。
+- **图算不了的只有对数。** 语言没有 `log`（§2.9.1），所以"这根柱到多高"仍由场景交
+  `$log_min` / `$log_span`。**字体不在这张单子上**：`helixsvg` 就是带 `metrics.tsv` 的
+  crate，`$ui_ascent` / `$ui_half` / `$mono_half` / `$mono_advance` 在每份图里都绑好
+  （§2.12），场景一个字体数都不用交。
 - 变量由场景从布局算（§2.9）。文件里读到的不是魔法常数，而是 `$base`、`$gy`、`$bar_a`
   这样的名字——一张图因此既能跟窗口大小走，也能跟语言走（`$axis_name` 是那句话本身）。
 - `scene_figure::compile` **出错就 panic**，消息带 `assets/scenes/evalue/figure.hxs:12:7`：

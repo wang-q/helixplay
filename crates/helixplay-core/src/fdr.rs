@@ -29,18 +29,14 @@ pub struct Test {
 }
 
 /// One batch of tests, in the order they were measured.
+///
+/// Data only: what a batch is called under the title and the question it asks
+/// are prose, and they live in the screen's copy file (`example.<id>` and
+/// `question.<id>`), keyed by this struct's id.
 #[derive(Clone, Copy, Debug)]
 pub struct Example {
     /// Stable id used by `--example`.
     pub id: &'static str,
-    /// Chinese label, shown after the scene name.
-    pub zh: &'static str,
-    /// English label, shown after the scene name.
-    pub en: &'static str,
-    /// The question this screen asks, in Chinese.
-    pub question: &'static str,
-    /// The same question in English.
-    pub question_en: &'static str,
     /// Every test, in measurement order.
     pub tests: &'static [Test],
 }
@@ -263,10 +259,6 @@ pub fn show_p(p: f64) -> String {
 /// picks up its false hits.
 pub const PANEL: Example = Example {
     id: "fdr-panel",
-    zh: "八个真变",
-    en: "eight real",
-    question: "二十个基因各查一次——报告单上该写几个？",
-    question_en: "Twenty genes, one test each - how many belong on the list?",
     tests: &[
         Test {
             id: "G01",
@@ -378,10 +370,6 @@ pub const PANEL: Example = Example {
 /// afford, keeps none.
 pub const NULL: Example = Example {
     id: "fdr-null",
-    zh: "什么都没发生",
-    en: "nothing happened",
-    question: "这一次一个基因都没变——报告单上会剩下什么？",
-    question_en: "Nothing changed this time - what is left on the list?",
     tests: &[
         Test {
             id: "G01",

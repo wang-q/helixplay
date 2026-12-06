@@ -23,7 +23,9 @@
 //! not own the struct). It lives here, one block per specimen type, in the order
 //! the scenes appear in the gallery.
 
-use helixplay_core::{blosum, change, digest, frames, fst, hwe, lambda, phred};
+use helixplay_core::{
+    blosum, change, digest, evalue, fdr, frames, fst, hwe, lambda, phred,
+};
 
 use crate::copy;
 use crate::loc::Lang;
@@ -113,6 +115,46 @@ impl Specimen for digest::DigestExample {
 
     fn en(&self) -> &'static str {
         self.en
+    }
+}
+
+impl Specimen for evalue::Example {
+    fn all() -> &'static [Self] {
+        evalue::EXAMPLES
+    }
+
+    fn id(&self) -> &'static str {
+        self.id
+    }
+
+    /// The copy file's names, like `fst`'s: a search is a query and a library,
+    /// and what it is called under the title is prose.
+    fn zh(&self) -> &'static str {
+        copy::case("evalue", "example", self.id, Lang::Zh)
+    }
+
+    fn en(&self) -> &'static str {
+        copy::case("evalue", "example", self.id, Lang::En)
+    }
+}
+
+impl Specimen for &'static fdr::Example {
+    fn all() -> &'static [Self] {
+        fdr::EXAMPLES
+    }
+
+    fn id(&self) -> &'static str {
+        self.id
+    }
+
+    /// The copy file's names, like `fst`'s and `phred`'s: a batch is twenty
+    /// p-values, and what it is called under the title is prose.
+    fn zh(&self) -> &'static str {
+        copy::case("fdr", "example", self.id, Lang::Zh)
+    }
+
+    fn en(&self) -> &'static str {
+        copy::case("fdr", "example", self.id, Lang::En)
     }
 }
 
@@ -246,6 +288,8 @@ mod tests {
         every_specimen_names_itself::<&'static blosum::Example>(&mut ids);
         every_specimen_names_itself::<change::CoinExample>(&mut ids);
         every_specimen_names_itself::<digest::DigestExample>(&mut ids);
+        every_specimen_names_itself::<evalue::Example>(&mut ids);
+        every_specimen_names_itself::<&'static fdr::Example>(&mut ids);
         every_specimen_names_itself::<frames::FrameExample>(&mut ids);
         every_specimen_names_itself::<&'static fst::Example>(&mut ids);
         every_specimen_names_itself::<hwe::Example>(&mut ids);

@@ -830,9 +830,9 @@ web/                     Trunk 的网页壳（canvas、引导、静态服务器�
 assets/fonts/            内嵌的 Noto Sans SC 子集（等宽的 Fira Mono 来自 Bevy，无单独文件）
 assets/amino-acids/      20 种氨基酸的平面结构式与三维模型（编译时内嵌）
 assets/scenes/           各屏自己的目录：`<场景>/copy.{zh,en}.txt` 文案、讲义与面板的行序
-                        （`edit`、`evalue`、`fst`、`phred`、`spectrum`）、`<场景>/figure.hxs`
-                        画与版面（`codon`、`evalue`、`fst`、`phred`、`spectrum`；形状是图里的
-                        `let`，边上没有 `layout.txt` 这样的第二份）
+                        （`edit`、`evalue`、`fdr`、`fst`、`phred`、`spectrum`）、`<场景>/figure.hxs`
+                        画与版面（`codon`、`evalue`、`fdr`、`fst`、`phred`、`spectrum`；形状是
+                        图里的 `let`，边上没有 `layout.txt` 这样的第二份）
 docs/                    架构、状态、教学正文与文档图
 tools/                   字体子集、网页打包脚本
 ```

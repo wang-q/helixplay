@@ -199,10 +199,12 @@ pub trait Model: Sized + 'static {
         };
         let mut vars = Vars::new();
         Self::facts(story, tick, lang, &mut vars);
-        copy::items(dir, crate::scene_script::part(dir, stage, "stat"))
-            .into_iter()
-            .map(|row| copy::say(dir, row, lang, &vars))
-            .collect()
+        crate::scene_script::stat_rows(
+            dir,
+            crate::scene_script::part(dir, stage, "stat"),
+            lang,
+            &vars,
+        )
     }
 
     /// One line of commentary under the drawing; the stage's `nar=` names it.

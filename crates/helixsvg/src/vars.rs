@@ -159,6 +159,40 @@ pub enum Var {
 /// The values a figure is compiled against, by name.
 pub type Vars = BTreeMap<String, Var>;
 
+/// The font's own numbers, bound in every figure whether the caller says so or
+/// not.
+///
+/// A picture that sets a word on a line has to know how far that face's middle
+/// sits above its baseline, and how wide a monospaced character is. Those are
+/// facts about the font, not about the screen, and this crate is the one that
+/// ships the table ([`crate::font`]) — so they are bound here rather than
+/// carried through the scene's bag. All five are in **em**: multiply by the
+/// size the statement is set at.
+///
+/// ```text
+/// let row_line = $( $top_y - $mono_half * $text ) for $count;
+/// let gutter = $( 5 * $mono_advance * $text + 2 * $gap );
+/// ```
+///
+/// A `let` may not take one of these names ([`bind`] refuses a second
+/// definition), which is the point: one metric, one definition, in the table
+/// the renderer also reads. A caller that binds one of them anyway wins, which
+/// is how a test pins a metric — never how a scene should lay a page out.
+pub fn font_vars() -> Vars {
+    use crate::font::Face;
+    let mut vars = Vars::new();
+    for (name, value) in [
+        ("ui_ascent", Face::Ui.ascent()),
+        ("ui_half", Face::Ui.half()),
+        ("mono_ascent", Face::Mono.ascent()),
+        ("mono_half", Face::Mono.half()),
+        ("mono_advance", Face::Mono.advance('0')),
+    ] {
+        vars.insert(name.to_string(), Var::Num(f64::from(value)));
+    }
+    vars
+}
+
 /// Expands every `$name` in `src`, leaving strings and comments alone.
 ///
 /// Reports every problem it meets rather than stopping at the first: a scene
@@ -167,8 +201,15 @@ pub type Vars = BTreeMap<String, Var>;
 pub fn substitute(src: &str, vars: &Vars) -> Result<String, Vec<Diag>> {
     let mut out = String::with_capacity(src.len() + 64);
     let mut diags = Vec::new();
-    // `let` binds for the rest of the file, on top of what the caller gave.
-    let mut scope = vars.clone();
+    // `let` binds for the rest of the file, on top of what the caller gave —
+    // and the font's numbers sit underneath both, so a picture can set a word
+    // on a line without the scene carrying a metric over. A caller that names
+    // one of them still wins, which is how a test pins it.
+    let mut scope = font_vars();
+    scope.extend(
+        vars.iter()
+            .map(|(name, value)| (name.clone(), value.clone())),
+    );
     for seg in split(src) {
         if begins_with_let(&seg.text) {
             match bind(&seg, &mut scope) {
@@ -1361,6 +1402,30 @@ mod tests {
     fn a_dollar_inside_a_string_is_a_price() {
         let src = "text (0, 0) \"$10\";";
         assert_eq!(substitute(src, &Vars::new()).expect("nothing to bind"), src);
+    }
+
+    /// 字体的数跟着语言来（§2.12）：图不必被交一个度量，也不许自己再定一次。
+    ///
+    /// 这一条守的是"一个度量一处定义"——`0.335` 抄进文件时，换字体不会跟着走；而
+    /// `$mono_half` 读的是渲染端也读的那张表。
+    #[test]
+    fn the_fonts_numbers_come_with_the_language() {
+        let src = "text (0, $( $mono_half * 12 )) \"x\" mono;";
+        let out = substitute(src, &Vars::new()).expect("the metric is bound");
+        assert_eq!(out, "text (0, 4.02) \"x\" mono;");
+
+        let shadow = substitute("let mono_half = 0.335;", &Vars::new())
+            .expect_err("not the file's");
+        assert!(
+            shadow[0].msg.contains("前面已经定过一次"),
+            "{}",
+            shadow[0].msg
+        );
+
+        // 场景可以顶掉一个——这是测试钉住一个度量的方式，也是唯一的正经理由。
+        let pinned =
+            substitute(src, &vars(&[("mono_half", Var::Num(1.0))])).expect("bound");
+        assert_eq!(pinned, "text (0, 12) \"x\" mono;");
     }
 
     #[test]

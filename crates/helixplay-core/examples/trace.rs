@@ -1204,10 +1204,8 @@ fn examples() {
     for entry in EVALUE_EXAMPLES {
         let tail = Tail::build(entry.params);
         println!(
-            "  {:<12} {} / {:<26} score {:.0}, E {:.2e}, needs {}",
+            "  {:<12} score {:.0}, E {:.2e}, needs {}",
             entry.id,
-            entry.zh,
-            entry.en,
             tail.score(),
             tail.observed(),
             tail.needed()
@@ -1520,10 +1518,8 @@ fn examples() {
     for entry in FDR_EXAMPLES {
         let trace = fdr_trace(entry);
         println!(
-            "  {:<12} {} / {}  {} tests, {} real, line keeps {} from {}",
+            "  {:<12} {} tests, {} real, line keeps {} from {}",
             entry.id,
-            entry.zh,
-            entry.en,
             entry.count(),
             entry.real(),
             trace.verdict(FdrRule::Benjamini).kept,
@@ -3705,9 +3701,7 @@ fn print_blosum(entry: &'static helixplay_core::blosum::Example, steps: bool) {
     let trace = blosum_trace(entry);
     let last = trace.step(trace.timeline_len() - 1);
     let counts = last.counts;
-    println!("example   {}  {}", entry.id, entry.en);
-    println!("question  {}", entry.question);
-    println!("          {}", entry.question_en);
+    println!("example   {}", entry.id);
     println!();
     println!(
         "block     {} rows, {} columns",
@@ -3815,9 +3809,7 @@ fn print_blosum(entry: &'static helixplay_core::blosum::Example, steps: bool) {
 fn print_automaton(entry: &'static helixplay_core::automaton::Example, steps: bool) {
     let trace = automaton_trace(entry);
     let last = trace.timeline_len() - 1;
-    println!("example   {}  {}", entry.id, entry.en);
-    println!("question  {}", entry.question);
-    println!("          {}", entry.question_en);
+    println!("example   {}", entry.id);
     println!();
     println!("text      {} bases  {}", trace.text().len(), entry.text);
     println!("patterns  {}", entry.patterns.len());
@@ -3912,9 +3904,7 @@ fn print_automaton(entry: &'static helixplay_core::automaton::Example, steps: bo
 fn print_profile(entry: &'static helixplay_core::profile::Example, steps: bool) {
     let trace = profile_trace(entry);
     let last = trace.step(trace.timeline_len() - 1);
-    println!("example   {}  {}", entry.id, entry.en);
-    println!("question  {}", entry.question);
-    println!("          {}", entry.question_en);
+    println!("example   {}", entry.id);
     println!();
     println!(
         "block     {} rows, {} columns",
@@ -4001,9 +3991,7 @@ fn price_as_bits(hundredths: i32) -> String {
 /// measurement, and this one has to say what a batch of them can support.
 fn print_fdr(entry: &'static helixplay_core::fdr::Example, steps: bool) {
     let trace = fdr_trace(entry);
-    println!("example   {}  {}", entry.id, entry.en);
-    println!("question  {}", entry.question);
-    println!("          {}", entry.question_en);
+    println!("example   {}", entry.id);
     println!();
     println!(
         "batch     {} tests, {} of them real (alpha {}, flat cutoff {})",
@@ -4069,9 +4057,7 @@ fn print_fdr(entry: &'static helixplay_core::fdr::Example, steps: bool) {
 fn print_cover(entry: &'static helixplay_core::cover::Example, steps: bool) {
     let trace = cover_trace(entry);
     let last = trace.step(trace.timeline_len() - 1);
-    println!("example   {}  {}", entry.id, entry.en);
-    println!("question  {}", entry.question);
-    println!("          {}", entry.question_en);
+    println!("example   {}", entry.id);
     println!();
     println!(
         "genome    {} bases, reads of {}, {} reads, depth {:.2}",
@@ -4148,9 +4134,7 @@ fn print_cover(entry: &'static helixplay_core::cover::Example, steps: bool) {
 /// ratios that come out of the totals.
 fn print_dnds(entry: &'static helixplay_core::dnds::Example, steps: bool) {
     let trace = dnds_trace(entry);
-    println!("example   {}  {}", entry.id, entry.en);
-    println!("question  {}", entry.question);
-    println!("          {}", entry.question_en);
+    println!("example   {}", entry.id);
     println!();
     println!("reference {}", entry.reference.join(" "));
     println!("variant   {}", entry.variant.join(" "));
@@ -4481,9 +4465,7 @@ fn print_likelihood(entry: &'static helixplay_core::likelihood::Example, steps: 
 fn print_permutation(entry: &'static helixplay_core::permutation::Example, steps: bool) {
     let trace = permutation_trace(entry);
     let last = trace.timeline_len() - 1;
-    println!("example   {}  {}", entry.id, entry.en);
-    println!("question  {}", entry.question);
-    println!("          {}", entry.question_en);
+    println!("example   {}", entry.id);
     println!();
     let half = PERMUTATION_GROUP;
     println!(
@@ -4556,9 +4538,7 @@ fn print_permutation(entry: &'static helixplay_core::permutation::Example, steps
 fn print_hwe(entry: &'static helixplay_core::hwe::Example, steps: bool) {
     let trace = hwe_trace(entry);
     let last = trace.timeline_len() - 1;
-    println!("example   {}  {}", entry.id, entry.en);
-    println!("question  {}", entry.question);
-    println!("          {}", entry.question_en);
+    println!("example   {}", entry.id);
     println!();
     println!(
         "          {:<14} {:>5} {:>5} {:>5}  {:>5} {:>5} {:>7}",
@@ -4748,9 +4728,7 @@ fn print_ld(entry: &'static helixplay_core::ld::Example, steps: bool) {
 fn print_lambda(entry: &'static helixplay_core::lambda::Example, steps: bool) {
     let trace = lambda_trace(entry);
     let last = trace.timeline_len() - 1;
-    println!("example   {}  {}", entry.id, entry.en);
-    println!("question  {}", entry.question);
-    println!("          {}", entry.question_en);
+    println!("example   {}", entry.id);
     println!();
     print!("          ");
     for letter in LAMBDA_LETTERS {
@@ -4821,9 +4799,7 @@ fn print_lambda(entry: &'static helixplay_core::lambda::Example, steps: bool) {
 /// map that makes the third one agree with the second.
 fn print_linkage(entry: &'static helixplay_core::linkage::Example, steps: bool) {
     let trace = linkage_trace(entry);
-    println!("example   {}  {}", entry.id, entry.en);
-    println!("question  {}", entry.question);
-    println!("          {}", entry.question_en);
+    println!("example   {}", entry.id);
     println!();
     println!("          {:<6} {:>6} {:>7}", "class", "count", "share");
     for (index, name) in ["parental", "left", "right", "both"].iter().enumerate() {
@@ -4908,9 +4884,7 @@ fn print_linkage(entry: &'static helixplay_core::linkage::Example, steps: bool) 
 fn print_dispersion(entry: &'static helixplay_core::dispersion::Example, steps: bool) {
     let trace = dispersion_trace(entry);
     let phi = trace.phi();
-    println!("example   {}  {}", entry.id, entry.en);
-    println!("question  {}", entry.question);
-    println!("          {}", entry.question_en);
+    println!("example   {}", entry.id);
     println!();
     println!(
         "          {:<4} {:>9} {:>9} {:>6} {:>7} {:>7} {:>7}",

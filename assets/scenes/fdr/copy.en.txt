@@ -1,0 +1,69 @@
+# Multiple testing -- scene copy (English)
+#
+# One key per line: `key: text`; `#` starts a comment, blank lines are ignored.
+# `handout.N` is a paragraph of the handout, shown in numeric order. The two
+# files must carry the same keys (`cargo test` compares the sets).
+# Rerun `py -3 tools/make_font_subset.py` after editing: the font is cut here.
+
+name: Multiple testing
+subtitle: how much of a list is wrong
+tagline: five percent is a promise per test, not per list
+
+handout.1: The last section asked whether one score is trustworthy. A study tests twenty thousand genes: even if none of them differ, judging each at 0.05 reports a thousand. 0.05 governs each test, not the whole report.
+handout.2: Both ready-made answers fall short: cutting at 0.05 keeps two false positives among twenty, while dividing by the test count keeps 2 and loses 6 true ones. One is too loose, the other too strict.
+handout.3: BH asks a different question: not about each test, but about the share of false ones among those accepted. Sort the p values; compare the k-th with k*0.05/20; cut after the last rank above the line. What is kept then holds false findings at 5% on average.
+
+# Fixed words on the table and the axis.
+heading: twenty tests, queued by p
+rank_head: rank
+test_head: test
+p_head: p
+truth_head: truth
+truth.real: real
+truth.null: null
+
+# The specimen's own name and question: keyed by its id (`--example` uses the
+# same word).
+example.fdr-panel: eight real
+example.fdr-null: nothing happened
+question.fdr-panel: Twenty genes, one test each - how many belong on the list?
+question.fdr-null: Nothing changed this time - what is left on the list?
+
+# One line per act: `nar` is what is said, `strip` / `note` are the two lines at
+# the foot of the screen. `{question}` is the question above, picked for the
+# specimen and quoted whole (a sentence quoting a sentence).
+say.ask: nar=nar.ask | strip=strip.ask | note=note.ask | stat=stat.rows
+say.sort: nar=nar.sort | strip=strip.sort | note=note.sort | stat=stat.rows
+say.walk.pass: nar=nar.walk.pass | strip=strip.walk | note=note.walk | stat=stat.rows
+say.walk.over: nar=nar.walk.over | strip=strip.walk | note=note.walk | stat=stat.rows
+say.report: nar=nar.report | strip=strip.report | note=note.report | stat=stat.rows
+
+# Which phase each act belongs to: the two walk branches share one.
+stage.phase: ask=order | sort=order | walk.pass=test | walk.over=test | report=test
+
+nar.ask: {question}
+nar.sort: sorting changes no p, only the rank: {first_id} leads with {first_p}, {last_id} ends at {last_p}.
+nar.walk.pass: rank {rank:0} {id} holds {p}, the line sits at {cutoff} - under, so the top {kept:0} stay.
+nar.walk.over: rank {rank:0} {id} holds {p}, the line sits at {cutoff} - over, so the top {kept:0} stay.
+nar.report: three lists: {plain_kept:0} plain, {flat_kept:0} under the flat line, {rising_kept:0} under the rising one; the truth column is filled in.
+
+strip.ask: {count:0} tests, {count:0} p-values - one at a time, {rate} looks reasonable
+strip.sort: sorted by p: ranks 1 to {count:0}, the dots fall in a rising band
+strip.walk: rank {rank:0}: {rank:0} × {rate} / {count:0} = {cutoff}
+strip.report: plain {plain_kept:0} ({plain_false:0} false) · flat {flat_kept:0} ({flat_missed:0} missed) · rising {rising_kept:0} ({rising_missed:0} missed)
+
+note.ask: the axis is p, 1e-4 to 1, on a log scale; the two dotted verticals are the rules already on the shelf, the rising line is the threshold being tried
+note.sort: the left vertical is {rate} over {count:0} - no false hit at all; the right one is {rate} - every test may be wrong
+note.walk: what is kept is the top k rows, a prefix - not every dot left of the line
+note.report: three lines, three questions: how often one test errs, whether any may err, what share of the list errs
+
+# The last line appears only on the accounting tick, and says one of two things.
+closing.some: the rising line keeps {rising_kept:0}, all real, at the price of {rising_missed:0} left out; the {rate} list has {extra:0} more, {plain_false:0} of them nothing at all.
+closing.none: nothing changed this time: {rate} still hands back {plain_kept:0}, all of them false; the two lines keep none.
+
+# The statistics panel: four rows, the first is the list (`stat.rows`).
+stat.rows: stat.batch | stat.rate | stat.flat | stat.kept
+stat.batch: tests {count:0}
+stat.rate: per test {rate}
+stat.flat: flat {flat}
+stat.kept: kept {kept:0}/{count:0}

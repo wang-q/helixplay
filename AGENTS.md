@@ -62,19 +62,21 @@
   参数开关和绘制（布局 + `render` + `sync`）。中英文案作为 `Phrase` 常量写在用它的函数旁边。
   **例外是已经搬出来的场景**：文案与讲义在两份 `copy.*.txt` 里，
   场景只用 `Phrase::asset(dir, key)` 点名字（样例：`edit`、`evalue`、`fst`、`phred`、
-  `spectrum`，都在 `assets/scenes/<scene>/`）；**句子也在这两份文件里**——文本带
+  `spectrum`、`fdr`，都在 `assets/scenes/<scene>/`）；**句子也在这两份文件里**——文本带
   `{name}` / `{name:2}` / `{name:0}` 洞，场景每拍交**一袋数**（`Var::Num`，`f64`，不预先格式
   化成串），**句子以模板进 `Vars`、由图在编译这一拍填洞**（样例：`fst` 的条带算式、图注、
   收尾句）；说出来的行（旁白、统计面板）走 `copy::say(dir, key, lang, &vars)`，与图共用同一个
   填洞函数与同一种数字写法；
   画在 `figure.hxs` 里，场景只在 `build` 里给一份 `Vars`、调 `scene_figure::draw`；一屏若没有
-  逐拍状态（`spectrum`：滑块一拨就重建），连 `sync` 都不必有；还留着 `sync` 的屏在数字变了时
-  调 `scene_figure::rebind`（同一份新图，样例：`evalue` 三层）；
-  **走胶片的屏没有 `sync`**，每拍整张 `Still` 重画（样例：`change`、`fst`、`phred`）；字都不进
+  逐拍状态（`spectrum`、`evalue`：滑块一拨 `revision` 加一、外壳整个重建），连 `sync` 都不必
+  有；还留着 `sync` 的屏在数字变了时调 `scene_figure::rebind`（同一份新图，样例：`codon`）；
+  **走胶片的屏没有 `sync`**，每拍整张 `Still` 重画（样例：`change`、`fst`、`phred`、`fdr`）；字都不进
   mesh，走 `scene_reel` 的 `Still` 或场景的 `Text2d`；
-  **形状进图**：一格多宽、列距、行距、图内字号都写成 `figure.hxs` 的 `let`，场景只交行数、
-  列数与每行每列的数据，不交一个坐标（样例：`fst`、`phred`）。搬不搬是一个场景一次的决定，
-  不是"顺手"：搬了就有五条要守——两份文案的键必须一一对应，改完必须重跑字体子集，
+  **形状进图**：一格多宽、列距、行距、图内字号、整块的宽高比与居中，都写成 `figure.hxs` 的
+  `let`，场景只交行数、列数、每行每列的数据与**对数轴的两端**，不交一个坐标（样例：
+  `fst`、`phred`、`evalue`）。字体的数也不交：`$ui_ascent` / `$mono_half` / `$mono_advance`
+  由 `helixsvg` 在每份图里绑好（它带着 `metrics.tsv`，HELIXSVG §2.12），`let` 不许重新定义；
+  搬不搬是一个场景一次的决定，不是"顺手"：搬了就有五条要守——两份文案的键必须一一对应，改完必须重跑字体子集，
   **图里只留算数之外的东西**（数字走 `Vars`/序列，深度走 `layer`，判据见 `LESSONS.md` §137–§140），
   **（`draw` 路径）一条 `text` 语句的条数不能随拍变**（按"第 n 条"找实体；会长的列表
   留在场景），

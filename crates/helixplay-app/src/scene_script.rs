@@ -8,7 +8,7 @@
 //! it. What stays in a screen is what only it knows: which stage a tick is in,
 //! what the run's numbers came to, and the lists its figure repeats over.
 
-use helixsvg::{Record, Var};
+use helixsvg::{Record, Var, Vars};
 
 use crate::copy;
 use crate::loc::Lang;
@@ -67,5 +67,20 @@ pub fn say_row(dir: &str, stage: &str, lang: Lang) -> Record {
                 Var::Text(sentence(dir, key, lang).to_owned()),
             )
         })
+        .collect()
+}
+
+/// The rows of a screen's statistics panel, filled, in the order its file lists
+/// them.
+///
+/// `stat.rows: stat.reads.line | stat.depth.line` is the whole declaration: the
+/// line names the keys, each key is a sentence with its numbers as holes, and
+/// this reads one row per key from the bag the screen already built. A screen
+/// with no stages (`evalue`) asks for its panel the same way a scripted one
+/// does, so the panel is not a thing a screen can get subtly wrong.
+pub fn stat_rows(dir: &str, key: &str, lang: Lang, vars: &Vars) -> Vec<String> {
+    copy::items(dir, key)
+        .into_iter()
+        .map(|row| copy::say(dir, row, lang, vars))
         .collect()
 }

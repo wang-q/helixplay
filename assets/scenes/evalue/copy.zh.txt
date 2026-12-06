@@ -3,6 +3,9 @@
 # 一行一个键：`键: 文本`；`#` 开头是注释，空行忽略。`handout.N` 是讲义的段落，
 # 按编号顺序显示。键必须与 copy.en.txt 一一对应（`cargo test` 会比对）。
 # 改完文案跑一次 `py -3 tools/make_font_subset.py`：内嵌字体是从这里取字的。
+#
+# 图里的句子带洞（`{score:0}`），洞由图的同一袋数填（`vars::interpolate`）；
+# 面板四行在 `stat.rows` 里按顺序列出，其余一句一行。
 
 name: 比对显著性
 subtitle: E 值 · 库越大越不算数
@@ -13,14 +16,28 @@ handout.2: 两种简便的比较都不正确：比原始分，60 永远高于 30
 handout.3: E = K*m*n*e^(-lambda*S)。m*n 为搜索空间，lambda 与 K 由打分系统决定。E 表示偶然也能达到该分数的期望次数，小于千分之一方可作为证据。
 handout.4: 拖动库大小：一百万碱基时门槛 20 分，一万亿时 30 分。灰柱为偶然可达到的分数段，蓝柱为不可达到的部分；灰色覆盖蓝色之处，该分数不再构成证据。
 
-query: 查询
-score: 分数
-cut: 门槛
-axis_y: 偶然命中（对数）
+# 图里的三个名字与两句话。观测那句跟着分数走，所以数是洞。
 axis_x: 分数
-observed: 观测
-threshold: 显著线
+axis_y: 偶然命中（对数）
+observed.line: 观测 {score:0}
+cut.label: 显著线 {cut}
+
+# 旋钮的名字。库大小不在读数里印第二遍——它就在旋钮上。
 library: 库大小
-short: 还差
-over: 过线
-exact: 正好压线
+
+# 右列四行，顺序就是 `stat.rows`。
+stat.rows: stat.query | stat.score | stat.hits | stat.cut
+stat.query: 查询 {query:0} bp
+stat.score: 分数 {score:0}
+stat.hits: E {hits}
+stat.cut: 门槛 {points}
+
+# 旁白：一句话，判决是句子里的一个洞（`verdict.*` 再填一次 `{gap}`：离门槛几分）。
+nar.line: {size} 的库里，{score:0} 分等于 {hits} 次偶然命中，{verdict}；库大十倍，这个数就大十倍
+verdict.short: 还差 {gap}
+verdict.over: 过线 {gap}
+verdict.exact: 正好压线
+
+# 样例名：键是 `--example` 的 id。
+example.patch-60: 60 bp · 85% 一致
+example.perfect-20: 20 bp · 全对

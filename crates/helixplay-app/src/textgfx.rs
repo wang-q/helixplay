@@ -44,31 +44,32 @@ pub enum Face {
 }
 
 impl Face {
+    /// The figure crate's face for this one.
+    ///
+    /// One table answers for both halves — the app draws with the subset, and
+    /// the SVG preview asks for the family it was cut from — so a run measured
+    /// here and the same run measured by `helixsvg` cannot disagree. This is
+    /// the whole of the app's opinion about a face's numbers.
+    fn measured(self) -> helixsvg::font::Face {
+        match self {
+            Face::Ui => helixsvg::font::Face::Ui,
+            Face::Mono => helixsvg::font::Face::Mono,
+        }
+    }
+
     /// Ascent above the baseline, in em.
     fn ascent(self) -> f32 {
-        match self {
-            Face::Ui => helixsvg::font::ascent(),
-            // `hhea` of the Fira Mono subset Bevy bundles: 935 / 265 / 1000.
-            Face::Mono => 0.935,
-        }
+        self.measured().ascent()
     }
 
     /// Descent below the baseline, in em.
     fn descent(self) -> f32 {
-        match self {
-            Face::Ui => helixsvg::font::descent(),
-            Face::Mono => 0.265,
-        }
+        self.measured().descent()
     }
 
     /// Advance width of one character, in em.
     fn advance(self, ch: char) -> f32 {
-        match self {
-            Face::Ui => helixsvg::font::advance(ch),
-            // Every character in the subset is 600 units wide, which is what
-            // makes a mono column of numbers line up without any measuring.
-            Face::Mono => 0.6,
-        }
+        self.measured().advance(ch)
     }
 
     /// The handle the store holds for this face.
@@ -85,6 +86,17 @@ pub fn baseline(face: Face, size: f32) -> f32 {
     (face.ascent() + (LINE_HEIGHT - face.ascent() - face.descent()) * 0.5) * size
 }
 
+/// Half the drop from a run's ascent to its descent, in pixels.
+///
+/// The midpoint of a run's box sits this far above its baseline, so a label
+/// centred on a row is this far off the row's line. A figure that centres a
+/// word on a line does the arithmetic from `$ui_half` / `$mono_half`; this is
+/// the same number for the screens that still place a `Text2d` by hand, and it
+/// comes from the same table ([`helixsvg::font::Face::half`]).
+pub fn half(face: Face, size: f32) -> f32 {
+    face.measured().half() * size
+}
+
 /// Baseline of a run whose box is centred on `middle`.
 ///
 /// The box reaches `ascent` above the baseline and `descent` below it, so the
@@ -92,7 +104,7 @@ pub fn baseline(face: Face, size: f32) -> f32 {
 /// label and a smaller value share a line: give both the same baseline instead
 /// of the same centre and the row stops wobbling.
 pub fn baseline_of_middle(middle: f32, face: Face, size: f32) -> f32 {
-    middle - (face.ascent() - face.descent()) * 0.5 * size
+    middle - half(face, size)
 }
 
 /// Width of a run, in logical pixels: the sum of advances, no kerning.

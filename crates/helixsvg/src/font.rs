@@ -167,10 +167,25 @@ impl Face {
 
     /// How wide `text` is at `size`, in logical pixels.
     pub fn width(self, text: &str, size: f32) -> f32 {
+        text.chars().map(|ch| self.advance(ch)).sum::<f32>() * size
+    }
+
+    /// Advance of one character, in em.
+    pub fn advance(self, ch: char) -> f32 {
         match self {
-            Face::Ui => text.chars().map(advance).sum::<f32>() * size,
-            Face::Mono => text.chars().count() as f32 * Self::MONO_ADVANCE * size,
+            Face::Ui => advance(ch),
+            Face::Mono => Self::MONO_ADVANCE,
         }
+    }
+
+    /// Half the drop from the ascent to the descent, in em.
+    ///
+    /// How far the middle of a line sits above its baseline — the one number a
+    /// drawing needs to put a word's centre on a line rather than guessing.
+    /// `valign=middle` is this shift, and a figure that centres two runs of
+    /// different sizes on one line asks for the number instead.
+    pub fn half(self) -> f32 {
+        (self.ascent() - self.descent()) * 0.5
     }
 
     /// Distance from the baseline up to the top of the line, in em.

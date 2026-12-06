@@ -898,7 +898,7 @@ impl VAlign {
     fn shift(self, face: Face, size: f32) -> f32 {
         match self {
             VAlign::Base => 0.0,
-            VAlign::Middle => -(face.ascent() - face.descent()) * 0.5 * size,
+            VAlign::Middle => -face.half() * size,
             VAlign::Top => -face.ascent() * size,
             VAlign::Bottom => face.descent() * size,
         }

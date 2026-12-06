@@ -106,10 +106,6 @@ pub struct Tail {
 pub struct Example {
     /// Stable identifier for `--example`.
     pub id: &'static str,
-    /// Chinese name for the picker.
-    pub zh: &'static str,
-    /// English name for the picker.
-    pub en: &'static str,
     /// The search itself.
     pub params: Params,
 }
@@ -125,8 +121,6 @@ pub struct Example {
 pub static EXAMPLES: &[Example] = &[
     Example {
         id: "patch-60",
-        zh: "60 bp · 85% 一致",
-        en: "60 bp at 85%",
         params: Params {
             query: 300,
             database: 3.0e9,
@@ -137,8 +131,6 @@ pub static EXAMPLES: &[Example] = &[
     },
     Example {
         id: "perfect-20",
-        zh: "20 bp · 全对",
-        en: "20 bp, all matching",
         params: Params {
             query: 300,
             database: 3.0e9,

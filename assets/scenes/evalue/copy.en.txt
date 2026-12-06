@@ -5,6 +5,10 @@
 # The keys must match copy.zh.txt one for one (a test compares them).
 # After editing, run `py -3 tools/make_font_subset.py`: the embedded font is
 # cut down to the characters used here.
+#
+# Sentences in the figure carry holes (`{score:0}`); the drawing fills them from
+# the same bag it draws from (`vars::interpolate`). The panel's four rows are
+# listed in order by `stat.rows`; every other line is one key.
 
 name: Alignment significance
 subtitle: E value · a bigger library says less
@@ -15,14 +19,31 @@ handout.2: Two convenient comparisons both fail: by raw score, 60 always beats 3
 handout.3: E = K*m*n*e^(-lambda*S). m*n is the search space, and lambda and K are fixed by the scoring system. E is the expected number of chance hits at that score; below one in a thousand it counts as evidence.
 handout.4: Drag the library size: a million bases put the cut at 20, a trillion at 30. Grey bars are scores chance can reach, blue bars the rest; where grey swallows blue, the score is no longer evidence.
 
-query: query
-score: score
-cut: cut
-axis_y: chance hits (log)
+# The figure's three names and two sentences. The marker's line follows the
+# score, so the score is a hole.
 axis_x: score
-observed: yours
-threshold: the cut
+axis_y: chance hits (log)
+observed.line: yours {score:0}
+cut.label: the cut {cut}
+
+# The dial's name. The library is not printed a second time among the readings:
+# it is already written on the dial.
 library: library
-short: short by
-over: over by
-exact: right on the line
+
+# The panel's four rows, in the order `stat.rows` lists them.
+stat.rows: stat.query | stat.score | stat.hits | stat.cut
+stat.query: query {query:0} bp
+stat.score: score {score:0}
+stat.hits: E {hits}
+stat.cut: cut {points}
+
+# The spoken line: one sentence, and the verdict is a hole in it filled by
+# `verdict.*`, which fills `{gap}` — how many points short or over.
+nar.line: In a {size} library, {score:0} points turn up {hits} times by chance, {verdict}; ten times the library, ten times that
+verdict.short: short by {gap}
+verdict.over: over by {gap}
+verdict.exact: right on the line
+
+# Specimen names: the key is the `--example` id.
+example.patch-60: 60 bp at 85%
+example.perfect-20: 20 bp, all matching

@@ -10,36 +10,52 @@
 //! line is the flat Bonferroni cutoff, at rank `m` it is alpha itself, and the
 //! two flat rules the reader already knows are its two ends.
 //!
-//! Twenty rows, one dot each on a log axis, two dotted verticals and one rising
-//! line. Only the report fills in the truth column: printing it earlier would
-//! answer the question before the reader has asked it.
-
-use std::any::Any;
+//! The picture — the twenty rows, the log axis under them, the two flat
+//! cutoffs, the rising line, the block that marks the rows the list keeps, and
+//! the three lines at the foot — is `assets/scenes/fdr/figure.hxs`, whole. The
+//! file places its own rows out of the page's slots, so nothing here hands over
+//! a coordinate: what leaves this file is the batch (which test sits at which
+//! rank, where its p lands on the axis, what ink the row is drawn in) and the
+//! run's own arithmetic.
+//!
+//! Two pieces of arithmetic stay, and both are arithmetic rather than layout:
+//! the **log scale** (the language has no logarithm, so a p travels as a
+//! fraction of the axis) and the **sort** (which test is at rank `k` before and
+//! after ordering). The words are the same directory's `copy.*.txt`, and so is
+//! the script: which sentence a tick says is a stage name (`say.<stage>`), and
+//! the two middle stages differ in one judgement — whether the rank under the
+//! line passed — which the file cannot make and a sentence cannot spell.
 
 use bevy::prelude::*;
-use helixplay_core::fdr::{self, ALPHA, Example, Rule, Stage};
-use helixsvg::Anchor;
+use helixplay_core::fdr::{self, ALPHA, Rule, Stage};
+use helixsvg::{Record, Var, Vars};
 
-use crate::cli::Options;
+use crate::copy;
+use crate::ink;
 use crate::layout::{Frame, Template};
-use crate::loc::{Lang, Loc, Phrase};
-use crate::playback::Playback;
-use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
-use crate::textgfx::{self, Face, Run};
-use crate::theme;
+use crate::loc::{Lang, Phrase};
+use crate::scene::{Category, Meta, Scene, ViewMarker};
+use crate::scene_figure;
+use crate::scene_story::{Model, Story};
+use crate::theme::{self, TEXT, TEXT_DIM, TEXT_SECONDARY};
 
 /// The list, its axis and the answer column are one picture, so one template.
 const PAGE: Template = Template::FigureCaption;
 
+/// Where this screen's words and its drawing live.
+const DIR: &str = "fdr";
+
+/// Left edge of the log axis, as a power of ten. The figure prints the decades.
+const LOG_MIN: f64 = -4.0;
+/// Right edge of the log axis, as a power of ten.
+const LOG_MAX: f64 = 0.0;
+
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
     scene: Scene::Fdr,
-    name: Phrase::new("多重检验", "Multiple testing"),
-    subtitle: Phrase::new("一张报告单上有几个是假的", "how much of a list is wrong"),
-    tagline: Phrase::new(
-        "0.05 管的是每一次检验，不是这张单子",
-        "five percent is a promise per test, not per list",
-    ),
+    name: Phrase::asset(DIR, "name"),
+    subtitle: Phrase::asset(DIR, "subtitle"),
+    tagline: Phrase::asset(DIR, "tagline"),
     template: PAGE,
     category: Category::Probability,
     aliases: &[
@@ -51,174 +67,76 @@ pub static META: Meta = Meta {
         "pvalue",
         "p-values",
     ],
-    handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
+    handout: &[],
 };
 
-/// Left edge of the log axis, as a power of ten.
-const LOG_MIN: f64 = -4.0;
-/// Right edge of the log axis, as a power of ten.
-const LOG_MAX: f64 = 0.0;
+/// What this screen offers and how it says it.
+///
+/// The walk — which batch is open, its run, the rebuild after a switch — belongs
+/// to [`Story`]; this type holds what is `fdr`'s own: the numbers each tick's
+/// sentences and marks talk about.
+pub struct Fdr;
 
-/// Column headings over the rows.
-const RANK_HEAD: Phrase = Phrase::new("名次", "rank");
-const TEST_HEAD: Phrase = Phrase::new("检验", "test");
-const P_HEAD: Phrase = Phrase::new("p", "p");
-const TRUTH_HEAD: Phrase = Phrase::new("真假", "truth");
+/// The open specimen and its run.
+pub type State = Story<Fdr>;
 
-/// Statistics panel labels.
-const BATCH: Phrase = Phrase::new("检验", "tests");
-const RATE: Phrase = Phrase::new("每次", "per test");
-const FLAT: Phrase = Phrase::new("平线", "flat");
-const KEPT: Phrase = Phrase::new("收下", "kept");
+impl Model for Fdr {
+    type Trace = fdr::Trace;
+    type Example = &'static fdr::Example;
+    type Plan = Frame;
 
-const HANDOUT_1: Phrase = Phrase::new(
-    "上一节问的是一个分数可不可信。一项研究要同时检验两万个基因：即使它们全都真的无差异，各按 0.05 判断也会报出一千个「显著」。0.05 管的是每一次检验，管不了整张报告单。",
-    "The last section asked whether one score is trustworthy. A study tests twenty thousand genes: even if none of them differ, judging each at 0.05 reports a thousand. 0.05 governs each test, not the whole report.",
-);
-const HANDOUT_2: Phrase = Phrase::new(
-    "两种现成做法都不理想：按 0.05 直接截取，二十个里混入两个假阳性；按 Bonferroni 除以检验数，只保留 2 个，漏掉 6 个真阳性。前者过松，后者过严。",
-    "Both ready-made answers fall short: cutting at 0.05 keeps two false positives among twenty, while dividing by the test count keeps 2 and loses 6 true ones. One is too loose, the other too strict.",
-);
-const HANDOUT_3: Phrase = Phrase::new(
-    "BH 换一个问法：不看每一次，而看收下的这一批里假的至多占几成。把 p 从小到大排，第 k 名跟 k*0.05/20 比，取最后一个越线的名次截断——按此收下，假的比例平均不超过 5%。",
-    "BH asks a different question: not about each test, but about the share of false ones among those accepted. Sort the p values; compare the k-th with k*0.05/20; cut after the last rank above the line. What is kept then holds false findings at 5% on average.",
-);
+    const SCENE: Scene = Scene::Fdr;
+    const TEMPLATE: Template = PAGE;
+    /// The whole screen is `assets/scenes/fdr/figure.hxs`.
+    const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Fdr));
+    /// The words are files too: the script, the statistics list, the specimen's
+    /// own name and question. The shell reads them.
+    const ASSETS: Option<&'static str> = Some(DIR);
+    /// Two ranks a second: the walk is twenty ticks of one comparison.
+    const SPEED: f32 = 2.0;
 
-/// Geometry of the twenty rows and the axis.
-#[derive(Clone, Copy)]
-pub struct Board {
-    /// Left edge of the rank column.
-    pub rank_x: f32,
-    /// Left edge of the test id.
-    pub id_x: f32,
-    /// Right edge shared by the p-value column.
-    pub p_x: f32,
-    /// Centre of the truth column, on the frame's right edge.
-    pub truth_x: f32,
-    /// Where `p = 1e-4` sits.
-    pub plot_left: f32,
-    /// Where `p = 1` sits.
-    pub plot_right: f32,
-    /// Baseline of the screen's own heading.
-    pub title_line: f32,
-    /// Baseline of the column headings and the log ruler.
-    pub head_line: f32,
-    /// Baseline of the two cutoffs named on the axis, above the ruler.
-    pub cutoff_line: f32,
-    /// Centre of the first row.
-    pub top_y: f32,
-    /// Distance between rows.
-    pub row_gap: f32,
-    /// Baseline of the arithmetic line.
-    pub strip_line: f32,
-    /// Baseline of the line under it.
-    pub note_line: f32,
-    /// Baseline of the closing line.
-    pub closing_line: f32,
-    /// Font size for ids, p-values and the truth column.
-    pub text: f32,
-    /// Font size for the rank and the ruler.
-    pub small: f32,
-}
+    fn trace(example: &'static Self::Example) -> fdr::Trace {
+        fdr::trace(example)
+    }
 
-impl Board {
-    /// Places the list and its axis on the stage, the three lines on the
-    /// frame's footer.
+    /// The figure places its own rows and axis; the page is all this screen asks
+    /// the window for.
+    fn plan(frame: &Frame, _example: &Self::Example, _trace: &fdr::Trace) -> Frame {
+        *frame
+    }
+
+    fn timeline_len(trace: &fdr::Trace) -> usize {
+        trace.timeline_len()
+    }
+
+    /// What this tick's line is about, as the script's own `say.<stage>` key.
     ///
-    /// One template, not two: the dots and the truth column are two more columns
-    /// of the same twenty rows, read left to right, so the axis takes every
-    /// pixel between the p column and the answer. Twenty rows is what decides
-    /// the pitch — the list is given the stage's whole height and the rows are
-    /// spread over it.
-    pub fn compute(frame: &Frame, count: usize) -> Self {
-        let stage = frame.main;
-        let title_line = frame.head;
-        let head_line = title_line - 28.0;
-        let top_y = head_line - 24.0;
-        // The last row stops a clear line above the arithmetic: at 12 px of
-        // type on a 15 px pitch, anything closer reads as one more row.
-        let bottom = frame.foot.strip + 32.0;
-        let row_gap = if count > 1 {
-            ((top_y - bottom) / (count - 1) as f32).clamp(12.0, 21.0)
-        } else {
-            0.0
-        };
-        let truth_x = frame.safe.max.x - 26.0;
-        let plot_left = stage.min.x + 156.0;
-        Self {
-            rank_x: stage.min.x,
-            id_x: stage.min.x + 54.0,
-            p_x: plot_left - 16.0,
-            truth_x,
-            plot_left,
-            plot_right: truth_x - 96.0,
-            title_line,
-            head_line,
-            cutoff_line: head_line + 16.0,
-            top_y,
-            row_gap,
-            strip_line: frame.foot.strip,
-            note_line: frame.foot.note,
-            closing_line: frame.foot.closing,
-            text: 12.0,
-            small: 11.0,
-        }
+    /// Four acts, and the walk splits in two: the rank under the line either
+    /// passed it or did not, and a sentence cannot choose between two endings.
+    fn stage(trace: &fdr::Trace, tick: usize) -> Option<&'static str> {
+        Some(match trace.stage(tick) {
+            Stage::Ask => "ask",
+            Stage::Sort => "sort",
+            Stage::Walk if trace.step(tick).passes => "walk.pass",
+            Stage::Walk => "walk.over",
+            Stage::Report => "report",
+        })
     }
 
-    /// Centre of a row, counting ranks from one.
-    pub fn row_y(&self, rank: usize) -> f32 {
-        self.top_y - (rank - 1) as f32 * self.row_gap
-    }
-
-    /// Baseline of a row, shared by its rank, id, p and truth cell.
-    pub fn row_line(&self, rank: usize) -> f32 {
-        textgfx::baseline_of_middle(self.row_y(rank), Face::Mono, self.text)
-    }
-
-    /// Where a p-value sits on the log axis.
-    pub fn x_of(&self, p: f64) -> f32 {
-        let log = p.clamp(10f64.powi(LOG_MIN as i32), 1.0).log10();
-        let t = ((log - LOG_MIN) / (LOG_MAX - LOG_MIN)) as f32;
-        self.plot_left + t * (self.plot_right - self.plot_left)
+    /// The run's numbers and the lists its figure repeats over.
+    fn facts(story: &Story<Self>, tick: usize, lang: Lang, vars: &mut Vars) {
+        fill(story, tick, lang, vars);
     }
 }
 
-/// Which example is on screen and what the walk has made of it.
-pub struct State {
-    index: usize,
-    trace: fdr::Trace,
-    board: Board,
-    window: Vec2,
-    revision: u64,
-}
-
-impl State {
-    /// Opens on the batch with eight real changes and nothing sorted yet.
-    pub fn new(_options: &Options) -> Self {
-        let index = 0;
-        let trace = fdr::trace(fdr::EXAMPLES[index]);
-        let window = Vec2::new(1600.0, 900.0);
-        let board = Board::compute(&Frame::of(window, PAGE), trace.count());
-        Self {
-            index,
-            trace,
-            board,
-            window,
-            revision: 0,
-        }
-    }
-
-    /// Current example.
-    fn example(&self) -> &'static Example {
-        fdr::EXAMPLES[self.index]
-    }
-
-    /// Rebuilds the run after the example changed.
-    fn rebuild(&mut self) {
-        self.trace = fdr::trace(self.example());
-        self.board = Board::compute(&Frame::of(self.window, PAGE), self.trace.count());
-        self.revision += 1;
-    }
+/// Where a p-value sits across the log axis, as `0..1`.
+///
+/// The one thing the figure cannot compute: the language has no logarithm. So
+/// a p travels as its position on the axis and the file only multiplies by the
+/// axis width — the same division of labour as the `spectrum` plot (§170).
+fn axis_fraction(p: f64) -> f64 {
+    let log = p.clamp(10f64.powi(LOG_MIN as i32), 1.0).log10();
+    (log - LOG_MIN) / (LOG_MAX - LOG_MIN)
 }
 
 /// Which test a row holds at this tick.
@@ -233,729 +151,241 @@ fn test_at(trace: &fdr::Trace, stage: Stage, rank: usize) -> &fdr::Test {
     }
 }
 
-/// Where a row's dot sits at this tick.
-fn dot_x(board: &Board, trace: &fdr::Trace, stage: Stage, rank: usize) -> f32 {
-    board.x_of(test_at(trace, stage, rank).p)
+/// A line's ink: one name per colour, the way the figure spells it.
+fn word(color: Color) -> Var {
+    Var::Word(ink::hex(color))
 }
 
-impl Driver for State {
-    fn scene(&self) -> Scene {
-        Scene::Fdr
-    }
-
-    fn timeline_len(&self) -> usize {
-        self.trace.timeline_len()
-    }
-
-    fn speed(&self) -> f32 {
-        2.0
-    }
-
-    fn phase(&self, tick: usize) -> Phase {
-        match self.trace.stage(tick) {
-            Stage::Ask | Stage::Sort => Phase::Order,
-            Stage::Walk | Stage::Report => Phase::Test,
-        }
-    }
-
-    fn stats(&self, tick: usize, lang: Lang) -> Vec<String> {
-        let step = self.trace.step(tick);
-        vec![
-            format!("{} {}", BATCH.get(lang), self.trace.count()),
-            format!("{} {}", RATE.get(lang), fdr::show_p(ALPHA)),
-            format!(
-                "{} {}",
-                FLAT.get(lang),
-                fdr::show_p(self.trace.bonferroni())
-            ),
-            format!("{} {}/{}", KEPT.get(lang), step.best, self.trace.count()),
-        ]
-    }
-
-    fn narration(&self, tick: usize, lang: Lang) -> String {
-        let trace = &self.trace;
-        let step = trace.step(tick);
-        let stage = trace.stage(tick);
-        let example = self.example();
-        match stage {
-            Stage::Ask => match lang {
-                Lang::Zh => example.question.to_owned(),
-                Lang::En => example.question_en.to_owned(),
-            },
-            Stage::Sort => {
-                let first = trace.test_at(1);
-                let last = trace.test_at(trace.count());
-                match lang {
-                    Lang::Zh => format!(
-                        "排序不改 p，只改名次：第 1 名 {} 的 p 是 {}，末名 {} 是 {}。",
-                        first.id,
-                        fdr::show_p(first.p),
-                        last.id,
-                        fdr::show_p(last.p)
-                    ),
-                    Lang::En => format!(
-                        "sorting changes no p, only the rank: {} leads with {}, {} ends at {}.",
-                        first.id,
-                        fdr::show_p(first.p),
-                        last.id,
-                        fdr::show_p(last.p)
-                    ),
-                }
-            }
-            Stage::Walk => {
-                let rank = step.examined;
-                let test = trace.test_at(rank);
-                let verdict = if step.passes {
-                    match lang {
-                        Lang::Zh => "过了",
-                        Lang::En => "under",
-                    }
-                } else {
-                    match lang {
-                        Lang::Zh => "没过",
-                        Lang::En => "over",
-                    }
-                };
-                match lang {
-                    Lang::Zh => format!(
-                        "第 {} 名 {} 的 p 是 {}，线在这一名是 {}——{verdict}，收下的还是前 {} 名。",
-                        rank,
-                        test.id,
-                        fdr::show_p(test.p),
-                        fdr::show_p(step.cutoff),
-                        step.best
-                    ),
-                    Lang::En => format!(
-                        "rank {} {} holds {}, the line sits at {} - {verdict}, so the top {} stay.",
-                        rank,
-                        test.id,
-                        fdr::show_p(test.p),
-                        fdr::show_p(step.cutoff),
-                        step.best
-                    ),
-                }
-            }
-            Stage::Report => {
-                let plain = trace.verdict(Rule::Plain);
-                let flat = trace.verdict(Rule::Bonferroni);
-                let rising = trace.verdict(Rule::Benjamini);
-                match lang {
-                    Lang::Zh => format!(
-                        "三张单子：不校正 {} 个、平线 {} 个、斜线 {} 个；真假两列已经填上。",
-                        plain.kept, flat.kept, rising.kept
-                    ),
-                    Lang::En => format!(
-                        "three lists: {} plain, {} under the flat line, {} under the rising one; the truth column is filled in.",
-                        plain.kept, flat.kept, rising.kept
-                    ),
-                }
-            }
-        }
-    }
-
-    fn example_name(&self, lang: Lang) -> String {
-        match lang {
-            Lang::Zh => self.example().zh.to_owned(),
-            Lang::En => self.example().en.to_owned(),
-        }
-    }
-
-    fn revision(&self) -> u64 {
-        self.revision
-    }
-
-    fn example_count(&self) -> usize {
-        fdr::EXAMPLES.len()
-    }
-
-    fn example_index(&self) -> usize {
-        self.index
-    }
-
-    fn next_example(&mut self) {
-        self.index = (self.index + 1) % fdr::EXAMPLES.len();
-        self.rebuild();
-    }
-
-    fn select_example(&mut self, id: &str) -> bool {
-        let Some(index) = fdr::EXAMPLES.iter().position(|entry| entry.id == id) else {
-            return false;
-        };
-        self.index = index;
-        self.rebuild();
-        true
-    }
-
-    fn build(&mut self, ctx: &mut BuildCtx) {
-        self.window = ctx.window;
-        self.board = Board::compute(&Frame::of(ctx.window, PAGE), self.trace.count());
-        draw(ctx, self);
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-}
-
-/// The arithmetic of the rank under the line.
-fn strip_text(trace: &fdr::Trace, step: &fdr::Step, stage: Stage, lang: Lang) -> String {
-    match stage {
-        Stage::Ask => match lang {
-            Lang::Zh => "二十次检验，二十个 p——单看任何一个，0.05 都像个法子".to_owned(),
-            Lang::En => {
-                "twenty tests, twenty p-values - one at a time, 0.05 looks reasonable"
-                    .to_owned()
-            }
-        },
-        Stage::Sort => {
-            let count = trace.count();
-            match lang {
-                Lang::Zh => {
-                    format!("按 p 排好：第 1 到第 {count} 名，点全部落进一条斜带")
-                }
-                Lang::En => format!(
-                    "sorted by p: ranks 1 to {count}, the dots fall in a rising band"
-                ),
-            }
-        }
-        Stage::Walk => {
-            let rank = step.examined;
-            match lang {
-                Lang::Zh => format!(
-                    "第 {rank} 名：{} × {} / {} = {}",
-                    rank,
-                    fdr::show_p(ALPHA),
-                    trace.count(),
-                    fdr::show_p(step.cutoff)
-                ),
-                Lang::En => format!(
-                    "rank {rank}: {rank} × {} / {} = {}",
-                    fdr::show_p(ALPHA),
-                    trace.count(),
-                    fdr::show_p(step.cutoff)
-                ),
-            }
-        }
-        Stage::Report => {
-            let plain = trace.verdict(Rule::Plain);
-            let flat = trace.verdict(Rule::Bonferroni);
-            let rising = trace.verdict(Rule::Benjamini);
-            match lang {
-                Lang::Zh => format!(
-                    "不校正 {} 个（假 {}）· 平线 {} 个（漏 {}）· 斜线 {} 个（漏 {}）",
-                    plain.kept,
-                    plain.false_discoveries,
-                    flat.kept,
-                    flat.missed,
-                    rising.kept,
-                    rising.missed
-                ),
-                Lang::En => format!(
-                    "plain {} ({} false) · flat {} ({} missed) · rising {} ({} missed)",
-                    plain.kept,
-                    plain.false_discoveries,
-                    flat.kept,
-                    flat.missed,
-                    rising.kept,
-                    rising.missed
-                ),
-            }
-        }
-    }
-}
-
-/// The one thing worth saying under the arithmetic.
-fn note_text(trace: &fdr::Trace, stage: Stage, lang: Lang) -> String {
-    match stage {
-        Stage::Ask => match lang {
-            Lang::Zh => "横轴是 p，从 1e-4 到 1（对数）；两条竖线是现成的门槛，那条斜线是待检验的阈值".to_owned(),
-            Lang::En => "the axis is p, 1e-4 to 1, on a log scale; the two dotted verticals are the rules already on the shelf, the rising line is the threshold being tried".to_owned(),
-        },
-        Stage::Sort => match lang {
-            Lang::Zh => format!(
-                "左竖线是 {} 除以 {}：一个假的都不许；右竖线是 {}：每次查都可能错",
-                fdr::show_p(ALPHA),
-                trace.count(),
-                fdr::show_p(ALPHA)
-            ),
-            Lang::En => format!(
-                "the left vertical is {} over {} - no false hit at all; the right one is {} - every test may be wrong",
-                fdr::show_p(ALPHA),
-                trace.count(),
-                fdr::show_p(ALPHA)
-            ),
-        },
-        Stage::Walk => match lang {
-            Lang::Zh => "收的是第 1 到第 k 名，一段前缀——不是所有越线的点".to_owned(),
-            Lang::En => "what is kept is the top k rows, a prefix - not every dot left of the line"
-                .to_owned(),
-        },
-        Stage::Report => match lang {
-            Lang::Zh => "三条线是三个问题：每次多容易错 / 一个都不许错 / 单子里假货占几成".to_owned(),
-            Lang::En => "three lines, three questions: how often one test errs, whether any may err, what share of the list errs"
-                .to_owned(),
-        },
-    }
-}
-
-/// The last line: what the three lists cost each other. Empty until the report.
-fn closing_line(
-    trace: &fdr::Trace,
-    example: &Example,
-    stage: Stage,
-    lang: Lang,
-) -> String {
-    if stage != Stage::Report {
-        return String::new();
-    }
-    let plain = trace.verdict(Rule::Plain);
-    let rising = trace.verdict(Rule::Benjamini);
-    if example.real() == 0 {
-        return match lang {
-            Lang::Zh => format!(
-                "这一次一个基因都没变：{} 还是报出 {} 个，全是假的；两条门槛线一个也不收。",
-                fdr::show_p(ALPHA),
-                plain.kept
-            ),
-            Lang::En => format!(
-                "nothing changed this time: {} still hands back {} row{}, all of them false; the two lines keep none.",
-                fdr::show_p(ALPHA),
-                plain.kept,
-                if plain.kept == 1 { "" } else { "s" }
-            ),
-        };
-    }
-    let extra = plain.kept - rising.kept;
-    match lang {
-        Lang::Zh => format!(
-            "斜线收下 {} 个，全是真变，代价是漏掉 {} 个；{} 那张单子多收 {} 个，其中 {} 个什么也不是。",
-            rising.kept,
-            rising.missed,
-            fdr::show_p(ALPHA),
-            extra,
-            plain.false_discoveries
-        ),
-        Lang::En => format!(
-            "the rising line keeps {}, all real, at the price of {} left out; the {} list has {} more, {} of them nothing at all.",
-            rising.kept,
-            rising.missed,
-            fdr::show_p(ALPHA),
-            extra,
-            plain.false_discoveries
-        ),
-    }
-}
-
-/// Backgrounds and markers the sync system moves or recolours.
-#[derive(Component, Clone, Copy)]
-pub enum Shape {
-    /// The marker of one row, placed at its p-value.
-    Dot { rank: usize },
-    /// The horizontal band over the rank under the line.
-    Cursor,
-    /// The block behind the rows the list keeps.
-    Kept,
-}
-
-/// Texts the sync system rewrites.
-#[derive(Component, Clone, Copy)]
-pub enum Part {
-    /// The row number.
-    Rank { rank: usize },
-    /// The test id in that row.
-    Id { rank: usize },
-    /// Its p-value.
-    P { rank: usize },
-    /// Ground truth, filled in only by the report.
-    Truth { rank: usize },
-    /// A line of arithmetic.
-    Strip,
-    /// The rule in one sentence.
-    Note,
-    /// The verdict, only after everything is counted.
-    Closing,
-}
-
-fn draw(ctx: &mut BuildCtx, state: &State) {
-    let board = state.board;
-    let trace = &state.trace;
-    let lang = ctx.lang;
-    let count = trace.count();
-
-    // Panel heading and column headings.
-    Run::new(
-        match lang {
-            Lang::Zh => "二十个检验，按 p 排队",
-            Lang::En => "twenty tests, queued by p",
-        },
-        Face::Ui,
-        board.text * 1.15,
-        theme::TEXT_DIM,
-    )
-    .draw(
-        ctx,
-        Vec2::new(board.rank_x, board.title_line),
-        Anchor::West,
-        ViewMarker::Fdr,
-    );
-    for (x, phrase, anchor) in [
-        (board.rank_x, RANK_HEAD, Anchor::West),
-        (board.id_x, TEST_HEAD, Anchor::West),
-        (board.p_x, P_HEAD, Anchor::East),
-        (board.truth_x, TRUTH_HEAD, Anchor::Center),
-    ] {
-        Run::new(phrase.get(lang), Face::Ui, board.small, theme::TEXT_DIM).draw(
-            ctx,
-            Vec2::new(x, board.head_line),
-            anchor,
-            ViewMarker::Fdr,
-        );
-    }
-
-    // The log ruler: one label per decade, plus the two flat cutoffs where
-    // they cross the axis. The cutoffs are the rules the reader brings with
-    // them, so they are named on the axis and dotted down the rows.
-    for power in 0..=4 {
-        let value = 10f64.powi(LOG_MIN as i32 + power);
-        let label = format!("1e{}", LOG_MIN as i32 + power);
-        Run::new(
-            &label,
-            Face::Mono,
-            board.small,
-            theme::TEXT_DIM.with_alpha(0.8),
-        )
-        .draw(
-            ctx,
-            Vec2::new(board.x_of(value), board.head_line),
-            // The first decade sits against the p column, so it grows to the
-            // right instead of running back over the last p-value.
-            if power == 0 {
-                Anchor::West
-            } else {
-                Anchor::Center
-            },
-            ViewMarker::Fdr,
-        );
-    }
-    for (value, color) in [(trace.bonferroni(), theme::WARM), (ALPHA, theme::MISS)] {
-        let label = fdr::show_p(value);
-        Run::new(&label, Face::Mono, board.small, color).draw(
-            ctx,
-            Vec2::new(board.x_of(value), board.cutoff_line),
-            Anchor::Center,
-            ViewMarker::Fdr,
-        );
-        for rank in 1..=count {
-            ctx.commands.spawn((
-                Sprite {
-                    color,
-                    custom_size: Some(Vec2::new(1.6, board.row_gap * 0.52)),
-                    ..default()
-                },
-                Transform::from_xyz(board.x_of(value), board.row_y(rank), 0.8),
-                ViewMarker::Fdr,
-            ));
-        }
-    }
-
-    // The rising line, one segment per pair of neighbouring ranks. It starts
-    // on the flat cutoff and ends on alpha, which is why the two dotted lines
-    // are its two ends rather than two other rules.
-    for rank in 1..count {
-        let a = Vec2::new(board.x_of(trace.cutoff_at(rank)), board.row_y(rank));
-        let b = Vec2::new(board.x_of(trace.cutoff_at(rank + 1)), board.row_y(rank + 1));
-        let length = a.distance(b);
-        let angle = (b.y - a.y).atan2(b.x - a.x);
-        ctx.commands.spawn((
-            Sprite {
-                color: theme::ACCENT,
-                custom_size: Some(Vec2::new(length + 1.2, 1.8)),
-                ..default()
-            },
-            Transform::from_xyz((a.x + b.x) / 2.0, (a.y + b.y) / 2.0, 0.9)
-                .with_rotation(Quat::from_rotation_z(angle)),
-            ViewMarker::Fdr,
-        ));
-    }
-
-    // The block behind the kept rows, and the band over the rank being tried.
-    // Both start on the first row and are moved by `sync`.
-    let band = board.plot_right - board.plot_left + 28.0;
-    for (shape, z) in [(Shape::Kept, 0.35), (Shape::Cursor, 0.5)] {
-        ctx.commands.spawn((
-            Sprite {
-                color: Color::NONE,
-                custom_size: Some(Vec2::new(band, board.row_gap)),
-                ..default()
-            },
-            Transform::from_xyz(
-                (board.plot_left + board.plot_right) / 2.0,
-                board.row_y(1),
-                z,
-            ),
-            shape,
-            ViewMarker::Fdr,
-        ));
-    }
-
-    // The twenty rows: rank, id, p, marker, truth. One baseline per row, so
-    // the rank at 11 px and the values at 12 px sit on the same line.
-    for rank in 1..=count {
-        let y = board.row_y(rank);
-        let line = board.row_line(rank);
-        Run::new(&rank.to_string(), Face::Mono, board.small, theme::TEXT_DIM).draw(
-            ctx,
-            Vec2::new(board.rank_x, line),
-            Anchor::West,
-            (Part::Rank { rank }, ViewMarker::Fdr),
-        );
-        Run::new("", Face::Mono, board.text, theme::TEXT_SECONDARY).draw(
-            ctx,
-            Vec2::new(board.id_x, line),
-            Anchor::West,
-            (Part::Id { rank }, ViewMarker::Fdr),
-        );
-        Run::new("", Face::Mono, board.text, theme::TEXT_DIM).draw(
-            ctx,
-            Vec2::new(board.p_x, line),
-            Anchor::East,
-            (Part::P { rank }, ViewMarker::Fdr),
-        );
-        ctx.commands.spawn((
-            Sprite {
-                color: theme::TEXT_SECONDARY,
-                custom_size: Some(Vec2::new(8.0, 8.0)),
-                ..default()
-            },
-            Transform::from_xyz(board.plot_left, y, 1.2),
-            Shape::Dot { rank },
-            ViewMarker::Fdr,
-        ));
-        Run::new("", Face::Ui, board.text, theme::TEXT_SECONDARY).draw(
-            ctx,
-            Vec2::new(board.truth_x, line),
-            Anchor::Center,
-            (Part::Truth { rank }, ViewMarker::Fdr),
-        );
-    }
-
-    // The arithmetic line, its note, and the closing line, on the frame's own
-    // footer so they sit where every other screen puts them.
-    for (part, y, size, color) in [
-        (
-            Part::Strip,
-            board.strip_line,
-            board.text * 1.08,
-            theme::TEXT_SECONDARY,
-        ),
-        (Part::Note, board.note_line, board.text, theme::TEXT_DIM),
-        (
-            Part::Closing,
-            board.closing_line,
-            board.text,
-            theme::TEXT_DIM,
-        ),
-    ] {
-        Run::new("", Face::Ui, size, color).draw(
-            ctx,
-            Vec2::new(board.rank_x, y),
-            Anchor::West,
-            (part, ViewMarker::Fdr),
-        );
-    }
-}
-
-/// Moves the markers and fills the rows as the replay advances.
-pub fn sync(
-    demo: Res<Demo>,
-    playback: Res<Playback>,
-    loc: Res<Loc>,
-    mut shapes: Query<(&Shape, &mut Sprite, &mut Transform)>,
-    mut parts: Query<
-        (&Part, &mut Text2d, &mut TextColor, &mut Transform),
-        Without<Shape>,
-    >,
-) {
-    let Some(state) = demo.driver::<State>() else {
-        return;
-    };
-    let board = state.board;
-    let tick = playback.tick();
-    let trace = &state.trace;
+/// Every value this screen spells, in one bag.
+///
+/// One bag for the sentences the shell says and for the figure, which is
+/// compiled against this same bag: a `{rank}` in a line and `$rows:rank` beside
+/// a dot are one number under two spellings.
+fn fill(story: &Story<Fdr>, tick: usize, lang: Lang, vars: &mut Vars) {
+    let trace = &story.trace;
+    let example = story.example();
     let step = trace.step(tick);
     let stage = trace.stage(tick);
-    let lang = loc.lang;
+    let count = trace.count();
 
-    for (shape, mut sprite, mut transform) in &mut shapes {
-        match *shape {
-            Shape::Dot { rank } => {
-                transform.translation.x = dot_x(&board, trace, stage, rank);
-                let inside = rank <= step.best;
-                sprite.color = match stage {
-                    Stage::Ask | Stage::Sort => theme::TEXT_SECONDARY,
-                    Stage::Walk => {
-                        if inside {
-                            theme::ACCENT
-                        } else {
-                            theme::TEXT_DIM
-                        }
-                    }
-                    Stage::Report => {
-                        let test = trace.test_at(rank);
-                        match (inside, test.real) {
-                            // Kept and real: the list earned this row.
-                            (true, true) => theme::MATCH,
-                            // Kept and noise: the false discovery, in red.
-                            (true, false) => theme::MISS,
-                            // Real and dropped: what the list left out.
-                            (false, true) => theme::WARM,
-                            (false, false) => theme::TEXT_DIM,
-                        }
-                    }
-                };
-            }
-            Shape::Cursor => {
-                if stage == Stage::Walk {
-                    transform.translation.y = board.row_y(step.examined);
-                    sprite.color = theme::NEUTRAL.with_alpha(0.9);
-                } else {
-                    sprite.color = Color::NONE;
-                }
-            }
-            Shape::Kept => {
-                let kept = step.best;
-                if kept == 0 {
-                    sprite.color = Color::NONE;
-                } else {
-                    transform.translation.y =
-                        board.row_y(kept) + (kept as f32 - 1.0) * board.row_gap / 2.0;
-                    sprite.custom_size = Some(Vec2::new(
-                        board.plot_right - board.plot_left + 28.0,
-                        board.row_gap * kept as f32,
-                    ));
-                    sprite.color = theme::ACCENT.with_alpha(0.07);
-                }
-            }
-        }
+    // The batch, and the three lines the axis is read against. `rate` and `flat`
+    // are p-values at the width the rows print them (four places, dropping
+    // trailing zeros; exponent form below 1e-4), which is a formatting rule of
+    // `core`'s, not something the language can spell.
+    scene_figure::num(vars, "count", count as f64);
+    scene_figure::text(vars, "rate", &fdr::show_p(ALPHA));
+    scene_figure::text(vars, "flat", &fdr::show_p(trace.bonferroni()));
+    scene_figure::num(vars, "kept", step.best as f64);
+    scene_figure::num(vars, "log_min", LOG_MIN);
+    scene_figure::num(vars, "flat_at", axis_fraction(trace.bonferroni()));
+    scene_figure::num(vars, "rate_at", axis_fraction(ALPHA));
+
+    // What the three rules each keep, and what they cost: the report's numbers.
+    let plain = trace.verdict(Rule::Plain);
+    let flat = trace.verdict(Rule::Bonferroni);
+    let rising = trace.verdict(Rule::Benjamini);
+    for (name, value) in [
+        ("plain_kept", plain.kept),
+        ("flat_kept", flat.kept),
+        ("rising_kept", rising.kept),
+        ("plain_false", plain.false_discoveries),
+        ("flat_missed", flat.missed),
+        ("rising_missed", rising.missed),
+        ("extra", plain.kept - rising.kept),
+    ] {
+        scene_figure::num(vars, name, value as f64);
     }
 
-    for (part, mut text, mut color, mut transform) in &mut parts {
-        match *part {
-            Part::Rank { rank } => {
-                color.0 = if stage == Stage::Walk && rank == step.examined {
-                    theme::TEXT
-                } else if rank <= step.best {
-                    theme::ACCENT
-                } else {
-                    theme::TEXT_DIM
-                };
-            }
-            Part::Id { rank } => {
-                let wanted = test_at(trace, stage, rank).id.to_owned();
-                if text.0 != wanted {
-                    text.0 = wanted;
-                }
-                color.0 = if stage == Stage::Walk && rank == step.examined {
-                    theme::TEXT
-                } else if rank <= step.best && stage != Stage::Ask {
-                    theme::TEXT_SECONDARY
-                } else {
-                    theme::TEXT_DIM
-                };
-            }
-            Part::P { rank } => {
-                let wanted = fdr::show_p(test_at(trace, stage, rank).p);
-                if text.0 != wanted {
-                    text.0 = wanted;
-                }
-                color.0 = if stage == Stage::Walk && rank == step.examined {
-                    theme::WARM
-                } else {
-                    theme::TEXT_DIM
-                };
-                // Right-aligned and born empty: an empty run measures zero
-                // wide, so a filled one would hang out past its column. Put it
-                // back on its edge every time it holds digits.
-                textgfx::place(
-                    &mut transform,
-                    &text.0,
-                    Face::Mono,
-                    Vec2::new(board.p_x, board.row_line(rank)),
-                    Anchor::East,
-                    board.text,
-                );
-            }
-            Part::Truth { rank } => {
-                let wanted = if stage == Stage::Report {
-                    let real = trace.test_at(rank).real;
-                    match (real, lang) {
-                        (true, Lang::Zh) => "真".to_owned(),
-                        (true, Lang::En) => "real".to_owned(),
-                        (false, Lang::Zh) => "假".to_owned(),
-                        (false, Lang::En) => "null".to_owned(),
-                    }
-                } else {
-                    String::new()
-                };
-                if text.0 != wanted {
-                    text.0 = wanted;
-                }
-                color.0 = if stage == Stage::Report && trace.test_at(rank).real {
-                    theme::MATCH
-                } else {
-                    theme::MISS
-                };
-                // Centred, and empty until the report: same reason as the p
-                // column, in the other direction.
-                textgfx::place(
-                    &mut transform,
-                    &text.0,
-                    Face::Ui,
-                    Vec2::new(board.truth_x, board.row_line(rank)),
-                    Anchor::Center,
-                    board.text,
-                );
-            }
-            Part::Strip => {
-                let wanted = strip_text(trace, step, stage, lang);
-                if text.0 != wanted {
-                    text.0 = wanted;
-                }
-            }
-            Part::Note => {
-                let wanted = note_text(trace, stage, lang);
-                if text.0 != wanted {
-                    text.0 = wanted;
-                }
-            }
-            Part::Closing => {
-                let wanted = closing_line(trace, state.example(), stage, lang);
-                if text.0 != wanted {
-                    text.0 = wanted;
-                }
-            }
-        }
-    }
+    // The rank under the line, and the two ends of the sorted sheet.
+    scene_figure::num(vars, "rank", step.examined as f64);
+    let now = trace.test_at(step.examined.max(1).min(count));
+    scene_figure::text(vars, "id", now.id);
+    scene_figure::text(vars, "p", &fdr::show_p(now.p));
+    scene_figure::text(vars, "cutoff", &fdr::show_p(step.cutoff));
+    let first = trace.test_at(1);
+    let last = trace.test_at(count);
+    scene_figure::text(vars, "first_id", first.id);
+    scene_figure::text(vars, "first_p", &fdr::show_p(first.p));
+    scene_figure::text(vars, "last_id", last.id);
+    scene_figure::text(vars, "last_p", &fdr::show_p(last.p));
+
+    // The specimen's own question, keyed by its id and quoted whole by
+    // `nar.ask` — a sentence quoting a sentence.
+    let question = copy::case(DIR, "question", example.id, lang);
+    scene_figure::text(vars, "question", question);
+
+    // 图的数据：二十行、每一行的四个字与三样颜色、轴上的点、斜线的两端、
+    // 两块底。图放在哪里由它自己算，这里只说它们是什么。
+    let rows: Vec<Record> = (1..=count)
+        .map(|rank| row(trace, stage, step, rank, lang))
+        .collect();
+    vars.insert("rows".to_owned(), Var::Records(rows));
+
+    // The rising line, one segment per pair of neighbouring ranks: it starts on
+    // the flat cutoff and ends on alpha, which is why the two dotted lines are
+    // its two ends rather than two other rules.
+    let risers: Vec<Record> = (1..count)
+        .map(|rank| {
+            [
+                ("r1", Var::Num(rank as f64)),
+                ("x1", Var::Num(axis_fraction(trace.cutoff_at(rank)))),
+                ("r2", Var::Num((rank + 1) as f64)),
+                ("x2", Var::Num(axis_fraction(trace.cutoff_at(rank + 1)))),
+            ]
+            .into_iter()
+            .map(|(name, value)| (name.to_owned(), value))
+            .collect()
+        })
+        .collect();
+    vars.insert("risers".to_owned(), Var::Records(risers));
+
+    // The two bands: the block over the rows the list keeps, and the band over
+    // the rank being tried. Which of them is drawn is a judgement, so it is an
+    // opacity here: zero is "not on this tick" in a language without conditions.
+    let kept = step.best;
+    scene_figure::num(vars, "kept_alpha", if kept == 0 { 0.0 } else { 0.07 });
+    scene_figure::num(
+        vars,
+        "cursor",
+        if stage == Stage::Walk {
+            step.examined as f64
+        } else {
+            0.0
+        },
+    );
+    scene_figure::num(
+        vars,
+        "cursor_alpha",
+        if stage == Stage::Walk { 0.9 } else { 0.0 },
+    );
+
+    // The closing line: the accounting's verdict, and only then.
+    let case = if example.real() == 0 { "none" } else { "some" };
+    let closing = if stage == Stage::Report {
+        copy::say_case(DIR, "closing", case, lang, vars)
+    } else {
+        String::new()
+    };
+    scene_figure::text(vars, "closing", &closing);
+}
+
+/// One row of the list: its rank, its test, its p, where the dot sits, the
+/// ground truth once the report is in, and the four inks they are drawn in.
+///
+/// The inks are the run's judgement, and every one of them is a case the copy
+/// file does not see: the row under the line is the reading colour, the rows the
+/// list keeps are the accent, a real row the list dropped is warm, and a false
+/// discovery is red. They arrive as `#rrggbb` because a figure can name a
+/// palette colour but cannot choose between four.
+fn row(
+    trace: &fdr::Trace,
+    stage: Stage,
+    step: &fdr::Step,
+    rank: usize,
+    lang: Lang,
+) -> Record {
+    let test = test_at(trace, stage, rank);
+    let inside = rank <= step.best;
+    let examined = stage == Stage::Walk && rank == step.examined;
+    let rank_ink = if examined {
+        TEXT
+    } else if inside {
+        theme::ACCENT
+    } else {
+        TEXT_DIM
+    };
+    let id_ink = if examined {
+        TEXT
+    } else if inside && stage != Stage::Ask {
+        TEXT_SECONDARY
+    } else {
+        TEXT_DIM
+    };
+    let p_ink = if examined { theme::WARM } else { TEXT_DIM };
+    let dot_ink = match stage {
+        Stage::Ask | Stage::Sort => TEXT_SECONDARY,
+        Stage::Walk if inside => theme::ACCENT,
+        Stage::Walk => TEXT_DIM,
+        Stage::Report => match (inside, test.real) {
+            // Kept and real: the list earned this row.
+            (true, true) => theme::MATCH,
+            // Kept and noise: the false discovery, in red.
+            (true, false) => theme::MISS,
+            // Real and dropped: what the list left out.
+            (false, true) => theme::WARM,
+            (false, false) => TEXT_DIM,
+        },
+    };
+    let truth = if stage == Stage::Report {
+        copy::case(DIR, "truth", if test.real { "real" } else { "null" }, lang)
+    } else {
+        ""
+    };
+    let truth_ink = if stage == Stage::Report && test.real {
+        theme::MATCH
+    } else {
+        theme::MISS
+    };
+    [
+        ("rank", Var::Num(rank as f64)),
+        ("id", Var::Text(test.id.to_owned())),
+        ("p", Var::Text(fdr::show_p(test.p))),
+        ("dot", Var::Num(axis_fraction(test.p))),
+        ("rank_ink", word(rank_ink)),
+        ("id_ink", word(id_ink)),
+        ("p_ink", word(p_ink)),
+        ("dot_ink", word(dot_ink)),
+        ("truth", Var::Text(truth.to_owned())),
+        ("truth_ink", word(truth_ink)),
+    ]
+    .into_iter()
+    .map(|(name, value)| (name.to_owned(), value))
+    .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use helixplay_core::fdr::EXAMPLES;
 
-    fn state(index: usize) -> State {
+    use crate::cli::Options;
+    use crate::scene::Driver;
+    use crate::scene_phase::Phase;
+    use crate::scene_reel::Still;
+    use crate::scene_script;
+
+    /// Every stage the script can reach, as `say.<stage>` names them.
+    const STAGES: [&str; 5] = ["ask", "sort", "walk.pass", "walk.over", "report"];
+
+    /// One specimen open, its run built.
+    fn state_for(id: &str) -> State {
         let mut state = State::new(&Options::default());
-        state.index = index;
-        state.rebuild();
+        assert!(state.select_example(id), "{id}");
         state
+    }
+
+    /// One tick's whole picture, exactly as the viewer's default paint makes it.
+    fn still(state: &State, tick: usize, lang: Lang) -> Still {
+        Still::of(scene_figure::compile(DIR, &Fdr::vars(state, tick, lang)))
+    }
+
+    /// Every word on a still, in drawing order.
+    fn words(still: &Still) -> Vec<String> {
+        still
+            .labels
+            .iter()
+            .map(|label| label.text.clone())
+            .collect()
     }
 
     #[test]
     fn the_rows_hold_the_batch_then_the_sorted_batch() {
-        let state = state(0);
+        let state = state_for("fdr-panel");
         let trace = &state.trace;
         // The measurement sheet keeps the order the tests came back in.
-        assert_eq!(test_at(trace, Stage::Ask, 1).id, EXAMPLES[0].tests[0].id);
+        assert_eq!(
+            test_at(trace, Stage::Ask, 1).id,
+            fdr::EXAMPLES[0].tests[0].id
+        );
         // After the sort row one is the smallest p, whatever its id was.
         assert_eq!(test_at(trace, Stage::Sort, 1).id, "G01");
         assert_eq!(test_at(trace, Stage::Sort, 20).id, "G06");
@@ -963,146 +393,304 @@ mod tests {
 
     #[test]
     fn sorting_moves_the_dots_but_not_the_p_values() {
-        let state = state(0);
-        let board = state.board;
+        let state = state_for("fdr-panel");
         let trace = &state.trace;
-        let mut before: Vec<f32> = (1..=trace.count())
-            .map(|rank| dot_x(&board, trace, Stage::Ask, rank))
+        let mut before: Vec<f64> = (1..=trace.count())
+            .map(|rank| axis_fraction(test_at(trace, Stage::Ask, rank).p))
             .collect();
-        let mut after: Vec<f32> = (1..=trace.count())
-            .map(|rank| dot_x(&board, trace, Stage::Sort, rank))
+        let mut after: Vec<f64> = (1..=trace.count())
+            .map(|rank| axis_fraction(test_at(trace, Stage::Sort, rank).p))
             .collect();
-        before.sort_by(|a, b| a.partial_cmp(b).expect("a number"));
-        after.sort_by(|a, b| a.partial_cmp(b).expect("a number"));
+        before.sort_by(f64::total_cmp);
+        after.sort_by(f64::total_cmp);
         assert_eq!(before, after, "the same twenty dots, in another order");
         // And sorted, they run left to right with the rows.
         for rank in 2..=trace.count() {
             assert!(
-                dot_x(&board, trace, Stage::Sort, rank)
-                    > dot_x(&board, trace, Stage::Sort, rank - 1)
+                axis_fraction(test_at(trace, Stage::Sort, rank).p)
+                    > axis_fraction(test_at(trace, Stage::Sort, rank - 1).p)
             );
         }
     }
 
     #[test]
-    fn every_tick_has_a_line_and_a_note() {
-        for (index, _example) in EXAMPLES.iter().enumerate() {
-            let state = state(index);
-            for tick in 0..state.trace.timeline_len() {
-                let step = state.trace.step(tick);
-                let stage = state.trace.stage(tick);
+    fn the_axis_puts_small_p_on_the_left() {
+        assert!(axis_fraction(1e-4).abs() < 1e-9);
+        assert!((axis_fraction(1.0) - 1.0).abs() < 1e-9);
+        assert!(axis_fraction(0.0025) < axis_fraction(0.05));
+        // A p-value smaller than the axis floor clamps instead of running off.
+        assert!(axis_fraction(1e-9).abs() < 1e-9);
+    }
+
+    /// The whole table — rows, dots, cutoffs, rising line, the three foot lines
+    /// — is `assets/scenes/fdr/figure.hxs`, and this is the contract between the
+    /// two halves: the file asks for names, the scene supplies them.
+    #[test]
+    fn the_whole_list_is_a_figure_the_scene_can_fill() {
+        let state = state_for("fdr-panel");
+        for lang in [Lang::Zh, Lang::En] {
+            let figure = scene_figure::compile(DIR, &Fdr::vars(&state, 0, lang));
+            let texts: Vec<&str> = figure
+                .items
+                .iter()
+                .filter_map(|item| match item {
+                    helixsvg::Item::Text { text, .. } => Some(text.as_str()),
+                    _ => None,
+                })
+                .collect();
+            // The measurement sheet, in the order the tests came back.
+            assert!(texts.contains(&"G01"), "{texts:?}");
+            assert!(texts.contains(&"G20"), "{texts:?}");
+            // The four column headings, and the ruler's five decades.
+            for key in ["rank_head", "test_head", "p_head", "truth_head"] {
+                let word = copy::lookup(DIR, key, lang).expect("a key the figure reads");
+                assert!(texts.contains(&word), "{key} in {lang:?}: {texts:?}");
+            }
+            for decade in ["1e-4", "1e-3", "1e-2", "1e-1", "1e0"] {
+                assert!(texts.contains(&decade), "{decade} missing: {texts:?}");
+            }
+            // The two cutoffs, named where they cross the axis.
+            let flat = fdr::show_p(fdr::trace(fdr::EXAMPLES[0]).bonferroni());
+            assert!(texts.contains(&flat.as_str()), "{flat}");
+            assert!(texts.contains(&"0.05"), "alpha");
+            // Twenty dots, and the two bands behind them.
+            let rects = figure
+                .items
+                .iter()
+                .filter(|item| matches!(item, helixsvg::Item::Rect { .. }))
+                .count();
+            assert_eq!(rects, state.trace.count() + 2, "{lang:?}");
+            // One segment fewer than there are rows: the line joins neighbours.
+            let lines = figure
+                .items
+                .iter()
+                .filter(|item| matches!(item, helixsvg::Item::Line { .. }))
+                .count();
+            assert_eq!(lines, (state.trace.count() - 1) + 2 * state.trace.count());
+        }
+    }
+
+    /// The last line is the answer, so it is not on screen before the report.
+    #[test]
+    fn the_closing_line_waits_for_the_report() {
+        let state = state_for("fdr-panel");
+        let last = state.timeline_len() - 1;
+        for tick in 0..last {
+            let words = words(&still(&state, tick, Lang::Zh));
+            assert!(
+                !words.iter().any(|word| word.contains("斜线收下")),
+                "tick {tick} prints the verdict early"
+            );
+        }
+        let words = words(&still(&state, last, Lang::Zh));
+        assert!(
+            words.iter().any(|word| word.contains("斜线收下")),
+            "{words:?}"
+        );
+    }
+
+    /// Every sentence this screen can say, on every tick, in both languages.
+    ///
+    /// A coverage test, not a spelling test: a template with a hole the bag
+    /// never fills panics in `copy::say`, and the figure panics on a name it was
+    /// not given — both would otherwise be a blank line on one tick.
+    #[test]
+    fn every_sentence_renders_on_every_tick() {
+        for example in fdr::EXAMPLES {
+            let state = state_for(example.id);
+            for tick in 0..state.timeline_len() {
                 for lang in [Lang::Zh, Lang::En] {
-                    let line = state.narration(tick, lang);
-                    assert!(!line.trim().is_empty(), "{tick} in {lang:?} is empty");
+                    let rows = Fdr::stats(&state, tick, lang);
+                    assert_eq!(rows.len(), 4, "{}: {tick} in {lang:?}", example.id);
                     assert!(
-                        !strip_text(&state.trace, step, stage, lang)
-                            .trim()
-                            .is_empty(),
-                        "strip {tick} in {lang:?}"
+                        rows.iter().all(|row| !row.trim().is_empty()),
+                        "{}: a blank row at {tick} in {lang:?}",
+                        example.id
                     );
                     assert!(
-                        !note_text(&state.trace, stage, lang).trim().is_empty(),
-                        "note {tick} in {lang:?}"
+                        !Fdr::narration(&state, tick, lang).trim().is_empty(),
+                        "{}: a blank line at {tick} in {lang:?}",
+                        example.id
+                    );
+                    // The picture carries the two foot lines, so compiling it is
+                    // the check that they are there, with their holes filled: one
+                    // word per column heading, ruler mark, row cell and foot line,
+                    // and nothing blank in the band under the list.
+                    let still = still(&state, tick, lang);
+                    let words = words(&still);
+                    assert_eq!(
+                        words.len(),
+                        15 + 4 * example.count(),
+                        "{} at {tick} in {lang:?}",
+                        example.id
+                    );
+                    let foot = &words[words.len() - 3..];
+                    assert!(
+                        !foot[0].trim().is_empty() && !foot[1].trim().is_empty(),
+                        "{}: a blank foot line at {tick} in {lang:?}",
+                        example.id
                     );
                 }
             }
         }
     }
 
+    /// The stage is what the tick did, and the walk's two endings are two
+    /// sentences: a rank under the line and a rank over it say different things.
     #[test]
-    fn the_closing_line_waits_for_the_report() {
-        let state = state(0);
-        for tick in 0..state.trace.timeline_len() - 1 {
-            let stage = state.trace.stage(tick);
-            assert!(
-                closing_line(&state.trace, EXAMPLES[0], stage, Lang::Zh).is_empty(),
-                "tick {tick} prints the verdict early"
-            );
+    fn the_stage_is_what_the_tick_did() {
+        let state = state_for("fdr-panel");
+        let stage = |tick: usize| Fdr::stage(&state.trace, tick);
+        assert_eq!(stage(0), Some("ask"));
+        assert_eq!(stage(1), Some("sort"));
+        let mut passed = 0;
+        let mut over = 0;
+        for tick in 2..state.timeline_len() - 1 {
+            match stage(tick) {
+                Some("walk.pass") => passed += 1,
+                Some("walk.over") => over += 1,
+                other => panic!("tick {tick}: {other:?}"),
+            }
         }
-        let last = state.trace.timeline_len() - 1;
-        let closing =
-            closing_line(&state.trace, EXAMPLES[0], state.trace.stage(last), Lang::Zh);
-        assert!(closing.contains("斜线"), "{closing}");
+        assert!(passed > 0, "no rank ever sits under the line");
+        assert!(over > 0, "every rank passes: nothing to choose between");
+        assert_eq!(stage(state.timeline_len() - 1), Some("report"));
     }
 
+    /// Every stage names a line, a list and a phase; the phase table is the
+    /// copy file's, so a typo there is a missing phase rather than a wrong one.
     #[test]
-    fn the_two_batches_say_different_things_at_the_end() {
-        let first = state(0);
-        let second = state(1);
-        let last = first.trace.timeline_len() - 1;
-        let one =
-            closing_line(&first.trace, EXAMPLES[0], first.trace.stage(last), Lang::Zh);
-        let two = closing_line(
-            &second.trace,
-            EXAMPLES[1],
-            second.trace.stage(last),
-            Lang::Zh,
-        );
-        assert_ne!(one, two);
-        assert!(two.contains("一个基因都没变"), "{two}");
+    fn every_stage_names_a_line_and_a_phase() {
+        for stage in STAGES {
+            for lang in [Lang::Zh, Lang::En] {
+                for part in ["nar", "strip", "note"] {
+                    let key = scene_script::part(DIR, stage, part);
+                    assert!(
+                        copy::lookup(DIR, key, lang).is_some(),
+                        "say.{stage}: `{part}={key}` is not a line in {lang:?}"
+                    );
+                }
+                let stat = scene_script::part(DIR, stage, "stat");
+                assert_eq!(copy::items(DIR, stat).len(), 4, "{stage}");
+            }
+            copy::phase(DIR, stage);
+        }
     }
 
+    /// The statistics count the batch and the list; the list's size is the run's
+    /// judgement, so it moves with the walk.
+    #[test]
+    fn the_statistics_count_the_batch_and_the_list() {
+        let state = state_for("fdr-panel");
+        let rows = Fdr::stats(&state, 0, Lang::Zh);
+        assert_eq!(rows[0], "检验 20");
+        assert_eq!(rows[1], "每次 0.05");
+        assert_eq!(rows[2], "平线 0.0025");
+        assert_eq!(rows[3], "收下 0/20");
+        let end = Fdr::stats(&state, state.timeline_len() - 1, Lang::Zh);
+        assert_eq!(end[3], "收下 6/20");
+        assert_eq!(Fdr::stats(&state, 0, Lang::En)[3], "kept 0/20");
+    }
+
+    /// The phases follow the stages, and the two middle ones share a phase.
     #[test]
     fn the_phases_follow_the_stages() {
-        let state = state(0);
-        let count = EXAMPLES[0].count();
+        let state = state_for("fdr-panel");
         assert_eq!(state.phase(0), Phase::Order);
         assert_eq!(state.phase(1), Phase::Order);
         assert_eq!(state.phase(2), Phase::Test);
-        assert_eq!(state.phase(count + 2), Phase::Test);
+        assert_eq!(state.phase(state.timeline_len() - 1), Phase::Test);
     }
 
+    /// A specimen's name and question are the copy file's, keyed by its id.
     #[test]
-    fn the_statistics_count_the_batch_and_the_list() {
-        let state = state(0);
-        let rows = state.stats(0, Lang::Zh);
-        assert_eq!(rows.len(), 4);
-        assert!(rows[0].contains("20"), "{}", rows[0]);
-        assert!(rows[1].contains("0.05"), "{}", rows[1]);
-        assert_eq!(rows[2], "平线 0.0025");
-        assert_eq!(rows[3], "收下 0/20");
-        let end = state.stats(state.trace.timeline_len() - 1, Lang::Zh);
-        assert_eq!(end[3], "收下 6/20");
+    fn every_specimen_is_named_and_asked_by_the_copy_file() {
+        for example in fdr::EXAMPLES {
+            for lang in [Lang::Zh, Lang::En] {
+                assert!(
+                    !Fdr::name(example, lang).trim().is_empty(),
+                    "{}",
+                    example.id
+                );
+                assert!(
+                    !copy::case(DIR, "question", example.id, lang)
+                        .trim()
+                        .is_empty(),
+                    "{} in {lang:?}",
+                    example.id
+                );
+            }
+        }
+        assert_eq!(Fdr::name(&fdr::EXAMPLES[0], Lang::Zh), "八个真变");
+        assert_eq!(Fdr::name(&fdr::EXAMPLES[1], Lang::En), "nothing happened");
     }
 
+    /// The two batches say different things at the end: one has real changes to
+    /// keep, the other has nothing and says so.
     #[test]
-    fn the_axis_puts_small_p_on_the_left() {
-        let board = Board::compute(&Frame::of(Vec2::new(1600.0, 900.0), PAGE), 20);
-        assert!((board.x_of(1e-4) - board.plot_left).abs() < 0.01);
-        assert!((board.x_of(1.0) - board.plot_right).abs() < 0.01);
-        assert!(board.x_of(0.0025) < board.x_of(0.05));
-        // A p-value smaller than the axis floor clamps instead of running off.
-        assert!((board.x_of(1e-9) - board.plot_left).abs() < 0.01);
+    fn the_two_batches_say_different_things_at_the_end() {
+        let first = state_for("fdr-panel");
+        let second = state_for("fdr-null");
+        let one = closing(&first);
+        let two = closing(&second);
+        assert_ne!(one, two);
+        assert!(two.contains("一个基因都没变"), "{two}");
+        assert!(one.contains("斜线收下"), "{one}");
     }
 
+    /// The closing line the last tick of a run draws: the last word of the file.
+    fn closing(state: &State) -> String {
+        let last = state.timeline_len() - 1;
+        let figure = scene_figure::compile(DIR, &Fdr::vars(state, last, Lang::Zh));
+        figure
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                helixsvg::Item::Text { text, .. } => Some(text.clone()),
+                _ => None,
+            })
+            .next_back()
+            .unwrap_or_default()
+    }
+
+    /// A tick moves the picture, and the same tick twice is the same picture.
     #[test]
-    fn the_rows_and_the_three_lines_do_not_collide() {
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
-        let board = Board::compute(&frame, 20);
-        // The heading is the frame's first line, the columns are under it.
-        assert!((board.title_line - frame.head).abs() < 1e-4);
-        assert!(board.head_line < board.title_line);
-        // The cutoffs are named above the ruler they belong to, not on it.
-        assert!(board.cutoff_line > board.head_line);
-        assert!(board.row_y(1) < board.head_line);
-        // Twenty rows down to the frame's first footer line, every one of them
-        // above it: the last row's box must clear the arithmetic.
-        assert!(board.row_y(20) < board.row_y(1));
-        assert!(
-            board.row_line(20) - board.text > board.strip_line,
-            "the last row ({}) runs into the strip ({})",
-            board.row_line(20),
-            board.strip_line
+    fn a_tick_moves_the_picture() {
+        let state = state_for("fdr-panel");
+        let end = state.timeline_len() - 1;
+        assert_ne!(
+            words(&still(&state, 0, Lang::Zh)),
+            words(&still(&state, end, Lang::Zh))
         );
-        assert!(board.strip_line > board.note_line);
-        assert!(board.note_line > board.closing_line);
-        assert!((board.closing_line - frame.foot.closing).abs() < 1e-4);
-        // The list starts on the frame's left edge and the answer column ends
-        // near its right one, with the axis taking what is between them.
-        assert!((board.rank_x - frame.left()).abs() < 1e-4);
-        assert!(frame.safe.max.x - board.truth_x < 40.0);
-        assert!(board.plot_right < board.truth_x);
-        assert!(board.plot_left > board.p_x);
-        assert!(board.plot_left < board.plot_right);
+        assert_eq!(
+            words(&still(&state, 0, Lang::Zh)),
+            words(&still(&state, 0, Lang::Zh))
+        );
+    }
+
+    /// The scene's fixed words are the copy file's, and the handout is three
+    /// paragraphs long.
+    #[test]
+    fn every_string_this_scene_asks_for_is_in_its_files() {
+        for phrase in [META.name, META.subtitle, META.tagline] {
+            assert!(phrase.is_asset(), "fdr's copy lives in assets/scenes/fdr");
+            for lang in [Lang::Zh, Lang::En] {
+                assert!(phrase.resolved(lang).is_some(), "a key is missing");
+            }
+        }
+        let handout = crate::copy::handout(Scene::Fdr).expect("fdr is registered");
+        assert_eq!(handout.len(), 3, "three paragraphs");
+    }
+
+    /// The screen's own heading is one word of the file, with no hole in it.
+    #[test]
+    fn the_heading_and_the_truth_words_are_the_file_s() {
+        for lang in [Lang::Zh, Lang::En] {
+            for key in ["heading", "truth.real", "truth.null"] {
+                assert!(copy::lookup(DIR, key, lang).is_some(), "{key} in {lang:?}");
+            }
+        }
+        assert_eq!(copy::case(DIR, "truth", "real", Lang::Zh), "真");
+        assert_eq!(copy::case(DIR, "truth", "null", Lang::En), "null");
     }
 }

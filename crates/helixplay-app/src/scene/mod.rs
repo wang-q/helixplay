@@ -1088,7 +1088,6 @@ impl Plugin for ViewPlugin {
                 automaton::sync.run_if(in_automaton),
                 net::sync.run_if(in_net),
                 hmm::sync.run_if(in_hmm),
-                evalue::sync.run_if(in_evalue),
                 quant::sync.run_if(in_quant),
                 dispersion::sync.run_if(in_dispersion),
                 lambda::sync.run_if(in_lambda),
@@ -1105,7 +1104,6 @@ impl Plugin for ViewPlugin {
             (
                 profile::sync.run_if(in_profile),
                 cover::sync.run_if(in_cover),
-                fdr::sync.run_if(in_fdr),
                 dnds::sync.run_if(in_dnds),
                 coalescent::sync.run_if(in_coalescent),
                 likelihood::sync.run_if(in_likelihood),
@@ -1282,11 +1280,6 @@ fn in_hmm(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Hmm
 }
 
-/// True while the significance plot is open.
-fn in_evalue(demo: Res<Demo>) -> bool {
-    demo.scene() == Scene::Evalue
-}
-
 /// True while the quantification screen is open.
 fn in_quant(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Quant
@@ -1376,11 +1369,6 @@ fn in_rna(demo: Res<Demo>) -> bool {
 
 fn in_cover(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Cover
-}
-
-/// True while the multiple-testing list is open.
-fn in_fdr(demo: Res<Demo>) -> bool {
-    demo.scene() == Scene::Fdr
 }
 
 /// True while the two-species card and ledger are open.
