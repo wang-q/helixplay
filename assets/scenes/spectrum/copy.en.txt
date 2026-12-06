@@ -15,23 +15,47 @@ handout.2: The same method still goes wrong on a eukaryote: total counts over me
 handout.3: Three positions, three facts: half depth marks a heterozygous site covered on one copy only, double depth marks a repeat counted once per copy, and only the full-depth peak gives a coverage you can divide by.
 handout.4: The sliders are depth, error rate and repeat. Depth from 10 to 45 moves the peak right and raises the error heap in proportion to e*l*k, while the estimate moves by a few percent.
 
-errors: errors
-hetero: heterozygous
-homo: homozygous
-repeats: repeats
-genome: genome
+# The two rows of flags above the plot: three depths, three estimates. The
+# estimates carry a hole, so the scene hands the number and this line says how
+# many places of it to print.
 half: half
 full: full
 double: double
 trough: trough
-mean: mean
-tallest: tallest
-peak: peak
-kinds: distinct
-instances: occurrences
-peak_at: peak at
-estimate: size
+mean: mean {mean_mb:1} Mb
+tallest: tallest {tallest_mb:1} Mb
+peak: peak {peak_mb:1} Mb
+
+# Name of the vertical axis. The horizontal one is named by its numbers.
 axis_y: distinct k-mers (log)
+
+# One line under the plot: how the number was read off it. Three readings, one
+# per shape the curve can have.
+readout.haploid: error pile dropped, total divided by the full-depth bell · {peak_mb:1} Mb
+readout.repeats: errors cut, divided by the full-depth bell; the double bell means repeats · {peak_mb:1} Mb
+readout.plain: errors cut, divided by the full-depth bell; no double bell, no repeats · {peak_mb:1} Mb
+
+# The line below the plot: which stretch is which, left to right. The count of
+# stretches is in the sentence, because it is that shape's conclusion.
+legend.haploid: two stretches: errors · genome (full) — the trough is at {valley:0}, the left goes
+legend.repeats: four stretches: errors · heterozygous (half) · homozygous (full) · repeats (double) — only the homozygous one divides
+legend.plain: three stretches: errors · heterozygous (half) · homozygous (full) — nothing at double depth, so no repeats
+
+# The statistics panel: five rows, the first a list (`stat.rows`).
+stat.rows: stat.k | stat.kinds.line | stat.instances.line | stat.peak.line | stat.estimate.line
+stat.k: k {k:0}
+stat.kinds.line: distinct {kinds}
+stat.instances.line: occurrences {instances}
+stat.peak.line: peak at {peak:0}
+stat.estimate.line: size {peak_mb:1} Mb
+
+# The specimen's own name: the key is its id (the one `--example` takes), plus
+# the bacterial screen's one genome, which is not in the example list.
+example.reads: A genome with repeats
+example.single-copy: One clean copy
+example.bacterium: E. coli · 4.6 Mb
+
+# The three sliders on the control bar.
 depth: depth
 error: error
 repeat: repeats

@@ -67,20 +67,21 @@
   化成串），**句子以模板进 `Vars`、由图在编译这一拍填洞**（样例：`fst` 的条带算式、图注、
   收尾句）；说出来的行（旁白、统计面板）走 `copy::say(dir, key, lang, &vars)`，与图共用同一个
   填洞函数与同一种数字写法；
-  画在 `figure.hxs` 里，场景只在 `build` 里给一份 `Vars`、调 `scene_figure::draw`，`sync` 里
-  数字变了就 `scene_figure::rebind`（同一份新图，样例：`evalue` 三层、`spectrum` 两层、
-  `phred` 两层且每拍重编）；**走胶片的屏没有 `sync`**，每拍整张 `Still` 重画（样例：
-  `change`、`fst`）；字都不进 mesh，走 `scene_reel` 的 `Still` 或场景的 `Text2d`；
-  **形状**在 `layout.txt` 里，场景按自己画的形状取（`scene_layout::grid_bars`，样例：
-  `phred`）。搬不搬是一个场景一次的决定，
+  画在 `figure.hxs` 里，场景只在 `build` 里给一份 `Vars`、调 `scene_figure::draw`；一屏若没有
+  逐拍状态（`spectrum`：滑块一拨就重建），连 `sync` 都不必有；还留着 `sync` 的屏在数字变了时
+  调 `scene_figure::rebind`（同一份新图，样例：`evalue` 三层）；
+  **走胶片的屏没有 `sync`**，每拍整张 `Still` 重画（样例：`change`、`fst`、`phred`）；字都不进
+  mesh，走 `scene_reel` 的 `Still` 或场景的 `Text2d`；
+  **形状进图**：一格多宽、列距、行距、图内字号都写成 `figure.hxs` 的 `let`，场景只交行数、
+  列数与每行每列的数据，不交一个坐标（样例：`fst`、`phred`）。搬不搬是一个场景一次的决定，
   不是"顺手"：搬了就有五条要守——两份文案的键必须一一对应，改完必须重跑字体子集，
   **图里只留算数之外的东西**（数字走 `Vars`/序列，深度走 `layer`，判据见 `LESSONS.md` §137–§140），
   **（`draw` 路径）一条 `text` 语句的条数不能随拍变**（按"第 n 条"找实体；会长的列表
   留在场景），
   **字符串不带引号转义**（句子里有 `"` 就留在场景，中文引号统一用 `「」`），
-  **`layout.txt` 只写这一屏的形状**（一格多宽、列距、图内字号；边距与字号阶梯是版的一份，
-  行数列数是数据，都不进这个文件），**图自己会算的屏就不该再有 `layout.txt`**（数字写成
-  `figure.hxs` 里的 `let`：`fst`），
+  **图自己会算的形状不进 Rust**（边距与字号阶梯仍是版的一份 `layout.rs`；行数列数是数据，
+  一屏的形状是图的一摞 `let`；**`layout.txt` 与 `scene_layout.rs` 已撤**，2026-12-06，最后一次
+  是 `phred` 的 `Board`），
   **句子的模板只替换不计算**（洞是 `{name}` / `{name:digits}`，只有数或一句话，没有条件、
   没有循环；条件措辞写两条 key 由代码挑；**同名必须同义，同义不许两名**——`fst` 曾经一个
   `gap` 既是 Ht−Hs 又是 p1−p2，第一次搬句子就印反了一次，现在叫 `between` 与 `freq_gap`；
@@ -105,7 +106,12 @@
   strip=<键> | note=<键> | nar=<键> | stat=<清单>`，`|` 分列、每条 `部分=键`，`copy::fields`
   按**名字**读。场景不再有"阶段→句子"的 `match`，也不再有 `card_key` 这类挑键函数；表里没写
   的部分就是这一拍不说的（收尾句只在末拍出现）。**能搬的是"哪个阶段说哪句"，搬不走的是
-  "这一拍是哪个阶段"**——那一个判断留在 Rust。
+  "这一拍是哪个阶段"**——那一个判断留在 Rust。阶段名也不必是计数：一屏每拍同一个
+  相位时，阶段可以就是"数据落在哪一类"（`phred`：`ask` / `miss` / `turn` / `call` /
+  `close.none|single|vote|agree`，八行 `stage.phase` 都写 `weigh`，`say.<阶段>` 照常成立）。
+  **结果那几行另起一张状态表**（`phred`，2026-12-06）：`answer.<读法>: verdict=… | quality=… |
+  votes=… | note=… | belief=… | result=…`，一行写全，**没写的槽位就是这一拍不印**；颜色在
+  `ink.answer.<读法>`。阶段与读法不是一回事（同一阶段里票可以一致也可以分歧），所以是两张表。
   **整张图都在文件里的屏，不写 `paint`**（`fst`，2026-12-06）：`const FIGURE:
   Option<(&'static str, ViewMarker)> = Some((目录, 标记))` 一声明，默认 `paint` 就逐拍编译、
   整条挂上胶片，场景里没有一行绘制代码；`fn vars` 交这一拍的袋子即可。**页面的两条检查
@@ -140,7 +146,10 @@
   同一个，`copy::case(dir, 族, 个案, lang)` 一查——"一族 + 点 + 个案"这条命名规则只写一次，
   屏幕不再 `match lang` 也不 `format!` 拼键。**样例的名字也一样**（`example.<样例 id>`，同一套
   键）：`fst::Example` 只剩 `id` 与位点，`Specimen::zh` / `en` 的 impl 自己决定是从 core 字段
-  读还是从文案文件读（`LESSONS.md` §165）。
+  读还是从文案文件读（`LESSONS.md` §165）。**两条入口别混**：图里的槽用 `copy::case`（模板，
+  图编译时填洞），嘴上说的行（旁白、统计、右栏）用 `copy::say_case`（填好的串）；一句话要嵌
+  一段话，那一段也是文件的一行、由场景挑 case 再作为洞交进去——**句子引用句子，不嵌套**
+  （`phred` 的 `belief.*` / `result.*`，§166）。
 - **新做的屏，或要重做的屏，优先写成一条胶片**（`app/src/scene_reel.rs`，样例 `change`、
   `fst`）：场景写 `fn still(trace, plan, tick, lang) -> Still`，`paint` 里把整条时间轴算完交给
   `scene_reel::mount`，`sync` 与 `Part` / `Shape` 命名表都不要了。判据一句话：**每拍都要
@@ -161,7 +170,7 @@
   `Model::ASSETS`（`Some("fst")`）之后，分页槽位、`panels: card | ledger` 那几块面板、整张文案表
   （`$copy:…`）、这一拍的台词（`$say:…`）、四句统计与 `stage.phase` 都由外壳读
   （`src/scene_script.rs`），场景只剩下 `trace` / `plan` / `timeline_len` / `stage` 四个一行实现
-  与 `fn facts`（每拍的数、由数据挑的句子、行记录）。**它们和 `scene_figure` / `scene_layout`
+  与 `fn facts`（每拍的数、由数据挑的句子、行记录）。**它们和 `scene_figure`
   一样是共享件，不是一屏，所以不进 `scene/`**。新增场景 = 两个新文件 +
   三处注册（`Scene` 变体、
   `META` 数组、`Demo::new` 的列表）+ 样例类型的一条 `impl Specimen`，再加 `ViewMarker` 变体与

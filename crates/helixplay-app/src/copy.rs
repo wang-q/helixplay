@@ -33,7 +33,9 @@
 //! spelling [`helixsvg::interpolate`] gives a sentence that is *drawn*, because
 //! both read one bag of values and print one set of digits. A sentence that
 //! needs to say different things on different data gets two keys and the scene
-//! picks one — the choice is a judgement and stays in Rust.
+//! picks one — the choice is a judgement and stays in Rust; when several lines
+//! change with the same data ([`fields`]), the whole reading is written out as
+//! one state line instead, and only the state's name is the scene's.
 //!
 //! The files are embedded with `include_str!`, the same way the residue
 //! pictures under `assets/amino-acids/` are: the desktop build and the browser
@@ -89,6 +91,24 @@
 //! renamed in the picture and the panel at once, and no Rust decides which
 //! sentence belongs to which stage.
 //!
+//! # Lines by state
+//!
+//! A group of lines that change together with the run — the right column's four,
+//! plus the two fragments the panel quotes — is one line per state, in the same
+//! shape as an ink list but with keys for values:
+//!
+//! ```text
+//! answer.disagree: verdict=verdict.line | quality=quality.line | votes=vote.line
+//!                  | note=note.disagree | belief=belief.some | result=result.some
+//! ```
+//!
+//! The slot on the left is the name the figure reads (`$verdict`), the value is
+//! the key that fills it. **A slot the state leaves out is that tick's blank**:
+//! an omitted value is not an empty one — the parser refuses `quality=` — so a
+//! reading that has nothing to say leaves the slot out, and the scene fills the
+//! miss with an empty string, which prints zero wide. Which state a tick is in
+//! is still the scene's judgement; which lines that state says is data.
+//!
 //! # Inks by state
 //!
 //! A row that changes state as the walk advances carries one line per state,
@@ -115,7 +135,8 @@
 //! The parts are named, not counted, so the scene asks for `card` and gets this
 //! stage's card heading; a part it never prints is simply not in the line. What
 //! stays in Rust is the one judgement the file cannot make: which stage this
-//! tick is.
+//! tick is — and a stage may name the case the data fell in (`phred`: `ask`,
+//! `miss`, `turn`, `call`, `close.vote`) rather than a step of the walk.
 
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
@@ -281,6 +302,17 @@ pub fn lookup(dir: &str, key: &str, lang: Lang) -> Option<&'static str> {
 pub fn case(dir: &str, family: &str, case: &str, lang: Lang) -> &'static str {
     let key = format!("{family}.{case}");
     lookup(dir, &key, lang).unwrap_or_else(|| panic!("{}: no `{key}`", path(dir, lang)))
+}
+
+/// The sentence `family.<case>` in `dir`, in `lang`, holes filled.
+///
+/// [`case`] is for a template a figure draws (the figure fills the holes when
+/// it compiles); this is for one the screen *says* — a narration line, a
+/// statistics row, a line of the rail. Both name a case the same way, so the
+/// "family, dot, case" rule is written once for the two paths.
+pub fn say_case(dir: &str, family: &str, case: &str, lang: Lang, vars: &Vars) -> String {
+    let key = format!("{family}.{case}");
+    say(dir, &key, lang, vars)
 }
 
 /// How a panel row is inked, as the copy file spells it.

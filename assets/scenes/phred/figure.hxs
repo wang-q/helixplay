@@ -4,60 +4,168 @@
 // what the marks are read against, so they sit under; the cells, the gauges
 // inside them, the variant marks and the bars are the reading.
 //
-// One statement is the whole pileup. A cell is two corners and a colour, and
-// every one of those is something the run decided — which read reached this
-// site, what it called, whether the tick has folded that read in yet — so the
-// cells arrive as three runs (`docs/HELIXSVG.md` §2.10). The same three runs
-// carry the gauge under each letter, because a gauge's length is that read's own
-// Q score and its colour is the same base colour.
+// 全屏一张图，连版面都是这张图算的。`let` 把窗口给的槽位化成列与行（页左、页右、
+// 页底、抬头线来自 `scene_figure::page`），`$( … )` 把式子折成数。场景交上来的只有
+// 这一拍的事实：几条 read、几个位点、每一格的判定与分数、四条概率——没有一个坐标。
+//
+// 一格的四个角是这一条 read 在那一列上：行由 `$cells:read` 说，列由 `$cells:site`
+// 说，所以格阵是"一条语句按一列数据复制"，不是循环。同一个序列也带着格子里那个
+// 字母、它的分数与两个颜色——一格里印的字不在这一行里另算一遍。
 //
 // A cell's tint is computed: a base colour mixed into the background at one of
 // two weights, faint for a read the replay has not reached and solid once it
 // has. That is arithmetic on a colour, which the language does not do, so the
-// tint arrives as `#rrggbbaa` and this file owns only where the cell is and how
-// big. The letters and scores inside a cell change every tick and are placed by
-// the scene, not here.
+// tint arrives as `#rrggbbaa`.
 
 layer 0;
 
-// 四条轨道的全长：概率一是整栏，条压在轨道上。
-rect $track_a $track_b fill=$track_fill;
+// ═══ 尺寸：这一屏的形状。改这里就是改这张图。
+let number = 17;
+let text = 15;
+let small = 12;
+let verdict_size = 24;
+let ref_size = $( $text * 0.75 );
+let label_size = $( $text * 0.85 );
+let id_size = $( $small * 1.1 );
+let heading_size = $( $text * 0.9 );
+let consensus_size = $( $number * 1.15 );
+let quality_size = $( $small * 1.05 );
+let rail_size = $( $text * 0.95 );
+let bar_value_size = $( $number * 0.9 );
+let tiny = $( $text * 0.8 );
+let cell_w = 100;
+let col_gap = 112;
+let bar_h = 30;
+// 一行字有几个字号，共用的是同一条基线：Fira Mono 的 ascent 0.935、descent
+// 0.265，行心到基线差 0.335 em，按这一行的字号算一次。
+let mono_half = 0.335;
+let bar_size = $( $number * 1.05 );
+
+// ═══ 列与行的位置。
+//
+// The chip's width is a hundred pixels because a letter and a score have to
+// fit, not because the window is 1600 across; the row pitch fills the band
+// between the reference line and the rule, within limits, so a three-read
+// example spreads out instead of leaving half the column empty.
+let label_x = $( $page_left + 96 );
+let col_left = $( $label_x + 58 );
+let ref_line = $( $head - 28 );
+let band_top = $( $ref_line - 34 );
+let floor = $( $page_bottom + 106 );
+let read_gap = $( clamp( ( $band_top - $floor - 62 ) / max( $reads - 1, 1 ), 40, 130 ) );
+let last_read = $( $band_top - $read_gap * ( $reads - 1 ) );
+let consensus_line = $( max( $last_read - 62, $floor ) );
+let caption_line = $( $consensus_line - 66 );
+let cell_h = $( clamp( $read_gap * 0.62, 30, 56 ) );
+
+// The hairline under the grid: the width the cells span, a little past the
+// first and last column.
+let rule_l = $( $col_left - $col_gap * 0.45 );
+let rule_r = $( $col_left + ( $sites - 1 ) * $col_gap + $col_gap * 0.45 );
+let rule_y = $( $consensus_line + 30 );
+
+// ═══ 右栏：四条概率条从自己的轨道左端长出来。
+//
+// The bars fill their own column: the base labels take the first 26 px of the
+// rail and `0.00` the last 70, so the track is whatever the column has left.
+let panel_left = $( $rail_left + 26 );
+let bar_w = $( max( $rail_right - $rail_left - 96, 80 ) );
+let verdict_line = $( $head - 36 );
+let quality_line = $( $verdict_line - 28 );
+let vote_line = $( $consensus_line + 34 );
+let note_line = $consensus_line;
+let first_bar = $( $quality_line - 62 );
+let last_bar = $( $vote_line + 70 );
+let bar_gap = $( max( ( $first_bar - $last_bar ) / 3, 30 ) );
+// 四条条的中心：一条语句按这一列复制，四次。
+let bar_y = $first_bar - ( $i - 1 ) * $bar_gap for 4;
+
+// 四条轨道的全长：概率一是整栏，条压在轨道上。轨道是那支 `neutral`——比背景亮
+// 一档，条压在上面读得出长度，又不至于自己像一条条。
+rect ($panel_left, $( $bar_y - $bar_h / 2 ))
+     ($( $panel_left + $bar_w ), $( $bar_y + $bar_h / 2 ))
+     fill=neutral;
 
 // 格阵与共识行之间那条细线。
-line ($rule_l, $rule_y) ($rule_r, $rule_y) stroke=$rule_tint width=1.5;
+line ($rule_l, $rule_y) ($rule_r, $rule_y) stroke=text_dim@0.3 width=1.5;
 
-// 位点号：这一列在参考上的位置。
-text $pos_at $pos_label mono anchor=c size=$small color=text_dim;
+// 位点号：这一列在参考上的位置。数按自己那一位印（`decimals=0`），不预先拼成字。
+text ($( $col_left + ( $i - 1 ) * $col_gap ), $head)
+     $pos_label decimals=0 mono anchor=c size=$small color=text_dim;
 
 // 参考行：read 被比对的对象。
-text $ref_at $ref_label mono anchor=c size=$small color=text_secondary;
-text ($label_x, $ref_line) $ref_word anchor=e size=$ref_size color=text_dim;
+text ($( $col_left + ( $i - 1 ) * $col_gap ), $ref_line)
+     $ref_label mono anchor=c size=$small color=text_secondary;
+text ($label_x, $ref_line) $copy:reference anchor=e size=$ref_size color=text_dim;
 
-// 每一行 read 的编号，右对齐在它的第一格左端。
-text $read_at $read_id mono anchor=e size=$id_size color=text_secondary;
+// 每一行 read 的编号，右对齐在它的第一格左端，与那一行的字同一条基线。
+text ($label_x, $( $band_top - ( $i - 1 ) * $read_gap - $mono_half * $number ))
+     $read_id mono anchor=e size=$id_size color=text_secondary;
 
 // 共识行左边的名字。
-text ($label_x, $consensus_line) $consensus_word anchor=e size=$label_size color=text_dim;
+text ($label_x, $consensus_line) $copy:consensus anchor=e size=$label_size color=text_dim;
 
 // 两行图注：一行在共识行下面，一行在概率条下面。
-text ($label_x, $caption_line) $call_caption anchor=w size=$tiny color=text_dim;
-text ($panel_left, $bar_caption_line) $bar_caption anchor=w size=$tiny color=text_dim;
+text ($label_x, $caption_line) $copy:call_caption anchor=w size=$tiny color=text_dim;
+text ($panel_left, $caption_line) $copy:bar_caption anchor=w size=$tiny color=text_dim;
 
-// 右栏：这一位点是什么、四条概率条各属于哪个碱基。
-text ($panel_left, $heading_line) $heading anchor=w size=$heading_size color=text_dim;
-text $base_at $base_label mono anchor=e size=$base_size color=$base_tint;
+// 右栏：这一位点是什么、判成了什么、错在哪、数票会说什么。抬头是文案里那
+// 一行（`第 {pos:0} 位 · 参考 {ref}`），两个洞由同一袋数填。
+text ($panel_left, $head) $copy:heading anchor=w size=$heading_size color=text_dim;
+text ($panel_left, $verdict_line) $verdict anchor=w size=$verdict_size color=text;
+text ($panel_left, $quality_line) $quality anchor=w size=$quality_size color=text_secondary;
+text ($panel_left, $vote_line) $votes anchor=w size=$rail_size color=$vote_ink;
+text ($panel_left, $note_line) $note anchor=w size=$rail_size color=$note_ink;
+
+// 四条概率条各自属于哪个碱基，右对齐在轨道左边。
+text ($rail_left, $( $bar_y - $mono_half * $bar_size ))
+     $bars:label mono anchor=e size=$bar_size color=$bars:label_ink;
+
+// 条右端的概率，与轨道留最后 70 px 的距离。两位小数，尾零按全站的规矩掉。
+text ($( $panel_left + $bar_w + 12 ), $( $bar_y - $mono_half * $bar_size ))
+     $bars:share decimals=2 mono anchor=w size=$bar_value_size color=text_secondary;
 
 layer 1;
 
-// 一格是这一条 read 在这一列上的判定。
-rect $cell_a $cell_b fill=$cell_fill;
+// 一格是这一条 read 在这一列上的判定：四个角由它自己那一行的行距与那一列的
+// 列距算，颜色是 run 混好的。
+rect ($( $col_left + ( $cells:site - 1 ) * $col_gap - $cell_w / 2 ),
+      $( $band_top - ( $cells:read - 1 ) * $read_gap - $cell_h / 2 ))
+     ($( $col_left + ( $cells:site - 1 ) * $col_gap + $cell_w / 2 ),
+      $( $band_top - ( $cells:read - 1 ) * $read_gap + $cell_h / 2 ))
+     fill=$cells:fill;
 
-// 格底那条短横：这条 read 自己有多确定。
-rect $gauge_a $gauge_b fill=$gauge_fill;
+// 格底那条短横：这条 read 自己有多确定，长度就是它的 Q。
+rect ($( $col_left + ( $cells:site - 1 ) * $col_gap
+         - $cell_w * 0.82 * clamp( $cells:q / 40, 0.08, 1 ) / 2 ),
+      $( $band_top - ( $cells:read - 1 ) * $read_gap - $cell_h * 0.38 - 1.25 ))
+     ($( $col_left + ( $cells:site - 1 ) * $col_gap
+         + $cell_w * 0.82 * clamp( $cells:q / 40, 0.08, 1 ) / 2 ),
+      $( $band_top - ( $cells:read - 1 ) * $read_gap - $cell_h * 0.38 + 1.25 ))
+     fill=$cells:gauge_ink;
+
+// 格子里的字母与分数：一格里印什么，同一个序列说了。分数是那条 read 自己的
+// Q，整数，所以 `decimals=0`，不是先拼成字再交上来。
+text ($( $col_left + ( $cells:site - 1 ) * $col_gap - 24 ),
+      $( $band_top - ( $cells:read - 1 ) * $read_gap - $mono_half * $number ))
+     $cells:letter mono anchor=c size=$number color=$cells:letter_ink;
+text ($( $col_left + ( $cells:site - 1 ) * $col_gap + 22 ),
+      $( $band_top - ( $cells:read - 1 ) * $read_gap - $mono_half * $number ))
+     $cells:q decimals=0 mono anchor=c size=$( $small * 0.9 ) color=$cells:q_ink;
+
+// 共识：每一列这一拍判成什么，没判出来的是问号。
+text ($( $col_left + ( $i - 1 ) * $col_gap ), $consensus_line)
+     $consensus_letter mono anchor=c size=$consensus_size color=$consensus_ink;
 
 // 共识与参考不一致的位点，在字母下面画一条短横。没有这样的位点时这一条
 // 是空的：零份的语句不展开成任何东西。
-rect $var_a $var_b fill=warm;
+rect ($( $col_left + ( $marks:site - 1 ) * $col_gap - $cell_w * 0.55 / 2 ),
+      $( $consensus_line - 22 - 1.5 ))
+     ($( $col_left + ( $marks:site - 1 ) * $col_gap + $cell_w * 0.55 / 2 ),
+      $( $consensus_line - 22 + 1.5 ))
+     fill=warm;
 
 // 四条概率条，长度是这个位点判给该碱基的概率。
-rect $bar_a $bar_b fill=$bar_fill;
+rect ($panel_left, $( $bar_y - $bar_h / 2 ))
+     ($( $panel_left + max( $bar_w * $bars:share, 0 ) ), $( $bar_y + $bar_h / 2 ))
+     fill=$bars:fill;

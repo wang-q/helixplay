@@ -157,6 +157,12 @@ pub trait Model: Sized + 'static {
     /// Only a screen whose words are files has stages, and the key is the file's
     /// word rather than a sentence: `say.walk: card=… | nar=…` is what it names.
     /// `None` means this screen's copy is not a script of stages.
+    ///
+    /// The stage is not necessarily a counter. A screen whose line is picked by
+    /// the data rather than by the walk may name the case it fell in as the
+    /// stage (`phred`: `ask`, `miss`, `turn`, `call`, `close.vote`), and put all
+    /// of them under one phase in `stage.phase`; the sentence table is a table
+    /// either way.
     fn stage(_trace: &Self::Trace, _tick: usize) -> Option<&'static str> {
         None
     }

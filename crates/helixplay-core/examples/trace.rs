@@ -1214,24 +1214,17 @@ fn examples() {
         );
     }
     println!("k-mer spectrum examples");
-    let mut listed = vec![(
-        "bacterium",
-        "单倍体细菌",
-        "a haploid bacterium",
-        helixplay_core::spectrum::HAPLOID,
-    )];
+    let mut listed = vec![("bacterium", helixplay_core::spectrum::HAPLOID)];
     listed.extend(
         SPECTRUM_EXAMPLES
             .iter()
-            .map(|entry| (entry.id, entry.zh, entry.en, entry.params)),
+            .map(|entry| (entry.id, entry.params)),
     );
-    for (id, zh, en, params) in listed {
+    for (id, params) in listed {
         let trace = Spectrum::build(params);
         println!(
-            "  {:<12} {} / {:<26} {} distinct, peak {}, size {:.2} Mb, {} columns",
+            "  {:<12} {} distinct, peak {}, size {:.2} Mb, {} columns",
             id,
-            zh,
-            en,
             trace.kinds(),
             trace.peak(),
             trace.genome(Guess::Peak) / 1e6,
@@ -1594,10 +1587,8 @@ fn examples() {
         let trace = phred_trace(entry);
         let last = trace.step(trace.timeline_len() - 1);
         println!(
-            "  {:<14} {} / {:<18} {} sites, {} reads, disputed depth {}",
+            "  {:<14} {} sites, {} reads, disputed depth {}",
             entry.id,
-            entry.zh,
-            entry.en,
             entry.sites.len(),
             entry.reads.len(),
             last.depth(entry.focal)
@@ -3615,9 +3606,9 @@ fn print_phase(entry: &'static helixplay_core::phase::Example) {
 fn print_phred(entry: &'static helixplay_core::phred::Example) {
     let trace = phred_trace(entry);
     let focal = &entry.sites[entry.focal];
-    println!("example   {}  {}", entry.id, entry.en);
-    println!("question  {}", entry.question);
-    println!("          {}", entry.question_en);
+    println!("example   {}", entry.id);
+    // The name and the question are `example.<id>` / `question.<id>` in the
+    // app's copy file: prose is not something a windowless crate asserts.
     println!();
     println!(
         "sites     {}, disputed s{} at {} (reference {})",

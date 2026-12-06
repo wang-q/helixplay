@@ -99,13 +99,13 @@ pub struct Spectrum {
 }
 
 /// Named runs the `E` key cycles through.
+///
+/// The id is the whole of what a run is called here: the names the picker shows
+/// are copy (`assets/scenes/<屏>/copy.*.txt`, `example.<id>`), because what a
+/// screen calls a specimen is that screen's prose, not its arithmetic.
 pub struct SpectrumExample {
     /// Stable identifier for `--example`.
     pub id: &'static str,
-    /// Chinese name for the picker.
-    pub zh: &'static str,
-    /// English name for the picker.
-    pub en: &'static str,
     /// Counting parameters for this run.
     pub params: Params,
 }
@@ -114,8 +114,6 @@ pub struct SpectrumExample {
 pub static EXAMPLES: &[SpectrumExample] = &[
     SpectrumExample {
         id: "reads",
-        zh: "有重复的基因组",
-        en: "A genome with repeats",
         params: Params {
             genome: 5_000_000,
             k: 21,
@@ -128,8 +126,6 @@ pub static EXAMPLES: &[SpectrumExample] = &[
     },
     SpectrumExample {
         id: "single-copy",
-        zh: "一份单拷贝",
-        en: "One clean copy",
         params: Params {
             genome: 5_000_000,
             k: 21,

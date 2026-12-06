@@ -3728,3 +3728,248 @@ panic 文案），没有一屏在印前者。
 只是从 core 的 `.rs` 挪进 `.txt`，两边都供字）。
 
 账：core 的 `Example` 少 4 行、`trace.rs` 少 1 行；`scene/fst.rs` 实现段 249 行不变。
+
+## §166 换一屏试：句子搬运在一屏没有阶段的地方长什么样
+
+用户 2026-12-06 深夜："换一个场景再试验试验。"——`fst` 已经被削到只剩算数，下一步是看
+那套做法**在另一屏还成不成立**。
+
+选 `phred`（碱基质量）是因为它的散文最多：旁白 8 句、统计面板 4 行、右栏 4 行、抬头 1 句、
+收尾 4 句，全是 `format!` 拼出来的中英各一份。搬完的结果是 `assets/scenes/phred/` 三份文件，
+`phred.rs` 里一个 `format!` 的句子都不剩（剩下的 `format!` 只有 `A 2 · G 1` 这种列表拼接与
+柱值 `0.25`）。
+
+四处发现，都值得记：
+
+- **`ASSETS` 不是"薄"的通用标准，它是"有阶段脚本的屏"的默认。** `fst` 有四阶段，句子由
+  `say.<阶段>` 一张表点名；`phred` 一个相位到底（`Phase::Weigh`），句子按**数据走到哪一类**
+  挑：开场、这条 read 跨到位点、没跨到、末拍。没有阶段就没有 `say.` 表，`Model` 的默认
+  `stats` / `narration` 也就用不上——所以这一屏**故意没有声明 `ASSETS`**，它自己读文案
+  （`copy::items` + `copy::say`）。判据：**一屏有没有"每拍说哪几句"的表，是这屏有没有阶段**，
+  不是它想不想变薄。
+- **句子可以引用句子，不能嵌套句子。** 一句话里要嵌一段话（`证据 G 0.8`、`判成 G Q30`），
+  那一段也是文案里的一行（`belief.*` / `result.*`），由场景挑 case、`copy::say_case` 出来再
+  作为 `{belief}` 交给外层句子。`fst` 的 `closing.main` 里 `{verdict}` 是同一件事，这一轮把它
+  从"一个特例"变成"一条规则"。
+- **`copy::case` 只够图的嘴，说的句子要 `copy::say_case`。** 前者返回模板（图编译时填洞），
+  后者返回填好的串。"一族 + 点 + 个案"这条命名规则现在两个入口共用，屏幕仍然不 `format!` 拼键。
+- **同名同义又咬了一次。** `nar.*` 里的 `{base}` / `{q}` 是**这条 read 自己的判定与分数**，
+  `closing.*` 里的 `{base}` / `{q}` 是**跑完之后的结论**——两个不同的数，起初共用一个名字。
+  改名 `read_base` / `read_q`。同一轮里 `vote.line` 还写成了 `{answer}`（袋里叫 `vote`），
+  `copy::say` 当场 panic 说"要 `{answer}`，交上来的值里没有它"——**缺洞是 panic 而不是空行，
+  这是这套设计最值钱的一条**（§164 的反面教材不会再静默上屏）。
+
+**一处可见的变化，记在这里**：`{chance:2}` 印 `0.8`，原来的 `format!("{chance:.2}")` 印
+`0.80`。系统只写一种数（最短往返，§158），搬进文件就得接受它；屏幕上 `证据 G 0.8` 与
+`证据 G 0.80` 差一个尾零，语意不变。要"固定两位"就得给插值加 `pad`——那是一个语言决定，
+不是搬运问题。
+
+账：`phred.rs` 代码段 984 → 973 行（句子走了、`bag` 来了，净省不多——这一轮的目标不是行数），
+文案中文 25 → 67 行。**格式没变一像素**（`figure.hxs` 一个字没动），变的是四行的措辞与那一个
+尾零。
+
+闸门四条：`every_sentence_renders_on_every_tick`（两样例 × 每拍 × 两语，缺洞缺键都 panic）、
+`every_reading_a_run_can_take_is_a_line_the_file_has`（`closing.*` 四种、`belief.*`/`result.*`
+各两种，样例走不到的那两种也在检查里）、`the_statistics_rows_come_from_the_copy_file`、
+`every_specimen_is_named_and_asked_by_the_copy_file`。
+
+> 下一轮改写了这一条的判断：**没有相位不等于没有阶段**——`phred` 后来声明了 `ASSETS`，
+> 阶段就是"数据落在哪一类"（`ask` / `miss` / `turn` / `call` / `close.*`）。见 §168。
+
+## §167 老处理：一屏三层（txt 说形状 → Rust 算坐标 → 图摆位置）
+
+用户 2026-12-06 深夜（接 §166）："`assets\scenes\phred\layout.txt` 这个是老处理吧？它和现在的
+风格不一样。"判得对，而且不止一个文件——同一件事被切成三层：
+
+1. `layout.txt`：十三个形状数（一格 100、列距 12、行距 40..130、三条字号……）；
+2. `scene_layout.rs`：把它解析成 `GridBars`，带着自己的注册表与测试；
+3. `phred::Board::compute`：拿形状 + 窗口槽位，算出**二十四个绝对坐标**（`column_left`、
+   `read_top`、`bars[4]`、九条基线……），`column_x` / `read_y` / `read_line` / `bar_line` /
+   `gauge_y` 再按行列派生；
+4. `figure.hxs`：六十三行、**一个 `let` 都没有**，只把 `$label_x` / `$bar_a` 摆上去；
+5. 会变的字（格子里的字母、Q 分、read 名、条值、右栏四行）走 `Text2d`，`sync` 每拍按 `Board`
+   的坐标改写，`stamp` 决定何时重编。
+
+这套是**语言还没有 `let` 时**的做法：文件说形状，Rust 算坐标，图管摆。`fst` 证明了那条链可以
+塌成一层——`figure.hxs` 拿 `$page_left`/`$page_right`/`$head`/`$page_bottom` 自己算列与行，场景
+一个坐标都不交。塌完之后 `layout.txt`、`scene_layout.rs`、`Board`、`sync`、`Part` 一起失去理由：
+留着就是"两张文件说同一件事"，正是 §166 判过的病。
+
+**做法与判据。**
+
+- 形状数进 `let`：`cell_w = 100`、`col_gap = 112`、`read_gap = clamp((band_top - floor - 62) /
+  max(reads - 1, 1), 40, 130)`、`cell_h = clamp(read_gap * 0.62, 30, 56)`。`reads` / `sites` 是
+  场景交的数，行数列数仍是数据。
+- **格阵不是嵌套循环**：一条语句按一列记录复制，坐标由**这一份自己的字段**算——
+  `$cells:site` 与 `$cells:read` 进 `$( … )`（§2.9.1 "字段同样能进算式"）。所以"每行 × 每列"
+  不需要语言有第二层重复，也不需要场景交四个点。
+- **一列数就是一个循环**：四条条的中心写 `let bar_y = $first_bar - ( $i - 1 ) * $bar_gap for 4;`，
+  四条语句（轨道、条、字母、数值）各按它复制。`$i` 单独出现在语句里**不会**复制——我先写了
+  `rect (…) (…) fill=$track_fill;`，结果只画出一条轨道，测试当场抓住（layer 0 的 rect 从 4 变 1）。
+  复制由序列触发，不是由 `$i` 触发。
+- **同一行的字共用一条基线，但字号可以不同。** 旧渲染里 read 名的基线按 17 算、字号印 13.2；
+  条值的基线按 17.85 算、字号印 15.3。`valign=middle` 会按**自己的字号**求中线偏移，于是三处
+  差 1–2 px。改成显式基线：`let mono_half = 0.335;`（Fira Mono 的 0.935/0.265 的中点），
+  `y = $( 行中心 - $mono_half * 行字号 )`。这条不写进语言，写进图——它是"这一屏的行怎么排"。
+- **整屏重做也能逐像素相同**：`--screenshot --tick N` 先拍十三张（两样例 × 每拍），改完再拍，
+  `PIL` 的差值掩码 `d > 8` 全为 0。不是"看起来一样"。
+
+**账**：`phred.rs` 1382 → 990 行（`Board` 与 `impl Board` 约 120、`draw` 85、`sync` 180、`Part`
+与 `stamp` 60 一起走；`fill` 比原来的 `bag` 长，因为它多交一份网格数据），`scene_layout.rs`
+370 行删除，`layout.txt` 13 行删除，`figure.hxs` 63 → 168 行。这一轮的目标仍不是行数，是
+**同一件事只有一个地方**。
+
+**闸门**：几何断言从 `Board` 的字段改成读 `Still`（格子宽 100 的矩形、最低一格的底与细线、
+两样例行距、条值右端与 rail）。`the_whole_pileup_is_a_figure_the_scene_can_fill` 现在同时钉住
+"两条图层"与"每格两笔 + 四条条"；`a_tick_moves_the_picture` 从 `stamp` 改成"末拍与首拍的词表
+不同、同一拍两次相同"。
+
+## §168 没有阶段的一屏也能有阶段表：把"数据落在哪一类"当阶段名
+
+用户 2026-12-06（接 §167）："`crates\helixplay-app\src\scene\phred.rs` 代码层也是一样，尽量全迁入
+到资产那边去。"
+
+§166 判过一条："`phred` 没有阶段，所以不声明 `ASSETS`。" 这一半对、一半错。它对的是：这一屏没有
+**相位**——八拍从头到尾都是 `weigh`，没有"先问、再走、再合、再报"那种节奏。错的是把"阶段"等同于
+"相位"：这一屏每拍说的话都不一样（开场问句、这条 read 没跨到、翻过来了、没翻、收尾四种读法），
+而"这一拍说哪句"本来就是 §163 那张表。**缺的不是表，是名字。**
+
+阶段名不必是"走到第几步"，可以是"数据落在哪一类"：
+
+```text
+stage.phase: ask=weigh | miss=weigh | turn=weigh | call=weigh | close.none=weigh | …
+say.turn: nar=nar.turn | stat=stat.rows
+```
+
+于是 `fn stage` 就是原来 `narration` 里那二十行判断（`tick==0` / `tick==last` / 这条 read 跨没跨到
+焦点 / `winner()` 变没变）换了个返回值，`phase` / `stats` / `narration` / `vars` 全部退回 `Model`
+的默认实现——**和 `fst` 一字不差的五个实现**（`trace` / `plan` / `timeline_len` / `stage` /
+`facts`）。收尾那四种从 `closing_case` 的裸 case 名（`vote`）变成完整阶段名（`close.vote`），因为
+`nar=` 要的是一整条键，而不是"家族 + 点 + 个案"再由场景拼。
+
+判据改写成一句：**"有没有阶段"不是看有没有相位，是看每拍说的话能不能各起一个名字。** 能起名字就
+有表；有表就声明 `ASSETS`，让外壳去读。反过来，一屏若每拍都是同一句、只有数字在动（`codon` 那种），
+那才真的没有阶段。
+
+同一轮里把三个"其实是个数"的槽位交回图，都是同一条规矩（写法在印它的那一句上，不在调用处）：
+
+| 原来 | 现在 |
+| --- | --- |
+| `pos_label` 交 `Var::Texts(pos.to_string())` | 交 `Var::Nums(pos)`，图写 `$pos_label decimals=0` |
+| 格子带 `q_label`（`round().to_string()`） | 删掉，图写 `$cells:q decimals=0` |
+| 条带 `value`（`format!("{:.2}")`） | 删掉，图写 `$bars:share decimals=2` |
+| 袋里 `heading`（`copy::say` 出来的整句） | 删掉，图写 `$copy:heading`，两个洞由同一袋数填 |
+
+**一处可见变化**：条右端从 `0.80` / `0.00` 变成 `0.8` / `0.0`——`decimals=2` 走的是 §158 那条
+"最短往返、尾零掉"的写法，和同一屏 `证据 G 0.8` 终于一致。逐拍截图比基线：poll 的首末两拍
+**0 像素变化**，第 2 拍起差异只落在四行标签最右一个字符列（14 px 宽），别的记号一个没动。
+
+账：`phred.rs` 代码段 521 → 485 行（删掉 `vars` / `stats` / `narration` / `phase` / `bag` 约 70 行，
+`stage` 进来约 30 行），文案中文 67 → 89 行（八行 `say.*` 加一行 `stage.phase`）。行数不是这一轮的
+目标，目标是**这一屏的代码层只剩算数**。
+
+**闸门两条新的**：`every_stage_names_a_line_and_a_phase`（八个阶段 × 两语：`nar=` 与 `stat=` 都是
+文件里有的键，`stage.phase` 认得每个名字；`close.none` / `close.agree` 两个样例走不到，只有这条会看
+它们）与 `the_stage_is_what_the_read_did`（把判断本身钉住：开场、没跨到、第一次判出碱基算"翻"、
+再判一次算"没翻"、Q30 那条再翻一次、末拍按票与证据分歧收）。
+
+## §169 右栏的四种读法也是一张表：状态行取代分支，留白就是不写
+
+用户 2026-12-06（接 §168）："你还是得尽量缩减一下代码，现在代码这边还有点长，尽量把逻辑都移动到
+场景那边去。"
+
+§168 之后 `phred.rs` 只剩五个实现，但 `fill` 里还有三坨**判断**：右栏四行各挑哪句（判出/没判出、
+有票/没票、分歧/一致）、错率与比较那两行什么时候留白、两条墨什么时候换成 `miss` / `warm`。这些
+不是算数，是"这一拍的话怎么说"，于是它们走 §168 同一条路——**给状态起名字，把每种状态的话写全
+在文件里**：
+
+```text
+answer.none: verdict=verdict.none | votes=vote.none | belief=belief.none | result=result.none
+answer.agree: verdict=verdict.line | quality=quality.line | votes=vote.line | note=note.agree | …
+ink.answer.disagree: vote_ink=miss | note_ink=warm
+```
+
+三种机制在这里咬合，值得记下来：
+
+1. **状态不是阶段。** 右栏的读法是 `(winner, votes, disagrees)` 的函数，阶段是"这条 read 做了
+   什么"。两者**不能合并**：`miss` 那两拍（R5/R6）已经有结论，右栏是 `disagree`，而阶段仍是
+   `miss`。所以是第二张表，不是把 `say.<阶段>` 撑大。
+2. **留白用"不写"表示，不用空值。** `copy::fields` 拒空值（`part=` 是打字漏了一半），所以
+   "这一拍不印这一行"只能是**表里没有这个槽位**：场景按固定六个名字去取，取不到的插空串——空串
+   零宽，正是 `fst` 那条"空的序列就是没有这种标记"的同一句话。
+3. **`winner()` 的边界值得先读一遍。** 它判的是 `chance <= 0.25`，不是"有没有 read 压过"：四条
+   read 各说一个碱基、质量相同，后验正好 0.25 → 没有结论，但票是有的（四票，且平）。原来的
+   `if winner.is_some()` 在这类数据上会印 `判成 —` 配 `数票 A 1 · C 1 … → 平`，而"票没有赢家"
+   这一档**两个样例都走不到**——于是它成了第四种状态 `split`，测试里是唯一会看它的地方。
+
+同一条"静态的东西不进袋子"也落到两支墨上：轨道原来是 `mix(BG, text_dim, 0.16)`，格线是
+`text_dim@0.30`，两支都由场景算完交 `#rrggbbaa` 上来。现在**图自己写** `fill=neutral`、
+`stroke=text_dim@0.3`——调色板里本来就有这两档，场景没有理由替它算。第一版试过 `fill=track`
+（`fst` 的横轨就用它），但那是 accent@0.16：三十像素高的四条轨道压上去比概率条还亮，空条看着
+像满条，读图的人先看见轨道。`neutral` 与旧混色最大差 4/255，等于没变。
+
+**账**：`phred.rs` 代码段 486 → 391 行（`fill` 里删掉约 60 行判断，`cell` 把"一格的四种墨"从
+四处 `if/else` 收成一处元组），文案中文 89 → 100 行（四行 `answer.*` 加四行 `ink.answer.*`）。
+测试从 19 条收到 17 条：`every_tick_has_something_to_say` 与 `every_sentence_renders_on_every_tick`
+是同一句话，`every_reading_a_run_can_take_is_a_line_the_file_has` 与
+`the_statistics_rows_come_from_the_copy_file` 合成一条按表走的
+`every_reading_this_screen_can_take_is_a_table_the_file_has`（它同时看 `split` 与 `disagree`
+——两样例都走不到的两档）。三闸门全绿（app 638），字体仍 1044 字：新加的断言消息一开始写了
+"槽位"，`make_font_subset.py` 把 `.rs` 整文件取字，字体因此多一个"槽"——消息改成英文就退回 1044。
+
+## §170 没有逐拍状态的一屏：`sync` 也可以交出去
+
+用户 2026-12-06（接 §169）："你继续推进。" —— 靶子是 `spectrum`（`microbe` 与它共用一屏）。
+它是 `HANDOFF.md` §1.1 第 3 条点名的下一批客户：**六条旗标标签还画在 Rust 里**。实际交出去的
+比那多：**版面、柱、网格、编号、六条标注、底下一句，全进了 `figure.hxs`**，`sync` 整个删掉。
+
+`spectrum` 与 `fst` / `phred` 不一样的地方，恰好是"什么时候重画"：
+
+- `fst` / `phred` 走胶片：每拍一张 `Still`，`build` 里把整条时间轴编完，没有 `sync`。
+- `spectrum` 没有时间轴（`timeline_len() == 1`），但它有**滑块**：拨一下 `revision` 加一，
+  外壳整个重建。所以它既不该走胶片（没有拍），也不必留 `sync` —— **`build` 里一次
+  `scene_figure::draw` 就是全部**。留下的 `sync` 原本只做两件事：`rebind` 和一帧一帧地摆
+  `Text2d`；两件事的起因都是"画面上的字还没进图"。字进了图，`sync` 就没有活干。
+
+**图里留在代码的只有算数，而"算数"要拿尺子量。** 这一屏有两处不能搬：
+
+1. **对数**。`bar_ratio = log10(kinds+1)/(top+1)`，语言只有 `min` / `max` / `clamp` /
+   `round` / `floor` / `ceil`，没有 `log`。所以**比例**在 Rust 算好交一串 `Nums`，**落在
+   多少像素**由图算（`$base + max( $height * $bar_ratio, 0.6 )`）。
+2. **排序**。两行标注要在柱上从左到右，而"哪条在左"取决于数落在第几列。文件没有条件也没有
+   比较，所以在 Rust 排好再交。
+
+排序有个坑值得写下来：一开始按键值（`mean` 的小数）排，`--param depth=10` 那一帧比基线多出
+三千多像素——**平均 9.16 与峰位 9.0 落在同一列**，按小数排会把两条换个位置，而按列排（并列
+时保持表里的次序：平均在前）才和原来逐像素相同。判据是：**链子是在位置上前进的，排序就得
+按位置**（`round(count)`），不能按那个更细的数。
+
+**"不画"怎么写。** 没有重复时，双深那一支标注与它的字都得消失。语言没有 `if`，于是：字交
+空串（零宽，§169 的同一条），线交 `opacity=0`。这不是取巧——`opacity` 本来就是"这个记号多
+实"，0 就是没有；判据仍在场景手里（`has_double_depth()` → `mark_3_alpha` 是 0.78 还是 0）。
+测试把两档都钉住（0 时字为空、0.78 时字是"双深"）。
+
+**模板不留页脚带，但那一行还在。** `Figure` 版式 `reserves_foot() == false`，所以
+`scene_figure::page` 不发 `$foot_closing`；可这一屏的收尾句从第一天起就落在页脚闭合那一行的
+基线上（"与每一屏的最后一行齐"）。改 `page` 去发一个这套版式没有的槽位不对，把 `FOOT_INSET`
+抄进文件更不对，于是**场景多交一个数**（`$closing`），并说明为什么它不来自页：
+
+> 图里没有一个坐标来自场景，是把"形状"交出去；一个基线的**位置**是页的决定，页说它不给，
+> 那这一个数就由场景转交，且只有一个。
+
+**验收**：九帧（`spectrum` 30× / 10× / 45× / 重复 0 / 另一份样例；`microbe` 25× / 45×；
+两屏各一张英文）与改造前**逐像素相同**，`changed=0, maxdiff=0`。英文那一帧第一次不齐：旧
+英文图例写的是 `heterozygous (half)`，我在文案里写成了 `(half depth)` —— 图例里的括号用的是
+`half` / `full` / `double` 三条键自己的字，不是另起的别名。改回文案即齐。
+
+**一处潜在可见变化**：`{mean_mb:1}` 走 §158 的"尾零掉"，估到整十兆时旧版印 `30.0 Mb`、
+现在印 `30 Mb`。这一轮的九帧都没碰到整十，所以零像素差；写在这里是因为它迟早会出现。
+
+**账**：`spectrum.rs` 代码段 1065 → 477 行（`SpectrumLayout` / `Part` / `Row` / `render` /
+`sync` / `stops` / `spread` / `inside` / 三个 `mark_tone*` / `guess_tone_name` / `legend` /
+`stretch` / `closing_line` 全删，进来 `plot_case` / `top_power` / `ratio` / `flags` / `facts` /
+`vars` / `bag`）；文案中文 36 → 84 行；`figure.hxs` 43 → 110 行；core 的
+`SpectrumExample` 少了 `zh` / `en` 两个字段（名字走 `example.<id>`）。测试 20 条：三条版面
+测试改成"用编译出来的图说话"（页内、两行不重叠、轴与编号停在收尾句上方），新增一条按列排序
+的次序测试。三闸门全绿（app 638），字体 1044 —— 新注释里的"旗""栏""老"三个字都进过子集，
+换成"标记""右列""原来的"退回。

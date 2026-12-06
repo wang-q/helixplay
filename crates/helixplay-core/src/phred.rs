@@ -78,16 +78,6 @@ pub struct Read {
 pub struct Example {
     /// Id for `--example`.
     pub id: &'static str,
-    /// Name in the subtitle.
-    pub zh: &'static str,
-    /// Name in the subtitle, English.
-    pub en: &'static str,
-    /// The question the opening frame asks.
-    pub question: &'static str,
-    /// The same question in English. The other screens carry one string and
-    /// show it in both languages; a question is the one line a reader has to
-    /// understand before anything moves, so this one is written twice.
-    pub question_en: &'static str,
     /// Sites under the reads, left to right.
     pub sites: &'static [Site],
     /// Reads in the order the screen folds them in.
@@ -285,12 +275,12 @@ pub fn trace(example: &'static Example) -> Trace {
 
 /// Two weak votes for `A` against one strong vote for `G`: the vote and the
 /// evidence part ways, which is the whole lesson.
+///
+/// No prose: the name under the title and the question the opening tick asks
+/// are `example.<id>` and `question.<id>` in the screen's copy file, both keyed
+/// by [`Example::id`] (`LESSONS.md` §165).
 pub static POLL: Example = Example {
     id: "phred-poll",
-    zh: "两条弱，一条强",
-    en: "two weak, one strong",
-    question: "同一格上两条 read 说 A、一条说 G，该信谁？",
-    question_en: "Two reads say A and one says G at the same site. Which do you trust?",
     sites: &[
         Site {
             pos: 41,
@@ -370,10 +360,6 @@ pub static POLL: Example = Example {
 /// nothing to back it up.
 pub static SINGLE: Example = Example {
     id: "phred-single",
-    zh: "只有一条覆盖",
-    en: "one read deep",
-    question: "这一格只有一条 read 压过，它说是 A、参考是 G，能报吗？",
-    question_en: "One read is all this site has, and it says A where the reference has G. Good enough to call?",
     sites: &[
         Site {
             pos: 880,

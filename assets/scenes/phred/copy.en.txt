@@ -5,6 +5,11 @@
 # The keys must match copy.zh.txt one for one (a test compares them).
 # After editing, run `py -3 tools/make_font_subset.py`: the embedded font is
 # cut down to the characters used here.
+#
+# Holes are `{name}` (two places), `{name:0}` (a whole number), `{name:3}` (three),
+# filled each tick from the bag `phred.rs` hands over. A sentence that needs to
+# quote a phrase quotes a line of this file (`belief.*`, `result.*`, `verdict.*`):
+# sentences are not nested, they are referenced.
 
 name: Base quality
 subtitle: Every base carries a score
@@ -15,13 +20,99 @@ handout.2: Counting votes goes wrong: two reads say A, one says G, so call A. Bu
 handout.3: The same pileup, reads as rows and sites as columns. The phase screen read the letters; this one also reads the quality behind them. Two Q10 reads against one Q30: decide the call and its confidence, then check the figure.
 
 consensus: consensus
-reads: reads
-depth: depth
-evidence: belief
-result: call
-called: called
-vote: votes
 tie: tied
 reference: reference
 bar_caption: a bar's length is the share of belief this read gives that base; the four add up to one
 call_caption: a longer underline is a surer read; a consensus letter that differs from the reference is a variant candidate
+
+# The rail's heading: where this site is and what the reference has there.
+# `{ref}` is the letter; the `reference` key above is the word, so the hole is
+# not called `{reference}` -- one name, one meaning.
+heading: site {pos:0} · reference {ref}
+
+# The rail's four lines: the call, its error rate, what counting would say, and
+# how the two compare.
+verdict.line: called {base}
+verdict.none: called —
+quality.line: error {error:3} · Q{q:0}
+vote.line: votes {counts} → {vote}
+vote.none: votes —
+note.disagree: the vote says {vote}, the evidence says {base}
+note.agree: here the vote and the evidence agree
+
+# The rail has four readings, one line each, each writing out six slots: the
+# figure reads `verdict` / `quality` / `votes` / `note`, and the two statistics
+# rows quote `belief` / `result`. Which reading a tick is, phred.rs decides and
+# then only names the state; which sentence fills a slot, and which slots it
+# leaves out, is here. Left out means blank: before the evidence arrives neither
+# the error line nor the comparison has anything to say. `split` is "votes, but
+# none above a quarter" -- one vote for each of the four bases.
+answer.none: verdict=verdict.none | votes=vote.none | belief=belief.none | result=result.none
+answer.split: verdict=verdict.none | votes=vote.line | belief=belief.none | result=result.none
+answer.agree: verdict=verdict.line | quality=quality.line | votes=vote.line | note=note.agree | belief=belief.some | result=result.some
+answer.disagree: verdict=verdict.line | quality=quality.line | votes=vote.line | note=note.disagree | belief=belief.some | result=result.some
+
+# The two inks of those lines: quiet while the two answers agree, and on the
+# disagreement the vote in `miss` and the comparison in `warm`.
+ink.answer.none: vote_ink=text_secondary | note_ink=text_dim
+ink.answer.split: vote_ink=text_secondary | note_ink=text_dim
+ink.answer.agree: vote_ink=text_secondary | note_ink=text_dim
+ink.answer.disagree: vote_ink=miss | note_ink=warm
+
+# The statistics panel's four rows, in `stat.rows` order.
+stat.reads.line: reads {taken:0}/{total:0}
+stat.depth.line: depth {depth:0}
+stat.evidence.line: belief {belief}
+stat.result.line: call {result}
+stat.rows: stat.reads.line | stat.depth.line | stat.evidence.line | stat.result.line
+
+# Two fragments that sit inside a sentence: the current call and its error.
+# Each is a line of its own; `answer.*` above is where they are paired with the
+# rail's lines, so nothing here has to pick between them.
+belief.some: {base} {chance:2}
+belief.none: —
+result.some: {base} Q{q:0}
+result.none: —
+
+# The narration: one opening line, three middle ones, four closing ones.
+# The middle splits on whether this read reaches the site -- which line to pick
+# is a judgement, how to say it is here. `read_base` / `read_q` are that read's
+# own call and score; `base` / `q` in the closing lines are the run's verdict,
+# so the two do not share a name.
+nar.ask: {question}
+nar.miss: {id} covers {from:0}–{to:0} only, short of site {pos:0}: that column does not move, still {belief}.
+nar.turn: {id} calls {read_base} at site {pos:0} with Q{read_q:0} - the evidence turns over: {belief}.
+nar.call: {id} calls {read_base} at site {pos:0} with Q{read_q:0}: {belief}.
+
+# The closing line: no read at all, one read only, the vote disagreeing with the
+# evidence, and the two agreeing.
+closing.none: No read covers site {pos:0}, so there is nothing to call.
+closing.single: One read is all site {pos:0} has: it is called {base} at Q{q:0} - that read's own score, with nothing behind it. The reference has {ref}.
+closing.vote: Site {pos:0} is called {base} at Q{q:0} (error {error:3}). Counting votes says {vote}: it counted reads and never asked how sure they were. The reference has {ref}.
+closing.agree: Site {pos:0} is called {base} at Q{q:0} (error {error:3}) and the vote agrees; this time counting would have worked.
+
+# The specimen's own question and name: the key is its id (the one `--example` takes).
+question.phred-poll: Two reads say A and one says G at the same site. Which do you trust?
+question.phred-single: One read is all this site has, and it says A where the reference has G. Good enough to call?
+example.phred-poll: two weak, one strong
+example.phred-single: one read deep
+
+# -- The script ---------------------------------------------------------------
+#
+# Which stage a tick is in is decided by the data, in phred.rs: the opening
+# question, a read that stops short of the disputed site, one that turns it
+# over, one that does not, and the four closing readings. The stage name is the
+# `say.<stage>` key. All eight are the same phase -- one act, and only the line
+# changes.
+stage.phase: ask=weigh | miss=weigh | turn=weigh | call=weigh | close.none=weigh | close.single=weigh | close.vote=weigh | close.agree=weigh
+
+# Which sentence each stage says, and which statistics list it prints. Every
+# value is a key in this file: `nar.*` / `closing.*` above, one shared list.
+say.ask: nar=nar.ask | stat=stat.rows
+say.miss: nar=nar.miss | stat=stat.rows
+say.turn: nar=nar.turn | stat=stat.rows
+say.call: nar=nar.call | stat=stat.rows
+say.close.none: nar=closing.none | stat=stat.rows
+say.close.single: nar=closing.single | stat=stat.rows
+say.close.vote: nar=closing.vote | stat=stat.rows
+say.close.agree: nar=closing.agree | stat=stat.rows

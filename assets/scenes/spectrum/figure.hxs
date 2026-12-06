@@ -1,43 +1,110 @@
-// k-mer 频谱：轴线、每一级十的网格、十倍列的编号、两个轴名，以及柱。
+// k-mer 频谱：整张图 —— 轴、每级十的网格、十倍列的编号、竖轴的名字、柱、
+// 两行标记与它们上面的字、底下一句。
 //
-// Two layers. The frame sits under the bars because the bars are the reading and
-// the grid is only what they are read against; nothing here has to sit over
-// them, so there is no third layer. The scene gives the two depths.
+// The file owns the whole picture: it turns the page's slots into a left edge, a
+// base line and a plot height, and every mark and word below is placed from
+// those (LESSONS §167 — the scene hands over no coordinate). Two layers: the
+// frame sits under the bars, because the bars are the reading and the grid is
+// only what they are read against.
 //
-// The rungs arrive as runs, not as rows: a spectrum's top power is a property of
-// the run, so the file cannot know how many grid lines there are. One `line`
-// statement over a run of y values is every rung, and the same run again gives
-// every label its baseline.
+// Four things arrive as runs, because how many there are is a property of the
+// run: the rungs (a spectrum's top power), the numbered columns (every tenth),
+// the bars (one per column), and nothing else. The six flags are a fixed count —
+// three depths, three estimates — so each is a statement with a name.
+
+// ── 版面：页的槽位化成列与行 ──
+//
+// 左边留出数轴，右边留出最后一个编号，下边留出底部那一句，上边留出两行标记
+// 与右上角统计面板的位置。
+
+let left = $page_left + 116;
+let right = $page_right - 120;
+let width = max( $right - $left, 200 );
+let base = $closing + 62;
+// 底下一句落在页脚闭合那一行的基线上，与每一屏的最后一行齐：这一版（`Figure`）
+// 不留页脚带，所以这个基线不在页的槽位里，由场景交（`$closing`）。
+let top = $head - 110;
+let height = max( $top - $base, 160 );
+let column = $width / $columns;
+let bar_w = max( $column * 0.74, 2.5 );
+let plot_right = $left + $column * $columns;
+let gutter = $left - 10;
+let axis_l = $left - 14;
+let axis_r = $plot_right + 14;
+let axis_name_x = $left - 86.4;
+let axis_name_y = $base + $height + 10;
+let tick_size = clamp( $column * 0.62, 9, 13 );
+let label_row = $base + $height + 12;
+let guess_row = $base + $height + 34;
+let mark_top = $base + $height * 0.72;
+let guess_top = $base + $height * 0.9;
+let label_left = $left + 52;
+let label_right = $plot_right - 52;
+
+// 网格：一级十一根线，最上面那根是顶点。
+let rung_top = $top_power + 1;
+let grid_y = $( $base + $height * $i / $rung_top ) for $top_power;
+let rung_no = $i for $top_power;
+
+// 每十列一个编号：第十列、第二十列……柱子的序号是它左边的数。
+let tick_x = $( $left + ( $i * 10 - 0.5 ) * $column ) for $ticks;
+let tick_no = $( $i * 10 ) for $ticks;
+
+// 两行标记的位置：数一样的那三条按数排好了序，所以在柱上是从左到右。
+// 相邻两条可能比一个字还近（十倍深度时平均与峰位只差一列），于是每一行
+// 依次往右推，撞到右边沿就停 —— 这是 `spread` 那条规矩在文件里的写法。
+let mark_x1 = clamp( $left + ( max( round( $mark_1 ), 1 ) - 0.5 ) * $column, $label_left, $label_right );
+let mark_x2 = min( max( clamp( $left + ( max( round( $mark_2 ), 1 ) - 0.5 ) * $column, $label_left, $label_right ), $mark_x1 + 36 ), $label_right );
+let mark_x3 = min( max( clamp( $left + ( max( round( $mark_3 ), 1 ) - 0.5 ) * $column, $label_left, $label_right ), $mark_x2 + 36 ), $label_right );
+let guess_x1 = clamp( $left + ( max( round( $guess_1 ), 1 ) - 0.5 ) * $column, $label_left, $label_right );
+let guess_x2 = min( max( clamp( $left + ( max( round( $guess_2 ), 1 ) - 0.5 ) * $column, $label_left, $label_right ), $guess_x1 + 82 ), $label_right );
+let guess_x3 = min( max( clamp( $left + ( max( round( $guess_3 ), 1 ) - 0.5 ) * $column, $label_left, $label_right ), $guess_x2 + 82 ), $label_right );
 
 layer 0;
 
-// The axis, a little wider than the plot on both sides.
+// 轴线，比图在两边各宽一点。
 line ($axis_l, $base) ($axis_r, $base) stroke=gap width=2;
 
-// The grid: one hairline per power of ten. The plot is unreadable without it —
-// the tallest column is a thousand times the bell.
+// 每级十一根细线。没有它这张图读不了：最高那一列是钟的一千倍。
 line ($left, $grid_y) ($right, $grid_y) stroke=#66759438 width=2;
 
-// Two families of flags on the columns, both cut off below the label rows: the
-// marks stop at 0.72 of the height, the guesses at 0.9. They sit in this layer,
-// under the bars, so what a reader sees is the stub above each column's bar — a
-// flag on the column, not a rule across the bell. The tallest column is the one
-// case with no room for a stub: its label sits on its top edge.
-line ($mark_x, $base) ($mark_x, $mark_top) stroke=$mark_color width=2 opacity=0.78;
-line ($guess_x, $base) ($guess_x, $guess_top) stroke=$guess_color width=2 dash=9,7;
+// 两行标记，各自到标签行下沿为止：深度那行止于 0.72，估计那行 0.9。
+// 它们在这一层，压在柱下面，读到的是每列柱上露出的那截 —— 是插在这一列上
+// 的旗，不是横过钟的一条线。
+line ($mark_x1, $base) ($mark_x1, $mark_top) stroke=$mark_1_ink width=2 opacity=0.78;
+line ($mark_x2, $base) ($mark_x2, $mark_top) stroke=$mark_2_ink width=2 opacity=0.78;
+// 双深那一支只在有东西站在那儿时才看得见：语言没有条件，所以"不画"是
+// 场景交来的不透明度 0（那一档只有重复为零时出现）。
+line ($mark_x3, $base) ($mark_x3, $mark_top) stroke=$mark_3_ink width=2 opacity=$mark_3_alpha;
+line ($guess_x1, $base) ($guess_x1, $guess_top) stroke=$guess_1_ink width=2 dash=9,7;
+line ($guess_x2, $base) ($guess_x2, $guess_top) stroke=$guess_2_ink width=2 dash=9,7;
+line ($guess_x3, $base) ($guess_x3, $guess_top) stroke=$guess_3_ink width=2 dash=9,7;
 
-// A power of ten down the left edge, opposite its line.
-text ($gutter, $grid_baseline) $grid_label mono anchor=e size=11 color=text_dim;
+// 十的每级写在左边，与它的线同一行。
+text ($gutter, $grid_y) $rung_no mono anchor=e size=11 color=text_dim prefix="1e" decimals=0 valign=middle;
 
-// A number under every tenth column, so the axis can be read without counting.
-text $tick_at $tick_label mono anchor=c size=$tick_size color=text_secondary;
+// 每十列下一个编号，这样数轴不用一列一列数。
+text ($tick_x, $( $base - 10 )) $tick_no mono anchor=c size=$tick_size color=text_secondary decimals=0;
 
-// Both axes name themselves: the counts run down the side, the numbers under
-// the bars say what the other direction is.
-text ($axis_name_x, $axis_name_y) $axis_name anchor=w size=13 color=text_dim;
+// 竖轴自己报名。横轴由下面的编号说。
+text ($axis_name_x, $axis_name_y) $copy:axis_y anchor=w size=13 color=text_dim;
+
+// 六条标记上的字：哪一条是哪一个，是场景按数排好交来的。
+text ($mark_x1, $label_row) $mark_1_label anchor=c size=12.5 color=$mark_1_ink valign=middle;
+text ($mark_x2, $label_row) $mark_2_label anchor=c size=12.5 color=$mark_2_ink valign=middle;
+text ($mark_x3, $label_row) $mark_3_label anchor=c size=12.5 color=$mark_3_ink valign=middle;
+text ($guess_x1, $guess_row) $guess_1_label anchor=c size=12.5 color=$guess_1_ink valign=middle;
+text ($guess_x2, $guess_row) $guess_2_label anchor=c size=12.5 color=$guess_2_ink valign=middle;
+text ($guess_x3, $guess_row) $guess_3_label anchor=c size=12.5 color=$guess_3_ink valign=middle;
+
+// 底下那一句：这个数怎么从图上读出来。
+text ($left, $closing) $readout size=15 color=accent;
 
 layer 1;
 
-// One bar per column: two runs of points and a run of colour names. Blue inside
-// the bell, grey outside it — the bell, not the average, is the coverage.
-rect $bar_a $bar_b fill=$bar_fill;
+// 一列一根柱：两列坐标由列宽算出来，颜色由"在不在钟里"决定。
+// 蓝色在钟里，灰色在外 —— 钟，不是平均，才是覆盖度。
+let bar_x = $( $left + ( $i - 0.5 ) * $column ) for $columns;
+rect ($( $bar_x - $bar_w / 2 ), $base)
+     ($( $bar_x + $bar_w / 2 ), $( $base + max( $height * $bar_ratio, 0.6 ) ))
+     fill=$bar_fill;

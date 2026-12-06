@@ -1081,7 +1081,6 @@ impl Plugin for ViewPlugin {
         .add_systems(
             Update,
             (
-                spectrum::sync.run_if(in_spectrum),
                 chain::sync.run_if(in_chain),
                 wave::sync.run_if(in_wave),
                 splice::sync.run_if(in_splice),
@@ -1095,7 +1094,6 @@ impl Plugin for ViewPlugin {
                 lambda::sync.run_if(in_lambda),
                 permutation::sync.run_if(in_permutation),
                 hwe::sync.run_if(in_hwe),
-                phred::sync.run_if(in_phred),
                 phase::sync.run_if(in_phase),
                 blosum::sync.run_if(in_blosum),
             )
@@ -1314,11 +1312,6 @@ fn in_hwe(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Hwe
 }
 
-/// True while the base-quality screen is open.
-fn in_phred(demo: Res<Demo>) -> bool {
-    demo.scene() == Scene::Phred
-}
-
 /// True while the phasing screen is open.
 fn in_phase(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Phase
@@ -1351,10 +1344,6 @@ fn in_poa(demo: Res<Demo>) -> bool {
 /// True while either k-mer spectrum is open. The two readings share one
 /// drawing: bars, axis and labels are built once and repainted by the same
 /// system, so a scene is either reading or the other.
-fn in_spectrum(demo: Res<Demo>) -> bool {
-    matches!(demo.scene(), Scene::Microbe | Scene::Spectrum)
-}
-
 /// True while the shared-motif search is open.
 fn in_motif(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Motif

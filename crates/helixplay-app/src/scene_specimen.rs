@@ -202,12 +202,14 @@ impl Specimen for &'static phred::Example {
         self.id
     }
 
+    /// The copy file's names, like `fst`'s: a specimen of this screen is sites
+    /// and reads, and what it is called under the title is prose.
     fn zh(&self) -> &'static str {
-        self.zh
+        copy::case("phred", "example", self.id, Lang::Zh)
     }
 
     fn en(&self) -> &'static str {
-        self.en
+        copy::case("phred", "example", self.id, Lang::En)
     }
 }
 

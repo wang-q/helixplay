@@ -3,6 +3,10 @@
 # 一行一个键：`键: 文本`；`#` 开头是注释，空行忽略。`handout.N` 是讲义的段落，
 # 按编号顺序显示。键必须与 copy.en.txt 一一对应（`cargo test` 会比对）。
 # 改完文案跑一次 `py -3 tools/make_font_subset.py`：内嵌字体是从这里取字的。
+#
+# 句子里的洞是 `{name}`（两位小数）、`{name:0}`（整数）、`{name:3}`（三位），由
+# phred.rs 每拍交上来的那一袋数填。一句话里要嵌一段话时，那一段也是这里的一行
+# （`belief.*`、`result.*`、`verdict.*`）——句子不嵌句子，句子引用句子。
 
 name: 碱基质量
 subtitle: 每个字母后面还有一个分数
@@ -13,13 +17,90 @@ handout.2: 按票数判定会出错：两条 read 为 A、一条为 G 即判为 
 handout.3: 仍是那张堆叠图：read 为行，位点为列。phase 一节只读字母，本节还读字母后的质量值。两条 Q10 对一条 Q30，可先判断该格判为哪个碱基、可信度多少，再与图对照。
 
 consensus: 共识
-reads: read
-depth: 深度
-evidence: 证据
-result: 结论
-called: 判成
-vote: 数票
 tie: 平
 reference: 参考
 bar_caption: 色条长度是该 read 在这一列判给该碱基的概率，同一列四条相加为一
 call_caption: 格子下沿那条短横越长，这条 read 越确定；共识行与参考不同的那一格是候选变异
+
+# 右栏抬头：这一位点在哪、参考是什么碱基。`{ref}` 是字母，`reference` 那个键
+# 是"参考"这两个字——同名必须同义，所以这里不叫 `{reference}`。
+heading: 第 {pos:0} 位 · 参考 {ref}
+
+# 右栏四行：判成什么、错率多少、数票会说什么、两者怎么比。
+verdict.line: 判成 {base}
+verdict.none: 判成 —
+quality.line: 错率 {error:3} · Q{q:0}
+vote.line: 数票 {counts} → {vote}
+vote.none: 数票 —
+note.disagree: 票多的是 {vote}，证据判的是 {base}
+note.agree: 这一次票数和证据一致
+
+# 右栏有四种读法，一个状态一行，写全六个槽位：图读 `verdict` / `quality` /
+# `votes` / `note`，统计面板那两句引用 `belief` / `result`。哪一拍是哪一种由
+# phred.rs 判（判完只报状态名），每种状态说哪句、哪一格留白都在这里。
+# 不写就是留白：证据还没到的那几拍，错率与比较那两行本来没有可说的。
+# `split` 是"有票但没有压过四分之一的那一个"——同一格四种碱基各一票时的样子。
+answer.none: verdict=verdict.none | votes=vote.none | belief=belief.none | result=result.none
+answer.split: verdict=verdict.none | votes=vote.line | belief=belief.none | result=result.none
+answer.agree: verdict=verdict.line | quality=quality.line | votes=vote.line | note=note.agree | belief=belief.some | result=result.some
+answer.disagree: verdict=verdict.line | quality=quality.line | votes=vote.line | note=note.disagree | belief=belief.some | result=result.some
+
+# 右栏那两行的墨：与证据一致时安静，分歧时票那行用 miss、比较那行用 warm。
+ink.answer.none: vote_ink=text_secondary | note_ink=text_dim
+ink.answer.split: vote_ink=text_secondary | note_ink=text_dim
+ink.answer.agree: vote_ink=text_secondary | note_ink=text_dim
+ink.answer.disagree: vote_ink=miss | note_ink=warm
+
+# 统计面板四行，顺序就是 `stat.rows`。
+stat.reads.line: read {taken:0}/{total:0}
+stat.depth.line: 深度 {depth:0}
+stat.evidence.line: 证据 {belief}
+stat.result.line: 结论 {result}
+stat.rows: stat.reads.line | stat.depth.line | stat.evidence.line | stat.result.line
+
+# 两个嵌在句子里的片段：当前判成什么、错率多少。
+# 它们是"句子里的句子"，所以也各是一条键；挑哪一条不是这里的事——`answer.*`
+# 已经把它们和右栏那四行写在同一行状态里了。
+belief.some: {base} {chance:2}
+belief.none: —
+result.some: {base} Q{q:0}
+result.none: —
+
+# 旁白：开场一句、中途三句、收尾四句。
+# 中途分两种：这条 read 跨到那个位点、没跨到——挑哪句是判断，怎么说在这里。
+# 注意 `read_base` / `read_q` 是这条 read 自己的判定与分数，与收尾句里的
+# `base` / `q`（跑完之后的结论）不是一回事，所以名字不同（§164 的"同名同义"）。
+nar.ask: {question}
+nar.miss: {id} 只覆盖 {from:0}–{to:0}，没跨到第 {pos:0} 位：那一格不动，还是 {belief}。
+nar.turn: {id} 在第 {pos:0} 位读到 {read_base}，Q{read_q:0}——证据翻过来了：{belief}。
+nar.call: {id} 在第 {pos:0} 位读到 {read_base}，Q{read_q:0}：{belief}。
+
+# 收尾四句：没有 read 压过、只有一条压过、数票与证据分歧、两者一致。
+closing.none: 第 {pos:0} 位没有 read 压过，什么也判不出来。
+closing.single: 第 {pos:0} 位只有一条 read 压过：判成 {base}，错率 {error:3}、也就是 Q{q:0}——就是它自己的分，没有第二条来加固。参考是 {ref}。
+closing.vote: 第 {pos:0} 位判成 {base}：错率 {error:3}，也就是 Q{q:0}。数票给的是 {vote}——它只数了条数，没问那几条 read 有多可信。参考是 {ref}。
+closing.agree: 第 {pos:0} 位判成 {base}，错率 {error:3}、也就是 Q{q:0}；数票也是 {base}，这一次两者一致。
+
+# 样例自己的问句与名字：键是样例的 id（`--example` 用同一个）。
+question.phred-poll: 同一格上两条 read 说 A、一条说 G，该信谁？
+question.phred-single: 这一格只有一条 read 压过，它说是 A、参考是 G，能报吗？
+example.phred-poll: 两条弱，一条强
+example.phred-single: 只有一条覆盖
+
+# ── 脚本 ─────────────────────────────────────────────────────────────────────
+#
+# 这一拍属于哪个阶段，由 phred.rs 按数据判：开场问句、这条 read 没跨到争议位点、
+# 翻过来了、没翻，以及收尾的四种读法。阶段名就是 `say.<阶段>` 的键。八行相位都
+# 是 weigh——一相到底，变的只是话。
+stage.phase: ask=weigh | miss=weigh | turn=weigh | call=weigh | close.none=weigh | close.single=weigh | close.vote=weigh | close.agree=weigh
+
+# 每个阶段说哪句旁白、印哪份统计。值都是本文件的键：`nar.*` / `closing.*` 上面
+# 写过，统计表全阶段共一份。
+say.ask: nar=nar.ask | stat=stat.rows
+say.miss: nar=nar.miss | stat=stat.rows
+say.turn: nar=nar.turn | stat=stat.rows
+say.call: nar=nar.call | stat=stat.rows
+say.close.none: nar=closing.none | stat=stat.rows
+say.close.single: nar=closing.single | stat=stat.rows
+say.close.vote: nar=closing.vote | stat=stat.rows
+say.close.agree: nar=closing.agree | stat=stat.rows

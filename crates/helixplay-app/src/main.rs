@@ -24,7 +24,6 @@ mod playback;
 mod render;
 mod scene;
 mod scene_figure;
-mod scene_layout;
 mod scene_phase;
 mod scene_reel;
 mod scene_script;

@@ -706,7 +706,7 @@ py -3 tools/shot_stats.py bands shots/review/msa.png                # 构图先�
 | `coalescent-four` | 溯祖过程 | 四条序列三个合并：只有 18 种历史，深度反而 1.92N——样本越少，树越深 |
 | `quant-shared` | 转录本定量 | 三条转录本、十二条 read（六类）：七轮后 `A 0.53 / B 0.16 / C 0.30`，平均分给的是 `0.42 / 0.25 / 0.33` |
 | `quant-clean` | 转录本定量 | 每条 read 只认一个转录本：第一轮就是数数，第二轮数字不动，`A 0.50 / B 0.17 / C 0.33` |
-| `phred-poll` | 碱基质量 | 五个位点、六条 read，争议列两条 `Q10` 的 `A` 对一条 `Q30` 的 `G`：数票选 `A`，证据判 `G`（`0.80`），结论只有 `Q7` |
+| `phred-poll` | 碱基质量 | 五个位点、六条 read，争议列两条 `Q10` 的 `A` 对一条 `Q30` 的 `G`：数票选 `A`，证据判 `G`（`0.8`），结论只有 `Q7` |
 | `phred-single` | 碱基质量 | 争议列只有一条 read 覆盖：判成它说的 `A`，可信度就是它自己的 `Q30` |
 | `phase-two-blocks` | 单倍型定相 | 七个杂合位点、七条短 read：连成两块（`v0–v4`、`v5–v6`），`R7` 与 `R3` 说反，记一次冲突 |
 | `phase-long-read` | 单倍型定相 | 同样六个位点换三条长 read：一条块铺满 `v0–v5`，没有冲突 |
@@ -831,8 +831,8 @@ assets/fonts/            内嵌的 Noto Sans SC 子集（等宽的 Fira Mono 来
 assets/amino-acids/      20 种氨基酸的平面结构式与三维模型（编译时内嵌）
 assets/scenes/           各屏自己的目录：`<场景>/copy.{zh,en}.txt` 文案、讲义与面板的行序
                         （`edit`、`evalue`、`fst`、`phred`、`spectrum`）、`<场景>/figure.hxs`
-                        画（`codon`、`evalue`、`fst`、`phred`、`spectrum`）、`<场景>/layout.txt`
-                        形状（`phred`；`fst` 的形状写在自己的 `figure.hxs` 里）
+                        画与版面（`codon`、`evalue`、`fst`、`phred`、`spectrum`；形状是图里的
+                        `let`，边上没有 `layout.txt` 这样的第二份）
 docs/                    架构、状态、教学正文与文档图
 tools/                   字体子集、网页打包脚本
 ```
