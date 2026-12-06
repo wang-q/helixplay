@@ -1,0 +1,91 @@
+# Linkage — the screen's words (English)
+#
+# One key a line, the same keys as copy.zh.txt. `handout.N` are the paragraphs of
+# the handout, in order. The two files must name the same keys (`cargo test`
+# compares them). Rerun `py -3 tools/make_font_subset.py` after editing: the
+# embedded font is subset from these files.
+
+name: Linkage
+subtitle: how far apart two loci sit
+tagline: recombination fractions do not add up; distances do
+
+handout.1: Two loci on one chromosome can be separated by crossing over in meiosis, and the fraction separated is the recombination rate. Earlier sections compared populations and species; this one measures the distance between two loci on one chromosome.
+handout.2: The intuitive sum is 0.30 + 0.30 = 0.60. But a recombination rate is a probability capped at 1/2, and one crossover in each segment restores the outer combination, so 0.60 cannot occur.
+handout.3: Double crossovers are over-counted twice: once because each segment counts them, once because they undo the outer combination. The Haldane map converts rates to mean crossover counts, adds those, and converts back to 0.42.
+
+# ═══ The drawing's own words.
+head: one chromosome, three loci
+step_head: the arithmetic
+interval.1: interval 1
+interval.2: interval 2
+class.parental: parental
+class.first: left only
+class.second: right only
+class.both: both
+
+# ═══ The six lines of the derivation. The third has two spellings: a sum over
+# one half is one thing, a sum under it another - that is the data's property,
+# not a preference in wording.
+step.0: interval 1: ({recom_first:0} + {doubles:0}) / {total:0} = {theta_first:.3}
+step.1: interval 2: ({recom_second:0} + {doubles:0}) / {total:0} = {theta_second:.3}
+step.2.over: adding them = {naive:.3}, past the ceiling of one half
+step.2.under: adding them = {naive:.3}, under the ceiling but still the wrong sum
+step.3: A-C counted directly = ({first_only:0} + {second_only:0}) / {total:0} = {theta_outer:.3}, the sum minus twice {doubles:0}/{total:0}
+step.4: Haldane {distance_first:.3} + {distance_second:.3} = {distance_sum:.3} morgan, back to {theta_mapped:.3}
+step.5: LOD = {lod:2} (3 is the line)
+
+# ═══ What each tick says. `nar` is the narration, `stat` the statistics panel;
+# the three footer lines are there when the tick has them, and a missing slot is
+# a blank string the screen supplies.
+say.ask: nar=nar.ask | strip=strip.ask | note=note.ask | stat=stat.rows
+say.count: nar=nar.count | strip=strip.count | note=note.count | stat=stat.rows
+say.estimate.first: nar=nar.estimate.first | strip=strip.estimate | note=note.estimate | stat=stat.rows
+say.estimate.second: nar=nar.estimate.second | strip=strip.estimate | note=note.estimate | stat=stat.rows
+say.estimate.pair: nar=nar.estimate.pair | strip=strip.estimate | note=note.estimate | stat=stat.rows
+say.convert.map: nar=nar.convert.map | strip=strip.convert | note=note.convert | stat=stat.rows
+say.convert.lod: nar=nar.convert.lod | strip=strip.convert | note=note.convert | stat=stat.rows
+say.report.over: nar=report.over | strip=strip.report | note=note.report | closing=closing.over | stat=stat.rows
+say.report.under: nar=report.under | strip=strip.report | note=note.report | closing=closing.under | stat=stat.rows
+
+stage.phase: ask=test | count=count | estimate.first=ratio | estimate.second=ratio | estimate.pair=ratio | convert.map=convert | convert.lod=convert | report.over=test | report.under=test
+
+nar.ask: {question}
+nar.count: {class_name}: {class_count:0} gametes. Which intervals carry a crossover is what sorts a gamete into a class.
+nar.estimate.first: interval one: {first_only:0} singles plus {doubles:0} doubles is {recom_first:0} of {total:0}, so {theta_first:.3}.
+nar.estimate.second: the same for interval two, and the sum is {naive:.3} - which is what adding gives, but a recombination fraction is not added that way.
+nar.estimate.pair: counting A-C directly: {recom_outer:0} gametes differ in exactly one interval, so {theta_outer:.3} - the sum minus the doubles twice.
+nar.convert.map: into crossovers: {distance_first:.3} each, {distance_sum:.3} together, and back again to {theta_mapped:.3}.
+nar.convert.lod: what the sample is worth: a LOD of {lod:2}, over the line at 3 - one family barely carries the claim.
+report.over: counting and Haldane's map both land on {theta_mapped:.3}, while the sum of {naive:.3} is a number no recombination fraction can take.
+report.under: the sum gives {naive:.3}, while counting and Haldane's map both land on {theta_mapped:.3} - the gap is exactly the {doubles:0} doubles.
+
+# ═══ The three footer lines.
+strip.ask: three loci, two intervals, a hundred gametes: first the classes
+strip.count: a crossover in an interval makes that interval recombinant; both intervals makes it a double
+strip.estimate: a recombination fraction has a ceiling of one half: there it is no better than two random loci
+strip.convert: distances add and fractions do not: one fact seen from two sides
+strip.report: the gap between {naive:.3} and {theta_outer:.3} is exactly the {doubles:0} doubles: {gap:.3}
+
+note.ask: either chromosome may be cut, and where it is cut decides which interval recombines
+note.count: each diamond is a crossover per ten gametes, matching the column on the left
+note.estimate: a double is counted once in each interval, so it comes out twice
+note.convert: without interference crossovers are Poisson, which is what makes the map a logarithm
+note.report: the LOD asks whether this much data carries the claim; the smaller theta is, the sharper it reads
+
+closing.over: each interval sits at {theta_first:.3}, their sum of {naive:.3} is impossible, and A-C is {theta_outer:.3}; Haldane's route agrees at {theta_mapped:.3}, with a LOD of {lod:2}.
+closing.under: each interval sits at {theta_first:.3}, and their sum of {naive:.3} counts the doubles into {theta_outer:.3} twice; Haldane's route agrees at {theta_mapped:.3}, with a LOD of {lod:2}.
+
+# ═══ The statistics panel: the sample, the two fractions, the LOD.
+stat.rows: stat.gametes.line | stat.first.line | stat.second.line | stat.lod.line
+
+stat.gametes.line: gametes {total:0}
+stat.first.line: first {theta_first:.3}
+stat.second.line: second {theta_second:.3}
+stat.lod.line: LOD {lod:2}
+
+# ═══ Specimens: their names and questions, keyed by `--example` id.
+example.linkage-hundred: two intervals at 0.30, 100 gametes
+example.linkage-tight: two intervals at 0.10, 100 gametes
+
+question.linkage-hundred: each interval recombines at 0.30: does the pair recombine at 0.60?
+question.linkage-tight: when the loci are close, how wrong is adding them up?

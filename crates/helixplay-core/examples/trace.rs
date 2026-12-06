@@ -1758,10 +1758,9 @@ fn examples() {
     for entry in LINKAGE_EXAMPLES {
         let trace = linkage_trace(entry);
         println!(
-            "  {:<18} {} / {:<26} {} gametes, {}/{}, sum {}, outer {}, LOD {}",
+            "  {:<18} {:?}, {} gametes, {}/{}, sum {}, outer {}, LOD {}",
             entry.id,
-            entry.zh,
-            entry.en,
+            entry.classes,
             entry.total(),
             linkage_fixed(trace.theta_first()),
             linkage_fixed(trace.theta_second()),

@@ -1,0 +1,98 @@
+# 连锁与重组 —— 场景文案（中文）
+#
+# 一行一个键：`键: 文本`；`#` 开头是注释，空行忽略。`handout.N` 是讲义的段落，
+# 按编号顺序显示。键必须与 copy.en.txt 一一对应（`cargo test` 会比对）。
+# 改完文案跑一次 `py -3 tools/make_font_subset.py`：内嵌字体是从这里取字的。
+#
+# 句子里的洞是 `{name}`（两位、掉尾零）、`{name:0}`（整数）、`{name:.3}`（三位、
+# 留尾零：重组率是概率，`0.300` 不能写成 `0.3`）、`{name:2}`（最多两位、掉尾零：
+# LOD 的 `3.57`）。一句话要嵌一段话时，那一段也是这里的一行（`nar.ask` 引用
+# `question.<id>`）——句子引用句子，不是句子嵌句子。
+
+name: 连锁与重组
+subtitle: 两个位点之间隔多远
+tagline: 重组率不能相加，距离可以
+
+handout.1: 同一条染色体上的两个位点在减数分裂中可能被交换拆开，拆开的比例即重组率。前面几节比较群体之间、物种之间的差异，本节比较同一条染色体上两个位点的距离。
+handout.2: 直觉的算法是把两段重组率相加：0.30 + 0.30 = 0.60。但重组率是概率，上限为 1/2；两段各发生一次交换时，两端的组合又恢复原状，故 0.60 不可能出现。
+handout.3: 双交换要扣两次：一次因为它在两段中都被计入，一次因为它还原了两端的组合。Haldane 映射把重组率换成平均交换次数后再相加，换回重组率仍为 0.42。
+
+# ═══ 图里的字。两个抬头与两个区间名带空格的是句子，走 `Var::Text`；三个位点
+# 字母是 `Texts`，类名也是。
+head: 一条染色体，三个位点
+step_head: 算下来
+interval.1: 区间一
+interval.2: 区间二
+class.parental: 非重组
+class.first: 左段重组
+class.second: 右段重组
+class.both: 双交换
+
+# ═══ 推导的六行。第三行分两套：和越过 1/2 是一种说法，没越过的另一种——那是
+# 数据的性质，不是措辞的偏好。
+step.0: 区间一的重组率 = ({recom_first:0} + {doubles:0}) / {total:0} = {theta_first:.3}
+step.1: 区间二的重组率 = ({recom_second:0} + {doubles:0}) / {total:0} = {theta_second:.3}
+step.2.over: 两段相加 = {naive:.3}，越过 1/2 的天花板
+step.2.under: 两段相加 = {naive:.3}，没越过天花板，可加法本身就不对
+step.3: A–C 直接数 = ({first_only:0} + {second_only:0}) / {total:0} = {theta_outer:.3}，即相加再减两次 {doubles:0}/{total:0}
+step.4: Haldane {distance_first:.3} + {distance_second:.3} = {distance_sum:.3} 摩根，换回 {theta_mapped:.3}
+step.5: LOD = {lod:2}（过 3 才算连锁）
+
+# ═══ 每拍说的话。`nar` 是旁白，`stat` 是统计面板那张表，两者每拍都有；
+# `strip` / `note` / `closing` 三行页脚是"这一拍有才有"，缺的槽位由场景补空串。
+#
+# 阶段名带情形：估的三拍各说一句，换算的两拍各一句，收束按和有没有越界分两套。
+# `stage.phase` 再把九种情形折回四个相位。
+say.ask: nar=nar.ask | strip=strip.ask | note=note.ask | stat=stat.rows
+say.count: nar=nar.count | strip=strip.count | note=note.count | stat=stat.rows
+say.estimate.first: nar=nar.estimate.first | strip=strip.estimate | note=note.estimate | stat=stat.rows
+say.estimate.second: nar=nar.estimate.second | strip=strip.estimate | note=note.estimate | stat=stat.rows
+say.estimate.pair: nar=nar.estimate.pair | strip=strip.estimate | note=note.estimate | stat=stat.rows
+say.convert.map: nar=nar.convert.map | strip=strip.convert | note=note.convert | stat=stat.rows
+say.convert.lod: nar=nar.convert.lod | strip=strip.convert | note=note.convert | stat=stat.rows
+say.report.over: nar=report.over | strip=strip.report | note=note.report | closing=closing.over | stat=stat.rows
+say.report.under: nar=report.under | strip=strip.report | note=note.report | closing=closing.under | stat=stat.rows
+
+stage.phase: ask=test | count=count | estimate.first=ratio | estimate.second=ratio | estimate.pair=ratio | convert.map=convert | convert.lod=convert | report.over=test | report.under=test
+
+# ═══ 旁白：每拍那一句。
+nar.ask: {question}
+nar.count: {class_name}：{class_count:0} 个配子。两段里有没有交叉，决定这个配子落在哪一类。
+nar.estimate.first: 区间一：单交换 {first_only:0} 加上双交换 {doubles:0}，一共 {recom_first:0}，除以 {total:0} 是 {theta_first:.3}。
+nar.estimate.second: 区间二同理，两段相加是 {naive:.3}——按加法该得这个数，可重组率不是这么加的。
+nar.estimate.pair: A–C 直接数：两段各脏一次的配子有 {recom_outer:0} 个，重组率 {theta_outer:.3}，正好是两段之和减去两次双交换。
+nar.convert.map: 换成平均交叉次数：两段各 {distance_first:.3}，合起来 {distance_sum:.3}，再换回来还是 {theta_mapped:.3}。
+nar.convert.lod: 这份数据值多少：LOD {lod:2}，过 3 那条线，一个家系勉强够说连锁。
+report.over: A–C 那个数，直接数与 Haldane 换算各给一次，都落在 {theta_mapped:.3}；加起来得到的 {naive:.3} 没人认。
+report.under: 加起来得 {naive:.3}，直接数与 Haldane 换算都落在 {theta_mapped:.3}——差的就是那 {doubles:0} 个双交换。
+
+# ═══ 页脚的三行。
+strip.ask: 三个位点、两个区间、一百个配子：先看它们怎么分类
+strip.count: 哪一段里发生了交叉，这一段就算重组；两段都有的就是双交换
+strip.estimate: 重组率是概率，天花板 1/2：到了 1/2 就与随便两个位点没有区别
+strip.convert: 距离能加、重组率不能加，这是同一个事实的两面
+strip.report: {naive:.3} 与 {theta_outer:.3} 差的就是那 {doubles:0} 个双交换：{gap:.3}
+
+note.ask: 两根染色体里的每一根都可能被拆开，拆在哪一段就是哪一段重组
+note.count: 菱形是每十个配子里的交叉数，与左边那一列数对得上
+note.estimate: 双交换在两段里各被数了一次，所以它出现两次就要扣两次
+note.convert: 无干扰假设下交叉按 Poisson 分布，映射函数才能写成一条对数
+note.report: LOD 只问这份数据够不够说连锁；重组率越小，同样多配子读得越准
+
+closing.over: 两段各 {theta_first:.3}，加起来 {naive:.3} 不可能，A–C 是 {theta_outer:.3}；Haldane 走一趟也是 {theta_mapped:.3}，LOD {lod:2}。
+closing.under: 两段各 {theta_first:.3}，加起来 {naive:.3} 比 A–C 的 {theta_outer:.3} 多算了双交换；Haldane 走一趟也是 {theta_mapped:.3}，LOD {lod:2}。
+
+# ═══ 统计面板四行：配子数、两段的重组率、LOD。
+stat.rows: stat.gametes.line | stat.first.line | stat.second.line | stat.lod.line
+
+stat.gametes.line: 配子 {total:0}
+stat.first.line: 区间一 {theta_first:.3}
+stat.second.line: 区间二 {theta_second:.3}
+stat.lod.line: LOD {lod:2}
+
+# ═══ 样例：问句与名字。键是 `--example` 的 id。
+example.linkage-hundred: 两段各 0.30，100 个配子
+example.linkage-tight: 两段各 0.10，100 个配子
+
+question.linkage-hundred: 两段各 0.30，合起来是 0.60 吗？
+question.linkage-tight: 隔得近的时候，直接相加错得多吗？

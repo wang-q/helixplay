@@ -3,20 +3,21 @@
 五十一屏、十类、每屏一张讲义卡；`fmt` / `clippy -D warnings` / `cargo test --workspace` 全绿。
 三条轴各有各的位置：**讲义走完了**（十九讲读完，四个教学点落地，`REFERENCE.md` §2.15）；
 **版式走完了**（五十一屏都在 `Template` 的四种版式上，场景只声明一种、只拿槽位，`LAYOUT.md` §2）；
-**场景资源在推进**——十个资产目录（`codon` / `dnds` / `edit` / `evalue` / `fdr` / `fst` /
-`lambda` / `ld` / `phred` / `spectrum`），其余四十一屏一行没动。这一轮进来的是 `ld`（§189）。
+**场景资源在推进**——十一个资产目录（`codon` / `dnds` / `edit` / `evalue` / `fdr` / `fst` /
+`lambda` / `ld` / `linkage` / `phred` / `spectrum`），其余四十屏一行没动。这一轮进来的是
+`linkage`（§190）。
 
-**`ld` 搬完了**：`Driver` 那一代的自绘屏（`State` + `Board` + `Shape` / `Part` + `sync`）收成
-`Model` 的 `trace` / `plan` / `timeline_len` / 带情形的 `stage`（`ceiling.empty.{none,one,many}`、
-`report.at.*`、`ceiling.below`、`report.below`）与 `fn facts`；四格、边缘、减法、读数、一百二十
-段曲线、圆点与上限刻度全在 `assets/scenes/ld/`。三件真事：**`Template::Figure` 根本没有页脚带**
-（`page()` 只对 `reserves_foot()` 的版式发 `foot_note` / `foot_closing`，旧 `ld` 用的是 Figure
-却自己读 `frame.foot`，搬进文件时撞出来——`FigureCaption` 才对）、**格子里的"计数   份额"是一行
-文案**（`cell.line: {count:0}   {share:.3}`，连接符不进代码），以及语言缺"带符号的份额"
-（`format=signed`：三位、符号常在，`+0.250` / `-0.180` / `+0.000`）。
+**`linkage` 搬完了**：`Driver` 那一代（`State` + `Board` 二十个数 + `Shape` / `Part` + `sync`）
+收成 `Model` 的 `trace` / `plan` / `timeline_len` / `stage` / `fn facts`；染色体、两个区间、菱形、
+四类配子的名字与两段、六行推导、三行页脚全在 `assets/scenes/linkage/`。三件真事：**推导的"还没
+到"不是空串行**——六行是记录列的零项，三行就画三行，所以图里没有"这一拍不画"这句话（行数属于
+数据，`progress` 留场景，`step_key` 也在场景）；**第三行按数据分两套**（`step.2.over` /
+`step.2.under`：0.600 说"越过 1/2"，0.200 说"没越过、可加法本身不对"，措辞是数据的事）；**菱形是
+一条闭合折线**（四个点 + `close` + `fill=`），不必用 `group rotate`——一页只剩一处旋转（`lambda`
+的探针方块）。
 
-**上一轮之前搬完的七屏与改造前逐字节相同**（`--stills` 比整条时间轴，`LESSONS.md`
-§182–§184）：`*_count` 全部退场、`pick` / `mix` 进图、`Figure::lets` 把一页自己的数交回来。
+**上一轮 `ld` 与改造前差 0.23%、最佳平移 (0,0)**（`--stills` 之外补的一次像素比对）：位置与字
+没动，差在字形抗锯齿与轴线粗细。再上一批七屏逐字节相同（§182–§184）。
 
 **判据一次比一次紧**：内容进文件，算数留在那一屏；"图算不了"只该意味着"编译器也说不出"
 （§173）。三角函数（§175）、`text rotate=`（§178）、对数与七种印法（§179、§181、§188、§189）、轴上的
@@ -36,8 +37,8 @@
 - 版式：`Figure` / `FigureCaption` / `TableSidebar` / `FigureSidebar`；`scene_figure::page`
   只发这套版式真有的槽位。
 - 字号：T1–T5 五档，标定物 `lecture-slides/slides/ch-6.slides.pdf`，`LAYOUT.md` §1。
-- 骨架：`Story<M>` 在十三屏上成立（`dnds` / `fst` / `hwe` / `blosum` / `lambda` / `ld` /
-  `phred` / `change` / `frames` / `digest` / `spectrum` / `fdr` / `edit`）。
+- 骨架：`Story<M>` 在十四屏上成立（`dnds` / `fst` / `hwe` / `blosum` / `lambda` / `ld` /
+  `linkage` / `phred` / `change` / `frames` / `digest` / `spectrum` / `fdr` / `edit`）。
 - HUD：标题 / 传输 / 旋钮 / 读数四块一块面板；场景设置只有旋钮一处，`--turn` / `--param` 复现。
 - 网页包 `dist-web/` 每次收尾重编（`tools/build_wasm.ps1 -Release`）；浏览器验收排在场景之后
   （用户 2026-11-30 明确），不逐屏看。
@@ -125,14 +126,15 @@
    转义**（带 `"` 的句子进不了文件）。`spectrum` 的六条标注与收尾句已进图（§170）——它证明
    **一屏没有逐拍状态时连 `sync` 都能删**；`evalue` 也把 `sync` 删了（§172：revision 一变
    外壳就重建，重绑与摆标签是同一件事的第二个答案）。`codon` 的 `sync` 只剩重绑网格——标签
-   进图之后，改色也跟着 `revision` 重建走（§178）。还留着 `sync` 的是四十屏，
+   进图之后，改色也跟着 `revision` 重建走（§178）。还留着 `sync` 的是三十八屏，
    最费的一批是 `frames`、`digest`、`dispersion`。
 
-4. **骨架铺到十一屏，再铺按需。** `Story<M>` 已在 `fst` / `hwe` / `blosum` / `lambda` / `phred` /
-   `change` / `frames` / `digest` / `spectrum` / `fdr` / `edit` 上成立，一次性投入已收回。其余同构的屏照搬每屏 −30～50，减的是
-   "每屏抄一遍的答案"，不是屏的内容。
+4. **骨架铺到十四屏，再铺按需。** `Story<M>` 已在 `fst` / `hwe` / `blosum` / `lambda` / `ld` /
+   `linkage` / `phred` / `change` / `frames` / `digest` / `spectrum` / `fdr` / `edit` / `dnds`
+   上成立，一次性投入已收回。其余同构的屏照搬每屏 −30～50，减的是"每屏抄一遍的答案"，不是屏的内容。
 
-5. **句子搬家还剩绝大多数屏（十屏已做：`codon` / `dnds` / `edit` / `evalue` / `fdr` / `fst` / `lambda` / `ld` / `phred` / `spectrum`）。** 形态已定型：`copy.*.txt` 写带
+5. **句子搬家还剩绝大多数屏（十一屏已做：`codon` / `dnds` / `edit` / `evalue` / `fdr` / `fst` /
+   `lambda` / `ld` / `linkage` / `phred` / `spectrum`）。** 形态已定型：`copy.*.txt` 写带
    `{name:2}` 洞的句子 → 场景每拍交一袋数（`fn facts(trace, tick, lang) -> Vars`，数字原样进去，
    不预先格式化成串）→ 打印它的那一处把洞填掉。**两条入口，别混**：图里的槽用 `copy::case`
    （返回模板，图编译这一拍填）、嘴上说的行用 `copy::say_case`（返回填好的串）——同一个"族 + 点 +
@@ -145,15 +147,16 @@
    它们的名字（`depth` / `error` / `repeat`）已经是 `Phrase::asset`，只有值这一半留着。
    判据：模板只替换（没有条件、没有循环）、同名必须同义（`phred` 的 `read_base` 对 `base`）、
    写法只有一处（`helixsvg::spell`，尾零照它的规矩掉）、验收靠 dump 与"每 tick × 两语都渲染过"
-   的测试，不靠截图。按句子占比排：`linkage`、`blosum`、`hwe`、`profile`。顺手把
+   的测试，不靠截图。按句子占比排：`blosum`、`hwe`、`profile`。顺手把
    这一屏的标题、讲义、标签、样例的问句与名字一起搬（`SOURCES` 加一行、core 的 `Example` 减
    `zh`/`en`/`question`）。**按屏号排没有意义，按"这一屏有多少句"排。**
-   已做十屏之后剩下句子最多的是 `linkage` / `blosum` / `hwe` / `profile`。三条写法是最近三轮
+   已做十一屏之后剩下句子最多的是 `blosum` / `hwe` / `profile`。四条写法是最近三轮
    立住的：**阶段名带情形**（`stage` 交 `walk.syn` / `report.<verdict>` / `solve.high` /
    `ceiling.empty.one`，代码只交一个名字，挑哪句整段在 `say.<阶段>` 里，§187）；**同一段话按数据
    分几套**（`lambda` 的代数栏按三张表分 `algebra.<kind>.<行号>`，因为 `e^λ` 与 `e^2λ` 是两句
    不同的话，§188）；**一行里几个值也由文件拼**（`ld` 的 `cell.line: {count:0}   {share:.3}`，
-   两个空格是文案的，不是 `format!` 的，§189）。
+   两个空格是文案的，不是 `format!` 的，§189）；**"这一步还没到"是零项，不是空串行**（`linkage`
+   的六行推导交记录列，`progress` 三就画三行——行数是数据的，`step_key` 因此留在场景，§190）。
 
 6. **胶片铺开（主线之一）。** 两屏已迁：`change`（手画 `Still`）与 `fst`（图本来就在文件里，
    `Still::of(compile(dir, &vars))`）。画在 Rust 里的屏写 `fn still(trace, plan, tick, lang)`；
@@ -241,11 +244,10 @@ de Bruijn 已经用掉了（`sbh` 的第三格旋钮「画法」）。**`jc69` �
 第二遍读出的四个教学点全部落地（§2.15）。**别再回头翻这两份源码与这十九讲**——下一条只能去
 读没读过的论文。
 
-**版式层的欠账（`evalue` 已结清，剩三屏）**：`cover` / `matrix` / `spectrum` 的结论行还写在自己
-画面里，声明的版式却是 `Figure`；`ld` 的表格与曲线 x 还是绝对数（−240 / 100 / 260）。迁到
-`FigureCaption` / `TableSidebar` 之前要先定密度（`matrix` 的 21×21 是硬骨头），别只改一行
-`META`——判据见 `LAYOUT.md` §5。`evalue` 的顺序是样板：先接字号档，再问那行字该不该在图上，
-最后问这张图该不该铺满。
+**版式层的欠账（`evalue` 与 `ld` 已结清，剩三屏）**：`cover` / `matrix` / `spectrum` 的结论行还写在
+自己画面里，声明的版式却是 `Figure`。迁到 `FigureCaption` / `TableSidebar` 之前要先定密度
+（`matrix` 的 21×21 是硬骨头），别只改一行 `META`——判据见 `LAYOUT.md` §5。`evalue` 的顺序是
+样板：先接字号档，再问那行字该不该在图上，最后问这张图该不该铺满。
 
 ### 1.2 可选，优先级低
 

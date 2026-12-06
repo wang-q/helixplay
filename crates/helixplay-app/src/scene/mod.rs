@@ -1105,7 +1105,6 @@ impl Plugin for ViewPlugin {
                 cover::sync.run_if(in_cover),
                 coalescent::sync.run_if(in_coalescent),
                 likelihood::sync.run_if(in_likelihood),
-                linkage::sync.run_if(in_linkage),
             )
                 .in_set(Frame::Paint),
         );
@@ -1371,11 +1370,6 @@ fn in_coalescent(demo: Res<Demo>) -> bool {
 /// True while a tree is being scored.
 fn in_likelihood(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Likelihood
-}
-
-/// True while the chromosome and its gametes are open.
-fn in_linkage(demo: Res<Demo>) -> bool {
-    demo.scene() == Scene::Linkage
 }
 
 /// Loads the embedded subset font once.

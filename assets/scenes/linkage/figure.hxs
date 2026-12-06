@@ -1,0 +1,77 @@
+// 连锁与重组：一条染色体、四类配子、右侧六行推导。
+//
+// 全屏一张图。上面是染色体与两个区间（菱形是每十个配子里的交叉），中间是四类
+// 配子的名字、两段与计数，右边是推导的六行，底下是版式的三行页脚。左边与右边
+// 是同一条读下去的路：四类的数给出两段的重组率，两段的重组率给出那个越界的和，
+// 越界的和被扣成 A–C，再走一趟 Haldane 落回同一个数。
+//
+// 场景交上来的只有这一拍的数：四类的名字、计数、两段各自的墨、菱形落在染色体
+// 的哪儿、六行推导现在出现到第几行、它们各自说什么，以及每拍那三句话。没有一
+// 个坐标——染色体从哪儿起到哪儿止、推导栏从哪一列起，都是这张图自己定的。
+
+// ═══ 尺寸：这一屏的形状。改这里就是改这张图。
+let text = 20;
+let small = 15;
+// 推导栏按右边界定宽：它是最不能挤的一块，最长的英文行 628 px。
+let step_width = 660;
+// 类名与第一段之间、最后一段与计数之间的两条缝。
+let label_gutter = 110;
+let count_gutter = 54;
+// 染色体条下面留给两个区间名的高度。
+let bar_drop = 36;
+let row_pitch = 50;
+let step_pitch = 44;
+
+let step_top = $( $head - 44 );
+let chrome_y = $( $head - 60 );
+let interval_y = $( $chrome_y - $bar_drop );
+let row_top = $( $interval_y - 48 );
+let step_x = $( $page_right - $step_width );
+let count_x = $( $step_x - 60 );
+// 染色体与配子的两段共用这两个端点：上下能对得齐，靠的是同一个数。
+let glyph_left = $( $page_left + $label_gutter );
+let glyph_right = $( $count_x - $count_gutter );
+let glyph_width = $( ( $glyph_right - $glyph_left ) * 0.5 );
+let bar_span = $( $glyph_right - $glyph_left );
+
+// ═══ 两个抬头：左边这一张图，右边那一摞算式。
+text ($page_left, $head) $head_line size=$( $text * 1.15 ) anchor=w color=text_dim;
+text ($step_x, $head) $step_head size=$small anchor=w color=text_dim;
+
+// ═══ 游标：光标停在哪一类上，那一行就垫一层。先画，字压在它上面。
+let cursor_y = $( $row_top - $cursor_row * $row_pitch );
+rect ($page_left, $( $cursor_y - $row_pitch * 0.5 )) ($( $count_x + 16 ), $( $cursor_y + $row_pitch * 0.5 )) fill=accent opacity=$( $cursor_has * 0.09 );
+
+// ═══ 正在估的那一段：一层很淡的底色，从横条的上沿铺到下沿。
+rect ($( $glyph_left + $bar_span * 0.5 * $stretches:side ), $( $chrome_y - 13 )) ($( $glyph_left + $bar_span * 0.5 * ( $stretches:side + 1 ) ), $( $chrome_y + 13 )) fill=accent opacity=$( $stretches:has * 0.10 );
+
+// ═══ 染色体：一条横条，三个位点，两只刻度。
+rect ($glyph_left, $( $chrome_y - 4 )) ($glyph_right, $( $chrome_y + 4 )) fill=gap@0.45;
+
+let locus_x = $( $glyph_left + $bar_span * ( $i - 1 ) * 0.5 ) for $loci;
+line ($locus_x, $( $chrome_y - 9 )) ($locus_x, $( $chrome_y + 9 )) stroke=text_secondary width=2;
+text ($locus_x, $( $chrome_y + 28 )) $loci size=$( $text * 1.1 ) mono anchor=c valign=middle color=text_secondary;
+
+// ═══ 两个区间的名字：落在相邻两个位点的正中间。
+let interval_x = $( $glyph_left + $bar_span * ( $i - 0.5 ) * 0.5 ) for $intervals;
+text ($interval_x, $interval_y) $intervals size=$small anchor=c valign=middle color=text_dim;
+
+// ═══ 菱形：每十个配子里的一个交叉，均匀铺在这一段里。十一是转过四十五度之后
+// 的边长，顶点到中心因此是 11 / √2 ≈ 7.78——用四个点闭合折线画，不必套一个转
+// 了角度的作用域。
+line ($( $glyph_left + $bar_span * $marks:at * 0.5 ), $( $chrome_y + 25.78 )) ($( $glyph_left + $bar_span * $marks:at * 0.5 + 7.78 ), $( $chrome_y + 18 )) ($( $glyph_left + $bar_span * $marks:at * 0.5 ), $( $chrome_y + 10.22 )) ($( $glyph_left + $bar_span * $marks:at * 0.5 - 7.78 ), $( $chrome_y + 18 )) close fill=$marks:ink;
+
+// ═══ 四类配子：名字、两段、计数。两段合起来就是上面那条染色体。
+rect ($( $glyph_left + $glyph_width * ( $segments:interval + 0.5 ) - $glyph_width * 0.5 + 3 ), $( $row_top - $segments:class * $row_pitch - 4.5 )) ($( $glyph_left + $glyph_width * ( $segments:interval + 1 ) - 3 ), $( $row_top - $segments:class * $row_pitch + 4.5 )) fill=$segments:ink;
+
+text ($page_left, $( $row_top - ( $i - 1 ) * $row_pitch )) $classes:name size=$small anchor=w valign=middle color=$classes:name_ink;
+text ($count_x, $( $row_top - ( $i - 1 ) * $row_pitch )) $classes:count size=$text mono anchor=e valign=middle color=$classes:count_ink;
+
+// ═══ 推导六行：一行一步，还没走到的那一步是零项，整条语句就不在。
+text ($step_x, $( $step_top - ( $i - 1 ) * $step_pitch )) $steps:text size=$text anchor=w color=$steps:ink;
+
+// ═══ 页脚三行：算式、一句注、一句收束。收束只在末拍有字（颜色比另两行亮一档，
+// 那是"这就是答案"的那一档），其余是空串（零宽，左边界还是齐的）。
+text ($page_left, $foot_strip) $strip size=$( $text * 1.08 ) anchor=w color=text_secondary;
+text ($page_left, $foot_note) $note size=$text anchor=w color=text_dim;
+text ($page_left, $foot_closing) $closing size=$text anchor=w color=text_secondary;

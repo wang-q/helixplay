@@ -31,17 +31,14 @@ pub const SECOND_ONLY: usize = 2;
 pub const BOTH: usize = 3;
 
 /// One dataset: a hundred gametes sorted into the four classes.
+///
+/// Only the data. What the screen calls this dataset, and what it asks on the
+/// first tick, are prose: they are `example.<id>` and `question.<id>` in
+/// `assets/scenes/linkage/copy.*.txt`, keyed by [`Example::id`]. A specimen's
+/// name and its question are the screen's words, not the arithmetic's.
 pub struct Example {
     /// Stable id used by `--example`.
     pub id: &'static str,
-    /// Name in the drawer.
-    pub zh: &'static str,
-    /// Name in the drawer, English.
-    pub en: &'static str,
-    /// The question the first tick asks.
-    pub question: &'static str,
-    /// The same question in English.
-    pub question_en: &'static str,
     /// Counts in the order of the four constants above.
     pub classes: [u32; 4],
 }
@@ -56,10 +53,6 @@ impl Example {
 /// Two intervals of 0.30 each: adding them gives a number that cannot exist.
 static HUNDRED: Example = Example {
     id: "linkage-hundred",
-    zh: "两段各 0.30，100 个配子",
-    en: "two intervals at 0.30",
-    question: "两段各 0.30，合起来是 0.60 吗？",
-    question_en: "each interval recombines at 0.30: does the pair recombine at 0.60?",
     classes: [49, 21, 21, 9],
 };
 
@@ -67,10 +60,6 @@ static HUNDRED: Example = Example {
 /// larger, because a short interval is read more sharply.
 static TIGHT: Example = Example {
     id: "linkage-tight",
-    zh: "两段各 0.10，100 个配子",
-    en: "two intervals at 0.10",
-    question: "隔得近的时候，直接相加错得多吗？",
-    question_en: "when the loci are close, how wrong is adding them up?",
     classes: [81, 9, 9, 1],
 };
 

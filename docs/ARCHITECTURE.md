@@ -657,7 +657,11 @@ crates/helixplay-core/src/
                 菱形、代数四行都在 `figure.hxs` 里；场景交的只有这一拍的数与形状名
                 （`Example::key()` → `algebra.<表>.<行号>`，§188）
   linkage.rs    连锁与重组：四类配子的计数、三个重组率、Haldane 的正反两向、
-                双交换的观测与期望、LOD + LINKAGE_EXAMPLES
+                双交换的观测与期望、LOD + LINKAGE_EXAMPLES。
+                屏幕是资产（`assets/scenes/linkage/`）：染色体、两段区间、菱形、
+                四类配子的两段、六行推导都在 `figure.hxs` 里；场景交的只有这一拍
+                的数与行走的状态（`stage` → `estimate.*` / `convert.*` / `report.*`，
+                §187；推导的行数是零项，§190）
   permutation.rs 置换检验：固定种子的 xorshift32 洗标签、每次的差、追上的次数、
                 `k/B` 与 `(k+1)/(B+1)`、924 种分法的穷举 + PERMUTATION_EXAMPLES
   hwe.rs        哈迪–温伯格：三格计数的频率 / `2pq n` 期望 / 偏离、亚群拆开后的
@@ -794,8 +798,10 @@ crates/helixplay-app/src/
                 `m + φm²` 曲线）、右栏五个累加与判语、下三行
     lambda.rs    全在文件里：左：4×4 的得分格（当前格亮）、期望分数读数；中：曲线、
                 `f = 1` 那条线、二分剩下的括号与探针；右：代数四行、二分区间；下三行
-    linkage.rs   上：一条染色体与三个位点、每十个配子一个菱形、两段区间；中：四类配子的
-                双段条与计数；右：六行演算；下三行
+    linkage.rs   全在文件里（`assets/scenes/linkage/`）：上：一条染色体与三个位点、每十个配子
+                一个菱形（闭合折线）、两段区间；中：四类配子的双段条与计数；右：六行演算
+                （到第几行是数据，零项就不画）；下三行。场景交的只有这一拍的数与九种情形名
+                （`estimate.*` / `convert.*` / `report.*`，§187）
     permutation.rs 上：两行十二个数与它们的和、差；中：一条条带，每次洗牌一个点、观察值
                 一条竖线；右：五行账（洗牌 / 追上 / k÷B / (k+1)÷(B+1) / 全部 924 种）；下三行
     hwe.rs       上：三行基因型表（AA / Aa / aa / 期望 Aa / 少掉）与一行频率说明；右上：

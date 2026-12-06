@@ -869,9 +869,14 @@ assets/scenes/fst/figure.hxs        // 整屏：图题、频率尺、十二行�
 assets/scenes/fdr/figure.hxs        // 整屏：二十行、对数轴、两条竖门槛、升线、收下的块、下方三行
 assets/scenes/codon/figure.hxs      // 整屏：四圈的半径与每一格的两个角、八十四块、每块的字与转向、左侧色标
 assets/scenes/edit/figure.hxs       // 整屏：格的边长与起笔、光标框、回溯圈、候选线与路径、两行结果
+assets/scenes/lambda/figure.hxs     // 整屏：网格、曲线九十六段、括弧、探针、菱形、代数四行
+assets/scenes/dnds/figure.hxs       // 整屏：十二行、两列、四个格子、账本、卡
+assets/scenes/ld/figure.hxs         // 整屏：四格、边缘、公式栏、两个读数、一百二十段上限曲线、落点
+assets/scenes/linkage/figure.hxs    // 整屏：染色体与三处位点、两段区间、菱形、四类配子与两段、
+                                    //   六行推导、三行页脚
 ```
 
-七行都在各自的 `assets/scenes/<场景>/` 里；场景的代码在 `src/scene/<场景>.rs`，
+十一行都在各自的 `assets/scenes/<场景>/` 里；场景的代码在 `src/scene/<场景>.rs`，
 不搬位置（见 `ARCHITECTURE.md` §4 末"一屏的东西放哪儿"）。
 
 - 场景在 `build` 里调 `scene_figure::draw(ctx, "evalue", &vars, marker, &depths)`，拿回编译
