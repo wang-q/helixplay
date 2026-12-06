@@ -58,7 +58,7 @@
 use bevy::mesh::Mesh2d;
 use bevy::prelude::*;
 use bevy::sprite_render::{AlphaMode2d, ColorMaterial, MeshMaterial2d};
-use helixsvg::{Figure, Item, Record, Var, Vars, spell};
+use helixsvg::{Figure, Item, Record, Var, Vars};
 
 use crate::copy;
 use crate::ink;
@@ -71,9 +71,14 @@ use crate::theme;
 /// The page's numbers, under the names a figure lays itself out with.
 ///
 /// A drawing that carries its own layout needs to know one thing about the
-/// window: where the page put it. That is the slots, the heading line and the
-/// three footer baselines — the same twelve numbers for every screen, so no
-/// scene has to compute them twice or spell them differently.
+/// window: where the page put it. That is the slots, the heading line and — when
+/// the template keeps a footer band — its three baselines: the same numbers for
+/// every screen, so no scene has to compute them twice or spell them
+/// differently.
+///
+/// A template without a footer band hands out no footer baselines. Those three
+/// lines are then the picture's own, and a figure that reads `$foot_strip` on
+/// such a page would be laying itself out against a band the page does not keep.
 ///
 /// This is the seam between the two layers: `layout.rs` cuts the window into
 /// slots, the figure fills them. What travels is the slot, never the picture —
@@ -93,9 +98,32 @@ pub fn page(frame: &Frame, vars: &mut Vars) {
     put("rail_right", rail.max.x);
     put("rail_top", rail.max.y);
     put("head", frame.head);
-    put("foot_strip", frame.foot.strip);
-    put("foot_note", frame.foot.note);
-    put("foot_closing", frame.foot.closing);
+    if frame.has_foot() {
+        put("foot_strip", frame.foot.strip);
+        put("foot_note", frame.foot.note);
+        put("foot_closing", frame.foot.closing);
+    }
+}
+
+/// A number in the bag, under the name the figure spells it with.
+///
+/// Three kinds of value travel from a scene to a figure: a number the run
+/// computed, a colour, a line of prose. Writing `Var::Num(...)` at every call
+/// site is a scene spelling the language instead of its own data, so the two
+/// that are a single word live here — a colour is written `Var::Word` where it
+/// is mixed, because a colour is the one value that arrives as a literal the
+/// figure language reads for itself (`accent@0.09`).
+///
+/// Takes `f32` or `f64`: a slot the page computed is `f32`, a reading the walk
+/// computed is `f64`, and the value travels without being narrowed.
+pub fn num(vars: &mut Vars, name: &str, value: impl Into<f64>) {
+    vars.insert(name.to_owned(), Var::Num(value.into()));
+}
+
+/// A line of prose, holes and all. The holes are filled when the figure compiles,
+/// from the same bag the drawing reads.
+pub fn text(vars: &mut Vars, name: &str, value: &str) {
+    vars.insert(name.to_owned(), Var::Text(value.to_owned()));
 }
 
 /// A panel of readings: the copy file names the rows, the bag holds the values.
@@ -106,11 +134,11 @@ pub fn page(frame: &Frame, vars: &mut Vars) {
 /// name is what the bag holds (`$card:p1` in the figure, `{p1}` in a sentence).
 /// So a scene fills the bag and adds a line of prose; the panel prints itself.
 ///
-/// `decimals` is the screen's, because it is a reading's precision, not a
-/// shape: a panel of shares prints two places, a panel of whole counts none.
-/// One decimal count for every panel would be a guess that costs a later screen
-/// a rewrite.
-pub fn panel(vars: &mut Vars, dir: &str, name: &str, lang: Lang, decimals: usize) {
+/// The value travels as the number the bag holds, never as a string: how many
+/// places a panel shows is the statement's (`decimals=`, see
+/// `docs/HELIXSVG.md`), so one card can print shares to two places and counts
+/// to none without this function knowing either.
+pub fn panel(vars: &mut Vars, dir: &str, name: &str, lang: Lang) {
     let rows = copy::rows(dir, &format!("{name}.rows"));
     // The file repeats a statement once per entry it is handed, so the count the
     // drawing reads is the file's own list, never a number the scene keeps.
@@ -123,10 +151,7 @@ pub fn panel(vars: &mut Vars, dir: &str, name: &str, lang: Lang, decimals: usize
                 "label".to_owned(),
                 Var::Text(row_label(dir, name, row.key, lang)),
             );
-            record.insert(
-                "value".to_owned(),
-                Var::Text(row_value(row.key, vars, decimals)),
-            );
+            record.insert("value".to_owned(), row_value(row.key, vars));
             record.insert("ink".to_owned(), Var::Word(ink::hex(ink_of(row.ink))));
             record
         })
@@ -142,16 +167,16 @@ fn row_label(dir: &str, panel: &str, name: &str, lang: Lang) -> String {
         .to_owned()
 }
 
-/// One row's number, as the bag spells it under the row's own name.
+/// One row's number: the bag's value under the row's own name.
 ///
 /// A name the bag does not carry is a blank row: the card stays empty before the
 /// walk starts instead of printing zeroes over rows that do not exist yet, and a
 /// blank run is zero wide, which keeps the rail's right edge straight.
-fn row_value(name: &str, vars: &Vars, decimals: usize) -> String {
+fn row_value(name: &str, vars: &Vars) -> Var {
     match vars.get(name) {
-        Some(Var::Num(value)) => spell(*value, decimals),
+        Some(Var::Num(value)) => Var::Num(*value),
         Some(_) => panic!("`{name}` 不是数：面板的每一行只印数"),
-        None => String::new(),
+        None => Var::Text(String::new()),
     }
 }
 

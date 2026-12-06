@@ -1662,7 +1662,7 @@ mod tests {
     fn every_template_has_a_scene_on_it() {
         // A template nobody is set on is not a reservation: it drifts back to
         // whatever the first scene to use it happened to need. `FigureSidebar`
-        // has exactly one client (`phred`); `Figure` has most of them.
+        // has two clients (`phred`, `fst`); `Figure` has most of them.
         use crate::layout::Template;
         for template in [
             Template::Figure,

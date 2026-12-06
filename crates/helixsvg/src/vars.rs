@@ -907,17 +907,21 @@ impl Var {
 
     /// The figure source's spelling of this value.
     ///
-    /// A number is written as a plain decimal the DSL's own lexer accepts —
-    /// six places, trailing zeroes dropped, because a coordinate printed as
-    /// `12.000000` reads like a measurement and is not one. A text value is
-    /// quoted for the same reason: `text` takes a string, and the caller
-    /// should not have to remember to bring the quotes. A text value's own
-    /// `{name}` holes are filled here, with the same values the drawing reads
+    /// A number is written as a plain decimal the DSL's own lexer accepts. A
+    /// text value is quoted, because `text` takes a string and the caller should
+    /// not have to remember to bring the quotes. A text value's own `{name}`
+    /// holes are filled here, with the same values the drawing reads
     /// ([`spell`]), so a sentence handed over as a template prints the numbers
     /// the figure has rather than a string some caller had to assemble.
+    ///
+    /// A number a scene computed is written **as itself** ([`exact`]), not at
+    /// six places: the value may be printed rather than measured — `$gap`
+    /// under a label — and how it rounds at two places depends on which side of
+    /// the tie it sits, which six places forgets. Geometry narrows to `f32`
+    /// after parsing, so the longer spelling costs the drawing nothing.
     fn literal(&self, vars: &Vars) -> Result<String, String> {
         match self {
-            Var::Num(n) => Ok(number(*n)),
+            Var::Num(n) => Ok(exact(*n)),
             Var::Point(x, y) => Ok(format!(
                 "({}, {})",
                 number(f64::from(*x)),
@@ -1000,11 +1004,28 @@ fn quoted(text: &str) -> Result<String, String> {
     Ok(format!("\"{text}\""))
 }
 
-/// A number as the DSL writes it: plain decimal, no exponent, no padding.
+/// A number a scene computed, written as itself.
+///
+/// The shortest decimal that reads back as the same `f64`, so the lexer gives
+/// the drawing — and any label it prints — the value the scene had. [`number`]
+/// keeps six places, which is enough for a length and no use at all to a number
+/// that is about to be rounded to two: `0.045` sits on one side of that tie or
+/// the other depending on the bits past the sixth place.
+fn exact(n: f64) -> String {
+    if !n.is_finite() {
+        return "0".to_string();
+    }
+    // `Display` for `f64` prints the shortest round-tripping decimal and never
+    // an exponent, which is exactly what the lexer reads.
+    let text = format!("{n}");
+    if text == "-0" { "0".to_string() } else { text }
+}
+
+/// A length as the DSL writes it: plain decimal, no exponent, six places.
 ///
 /// The lexer takes digits and one dot, so `1e-3` is not a number it can read.
 /// Six places is finer than a logical pixel matters and coarse enough that a
-/// value computed from a division does not walk out to seventeen digits.
+/// coordinate computed from a division does not walk out to seventeen digits.
 fn number(n: f64) -> String {
     if !n.is_finite() {
         return "0".to_string();
@@ -1124,6 +1145,26 @@ mod tests {
         assert_eq!(number(-1e-9), "0");
         // No exponent: the lexer takes digits and one dot only.
         assert!(!number(0.000001).contains('e'));
+    }
+
+    #[test]
+    fn a_variable_is_written_as_the_number_it_holds() {
+        // 0.8 − 0.1 − 0.6 is 0.10000000000000003, not 0.1. Six places would
+        // print `0.1`, and a label rounded from that would be rounding a
+        // different number than the one the screen computed.
+        let n = 0.8 - 0.1 - 0.6;
+        let out = substitute("size=$n;", &vars(&[("n", Var::Num(n))])).expect("bound");
+        assert_eq!(out, format!("size={n};"));
+        assert_ne!(out, "size=0.1;");
+        // A value that round-trips already is left short: a coordinate stays a
+        // coordinate.
+        assert_eq!(number_of("size=$n;"), "size=12;");
+    }
+
+    #[test]
+    fn a_number_that_is_not_a_number_prints_nothing_useful() {
+        assert_eq!(exact(f64::INFINITY), "0");
+        assert_eq!(exact(f64::NAN), "0");
     }
 
     #[test]

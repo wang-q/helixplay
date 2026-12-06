@@ -38,8 +38,14 @@ pub enum Coord {
 /// Value on the right-hand side of `key=`.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Value {
-    /// A number.
-    Num(f32),
+    /// A number, as it was written.
+    ///
+    /// `f64`, because a number is not only a length: `text` prints one, and a
+    /// value narrowed on the way in would round a second time on the way out —
+    /// `0.045` at two places prints `0.04`, and the same reading as an `f32`
+    /// prints `0.05`. Geometry narrows to `f32` where the IR needs it, once, per
+    /// number, which is the only place the narrowing is visible.
+    Num(f64),
     /// A bare word: colour name, key mode, style reference.
     Ident(String),
     /// A quoted string.
@@ -225,7 +231,7 @@ pub enum Stmt {
 #[derive(Clone, Debug, PartialEq)]
 enum Tok {
     Ident(String),
-    Num(f32),
+    Num(f64),
     Str(String),
     Color(Rgba),
     LParen,
@@ -410,7 +416,7 @@ fn tokenize(src: &str, diags: &mut Vec<Diag>) -> Vec<Token> {
                     i += 1;
                     col += 1;
                 }
-                match text.parse::<f32>() {
+                match text.parse::<f64>() {
                     Ok(n) => Tok::Num(n),
                     Err(_) => {
                         diags.push(Diag {
@@ -429,6 +435,26 @@ fn tokenize(src: &str, diags: &mut Vec<Diag>) -> Vec<Token> {
                     text.push(chars[i]);
                     i += 1;
                     col += 1;
+                }
+                // `gap@0.55`: a palette name and an opacity, one word. A colour
+                // that is only named cannot say "the same ink, fainter", and the
+                // figure language does no arithmetic on colours, so the opacity
+                // rides along as part of the literal. The `@` joins the word
+                // only when a digit follows, so a stray `@` still reports as an
+                // unknown character.
+                if chars.get(i) == Some(&'@')
+                    && chars.get(i + 1).is_some_and(|c| c.is_ascii_digit())
+                {
+                    text.push('@');
+                    i += 1;
+                    col += 1;
+                    while i < chars.len()
+                        && (chars[i].is_ascii_digit() || chars[i] == '.')
+                    {
+                        text.push(chars[i]);
+                        i += 1;
+                        col += 1;
+                    }
                 }
                 Tok::Ident(text)
             }
@@ -815,11 +841,13 @@ impl Parser {
         }
     }
 
+    /// A number where the drawing wants one: a length or a coordinate, which the
+    /// IR holds as `f32`.
     fn number(&mut self) -> Result<f32, Diag> {
         match self.peek().map(|t| t.tok.clone()) {
             Some(Tok::Num(n)) => {
                 self.at += 1;
-                Ok(n)
+                Ok(n as f32)
             }
             _ => {
                 let (line, col) = self.here();
@@ -847,7 +875,7 @@ impl Parser {
                 self.at += 1;
                 if self.eat(&Tok::Comma) {
                     let m = self.number()?;
-                    Ok(Value::Pair(n, m))
+                    Ok(Value::Pair(n as f32, m))
                 } else {
                     Ok(Value::Num(n))
                 }
@@ -866,6 +894,62 @@ impl Parser {
             }
         }
     }
+}
+
+/// The number a `text` statement prints, already written the way it says.
+///
+/// A label is often a measurement or an index — a locus's frequency, a signed
+/// contribution, a row named `L01` — and spelling it into a string first would
+/// make the *scene* the one that knows how many places the drawing shows. So the
+/// text slot takes a bare number and the statement states its form, all three
+/// keys consumed here:
+///
+/// - `decimals=` places after the point, two by default — the same default a
+///   sentence's `{name}` has, so a label and the prose beside it agree;
+/// - `pad=` digits in front, so `pad=2` writes `01`;
+/// - `prefix=` what goes before the number, such as `"+"` or a row's letter.
+///
+/// The three are consumed even when the value turns out to be a string: one row
+/// can be blank until its number is known, and the statement that prints it is
+/// the same statement every row.
+fn printed_number(keys: &mut Vec<Key>) -> Option<String> {
+    let mut digits = 2;
+    let mut pad = 0;
+    let mut prefix = String::new();
+    keys.retain(|k| match (&k.name[..], &k.value) {
+        ("decimals", Some(Value::Num(n))) => {
+            digits = n.max(0.0) as usize;
+            false
+        }
+        ("pad", Some(Value::Num(n))) => {
+            pad = n.max(0.0) as usize;
+            false
+        }
+        ("prefix", Some(Value::Str(s))) => {
+            prefix.clone_from(s);
+            false
+        }
+        _ => true,
+    });
+    let at = keys.iter().position(|k| k.name == "__num")?;
+    let Some(Value::Num(value)) = keys.remove(at).value else {
+        return None;
+    };
+    let mut text = crate::vars::spell(value, digits);
+    if pad > 0 {
+        let (whole, tail) = match text.split_once('.') {
+            Some((whole, tail)) => (whole.to_owned(), format!(".{tail}")),
+            None => (text.clone(), String::new()),
+        };
+        // The zeros go inside the sign: `-1` at `pad=3` is `-001`, not `00-1`.
+        let (sign, body) = match whole.strip_prefix('-') {
+            Some(body) => ("-", body),
+            None => ("", whole.as_str()),
+        };
+        let zeros = pad.saturating_sub(body.chars().count());
+        text = format!("{sign}{}{body}{tail}", "0".repeat(zeros));
+    }
+    Some(format!("{prefix}{text}"))
 }
 
 fn build_stmt(word: &str, atoms: Vec<Atom>, line: u32, col: u32) -> Result<Stmt, Diag> {
@@ -934,7 +1018,7 @@ fn build_stmt(word: &str, atoms: Vec<Atom>, line: u32, col: u32) -> Result<Stmt,
                     true
                 }
             });
-            let Some(lift) = lift else {
+            let Some(lift) = lift.map(|n| n as f32) else {
                 return Err(bad("`bend` 要一个 `lift=`，它决定弧抬起多少".to_string()));
             };
             Ok(Stmt::Bend {
@@ -955,15 +1039,15 @@ fn build_stmt(word: &str, atoms: Vec<Atom>, line: u32, col: u32) -> Result<Stmt,
                     false
                 }
                 ("r", Some(Value::Num(n))) => {
-                    r = Some(*n);
+                    r = Some(*n as f32);
                     false
                 }
                 ("from", Some(Value::Num(n))) => {
-                    from = Some(*n);
+                    from = Some(*n as f32);
                     false
                 }
                 ("to", Some(Value::Num(n))) => {
-                    to = Some(*n);
+                    to = Some(*n as f32);
                     false
                 }
                 _ => true,
@@ -994,19 +1078,19 @@ fn build_stmt(word: &str, atoms: Vec<Atom>, line: u32, col: u32) -> Result<Stmt,
                     false
                 }
                 ("inner", Some(Value::Num(n))) => {
-                    inner = Some(*n);
+                    inner = Some(*n as f32);
                     false
                 }
                 ("outer", Some(Value::Num(n))) => {
-                    outer = Some(*n);
+                    outer = Some(*n as f32);
                     false
                 }
                 ("from", Some(Value::Num(n))) => {
-                    from = Some(*n);
+                    from = Some(*n as f32);
                     false
                 }
                 ("to", Some(Value::Num(n))) => {
-                    to = Some(*n);
+                    to = Some(*n as f32);
                     false
                 }
                 _ => true,
@@ -1044,7 +1128,7 @@ fn build_stmt(word: &str, atoms: Vec<Atom>, line: u32, col: u32) -> Result<Stmt,
             keys.retain(|k| {
                 if k.name == "radius" {
                     if let Some(Value::Num(n)) = k.value {
-                        radius = n;
+                        radius = n as f32;
                     }
                     false
                 } else {
@@ -1074,7 +1158,7 @@ fn build_stmt(word: &str, atoms: Vec<Atom>, line: u32, col: u32) -> Result<Stmt,
                     true
                 }
             });
-            let Some(r) = r else {
+            let Some(r) = r.map(|n| n as f32) else {
                 return Err(bad("`circle` 要一个 `r=`".to_string()));
             };
             Ok(Stmt::Circle {
@@ -1084,11 +1168,23 @@ fn build_stmt(word: &str, atoms: Vec<Atom>, line: u32, col: u32) -> Result<Stmt,
             })
         }
         "text" | "math" => {
-            if coords.len() != 1 || strings.len() != 1 {
+            // A label is often a measurement rather than a sentence, and a row
+            // can be one on this tick and the other on the next: `text` takes a
+            // number as well as a string, and this statement says how the number
+            // is written. A string prints as it stands.
+            let body = match (strings.len(), printed_number(&mut keys)) {
+                (1, None) => strings.remove(0),
+                (0, Some(number)) => number,
+                _ => {
+                    return Err(bad(format!(
+                        "`{word}` 写成 `{word} (x, y) \"…\"` 键…;"
+                    )));
+                }
+            };
+            if coords.len() != 1 {
                 return Err(bad(format!("`{word}` 写成 `{word} (x, y) \"…\"` 键…;")));
             }
             let at = coords.remove(0);
-            let body = strings.remove(0);
             if word == "text" {
                 Ok(Stmt::Text {
                     at,

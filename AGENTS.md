@@ -85,6 +85,11 @@
   没有循环；条件措辞写两条 key 由代码挑；**同名必须同义，同义不许两名**——`fst` 曾经一个
   `gap` 既是 Ht−Hs 又是 p1−p2，第一次搬句子就印反了一次，现在叫 `between` 与 `freq_gap`；
   数字只由 `helixsvg::spell` 写一次，判据见 `LESSONS.md` §143、§149、§151），
+  **数由印它的那一句写成字**（`fst`）：`text` 槽收 `Var::Num`，几位小数、补几位、前面加
+  什么写在语句上（`decimals=` / `pad=` / `prefix=`），场景不再 `format!` / `spell` 出标签；
+  为此替换把数写成**它自己**（最短往返），不是六位小数——否则 `0.045` 会在两位舍入上翻面
+  （`LESSONS.md` §158）。**槽名用文案的名字**（`$say:strip`，不是另起一个 `strip`），
+  一个数只许有一个名字（`$count`，不是 `$count` + `$rows`，§159），
   **版面进图的写法**（`fst`）：列、行距、卡片每一行写成文件开头的 `let`，`$( … )` 里只有
   数与 `min/max/clamp`，一列用 `let … for $rows` 加 `$i` 展开；一条 `let` 独占一行、写在
   用它的语句之前，`$i` 是保留名。页的槽位由 `scene_figure::page(frame, &mut vars)` 交进来，
@@ -94,14 +99,26 @@
   记录不能整条进槽，字段可以进算式。**两个以上列表要按同一下标对齐时，就该是一张表**
   （`LESSONS.md` §150、`HELIXSVG.md` §2.10.1）。
   **静态的字由图自己读文案表**（`fst`）：场景交一条 `Var::Record(copy::table(dir, lang))`，
-  图写 `$copy:heading`、`$copy:head_gap`（键里的 `.` 写成 `_`），图题与列头加一句不必动
-  Rust；会随拍变的那几句仍由场景挑键。
+  图写 `$copy:heading`、`$copy:head_gap`、`$copy:stat_counted_line`（键里的 `.` 写成 `_`，
+  洞由同一袋数填），图题、列头、账下那行加一句不必动 Rust。
+  **每拍说哪几句是文案文件的一张阶段表**（`fst`，2026-12-06）：`say.<阶段>: card=<键> |
+  strip=<键> | note=<键> | nar=<键> | stat=<清单>`，`|` 分列、每条 `部分=键`，`copy::fields`
+  按**名字**读。场景不再有"阶段→句子"的 `match`，也不再有 `card_key` 这类挑键函数；表里没写
+  的部分就是这一拍不说的（收尾句只在末拍出现）。**能搬的是"哪个阶段说哪句"，搬不走的是
+  "这一拍是哪个阶段"**——那一个判断留在 Rust。
   **整张图都在文件里的屏，不写 `paint`**（`fst`，2026-12-06）：`const FIGURE:
   Option<(&'static str, ViewMarker)> = Some((目录, 标记))` 一声明，默认 `paint` 就逐拍编译、
   整条挂上胶片，场景里没有一行绘制代码；`fn vars` 交这一拍的袋子即可。**页面的两条检查
   写在模板里，不抄进场景测试**：`figure_check::marks_on_the_page(&stills, &frame, slack)`
   （记号不出页；`slack` 只给故意越界的游标带）与 `figure_check::slot_count(&stills)`（文字
   槽位每一拍是同一张清单）。场景自己的测试只留它自己的算数（柱子长度、卡片跟光标）。
+  **画面自带那三句的屏，用无页脚带的版式**（`fst`，2026-12-06）：页脚带先从 `main` 里切掉
+  三行，画面只能落在上半屏；`Template::FigureSidebar` 把整页给画面，三句写进 `figure.hxs`
+  跟着画面走。**整摞（列头、各行、三句）在标题下面居中，空白上下均分**，行距仍走
+  `clamp(16, 30)`。`scene_figure::page` 只发这套版式真有的槽位——无页脚带就不发 `$foot_*`，
+  图读不到不存在的带子（`LESSONS.md` §153）。另外：**玻璃面板会把它身后的东西糊上来**，
+  右栏的第一行数值要落在面板下沿以下，否则那一块会跟着拍变（这一屏因此把右栏从列头那一
+  行起算）。
 - **不搬位置，搬内容**（样例 `fst`，2026-12-05）：用户三条判据——"关于一个场景的东西都应该在
   一个地方"、"资产就应该待在资产目录里"、"把场景的 Rust 尽量简化"——落地的办法不是把 `.rs`
   挪进 `assets/`（Rust 模块树与 `cargo package` 都要求 `.rs` 在 `src/` 里），也不是把资产挪到
@@ -110,10 +127,10 @@
   `card.rows: p1 | p2 | freq_gap = text | hs | ht | between = accent`（`|` 分列，`= ink` 上色，
   名字既是值也是标签键，**也是从这一拍的 `Vars` 里取值的名字**）——`copy::rows(dir, key)`
   读它，Rust 不知道有几行，也没有"名字→值"的 `match`（缺名字 = 空行）；统计面板四行同理
-  （`stat.rows` / `stat.rows.after`，`copy::keys`）。**面板本身由页面搭**
-  （`scene_figure::panel(&mut vars, dir, "card", lang, 2)`）：取行、取名、取数、上色、报行数
-  一次做完，场景只留一句"卡片在这里"；**几位小数是调用处给的**（份额两位、整数零位——那是
-  读数的精度，不是版面的形状）。版面在 `figure.hxs` 的 `let`，代码里一个坐标都没有。
+  （`stat.rows` / `stat.rows.after`，`copy::keys`，由阶段表的 `stat=` 点名）。**面板本身由页面搭**
+  （`scene_figure::panel(&mut vars, dir, "card", lang)`）：取行、取名、取数、上色、报行数
+  一次做完，场景只留一句"卡片在这里"；值以 `Var::Num` 进去，**几位小数由印它的那一句说**
+  （`text … $card:value decimals=2`）——那是读数的精度，不是版面的形状，也不是调用处的常数。版面在 `figure.hxs` 的 `let`，代码里一个坐标都没有。
 - **新做的屏，或要重做的屏，优先写成一条胶片**（`app/src/scene_reel.rs`，样例 `change`、
   `fst`）：场景写 `fn still(trace, plan, tick, lang) -> Still`，`paint` 里把整条时间轴算完交给
   `scene_reel::mount`，`sync` 与 `Part` / `Shape` 命名表都不要了。判据一句话：**每拍都要
@@ -206,9 +223,11 @@
 - 截图不是每轮改动的必修课：只有改动真的动了画面（布局、着色、文案上屏、新场景）且需要
   核对时才拍，一张能说明问题就够；纯逻辑、文档、测试改动不必截图。用户没要求时不要
   "顺手重拍全部"，也不做多尺寸、多时点的对照——默认窗口就是唯一的验收尺寸。
-- 截图是后台活动，不能抢用户的焦点：`--screenshot` 启动的窗口用 `focused: false` 创建
-  （winit `with_active(false)`），窗口会渲染但不激活。别把这条改回默认，也别用"先激活再
-  截"的办法——那会在用户打字时把键盘夺走。
+- 写文件的运行是后台活动，不能抢用户的焦点：`--screenshot` 和 `--stills` 启动的窗口都用
+  `focused: false` 创建（winit `with_active(false)`），窗口会渲染但不激活。别把这条改回默认，
+  也别用"先激活再截"的办法——那会在用户打字时把键盘夺走。**判断只准问
+  `Options::writes_files()`**：新增一种"写完就退出"的模式时先把它加进去，别再抄一遍
+  `screenshot.is_none()`（`--stills` 就是这样漏掉、抢过一次焦点，见 `LESSONS.md` §155）。
 
 ## 输入与交互
 
@@ -321,8 +340,9 @@
 - **构图先用数字判断，再决定要不要读图**：`py -3 tools/shot_stats.py ink|bands|sides <png>`
   给内容外框、边距与横竖分带墨迹占比，`diff a.png b.png` 报两张图的差异范围。"整体飘在上方"
   "文字贴边""两块叠一起"这类问题看数字就能定；人工读图只留给数字说不清的事，一次最多 1–2 张。
-- `--screenshot` 的窗口是**隐藏**的（`visible: false`）：渲染照常、出图逐像素不变，但不盖桌面、
-  不抢焦点、不进任务栏。别为了"看得见"把它改回可见——那样每拍一张就往用户眼前糊一屏。
+- `--screenshot` 与 `--stills` 的窗口都是**隐藏**的（`visible: false`，由
+  `Options::writes_files()` 决定）：渲染照常、出图逐像素不变，但不盖桌面、不抢焦点、
+  不进任务栏。别为了"看得见"把它改回可见——那样每拍一张就往用户眼前糊一屏。
 - `cargo test --workspace` 全绿才算完成。
 
 ## 常用命令

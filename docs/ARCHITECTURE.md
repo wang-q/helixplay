@@ -836,6 +836,7 @@ card.rows: p1 | p2 | freq_gap = text | hs | ht | between = accent
 ledger.rows: total_between = accent | total_pooled = text
 stat.rows: stat.loci.line | stat.each.line | stat.gap.line | stat.counted.line
 stat.rows.after: … | stat.ratio.line
+say.walk: card=card.at | strip=strip.walk | note=note.walk | nar=nar.walk | stat=stat.rows
 ```
 
 `|` 分列，`= text` / `= accent` 给这一行上色（不写就是次强调）；名字既是这一行的值也是标签
@@ -843,17 +844,23 @@ stat.rows.after: … | stat.ratio.line
 **面板本身是页面搭的**（`scene_figure::panel`）：按清单取行、按名字从袋子里取数、按行上色、
 连行数（`$card_rows`）一起交出去。场景只把这些数放进袋子——卡片六行是当前位点的数，账两行
 是跑完的累计——所以场景里既没有"名字→数"的表，也没有"标签→行"的循环；袋子里没有的名字就是
-空行，卡片没开始数时因此是空白而不是一排 0。**几位小数由场景给**（份额两位、整数零位）：那是
-读数的精度，不是排版的形状。统计面板的四行同样是一份清单（`stat.rows` / `stat.rows.after`），
-场景只决定这一拍用哪一份。
+空行，卡片没开始数时因此是空白而不是一排 0。**值以数进去，几位小数由印它的那一句说**
+（`$card:value decimals=2`）：那是读数的精度，不是排版的形状，也不是调用处的常数。
+
+**每拍说哪几句也是一张表**（`say.<阶段>`，`copy::fields`）：一个阶段一行，五个**具名**的部分
+——卡片标题、算式、注、旁白、统计面板的行序——值是同一份文件里的键。场景按名字取，不再有
+"阶段→句子"的 `match`；阶段表里没写的部分就是这一拍不说的那句（收尾句只在末拍出现）。面板
+的四行同理：`say.*` 的 `stat=` 指向哪一份清单，这一拍就用哪一份。代码里剩下的判断只有一个：
+**这一拍是哪个阶段**。
 图片那边同理：版面是 `figure.hxs` 的 `let`，代码没有坐标。一行里的几个值（两条频率、
 名字、差、份额、几种色）交成一条 `Var::Records`，文件按字段取（`$loci:p1`、`$card:value`）
 ——**两个以上列表要按同一下标对齐时，就该是一张表**（`LESSONS.md` §150）。行是哪一种状态
 （没数到 / 数过 / 光标下）由一条 `RowState` 说，六种色按状态写一遍而不是按行写六个三元式
-（`LESSONS.md` §151）。
+（`LESSONS.md` §151）。不随拍变的句子连变量都不用交：图直接读 `$copy:<键>`，洞由同一袋数
+填（账下面那行"已数 12/12"就是 `$copy:stat_counted_line`）。
 
 **不搬位置，搬内容。** 想知道 `fst` 说了什么、长什么样，翻 `assets/scenes/fst/` 三个文件；
-只有"这一拍算出了什么、该挑哪句"才需要看 `fst.rs`。
+`fst.rs` 里剩下的只有"这一拍是哪个阶段、算出了什么"——挑哪一句已经在 `say.<阶段>` 那张表里。
 
 ## 5. 渲染
 
@@ -969,6 +976,9 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
   把文本值里的洞填掉（`helixsvg::interpolate`）；说出来的句子走 `copy::say(dir, key, lang, &vars)`，
   调的是同一个函数。数字的写法只有一处（`helixsvg::spell`：两位、去尾零、`0.0` 留一位），
   所以**图和句子印的是同一串数字**。条件措辞不进文件，写成两条 key 由代码挑。
+  **画上的标签也走这里**（2026-12-06）：`text` 槽收 `Var::Num`，语句说 `decimals=` /
+  `pad=` / `prefix=`，于是 `L01`、`+0.08`、卡片的一行一个数都由 `figure.hxs` 印——前提是
+  替换把数写成它自己而不是六位小数（`HELIXSVG.md` §2.9、`LESSONS.md` §158）。
   `fst` 的旁白、统计面板四行、条带算式、图注、卡片标题、收尾句与四档评语都走这条，验收是
   "每个 tick × 两种语言"的输出逐字节相同 + 30 张静帧逐字节相同（`LESSONS.md` §143、§149）。
 - **图形的去处是同一个目录**（`assets/scenes/<场景>/figure.hxs`，2026-12-05 起搬了三屏：

@@ -144,6 +144,15 @@ impl Options {
     pub fn from_env() -> Self {
         Self::default()
     }
+
+    /// True when the run writes files instead of showing a picture. Both the
+    /// PNG capture and the SVG stills are background work: neither may paint
+    /// over the screen or take the keyboard from whatever the user is doing.
+    /// A window that starts hidden still renders, so the files come out the
+    /// same as they would with the picture on.
+    pub fn writes_files(&self) -> bool {
+        self.screenshot.is_some() || self.stills.is_some()
+    }
 }
 
 /// Window length has to leave a few windows on both sides: below 2 a window is

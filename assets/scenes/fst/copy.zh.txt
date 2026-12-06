@@ -38,20 +38,30 @@ ledger.rows: total_between = accent | total_pooled = text
 stat.loci.line: 位点 {count:0}
 stat.each.line: 每群 {sample:0}
 stat.gap.line: 平均差 {mean:2}
-stat.counted.line: 已数 {walked:0}/{total:0}
+stat.counted.line: 已数 {walked:0}/{count:0}
 stat.ratio.line: Gst {ratio:2}
-# 面板的行也是数据：哪些句子上屏、什么顺序，两拍各一份。
+# 面板的行也是数据：哪些句子上屏、什么顺序，两拍各一份；哪一拍用哪一份由下面的阶段表点名。
 stat.rows: stat.loci.line | stat.each.line | stat.gap.line | stat.counted.line
 stat.rows.after: stat.loci.line | stat.each.line | stat.gap.line | stat.ratio.line
 
-# 旁白：一个阶段一句。
+# ═══ 每拍说哪几句：一个阶段一行，名字是这一屏自己的五个部分。
+# 值是上面某个键；代码按名字取，不再有一张"阶段→句子"的 match。
+# 收尾那一句不在表里：它只在末拍出现，而且两种说法由数据选
+# （`closing.fixed` 两群各自固定，`closing.main` 还有变异）——那是算出来的，不是挑出来的。
+say.ask: card=card.none | strip=strip.ask | note=note.ask | nar=nar.ask | stat=stat.rows
+say.walk: card=card.at | strip=strip.walk | note=note.walk | nar=nar.walk | stat=stat.rows
+say.sum: card=card.all | strip=strip.sum | note=note.sum | nar=nar.sum | stat=stat.rows.after
+say.report: card=card.all | strip=strip.report | note=note.report | nar=nar.report | stat=stat.rows.after
+
+# 旁白：一个阶段一句。开场那一句就是样例的问句，句子仍归这里。
+nar.ask: {question}
 nar.walk: 第 {index:0} 个位点：两群 {p1:2} 和 {p2:2}，各自还剩 Hs {hs:2}，合起来 Ht {ht:2}——差值 {between:2} 归给"分成两群"。
 nar.sum: {count:0} 个位点加起来：分子 {total_between:2}，分母 {total_pooled:2}，除下来 {ratio:2}。
 nar.report: {ratio:2} 已经走到上限 {ceiling:2} 的 {share:0}%；只看平均频率差 {mean:2} 会读反。
 
 # 条带：横条下面那行算式。
 strip.ask: 十二个位点、每群十条等位：先把数据摆出来
-strip.walk: 第 {index:0} 位点：Ht {ht:2} − Hs {hs:2} = {between:2}，累到 {running:2}
+strip.walk: 第 {index:0} 位点：Ht {ht:2} − Hs {hs:2} = {between:2}，累到 {total_between:2}
 strip.sum: Σ(Ht − Hs) {total_between:2} ÷ Σ Ht {total_pooled:2} = {ratio:2}
 strip.report: 上限 (1 − {mean_hs:2}) / (1 + {mean_hs:2}) = {ceiling:2}，已经走到 {share:0}%
 

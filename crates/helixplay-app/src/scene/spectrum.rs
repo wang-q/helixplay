@@ -731,16 +731,16 @@ fn vars(trace: &Spectrum, layout: SpectrumLayout, reading: Reading, lang: Lang) 
     let mut vars = Vars::new();
     let columns = trace.columns();
 
-    at(&mut vars, "base", layout.base);
-    at(&mut vars, "left", layout.left);
-    at(&mut vars, "right", layout.right(columns));
-    at(&mut vars, "axis_l", layout.left - 14.0);
-    at(&mut vars, "axis_r", layout.right(columns) + 14.0);
-    at(&mut vars, "gutter", layout.left - 10.0);
-    at(&mut vars, "axis_name_x", layout.left - AXIS_GUTTER * 0.9);
-    at(&mut vars, "axis_name_y", layout.base + layout.height + 10.0);
+    scene_figure::num(&mut vars, "base", layout.base);
+    scene_figure::num(&mut vars, "left", layout.left);
+    scene_figure::num(&mut vars, "right", layout.right(columns));
+    scene_figure::num(&mut vars, "axis_l", layout.left - 14.0);
+    scene_figure::num(&mut vars, "axis_r", layout.right(columns) + 14.0);
+    scene_figure::num(&mut vars, "gutter", layout.left - 10.0);
+    scene_figure::num(&mut vars, "axis_name_x", layout.left - AXIS_GUTTER * 0.9);
+    scene_figure::num(&mut vars, "axis_name_y", layout.base + layout.height + 10.0);
     let tick_size = (layout.column * 0.62).clamp(9.0, 13.0);
-    at(&mut vars, "tick_size", tick_size);
+    scene_figure::num(&mut vars, "tick_size", tick_size);
 
     // One entry per power of ten: where its line runs, where its label sits,
     // and what the label says.
@@ -831,11 +831,6 @@ fn vars(trace: &Spectrum, layout: SpectrumLayout, reading: Reading, lang: Lang) 
         Var::Text(AXIS_Y.get(lang).to_owned()),
     );
     vars
-}
-
-/// One number under the name the file spells it with.
-fn at(vars: &mut Vars, name: &str, value: f32) {
-    vars.insert(name.to_string(), Var::Num(f64::from(value)));
 }
 
 /// Where the two rows of flags stand, after the rows have been spread out.

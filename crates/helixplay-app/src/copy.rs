@@ -60,6 +60,20 @@
 //! `|` separates rows, `= ink` colours the row before it, and the name is both
 //! the value the scene supplies and the label's key (`card.<name>`). A row
 //! added here needs no Rust.
+//!
+//! # Scripts
+//!
+//! Which of those lines a tick says is a list too — one line per stage, read by
+//! [`fields`]:
+//!
+//! ```text
+//! say.walk: card=card.at | strip=strip.walk | note=note.walk | nar=nar.walk | stat=stat.rows
+//! ```
+//!
+//! The parts are named, not counted, so the scene asks for `card` and gets this
+//! stage's card heading; a part it never prints is simply not in the line. What
+//! stays in Rust is the one judgement the file cannot make: which stage this
+//! tick is.
 
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
@@ -279,6 +293,63 @@ pub fn keys(dir: &str, key: &str) -> Vec<&'static str> {
     rows(dir, key).into_iter().map(|row| row.key).collect()
 }
 
+/// The `name = value` pairs `key` lists, in order.
+///
+/// The same `|`-separated line as [`rows`], for a list whose entries are
+/// *named* rather than counted. A screen's script is one such line per stage:
+///
+/// ```text
+/// say.walk: card=card.at | strip=strip.walk | note=note.walk | nar=nar.walk | stat=stat.rows
+/// ```
+///
+/// The values are keys in the same file, so a scene reads this line to learn
+/// which sentences a tick gets instead of carrying a `match` over its stages.
+/// Read by name — never by position — so a part a screen does not print can be
+/// left out, and a misspelt part fails at the line rather than printing a
+/// blank screen. `=` is required here: a bare key in a script says nothing
+/// about what it is.
+pub fn fields(dir: &str, key: &str) -> Vec<(&'static str, &'static str)> {
+    let file = format!("assets/scenes/{dir}/copy.zh.txt");
+    let Some(line) = lookup(dir, key, Lang::Zh) else {
+        panic!("{file}: no `{key}`");
+    };
+    let mut pairs: Vec<(&'static str, &'static str)> = Vec::new();
+    for item in line.split('|') {
+        let Some((name, value)) = item.split_once('=') else {
+            panic!("{file}: `{key}`: `{}` is not `part=key`", item.trim());
+        };
+        let (name, value) = (name.trim(), value.trim());
+        assert!(
+            !name.is_empty() && !value.is_empty(),
+            "{file}: `{key}`: `{}` has a side missing",
+            item.trim()
+        );
+        if pairs.iter().any(|(seen, _)| *seen == name) {
+            panic!("{file}: `{key}`: `{name}` appears twice");
+        }
+        pairs.push((name, value));
+    }
+    pairs
+}
+
+/// One named part of a script line, for a screen that asks by name.
+///
+/// A screen's five parts (`card`, `strip`, `note`, `nar`, `stat`) are its own
+/// vocabulary, not the page's, so the page hands out the pairs ([`fields`]) and
+/// the screen names the part it wants. Asking by name is what lets a struct of
+/// fields disappear: a part the line leaves out is simply never asked for, and a
+/// misspelt one is reported here, naming the file and the line.
+pub fn field(dir: &str, key: &str, part: &str) -> &'static str {
+    fields(dir, key)
+        .into_iter()
+        .find(|(name, _)| *name == part)
+        .map(|(_, value)| value)
+        .unwrap_or_else(|| {
+            let file = format!("assets/scenes/{dir}/copy.zh.txt");
+            panic!("{file}: `{key}` has no part `{part}`")
+        })
+}
+
 /// The whole copy file as one record, so a figure can read its own words.
 ///
 /// The drawing already owns where every label sits; without this it still had
@@ -461,6 +532,22 @@ mod tests {
         assert_eq!(ledger[1].ink, Ink::Text);
     }
 
+    /// A stage's script is one line of `part=key`, read by name: the values are
+    /// keys in the same file, and the parts are the screen's own vocabulary.
+    #[test]
+    fn a_script_line_is_read_by_part_name() {
+        let walk = fields("fst", "say.walk");
+        assert_eq!(walk.len(), 5);
+        assert_eq!(walk[1], ("strip", "strip.walk"));
+        assert_eq!(walk[4], ("stat", "stat.rows"));
+        for (part, key) in fields("fst", "say.report") {
+            assert!(
+                lookup("fst", key, Lang::En).is_some(),
+                "{part}: {key} is not a key"
+            );
+        }
+    }
+
     #[test]
     fn a_sentence_is_filled_from_the_values_it_was_given() {
         let vars: Vars = [
@@ -468,7 +555,7 @@ mod tests {
             ("ht", Var::Num(0.48)),
             ("hs", Var::Num(0.4)),
             ("between", Var::Num(0.08)),
-            ("running", Var::Num(0.16)),
+            ("total_between", Var::Num(0.16)),
         ]
         .into_iter()
         .map(|(name, value)| (name.to_string(), value))

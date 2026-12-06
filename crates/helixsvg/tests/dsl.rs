@@ -120,6 +120,32 @@ fn comments_do_not_eat_colours() {
     assert_eq!(style.stroke.unwrap().hex(), "#00ff00");
 }
 
+/// A named ink can say "the same colour, fainter". The language does no
+/// arithmetic on colours, so an opacity rides along as part of the literal
+/// (`gap@0.55`); without it a figure that draws the same ink at two weights has
+/// to ask the scene to mix both and hand them over as `#rrggbbaa`.
+#[test]
+fn a_named_ink_can_carry_its_opacity() {
+    let fig = ok("line (0,0) (10,0) stroke=gap@0.55;");
+    let Item::Line { style, .. } = &fig.items[0] else {
+        panic!("第一个图元应该是线");
+    };
+    let ink = style.stroke.expect("线要有颜色");
+    let gap = helixsvg::palette::get("gap").expect("`gap` 是名字");
+    assert_eq!(
+        (ink.r, ink.g, ink.b),
+        (gap.r, gap.g, gap.b),
+        "`@` 只改不透明度，色相不动"
+    );
+    assert!((ink.a - 0.55).abs() < 1e-6, "不透明度要照写的来");
+}
+
+#[test]
+fn an_opacity_that_is_not_a_number_is_reported() {
+    let message = err("line (0,0) (10,0) stroke=gap@1.2.3;");
+    assert!(message.contains("不透明度"), "{message}");
+}
+
 #[test]
 fn text_is_anchored_on_its_baseline() {
     let fig = ok("text (100, 50) \"abc\" size=10 anchor=e;");
@@ -403,6 +429,44 @@ fn text_still_lands_on_its_baseline_by_default() {
     };
     assert_eq!(pos.y, 0.0);
     assert!(err("text (0, 0) \"x\" valign=center;").contains("`valign=center`"));
+}
+
+/// 文字槽也收数：几位小数、补几位、前面加什么，都由这一句说，场景不必先把它拼成字。
+#[test]
+fn a_text_slot_prints_a_number_the_way_the_statement_says() {
+    let fig = ok("text (0, 0) 0.083333 decimals=2;\n\
+         text (0, 10) 1 decimals=0 pad=2 prefix=\"L\";\n\
+         text (0, 20) 0.4 decimals=2 prefix=\"+\";\n\
+         text (0, 30) 12;");
+    let printed: Vec<&str> = fig
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Text { text, .. } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    // 不写 `decimals` 就是两位，和句子里 `{name}` 的默认一致。
+    assert_eq!(printed, vec!["0.08", "L01", "+0.4", "12.0"]);
+}
+
+/// 一串数里有的行还是空：`""` 照旧，`decimals`/`prefix` 不会漏给编译器。
+#[test]
+fn a_text_slot_takes_a_string_and_consumes_the_number_keys() {
+    let fig = ok("text (0, 0) \"\" decimals=2 prefix=\"+\";");
+    let Item::Text { text, .. } = &fig.items[0] else {
+        panic!("应该是一段文字");
+    };
+    assert_eq!(text, "");
+}
+
+/// 既没字也没数：说清楚这一句该写成什么。
+#[test]
+fn a_text_slot_needs_something_to_print() {
+    let msg = err("text (0, 0) size=10;");
+    assert!(msg.contains("`text` 写成"), "{msg}");
+    let both = err("text (0, 0) \"a\" 1 decimals=0;");
+    assert!(both.contains("`text` 写成"), "{both}");
 }
 
 /// `let` 不留给解析器，但行号要留住：错在第 4 行就得说第 4 行。

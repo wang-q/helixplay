@@ -107,8 +107,13 @@ for k, v in c.most_common(6): print(k, round(k / h, 4), v)
 | --- | --- | --- | --- |
 | `Figure` | 一张图，一直画到版心底 | `main` | `tree`、`nj`、`codon`、`chain`… |
 | `FigureCaption` | 图 + 底下三行 | `main` + `foot` | `rna`、`linkage`、`blosum`… |
-| `TableSidebar` | 宽表 72 % + 读数栏 28 % + 三行 | `main` + `rail` + `foot` | `hwe`、`fst`、`likelihood`… |
-| `FigureSidebar` | 图 2/3 + 栏 1/3，无页脚 | `main` + `rail` | `phred` |
+| `TableSidebar` | 宽表 72 % + 读数栏 28 % + 三行 | `main` + `rail` + `foot` | `hwe`、`likelihood`… |
+| `FigureSidebar` | 图 2/3 + 栏 1/3，无页脚 | `main` + `rail` | `phred`、`fst` |
+
+**画到哪儿由"底下那三行归谁"决定**（2026-12-06，`fst`）：同样是一张图加三行字，三行交给版式
+（`TableSidebar` 的 `foot`），身子就被切去三行，画面只能落在上半屏；三行归画面（`FigureSidebar`，
+三句写在 `figure.hxs` 里），画面拿整页，整摞在页心居中。判据是**画面要多高**：行多、要页高
+的图（`fst` 十二行）自己摆那三句；画面矮、三句只是收尾，就把三行交给版式、画面停在带上。
 
 名字命名的是**槽里装什么**，不是这页的轮廓。旧名 `Stage` / `StageFoot` / `Board` /
 `StageRail` 说的是"图画到哪儿"和"板"，一块 `Board` 可以是白板、电路板或砧板，

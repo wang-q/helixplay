@@ -952,7 +952,7 @@ impl Keys {
     fn num(&mut self, name: &str, diags: &mut Vec<Diag>) -> Option<f32> {
         let k = self.take(name)?;
         match k.value {
-            Some(Value::Num(n)) => Some(n),
+            Some(Value::Num(n)) => Some(n as f32),
             _ => {
                 diags.push(Diag {
                     line: k.line,
@@ -1083,6 +1083,14 @@ impl Keys {
     }
 }
 
+/// Splits `name@opacity` in two; a bare name carries no opacity.
+fn split_alpha(name: &str) -> (&str, Option<&str>) {
+    match name.split_once('@') {
+        Some((base, spec)) => (base, Some(spec)),
+        None => (name, None),
+    }
+}
+
 fn color_of(k: &Key, diags: &mut Vec<Diag>) -> Option<Option<Rgba>> {
     match &k.value {
         Some(Value::Color(c)) => Some(Some(*c)),
@@ -1090,16 +1098,35 @@ fn color_of(k: &Key, diags: &mut Vec<Diag>) -> Option<Option<Rgba>> {
             if name == "none" {
                 return Some(None);
             }
-            match palette::get(name) {
-                Some(c) => Some(Some(c)),
-                None => {
-                    let hint = nearest(name, &palette::NAMES)
-                        .map(|n| format!("，是不是 `{n}`？"))
-                        .unwrap_or_default();
+            // `gap@0.55`: the named ink at a stated opacity. The language does
+            // no arithmetic on colours, so "the same ink, fainter" has to be
+            // written as one literal; a figure that names its inks this way can
+            // keep a state's whole palette in a `let` instead of asking the
+            // scene to mix it.
+            let (base, opacity) = split_alpha(name);
+            let Some(c) = palette::get(base) else {
+                let hint = nearest(base, &palette::NAMES)
+                    .map(|n| format!("，是不是 `{n}`？"))
+                    .unwrap_or_default();
+                diags.push(Diag {
+                    line: k.line,
+                    col: k.col,
+                    msg: format!("没有叫 `{base}` 的颜色{hint}"),
+                });
+                return None;
+            };
+            let Some(spec) = opacity else {
+                return Some(Some(c));
+            };
+            match spec.parse::<f32>() {
+                Ok(a) if (0.0..=1.0).contains(&a) => {
+                    Some(Some(Rgba::with_alpha(c.r, c.g, c.b, a)))
+                }
+                _ => {
                     diags.push(Diag {
                         line: k.line,
                         col: k.col,
-                        msg: format!("没有叫 `{name}` 的颜色{hint}"),
+                        msg: format!("`@{spec}` 要是 0 到 1 之间的不透明度"),
                     });
                     None
                 }
@@ -1178,7 +1205,7 @@ fn apply_style_keys(style: &mut Style, keys: &mut Keys, diags: &mut Vec<Diag>) {
     }
     if let Some(k) = keys.take("opacity") {
         if let Some(Value::Num(n)) = k.value {
-            let a = n.clamp(0.0, 1.0);
+            let a = n.clamp(0.0, 1.0) as f32;
             if let Some(c) = style.stroke {
                 style.stroke = Some(Rgba::with_alpha(c.r, c.g, c.b, c.a * a));
             }

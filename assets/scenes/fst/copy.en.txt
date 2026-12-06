@@ -38,18 +38,28 @@ ledger.rows: total_between = accent | total_pooled = text
 stat.loci.line: loci {count:0}
 stat.each.line: each {sample:0}
 stat.gap.line: mean gap {mean:2}
-stat.counted.line: counted {walked:0}/{total:0}
+stat.counted.line: counted {walked:0}/{count:0}
 stat.ratio.line: Gst {ratio:2}
-# The panel's rows are data too: which sentences, in what order, per stage.
+# The panel's rows are data too: which sentences, in what order. Which list a
+# stage uses is the `stat=` part of its line below.
 stat.rows: stat.loci.line | stat.each.line | stat.gap.line | stat.counted.line
 stat.rows.after: stat.loci.line | stat.each.line | stat.gap.line | stat.ratio.line
 
+# What each stage says, one line per stage: five named parts, values are keys.
+# The closing line is not here: it appears only at the report, and which of its
+# two readings the run gets is computed (`closing.fixed` / `closing.main`).
+say.ask: card=card.none | strip=strip.ask | note=note.ask | nar=nar.ask | stat=stat.rows
+say.walk: card=card.at | strip=strip.walk | note=note.walk | nar=nar.walk | stat=stat.rows
+say.sum: card=card.all | strip=strip.sum | note=note.sum | nar=nar.sum | stat=stat.rows.after
+say.report: card=card.all | strip=strip.report | note=note.report | nar=nar.report | stat=stat.rows.after
+
+nar.ask: {question}
 nar.walk: locus {index:0}: the samples sit at {p1:2} and {p2:2}, keep Hs {hs:2} inside, and pool to Ht {ht:2} - the difference, {between:2}, is what the split explains.
 nar.sum: {count:0} loci add up to {total_between:2} over {total_pooled:2}: the ratio is {ratio:2}.
 nar.report: {ratio:2} is {share:0}% of the {ceiling:2} its own diversity allows; the mean gap of {mean:2} would read the other way.
 
 strip.ask: twelve loci, ten alleles a side: first the data
-strip.walk: locus {index:0}: Ht {ht:2} - Hs {hs:2} = {between:2}, running total {running:2}
+strip.walk: locus {index:0}: Ht {ht:2} - Hs {hs:2} = {between:2}, running total {total_between:2}
 strip.sum: sum(Ht - Hs) {total_between:2} / sum Ht {total_pooled:2} = {ratio:2}
 strip.report: ceiling (1 - {mean_hs:2}) / (1 + {mean_hs:2}) = {ceiling:2}, so {share:0}% of it is used
 

@@ -163,9 +163,11 @@ pub(crate) fn add_input_systems(app: &mut App) {
     );
 }
 
-/// Window settings, honouring the screenshot mode.
+/// Window settings, honouring the runs that write files instead of showing a
+/// picture.
 fn window(options: &Options) -> Window {
-    let windowed = options.windowed || options.screenshot.is_some();
+    let quiet = options.writes_files();
+    let windowed = options.windowed || quiet;
     Window {
         title: "HelixPlay".to_owned(),
         name: Some("helixplay".to_owned()),
@@ -180,8 +182,13 @@ fn window(options: &Options) -> Window {
         // a 1600x900 rectangle over whatever the user is looking at. Hiding it
         // keeps the surface alive (Bevy renders hidden windows) while nothing
         // appears on screen and nothing can take focus.
-        visible: options.screenshot.is_none(),
-        focused: options.screenshot.is_none(),
+        //
+        // This covers `--stills` as well as `--screenshot`. The stills loop
+        // never draws to the glass, but it used to open a window anyway and
+        // pull the keyboard away mid-sentence, which is worse than a rectangle:
+        // the reader loses their place in another window.
+        visible: !quiet,
+        focused: !quiet,
         present_mode: PresentMode::AutoVsync,
         window_theme: Some(WindowTheme::Dark),
         #[cfg(target_arch = "wasm32")]
@@ -544,8 +551,12 @@ mod tests {
     /// the window is what stops the rectangle from appearing; `focused` alone
     /// still shows it. The rendered pixels are identical either way, so the
     /// capture does not care.
+    ///
+    /// `--stills` is held to the same rule even though it never draws to the
+    /// glass: opening a window for it used to pull focus away from the user's
+    /// editor for the whole run, which is the loudest possible way to be quiet.
     #[test]
-    fn screenshot_windows_stay_hidden_and_unfocused() {
+    fn runs_that_write_files_stay_hidden_and_unfocused() {
         use clap::Parser;
 
         use crate::cli::Options;
@@ -553,6 +564,19 @@ mod tests {
         let options = Options::parse_from(["helixplay", "--screenshot", "shots/a.png"]);
         assert!(!window(&options).visible);
         assert!(!window(&options).focused);
+        let stills = Options::parse_from(["helixplay", "--stills", "shots/stills"]);
+        assert!(
+            !window(&stills).visible,
+            "--stills must not paint over the screen"
+        );
+        assert!(
+            !window(&stills).focused,
+            "--stills must not take the keyboard"
+        );
+        assert!(
+            matches!(window(&stills).mode, WindowMode::Windowed),
+            "a hidden window still needs a fixed logical size"
+        );
         let plain = Options::parse_from(["helixplay", "--windowed"]);
         assert!(window(&plain).visible);
         assert!(window(&plain).focused);
