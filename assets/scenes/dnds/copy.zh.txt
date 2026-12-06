@@ -1,0 +1,115 @@
+# dnds：同义与非同义。标题、卡片、账本、统计面板、三行页脚与讲义。
+# 句子里的 {name} 由 dnds.rs 每拍交上来的数填：`{name}` 两位小数、`{name:0}` 整数、
+# `{name:3}` 三位；键名与 copy.en.txt 一一对应。
+
+name: 同义与非同义
+subtitle: 两个物种的同一段基因差在哪里
+tagline: 数密码子会把净化看成正选择
+
+handout.1: 上一节的密码表只说明一个三联体编码什么，没有说明两个物种的同一段基因差几个碱基。第三位改变常常不改变氨基酸，第二位改变则几乎总是改变——同一处变化，代价不同。
+handout.2: 直觉的做法是数密码子：氨基酸改变的记为非同义，未改变的记为同义，四比二得 2.0，据此报告正选择。错在分母：可同义改变的位置并不等于第三位，须按每个密码子的简并度逐一计数。
+handout.3: 一个密码子有两处差异时，先发生哪一处无法确定；两条路径都计入再取平均，并补上同一处发生两次替换的情形。同一份数据，按密码子数是 2.0，按位点校正后是 0.34。
+
+# ═══ 图里的静态字：图自己读（`$copy:…`），洞由这一拍的数填。
+legend: 红字＝两个序列不同 · 框＝正在读
+first: 物种一
+second: 物种二
+sites_head: 位点
+changes_head: 变化
+row_syn: 同义
+row_non: 非同义
+sites_line: 同义位点 ({sites_from:plain} + {sites_into:plain}) / 2 = {sites:plain}
+split_syn: 同义 {split_syn_value:plain}
+split_non: 非同义 {split_non_value:plain}
+sum_line: {sum_syn:plain} + {sum_non:plain} = {sum_total:plain} 个位点
+
+# 一张密码子能给几条路径：没有变化、一条、多条（只画两条，其余计数）。
+path.identical: 两个密码子一模一样，没有变化可算
+path.line: {route}   同义 {path_syn:plain} / 非 {path_non:plain}
+path.stop: {route}   经过终止密码子，不算
+path.tally: {orders:0} 条顺序，取平均
+
+# 账本下半的三行读数：只在有的那几拍出现，场景交空串（空串零宽）。
+proportion.line: pS {ps:.3}   pN {pn:.3}
+distance.line: dS {ds:.3}   dN {dn:.3}
+distance.none: dS -   dN -
+omega.line: dN/dS {omega_value:.2}
+omega.none: dN/dS -
+
+# 比值该怎么读——四档，由数据选一句。
+verdict.purifying: 净化选择
+verdict.neutral: 近乎中性
+verdict.positive: 正选择
+verdict.silent: 无从判断
+
+# ═══ 页脚三行：按密码子数的那一行、图注、末拍的收尾。
+naive.line: 按密码子数：{naive_non:0} 非同义 / {naive_syn:0} 同义 = {naive_ratio}
+naive.none: 按密码子数：没有同义密码子，算不出比值
+# 收尾句里要嵌的那半句：`{naive}` 是它自己的一行，不在这里拼。
+naive.undefined: 无从算起
+
+note.ask: 两个物种的同一段基因，一个密码子一个密码子对过去：变化落在第几位，决定它要不要改蛋白。
+note.walk.identical: 这个密码子一模一样：没有变化，也不占账。
+note.walk.syn: {from} 还是 {into}：变化落在同一个氨基酸内部，算同义。
+note.walk.two: {from} 变成 {into}：这一处一定改蛋白；两处差异，两种顺序各走一遍再平均。
+note.walk.non: {from} 变成 {into}：这一处一定改蛋白，算 1 个非同义。
+note.divide: Sd / S = {sd:plain} / {syn_sites:plain}，Nd / N = {nd:plain} / {non_sites:plain}：分母是同义位点数，不是密码子数。
+note.correct: 同一个位置可以变两次、只留下一个差异，看到的比例总偏小；过了四分之三，公式不再有答案。
+note.report: 分子不是变化数，分母不是密码子数——两处都错，所以数密码子会把净化读成正选择。
+
+closing.purifying: 数密码子得到 {naive}，看着像正选择；按位点算 {omega_value:.2}——{changes:plain} 处变化里，只有 {non_changes:plain} 处被留下。
+closing.neutral: 数密码子得到 {naive}，看着是强正选择；按位点算 {omega_value:.2}——几乎中性，{changes:plain} 处变化留下 {non_changes:plain} 处。
+closing.positive: 数密码子得到 {naive}，按位点算是 {omega_value:.2}——两次都过一，改到蛋白上的变化真的被留下了。
+closing.silent: 没有一处同义变化：比值没有定义，这一对序列说不出选择。
+
+# ═══ 统计面板：四行，标签与值在同一句里。
+stat.codons.line: 密码子 {walked:0}/{codons:0}
+stat.sites.line: 同义位点 {syn_sites:.2}
+stat.changes.line: 变化 {changes:.2}
+stat.ratio.line: dN/dS -
+stat.ratio.after: dN/dS {omega_value:.2}
+stat.rows: stat.codons.line | stat.sites.line | stat.changes.line | stat.ratio.line
+stat.rows.after: stat.codons.line | stat.sites.line | stat.changes.line | stat.ratio.after
+
+# ═══ 每拍说哪几句：名字是这一屏自己的五个部分（卡片、账本、图注、旁白、统计）。
+# 值都是上面某个键；代码按名字取，没有一张"阶段→句子"的 match。
+# 阶段名带上它在这一拍落在哪种情形：一个密码子有没有变化、变的算不算同义、
+# 公式给不给答案、比值读出哪一档——这样"说哪句"全在文件里，代码只交一个名字。
+say.ask: card=card.none | ledger=ledger.none | note=note.ask | nar=nar.ask | stat=stat.rows
+say.walk.identical: card=card.at | ledger=ledger.at | note=note.walk.identical | nar=nar.walk | stat=stat.rows
+say.walk.syn: card=card.at | ledger=ledger.at | note=note.walk.syn | nar=nar.walk | stat=stat.rows
+say.walk.two: card=card.at | ledger=ledger.at | note=note.walk.two | nar=nar.walk | stat=stat.rows
+say.walk.non: card=card.at | ledger=ledger.at | note=note.walk.non | nar=nar.walk | stat=stat.rows
+say.divide: card=card.all | ledger=ledger.at | note=note.divide | nar=nar.divide | stat=stat.rows
+say.correct.ok: card=card.all | ledger=ledger.at | note=note.correct | nar=nar.correct.ok | stat=stat.rows
+say.correct.none: card=card.all | ledger=ledger.at | note=note.correct | nar=nar.correct.none | stat=stat.rows
+say.report.purifying: card=card.all | ledger=ledger.at | note=note.report | nar=nar.report | stat=stat.rows.after
+say.report.neutral: card=card.all | ledger=ledger.at | note=note.report | nar=nar.report | stat=stat.rows.after
+say.report.positive: card=card.all | ledger=ledger.at | note=note.report | nar=nar.report | stat=stat.rows.after
+say.report.silent: card=card.all | ledger=ledger.at | note=note.report | nar=nar.report.none | stat=stat.rows.after
+
+# 相位：每个阶段是计数器边上那个词里的哪一个。
+stage.phase: ask=test | walk.identical=classify | walk.syn=classify | walk.two=classify | walk.non=classify | divide=score | correct.ok=correct | correct.none=correct | report.purifying=test | report.neutral=test | report.positive=test | report.silent=test
+
+# 卡片与账本的抬头：还没开始、走到第几个、全数完了。
+card.none: 还没开始数
+card.at: 第 {walked:0} 个密码子
+card.all: 读完了 {codons:0} 个密码子，最后一个是它
+ledger.none: 账本 · 还没记
+ledger.at: 账本 · 第 {walked:0} 个
+
+# 旁白：一个阶段一句。开场那一句就是样例的问句，句子仍归这里。
+nar.ask: {question}
+nar.walk: 第 {walked:0} 个：{reference} -> {variant}，{walk_syn:plain} 个同义变化、{walk_non:plain} 个非同义；账上 S {syn_sites:plain}、Nd {non_changes:plain}。
+nar.divide: 变化除以位点：pS {ps:.3}、pN {pn:.3}。分母是同义位点数，不是密码子数。
+nar.correct.ok: Jukes-Cantor：dS {ds:.3}、dN {dn:.3}——比例越大补回来的越多，两个数不是等比例放大。
+nar.correct.none: 有一个比例过了四分之三，校正公式给不出数。
+nar.report: dN/dS = {omega_value:.2}；数密码子会给 {naive}。
+nar.report.none: 没有同义变化，这个比值没有定义。
+
+# 样例自己的问句与名字：键是样例的 id（`--example` 用同一个），
+# 所以加一个样例只在这里加两行，代码不必再分语言问一遍。
+question.dnds-purifying: 同一段基因，两个物种，七个碱基不同——蛋白被允许这么变吗？
+question.dnds-neutral: 换一个物种：五个碱基不同，四个改了氨基酸——这次是正选择吗？
+example.dnds-purifying: 净化选择
+example.dnds-neutral: 近乎中性

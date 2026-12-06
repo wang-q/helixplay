@@ -905,7 +905,12 @@ impl Parser {
 /// keys consumed here:
 ///
 /// - `decimals=` places after the point, two by default — the same default a
-///   sentence's `{name}` has, so a label and the prose beside it agree;
+///   sentence's `{name}` has, so a label and the prose beside it agree; trailing
+///   zeros go, because a width is what the number meant (`0.40` is `0.4`);
+/// - `fixed=` the same, except the places stay. A dial reads `0.00` and not `0.0`
+///   — a column of readings that drop a zero per row is a column of different
+///   widths — so the statement says so instead of the scene printing it. It is
+///   also a sentence's `{name:.2}`;
 /// - `pad=` digits in front, so `pad=2` writes `01`;
 /// - `prefix=` what goes before the number, such as `"+"` or a row's letter;
 /// - `format=` one of `p` / `sci` / `si` / `bases` / `plain` (`vars::FORMATS`),
@@ -918,6 +923,7 @@ impl Parser {
 fn printed_number(keys: &mut Vec<Key>) -> Result<Option<String>, String> {
     let mut digits = 2;
     let mut written = false;
+    let mut fixed: Option<usize> = None;
     let mut pad = 0;
     let mut prefix = String::new();
     let mut form: Option<String> = None;
@@ -925,6 +931,10 @@ fn printed_number(keys: &mut Vec<Key>) -> Result<Option<String>, String> {
         ("decimals", Some(Value::Num(n))) => {
             digits = n.max(0.0) as usize;
             written = true;
+            false
+        }
+        ("fixed", Some(Value::Num(n))) => {
+            fixed = Some(n.max(0.0) as usize);
             false
         }
         ("pad", Some(Value::Num(n))) => {
@@ -948,9 +958,14 @@ fn printed_number(keys: &mut Vec<Key>) -> Result<Option<String>, String> {
                 crate::vars::FORMATS
             ));
         }
-        if written {
-            return Err("`format=` 自己定小数位，不能再写 `decimals=`".to_owned());
+        if written || fixed.is_some() {
+            return Err(
+                "`format=` 自己定小数位，不能再写 `decimals=` / `fixed=`".to_owned()
+            );
         }
+    }
+    if written && fixed.is_some() {
+        return Err("`decimals=` 与 `fixed=` 说的是同一件事，写一个".to_owned());
     }
     let Some(at) = keys.iter().position(|k| k.name == "__num") else {
         return Ok(None);
@@ -958,9 +973,10 @@ fn printed_number(keys: &mut Vec<Key>) -> Result<Option<String>, String> {
     let Some(Value::Num(value)) = keys.remove(at).value else {
         return Ok(None);
     };
-    let mut text = match &form {
-        Some(name) => crate::vars::printed(value, name),
-        None => crate::vars::spell(value, digits),
+    let mut text = match (&form, fixed) {
+        (Some(name), _) => crate::vars::printed(value, name),
+        (None, Some(digits)) => crate::vars::placed(value, digits),
+        (None, None) => crate::vars::spell(value, digits),
     };
     if pad > 0 {
         let (whole, tail) = match text.split_once('.') {

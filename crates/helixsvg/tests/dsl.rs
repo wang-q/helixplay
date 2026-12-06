@@ -592,6 +592,36 @@ fn a_format_is_chosen_not_guessed() {
     assert!(unknown.contains("印法"), "{unknown}");
 }
 
+/// 表盘读数与数量读数要的是两件事：一个说"就印两位"，一个说"最多两位"。
+/// `decimals=2` 下 0.4 是 `0.4`，`fixed=2` 下 0.4 是 `0.40`——账本那一列的
+/// 两位数要对齐，靠的是后者。
+#[test]
+fn a_dial_keeps_its_places_and_a_quantity_drops_them() {
+    let fig = ok("text (0, 0) 0.4 decimals=2;\n\
+         text (0, 10) 0.4 fixed=2;\n\
+         text (0, 20) 1 fixed=2;\n\
+         text (0, 30) 0.4567 fixed=2;\n\
+         text (0, 40) 12 fixed=0;");
+    let printed: Vec<&str> = fig
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Text { text, .. } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(printed, vec!["0.4", "0.40", "1.00", "0.46", "12"]);
+}
+
+/// 宽度与表盘也是同一件事的两个说法：都定小数位，一起写就说不清听谁的。
+#[test]
+fn a_width_is_a_dial_and_not_a_quantity() {
+    let clash = err("text (0, 0) 0.05 fixed=2 decimals=2;");
+    assert!(clash.contains("fixed"), "{clash}");
+    let with_form = err("text (0, 0) 0.05 format=p fixed=2;");
+    assert!(with_form.contains("fixed"), "{with_form}");
+}
+
 /// 一条 p 值轴、一条期望次数轴、一条深度轴都按十进位等距：位置要 `log10` 才成比例。
 #[test]
 fn logarithms_and_exponents_are_part_of_the_arithmetic() {

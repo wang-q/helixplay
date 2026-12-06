@@ -1,0 +1,167 @@
+// 同义与非同义：两条序列带、一张卡片、一本账、三行页脚。
+//
+// 全屏一张图，连版面都是这张图算的。`let` 把页与右栏的槽位化成这一屏的行：
+// 序列带从页顶往下一条一条让位（碱基、酸、编号、卡片抬头、两个三联体、位点、
+// 两类变化、两条路径），账本从右栏左上角往下数四格与三行读数。
+//
+// 场景交上来的只有这一拍的事实：两行碱基（各自的字、是否不同、走到没有）、
+// 每个密码子的酸与编号、被读的那个密码子、账本的六个数、以及几句话。
+// 没有一个坐标，没有一句图注。
+//
+// 空的序列就是"这一拍没有它"：还没读出密码子时 `$card` 是空的，卡片下半那几条
+// 语句自己消失；不在走的拍 `$cursor` 是空的，深色带也自己消失。
+//
+// 账本下半的三行（pS/pN、dS/dN、dN/dS）与页脚第一行（按密码子数）只在有的那几拍
+// 出现：它们的字由场景交上来，没有时交空串——空串零宽，右边界因此还是齐的。
+// 这一屏没有只在某一拍才知道的**颜色**，所以没有一处 `#rrggbbaa`。
+
+// ═══ 尺寸：这一屏的形状。改这里就是改这张图。
+let text = 20;
+let base_size = 24;
+let acid_size = 15;
+let index_size = 11;
+let legend_size = 14;
+let head_size = 15;
+let card_label_size = 13;
+let codon_size = 46;
+let arrow_size = 28;
+let acid_card_size = 22;
+let sites_size = 19;
+let split_size = 20;
+let path_size = 16;
+let ledger_head_size = 13;
+let row_name_size = 19;
+let cell_size = 24;
+let sum_size = 13;
+let ratio_size = 20;
+let omega_size = 32;
+let verdict_size = 20;
+let naive_size = 16;
+let foot_size = 17;
+
+// ═══ 序列带：四十五个碱基铺满页宽，密码子之间留一道缝。碱基间距由页宽与密码子数
+// 定，两头各留 SEQ_INSET；夹在 14 与 26 之间，太窄读不清、太宽就不像一条序列。
+let seq_inset = 12;
+let codon_gap = 10;
+let span = $( $page_right - $page_left - 2 * $seq_inset );
+let gaps = $( ( $codons - 1 ) * $codon_gap );
+let base_pitch = $( clamp( ( $span - $gaps ) / max( $bases - 1, 1 ), 14, 26 ) );
+let seq_x = $( $page_left + $seq_inset + $base_pitch * 0.5 );
+
+// 四行：两个物种、它们的酸、密码子编号。再往下让出一条空，才是卡片。
+let ref_y = $( $page_top - 10 );
+let var_y = $( $ref_y - 28 );
+let acid_y = $( $var_y - 26 );
+let index_y = $( $acid_y - 24 );
+let head_y = $( $index_y - 32 );
+let label_y = $( $head_y - 30 );
+let codon_y = $( $label_y - 34 );
+
+// 被读的那三个碱基上的深色带：高度从第一行到酸那一行，宽度比三个碱基宽一点，
+// 好把密码子中间的缝也盖住。
+let band_y = $( ( $ref_y + $acid_y ) / 2 );
+let band_height = $( max( $ref_y - $acid_y + 22, 40 ) );
+let band_width = $( $base_pitch * 2 + 26 );
+
+// 卡片：抬头一句，两个三联体、两个酸，然后是位点、两类变化、两条路径。
+// 卡片按它最长那行取宽，再居中在带子下面——不靠左，免得右边空出一大块。
+let card_w = 404;
+let card_x = $( $page_left + max( $page_right - $page_left - $card_w, 0 ) * 0.5 );
+let legend_x = $( $page_right - 286 );
+let codon_gap_x = 200;
+let card_acid_y = $( $codon_y - 32 );
+let sites_y = $( $codon_y - 64 );
+let split_y = $( $codon_y - 96 );
+let split_x = 200;
+let path_y = $( $codon_y - 126 );
+let path_gap = 22;
+
+// ═══ 账本：右栏左上角起，抬头、列头、一条横线、两行两格，然后往下一段一段读。
+let ledger_x = $rail_left;
+let site_x = $( $rail_left + 150 );
+let change_x = $( $rail_left + 320 );
+let ledger_head_y = $head_y;
+// 格子里最宽的是五个字符（`fixed=2` 下 36.83 这一档），列头那条横线要盖过它。
+let cell_chars = 5;
+let cell_width_half = $( $cell_chars * $mono_advance * $cell_size / 2 );
+let ledger_rule_y = $( $head_y - 16 );
+let ledger_top = $( $head_y - 42 );
+let ledger_gap = 38;
+let sum_y = $( $head_y - 108 );
+let proportion_y = $( $head_y - 144 );
+let distance_y = $( $head_y - 178 );
+let omega_y = $( $head_y - 214 );
+
+// ═══ 逐项的坐标：每个碱基一个 x（每三个碱基多一道缝），每个密码子一个 x（它三个
+// 碱基的中点）。两列都由这一屏自己算，场景只给"几个碱基、几个密码子"。
+let base_x = $( $seq_x + ( $i - 1 ) * $base_pitch + floor( ( $i - 1 ) / 3 ) * $codon_gap ) for $cells;
+let codon_x = $( $seq_x + ( 3 * ( $i - 1 ) + 1 ) * $base_pitch + ( $i - 1 ) * $codon_gap ) for $codon_rows;
+let cursor_x = $( $seq_x + ( 3 * ( $cursor:codon - 1 ) + 1 ) * $base_pitch + ( $cursor:codon - 1 ) * $codon_gap ) for $cursor;
+
+// ═══ 带子：只在走的拍有（`$cursor` 空时这条语句消失）。
+rect ($( $cursor_x - $band_width / 2 ), $( $band_y - $band_height / 2 )) ($( $cursor_x + $band_width / 2 ), $( $band_y + $band_height / 2 )) fill=accent@0.12;
+
+// ═══ 四十五个碱基，两个物种各一行：红字是两个序列不同，走过的是次强调，还没读到
+// 的是暗字。一个碱基一条语句，因为它自己的颜色与字都不一样。
+text ($base_x, $ref_y) $cells:ref size=$base_size mono anchor=c valign=middle color=pick( $cells:diff > 0, warm, pick( $cells:walked > 0, text_secondary, text_dim ) );
+text ($base_x, $var_y) $cells:var size=$base_size mono anchor=c valign=middle color=pick( $cells:diff > 0, warm, pick( $cells:walked > 0, text_secondary, text_dim ) );
+
+// 每个密码子的酸，以及每五个一个编号。编号没轮到的项交空串，零宽。
+text ($codon_x, $acid_y) $codon_rows:acid size=$acid_size mono anchor=c valign=middle color=pick( $codon_rows:changed > 0, warm, pick( $codon_rows:walked > 0, text_secondary, text_dim ) );
+text ($codon_x, $index_y) $codon_rows:index size=$index_size mono anchor=c valign=middle color=text_dim@0.7;
+
+// ═══ 带子下面那句图例：两个颜色各是什么意思。
+text ($legend_x, $head_y) $legend size=$legend_size valign=middle color=text_dim;
+
+// ═══ 卡片：抬头、两个物种的名字、两个三联体、中间一个箭头、两个酸。
+// 还没有读出密码子时 `$card` 是空的，这些语句全部消失，只剩抬头那一句。
+text ($card_x, $head_y) $say:card size=$head_size valign=middle color=text_dim;
+text ($card_x, $label_y) $card_first size=$card_label_size valign=middle color=text_dim@0.8;
+text ($( $card_x + $codon_gap_x ), $label_y) $card_second size=$card_label_size valign=middle color=text_dim@0.8;
+text ($card_x, $codon_y) $card_ref size=$codon_size mono valign=middle color=text;
+text ($( $card_x + $codon_gap_x / 2 + 4 ), $( $codon_y + 6 )) $card_arrow size=$arrow_size mono anchor=c valign=middle color=text_dim;
+text ($( $card_x + $codon_gap_x ), $codon_y) $card_var size=$codon_size mono valign=middle color=text;
+text ($card_x, $card_acid_y) $card_acid_ref size=$acid_card_size mono valign=middle color=text_secondary;
+text ($( $card_x + $codon_gap_x ), $card_acid_y) $card_acid_var size=$acid_card_size mono valign=middle color=pick( $changed > 0, warm, text_secondary );
+
+// 位点那一行把两个密码子各自的值都写出来：变过的密码子自己另有一个同义位点数，
+// 所以除数取两个的平均。
+text ($card_x, $sites_y) $sites_line size=$sites_size valign=middle color=text_secondary;
+
+// 两类变化：同义一支 green、非同义一支红；一个是零就压暗（这一格没有东西可加）。
+text ($card_x, $split_y) $split_syn size=$split_size valign=middle color=pick( $split_syn_value > 0, match, text_dim );
+text ($( $card_x + $split_x ), $split_y) $split_non size=$split_size valign=middle color=pick( $split_non_value > 0, miss, text_dim );
+
+// 两条路径：这一处变化按哪种顺序发生，各自记几个同义、几个非同义。三条以上
+// 只画一条，其余说"取平均"。
+text ($card_x, $( $path_y - ( $i - 1 ) * $path_gap )) $paths:line size=$path_size valign=middle color=text_dim;
+
+// ═══ 账本：抬头一句（记到第几个），两个列头，一条横线，两行两格。
+// 抬头只说走到第几个——总数在统计面板里，写在抬头里就会压到"位点"这两个字上。
+text ($ledger_x, $head_y) $say:ledger size=$head_size valign=middle color=text_dim;
+text ($site_x, $ledger_head_y) $copy:sites_head size=$ledger_head_size anchor=c valign=middle color=text_dim;
+text ($change_x, $ledger_head_y) $copy:changes_head size=$ledger_head_size anchor=c valign=middle color=text_dim;
+// 横线要盖过最宽的那一格（五个字符的 36.83），不是只用列心加一点。
+rect ($ledger_x, $( $ledger_rule_y - 0.6 )) ($( $change_x + $cell_width_half ), $( $ledger_rule_y + 0.6 )) fill=text_dim@0.35;
+
+text ($ledger_x, $ledger_top) $copy:row_syn size=$row_name_size valign=middle color=text_secondary;
+text ($ledger_x, $( $ledger_top - $ledger_gap )) $copy:row_non size=$row_name_size valign=middle color=text_secondary;
+text ($site_x, $ledger_top) $cell_syn_sites fixed=2 size=$cell_size mono anchor=c valign=middle color=text;
+text ($change_x, $ledger_top) $cell_syn_changes fixed=2 size=$cell_size mono anchor=c valign=middle color=match;
+text ($site_x, $( $ledger_top - $ledger_gap )) $cell_non_sites fixed=2 size=$cell_size mono anchor=c valign=middle color=text;
+text ($change_x, $( $ledger_top - $ledger_gap )) $cell_non_changes fixed=2 size=$cell_size mono anchor=c valign=middle color=warm;
+
+// 四格加起来等于整条序列的位点数——这是账本唯一一次自检。
+text ($ledger_x, $sum_y) $sum_line size=$sum_size valign=middle color=text_dim;
+
+// 三个读数：两个比例、两个距离、一个比值。前两行在各自的拍出现，第三行只在末拍；
+// 没有时场景交空串。
+text ($ledger_x, $proportion_y) $proportion size=$ratio_size mono valign=middle color=text_secondary;
+text ($ledger_x, $distance_y) $distance size=$ratio_size mono valign=middle color=text_secondary;
+text ($ledger_x, $omega_y) $omega size=$omega_size mono valign=middle color=accent;
+text ($( $ledger_x + 250 ), $omega_y) $verdict size=$verdict_size valign=middle color=accent;
+
+// ═══ 页脚三行：按密码子数的那一行（只有末拍有）、图注、末拍的收尾。
+text ($page_left, $foot_strip) $naive_line size=$naive_size valign=middle color=warm;
+text ($page_left, $foot_note) $say:note size=$foot_size valign=middle color=text_secondary;
+text ($page_left, $foot_closing) $closing size=$foot_size valign=middle color=text_dim;

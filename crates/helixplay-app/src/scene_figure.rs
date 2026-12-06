@@ -213,7 +213,11 @@ struct Source {
 ///
 /// Adding a row is the whole cost of moving the next one; the scene then draws
 /// through [`draw`] instead of spawning its own shapes.
-static SOURCES: [Source; 7] = [
+static SOURCES: [Source; 8] = [
+    Source {
+        dir: "dnds",
+        src: include_str!("../../../assets/scenes/dnds/figure.hxs"),
+    },
     Source {
         dir: "evalue",
         src: include_str!("../../../assets/scenes/evalue/figure.hxs"),

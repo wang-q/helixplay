@@ -1531,10 +1531,8 @@ fn examples() {
         let trace = dnds_trace(entry);
         let omega = trace.omega();
         println!(
-            "  {:<16} {} / {:<15} {} codons, S {:.2}, naive {}",
+            "  {:<16} {} codons, S {:.2}, naive {}",
             entry.id,
-            entry.zh,
-            entry.en,
             entry.codons(),
             trace.tally().syn_sites,
             match trace.naive.ratio() {

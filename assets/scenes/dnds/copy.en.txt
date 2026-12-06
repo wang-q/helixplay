@@ -1,0 +1,117 @@
+# dnds: synonymous and not. Title, card, ledger, statistics panel, footer and handout.
+# A hole is `{name}` in the tick's bag: `{name}` two places, `{name:0}` whole,
+# `{name:3}` three. Keys line up one for one with copy.zh.txt.
+
+name: Synonymous and not
+subtitle: where two species differ
+tagline: counting codons reads purifying selection as positive
+
+handout.1: The codon table says what a triplet encodes, not how many bases two species differ by. A change in the third position often keeps the amino acid and one in the second almost never does: the same substitution, a different cost.
+handout.2: The intuitive method counts codons: changes that alter the amino acid are non-synonymous, the rest synonymous, four against two gives 2.0, and positive selection is declared. The denominator is wrong: synonymous sites are not simply third positions, and degeneracy must be counted codon by codon.
+handout.3: When a codon differs at two sites, which changed first is unknown: count both paths and average, and add the case of two substitutions at one site. On the same data, counting codons gives 2.0 and the site-corrected ratio gives 0.34.
+
+# The figure's own words: it reads them (`$copy:…`), the holes come from the tick.
+legend: red = the two differ · box = being read
+first: first
+second: second
+sites_head: sites
+changes_head: changes
+row_syn: syn
+row_non: non
+sites_line: syn sites ({sites_from:plain} + {sites_into:plain}) / 2 = {sites:plain}
+split_syn: syn {split_syn_value:plain}
+split_non: non {split_non_value:plain}
+sum_line: {sum_syn:plain} + {sum_non:plain} = {sum_total:plain} sites
+
+# How many orders one codon can have: none, one, several (two are drawn, the rest counted).
+path.identical: the two codons are identical
+path.line: {route}   syn {path_syn:plain} / non {path_non:plain}
+path.stop: {route}   stops at a stop codon, so it does not count
+path.tally: {orders:0} orders, averaged
+
+# The three readings at the foot of the ledger: present on the ticks that have them,
+# absent as an empty string (zero wide).
+proportion.line: pS {ps:.3}   pN {pn:.3}
+distance.line: dS {ds:.3}   dN {dn:.3}
+distance.none: dS -   dN -
+omega.line: dN/dS {omega_value:.2}
+omega.none: dN/dS -
+
+# How to read the ratio - four readings, one picked by the data.
+verdict.purifying: purifying
+verdict.neutral: nearly neutral
+verdict.positive: positive
+verdict.silent: no ratio
+
+# The three footer lines: what counting codons would say, the note, the closing.
+naive.line: counting codons: {naive_non:0} non / {naive_syn:0} syn = {naive_ratio}
+naive.none: counting codons: no synonymous codon to divide by
+# The half sentence the closing line quotes: `{naive}` is its own line, not built here.
+naive.undefined: nothing to divide
+
+note.ask: one gene in two species, read codon by codon: which position moved decides whether the protein moved with it.
+note.walk.identical: identical, so nothing goes into the ledger.
+note.walk.syn: {from} stays {into}: the change lands inside one amino acid, so it counts as synonymous.
+note.walk.two: {from} becomes {into}: the protein changes here, and with two differences both orders are walked and averaged.
+note.walk.non: {from} becomes {into}: the protein changes here, so it counts as one nonsynonymous change.
+note.divide: Sd / S = {sd:plain} / {syn_sites:plain}, Nd / N = {nd:plain} / {non_sites:plain}: the divisor is sites, not codons.
+note.correct: a site can change twice and leave one difference, so the proportion always understates; past three quarters the formula gives up.
+note.report: the numerator is not the count of changes and the denominator is not codons: wrong twice over, so the count reads purifying selection as positive.
+
+closing.purifying: counting codons gives {naive}, which reads as positive selection; by sites it is {omega_value:.2} - of {changes:plain} changes, {non_changes:plain} were kept.
+closing.neutral: counting codons gives {naive}, which reads as strong positive selection; by sites it is {omega_value:.2} - nearly neutral, {non_changes:plain} of {changes:plain} changes kept.
+closing.positive: counting codons gives {naive}, and by sites it is {omega_value:.2} - over one either way, the changes to the protein are being kept.
+closing.silent: not one synonymous change, so the ratio is undefined and this pair says nothing about selection.
+
+# The statistics panel: four rows, label and value in one sentence.
+stat.codons.line: codons {walked:0}/{codons:0}
+stat.sites.line: syn sites {syn_sites:.2}
+stat.changes.line: changes {changes:.2}
+stat.ratio.line: dN/dS -
+stat.ratio.after: dN/dS {omega_value:.2}
+stat.rows: stat.codons.line | stat.sites.line | stat.changes.line | stat.ratio.line
+stat.rows.after: stat.codons.line | stat.sites.line | stat.changes.line | stat.ratio.after
+
+# Which sentences a tick says: the names are this screen's own five parts (card,
+# ledger, note, narration, statistics), every value is a key above, and no match
+# in Rust picks them. The stage name carries the case the tick fell in - whether a
+# codon changed, whether the change was synonymous, whether the correction has an
+# answer, which reading the ratio got - so "which sentence" is all in this file.
+say.ask: card=card.none | ledger=ledger.none | note=note.ask | nar=nar.ask | stat=stat.rows
+say.walk.identical: card=card.at | ledger=ledger.at | note=note.walk.identical | nar=nar.walk | stat=stat.rows
+say.walk.syn: card=card.at | ledger=ledger.at | note=note.walk.syn | nar=nar.walk | stat=stat.rows
+say.walk.two: card=card.at | ledger=ledger.at | note=note.walk.two | nar=nar.walk | stat=stat.rows
+say.walk.non: card=card.at | ledger=ledger.at | note=note.walk.non | nar=nar.walk | stat=stat.rows
+say.divide: card=card.all | ledger=ledger.at | note=note.divide | nar=nar.divide | stat=stat.rows
+say.correct.ok: card=card.all | ledger=ledger.at | note=note.correct | nar=nar.correct.ok | stat=stat.rows
+say.correct.none: card=card.all | ledger=ledger.at | note=note.correct | nar=nar.correct.none | stat=stat.rows
+say.report.purifying: card=card.all | ledger=ledger.at | note=note.report | nar=nar.report | stat=stat.rows.after
+say.report.neutral: card=card.all | ledger=ledger.at | note=note.report | nar=nar.report | stat=stat.rows.after
+say.report.positive: card=card.all | ledger=ledger.at | note=note.report | nar=nar.report | stat=stat.rows.after
+say.report.silent: card=card.all | ledger=ledger.at | note=note.report | nar=nar.report.none | stat=stat.rows.after
+
+# Phase: which word beside the counter each stage belongs to.
+stage.phase: ask=test | walk.identical=classify | walk.syn=classify | walk.two=classify | walk.non=classify | divide=score | correct.ok=correct | correct.none=correct | report.purifying=test | report.neutral=test | report.positive=test | report.silent=test
+
+# Headings over the card and the ledger: nothing yet, the one being read, all read.
+card.none: nothing read yet
+card.at: codon {walked:0} of {codons:0}
+card.all: {codons:0} codons read, this was the last
+ledger.none: ledger - empty
+ledger.at: ledger - at {walked:0}
+
+# Narration: one line per stage. The opening line is the specimen's own question.
+nar.ask: {question}
+nar.walk: codon {walked:0}: {reference} -> {variant}, {walk_syn:plain} synonymous and {walk_non:plain} nonsynonymous; the ledger reads S {syn_sites:plain}, Nd {non_changes:plain}.
+nar.divide: changes over sites: pS {ps:.3}, pN {pn:.3}. The divisor is synonymous sites, not codons.
+nar.correct.ok: Jukes-Cantor: dS {ds:.3}, dN {dn:.3} - the larger proportion is lifted more, so the two are not scaled alike.
+nar.correct.none: a proportion is past three quarters and the correction has no answer.
+nar.report: dN/dS = {omega_value:.2}; counting codons gives {naive}.
+nar.report.none: no synonymous change, so the ratio is not defined.
+
+# Each specimen's question and name: the key is its id (`--example` uses the same),
+# so a specimen costs two lines here and no language branch in Rust.
+question.dnds-purifying: One gene, two species, seven bases apart - is the protein allowed to change this much?
+question.dnds-neutral: Another species: five bases apart, four of them in the protein - is this positive selection?
+example.dnds-purifying: purifying
+example.dnds-neutral: nearly neutral

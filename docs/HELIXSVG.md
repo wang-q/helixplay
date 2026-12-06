@@ -120,7 +120,7 @@ TikZ 的表达力毋庸置疑，但它的语法是 TeX 的副产品，不是为"
 | `size` | 数（仅 `text` `math`，字号） | `12` |
 | `color` | 颜色（仅 `text` `math`） | `text` |
 | `mono` | 裸标志（仅 `text`）：用等宽脸排这一行 | 不写即正文脸 |
-| `format` | 印法：`p` / `sci` / `si` / `bases` / `plain`（仅 `text`，与 `decimals` 互斥） | 无 |
+| `format` | 印法：`p` / `sci` / `si` / `bases` / `plain`（仅 `text`，与 `decimals` / `fixed` 互斥） | 无 |
 | `name` | 标识（仅 `point`） | 无 |
 | `style` | 命名样式的标识 | 无 |
 | `gap` | 数（仅 `tree`，相邻两叶的纵向距离） | `40` |
@@ -183,7 +183,8 @@ text ($page_left, $row_y) $loci:name decimals=0 pad=2 prefix="L" size=$small mon
 
 | 键 | 意思 |
 | --- | --- |
-| `decimals=` | 小数点后几位，默认 2 —— 和句子里 `{name}` 的默认一致，标签与旁边的正文因此不打架 |
+| `decimals=` | 小数点后几位，默认 2 —— **最多**几位，掉尾零：`0.4` 就是 `0.4`。和句子里 `{name}` 的默认一致，标签与旁边的正文因此不打架 |
+| `fixed=` | 小数点后**就**几位，留尾零：`0.4 fixed=2` 是 `0.40`。给要对齐的表盘（账本、读数卡）用；与 `decimals=` 同写是错 |
 | `pad=` | 整数部分补到几位：`pad=2` 把 `1` 写成 `01`（符号与小数部分不算位数） |
 | `prefix=` | 数前面那一截：`"+"`、行号的 `"L"` |
 | `format=` | **这个数属于哪一类量**：`p`（p 值）、`sci`（期望次数）、`si`（计数）、`bases`（碱基数）、`plain`（卡片上的测量值）。它自己定小数位，所以与 `decimals=` 同写是错 |
@@ -511,7 +512,8 @@ text ($( $page_left - 4 ), $foot_strip) $strip size=$strip_size color=text_secon
 | --- | --- |
 | `{name}` | 这个数的两位小数，去尾零：`0.04`、`0.4`、`0.0` |
 | `{name:0}` | 整数：`3`、`12`、`34` |
-| `{name:3}` | 三位（最多六位） |
+| `{name:3}` | 最多三位（最多六位），掉尾零：`0.5` |
+| `{name:.3}` | 就三位，留尾零：`0.500`（表盘用，与 `fixed=` 同义） |
 | `{name:p}` | 一种印法（`p` / `sci` / `si` / `bases` / `plain`，§2.5）：句子和它旁边的标签读同一套 |
 | `{name}` 而值是文本 | 原样插入——句子可以点名另一句（`{verdict}`） |
 

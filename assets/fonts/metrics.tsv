@@ -6,7 +6,7 @@ descent	200
 leading	0
 default	1000
 #
-# `default` is the advance of the other 938
+# `default` is the advance of the other 945
 # covered characters -- the ideographs and full-width punctuation, which
 # all share one width. A character the subset has no glyph for is not
 # listed either, so the reader of this table treats both as `default`.

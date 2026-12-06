@@ -1104,7 +1104,6 @@ impl Plugin for ViewPlugin {
             (
                 profile::sync.run_if(in_profile),
                 cover::sync.run_if(in_cover),
-                dnds::sync.run_if(in_dnds),
                 coalescent::sync.run_if(in_coalescent),
                 likelihood::sync.run_if(in_likelihood),
                 linkage::sync.run_if(in_linkage),
@@ -1369,11 +1368,6 @@ fn in_rna(demo: Res<Demo>) -> bool {
 
 fn in_cover(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Cover
-}
-
-/// True while the two-species card and ledger are open.
-fn in_dnds(demo: Res<Demo>) -> bool {
-    demo.scene() == Scene::Dnds
 }
 
 /// True while the genealogy is open.

@@ -34,7 +34,7 @@ use helixsvg::{Anchor, Arrow, Item, P, svg};
 use crate::cli::Options;
 use crate::ink;
 use crate::playback::Playback;
-use crate::scene::{BuildCtx, Demo, ViewMarker};
+use crate::scene::{BuildCtx, Demo, UiFont, ViewMarker};
 use crate::textgfx::{self, Face};
 
 /// Depth of the mesh. Text runs sit at `1.0` (`textgfx::Run::draw`), so one
@@ -278,8 +278,10 @@ pub fn mount(ctx: &mut BuildCtx, stills: Vec<Still>, marker: ViewMarker) {
 /// Shows the still for the current tick: one mesh repaint, one pass over the
 /// text pool. Nothing else runs, and a replay that has not moved costs one
 /// comparison.
+#[allow(clippy::type_complexity)]
 pub fn play(
     playback: Res<Playback>,
+    font: Res<UiFont>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut cels: Query<(&mut Cel, &mut Mesh2d)>,
     mut slots: Query<
@@ -287,6 +289,7 @@ pub fn play(
             &Slot,
             &mut Text2d,
             &mut TextColor,
+            &mut TextFont,
             &mut Transform,
             &mut Visibility,
         ),
@@ -308,7 +311,9 @@ pub fn play(
     let still = &cel.stills[tick];
     ink::repaint_of(&mut meshes, &mut mesh.0, &still.items);
 
-    for (slot, mut text, mut color, mut transform, mut visibility) in &mut slots {
+    for (slot, mut text, mut color, mut font_of, mut transform, mut visibility) in
+        &mut slots
+    {
         let Some(label) = still.labels.get(slot.0) else {
             *visibility = Visibility::Hidden;
             continue;
@@ -318,6 +323,22 @@ pub fn play(
         }
         if color.0 != label.color {
             color.0 = label.color;
+        }
+        // The slot is a pool entry, not a label: which label it holds changes
+        // with the tick, and so does its face and its size. A slot seeded from
+        // a codon at 46 px that now holds a sentence would otherwise set that
+        // sentence in Fira Mono at 46 px — and Fira Mono has no CJK glyphs, so
+        // the words come out as empty boxes.
+        let handle = match label.face {
+            Face::Ui => font.text.clone(),
+            Face::Mono => font.mono.clone(),
+        };
+        let handle = FontSource::from(handle);
+        if font_of.font != handle {
+            font_of.font = handle;
+        }
+        if font_of.font_size != label.size.into() {
+            font_of.font_size = label.size.into();
         }
         *visibility = Visibility::Visible;
         textgfx::pose(

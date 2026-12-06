@@ -772,7 +772,12 @@ crates/helixplay-app/src/
                 卡下五档价目、两行总分条、三行：算式、说明、末句
     cover.rs    上：每条 read 一条横条（最新一条暖色）；中：36 个碱基格
                 （洞染红）；下：逐位深度柱与位置标尺；再下三行：算式、空洞、末句
-    dnds.rs     上：两行碱基与一行氨基酸（不同的位染红、当前密码子一条窄带）；
+    dnds.rs     一拍一张静帧（`scene_reel`，`still = Still::of(compile(...))`）。资产在
+                `assets/scenes/dnds/`：`figure.hxs` 自己算版面（序列带四行、带子、卡片、
+                账本、三行页脚），`copy.*.txt` 带句子与阶段表。这里只剩这一拍的事实
+                （两行碱基、每个密码子的酸与编号、游标、六个数）与带情形的阶段名
+                （`walk.syn` / `report.<verdict>`，`ARCHITECTURE.md` §3 第十七种形状）：
+                上：两行碱基与一行氨基酸（不同的位染红、当前密码子一条窄带）；
                 左：当前密码子的卡片（两个三联体、两个氨基酸、位点算式、两条顺序）；
                 右：4 格账本、`S + N` 验算、pS/pN、dS/dN、`dN/dS` 与「按密码子数」对照
     fst.rs      一拍一张静帧（`scene_reel`，`still = Still::of(compile(...))`）。这一屏的
@@ -859,7 +864,10 @@ say.walk: card=card.at | strip=strip.walk | note=note.walk | nar=nar.walk | stat
 的四行同理：`say.*` 的 `stat=` 指向哪一份清单，这一拍就用哪一份。代码里剩下的判断只有一个：
 **这一拍是哪个阶段**。而那一个判断不必来自计数：`phred` 八拍是同一个相位（全是 `weigh`），阶段就是
 数据落在哪一类——`ask` / `miss` / `turn` / `call` / `close.none|single|vote|agree`——`stage.phase`
-八行都映到 `weigh`，`say.<阶段>` 照常成立（`LESSONS.md` §168）。
+八行都映到 `weigh`，`say.<阶段>` 照常成立（`LESSONS.md` §168）。**阶段名本身可以带情形**：
+`dnds` 的走动段有四种情形、末段有四种判决，`stage` 就交 `walk.syn` / `walk.two` /
+`report.<verdict.key()>` 这种名字，`stage.phase` 再把它们折回四个相位——"挑哪句"整段在
+`say.<阶段>` 里，代码只交一个名字（`LESSONS.md` §187）。
 
 **结果那几行另有一张状态表**（`answer.<状态>` + `ink.answer.<状态>`，`phred`，2026-12-06）。阶段说的是
 "这一拍做了什么"，读法说的是"这一拍的结果长什么样"，两者不是一回事：同一个 `miss` 阶段里，票与证据

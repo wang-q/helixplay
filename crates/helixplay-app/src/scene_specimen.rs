@@ -24,7 +24,7 @@
 //! the scenes appear in the gallery.
 
 use helixplay_core::{
-    align, blosum, change, digest, evalue, fdr, frames, fst, hwe, lambda, phred,
+    align, blosum, change, digest, dnds, evalue, fdr, frames, fst, hwe, lambda, phred,
 };
 
 use crate::copy;
@@ -176,6 +176,26 @@ impl Specimen for frames::FrameExample {
     }
 }
 
+/// `dnds` names its two pairs in its copy file, like `fst`: the core type is
+/// the alignment, and what it is called under the title is prose.
+impl Specimen for &'static dnds::Example {
+    fn all() -> &'static [Self] {
+        dnds::EXAMPLES
+    }
+
+    fn id(&self) -> &'static str {
+        self.id
+    }
+
+    fn zh(&self) -> &'static str {
+        copy::case("dnds", "example", self.id, Lang::Zh)
+    }
+
+    fn en(&self) -> &'static str {
+        copy::case("dnds", "example", self.id, Lang::En)
+    }
+}
+
 impl Specimen for &'static fst::Example {
     fn all() -> &'static [Self] {
         &fst::EXAMPLES
@@ -314,6 +334,7 @@ mod tests {
         every_specimen_names_itself::<evalue::Example>(&mut ids);
         every_specimen_names_itself::<&'static fdr::Example>(&mut ids);
         every_specimen_names_itself::<frames::FrameExample>(&mut ids);
+        every_specimen_names_itself::<&'static dnds::Example>(&mut ids);
         every_specimen_names_itself::<&'static fst::Example>(&mut ids);
         every_specimen_names_itself::<hwe::Example>(&mut ids);
         every_specimen_names_itself::<&'static lambda::Example>(&mut ids);

@@ -21,15 +21,11 @@ use crate::codon::{Base, Codon};
 /// One gene, in two versions, aligned codon by codon.
 pub struct Example {
     /// Stable id used by `--example`.
+    ///
+    /// The name under the title and the question the screen opens with are
+    /// prose, and prose is `assets/scenes/dnds/copy.*.txt`'s (`example.<id>`,
+    /// `question.<id>`): this type is the alignment and nothing else.
     pub id: &'static str,
-    /// Chinese label, shown after the scene name.
-    pub zh: &'static str,
-    /// English label, shown after the scene name.
-    pub en: &'static str,
-    /// The question this screen asks, in Chinese.
-    pub question: &'static str,
-    /// The same question in English.
-    pub question_en: &'static str,
     /// The first sequence, one triplet per codon, RNA spelling.
     pub reference: &'static [&'static str],
     /// The second sequence, in the same frame.
@@ -291,6 +287,22 @@ pub enum Verdict {
     Silent,
 }
 
+impl Verdict {
+    /// The case name the copy file keys a sentence by: `verdict.purifying`.
+    ///
+    /// The word is a key, not prose — `assets/scenes/dnds/copy.*.txt` holds the
+    /// sentences — so the join lives here, beside the type, and no scene builds
+    /// it with `format!`.
+    pub fn key(&self) -> &'static str {
+        match self {
+            Verdict::Purifying => "purifying",
+            Verdict::Neutral => "neutral",
+            Verdict::Positive => "positive",
+            Verdict::Silent => "silent",
+        }
+    }
+}
+
 /// Runs one pair, tick by tick.
 pub fn trace(example: &'static Example) -> Trace {
     let reference = parse(example.reference);
@@ -524,10 +536,6 @@ pub fn jukes_cantor(proportion: f64) -> Option<f64> {
 /// they have to change the protein.
 pub const PURIFYING: Example = Example {
     id: "dnds-purifying",
-    zh: "净化选择",
-    en: "purifying",
-    question: "同一段基因，两个物种，七个碱基不同——蛋白被允许这么变吗？",
-    question_en: "One gene, two species, seven bases apart - is the protein allowed to change this much?",
     reference: &[
         "AUG", "GUU", "GCU", "GCU", "GAA", "UUU", "GAC", "AAA", "GGU", "CAA", "UUA",
         "UGG", "GCA", "AAA", "CCU",
@@ -542,10 +550,6 @@ pub const PURIFYING: Example = Example {
 /// three of them in the protein, and the ratio still is not what it looks like.
 pub const NEUTRAL: Example = Example {
     id: "dnds-neutral",
-    zh: "近乎中性",
-    en: "nearly neutral",
-    question: "换一个物种：五个碱基不同，四个改了氨基酸——这次是正选择吗？",
-    question_en: "Another species: five bases apart, four of them in the protein - is this positive selection?",
     reference: &[
         "AUG", "GUU", "GCU", "GCU", "GAA", "UUU", "GAC", "AAA", "GGU", "CAA", "UUA",
         "UGG", "GCA", "AAA", "CCU",

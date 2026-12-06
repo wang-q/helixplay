@@ -1345,6 +1345,19 @@ fn number(n: f64) -> String {
 ///
 /// Two places is the default because that is what a screen shows: `0.14` is a
 /// reading, `0.1428571` is a number the reader has to round in their head.
+/// A number at a fixed count of places, trailing zeros and all.
+///
+/// The counterpart of [`spell`], and the difference is the whole point: a
+/// reading on a dial is `0.00`, not `0.0`, because a column of readings that
+/// drops a zero per row is a column of different widths. A width is what
+/// `spell` means; a dial is what this means.
+pub fn placed(value: f64, digits: usize) -> String {
+    if !value.is_finite() {
+        return number(value);
+    }
+    format!("{:.*}", digits, value)
+}
+
 pub fn spell(value: f64, digits: usize) -> String {
     if !value.is_finite() {
         return number(value);
@@ -1496,6 +1509,15 @@ pub fn interpolate(text: &str, vars: &Vars) -> Result<String, String> {
             Some((name, spec)) if FORMATS.split('/').any(|known| known == spec) => {
                 (name, Some(Spec::Form(spec)))
             }
+            Some((name, spec)) if spec.starts_with('.') => {
+                let digits: usize = spec[1..].parse().map_err(|_| {
+                    format!("里的 `{{{hole}}}` 要给一个位数或一种印法（{}）", FORMATS)
+                })?;
+                if digits > 6 {
+                    return Err(format!("里的 `{{{hole}}}` 最多六位"));
+                }
+                (name, Some(Spec::Fixed(digits)))
+            }
             Some((name, spec)) => {
                 let digits: usize = spec.parse().map_err(|_| {
                     format!("里的 `{{{hole}}}` 要给一个位数或一种印法（{}）", FORMATS)
@@ -1510,6 +1532,7 @@ pub fn interpolate(text: &str, vars: &Vars) -> Result<String, String> {
         match vars.get(name) {
             Some(Var::Num(n)) => out.push_str(&match spec {
                 Some(Spec::Form(form)) => printed(*n, form),
+                Some(Spec::Fixed(digits)) => placed(*n, digits),
                 Some(Spec::Digits(digits)) => spell(*n, digits),
                 None => spell(*n, 2),
             }),
@@ -1530,7 +1553,10 @@ pub fn interpolate(text: &str, vars: &Vars) -> Result<String, String> {
 /// How a sentence's hole writes the number it names: a count of places, or one
 /// of the four forms above.
 enum Spec<'a> {
+    /// `{x:2}` — at most this many places; trailing zeros drop.
     Digits(usize),
+    /// `{x:.2}` — exactly this many; a dial reads `0.00`.
+    Fixed(usize),
     Form(&'a str),
 }
 
@@ -1960,6 +1986,34 @@ mod tests {
         // 印法名与位数的位置是同一个，写错一个要说清楚两种都收。
         let wrong = interpolate("{p:percent}", &bag).expect_err("no such form");
         assert!(wrong.contains("印法"), "{wrong}");
+    }
+
+    /// 一句话里的数也有两种读法：`{x:2}` 是最多两位（0.5 印 `0.5`），
+    /// `{x:.2}` 是就两位（0.5 印 `0.50`）。账本那句与表盘那一列用同一个说法。
+    #[test]
+    fn a_hole_can_keep_its_places_the_way_a_dial_does() {
+        let bag = vars(&[
+            ("half", Var::Num(0.5)),
+            ("one", Var::Num(1.0)),
+            ("third", Var::Num(0.3333)),
+        ]);
+        assert_eq!(
+            interpolate("{half:2} · {half:.2}", &bag).unwrap(),
+            "0.5 · 0.50"
+        );
+        assert_eq!(
+            interpolate("{one:2} · {one:.2}", &bag).unwrap(),
+            "1.0 · 1.00"
+        );
+        assert_eq!(
+            interpolate("{third:.3} · {third:3}", &bag).unwrap(),
+            "0.333 · 0.333"
+        );
+        // `.` 后面只能跟位数：写个别的字，两种写法都要在报错里点名。
+        let diags = interpolate("{half:.x}", &bag).expect_err("not a count of places");
+        assert!(diags.contains("位数") && diags.contains("印法"), "{diags}");
+        let too_fine = interpolate("{half:.7}", &bag).expect_err("finer than a screen");
+        assert!(too_fine.contains("最多六位"), "{too_fine}");
     }
 
     /// 一页自己定的数能从编译结果里读回来：`let` 是版面做的决定，读它的人
