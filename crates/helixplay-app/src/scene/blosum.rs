@@ -211,21 +211,6 @@ impl Model for Blosum {
     const SCENE: Scene = Scene::Blosum;
     const TEMPLATE: Template = PAGE;
 
-    fn examples() -> &'static [Self::Example] {
-        &blosum::EXAMPLES
-    }
-
-    fn id(example: &Self::Example) -> &'static str {
-        example.id
-    }
-
-    fn name(example: &Self::Example, lang: Lang) -> &'static str {
-        match lang {
-            Lang::Zh => example.zh,
-            Lang::En => example.en,
-        }
-    }
-
     fn trace(example: &'static Self::Example) -> Trace {
         blosum::trace(example)
     }
@@ -240,9 +225,7 @@ impl Model for Blosum {
         trace.timeline_len()
     }
 
-    fn speed() -> f32 {
-        2.0
-    }
+    const SPEED: f32 = 2.0;
 
     fn phase(trace: &Trace, tick: usize) -> Phase {
         match trace.step(tick).stage {

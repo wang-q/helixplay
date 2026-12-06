@@ -1,0 +1,253 @@
+//! What a specimen is, for every screen that offers one.
+//!
+//! A screen offers a handful of specimens — `fst`'s two samples, `lambda`'s
+//! three tables — and each screen's `Model` impl used to spell out the same
+//! three answers for them: the list, the `--example` id, and the two names.
+//! Those lines were identical in all eight files with the module name changed,
+//! and they sat at the top, in front of the screen's own content.
+//!
+//! So a specimen says it once, here: which list it belongs to and what it is
+//! called in each language. [`crate::scene_story::Model`] then needs none of
+//! those three, and a new screen with ordinary specimens writes one
+//! `impl Specimen` and nothing else about them.
+//!
+//! **Where the name comes from is the impl's choice.** Most screens keep the two
+//! names as fields on the core type, because a short label travels with the data
+//! it labels. A screen whose words have all moved into a copy file reads them
+//! there instead — `example.<id>`, the same naming rule as `question.<id>` — and
+//! its core type then carries data only (`fst` is the first).
+//!
+//! **Where the impl goes.** Specimens are data types from `helixplay-core`, and
+//! `Lang` is this crate's — so the impl cannot live beside the data (core knows
+//! nothing about languages) and it is not the screen's either (the screen does
+//! not own the struct). It lives here, one block per specimen type, in the order
+//! the scenes appear in the gallery.
+
+use helixplay_core::{blosum, change, digest, frames, fst, hwe, lambda, phred};
+
+use crate::copy;
+use crate::loc::Lang;
+
+/// One specimen: the list it belongs to and what it is called.
+///
+/// Only the naming. How a specimen is walked stays the screen's `Model::trace`:
+/// that line is the call to the algorithm this screen is about, and the two
+/// shapes the core uses for it (`trace(&'static Example)` in one module,
+/// `example.trace()` in another) do not answer to one receiver.
+pub trait Specimen: Sized + 'static {
+    /// Every specimen of this kind, in presentation order.
+    fn all() -> &'static [Self];
+
+    /// The `--example` id.
+    fn id(&self) -> &'static str;
+
+    /// The name under the title, Chinese.
+    ///
+    /// A specimen may answer this from its own field or from the screen's copy
+    /// file (`fst` does the latter); [`Specimen::name`] is the only caller, so
+    /// which of the two it is stays the impl's business.
+    fn zh(&self) -> &'static str;
+
+    /// The name under the title, English. Same choice as [`Specimen::zh`].
+    fn en(&self) -> &'static str;
+
+    /// The name under the title, in the reader's language.
+    fn name(&self, lang: Lang) -> &'static str {
+        match lang {
+            Lang::Zh => self.zh(),
+            Lang::En => self.en(),
+        }
+    }
+}
+
+impl Specimen for &'static blosum::Example {
+    fn all() -> &'static [Self] {
+        &blosum::EXAMPLES
+    }
+
+    fn id(&self) -> &'static str {
+        self.id
+    }
+
+    fn zh(&self) -> &'static str {
+        self.zh
+    }
+
+    fn en(&self) -> &'static str {
+        self.en
+    }
+}
+
+/// `change` keeps its specimens as values rather than references; both shapes
+/// the core uses are fine, and a screen's `type Example` says which one it has.
+impl Specimen for change::CoinExample {
+    fn all() -> &'static [Self] {
+        change::EXAMPLES
+    }
+
+    fn id(&self) -> &'static str {
+        self.id
+    }
+
+    fn zh(&self) -> &'static str {
+        self.zh
+    }
+
+    fn en(&self) -> &'static str {
+        self.en
+    }
+}
+
+impl Specimen for digest::DigestExample {
+    fn all() -> &'static [Self] {
+        digest::EXAMPLES
+    }
+
+    fn id(&self) -> &'static str {
+        self.id
+    }
+
+    fn zh(&self) -> &'static str {
+        self.zh
+    }
+
+    fn en(&self) -> &'static str {
+        self.en
+    }
+}
+
+impl Specimen for frames::FrameExample {
+    fn all() -> &'static [Self] {
+        frames::EXAMPLES
+    }
+
+    fn id(&self) -> &'static str {
+        self.id
+    }
+
+    fn zh(&self) -> &'static str {
+        self.zh
+    }
+
+    fn en(&self) -> &'static str {
+        self.en
+    }
+}
+
+impl Specimen for &'static fst::Example {
+    fn all() -> &'static [Self] {
+        &fst::EXAMPLES
+    }
+
+    fn id(&self) -> &'static str {
+        self.id
+    }
+
+    /// Both names are the screen's copy file's, keyed by the specimen's own id
+    /// (`example.<id>`): a specimen is data, and what it is called under the
+    /// title is prose — so even its name moved out of the core type. A new
+    /// specimen without a line fails on the tick that prints it, naming the
+    /// file and the key.
+    fn zh(&self) -> &'static str {
+        copy::case("fst", "example", self.id, Lang::Zh)
+    }
+
+    fn en(&self) -> &'static str {
+        copy::case("fst", "example", self.id, Lang::En)
+    }
+}
+
+impl Specimen for hwe::Example {
+    fn all() -> &'static [Self] {
+        &hwe::EXAMPLES
+    }
+
+    fn id(&self) -> &'static str {
+        self.id
+    }
+
+    fn zh(&self) -> &'static str {
+        self.zh
+    }
+
+    fn en(&self) -> &'static str {
+        self.en
+    }
+}
+
+impl Specimen for &'static lambda::Example {
+    fn all() -> &'static [Self] {
+        &lambda::EXAMPLES
+    }
+
+    fn id(&self) -> &'static str {
+        self.id
+    }
+
+    fn zh(&self) -> &'static str {
+        self.zh
+    }
+
+    fn en(&self) -> &'static str {
+        self.en
+    }
+}
+
+impl Specimen for &'static phred::Example {
+    fn all() -> &'static [Self] {
+        phred::EXAMPLES
+    }
+
+    fn id(&self) -> &'static str {
+        self.id
+    }
+
+    fn zh(&self) -> &'static str {
+        self.zh
+    }
+
+    fn en(&self) -> &'static str {
+        self.en
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every specimen names itself: an id for the command line, and two names
+    /// that are not blank — the subtitle would otherwise print an empty line.
+    fn every_specimen_names_itself<S: Specimen>(ids: &mut Vec<&'static str>) {
+        assert!(!S::all().is_empty(), "a screen with no specimens");
+        for specimen in S::all() {
+            for lang in [Lang::Zh, Lang::En] {
+                assert!(
+                    !specimen.name(lang).is_empty(),
+                    "{}: no name in {lang:?}",
+                    specimen.id()
+                );
+            }
+            assert!(
+                !ids.contains(&specimen.id()),
+                "two screens both call a specimen `{}`",
+                specimen.id()
+            );
+            ids.push(specimen.id());
+        }
+    }
+
+    #[test]
+    fn every_screen_lists_specimens_that_name_themselves() {
+        // Ids are `--example` arguments, so they are unique across the app, not
+        // just within one screen.
+        let mut ids = Vec::new();
+        every_specimen_names_itself::<&'static blosum::Example>(&mut ids);
+        every_specimen_names_itself::<change::CoinExample>(&mut ids);
+        every_specimen_names_itself::<digest::DigestExample>(&mut ids);
+        every_specimen_names_itself::<frames::FrameExample>(&mut ids);
+        every_specimen_names_itself::<&'static fst::Example>(&mut ids);
+        every_specimen_names_itself::<hwe::Example>(&mut ids);
+        every_specimen_names_itself::<&'static lambda::Example>(&mut ids);
+        every_specimen_names_itself::<&'static phred::Example>(&mut ids);
+    }
+}

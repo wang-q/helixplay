@@ -26,20 +26,31 @@
 //! the whole renderer for such a screen, and the scene no longer contains a
 //! line of drawing code (`fst` is the first).
 //!
+//! **The same holds for a screen whose words are files** (2026-12-06). Once the
+//! copy is `assets/scenes/<dir>/copy.*.txt`, the shell reads it too: the page's
+//! slots, the panels the file names (`panels: card | ledger`), the whole table
+//! the figure looks headings up in (`$copy:…`), this tick's line of the script
+//! (`$say:…`), the statistics panel, and — through `stage.phase` — the phase the
+//! counter shows. A screen declares [`Model::ASSETS`] and nothing else about its
+//! wording. What is left is the one thing no file can know: what a tick's run
+//! came to ([`Model::facts`]). [`crate::scene_script`] is the reader.
+//!
 //! This is not the scene registry learning the scenes' content: `Model` has no
 //! knowledge of any particular screen, and the generic `Driver` impl below is
 //! still just forwarding. What moved is the *shape* they all share.
 
 use bevy::prelude::*;
-use helixsvg::Vars;
+use helixsvg::{Var, Vars};
 
 use crate::cli::Options;
+use crate::copy;
 use crate::layout::{Frame, Template};
 use crate::loc::Lang;
 use crate::scene_figure;
 use crate::scene_reel::{self, Still};
 
 use crate::scene::{BuildCtx, Driver, Phase, Scene, ViewMarker};
+use crate::scene_specimen::Specimen;
 
 /// What one scene has to say for itself.
 ///
@@ -50,7 +61,10 @@ pub trait Model: Sized + 'static {
     /// The run this screen replays.
     type Trace: Send + Sync + 'static;
     /// One specimen of this screen.
-    type Example: 'static;
+    ///
+    /// A specimen says what it is called ([`Specimen`]); what this screen does
+    /// with it — the run, the board, the sentences — is below.
+    type Example: Specimen;
     /// Where the pieces sit for one window: a board, a table, a layout.
     type Plan: Send + Sync + 'static;
 
@@ -67,13 +81,23 @@ pub trait Model: Sized + 'static {
     const FIGURE: Option<(&'static str, ViewMarker)> = None;
 
     /// Every specimen this screen offers, in presentation order.
-    fn examples() -> &'static [Self::Example];
+    ///
+    /// The default is the specimen type's own list, which is the order its
+    /// module declares. A screen that offers a subset, or a different order,
+    /// says so; nothing else about the list is the screen's.
+    fn examples() -> &'static [Self::Example] {
+        <Self::Example as Specimen>::all()
+    }
 
     /// The `--example` id of one specimen.
-    fn id(example: &Self::Example) -> &'static str;
+    fn id(example: &Self::Example) -> &'static str {
+        example.id()
+    }
 
     /// The specimen's name in `lang`, without the scene name.
-    fn name(example: &Self::Example, lang: Lang) -> &'static str;
+    fn name(example: &Self::Example, lang: Lang) -> &'static str {
+        example.name(lang)
+    }
 
     /// Computes the run for one specimen.
     ///
@@ -98,26 +122,121 @@ pub trait Model: Sized + 'static {
     fn timeline_len(trace: &Self::Trace) -> usize;
 
     /// Steps per second this scene opens at; see [`Driver::speed`].
-    fn speed() -> f32 {
-        crate::playback::DEFAULT_SPEED
-    }
+    ///
+    /// A constant, not a method: how fast a screen reads is a property of the
+    /// screen, and the player's own speed control overrides it anyway.
+    const SPEED: f32 = crate::playback::DEFAULT_SPEED;
+
+    /// The directory this screen's words live in, if every word is a file.
+    ///
+    /// `Some("fst")` means the screen says nothing itself: its headings, its
+    /// sentences, its panels' rows and the stage each tick belongs to are
+    /// `assets/scenes/<dir>/copy.*.txt`. The shell then reads the file for it —
+    /// the page's slots, the panels the file names, the stage's line, the
+    /// statistics panel — and the screen is left with its arithmetic
+    /// ([`Model::facts`]) and its lists.
+    const ASSETS: Option<&'static str> = None;
 
     /// Which phase `tick` belongs to.
-    fn phase(trace: &Self::Trace, tick: usize) -> Phase;
+    ///
+    /// A screen of files says it in its copy (`stage.phase: ask=test | …`), so
+    /// for those this is the whole lookup; a screen whose copy is not a script
+    /// names its own, and would have nothing to look the stage up in.
+    fn phase(trace: &Self::Trace, tick: usize) -> Phase {
+        match (Self::ASSETS, Self::stage(trace, tick)) {
+            (Some(dir), Some(stage)) => copy::phase(dir, stage),
+            _ => panic!(
+                "{}: 没有脚本（ASSETS / stage），要自己写 phase",
+                std::any::type_name::<Self>()
+            ),
+        }
+    }
+
+    /// The stage `tick` is in, as the script's own `say.<stage>` key.
+    ///
+    /// Only a screen whose words are files has stages, and the key is the file's
+    /// word rather than a sentence: `say.walk: card=… | nar=…` is what it names.
+    /// `None` means this screen's copy is not a script of stages.
+    fn stage(_trace: &Self::Trace, _tick: usize) -> Option<&'static str> {
+        None
+    }
+
+    /// The page's slots, when this screen's plan *is* a page.
+    ///
+    /// A `Frame` is the plan of every screen whose drawing places itself; a
+    /// board, a table or a histogram is not one and says nothing here. The check
+    /// is a downcast rather than a line in each scripted screen, because a plan
+    /// that is a page cannot be told from one that is not at compile time, and
+    /// the line would only repeat what the type already says.
+    fn page(plan: &Self::Plan) -> Option<&Frame> {
+        (plan as &dyn std::any::Any).downcast_ref::<Frame>()
+    }
+
+    /// Adds this tick's numbers, records and lists to the bag.
+    ///
+    /// Under the names the sentences and the figure spell: a `{between}` in a
+    /// line of prose and a `$between` beside a bar are one value, written once.
+    /// This is the screen's own arithmetic — the walk's cursor, the run's totals,
+    /// one record per row — and the only part of the bag the shell cannot work
+    /// out for it.
+    fn facts(_story: &Story<Self>, _tick: usize, _lang: Lang, _vars: &mut Vars) {}
 
     /// Live statistics panel, one string per row.
-    fn stats(story: &Story<Self>, tick: usize, lang: Lang) -> Vec<String>;
+    ///
+    /// A screen of files gets this for free: the stage's line names the list
+    /// (`stat=stat.rows`), the list names its sentences, and the sentences read
+    /// the same bag the figure does.
+    fn stats(story: &Story<Self>, tick: usize, lang: Lang) -> Vec<String> {
+        let (Some(dir), Some(stage)) = (Self::ASSETS, Self::stage(&story.trace, tick))
+        else {
+            return Vec::new();
+        };
+        let mut vars = Vars::new();
+        Self::facts(story, tick, lang, &mut vars);
+        copy::items(dir, crate::scene_script::part(dir, stage, "stat"))
+            .into_iter()
+            .map(|row| copy::say(dir, row, lang, &vars))
+            .collect()
+    }
 
-    /// One line of commentary under the drawing.
-    fn narration(story: &Story<Self>, tick: usize, lang: Lang) -> String;
+    /// One line of commentary under the drawing; the stage's `nar=` names it.
+    fn narration(story: &Story<Self>, tick: usize, lang: Lang) -> String {
+        let (Some(dir), Some(stage)) = (Self::ASSETS, Self::stage(&story.trace, tick))
+        else {
+            return String::new();
+        };
+        let mut vars = Vars::new();
+        Self::facts(story, tick, lang, &mut vars);
+        let key = crate::scene_script::part(dir, stage, "nar");
+        copy::say(dir, key, lang, &vars)
+    }
 
     /// This tick's values, under the names the figure spells with `$`.
     ///
-    /// One bag for the whole screen, and the same bag its sentences read: a
-    /// `{gap}` in a line of prose and a `$gap` under a bar are one value. A
+    /// One bag for the whole screen, and the same bag its sentences read. A
+    /// screen of files only writes [`Model::facts`]: the page's slots, the
+    /// panels its copy file names, the copy table (`$copy:…`) and the stage's
+    /// line (`$say:…`) are the shell's, and identical on every such screen. A
     /// screen that draws entities of its own ignores this.
-    fn vars(_story: &Story<Self>, _tick: usize, _lang: Lang) -> Vars {
-        Vars::new()
+    fn vars(story: &Story<Self>, tick: usize, lang: Lang) -> Vars {
+        let mut vars = Vars::new();
+        // First the numbers: a panel prints the bag's values, so it has to read a
+        // bag that already holds them.
+        Self::facts(story, tick, lang, &mut vars);
+        if let Some(dir) = Self::ASSETS {
+            if let Some(page) = Self::page(&story.plan) {
+                scene_figure::page(page, &mut vars);
+            }
+            for panel in crate::scene_script::panels(dir) {
+                scene_figure::panel(&mut vars, dir, panel, lang);
+            }
+            vars.insert("copy".to_owned(), Var::Record(copy::table(dir, lang)));
+            if let Some(stage) = Self::stage(&story.trace, tick) {
+                let row = crate::scene_script::say_row(dir, stage, lang);
+                vars.insert("say".to_owned(), Var::Record(row));
+            }
+        }
+        vars
     }
 
     /// Builds the picture for the current window.
@@ -201,7 +320,7 @@ impl<M: Model> Driver for Story<M> {
     }
 
     fn speed(&self) -> f32 {
-        M::speed()
+        M::SPEED
     }
 
     fn phase(&self, tick: usize) -> Phase {
@@ -266,31 +385,41 @@ mod tests {
     /// The smallest possible screen: no drawing, one example, one tick.
     struct One;
 
+    /// Its one specimen. The name is not the id: the two are allowed to differ,
+    /// and a test below pins which is which.
+    struct Only;
+
+    impl Specimen for Only {
+        fn all() -> &'static [Self] {
+            &[Only]
+        }
+
+        fn id(&self) -> &'static str {
+            "only"
+        }
+
+        fn zh(&self) -> &'static str {
+            "one"
+        }
+
+        fn en(&self) -> &'static str {
+            "one"
+        }
+    }
+
     impl Model for One {
         type Trace = u32;
-        type Example = &'static str;
+        type Example = Only;
         type Plan = f32;
 
         const SCENE: Scene = Scene::Fst;
         const TEMPLATE: Template = Template::Figure;
 
-        fn examples() -> &'static [Self::Example] {
-            &["only"]
-        }
-
-        fn id(example: &Self::Example) -> &'static str {
-            example
-        }
-
-        fn name(_example: &Self::Example, _lang: Lang) -> &'static str {
-            "one"
-        }
-
-        fn trace(_example: &'static Self::Example) -> u32 {
+        fn trace(_example: &'static Only) -> u32 {
             7
         }
 
-        fn plan(frame: &Frame, _example: &Self::Example, _trace: &u32) -> f32 {
+        fn plan(frame: &Frame, _example: &Only, _trace: &u32) -> f32 {
             frame.main.width()
         }
 

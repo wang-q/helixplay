@@ -82,17 +82,15 @@ impl Locus {
 }
 
 /// One dataset: twelve loci scored in two samples of one species.
+///
+/// The specimens carry no prose at all — not even their own names: the name
+/// under the title and the question the first tick asks are lines in the
+/// screen's copy file, both keyed by [`Example::id`]. What is left is data an
+/// assertion can read (`crates/helixplay-core` is the crate that must be right
+/// without a window).
 pub struct Example {
-    /// Stable id used by `--example` and the gallery.
+    /// Stable id used by `--example`, the gallery and the copy file.
     pub id: &'static str,
-    /// Name in the drawer.
-    pub zh: &'static str,
-    /// Name in the drawer, English.
-    pub en: &'static str,
-    /// The question the first tick asks.
-    pub question: &'static str,
-    /// The same question in English.
-    pub question_en: &'static str,
     /// One entry per locus, in the order they are read.
     pub loci: &'static [Locus],
 }
@@ -112,10 +110,6 @@ impl Example {
 /// The two samples keep most of their diversity inside, and the ratio says so.
 static GENE_FLOW: Example = Example {
     id: "fst-gene-flow",
-    zh: "两个采样点，十二个位点",
-    en: "two samples, twelve loci",
-    question: "同一个物种分成两群，这点差别算大还是小？",
-    question_en: "one species, two samples: is this much difference a lot?",
     loci: &[
         Locus::new(8, 4),
         Locus::new(9, 5),
@@ -135,10 +129,6 @@ static GENE_FLOW: Example = Example {
 /// Every locus fixed for a different allele: the largest split there is.
 static ISOLATED: Example = Example {
     id: "fst-isolated",
-    zh: "两群各自固定",
-    en: "each sample fixed",
-    question: "差到最满是什么样子？",
-    question_en: "what does the most difference look like?",
     loci: &[
         Locus::new(10, 0),
         Locus::new(10, 0),

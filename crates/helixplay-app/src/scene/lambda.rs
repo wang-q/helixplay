@@ -313,21 +313,6 @@ impl Model for Lambda {
     const SCENE: Scene = Scene::Lambda;
     const TEMPLATE: Template = PAGE;
 
-    fn examples() -> &'static [Self::Example] {
-        &lambda::EXAMPLES
-    }
-
-    fn id(example: &Self::Example) -> &'static str {
-        example.id
-    }
-
-    fn name(example: &Self::Example, lang: Lang) -> &'static str {
-        match lang {
-            Lang::Zh => example.zh,
-            Lang::En => example.en,
-        }
-    }
-
     fn trace(example: &'static Self::Example) -> lambda::Trace {
         lambda::trace(example)
     }
@@ -342,9 +327,7 @@ impl Model for Lambda {
         trace.timeline_len()
     }
 
-    fn speed() -> f32 {
-        2.0
-    }
+    const SPEED: f32 = 2.0;
 
     fn phase(trace: &lambda::Trace, tick: usize) -> Phase {
         match trace.stage(tick) {

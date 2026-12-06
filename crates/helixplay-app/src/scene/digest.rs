@@ -135,21 +135,6 @@ impl Model for Digest {
     const SCENE: Scene = Scene::Digest;
     const TEMPLATE: Template = PAGE;
 
-    fn examples() -> &'static [Self::Example] {
-        digest::EXAMPLES
-    }
-
-    fn id(example: &Self::Example) -> &'static str {
-        example.id
-    }
-
-    fn name(example: &Self::Example, lang: Lang) -> &'static str {
-        match lang {
-            Lang::Zh => example.zh,
-            Lang::En => example.en,
-        }
-    }
-
     fn trace(example: &'static Self::Example) -> DigestTrace {
         example.trace()
     }

@@ -104,21 +104,6 @@ impl Model for Frames {
     const SCENE: Scene = Scene::Frames;
     const TEMPLATE: Template = PAGE;
 
-    fn examples() -> &'static [Self::Example] {
-        frames::EXAMPLES
-    }
-
-    fn id(example: &Self::Example) -> &'static str {
-        example.id
-    }
-
-    fn name(example: &Self::Example, lang: Lang) -> &'static str {
-        match lang {
-            Lang::Zh => example.zh,
-            Lang::En => example.en,
-        }
-    }
-
     fn trace(example: &'static Self::Example) -> FramesTrace {
         example.trace()
     }

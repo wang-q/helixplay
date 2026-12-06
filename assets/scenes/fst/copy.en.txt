@@ -28,12 +28,24 @@ ledger.head: tally
 ledger.total_between: sum(Ht - Hs)
 ledger.total_pooled: sum Ht
 
-# The two panels in the rail: `|` splits rows, `= text` / `= accent` sets the
-# ink of the row before it (unmarked is secondary). A name is both the row's
-# value and the label's key (`card.<name>`, `ledger.<name>`), so adding a row
-# is one name here and the code never learns how many there are.
+# The two panels in the rail, in the order they are drawn: `|` splits them, and
+# each one's rows are in `card.rows` / `ledger.rows`.
+panels: card | ledger
+
+# A panel's rows: `|` splits rows, `= text` / `= accent` sets the ink of the row
+# before it (unmarked is secondary). A name is both the row's value and the
+# label's key (`card.<name>`, `ledger.<name>`), so adding a row is one name here
+# and the code never learns how many there are.
 card.rows: p1 | p2 | freq_gap = text | hs | ht | between = accent
 ledger.rows: total_between = accent | total_pooled = text
+
+# Six inks per row state: each entry names the field it colours in the row
+# (`bar1` is `$loci:bar1`) and the figure's spelling of the colour (`gap@0.55`
+# is the gap ink at 55%). Every state names the same six fields; which state a
+# row is in is still the scene's judgement, but which mark gets which ink is here.
+ink.pending: bar1 = gap@0.55 | bar2 = gap@0.55 | link = gap@0.35 | name_ink = text_dim | gap_ink = text_dim | split_ink = accent@0.7
+ink.walked: bar1 = accent | bar2 = warm | link = gap | name_ink = text_secondary | gap_ink = text_dim | split_ink = accent@0.7
+ink.focus: bar1 = accent | bar2 = warm | link = gap | name_ink = text | gap_ink = text | split_ink = accent
 
 stat.loci.line: loci {count:0}
 stat.each.line: each {sample:0}
@@ -53,10 +65,25 @@ say.walk: card=card.at | strip=strip.walk | note=note.walk | nar=nar.walk | stat
 say.sum: card=card.all | strip=strip.sum | note=note.sum | nar=nar.sum | stat=stat.rows.after
 say.report: card=card.all | strip=strip.report | note=note.report | nar=nar.report | stat=stat.rows.after
 
+# Phase: which word beside the step counter each stage is. The words are the
+# one table in `scene_phase.rs`, so the script and the counter share them.
+stage.phase: ask=test | walk=tally | sum=ratio | report=test
+
 nar.ask: {question}
 nar.walk: locus {index:0}: the samples sit at {p1:2} and {p2:2}, keep Hs {hs:2} inside, and pool to Ht {ht:2} - the difference, {between:2}, is what the split explains.
 nar.sum: {count:0} loci add up to {total_between:2} over {total_pooled:2}: the ratio is {ratio:2}.
 nar.report: {ratio:2} is {share:0}% of the {ceiling:2} its own diversity allows; the mean gap of {mean:2} would read the other way.
+
+# The specimen's own question: the opening tick asks it, the twelve loci answer.
+# The key is the specimen's id (the one `--example` takes), so another specimen
+# is one line here and the code never asks the question in two languages.
+question.fst-gene-flow: one species, two samples: is this much difference a lot?
+question.fst-isolated: what does the most difference look like?
+
+# The specimen's own name: the line under the title. Same key, same rule as the
+# question above; the words live here too, so the core keeps the id and the loci.
+example.fst-gene-flow: two samples, twelve loci
+example.fst-isolated: each sample fixed
 
 strip.ask: twelve loci, ten alleles a side: first the data
 strip.walk: locus {index:0}: Ht {ht:2} - Hs {hs:2} = {between:2}, running total {total_between:2}

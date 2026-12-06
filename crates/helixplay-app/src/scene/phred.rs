@@ -286,21 +286,6 @@ impl Model for Phred {
     const SCENE: Scene = Scene::Phred;
     const TEMPLATE: Template = PAGE;
 
-    fn examples() -> &'static [Self::Example] {
-        phred::EXAMPLES
-    }
-
-    fn id(example: &Self::Example) -> &'static str {
-        example.id
-    }
-
-    fn name(example: &Self::Example, lang: Lang) -> &'static str {
-        match lang {
-            Lang::Zh => example.zh,
-            Lang::En => example.en,
-        }
-    }
-
     fn trace(example: &'static Self::Example) -> Trace {
         phred::trace(example)
     }

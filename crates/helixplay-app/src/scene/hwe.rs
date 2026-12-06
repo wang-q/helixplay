@@ -210,21 +210,6 @@ impl Model for Hwe {
     const SCENE: Scene = Scene::Hwe;
     const TEMPLATE: Template = PAGE;
 
-    fn examples() -> &'static [Self::Example] {
-        &hwe::EXAMPLES
-    }
-
-    fn id(example: &Self::Example) -> &'static str {
-        example.id
-    }
-
-    fn name(example: &Self::Example, lang: Lang) -> &'static str {
-        match lang {
-            Lang::Zh => example.zh,
-            Lang::En => example.en,
-        }
-    }
-
     fn trace(example: &'static Self::Example) -> hwe::Trace {
         hwe::trace(example)
     }
@@ -239,9 +224,7 @@ impl Model for Hwe {
         trace.timeline_len()
     }
 
-    fn speed() -> f32 {
-        2.0
-    }
+    const SPEED: f32 = 2.0;
 
     fn phase(trace: &hwe::Trace, tick: usize) -> Phase {
         match trace.stage(tick) {

@@ -8,7 +8,7 @@ use crate::knobs;
 use crate::loc::{Key, Lang, Loc, Phrase};
 use crate::playback::Playback;
 use crate::render::GlassSurface;
-use crate::scene::{Demo, Phase, Scene, UiFont, codon};
+use crate::scene::{Demo, Scene, UiFont, codon};
 use crate::theme;
 use crate::{Frame, Startup};
 use bevy::prelude::*;
@@ -286,53 +286,11 @@ fn speed_text(playing: bool, speed: f32) -> String {
 }
 
 /// Phase label with the step counter.
+///
+/// The word is the phase's own row (`scene_phase::PHASES`): one table spells
+/// it, so a new phase needs no arm here.
 fn phase_text(demo: &Demo, tick: usize, len: usize, loc: &Loc) -> String {
-    let phase = match demo.phase(tick) {
-        Phase::Read => loc.text(Key::PhaseRead),
-        Phase::Fill => loc.text(Key::PhaseFill),
-        Phase::Build => loc.text(Key::PhaseBuild),
-        Phase::Trace => loc.text(Key::PhaseTrace),
-        Phase::Merge => loc.text(Key::PhaseMerge),
-        Phase::Scan => loc.text(Key::PhaseScan),
-        Phase::Search => loc.text(Key::PhaseSearch),
-        Phase::Sort => loc.text(Key::PhaseSort),
-        Phase::Seed => loc.text(Key::PhaseSeed),
-        Phase::Assign => loc.text(Key::PhaseAssign),
-        Phase::Recenter => loc.text(Key::PhaseRecenter),
-        Phase::Walk => loc.text(Key::PhaseWalk),
-        Phase::Count => loc.text(Key::PhaseCount),
-        Phase::Test => loc.text(Key::PhaseTest),
-        Phase::Insert => loc.text(Key::PhaseInsert),
-        Phase::Consensus => loc.text(Key::PhaseConsensus),
-        Phase::Climb => loc.text(Key::PhaseClimb),
-        Phase::Join => loc.text(Key::PhaseJoin),
-        Phase::Rank => loc.text(Key::PhaseRank),
-        Phase::Prune => loc.text(Key::PhasePrune),
-        Phase::Cut => loc.text(Key::PhaseCut),
-        Phase::Sample => loc.text(Key::PhaseSample),
-        Phase::Convert => loc.text(Key::PhaseConvert),
-        Phase::Table => loc.text(Key::PhaseTable),
-        Phase::Greedy => loc.text(Key::PhaseGreedy),
-        Phase::Best => loc.text(Key::PhaseBest),
-        Phase::Wave => loc.text(Key::PhaseWave),
-        Phase::Rise => loc.text(Key::PhaseRise),
-        Phase::Fall => loc.text(Key::PhaseFall),
-        Phase::Narrow => loc.text(Key::PhaseNarrow),
-        Phase::Nest => loc.text(Key::PhaseNest),
-        Phase::Estimate => loc.text(Key::PhaseEstimate),
-        Phase::Link => loc.text(Key::PhaseLink),
-        Phase::Weigh => loc.text(Key::PhaseWeigh),
-        Phase::Tally => loc.text(Key::PhaseTally),
-        Phase::Score => loc.text(Key::PhaseScore),
-        Phase::Spread => loc.text(Key::PhaseSpread),
-        Phase::Seen => loc.text(Key::PhaseSeen),
-        Phase::Draw => loc.text(Key::PhaseDraw),
-        Phase::Order => loc.text(Key::PhaseOrder),
-        Phase::Classify => loc.text(Key::PhaseClassify),
-        Phase::Correct => loc.text(Key::PhaseCorrect),
-        Phase::Ratio => loc.text(Key::PhaseRatio),
-        Phase::Pool => loc.text(Key::PhasePool),
-    };
+    let phase = loc.text(demo.phase(tick).label());
     format!("{phase} · {}/{}", tick + 1, len)
 }
 

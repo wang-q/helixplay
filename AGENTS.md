@@ -127,10 +127,20 @@
   `card.rows: p1 | p2 | freq_gap = text | hs | ht | between = accent`（`|` 分列，`= ink` 上色，
   名字既是值也是标签键，**也是从这一拍的 `Vars` 里取值的名字**）——`copy::rows(dir, key)`
   读它，Rust 不知道有几行，也没有"名字→值"的 `match`（缺名字 = 空行）；统计面板四行同理
-  （`stat.rows` / `stat.rows.after`，`copy::keys`，由阶段表的 `stat=` 点名）。**面板本身由页面搭**
+  （`stat.rows` / `stat.rows.after`，`copy::items`，由阶段表的 `stat=` 点名）。**面板本身由页面搭**
   （`scene_figure::panel(&mut vars, dir, "card", lang)`）：取行、取名、取数、上色、报行数
   一次做完，场景只留一句"卡片在这里"；值以 `Var::Num` 进去，**几位小数由印它的那一句说**
   （`text … $card:value decimals=2`）——那是读数的精度，不是版面的形状，也不是调用处的常数。版面在 `figure.hxs` 的 `let`，代码里一个坐标都没有。
+  **读数卡与它印的那一行共用一张表**（`fst`，2026-12-06 夜）：卡片印的是"光标停住那一行的
+  记录"——名字取 `card.rows` 自己那一串、值取记录的同名字段，于是同一批数只在位点行里算一次，
+  卡片里一个硬编码的名字都没有（`LESSONS.md` §164）。**颜色表写名字，不写顺序**：
+  `ink.<状态>` 每条是 `字段 = 颜色`（`bar1 = accent | …`），字段名就是图里的 `$loci:bar1`，
+  所以哪一笔配哪个颜色是数据，不是散文；加一笔 = 三条线各加一条（`copy::fields` 读它）。
+  **散文不进 `helixplay-core`**：样例的问句是文案文件的 `question.<样例 id>`，键与 `--example`
+  同一个，`copy::case(dir, 族, 个案, lang)` 一查——"一族 + 点 + 个案"这条命名规则只写一次，
+  屏幕不再 `match lang` 也不 `format!` 拼键。**样例的名字也一样**（`example.<样例 id>`，同一套
+  键）：`fst::Example` 只剩 `id` 与位点，`Specimen::zh` / `en` 的 impl 自己决定是从 core 字段
+  读还是从文案文件读（`LESSONS.md` §165）。
 - **新做的屏，或要重做的屏，优先写成一条胶片**（`app/src/scene_reel.rs`，样例 `change`、
   `fst`）：场景写 `fn still(trace, plan, tick, lang) -> Still`，`paint` 里把整条时间轴算完交给
   `scene_reel::mount`，`sync` 与 `Part` / `Shape` 命名表都不要了。判据一句话：**每拍都要
@@ -143,10 +153,19 @@
 - `scene/mod.rs` 只有注册表与共享件：`Scene` 枚举、`Driver` 契约、`Demo` 资源、重建系统、
   `table.rs`（三张表共用的网格绘制）。"走一遍"那份在 `src/scene_story.rs`（`Model` +
   `Story<M>`，同构的屏不必再手写 `State` 的五个字段与十二个 `Driver` 答案，样例 `fst`、
-  `hwe`、`blosum`、`lambda`、`phred`）——**它和 `scene_figure` / `scene_layout` 一样是共享件，
-  不是一屏，所以不进 `scene/`**。新增场景 = 两个新文件 +
+  `hwe`、`blosum`、`lambda`、`phred`）；相位那一个词在 `src/scene_phase.rs`（枚举、HUD 的标签、
+  文案里 `stage.phase` 的拼写，一张表 `PHASES` 说了算）；样例"叫什么"在 `src/scene_specimen.rs`
+  的 `Specimen`（`all` / `id` / 两种语言的名字，名字可以来自 core 字段，也可以来自文案文件）——
+  `Model` 的 `examples` / `id` / `name` 因此
+  都有默认实现，只有"顺序不同"才重写。**"一屏的展示全在文件里"这一档也由它们收**：声明
+  `Model::ASSETS`（`Some("fst")`）之后，分页槽位、`panels: card | ledger` 那几块面板、整张文案表
+  （`$copy:…`）、这一拍的台词（`$say:…`）、四句统计与 `stage.phase` 都由外壳读
+  （`src/scene_script.rs`），场景只剩下 `trace` / `plan` / `timeline_len` / `stage` 四个一行实现
+  与 `fn facts`（每拍的数、由数据挑的句子、行记录）。**它们和 `scene_figure` / `scene_layout`
+  一样是共享件，不是一屏，所以不进 `scene/`**。新增场景 = 两个新文件 +
   三处注册（`Scene` 变体、
-  `META` 数组、`Demo::new` 的列表），再加 `ViewMarker` 变体与 `run_if` 门控。绘制系统多到
+  `META` 数组、`Demo::new` 的列表）+ 样例类型的一条 `impl Specimen`，再加 `ViewMarker` 变体与
+  `run_if` 门控。绘制系统多到
   一个元组放不下时另起一句 `add_systems`（`poa` 就是这样，见 `ARCHITECTURE.md` §7）。
 
 场景的顺序与分类在 `scene::META` / `Scene::ALL`，画廊自动跟随，不要在画廊里再写一份列表。
@@ -387,7 +406,8 @@ trunk serve                                                  # 网页版热重�
   写清症状（怎么看出来）、根因、修法（含数字）。只写结论不写症状，下次还会误判。
 - `docs/HANDOFF.md` 只写**会变的东西**：一句话状态、明确的空白、明确不做的、开工步骤、已知
   问题。不记过程（查 `git log`）、不记会涨的计数（测试数、场景数）。每轮收尾先删已完成项、
-  再写新空白，让它保持"一页能读完"。
+  再写新空白，让它保持"一页能读完"。**§0 每轮是重写、不是追加**——要描述"现在是什么样"，
+  不是"这一轮又做了什么"；写完量一下行数，超过一屏就是又长回去了（`LESSONS.md` §160）。
 - `docs/LESSONS.md` 里标 `[借自 starwhirl]` 的条目，改之前去读参考项目对应段落，那边有推导。
 - 讲算法时先查 `REFERENCE.md` 的映射表，引用用键（`POPNOTES`、`POP-DP`…），不贴裸 URL；
   讲义正文字不复制，只写自己的理解。

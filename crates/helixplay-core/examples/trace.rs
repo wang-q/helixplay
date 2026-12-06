@@ -1562,10 +1562,8 @@ fn examples() {
         let trace = fst_trace(entry);
         let summary = trace.summary();
         println!(
-            "  {:<14} {} / {:<22} {} loci, gap {:.2}, fst {:.2}, ceiling {:.2} ({:.0}%) {:?}",
+            "  {:<14} {} loci, gap {:.2}, fst {:.2}, ceiling {:.2} ({:.0}%) {:?}",
             entry.id,
-            entry.zh,
-            entry.en,
             entry.len(),
             summary.gap,
             summary.fst(),
@@ -4256,9 +4254,10 @@ fn print_dnds(entry: &'static helixplay_core::dnds::Example, steps: bool) {
 /// ceiling is measured against.
 fn print_fst(entry: &'static helixplay_core::fst::Example, steps: bool) {
     let trace = fst_trace(entry);
-    println!("example   {}  {}", entry.id, entry.en);
-    println!("question  {}", entry.question);
-    println!("          {}", entry.question_en);
+    println!("example   {}", entry.id);
+    // The name under the title and the question the screen opens on are lines
+    // in the app's copy file, both keyed by this id: prose belongs where it is
+    // edited, and core stays data a test can read.
     println!();
     println!(
         "loci      {} of {} alleles each side",

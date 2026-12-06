@@ -5,7 +5,7 @@
 //! nothing here computes the answer, it only replays it.
 
 use bevy::prelude::*;
-use helixplay_core::change::{CoinExample, CoinTrace, EXAMPLES};
+use helixplay_core::change::{CoinExample, CoinTrace};
 
 use helixsvg::Anchor;
 
@@ -102,21 +102,6 @@ impl Model for Change {
 
     const SCENE: Scene = Scene::Change;
     const TEMPLATE: Template = PAGE;
-
-    fn examples() -> &'static [Self::Example] {
-        EXAMPLES
-    }
-
-    fn id(example: &Self::Example) -> &'static str {
-        example.id
-    }
-
-    fn name(example: &Self::Example, lang: Lang) -> &'static str {
-        match lang {
-            Lang::Zh => example.zh,
-            Lang::En => example.en,
-        }
-    }
 
     fn trace(example: &'static Self::Example) -> CoinTrace {
         example.trace()

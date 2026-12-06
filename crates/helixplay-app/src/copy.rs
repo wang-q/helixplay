@@ -54,12 +54,54 @@
 //! [`rows`]:
 //!
 //! ```text
-//! card.rows: p1 | p2 | gap = text | hs | ht | between = accent
+//! card.rows: p1 | p2 | freq_gap = text | hs | ht | between = accent
 //! ```
 //!
 //! `|` separates rows, `= ink` colours the row before it, and the name is both
 //! the value the scene supplies and the label's key (`card.<name>`). A row
 //! added here needs no Rust.
+//!
+//! A screen with more than one panel names them, in the order it draws them:
+//!
+//! ```text
+//! panels: card | ledger
+//! ```
+//!
+//! The shell lays each one out and reads its rows; a screen with no panel simply
+//! leaves the line out (`scene_script::panels`).
+//!
+//! # The script
+//!
+//! A screen whose sentences follow its stages carries one line per stage, and
+//! the shell reads them by name:
+//!
+//! ```text
+//! say.walk: card=card.at | strip=strip.walk | note=note.walk | nar=nar.walk | stat=stat.rows
+//! stage.phase: ask=test | walk=tally | sum=ratio | report=test
+//! stat.rows: stat.loci.line | stat.gap.line | …
+//! ```
+//!
+//! `say.<stage>` says which sentence this stage prints where ([`fields`]) — the
+//! figure calls the same parts `$say:card`, `$say:strip`; `stage.phase` says
+//! which word the counter shows under the title ([`phase`]); and the list a
+//! part names is the panel's four sentences ([`items`]). Together they are the
+//! whole "which sentence is said now" table: a stage renamed in one file is
+//! renamed in the picture and the panel at once, and no Rust decides which
+//! sentence belongs to which stage.
+//!
+//! # Inks by state
+//!
+//! A row that changes state as the walk advances carries one line per state,
+//! read by [`fields`]:
+//!
+//! ```text
+//! ink.pending: bar1 = gap@0.55 | bar2 = gap@0.55 | link = gap@0.35 | …
+//! ```
+//!
+//! Each entry is the field it colours and the colour, so the line says which
+//! mark of the row is which — an ordered list of colours would leave that to
+//! prose. Which state a row is in is still the scene's judgement; which ink
+//! that state means is data.
 //!
 //! # Scripts
 //!
@@ -226,6 +268,21 @@ pub fn lookup(dir: &str, key: &str, lang: Lang) -> Option<&'static str> {
     entries.get(key).map(|entry| entry.text)
 }
 
+/// The sentence `family.<case>` in `dir`, in `lang`, holes and all.
+///
+/// A sentence with one reading per case the run can fall in — `verdict.open`,
+/// `verdict.split` — is keyed by the case's own name, and the screen names the
+/// family and the case it came to. The join lives here so that the naming rule
+/// ("a family, a dot, the case") is written once, beside the files that follow
+/// it, and no screen builds a key with `format!`.
+///
+/// Panics naming the file and the key it wanted: a family whose cases do not
+/// cover the data is a missing line, not a blank one.
+pub fn case(dir: &str, family: &str, case: &str, lang: Lang) -> &'static str {
+    let key = format!("{family}.{case}");
+    lookup(dir, &key, lang).unwrap_or_else(|| panic!("{}: no `{key}`", path(dir, lang)))
+}
+
 /// How a panel row is inked, as the copy file spells it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ink {
@@ -253,7 +310,7 @@ pub struct Row {
 /// the scene:
 ///
 /// ```text
-/// card.rows: p1 | p2 | gap = text | hs | ht | between = accent
+/// card.rows: p1 | p2 | freq_gap = text | hs | ht | between = accent
 /// ```
 ///
 /// `|` separates rows. `= ink` colours the row before it, one of `secondary`
@@ -283,14 +340,25 @@ pub fn rows(dir: &str, key: &str) -> Vec<Row> {
         .collect()
 }
 
-/// The bare keys `key` lists, in order, with no ink attached.
+/// The `|`-separated entries of `key`, trimmed, in order.
 ///
-/// The same `|`-separated line as [`rows`], for a list whose entries are not
-/// panel rows: the statistics panel carries four *sentences*, one per row, and
-/// which four a tick shows is data like any other. An `= ink` on one of these
-/// keys is ignored — a list of sentences has no rows to colour.
-pub fn keys(dir: &str, key: &str) -> Vec<&'static str> {
-    rows(dir, key).into_iter().map(|row| row.key).collect()
+/// The plain list, for entries that are not panel rows: the four sentences a
+/// statistics panel shows (`stat.rows: stat.loci.line | …`), or the six inks a
+/// row state is drawn in (`ink.focus: accent | warm | …`). Entries are whatever
+/// the line says — a key, a colour, a phrase. A panel that colours its rows is
+/// the one place an `=` means something; that is [`rows`].
+pub fn items(dir: &str, key: &str) -> Vec<&'static str> {
+    let file = format!("assets/scenes/{dir}/copy.zh.txt");
+    let Some(line) = lookup(dir, key, Lang::Zh) else {
+        panic!("{file}: no `{key}`");
+    };
+    line.split('|')
+        .map(|item| {
+            let item = item.trim();
+            assert!(!item.is_empty(), "{file}: `{key}` has an empty entry");
+            item
+        })
+        .collect()
 }
 
 /// The `name = value` pairs `key` lists, in order.
@@ -348,6 +416,22 @@ pub fn field(dir: &str, key: &str, part: &str) -> &'static str {
             let file = format!("assets/scenes/{dir}/copy.zh.txt");
             panic!("{file}: `{key}` has no part `{part}`")
         })
+}
+
+/// The phase a stage belongs to, as the copy file spells it.
+///
+/// A screen whose phases follow its stages says so in one line —
+/// `stage.phase: ask=test | walk=tally | sum=ratio | report=test` — and this is
+/// the whole lookup. Which phase a stage is, is data like which sentence it
+/// prints; the word is the one the HUD uses for the same tick
+/// ([`crate::scene_phase::PHASES`]), so the script and the counter cannot
+/// disagree about what the walk is doing.
+pub fn phase(dir: &str, stage: &str) -> crate::scene_phase::Phase {
+    let name = field(dir, "stage.phase", stage);
+    crate::scene_phase::Phase::from_name(name).unwrap_or_else(|| {
+        let file = format!("assets/scenes/{dir}/copy.zh.txt");
+        panic!("{file}: `stage.phase` says `{stage}={name}`, and `{name}` is no phase")
+    })
 }
 
 /// The whole copy file as one record, so a figure can read its own words.

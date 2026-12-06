@@ -13,6 +13,8 @@
 //! entry to [`META`] and one box to [`Demo::new`]. Nothing else should need to
 //! learn the new scene's name.
 
+pub use crate::scene_phase::Phase;
+
 pub mod align;
 pub mod automaton;
 pub mod blosum;
@@ -227,99 +229,6 @@ impl Category {
             Category::Population => crate::loc::Key::CategoryPopulation,
         }
     }
-}
-
-/// Phase of the current trace, shown next to the step counter.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Phase {
-    /// The wheel lighting up one reading step at a time.
-    Read,
-    /// Alignment table being filled.
-    Fill,
-    /// A trie growing one character at a time.
-    Build,
-    /// Traceback walking the chosen cells.
-    Trace,
-    /// Tree clusters being merged.
-    Merge,
-    /// A search walking the candidates and backing out of dead branches.
-    Search,
-    /// Flipping spans until the genome is in order.
-    Sort,
-    /// Reading a finished block back, one column at a time.
-    Scan,
-    /// k-means: the centres are placed and nothing is assigned yet.
-    Seed,
-    /// k-means: every point joins its nearest centre.
-    Assign,
-    /// k-means: every centre moves to the mean of its members.
-    Recenter,
-    /// Crossing edges of a graph, one read at a time.
-    Walk,
-    /// Counting the ways to twenty.
-    Count,
-    /// What the bench said about the count.
-    Test,
-    /// Writing the aligned sequence back into the graph.
-    Insert,
-    /// Reading the heaviest path off the finished graph.
-    Consensus,
-    /// Walking one lineage towards the root.
-    Climb,
-    /// Other lineages meeting the one already on screen.
-    Join,
-    /// Cutting across one rank to show its nodes at different depths.
-    Rank,
-    /// Dropping every node with a single child.
-    Prune,
-    /// Cutting a window of k bases out of a strand.
-    Cut,
-    /// Keeping one k-mer in `scale`, by hash.
-    Sample,
-    /// Turning a Jaccard index into a distance.
-    Convert,
-    /// Filling a distance matrix.
-    Table,
-    /// Appending hits to a chain by score alone.
-    Greedy,
-    /// Asking every block which predecessor pays.
-    Best,
-    /// Edit distance reached in waves instead of rows.
-    Wave,
-    /// Character methods: parsimony sets, or likelihood partials, climbing.
-    Rise,
-    /// Parsimony: letters coming back down as single letters.
-    Fall,
-    /// Burrows-Wheeler: one pattern letter cutting the band of candidate rows.
-    Narrow,
-    /// Netting: one chain landing in a space a better chain left free.
-    Nest,
-    /// Quantification: one round of splitting reads, then counting them back.
-    Estimate,
-    /// Weighing: one read folded into the belief at a disputed site.
-    Weigh,
-    /// Phasing: one read tying two sites, or failing to.
-    Link,
-    /// Counting pairs into a table, one aligned column per tick.
-    Tally,
-    /// Turning those counts into scores: the share, then the log.
-    Score,
-    /// Reads landing on the genome, one per tick.
-    Spread,
-    /// Counting what the run saw and what it missed.
-    Seen,
-    /// Putting a batch of tests in order, then walking the list.
-    Order,
-    /// Sorting one codon's changes into synonymous and nonsynonymous.
-    Classify,
-    /// Correcting a proportion for the changes a site can hide.
-    Correct,
-    /// Dividing two running totals into the number the screen is about.
-    Ratio,
-    /// Borrowing a pooled value so one noisy row can be read against it.
-    Pool,
-    /// Handing the labels out again to see what the gap would have been.
-    Draw,
 }
 
 /// What every scene publishes about itself: the gallery needs this without
