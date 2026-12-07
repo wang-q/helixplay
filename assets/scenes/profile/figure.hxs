@@ -1,0 +1,111 @@
+// 位置特异性矩阵：左边四条球蛋白排成十八列，右边一张卡念其中一列，底下两行 query。
+//
+// 版面在这里算：块的列距与行距、卡片从右边缘量起的宽度、两条柱子的长度、四档字号、
+// 页脚三行的基线。场景交上来的只有这一拍的事实——每格的字母与墨、卡片有哪几行、
+// 光标落在哪一列、两条 query 各取走了什么——没有一个坐标。
+//
+// 会缺的东西交成零项：还没建表时 `$card` 是零项（卡片那一摞语句整段不画），
+// 光标在开场与报账两拍是零项，两条 query 落在同一行时只看得到一条标记。
+// 图里没有"画不画"这个判断。
+//
+// 卡片那一列的字与墨分两个字段：字母的墨看"哪条 query 落在这一行"（强调色或暖色），
+// 价目的墨看"这一列有没有这个字母"（没有就是负分，用告警色）。一个记号两种墨，
+// 所以不是一张面孔。
+
+// ═══ 尺寸：这一屏的形状。改这里就是改这张图。
+let row_pitch = 40;              // 块的行距
+let col_pitch = 36;              // 块的列距
+let block_inset = 96;            // 块从页左缘起多深
+let card_w = 480;                // 卡片宽度：从右边缘量回来
+let card_pitch = 38;             // 卡片行距
+let vote_slot = 26;              // 一个票位的宽
+let vote_inset = 38;             // 票条从卡片左缘起多深
+let count_inset = 160;
+let price_inset = 210;
+let mark_inset = 280;            // 第一条 query 的标记
+let mark_gap = 140;              // 两条标记之间
+let bar_inset = 110;             // 总账柱从卡片左缘起
+let query_pitch = 38;            // 两条 query 之间
+let ladder_gap = 60;             // 块底到牌子
+
+let number_size = 18;            // 残基、总账
+let text_size = 15;              // 抬头、行名之外的正文
+let small_size = 12;             // 行名、列号
+let caption_size = $( $text_size * 0.93 );   // 机读之外的注脚
+
+// ═══ 版面：左边从页左缘量，右边从页右缘量，页脚三行照模板给的基线落。
+let header_y = $( $head - 34 );              // 列号这一行
+let block_top = $( $head - 68 );             // 块的第一行
+let card_x = $( $page_right - $card_w );
+let block_left = $( $page_left + $block_inset );
+let ladder_y = $( $block_top - ( $rows - 1 ) * $row_pitch - $ladder_gap );
+let query_y0 = $( $ladder_y - $query_pitch );
+let vote_x = $( $card_x + $vote_inset );
+let count_x = $( $card_x + $count_inset );
+let price_x = $( $card_x + $price_inset );
+let mark_x = $( $card_x + $mark_inset );
+let bar_x = $( $card_x + $bar_inset );
+let bar_len = $( $page_right - $bar_x - 8 );
+// 光标带：一列宽、四行高，压在整块中间。
+let band_w = $( $col_pitch - 6 );
+let band_h = $( $row_pitch * 4 );
+let band_y = $( $block_top - $row_pitch * 1.5 );
+
+// ═══ 两块抬头：各自贴着自己的左端，落在标题那条基线上。
+text ($page_left, $head) $copy:block_head anchor=w valign=middle size=$text_size color=text_dim;
+text ($card_x, $head) $copy:card_head anchor=w valign=middle size=$text_size color=text_dim;
+
+// ═══ 光标：正在念的那一列。开场与报账两拍没有这一笔。
+rect ($( $block_left + $cursor:column * $col_pitch - $band_w / 2 ), $( $band_y - $band_h / 2 ))
+     ($( $block_left + $cursor:column * $col_pitch + $band_w / 2 ), $( $band_y + $band_h / 2 ))
+     fill=accent@0.10;
+
+// ═══ 行名（四个）与列号（十八个）。
+let name_y = $( $block_top - $names:row * $row_pitch ) for $names;
+text ($page_left, $name_y) $names:name anchor=w valign=middle size=$small_size mono color=text_dim;
+let head_x = $( $block_left + $heads:column * $col_pitch ) for $heads;
+text ($head_x, $header_y) $heads:num decimals=0 anchor=c valign=middle size=$small_size mono color=text_dim;
+
+// ═══ 块：四行十八列。念过的列亮，还没轮到的列淡下去。
+let cell_x = $( $block_left + $block:column * $col_pitch ) for $block;
+let cell_y = $( $block_top - $block:row * $row_pitch ) for $block;
+text ($cell_x, $cell_y) $block:letter anchor=c valign=middle size=$number_size mono color=$block:ink;
+
+// ═══ 卡片：抬头说这是第几列，下面一行一个残基——字母、票条、票数、价目、
+// 以及落在这个残基上的那条标记。
+text ($card_x, $header_y) $title anchor=w valign=middle size=$text_size color=text_secondary;
+
+let card_y = $( $block_top - $card:row * $card_pitch ) for $card;
+rect ($vote_x, $( $card_y - 6 )) ($( $vote_x + $vote_slot * 4 ), $( $card_y + 6 )) fill=neutral;
+rect ($vote_x, $( $card_y - 6 )) ($( $vote_x + $vote_slot * $card:votes ), $( $card_y + 6 ))
+     fill=pick( $card:votes > 0, accent@0.55, none );
+text ($card_x, $card_y) $card:letter anchor=w valign=middle size=$number_size mono color=$card:ink;
+text ($count_x, $card_y) $card:votes decimals=0 prefix="x" anchor=w valign=middle size=$text_size mono color=text_secondary;
+text ($price_x, $card_y) $card:price format=bits anchor=w valign=middle size=$text_size mono color=$card:price_ink;
+
+// ═══ 标记：一条 query 停在它取走的那个残基上。两条各占一栏，一条落在这一行。
+let m_x = $( $mark_x + $marks:query * $mark_gap ) for $marks;
+let m_y = $( $block_top - $marks:row * $card_pitch ) for $marks;
+text ($m_x, $m_y) $marks:tag anchor=w valign=middle size=$caption_size color=$marks:ink;
+
+// ═══ 牌子：五个票数与各自的价目，一直挂在卡片下面。
+text ($card_x, $ladder_y) $copy:ladder anchor=w valign=middle size=$caption_size color=text_dim;
+
+// ═══ 两条 query：标签贴块左缘之外，字母对着块里的列，总账在卡片那一行上，
+// 柱子从卡片左缘量到页右缘。
+let q_y = $( $query_y0 - $queries:row * $query_pitch ) for $queries;
+text ($( $block_left - 14 ), $q_y) $queries:tag anchor=e valign=middle size=$caption_size color=text_secondary;
+text ($card_x, $q_y) $queries:total format=bits anchor=w valign=middle size=$number_size mono color=text;
+rect ($bar_x, $( $q_y - 3 )) ($( $bar_x + $bar_len ), $( $q_y + 3 )) fill=neutral;
+rect ($bar_x, $( $q_y - 3 ))
+     ($( $bar_x + $bar_len * clamp( $queries:total / $ceiling, 0, 1 ) ), $( $q_y + 3 ))
+     fill=$queries:ink;
+
+let ql_x = $( $block_left + $query_letters:column * $col_pitch ) for $query_letters;
+let ql_y = $( $query_y0 - $query_letters:query * $query_pitch ) for $query_letters;
+text ($ql_x, $ql_y) $query_letters:letter anchor=c valign=middle size=$number_size mono color=$query_letters:ink;
+
+// ═══ 屏底三行：算术那一行、它下面一句、只在报账那一拍出现的末句。
+text ($page_left, $foot_strip) $say:strip anchor=w size=$text_size color=text_secondary;
+text ($page_left, $foot_note) $say:note anchor=w size=$caption_size color=text_dim;
+text ($page_left, $foot_closing) $closing anchor=w size=$caption_size color=text_dim;

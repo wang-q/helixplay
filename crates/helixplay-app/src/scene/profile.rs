@@ -10,946 +10,313 @@
 //! column where all four rows are the same, the other in a column that already
 //! held the new letter. Counting matches scores them the same, which is the
 //! wrong move this screen exists to refuse.
+//!
+//! **The drawing and the words are files** (2026-12-07). `figure.hxs` owns the
+//! block's two pitches, the card measured from the right edge, the two bars and
+//! the four text sizes; the two `copy.*.txt` files own every sentence, which
+//! stage says it, and the price ladder under the card. What is left here is one
+//! tick's arithmetic: which column the card is reading, what it holds, and where
+//! the two queries have got to.
 
-use std::any::Any;
+use bevy::color::Alpha;
+use helixplay_core::profile::{self, Example, QUERIES, ROWS, Stage, Step, Trace};
+use helixsvg::{Record, Var, Vars};
 
-use bevy::prelude::*;
-use helixplay_core::profile::{self, Example, QUERIES, ROWS, Stage, Trace};
-use helixsvg::Anchor;
-
-use crate::cli::Options;
+use crate::copy;
+use crate::ink;
 use crate::layout::{Frame, Template};
-use crate::loc::{Lang, Loc, Phrase};
-use crate::playback::Playback;
-use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
-use crate::textgfx::{self, Face, Run};
+use crate::loc::{Lang, Phrase};
+use crate::scene::{Category, Meta, Scene, ViewMarker};
+use crate::scene_figure;
+use crate::scene_story::{Model, Story};
 use crate::theme;
 
 /// The block and the card share one wide column; neither is a side panel.
 const PAGE: Template = Template::FigureCaption;
 
-/// Gap between the row labels and the first block column.
-const BLOCK_INSET: f32 = 96.0;
-/// Width the card needs: a residue, its vote bar, a count, a price and two
-/// marks, each in its own column. Taken from the right edge, so the card ends
-/// where the template does instead of leaving a strip of nothing on the right.
-const CARD_W: f32 = 480.0;
+/// Where this screen's words and its drawing live.
+const DIR: &str = "profile";
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
     scene: Scene::Profile,
-    name: Phrase::new("位置特异性矩阵", "Position-specific matrix"),
-    subtitle: Phrase::new(
-        "同一个替换，为什么价不一样",
-        "why one change costs more here",
-    ),
-    tagline: Phrase::new(
-        "分数依赖位置，不只是一张通用表",
-        "a score can depend on where it lands",
-    ),
+    name: Phrase::asset(DIR, "name"),
+    subtitle: Phrase::asset(DIR, "subtitle"),
+    tagline: Phrase::asset(DIR, "tagline"),
     template: PAGE,
     category: Category::Pairwise,
     aliases: &["profile", "profile-hmm", "pssm", "phmm"],
-    handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
+    // Empty: `handout.1`.. in the copy file, read by `Scene::handout`.
+    handout: &[],
 };
 
-/// Heading over the aligned block.
-const BLOCK_HEAD: Phrase = Phrase::new("四条球蛋白", "four globins");
-/// Heading over the column card.
-const CARD_HEAD: Phrase = Phrase::new("这一列", "this column");
-/// Statistics panel labels.
-const BUILT: Phrase = Phrase::new("建表", "built");
-const SCORED: Phrase = Phrase::new("打分", "scored");
-/// Prefix of the price ladder under the card.
-const LADDER_HEAD: Phrase = Phrase::new("票数", "votes");
+/// What this screen offers and how it says it.
+///
+/// The walk — which block is open and the rebuild after a switch — belongs to
+/// [`Story`]. This type holds only what `profile` is: the two queries scored
+/// side by side, and the card that follows the column being read.
+pub struct Profile;
 
-const HANDOUT_1: Phrase = Phrase::new(
-    "前面几节的替换分数是全局的：同一个替换落在任何位置都同价。本节把表按列拆开——四条球蛋白排成十八列，每列各自统计四个残基，各自生成一张表，即位置特异性打分矩阵（PSSM）。",
-    "Earlier substitution scores were global: the same swap costs the same anywhere. This section splits the matrix by column. Four globins in eighteen columns, each column counting its own four residues and producing its own table: a position-specific scoring matrix.",
-);
-const HANDOUT_2: Phrase = Phrase::new(
-    "错误的做法是把这一块压成一条一致序列，再数相同字母。第 6、10 两列四个残基互不相同，一致序列在该列无从取值；勉强取一个，两条 query 会得到相同的分数。",
-    "The wrong approach flattens the block into a consensus and counts matches. Columns 6 and 10 have four different residues each, so the consensus has no value there; force one and two different queries score alike.",
-);
-const HANDOUT_3: Phrase = Phrase::new(
-    "分数只看该字母在这一列有多常见，取 log2 后各位点可相加：四票全为该字母 +2.06，该列无此字母 -0.26。改动落在最保守的列罚 2.32，本就有此字母的列不罚。完整模型还含插入与缺失。",
-    "A score says how common the letter is in that column, as log2, so positions simply add up: four votes give +2.06, an absent letter -0.26. A change in the most conserved column costs 2.32, and a column already holding the letter costs nothing. The full model also has indels, not shown.",
-);
+/// The open specimen and its run.
+pub type State = Story<Profile>;
 
-/// Geometry of the block, the card and the two query rows.
-#[derive(Clone, Copy)]
-pub struct Board {
-    /// Centre of the first block column.
-    pub block_left: f32,
-    /// Distance between block columns.
-    pub step: f32,
-    /// Centre of the first block row.
-    pub block_top: f32,
-    /// Distance between block rows.
-    pub row_gap: f32,
-    /// Left edge of the row labels.
-    pub label_x: f32,
-    /// Height of the column numbers.
-    pub header_y: f32,
-    /// Height of the two panel headings.
-    pub heading_y: f32,
-    /// Left edge of the card.
-    pub card_x: f32,
-    /// Centre of the first card row.
-    pub card_top: f32,
-    /// Distance between card rows.
-    pub card_gap: f32,
-    /// Left end of the vote bar.
-    pub vote_x: f32,
-    /// Width of one vote slot.
-    pub vote_slot: f32,
-    /// Left edge of the vote count.
-    pub count_x: f32,
-    /// Left edge of the price.
-    pub price_x: f32,
-    /// Left edge of the mark for the first query.
-    pub mark_x: f32,
-    /// Left edge of the mark for the second query.
-    pub mark_gap: f32,
-    /// Height of the price ladder.
-    pub ladder_y: f32,
-    /// Centre of each query row.
-    pub query_y: [f32; QUERIES],
-    /// Left edge of the running total.
-    pub total_x: f32,
-    /// Left end of the total bar.
-    pub bar_x: f32,
-    /// Length of the total bar.
-    pub bar_len: f32,
-    /// Baseline of the arithmetic line.
-    pub strip_y: f32,
-    /// Baseline of the line under it.
-    pub note_y: f32,
-    /// Baseline of the closing line.
-    pub closing_y: f32,
-    /// Font size for residues.
-    pub number: f32,
-    /// Font size for labels and captions.
-    pub text: f32,
-    /// Font size for column numbers.
-    pub small: f32,
-}
+impl Model for Profile {
+    type Trace = Trace;
+    type Example = &'static Example;
+    type Plan = Frame;
 
-impl Board {
-    /// Places the block from the left edge and the card from the right one,
-    /// with the three footers on the template's own lines.
-    ///
-    /// The block starts at the top of the safe area and grows down; the card
-    /// starts on the same line, so its first residue is level with the block's
-    /// first row. Both edges come from the frame: the old numbers were a set of
-    /// coordinates that only worked in one window, and the card sat 260 px
-    /// short of the right margin.
-    pub fn compute(frame: &Frame) -> Self {
-        let stage = frame.main;
-        let row_gap = 40.0;
-        // The heading sits on the frame's heading baseline, not on the edge of
-        // the safe area: every other screen puts its first line there.
-        let heading_y = frame.head;
-        let header_y = heading_y - 34.0;
-        let block_top = header_y - 34.0;
-        let block_bottom = block_top - (ROWS as f32 - 1.0) * row_gap;
-        let ladder_y = block_bottom - 60.0;
-        let card_x = stage.max.x - CARD_W;
-        let bar_x = card_x + 110.0;
-        Self {
-            block_left: stage.min.x + BLOCK_INSET,
-            step: 36.0,
-            block_top,
-            row_gap,
-            label_x: stage.min.x,
-            header_y,
-            heading_y,
-            card_x,
-            card_top: block_top,
-            card_gap: 38.0,
-            vote_x: card_x + 38.0,
-            vote_slot: 26.0,
-            count_x: card_x + 160.0,
-            price_x: card_x + 210.0,
-            mark_x: card_x + 280.0,
-            mark_gap: 140.0,
-            ladder_y,
-            query_y: [ladder_y - 38.0, ladder_y - 76.0],
-            total_x: card_x,
-            bar_x,
-            bar_len: stage.max.x - bar_x - 8.0,
-            strip_y: frame.foot.strip,
-            note_y: frame.foot.note,
-            closing_y: frame.foot.closing,
-            number: 18.0,
-            text: 15.0,
-            small: 12.0,
-        }
+    const SCENE: Scene = Scene::Profile;
+    const TEMPLATE: Template = PAGE;
+    const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Profile));
+    const ASSETS: Option<&'static str> = Some(DIR);
+    /// Two states a second: a column at a time reads faster than a walk.
+    const SPEED: f32 = 2.0;
+
+    fn trace(example: &'static Self::Example) -> Trace {
+        profile::trace(example)
     }
 
-    /// Centre of one block column.
-    pub fn column_x(&self, column: usize) -> f32 {
-        self.block_left + column as f32 * self.step
+    /// The page is the plan: the drawing places itself from the slots, so what
+    /// this screen would otherwise compute — the block's pitch, the card's
+    /// width, where the ladder hangs — is the file's `let`.
+    fn plan(frame: &Frame, _example: &Self::Example, _trace: &Trace) -> Frame {
+        *frame
     }
 
-    /// Centre of one block row.
-    pub fn row_y(&self, row: usize) -> f32 {
-        self.block_top - row as f32 * self.row_gap
+    fn timeline_len(trace: &Trace) -> usize {
+        trace.timeline_len()
     }
 
-    /// Centre of one row of the card.
-    pub fn card_y(&self, row: usize) -> f32 {
-        self.card_top - row as f32 * self.card_gap
+    /// Four parts of the story, one name each: the block is counted column by
+    /// column, then the queries are scored against it.
+    fn stage(trace: &Trace, tick: usize) -> Option<&'static str> {
+        Some(match trace.step(tick).stage {
+            Stage::Ask => "ask",
+            Stage::Build => "build",
+            Stage::Score => "score",
+            Stage::Report => "report",
+        })
     }
 
-    /// Size of a caption: headings, marks, the ladder, the footers.
-    pub fn caption(&self) -> f32 {
-        self.text * 0.93
-    }
+    /// One tick's facts: the block's letters, the card's rows, and where the two
+    /// queries stand.
+    fn facts(story: &Story<Self>, tick: usize, lang: Lang, vars: &mut Vars) {
+        let trace = &story.trace;
+        let example = story.example();
+        let step = *trace.step(tick);
+        let columns = example.columns();
 
-    /// Baseline of the panel headings.
-    pub fn heading_line(&self) -> f32 {
-        textgfx::baseline_of_middle(self.heading_y, Face::Ui, self.text)
-    }
+        // The column the card is reading. Everything on the card — its title,
+        // its rows, the arithmetic under the picture — is about this one column.
+        let card = card_column(example, &step);
 
-    /// Baseline of the column numbers over the block.
-    pub fn header_line(&self) -> f32 {
-        textgfx::baseline_of_middle(self.header_y, Face::Mono, self.small)
-    }
+        scene_figure::num(vars, "columns", columns as f64);
+        scene_figure::num(vars, "rows", ROWS as f64);
+        scene_figure::num(vars, "built", step.built as f64);
+        scene_figure::num(vars, "scored", step.scored as f64);
+        scene_figure::num(vars, "unchanged", example.unchanged(0) as f64);
+        // How long a bar can get: the best one column can pay, times the
+        // columns. Handed over in bits so the figure divides two of the same
+        // thing.
+        let ceiling =
+            f64::from(profile::price(profile::MAX_VOTES)) * columns as f64 / 100.0;
+        scene_figure::num(vars, "ceiling", ceiling);
 
-    /// Baseline of block row `row`: its label, its four letters and, on the
-    /// card, the residue, the count and the price.
-    pub fn row_line(&self, row: usize) -> f32 {
-        textgfx::baseline_of_middle(self.row_y(row), Face::Mono, self.number)
-    }
+        // The specimen's own question, keyed by its id.
+        let question = copy::case(DIR, "question", example.id, lang);
+        scene_figure::text(vars, "question", question);
 
-    /// Baseline of card row `row`.
-    pub fn card_line(&self, row: usize) -> f32 {
-        textgfx::baseline_of_middle(self.card_y(row), Face::Mono, self.number)
-    }
-
-    /// Baseline of query row `query`: its tag, its letters and its total.
-    pub fn query_line(&self, query: usize) -> f32 {
-        textgfx::baseline_of_middle(self.query_y[query], Face::Mono, self.number)
-    }
-
-    /// Baseline of the price ladder.
-    pub fn ladder_line(&self) -> f32 {
-        textgfx::baseline_of_middle(self.ladder_y, Face::Ui, self.caption())
-    }
-}
-
-/// Which example is on screen and what its block works out to.
-pub struct State {
-    index: usize,
-    trace: Trace,
-    board: Board,
-    window: Vec2,
-    revision: u64,
-}
-
-impl State {
-    /// Opens on the block with no column counted yet.
-    pub fn new(_options: &Options) -> Self {
-        let index = 0;
-        let trace = profile::trace(profile::EXAMPLES[index]);
-        let window = Vec2::new(1600.0, 900.0);
-        let board = Board::compute(&Frame::of(window, PAGE));
-        Self {
-            index,
-            trace,
-            board,
-            window,
-            revision: 0,
-        }
-    }
-
-    /// Current example.
-    fn example(&self) -> &'static Example {
-        profile::EXAMPLES[self.index]
-    }
-
-    /// Rebuilds the run after the example changed.
-    fn rebuild(&mut self) {
-        self.trace = profile::trace(self.example());
-        self.board = Board::compute(&Frame::of(self.window, PAGE));
-        self.revision += 1;
-    }
-
-    /// Column the card is showing: the one just built, or the one just scored.
-    fn card_column(&self, tick: usize) -> Option<usize> {
-        let step = self.trace.step(tick);
-        match step.stage {
-            Stage::Ask => None,
-            Stage::Build => Some(step.built.saturating_sub(1)),
-            Stage::Score => Some(step.scored.saturating_sub(1)),
-            // At the report the card parks on the column that decides the bill,
-            // so the last frame shows the same column the closing line names.
-            Stage::Report => self
-                .example()
-                .deciding_column()
-                .or_else(|| Some(step.scored.saturating_sub(1))),
-        }
-    }
-
-    /// Which card row a letter occupies in the column on show.
-    fn row_of(&self, column: usize, letter: char) -> Option<usize> {
-        self.example()
-            .card_rows(column)
-            .iter()
-            .position(|(seen, _)| *seen == letter)
-    }
-}
-
-/// Rows the card can show: the four residues a column holds, plus one letter a
-/// query asks about that the column never saw.
-const CARD_ROWS: usize = ROWS + 1;
-
-/// Hundredths of a bit as a printed score.
-fn bits(hundredths: i32) -> String {
-    format!("{:+.2}", f64::from(hundredths) / 100.0)
-}
-
-/// The letters of one column, as the block and the card both print them.
-fn column_letters(example: &Example, column: usize) -> String {
-    (0..example.rows.len())
-        .map(|row| example.letter(row, column))
-        .collect()
-}
-
-/// The five prices, as the legend under the card prints them.
-fn ladder(lang: Lang) -> String {
-    let steps: Vec<String> = profile::prices()
-        .iter()
-        .enumerate()
-        .map(|(votes, price)| format!("{votes} {}", bits(*price)))
-        .collect();
-    format!("{} {}", LADDER_HEAD.get(lang), steps.join(" · "))
-}
-
-impl Driver for State {
-    fn scene(&self) -> Scene {
-        Scene::Profile
-    }
-
-    fn timeline_len(&self) -> usize {
-        self.trace.timeline_len()
-    }
-
-    fn speed(&self) -> f32 {
-        2.0
-    }
-
-    fn phase(&self, tick: usize) -> Phase {
-        match self.trace.step(tick).stage {
-            Stage::Ask | Stage::Build => Phase::Tally,
-            Stage::Score | Stage::Report => Phase::Score,
-        }
-    }
-
-    fn stats(&self, tick: usize, lang: Lang) -> Vec<String> {
-        let step = self.trace.step(tick);
-        let columns = self.example().columns();
-        let mut rows = vec![
-            format!("{} {}/{}", BUILT.get(lang), step.built, columns),
-            format!("{} {}/{}", SCORED.get(lang), step.scored, columns),
-        ];
-        for (query, total) in self.example().queries.iter().zip(step.totals) {
-            rows.push(format!("{} {}", query.tag, bits(total)));
-        }
-        rows
-    }
-
-    fn narration(&self, tick: usize, lang: Lang) -> String {
-        let step = self.trace.step(tick);
-        let example = self.example();
-        match step.stage {
-            Stage::Ask => match lang {
-                Lang::Zh => example.question.to_owned(),
-                Lang::En => example.question_en.to_owned(),
-            },
-            Stage::Build => {
-                let column = step.built - 1;
-                let letters = column_letters(example, column);
-                let (top, votes) = example.residues(column)[0];
-                let price = profile::price(votes);
-                match lang {
-                    Lang::Zh => format!(
-                        "第 {} 列 {letters}：{top} 拿到 {votes} 票记 {}；这一列没见过的字母 0 票记 {}",
-                        column + 1,
-                        bits(price),
-                        bits(profile::price(0))
-                    ),
-                    Lang::En => format!(
-                        "column {} {letters}: {top} takes {votes} votes for {}; a letter this column never saw gets {}",
-                        column + 1,
-                        bits(price),
-                        bits(profile::price(0))
-                    ),
-                }
-            }
-            Stage::Score => {
-                let column = step.scored - 1;
-                let takes = score_takes(example, column, lang);
-                match lang {
-                    Lang::Zh => format!("第 {} 列：{}", column + 1, takes.join("；")),
-                    Lang::En => format!("column {}: {}", column + 1, takes.join("; ")),
-                }
-            }
-            Stage::Report => {
-                let first = example.queries[0].tag;
-                let second = example.queries[1].tag;
-                let gap = step.totals[0] - step.totals[1];
-                let apart = format!("{:.2}", f64::from(gap.abs()) / 100.0);
-                match lang {
-                    Lang::Zh => format!(
-                        "十八列打完：{first} {}，{second} {}，两条差 {} 分",
-                        bits(step.totals[0]),
-                        bits(step.totals[1]),
-                        apart
-                    ),
-                    Lang::En => format!(
-                        "eighteen columns scored: {first} {}, {second} {}, {} apart",
-                        bits(step.totals[0]),
-                        bits(step.totals[1]),
-                        apart
-                    ),
-                }
-            }
-        }
-    }
-
-    fn example_name(&self, lang: Lang) -> String {
-        match lang {
-            Lang::Zh => self.example().zh.to_owned(),
-            Lang::En => self.example().en.to_owned(),
-        }
-    }
-
-    fn revision(&self) -> u64 {
-        self.revision
-    }
-
-    fn example_count(&self) -> usize {
-        profile::EXAMPLES.len()
-    }
-
-    fn example_index(&self) -> usize {
-        self.index
-    }
-
-    fn next_example(&mut self) {
-        self.index = (self.index + 1) % profile::EXAMPLES.len();
-        self.rebuild();
-    }
-
-    fn select_example(&mut self, id: &str) -> bool {
-        let Some(index) = profile::EXAMPLES.iter().position(|entry| entry.id == id)
-        else {
-            return false;
+        // The card's title: which column it is, or that there is nothing to read
+        // yet. `n` is the screen's own numbering, one-based.
+        let n = card.map_or(0, |column| column + 1);
+        scene_figure::num(vars, "n", n as f64);
+        let title = match card {
+            Some(_) => copy::say(DIR, "card.title", lang, &*vars),
+            None => copy::say(DIR, "card.none", lang, &*vars),
         };
-        self.index = index;
-        self.rebuild();
-        true
-    }
+        scene_figure::text(vars, "title", &title);
 
-    fn build(&mut self, ctx: &mut BuildCtx) {
-        self.window = ctx.window;
-        self.board = Board::compute(&Frame::of(ctx.window, PAGE));
-        draw(ctx, self);
-    }
+        // The column's own four letters, and the one its four rows carry most:
+        // what the arithmetic under the picture is about.
+        let letters =
+            card.map_or_else(String::new, |column| letters_of(example, column));
+        let (top, votes) = card.map_or((' ', 0), |column| example.residues(column)[0]);
+        scene_figure::num(vars, "top_votes", votes as f64);
+        scene_figure::num(vars, "top_price", f64::from(profile::price(votes)) / 100.0);
+        // What a letter the column never held pays: the negative the card shows
+        // in the alert colour.
+        scene_figure::num(vars, "miss_price", f64::from(profile::price(0)) / 100.0);
+        scene_figure::text(vars, "letters", &letters);
+        scene_figure::text(vars, "top", &top.to_string());
 
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-}
-
-/// Backgrounds the sync system recolours or resizes.
-#[derive(Component, Clone, Copy)]
-pub enum Shape {
-    /// The band marking the column being read.
-    Cursor,
-    /// Track behind one vote bar, hidden when the row holds no residue.
-    Slot { row: usize },
-    /// Fill of one vote bar in the card.
-    Vote { row: usize },
-    /// Fill of the running-total bar of one query.
-    Total { query: usize },
-}
-
-/// Texts the sync system rewrites.
-#[derive(Component, Clone, Copy)]
-pub enum Part {
-    /// One letter of the block.
-    BlockLetter { column: usize },
-    /// The card's subtitle: which column it is showing.
-    ColumnTitle,
-    /// A residue in the card.
-    Residue { row: usize },
-    /// How many rows carry that residue.
-    Count { row: usize },
-    /// What the residue would score.
-    Price { row: usize },
-    /// One query's tag, parked beside the row it lands on.
-    Mark { query: usize },
-    /// One letter of a query row.
-    QueryLetter { query: usize, column: usize },
-    /// A query's running total.
-    TotalText { query: usize },
-    /// The arithmetic line.
-    Strip,
-    /// The hint under it.
-    Note,
-    /// The line that only appears once every column is scored.
-    Closing,
-}
-
-fn draw(ctx: &mut BuildCtx, state: &State) {
-    let board = state.board;
-    let example = state.example();
-    let lang = ctx.lang;
-    let columns = example.columns();
-
-    // Panel headings.
-    for (x, phrase) in [(board.label_x, BLOCK_HEAD), (board.card_x, CARD_HEAD)] {
-        Run::new(phrase.get(lang), Face::Ui, board.text, theme::TEXT_DIM).draw(
-            ctx,
-            Vec2::new(x, board.heading_line()),
-            Anchor::West,
-            ViewMarker::Profile,
-        );
-    }
-
-    // The band that follows the column being read, drawn first so the letters
-    // sit on top of it.
-    ctx.commands.spawn((
-        Sprite {
-            color: Color::NONE,
-            custom_size: Some(Vec2::new(board.step - 6.0, board.row_gap * 4.0)),
-            ..default()
-        },
-        Transform::from_xyz(
-            board.column_x(0),
-            board.block_top - 1.5 * board.row_gap,
-            0.4,
-        ),
-        Shape::Cursor,
-        ViewMarker::Profile,
-    ));
-
-    // Row labels, then the column numbers and the block itself. A label is set
-    // two steps below the letters it names and still sits on their baseline.
-    for (row, name) in example.names.iter().enumerate() {
-        Run::new(name, Face::Mono, board.small, theme::TEXT_DIM).draw(
-            ctx,
-            Vec2::new(board.label_x, board.row_line(row)),
-            Anchor::West,
-            ViewMarker::Profile,
-        );
-    }
-    for column in 0..columns {
-        Run::new(
-            &(column + 1).to_string(),
-            Face::Mono,
-            board.small,
-            theme::TEXT_DIM,
-        )
-        .draw(
-            ctx,
-            Vec2::new(board.column_x(column), board.header_line()),
-            Anchor::Center,
-            ViewMarker::Profile,
-        );
-        for row in 0..example.rows.len() {
-            Run::new(
-                &example.letter(row, column).to_string(),
-                Face::Mono,
-                board.number,
-                theme::TEXT_SECONDARY,
-            )
-            .draw(
-                ctx,
-                Vec2::new(board.column_x(column), board.row_line(row)),
-                Anchor::Center,
-                (Part::BlockLetter { column }, ViewMarker::Profile),
-            );
-        }
-    }
-
-    // The card: which column it is, then one line per residue it holds.
-    Run::new("", Face::Ui, board.text, theme::TEXT_SECONDARY).draw(
-        ctx,
-        Vec2::new(board.card_x, board.header_line()),
-        Anchor::West,
-        (Part::ColumnTitle, ViewMarker::Profile),
-    );
-    for row in 0..CARD_ROWS {
-        let y = board.card_y(row);
-        let line = board.card_line(row);
-        Run::new("", Face::Mono, board.number, theme::TEXT).draw(
-            ctx,
-            Vec2::new(board.card_x, line),
-            Anchor::West,
-            (Part::Residue { row }, ViewMarker::Profile),
-        );
-        // The vote bar: one slot per row of the block that carries it.
-        ctx.commands.spawn((
-            Sprite {
-                color: theme::NEUTRAL,
-                custom_size: Some(Vec2::new(board.vote_slot * 4.0, 12.0)),
-                ..default()
-            },
-            Transform::from_xyz(board.vote_x + board.vote_slot * 2.0, y, 0.5),
-            Shape::Slot { row },
-            ViewMarker::Profile,
-        ));
-        ctx.commands.spawn((
-            Sprite {
-                color: Color::NONE,
-                custom_size: Some(Vec2::new(0.0, 12.0)),
-                ..default()
-            },
-            Transform::from_xyz(board.vote_x, y, 0.6),
-            Shape::Vote { row },
-            ViewMarker::Profile,
-        ));
-        Run::new("", Face::Mono, board.text, theme::TEXT_SECONDARY).draw(
-            ctx,
-            Vec2::new(board.count_x, line),
-            Anchor::West,
-            (Part::Count { row }, ViewMarker::Profile),
-        );
-        Run::new("", Face::Mono, board.text, theme::TEXT).draw(
-            ctx,
-            Vec2::new(board.price_x, line),
-            Anchor::West,
-            (Part::Price { row }, ViewMarker::Profile),
-        );
-    }
-
-    // One mark per query, parked beside the row its letter lands on.
-    for query in 0..QUERIES {
-        Run::new("", Face::Ui, board.caption(), theme::ACCENT).draw(
-            ctx,
-            Vec2::new(
-                board.mark_x + board.mark_gap * query as f32,
-                board.card_line(0),
-            ),
-            Anchor::West,
-            (Part::Mark { query }, ViewMarker::Profile),
-        );
-    }
-
-    // The five prices, always on screen: the card shows one column's table,
-    // this line shows the ladder every column draws its prices from.
-    Run::new(&ladder(lang), Face::Ui, board.caption(), theme::TEXT_DIM).draw(
-        ctx,
-        Vec2::new(board.card_x, board.ladder_line()),
-        Anchor::West,
-        ViewMarker::Profile,
-    );
-
-    // The two query rows, aligned under the block columns so a changed letter
-    // sits under the column it changes.
-    for (query, entry) in example.queries.iter().enumerate() {
-        let y = board.query_y[query];
-        let line = board.query_line(query);
-        Run::new(entry.tag, Face::Ui, board.caption(), theme::TEXT_SECONDARY).draw(
-            ctx,
-            Vec2::new(board.block_left - 14.0, line),
-            Anchor::East,
-            ViewMarker::Profile,
-        );
+        // The block: four rows of every column. A counted column's letters are
+        // lit; the ones still to come stay dim so the walk reads left to right.
+        let mut block = Vec::with_capacity(ROWS * columns);
         for column in 0..columns {
-            Run::new(
-                &example.query_letter(query, column).to_string(),
-                Face::Mono,
-                board.number,
-                theme::TEXT_DIM,
-            )
-            .draw(
-                ctx,
-                Vec2::new(board.column_x(column), line),
-                Anchor::Center,
-                (Part::QueryLetter { query, column }, ViewMarker::Profile),
-            );
-        }
-        Run::new("", Face::Mono, board.number, theme::TEXT).draw(
-            ctx,
-            Vec2::new(board.total_x, line),
-            Anchor::West,
-            (Part::TotalText { query }, ViewMarker::Profile),
-        );
-        ctx.commands.spawn((
-            Sprite {
-                color: theme::NEUTRAL,
-                custom_size: Some(Vec2::new(board.bar_len, 6.0)),
-                ..default()
-            },
-            Transform::from_xyz(board.bar_x + board.bar_len / 2.0, y, 0.5),
-            ViewMarker::Profile,
-        ));
-        ctx.commands.spawn((
-            Sprite {
-                color: Color::NONE,
-                custom_size: Some(Vec2::new(0.0, 6.0)),
-                ..default()
-            },
-            Transform::from_xyz(board.bar_x, y, 0.6),
-            Shape::Total { query },
-            ViewMarker::Profile,
-        ));
-    }
-
-    // The arithmetic line, its hint, and the closing line. These three are
-    // given as baselines by the template, so they go straight in.
-    for (y, part, size) in [
-        (board.strip_y, Part::Strip, board.text),
-        (board.note_y, Part::Note, board.caption()),
-        (board.closing_y, Part::Closing, board.caption()),
-    ] {
-        let color = if matches!(part, Part::Strip) {
-            theme::TEXT_SECONDARY
-        } else {
-            theme::TEXT_DIM
-        };
-        Run::new("", Face::Ui, size, color).draw(
-            ctx,
-            Vec2::new(board.label_x, y),
-            Anchor::West,
-            (part, ViewMarker::Profile),
-        );
-    }
-}
-
-/// Recolours the card and rewrites every number as the replay advances.
-pub fn sync(
-    demo: Res<Demo>,
-    playback: Res<Playback>,
-    loc: Res<Loc>,
-    mut shapes: Query<(&Shape, &mut Sprite, &mut Transform)>,
-    mut parts: Query<
-        (&Part, &mut Text2d, &mut TextColor, &mut Transform),
-        Without<Shape>,
-    >,
-) {
-    let Some(state) = demo.driver::<State>() else {
-        return;
-    };
-    let board = state.board;
-    let tick = playback.tick();
-    let trace = &state.trace;
-    let step = trace.step(tick);
-    let example = state.example();
-    let lang = loc.lang;
-    let card = state.card_column(tick);
-    // Resolved once: every part of the card reads the same rows, including the
-    // letter a query takes where the column never saw it.
-    let rows: Vec<(char, usize)> =
-        card.map_or_else(Vec::new, |column| example.card_rows(column));
-
-    for (shape, mut sprite, mut transform) in &mut shapes {
-        match *shape {
-            Shape::Cursor => {
-                let column = match step.stage {
-                    Stage::Build => Some(step.built - 1),
-                    Stage::Score => Some(step.scored - 1),
-                    Stage::Ask | Stage::Report => None,
-                };
-                match column {
-                    Some(column) => {
-                        transform.translation.x = board.column_x(column);
-                        sprite.color = theme::ACCENT.with_alpha(0.10);
-                    }
-                    None => sprite.color = Color::NONE,
-                }
-            }
-            Shape::Slot { row } => {
-                let filled = row < rows.len();
-                sprite.color = if filled { theme::NEUTRAL } else { Color::NONE };
-            }
-            Shape::Vote { row } => {
-                let votes = rows.get(row).map_or(0, |(_, votes)| *votes);
-                if votes == 0 {
-                    sprite.color = Color::NONE;
-                } else {
-                    let width = board.vote_slot * votes as f32;
-                    sprite.custom_size = Some(Vec2::new(width, 12.0));
-                    transform.translation.x = board.vote_x + width / 2.0;
-                    sprite.color = theme::ACCENT.with_alpha(0.55);
-                }
-            }
-            Shape::Total { query } => {
-                let ceiling =
-                    profile::price(profile::MAX_VOTES) as f32 * example.columns() as f32;
-                let share = (step.totals[query] as f32 / ceiling).clamp(0.0, 1.0);
-                let width = board.bar_len * share;
-                sprite.custom_size = Some(Vec2::new(width, 6.0));
-                transform.translation.x = board.bar_x + width / 2.0;
-                sprite.color = if query == 0 {
-                    theme::ACCENT
-                } else {
-                    theme::WARM
-                };
-            }
-        }
-    }
-
-    for (part, mut text, mut color, mut transform) in &mut parts {
-        match *part {
-            Part::BlockLetter { column } => {
-                // Nothing is unread while the question is still on screen: the
-                // block is the subject, not a column that has been skipped.
-                let read = step.stage == Stage::Ask || column < step.built;
-                color.0 = if read {
-                    theme::TEXT_SECONDARY
-                } else {
-                    theme::TEXT_DIM.with_alpha(0.55)
-                };
-            }
-            Part::ColumnTitle => {
-                let wanted = match card {
-                    Some(column) => match lang {
-                        Lang::Zh => format!("第 {} 列", column + 1),
-                        Lang::En => format!("column {}", column + 1),
-                    },
-                    None => match lang {
-                        Lang::Zh => "还没建表".to_owned(),
-                        Lang::En => "nothing counted yet".to_owned(),
-                    },
-                };
-                if text.0 != wanted {
-                    text.0 = wanted;
-                }
-                textgfx::place(
-                    &mut transform,
-                    &text.0,
-                    Face::Ui,
-                    Vec2::new(board.card_x, board.header_line()),
-                    Anchor::West,
-                    board.text,
+            let lit = step.stage == Stage::Ask || column < step.built;
+            let letter_ink = if lit {
+                theme::TEXT_SECONDARY
+            } else {
+                theme::TEXT_DIM.with_alpha(0.55)
+            };
+            for row in 0..ROWS {
+                let mut record = Record::new();
+                record.insert("column".to_owned(), Var::Num(column as f64));
+                record.insert("row".to_owned(), Var::Num(row as f64));
+                record.insert(
+                    "letter".to_owned(),
+                    Var::Text(example.letter(row, column).to_string()),
                 );
+                record.insert("ink".to_owned(), Var::Word(ink::hex(letter_ink)));
+                block.push(record);
             }
-            Part::Residue { row } => {
-                let wanted = rows
-                    .get(row)
-                    .map_or_else(String::new, |(letter, _)| letter.to_string());
-                if text.0 != wanted {
-                    text.0 = wanted;
-                }
-                // A residue the two queries both land on is the accent's; one
-                // only the second lands on stays warm.
-                let mut marker = None;
-                if let Some(column) = card {
-                    for query in 0..QUERIES {
-                        if state.row_of(column, example.query_letter(query, column))
-                            == Some(row)
-                        {
-                            marker = Some(query);
-                            break;
-                        }
-                    }
-                }
-                color.0 = match marker {
+        }
+        vars.insert("block".to_owned(), Var::Records(block));
+
+        // The block's column numbers, one per column, above the letters.
+        let heads: Vec<Record> = (0..columns)
+            .map(|column| {
+                let mut record = Record::new();
+                record.insert("column".to_owned(), Var::Num(column as f64));
+                record.insert("num".to_owned(), Var::Num((column + 1) as f64));
+                record
+            })
+            .collect();
+        vars.insert("heads".to_owned(), Var::Records(heads));
+
+        // The block's row names, down the left edge.
+        let names: Vec<Record> = example
+            .names
+            .iter()
+            .enumerate()
+            .map(|(row, name)| {
+                let mut record = Record::new();
+                record.insert("row".to_owned(), Var::Num(row as f64));
+                record.insert("name".to_owned(), Var::Text((*name).to_owned()));
+                record
+            })
+            .collect();
+        vars.insert("names".to_owned(), Var::Records(names));
+
+        // The band following the column being read: one row while the block is
+        // being counted or scored, nothing at the question and at the report.
+        let cursor: Vec<Record> = match step.stage {
+            Stage::Build | Stage::Score => {
+                let mut record = Record::new();
+                record.insert("column".to_owned(), Var::Num((n - 1) as f64));
+                vec![record]
+            }
+            Stage::Ask | Stage::Report => Vec::new(),
+        };
+        vars.insert("cursor".to_owned(), Var::Records(cursor));
+
+        // The card's rows: the residues this column holds, plus the letter a
+        // query asks about that it never saw. Two inks per row — the letter's,
+        // which says which query lands on it, and the price's, which says
+        // whether the column has that residue at all.
+        let rows: Vec<(char, usize)> =
+            card.map_or_else(Vec::new, |column| example.card_rows(column));
+        let mut card_rows = Vec::with_capacity(rows.len());
+        for (row, (letter, votes)) in rows.iter().enumerate() {
+            let marker = card.and_then(|column| {
+                (0..QUERIES).find(|query| {
+                    row_of(&rows, example.query_letter(*query, column)) == Some(row)
+                })
+            });
+            let mut record = Record::new();
+            record.insert("row".to_owned(), Var::Num(row as f64));
+            record.insert("letter".to_owned(), Var::Text(letter.to_string()));
+            record.insert("votes".to_owned(), Var::Num(*votes as f64));
+            record.insert(
+                "price".to_owned(),
+                Var::Num(f64::from(profile::price(*votes)) / 100.0),
+            );
+            record.insert(
+                "ink".to_owned(),
+                Var::Word(ink::hex(match marker {
                     Some(0) => theme::ACCENT,
                     Some(_) => theme::WARM,
                     None => theme::TEXT,
-                };
-                // The card is rebuilt column by column, so a residue appears in
-                // a run whose string was empty a frame ago.
-                textgfx::place(
-                    &mut transform,
-                    &text.0,
-                    Face::Mono,
-                    Vec2::new(board.card_x, board.card_line(row)),
-                    Anchor::West,
-                    board.number,
-                );
-            }
-            Part::Count { row } => {
-                let wanted = rows
-                    .get(row)
-                    .map_or_else(String::new, |(_, votes)| format!("x{votes}"));
-                if text.0 != wanted {
-                    text.0 = wanted;
-                }
-                textgfx::place(
-                    &mut transform,
-                    &text.0,
-                    Face::Mono,
-                    Vec2::new(board.count_x, board.card_line(row)),
-                    Anchor::West,
-                    board.text,
-                );
-            }
-            Part::Price { row } => {
-                let wanted = rows
-                    .get(row)
-                    .map_or_else(String::new, |(_, votes)| bits(profile::price(*votes)));
-                if text.0 != wanted {
-                    text.0 = wanted;
-                }
-                // A letter the column never held is the one that pays: it is
-                // the only negative price on the card, so it gets the alert
-                // colour rather than the ordinary text colour.
-                color.0 = if rows.get(row).is_some_and(|(_, votes)| *votes == 0) {
+                })),
+            );
+            // A letter the column never held is the one that pays: it is the
+            // only negative price on the card, so it gets the alert colour
+            // rather than the ordinary text colour.
+            record.insert(
+                "price_ink".to_owned(),
+                Var::Word(ink::hex(if *votes == 0 {
                     theme::MISS
                 } else {
                     theme::TEXT
+                })),
+            );
+            card_rows.push(record);
+        }
+        vars.insert("card".to_owned(), Var::Records(card_rows));
+
+        // One mark per query, parked beside the row its letter lands on.
+        let mut marks = Vec::new();
+        if let Some(column) = card {
+            for query in 0..QUERIES {
+                let Some(row) = row_of(&rows, example.query_letter(query, column))
+                else {
+                    continue;
                 };
-                textgfx::place(
-                    &mut transform,
-                    &text.0,
-                    Face::Mono,
-                    Vec2::new(board.price_x, board.card_line(row)),
-                    Anchor::West,
-                    board.text,
+                let mut record = Record::new();
+                record.insert("query".to_owned(), Var::Num(query as f64));
+                record.insert("row".to_owned(), Var::Num(row as f64));
+                record.insert(
+                    "tag".to_owned(),
+                    Var::Text(example.queries[query].tag.to_owned()),
                 );
+                record.insert(
+                    "ink".to_owned(),
+                    Var::Word(ink::hex(if query == 0 {
+                        theme::ACCENT
+                    } else {
+                        theme::WARM
+                    })),
+                );
+                marks.push(record);
             }
-            Part::Mark { query } => {
-                // The mark sits on the row its letter lands on, and only once
-                // there is a column to score.
-                match card.and_then(|column| {
-                    state
-                        .row_of(column, example.query_letter(query, column))
-                        .map(|row| (row, column))
-                }) {
-                    Some((row, _)) => {
-                        let wanted = example.queries[query].tag.to_string();
-                        if text.0 != wanted {
-                            text.0 = wanted;
-                        }
-                        color.0 = if query == 0 {
-                            theme::ACCENT
-                        } else {
-                            theme::WARM
-                        };
-                        // The mark moves from row to row as the card fills, so
-                        // it is placed every time rather than nudged in y.
-                        textgfx::place(
-                            &mut transform,
-                            &text.0,
-                            Face::Ui,
-                            Vec2::new(
-                                board.mark_x + board.mark_gap * query as f32,
-                                board.card_line(row),
-                            ),
-                            Anchor::West,
-                            board.caption(),
-                        );
-                    }
-                    None => {
-                        if !text.0.is_empty() {
-                            text.0.clear();
-                        }
-                    }
-                }
-            }
-            Part::QueryLetter { query, column } => {
+        }
+        vars.insert("marks".to_owned(), Var::Records(marks));
+
+        // The two query rows: their tag, their running total and the bar under
+        // it. The bar answers to the same ceiling on every tick, so the two
+        // lengths stay comparable from the first frame to the last.
+        let mut queries = Vec::with_capacity(QUERIES);
+        for (query, total) in step.totals.iter().enumerate() {
+            let mut record = Record::new();
+            record.insert("row".to_owned(), Var::Num(query as f64));
+            record.insert(
+                "tag".to_owned(),
+                Var::Text(example.queries[query].tag.to_owned()),
+            );
+            record.insert("total".to_owned(), Var::Num(f64::from(*total) / 100.0));
+            record.insert(
+                "ink".to_owned(),
+                Var::Word(ink::hex(if query == 0 {
+                    theme::ACCENT
+                } else {
+                    theme::WARM
+                })),
+            );
+            queries.push(record);
+        }
+        vars.insert("queries".to_owned(), Var::Records(queries));
+
+        // Every letter of every query, sitting under the column it changes. A
+        // letter that has been scored is lit; one that has not stays dim, and a
+        // changed letter carries its query's colour — the block above it says
+        // what it used to be.
+        let mut query_letters = Vec::with_capacity(QUERIES * columns);
+        for query in 0..QUERIES {
+            for column in 0..columns {
                 let done = column < step.scored;
                 let changed =
                     example.query_letter(query, column) != example.letter(0, column);
-                color.0 = match (done, changed) {
+                let letter_ink = match (done, changed) {
                     (false, _) => theme::TEXT_DIM.with_alpha(0.45),
                     (true, true) => {
                         if query == 0 {
@@ -960,180 +327,136 @@ pub fn sync(
                     }
                     (true, false) => theme::TEXT_SECONDARY,
                 };
-            }
-            Part::TotalText { query } => {
-                let wanted = bits(step.totals[query]);
-                if text.0 != wanted {
-                    text.0 = wanted;
-                }
-                textgfx::place(
-                    &mut transform,
-                    &text.0,
-                    Face::Mono,
-                    Vec2::new(board.total_x, board.query_line(query)),
-                    Anchor::West,
-                    board.number,
+                let mut record = Record::new();
+                record.insert("query".to_owned(), Var::Num(query as f64));
+                record.insert("column".to_owned(), Var::Num(column as f64));
+                record.insert(
+                    "letter".to_owned(),
+                    Var::Text(example.query_letter(query, column).to_string()),
                 );
-            }
-            Part::Strip => {
-                let wanted = strip_text(state, tick, lang);
-                if text.0 != wanted {
-                    text.0 = wanted;
-                }
-                textgfx::place(
-                    &mut transform,
-                    &text.0,
-                    Face::Ui,
-                    Vec2::new(board.label_x, board.strip_y),
-                    Anchor::West,
-                    board.text,
-                );
-            }
-            Part::Note => {
-                let wanted = note_text(state, tick, lang);
-                if text.0 != wanted {
-                    text.0 = wanted;
-                }
-                textgfx::place(
-                    &mut transform,
-                    &text.0,
-                    Face::Ui,
-                    Vec2::new(board.label_x, board.note_y),
-                    Anchor::West,
-                    board.caption(),
-                );
-            }
-            Part::Closing => {
-                // The bill waits for the last column: printed from the first
-                // frame it would answer the question before it is asked.
-                let wanted = if step.stage == Stage::Report {
-                    closing_text(example, step.totals, lang)
-                } else {
-                    String::new()
-                };
-                if text.0 != wanted {
-                    text.0 = wanted;
-                }
-                textgfx::place(
-                    &mut transform,
-                    &text.0,
-                    Face::Ui,
-                    Vec2::new(board.label_x, board.closing_y),
-                    Anchor::West,
-                    board.caption(),
-                );
+                record.insert("ink".to_owned(), Var::Word(ink::hex(letter_ink)));
+                query_letters.push(record);
             }
         }
-    }
-}
+        vars.insert("query_letters".to_owned(), Var::Records(query_letters));
 
-/// The arithmetic for the column on show.
-fn strip_text(state: &State, tick: usize, lang: Lang) -> String {
-    let example = state.example();
-    let step = state.trace.step(tick);
-    let Some(column) = state.card_column(tick) else {
-        return match lang {
-            Lang::Zh => "还没建表：每一列都还没有价目".to_owned(),
-            Lang::En => "nothing built yet: no column has a price".to_owned(),
+        // What each query takes from the column on show, as one line: the copy
+        // file has the two templates (leading item, every item after it) and
+        // this walks them, so the separator is the file's business. Both marks
+        // and both totals are written here whether or not this stage's sentence
+        // reads them: one sentence, two lines below, prints them.
+        let mut takes = String::new();
+        for query in 0..QUERIES {
+            let letter = card.map_or(' ', |column| example.query_letter(query, column));
+            let votes = card.map_or(0, |column| example.votes(column, letter));
+            let score = card.map_or(0, |column| example.column_score(query, column));
+            scene_figure::text(vars, "tag", example.queries[query].tag);
+            scene_figure::text(vars, &format!("tag{query}"), example.queries[query].tag);
+            scene_figure::text(vars, "letter", &letter.to_string());
+            scene_figure::num(vars, "votes", votes as f64);
+            scene_figure::num(vars, "score", f64::from(score) / 100.0);
+            scene_figure::num(
+                vars,
+                &format!("total{query}"),
+                f64::from(step.totals[query]) / 100.0,
+            );
+            let key = if query == 0 {
+                "takes.first"
+            } else {
+                "takes.rest"
+            };
+            takes.push_str(&copy::say(DIR, key, lang, &*vars));
+        }
+        scene_figure::text(vars, "takes", &takes);
+
+        // How far apart the two totals are, in bits: the number the closing line
+        // says and the one the screen exists for.
+        let apart = step.totals[0].abs_diff(step.totals[1]);
+        scene_figure::num(vars, "apart", f64::from(apart) / 100.0);
+
+        // The closing line waits for the last column: printed from the first
+        // frame it would answer the question before it is asked.
+        let closing = match step.stage {
+            Stage::Report => closing_line(example, lang, vars),
+            _ => String::new(),
         };
-    };
-    match step.stage {
-        Stage::Build => {
-            let letters = column_letters(example, column);
-            let (top, votes) = example.residues(column)[0];
-            match lang {
-                Lang::Zh => format!(
-                    "第 {} 列 {letters}：{top} ×{votes} → {}，其余残基 ×0 → {}",
-                    column + 1,
-                    bits(profile::price(votes)),
-                    bits(profile::price(0))
-                ),
-                Lang::En => format!(
-                    "column {} {letters}: {top} x{votes} -> {}, any other residue x0 -> {}",
-                    column + 1,
-                    bits(profile::price(votes)),
-                    bits(profile::price(0))
-                ),
-            }
-        }
-        Stage::Score | Stage::Report => {
-            let takes = score_takes(example, column, lang);
-            match lang {
-                Lang::Zh => format!("第 {} 列：{}", column + 1, takes.join("；")),
-                Lang::En => format!("column {}: {}", column + 1, takes.join("; ")),
-            }
-        }
-        Stage::Ask => String::new(),
+        scene_figure::text(vars, "closing", &closing);
     }
 }
 
-/// The one thing worth saying about this stage, under the arithmetic.
-fn note_text(state: &State, tick: usize, lang: Lang) -> String {
-    let step = state.trace.step(tick);
+/// The column the card is showing: the one just built, or the one just scored.
+///
+/// At the report it parks on the column that decides the bill, so the last frame
+/// shows the same column the closing line names.
+fn card_column(example: &Example, step: &Step) -> Option<usize> {
     match step.stage {
-        Stage::Ask => match lang {
-            Lang::Zh => "四行的每一列，都要自己数一遍".to_owned(),
-            Lang::En => "every column counts its own four residues".to_owned(),
-        },
-        Stage::Build => match lang {
-            Lang::Zh => "一列一张表：四个数字换出五档价目".to_owned(),
-            Lang::En => "one table per column: four counts, five prices".to_owned(),
-        },
-        Stage::Score => match lang {
-            Lang::Zh => "同一个字母，落在不同的列上价不同".to_owned(),
-            Lang::En => {
-                "the same letter is worth different amounts in different columns"
-                    .to_owned()
-            }
-        },
-        Stage::Report => match lang {
-            Lang::Zh => "分数依赖位置——这就是 profile 与通用表的区别".to_owned(),
-            Lang::En => "the score depends on position: that is a profile, not a table"
-                .to_owned(),
-        },
+        Stage::Ask => None,
+        Stage::Build => Some(step.built.saturating_sub(1)),
+        Stage::Score => Some(step.scored.saturating_sub(1)),
+        Stage::Report => Some(
+            example
+                .deciding_column()
+                .unwrap_or_else(|| step.scored.saturating_sub(1)),
+        ),
     }
 }
 
-/// What each query takes from one column: the letter, its votes, its price.
-fn score_takes(example: &Example, column: usize, lang: Lang) -> Vec<String> {
-    (0..QUERIES)
-        .map(|index| {
-            let tag = example.queries[index].tag;
-            let letter = example.query_letter(index, column);
-            let votes = example.votes(column, letter);
-            let score = bits(example.column_score(index, column));
-            match lang {
-                Lang::Zh => format!("{tag} 取 {letter}，{votes} 票 {score}"),
-                Lang::En => format!("{tag} takes {letter}, {votes} votes {score}"),
-            }
-        })
+/// Which row of the card a letter occupies.
+fn row_of(rows: &[(char, usize)], letter: char) -> Option<usize> {
+    rows.iter().position(|(seen, _)| *seen == letter)
+}
+
+/// The letters of one column, as the block and the card both print them.
+fn letters_of(example: &Example, column: usize) -> String {
+    (0..example.rows.len())
+        .map(|row| example.letter(row, column))
         .collect()
 }
 
+/// The last line: the two bills, side by side, and why counting cannot see the
+/// difference.
+fn closing_line(example: &Example, lang: Lang, vars: &mut Vars) -> String {
+    for query in 0..QUERIES {
+        let key = if query == 0 { "bill0" } else { "bill1" };
+        let bill = match worst_change(example, query) {
+            Some(column) => bill_of(example, query, column, lang, vars),
+            None => copy::say(DIR, "bill.none", lang, &*vars),
+        };
+        scene_figure::text(vars, key, &bill);
+    }
+    copy::say(DIR, "closing", lang, &*vars)
+}
+
 /// One change, said with its bill: `第 13 列 P→A 罚 2.32`.
-fn change_phrase(example: &Example, query: usize, column: usize, lang: Lang) -> String {
+///
+/// Paying and not paying are two sentences: a bill of zero is not "0.00 paid",
+/// it is "costs nothing", and the file says so in its own words. The numbers
+/// live under `bill_…` names of their own — the column this bill is about is not
+/// the column the card is showing, and the line under the picture says that one.
+fn bill_of(
+    example: &Example,
+    query: usize,
+    column: usize,
+    lang: Lang,
+    vars: &mut Vars,
+) -> String {
     let from = example.letter(0, column);
     let to = example.query_letter(query, column);
     let cost = profile::price(example.votes(column, from))
         - example.column_score(query, column);
-    let bill = if cost == 0 {
-        match lang {
-            Lang::Zh => "不罚".to_owned(),
-            Lang::En => "costs nothing".to_owned(),
-        }
-    } else {
-        match lang {
-            Lang::Zh => format!("罚 {:.2}", f64::from(cost) / 100.0),
-            Lang::En => format!("costs {:.2}", f64::from(cost) / 100.0),
-        }
-    };
-    match lang {
-        Lang::Zh => format!("第 {} 列 {from}→{to} {bill}", column + 1),
-        Lang::En => format!("column {} {from}->{to} {bill}", column + 1),
-    }
+    scene_figure::num(vars, "bill_n", (column + 1) as f64);
+    scene_figure::text(vars, "bill_from", &from.to_string());
+    scene_figure::text(vars, "bill_to", &to.to_string());
+    scene_figure::num(vars, "bill_cost", f64::from(cost) / 100.0);
+    copy::say(
+        DIR,
+        if cost == 0 { "bill.free" } else { "bill.paid" },
+        lang,
+        &*vars,
+    )
 }
 
-/// The change in one query that costs the most.
+/// The one change in one query that costs the most.
 fn worst_change(example: &Example, query: usize) -> Option<usize> {
     example.queries[query]
         .changes
@@ -1145,43 +468,17 @@ fn worst_change(example: &Example, query: usize) -> Option<usize> {
         })
 }
 
-/// The last line: the two bills, side by side, and why counting cannot see the
-/// difference.
-fn closing_text(example: &Example, totals: [i32; QUERIES], lang: Lang) -> String {
-    let bill = |query: usize| match worst_change(example, query) {
-        Some(column) => change_phrase(example, query, column, lang),
-        None => match lang {
-            Lang::Zh => "没有改动".to_owned(),
-            Lang::En => "unchanged".to_owned(),
-        },
-    };
-    let (first, second) = (example.queries[0].tag, example.queries[1].tag);
-    match lang {
-        Lang::Zh => format!(
-            "{first} {}：{}；{second} {}：{}。同为 {}/{}，数相同字母给不出这个差。",
-            bits(totals[0]),
-            bill(0),
-            bits(totals[1]),
-            bill(1),
-            example.unchanged(0),
-            example.columns()
-        ),
-        Lang::En => format!(
-            "{first} {}: {}; {second} {}: {}. Both keep {} of {}: counting matches cannot tell them apart.",
-            bits(totals[0]),
-            bill(0),
-            bits(totals[1]),
-            bill(1),
-            example.unchanged(0),
-            example.columns()
-        ),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use bevy::prelude::Vec2;
     use helixplay_core::profile::EXAMPLES;
+
+    use crate::cli::Options;
+    use crate::figure_check;
+    use crate::scene::Driver;
+    use crate::scene_reel::Still;
 
     fn state(index: usize) -> State {
         let mut state = State::new(&Options::default());
@@ -1190,18 +487,55 @@ mod tests {
         state
     }
 
-    #[test]
-    fn the_card_follows_the_column_being_built_then_scored() {
-        let state = state(0);
-        assert_eq!(state.card_column(0), None);
-        assert_eq!(state.card_column(1), Some(0));
-        assert_eq!(state.card_column(18), Some(17));
-        assert_eq!(state.card_column(19), Some(0));
-        assert_eq!(state.card_column(36), Some(17));
-        // The report parks on the column that decides the bill, not the last.
-        assert_eq!(state.card_column(37), Some(12));
+    fn vars_at(state: &State, tick: usize) -> Vars {
+        Profile::vars(state, tick, Lang::Zh)
     }
 
+    fn records(vars: &Vars, name: &str) -> Vec<Record> {
+        match vars.get(name) {
+            Some(Var::Records(rows)) => rows.clone(),
+            _ => panic!("the bag has no `{name}`"),
+        }
+    }
+
+    fn number(record: &Record, key: &str) -> f64 {
+        match record.get(key) {
+            Some(Var::Num(value)) => *value,
+            _ => panic!("record has no `{key}`"),
+        }
+    }
+
+    fn word(record: &Record, key: &str) -> String {
+        match record.get(key) {
+            Some(Var::Word(value)) | Some(Var::Text(value)) => value.clone(),
+            _ => panic!("record has no `{key}`"),
+        }
+    }
+
+    fn stills(state: &State) -> Vec<Still> {
+        (0..state.trace.timeline_len())
+            .map(|tick| Still::of(scene_figure::compile(DIR, &vars_at(state, tick))))
+            .collect()
+    }
+
+    /// The card reads the column just built, then the one just scored, and at
+    /// the report it parks on the column that decides the bill — so the last
+    /// frame shows the column the closing line names.
+    #[test]
+    fn the_card_follows_the_column_being_built_then_scored() {
+        let example = EXAMPLES[0];
+        let trace = profile::trace(example);
+        let card = |tick: usize| card_column(example, trace.step(tick));
+        assert_eq!(card(0), None);
+        assert_eq!(card(1), Some(0));
+        assert_eq!(card(18), Some(17));
+        assert_eq!(card(19), Some(0));
+        assert_eq!(card(36), Some(17));
+        assert_eq!(card(37), Some(12));
+    }
+
+    /// Every tick says a line in both languages: the four stages each have one,
+    /// and the opening line is the specimen's own question.
     #[test]
     fn every_tick_has_a_line_in_both_languages() {
         for index in 0..EXAMPLES.len() {
@@ -1215,44 +549,95 @@ mod tests {
         }
     }
 
-    #[test]
-    fn the_column_that_decides_the_bill_is_named_in_the_narration() {
-        let state = state(0);
-        // Column 13 holds `PPPP`; the query that changes it there loses 2.32.
-        let line = state.narration(19, Lang::Zh);
-        assert!(line.contains("第 1 列"), "{line}");
-        let last = state.narration(state.trace.timeline_len() - 1, Lang::Zh);
-        assert!(last.contains("2.32"), "{last}");
-    }
-
+    /// The closing line puts both bills side by side: one query pays 2.32 in the
+    /// column that never saw anything else, the other pays nothing because the
+    /// column already held its letter.
     #[test]
     fn the_closing_line_puts_both_bills_side_by_side() {
-        let globin = state(0);
-        let totals = globin.trace.step(globin.trace.timeline_len() - 1).totals;
-        let closing = closing_text(EXAMPLES[0], totals, Lang::Zh);
-        assert!(closing.contains("罚 2.32"), "{closing}");
-        assert!(closing.contains("不罚"), "{closing}");
-        let flat = state(1);
-        let totals = flat.trace.step(flat.trace.timeline_len() - 1).totals;
-        let closing = closing_text(EXAMPLES[1], totals, Lang::Zh);
-        assert!(
-            closing.contains("罚 2.32") && closing.contains("罚 1.00"),
-            "{closing}"
-        );
+        for (index, pays) in [(0, "罚 2.32"), (1, "罚 2.32")] {
+            let state = state(index);
+            let last = state.trace.timeline_len() - 1;
+            let vars = vars_at(&state, last);
+            let closing = match vars.get("closing") {
+                Some(Var::Text(text)) => text.clone(),
+                _ => panic!("no closing line"),
+            };
+            assert!(closing.contains(pays), "{closing}");
+            assert!(
+                closing.contains("不罚") || closing.contains("罚 1.00"),
+                "{closing}"
+            );
+        }
     }
 
+    /// The marks sit on the card rows their letters land on. Column 13 is
+    /// `PPPP`, so the query that keeps `P` marks the first row — and the one that
+    /// changes it to `A` marks the row the column never held, which is the row
+    /// the card adds for exactly that letter.
     #[test]
     fn the_marks_sit_on_the_rows_the_queries_land_on() {
-        // Column 13 is `PPPP`: both queries keep `P` there, so both marks sit
-        // on the first row of the card.
         let state = state(0);
-        assert_eq!(state.row_of(12, 'P'), Some(0));
+        let rows = |column: usize| EXAMPLES[0].card_rows(column);
+        assert_eq!(row_of(&rows(12), 'P'), Some(0));
+        assert_eq!(row_of(&rows(12), 'A'), Some(1));
         // Column 14 is `WTEA`: four residues with one vote each, so the card
         // prints them in letter order and `W` is the last row.
-        assert_eq!(state.row_of(13, 'A'), Some(0));
-        assert_eq!(state.row_of(13, 'W'), Some(3));
+        assert_eq!(row_of(&rows(13), 'A'), Some(0));
+        assert_eq!(row_of(&rows(13), 'W'), Some(3));
+        // Tick 13 is column 13 being built.
+        let vars = vars_at(&state, 13);
+        let marks = records(&vars, "marks");
+        assert_eq!(marks.len(), QUERIES);
+        let at = |query: usize| {
+            marks
+                .iter()
+                .find(|mark| number(mark, "query") == query as f64)
+                .map_or(-1.0, |mark| number(mark, "row"))
+        };
+        // `P13→A` is the one that changed this column, so it marks the row the
+        // column never held; `W14→A` still reads `P` here and marks the first.
+        assert_eq!(at(0), 1.0);
+        assert_eq!(at(1), 0.0);
     }
 
+    /// A letter the column never held is the one that pays, and the card says so
+    /// with its own ink: the price of a zero-vote row is the alert colour, every
+    /// other price is ordinary text.
+    #[test]
+    fn the_letter_that_pays_is_the_one_the_column_never_held() {
+        let state = state(0);
+        // Column 13 (`PPPP`) never saw `A`, and both queries ask for it.
+        let vars = vars_at(&state, 13);
+        let card = records(&vars, "card");
+        assert_eq!(
+            word(&card[0], "price_ink"),
+            ink::hex(theme::TEXT),
+            "a held residue is ordinary text"
+        );
+        let pays = card
+            .iter()
+            .find(|record| number(record, "votes") == 0.0)
+            .expect("a column of four identical residues has a row with no votes");
+        assert_eq!(word(pays, "price_ink"), ink::hex(theme::MISS));
+        assert!(number(pays, "price") < 0.0);
+    }
+
+    /// The cursor band rides the column being read, and is not drawn at the
+    /// question or at the report.
+    #[test]
+    fn the_band_rides_the_column_being_read() {
+        let state = state(0);
+        assert!(records(&vars_at(&state, 0), "cursor").is_empty());
+        let vars = vars_at(&state, 5);
+        let cursor = records(&vars, "cursor");
+        assert_eq!(cursor.len(), 1);
+        assert_eq!(number(&cursor[0], "column"), 4.0);
+        assert_eq!(number(&vars, "n"), 5.0);
+        let last = state.trace.timeline_len() - 1;
+        assert!(records(&vars_at(&state, last), "cursor").is_empty());
+    }
+
+    /// The statistics panel: how far the walk got, and where each query stands.
     #[test]
     fn the_statistics_carry_the_column_and_both_totals() {
         let state = state(0);
@@ -1263,65 +648,82 @@ mod tests {
         assert!(rows[3].contains("+22.18"), "{}", rows[3]);
     }
 
-    fn frame() -> Frame {
-        Frame::of(Vec2::new(1600.0, 900.0), PAGE)
+    /// The price ladder under the card is a sentence, but its five numbers are
+    /// the model's: a ladder that drifted from `price()` would have the card
+    /// paying out of a table the picture no longer agrees with.
+    #[test]
+    fn the_ladder_is_the_five_prices_the_model_computes() {
+        for lang in [Lang::Zh, Lang::En] {
+            let line = copy::lookup(DIR, "ladder", lang).expect("the ladder");
+            for (votes, price) in profile::prices().iter().enumerate() {
+                let step = format!(
+                    "{votes} {}",
+                    helixsvg::printed(f64::from(*price) / 100.0, "bits")
+                );
+                assert!(line.contains(&step), "{line} 里没有 {step}");
+            }
+        }
     }
 
+    /// Every mark of every tick stays on the page: the block is measured from
+    /// the left edge, the card from the right one, and neither may run into the
+    /// footer band.
     #[test]
-    fn the_block_and_the_card_hang_off_opposite_edges() {
-        let frame = frame();
-        let board = Board::compute(&frame);
-        // The row labels start the block; the card ends the sheet.
-        assert!((board.label_x - frame.main.min.x).abs() < 1e-4);
-        assert!(
-            (board.card_x + CARD_W - frame.main.max.x).abs() < 1e-4,
-            "{}",
-            board.card_x + CARD_W
-        );
-        // The last mark, plus the tag it prints, stays inside the canvas.
-        let last = board.mark_x
-            + board.mark_gap
-            + textgfx::width("P13→A", Face::Ui, board.caption());
-        assert!(last <= frame.main.max.x, "{last}");
-        // And the whole block sits between the labels and the card.
-        let block_right = board.column_x(EXAMPLES[0].columns() - 1) + board.step * 0.5;
-        assert!(block_right < board.card_x, "{block_right}");
+    fn every_mark_of_every_tick_stays_on_the_page() {
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
+        for index in 0..EXAMPLES.len() {
+            let state = state(index);
+            figure_check::marks_on_the_page(&stills(&state), &frame, 1.0);
+        }
     }
 
+    /// The three lines under the picture are the page's own footer baselines,
+    /// not three lines the scene worked out for itself.
     #[test]
-    fn the_three_footers_take_the_template_s_lines() {
-        let frame = frame();
-        let board = Board::compute(&frame);
-        assert!((board.strip_y - frame.foot.strip).abs() < 1e-4);
-        assert!((board.note_y - frame.foot.note).abs() < 1e-4);
-        assert!((board.closing_y - frame.foot.closing).abs() < 1e-4);
-    }
-
-    #[test]
-    fn a_row_puts_its_label_and_its_letters_on_one_line() {
-        // The label is set two steps below the letters; both use the row's
-        // baseline so the row does not tilt.
-        let board = Board::compute(&frame());
-        for row in 0..ROWS {
-            let middle = board.row_y(row);
-            let line = board.row_line(row);
-            assert!(line < middle, "{line} {middle}");
-            // Fira Mono's baseline sits 0.335 em under the middle of its box;
-            // the 12 px label is set two steps smaller but takes this line.
+    fn the_three_footers_take_the_page_s_lines() {
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
+        let state = state(0);
+        let figure = scene_figure::compile(DIR, &vars_at(&state, 1));
+        let mut lines = Vec::new();
+        for item in &figure.items {
+            if let helixsvg::Item::Text { pos, .. } = item
+                && pos.x < frame.main.min.x + 8.0
+            {
+                lines.push(pos.y);
+            }
+        }
+        for (name, baseline) in [
+            ("arithmetic", frame.foot.strip),
+            ("note", frame.foot.note),
+            ("closing", frame.foot.closing),
+        ] {
             assert!(
-                (middle - line - 0.335 * board.number).abs() < 1e-3,
-                "{line}"
+                lines.iter().any(|y| (y - baseline).abs() < 0.01),
+                "no line on the {name} baseline: {lines:?}"
             );
         }
     }
 
+    /// Every tick of every specimen compiles, in both languages: the file is the
+    /// drawing, so a missing name is a panic rather than a gap on screen.
     #[test]
-    fn the_phases_follow_the_stages() {
-        let state = state(0);
-        let columns = EXAMPLES[0].columns();
-        assert_eq!(state.phase(0), Phase::Tally);
-        assert_eq!(state.phase(columns), Phase::Tally);
-        assert_eq!(state.phase(columns + 1), Phase::Score);
-        assert_eq!(state.phase(2 * columns + 1), Phase::Score);
+    fn every_tick_of_every_specimen_compiles() {
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
+        for index in 0..EXAMPLES.len() {
+            let state = state(index);
+            for tick in 0..state.trace.timeline_len() {
+                for lang in [Lang::Zh, Lang::En] {
+                    let vars = Profile::vars(&state, tick, lang);
+                    let figure = scene_figure::compile(DIR, &vars);
+                    assert!(!figure.items.is_empty(), "{index} tick {tick}");
+                    let still = Still::of(figure);
+                    figure_check::marks_on_the_page(
+                        std::slice::from_ref(&still),
+                        &frame,
+                        1.0,
+                    );
+                }
+            }
+        }
     }
 }

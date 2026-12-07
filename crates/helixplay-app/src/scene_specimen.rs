@@ -25,7 +25,7 @@
 
 use helixplay_core::{
     align, blosum, change, codon, digest, dnds, evalue, fdr, frames, fst, hwe, lambda,
-    ld, linkage, phred,
+    ld, linkage, phred, profile,
 };
 
 use crate::copy;
@@ -277,6 +277,24 @@ impl Specimen for hwe::Example {
     fn all() -> &'static [Self] {
         &hwe::EXAMPLES
     }
+    fn id(&self) -> &'static str {
+        self.id
+    }
+
+    fn zh(&self) -> &'static str {
+        self.zh
+    }
+
+    fn en(&self) -> &'static str {
+        self.en
+    }
+}
+
+impl Specimen for &'static profile::Example {
+    fn all() -> &'static [Self] {
+        &profile::EXAMPLES
+    }
+
     fn id(&self) -> &'static str {
         self.id
     }

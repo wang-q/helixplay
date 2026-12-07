@@ -1,0 +1,80 @@
+# 位置特异性矩阵 —— 场景文案（中文）
+#
+# 一行一个键：`键: 文本`；`#` 开头是注释，空行忽略。`handout.N` 是讲义的段落，
+# 按编号顺序显示。键必须与 copy.en.txt 一一对应（`cargo test` 会比对）。
+# 改完文案跑一次 `py -3 tools/make_font_subset.py`：内嵌字体是从这里取字的。
+#
+# 这一屏的数全是"整位分"：两位小数、符号常在（`{price:bits}` 印 `+2.06`、
+# `-0.26`、`+0.00`）。价目表那五种值只有百分之一位的精度，所以第三位永远是 0，
+# 印三位反而在装精确。
+#
+# 两处是"一列数拼成一行"：`{takes}` 是两条 query 从这一列各取走什么
+# （`takes.first` / `takes.rest` 两副模板，分号在"其余"那一副里），末句的
+# `{bill0}` / `{bill1}` 是同一件事按"罚不罚"分成两句话（`bill.paid` / `bill.free`）。
+
+name: 位置特异性矩阵
+subtitle: 同一个替换，为什么价不一样
+tagline: 分数依赖位置，不只是一张通用表
+
+handout.1: 前面几节的替换分数是全局的：同一个替换落在任何位置都同价。本节把表按列拆开——四条球蛋白排成十八列，每列各自统计四个残基，各自生成一张表，即位置特异性打分矩阵（PSSM）。
+handout.2: 错误的做法是把这一块压成一条一致序列，再数相同字母。第 6、10 两列四个残基互不相同，一致序列在该列无从取值；勉强取一个，两条 query 会得到相同的分数。
+handout.3: 分数只看该字母在这一列有多常见，取 log2 后各位点可相加：四票全为该字母 +2.06，该列无此字母 -0.26。改动落在最保守的列罚 2.32，本就有此字母的列不罚。完整模型还含插入与缺失。
+
+# ═══ 图里的静态字：图自己读（`$copy:…`）。
+block_head: 四条球蛋白
+card_head: 这一列
+# 牌子挂在卡片下面：五个票数与它们各自的价目，一直摆在那儿——卡片只念一列，
+# 这一行说的是每一列都从哪五档价目里取。
+ladder: 票数 0 -0.26 · 1 +0.74 · 2 +1.32 · 3 +1.74 · 4 +2.06
+card.title: 第 {n:0} 列
+card.none: 还没建表
+
+# ═══ 页脚三行：算术那一行（按阶段）、它下面一句、末拍的收尾。
+strip.ask: 还没建表：每一列都还没有价目
+strip.build: 第 {n:0} 列 {letters}：{top} ×{top_votes:0} → {top_price:bits}，其余残基 ×0 → {miss_price:bits}
+strip.score: 第 {n:0} 列：{takes}
+strip.report: 第 {n:0} 列：{takes}
+
+note.ask: 四行的每一列，都要自己数一遍
+note.build: 一列一张表：四个数字换出五档价目
+note.score: 同一个字母，落在不同的列上价不同
+note.report: 分数依赖位置——这就是 profile 与通用表的区别
+
+# ═══ 一条 query 从一列取走什么：字母、票数、价目。首项不带分隔，其余带一个分号。
+takes.first: {tag} 取 {letter}，{votes:0} 票 {score:bits}
+takes.rest: ；{tag} 取 {letter}，{votes:0} 票 {score:bits}
+
+# ═══ 末拍的收尾：两条总账各自罚在哪一列，以及"数相同字母"为什么分不开。
+# 罚与不罚是两句话，不是一句话里带个零。这一句里的列号是 `bill_n`，与卡片
+# 正在念的那一列（`n`）不是同一个数：卡片停在决定这笔账的那一列，而两条 query
+# 各自罚在自己改动最大的那一列上。
+bill.paid: 第 {bill_n:0} 列 {bill_from}→{bill_to} 罚 {bill_cost:.2}
+bill.free: 第 {bill_n:0} 列 {bill_from}→{bill_to} 不罚
+bill.none: 没有改动
+closing: {tag0} {total0:bits}：{bill0}；{tag1} {total1:bits}：{bill1}。同为 {unchanged:0}/{columns:0}，数相同字母给不出这个差。
+
+# ═══ 统计面板：四行。前两行是走到哪一步，后两行是两条 query 的累计总账。
+stat.built: 建表 {built:0}/{columns:0}
+stat.scored: 打分 {scored:0}/{columns:0}
+stat.first: {tag0} {total0:bits}
+stat.second: {tag1} {total1:bits}
+stat.rows: stat.built | stat.scored | stat.first | stat.second
+
+# ═══ 旁白：一个阶段一句。开场那一句就是样例的问句，句子仍归这里。
+nar.ask: {question}
+nar.build: 第 {n:0} 列 {letters}：{top} 拿到 {top_votes:0} 票记 {top_price:bits}；这一列没见过的字母 0 票记 {miss_price:bits}
+nar.score: 第 {n:0} 列：{takes}
+nar.report: 十八列打完：{tag0} {total0:bits}，{tag1} {total1:bits}，两条差 {apart:.2} 分
+
+# ═══ 每拍说哪几句：四个阶段，名字就是故事的四段。
+say.ask: strip=strip.ask | note=note.ask | nar=nar.ask | stat=stat.rows
+say.build: strip=strip.build | note=note.build | nar=nar.build | stat=stat.rows
+say.score: strip=strip.score | note=note.score | nar=nar.score | stat=stat.rows
+say.report: strip=strip.report | note=note.report | nar=nar.report | stat=stat.rows
+
+# 相位：数各列的时候是计数，打分之后是分数。
+stage.phase: ask=tally | build=tally | score=score | report=score
+
+# 样例自己的问句：键是样例的 id（`--example` 用同一个）。
+question.profile-globin: 两条 query 都只改了一个字母，凭什么一条罚 2.32、一条一分不罚？
+question.profile-flat: 两条 query 都改成 16/18，凭什么一条掉 4.64、一条只掉 2.00？

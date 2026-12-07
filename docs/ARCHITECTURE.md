@@ -779,9 +779,12 @@ crates/helixplay-app/src/
                 `copy.*.txt` 带句子、阶段表与五行的读数卡。左栏 6×10 的字母块（当前列
                 一条亮带）、右栏 4×4 的格子（计数 / 份额 / 分数三副面孔，各是一张表，
                 每拍只有一张有项）、下方三行：算式、说明、末句
-    profile.rs  左：4×18 的字母块（当前列一条亮带）+ 两行 query（改动的字母染色）；
-                右：当前列的残基卡（票数条 / 票数 / 价目）与两条 query 的落点标记；
-                卡下五档价目、两行总分条、三行：算式、说明、末句
+    profile.rs  一拍一张静帧（`scene_reel`，`still = Still::of(compile(...))`）。资产在
+                `assets/scenes/profile/`：`figure.hxs` 自己算块的两种格距、从右边缘量起的
+                卡片宽度、两条柱子的长度与四档字号，`copy.*.txt` 带句子、阶段表、四行读数卡
+                与卡下那行五档价目。左：4×18 的字母块（当前列一条亮带）+ 两行 query
+                （改动的字母染色）；右：当前列的残基卡（票数条 / 票数 / 价目）与两条
+                query 的落点标记；卡下五档价目、两行总分条、三行：算式、说明、末句
     cover.rs    上：每条 read 一条横条（最新一条暖色）；中：36 个碱基格
                 （洞染红）；下：逐位深度柱与位置标尺；再下三行：算式、空洞、末句
     dnds.rs     一拍一张静帧（`scene_reel`，`still = Still::of(compile(...))`）。资产在
@@ -1021,7 +1024,7 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
   数字原样、不预格式化）。画出来的句子走图：`text (...) $strip size=…;`，语法在**替换这一拍**
   把文本值里的洞填掉（`helixsvg::interpolate`）；说出来的句子走 `copy::say(dir, key, lang, &vars)`，
   调的是同一个函数。数字的写法只有一处（`helixsvg::spell`：两位、去尾零、`0.0` 留一位；
-  2026-12-07 起还有 `printed` 的十种印法 `p`/`sci`/`si`/`bases`/`plain`/`num`/`signed`/`score`/`tally`，洞写 `{p:p}`），
+  2026-12-07 起还有 `printed` 的十一种印法 `p`/`sci`/`si`/`bases`/`plain`/`num`/`signed`/`bits`/`score`/`tally`，洞写 `{p:p}`），
   所以**图和句子印的是同一串数字**。条件措辞不进文件，写成两条 key 由代码挑。
   **画上的标签也走这里**（2026-12-06）：`text` 槽收 `Var::Num`，语句说 `decimals=` /
   `pad=` / `prefix=` / `format=`，于是 `L01`、`+0.08`、`2e-5`、`3 Gb`、卡片的一行一个数
@@ -1030,8 +1033,8 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
   `fst` 的旁白、统计面板四行、条带算式、图注、卡片标题、收尾句与四档评语都走这条，验收是
   "每个 tick × 两种语言"的输出逐字节相同 + 30 张静帧逐字节相同（`LESSONS.md` §143、§149）。
 - **图形的去处是同一个目录**（`assets/scenes/<场景>/figure.hxs`，2026-12-05 起搬了七屏、
-  2026-12-07 收齐到十六屏：`blosum`、`codon`、`digest`、`dnds`、`edit`、`evalue`、`fdr`、`frames`、
-  `fst`、`hwe`、`lambda`、`ld`、`linkage`、`magic`、`phred`、`spectrum`）。文案能直接搬，是因为一张纸上的字是死的；一屏的画不是——它多数
+  2026-12-07 收齐到十七屏：`blosum`、`codon`、`digest`、`dnds`、`edit`、`evalue`、`fdr`、`frames`、
+  `fst`、`hwe`、`lambda`、`ld`、`linkage`、`magic`、`phred`、`profile`、`spectrum`）。文案能直接搬，是因为一张纸上的字是死的；一屏的画不是——它多数
   是"按数据算出来的坐标"。所以给语言补了三件，缺一件都搬不动：
   1. **变量**（`$名字`，编译前替换成字面量，`HELIXSVG.md` §2.9）；
   2. **序列**（`Var::Nums`/`Points`/`Texts`/`Words`：一条语句按列复制，§2.10）——柱状图
@@ -1041,7 +1044,7 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
   2026-12-06 至 07 又补了五处，都是某一屏真在等：`text rotate=`（转过来的字，§178）、
   `for` 收一列（份数不必另交一个数，§178）、`ln` / `log10` / `exp`（对数轴的位置，§179、
   §180：`fdr` / `evalue` / `spectrum` 的轴位置由文件算）、
-  `format=` 的十种印法（§179、§181、§188、§189、§192、§195）、整列的问法 `count` / `item` / `sort`
+  `format=` 的十一种印法（§179、§181、§188、§189、§192、§195、§198）、整列的问法 `count` / `item` / `sort`
   （行数与次序进文件，§192）。
 
   于是判据从"每拍变的留在代码里"收紧成一句话：**图留在代码里的只有算数**。`evalue` 的
@@ -1055,7 +1058,8 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
   （§192，`scene_reel.rs` 的 `play`）。旧的"`sync` 每拍重编、`rebind` 就地
   覆盖、`fingerprint` 判该不该重编"那条路已经删了。**"半拍重绘"到此绝迹**（2026-12-07）：
   `digest` 是最后一屏有 `Model` 又有 `paint` + `sync` 的（也是最后一屏用 `Gizmos` 的），
-  收掉之后 `scene/` 里没有一个 `sync` 是给"有 `Model` 的屏"补笔画的（`LESSONS.md` §197）。
+  收掉之后 `scene/` 里没有一个 `sync` 是给"有 `Model` 的屏"补笔画的（`LESSONS.md` §197）；
+  它后面那一屏 `profile` 一上手就是胶片，`sync` 与 `Shape`/`Part` 直接没写（§198）。
   剩下的 `sync` 全属于没有 `Model` 的老屏。
   算出来的颜色（混色）以 `#rrggbbaa` 进来，代价是 8 位置化，
   见 `HELIXSVG.md` §5.3.1 与 `LESSONS.md` §139。

@@ -1561,8 +1561,10 @@ pub fn spell(value: f64, digits: usize) -> String {
 /// 写在场景里（`fdr::show_p`、`evalue::scientific`、`spectrum::compact`、
 /// `evalue::size`、`codon::trimmed`）——它们不是内容，是"这个数印成什么样"的
 /// 规则，所以归语言（`docs/LESSONS.md` §179、§181）。`num`、`signed`、`tally`
-/// 是后来补的三种"差额"：量出来的小数、带符号的份额、带符号的计数。
-pub const FORMATS: &str = "p/sci/si/bases/plain/num/signed/score/tally";
+/// 是后来补的三种"差额"：量出来的小数、带符号的份额、带符号的计数。`score` 与
+/// `bits` 是同一件事的两种位数：半位分（`blosum` 十六格）与整位分（`profile`
+/// 的价目表）。
+pub const FORMATS: &str = "p/sci/si/bases/plain/num/signed/bits/score/tally";
 
 /// 一个数按 `format=` 说的印法写出来。
 ///
@@ -1591,6 +1593,11 @@ pub const FORMATS: &str = "p/sci/si/bases/plain/num/signed/score/tally";
 /// - `tally`：整数，**正号常在**：`+1`、`+0`、`-2`。`lambda` 格子里的分数用它：
 ///   那个数是一个计数之差，"偏好哪一边"比差多少更要说，而它没有小数位可留
 ///   （`signed` 会把它印成 `+1.000`）。零照 `{:+}` 的规矩印成 `+0`。
+/// - `bits`：两位，**符号常在**：`+2.06`、`-0.26`、`+0.00`。`profile` 的价目表
+///   与两条总分用它：一位价目太小（五档只差 0.74 一档）、三位比它的来源更准
+///   （价目是百分之一位，第三位永远是 0），而符号是它的一半意思——这一列多给
+///   还是少给。它与 `score` 是同一个意思的两种位数：`score` 是比随机多多少的
+///   半位分（`blosum`），`bits` 是整位分。
 pub fn printed(value: f64, form: &str) -> String {
     match form {
         "p" => {
@@ -1645,6 +1652,13 @@ pub fn printed(value: f64, form: &str) -> String {
             }
             let sign = if value < 0.0 { '-' } else { '+' };
             format!("{sign}{:.1}", value.abs())
+        }
+        "bits" => {
+            if !value.is_finite() {
+                return number(value);
+            }
+            let sign = if value < 0.0 { '-' } else { '+' };
+            format!("{sign}{:.2}", value.abs())
         }
         "tally" => {
             if !value.is_finite() {
@@ -2241,6 +2255,21 @@ mod tests {
         assert_eq!(interpolate("{up:score}", &bag).unwrap(), "+0.9");
         assert_eq!(interpolate("{down:score}", &bag).unwrap(), "-2.1");
         assert_eq!(interpolate("{flat:score}", &bag).unwrap(), "+0.0");
+    }
+
+    /// 一个整位分：两位、符号常在。`profile` 的价目只到百分之一位，第三位
+    /// 永远是 0——`signed` 会把每一格印成 `+2.060`。
+    #[test]
+    fn a_bit_score_keeps_two_places_and_its_sign() {
+        let bag = vars(&[
+            ("top", Var::Num(2.06)),
+            ("miss", Var::Num(-0.26)),
+            ("lev", Var::Num(0.0)),
+        ]);
+        assert_eq!(interpolate("{top:bits}", &bag).unwrap(), "+2.06");
+        assert_eq!(interpolate("{miss:bits}", &bag).unwrap(), "-0.26");
+        // 零是"这一列四票都不给这个字母"，不是"没量到"：它照样带正号。
+        assert_eq!(interpolate("{lev:bits}", &bag).unwrap(), "+0.00");
     }
 
     /// 一句话里的数也有两种读法：`{x:2}` 是最多两位（0.5 印 `0.5`），

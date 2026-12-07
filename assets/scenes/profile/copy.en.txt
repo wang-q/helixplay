@@ -1,0 +1,79 @@
+# Position-specific matrix — scene copy (English)
+#
+# One key per line: `key: text`; `#` starts a comment, blank lines are skipped.
+# `handout.N` is a paragraph of the handout, shown in number order. Keys must
+# match copy.zh.txt one for one (`cargo test` compares them). After editing, run
+# `py -3 tools/make_font_subset.py`: the embedded font is subset from here.
+#
+# Every number on this screen is a whole-bit score: two places, sign always
+# (`{price:bits}` prints `+2.06`, `-0.26`, `+0.00`). The five prices carry
+# hundredths of a bit, so the third place would always be a zero.
+
+name: Position-specific matrix
+subtitle: why one change costs more here
+tagline: a score can depend on where it lands
+
+handout.1: Earlier substitution scores were global: the same swap costs the same anywhere. This section splits the matrix by column. Four globins in eighteen columns, each column counting its own four residues and producing its own table: a position-specific scoring matrix.
+handout.2: The wrong approach flattens the block into a consensus and counts matches. Columns 6 and 10 have four different residues each, so the consensus has no value there; force one and two different queries score alike.
+handout.3: A score says how common the letter is in that column, as log2, so positions simply add up: four votes give +2.06, an absent letter -0.26. A change in the most conserved column costs 2.32, and a column already holding the letter costs nothing. The full model also has indels, not shown.
+
+# ═══ Words in the drawing: the figure reads them itself (`$copy:…`).
+block_head: four globins
+card_head: this column
+# The legend under the card: the five vote counts and the price each buys. The
+# card reads one column; this line says which five prices every column draws from.
+ladder: votes 0 -0.26 · 1 +0.74 · 2 +1.32 · 3 +1.74 · 4 +2.06
+card.title: column {n:0}
+card.none: nothing counted yet
+
+# ═══ The three footer lines: the arithmetic, the note under it, the closing.
+strip.ask: nothing built yet: no column has a price
+strip.build: column {n:0} {letters}: {top} x{top_votes:0} -> {top_price:bits}, any other residue x0 -> {miss_price:bits}
+strip.score: column {n:0}: {takes}
+strip.report: column {n:0}: {takes}
+
+note.ask: every column counts its own four residues
+note.build: one table per column: four counts, five prices
+note.score: the same letter is worth different amounts in different columns
+note.report: the score depends on position: that is a profile, not a table
+
+# ═══ What one query takes from one column: the letter, its votes, its price.
+takes.first: {tag} takes {letter}, {votes:0} votes {score:bits}
+takes.rest: ; {tag} takes {letter}, {votes:0} votes {score:bits}
+
+# ═══ The last tick: where each query pays, and why counting cannot separate them.
+# Paying and not paying are two sentences, not one sentence holding a zero. The
+# column here is `bill_n`, not the column the card reads (`n`): the card parks on
+# the column that decides the bill, while each query pays where it changed most.
+bill.paid: column {bill_n:0} {bill_from}->{bill_to} costs {bill_cost:.2}
+bill.free: column {bill_n:0} {bill_from}->{bill_to} costs nothing
+bill.none: unchanged
+closing: {tag0} {total0:bits}: {bill0}; {tag1} {total1:bits}: {bill1}. Both keep {unchanged:0} of {columns:0}: counting matches cannot tell them apart.
+
+# ═══ The statistics panel: four rows. The first two say how far the walk got,
+# the last two carry the running totals of the two queries.
+stat.built: built {built:0}/{columns:0}
+stat.scored: scored {scored:0}/{columns:0}
+stat.first: {tag0} {total0:bits}
+stat.second: {tag1} {total1:bits}
+stat.rows: stat.built | stat.scored | stat.first | stat.second
+
+# ═══ Narration: one line per stage. The opening line is the specimen's own
+# question; the sentence still belongs here.
+nar.ask: {question}
+nar.build: column {n:0} {letters}: {top} takes {top_votes:0} votes for {top_price:bits}; a letter this column never saw gets {miss_price:bits}
+nar.score: column {n:0}: {takes}
+nar.report: eighteen columns scored: {tag0} {total0:bits}, {tag1} {total1:bits}, {apart:.2} apart
+
+# ═══ Which sentences a tick says: four stages, named after the four parts.
+say.ask: strip=strip.ask | note=note.ask | nar=nar.ask | stat=stat.rows
+say.build: strip=strip.build | note=note.build | nar=nar.build | stat=stat.rows
+say.score: strip=strip.score | note=note.score | nar=nar.score | stat=stat.rows
+say.report: strip=strip.report | note=note.report | nar=nar.report | stat=stat.rows
+
+# Phases: counting columns is tallying, scoring them is scoring.
+stage.phase: ask=tally | build=tally | score=score | report=score
+
+# Each specimen's own question: the key is the specimen's id (`--example` too).
+question.profile-globin: both queries change one letter: why does one cost 2.32 and the other nothing?
+question.profile-flat: both keep 16 of 18, why does one lose 4.64 and the other 2.00?

@@ -1095,7 +1095,6 @@ impl Plugin for ViewPlugin {
         .add_systems(
             Update,
             (
-                profile::sync.run_if(in_profile),
                 cover::sync.run_if(in_cover),
                 coalescent::sync.run_if(in_coalescent),
                 likelihood::sync.run_if(in_likelihood),
@@ -1277,11 +1276,6 @@ fn in_phase(demo: Res<Demo>) -> bool {
 }
 
 /// True while the counted table is open.
-/// True while the per-column table is open.
-fn in_profile(demo: Res<Demo>) -> bool {
-    demo.scene() == Scene::Profile
-}
-
 fn in_matrix(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Matrix
 }

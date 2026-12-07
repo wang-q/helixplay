@@ -913,9 +913,10 @@ impl Parser {
 ///   also a sentence's `{name:.2}`;
 /// - `pad=` digits in front, so `pad=2` writes `01`;
 /// - `prefix=` what goes before the number, such as `"+"` or a row's letter;
-/// - `format=` one of `p` / `sci` / `si` / `bases` / `plain` / `num` (`vars::FORMATS`),
-///   for a number that belongs to a quantity rather than to a width. It decides
-///   the places itself, so `decimals=` beside it is an error rather than a tie.
+/// - `format=` one of `p` / `sci` / `si` / `bases` / `plain` / `num` / `signed` /
+///   `bits` / `score` / `tally` (`vars::FORMATS`), for a number that belongs to a
+///   quantity rather than to a width. It decides the places itself, so
+///   `decimals=` beside it is an error rather than a tie.
 ///
 /// The four keys are consumed even when the value turns out to be a string: one
 /// row can be blank until its number is known, and the statement that prints it

@@ -68,10 +68,6 @@ pub struct Example {
     pub zh: &'static str,
     /// Name under the title, English.
     pub en: &'static str,
-    /// What the reader is asked before the model is built.
-    pub question: &'static str,
-    /// The same question in English.
-    pub question_en: &'static str,
     /// The aligned block, one string per row, all the same length.
     pub rows: [&'static str; ROWS],
     /// Short names for the rows, in block order.
@@ -290,8 +286,6 @@ pub const GLOBIN: Example = Example {
     id: "profile-globin",
     zh: "球蛋白的 N 端螺旋",
     en: "four globins",
-    question: "两条 query 都只改了一个字母，凭什么一条罚 2.32、一条一分不罚？",
-    question_en: "both queries change one letter: why does one cost 2.32 and the other nothing?",
     rows: [
         "GGEALGRLLVVYPWTQRF",
         "GAEALERMFLSFPTTKTY",
@@ -318,8 +312,6 @@ pub const FLAT: Example = Example {
     id: "profile-flat",
     zh: "两处都改，账不一样",
     en: "two changes each, two bills",
-    question: "两条 query 都改成 16/18，凭什么一条掉 4.64、一条只掉 2.00？",
-    question_en: "both keep 16 of 18, why does one lose 4.64 and the other 2.00?",
     rows: [
         "GGEALGRLLVVYPWTQRF",
         "GAEALERMFLSFPTTKTY",
