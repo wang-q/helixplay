@@ -302,6 +302,7 @@ mod tests {
 
     use crate::Demo;
     use crate::cli::Options;
+    use crate::figure_check::{number_of, text_of};
 
     /// The shell's claims: every tick lands in a stage the file has a line
     /// for, and the drawing compiles.
@@ -413,26 +414,45 @@ mod tests {
         }
     }
 
+    /// Three rows, and the figures are the run's: the length, how many of the
+    /// six frames carry a start, and which frame wins with how many residues.
     #[test]
     fn the_panel_counts_every_frame_at_once() {
         let demo = demo("frames", "frames-gene");
         let rows = demo.stats(0, Lang::Zh);
-        assert_eq!(rows[0], "碱基 33");
-        assert_eq!(rows[1], format!("有起始 {}/6", 1));
-        assert_eq!(rows[2], "最长开放读框 +1 · 10");
+        assert_eq!(rows.len(), 3);
+        let state = demo.driver::<State>().expect("frames is open");
+        let vars = Frames::vars(state, 0, Lang::Zh);
+        assert_eq!(number_of(&vars, "bases"), 33.0);
+        assert_eq!(number_of(&vars, "frames"), 6.0);
+        assert_eq!(number_of(&vars, "starts"), 1.0);
+        assert_eq!(number_of(&vars, "acids"), 10.0);
+        let (winner, _) = state.trace.longest().expect("one frame reads through");
+        assert_eq!(text_of(&vars, "label"), state.trace.frame(winner).label());
         assert!(rows.len() <= crate::hud::STAT_LINES);
     }
 
+    /// One frame reads through, and the line says so in the case name the copy
+    /// file keys by — `read.closed.one` — rather than "one of six" being prose
+    /// the screen retypes.
     #[test]
     fn the_line_names_the_only_frame_that_reads_through() {
         let demo = demo("frames", "frames-gene");
+        let state = demo.driver::<State>().expect("frames is open");
+        assert_eq!(Frames::stage(&state.trace, 0), Some("read.closed.one"));
         let zh = demo.narration(0, Lang::Zh);
         let en = demo.narration(0, Lang::En);
-        assert!(zh.contains("+1"), "{zh}");
-        assert!(en.contains("+1"), "{en}");
-        assert!(zh.contains("10 个氨基酸"), "{zh}");
-        assert!(zh.contains("碎片"), "the other five rows are named: {zh}");
-        assert!(demo.stats(0, Lang::Zh).iter().any(|row| row.contains("+1")));
+        let (winner, _) = state.trace.longest().expect("one frame reads through");
+        let label = state.trace.frame(winner).label();
+        assert!(zh.contains(&label), "{zh}");
+        assert!(en.contains(&label), "{en}");
+        // The residue count is a hole, so it is in the line as a number.
+        assert!(zh.contains("10"), "{zh}");
+        assert!(
+            demo.stats(0, Lang::Zh)
+                .iter()
+                .any(|row| row.contains(&label))
+        );
     }
 
     #[test]

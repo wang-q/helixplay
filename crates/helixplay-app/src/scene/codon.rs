@@ -485,7 +485,7 @@ fn edge_of(figure: &Figure, ring: usize, side: &str) -> f32 {
     let name = format!("r{ring}_{side}");
     match figure.number(&name) {
         Some(n) => n as f32,
-        None => panic!("{} 里没有 `{name}` 这个数", scene_figure::path(DIR)),
+        None => panic!("`{name}` is not in the bag {}", scene_figure::path(DIR)),
     }
 }
 
@@ -768,9 +768,15 @@ mod wheel_tests {
         // block is still `from < to`, and its neighbour's `from` sits above.
         let mut previous = None;
         for (from, to) in blocks {
-            assert!(from < to, "角度要顺着环走：{from}..{to}");
+            assert!(
+                from < to,
+                "a block runs the way the ring is read: {from}..{to}"
+            );
             if let Some(end) = previous {
-                assert!(end < from, "两块之间要留缝：{end} 不比 {from} 低");
+                assert!(
+                    end < from,
+                    "blocks leave a gap: {end} does not stop at {from}"
+                );
             }
             previous = Some(to);
         }
@@ -1178,6 +1184,7 @@ mod tests {
     use super::*;
 
     use crate::cli::Options;
+    use crate::figure_check::{number_of, text_of};
     use crate::scene::Demo;
 
     /// The shell's claims: every tick lands in a stage the file has a line
@@ -1260,47 +1267,71 @@ mod tests {
         })
     }
 
+    /// The panel is the whole card: twelve rows, and the five measured values
+    /// plus the codon count reach it as numbers. What the copy file prints them
+    /// as is the copy file's business.
     #[test]
     fn the_panel_shows_the_whole_amino_acid_card() {
         let demo = demo("AUG");
         let lines = demo.stats(0, Lang::Zh);
         assert_eq!(lines.len(), 12);
-        assert_eq!(lines[0], "密码子 AUG");
-        assert_eq!(lines[3], "侧链 中性");
-        assert_eq!(lines[4], "密码子数 1");
-        assert_eq!(lines[5], "分子式 C5H11NO2S");
-        assert_eq!(lines[6], "分子量 149.21");
-        assert_eq!(lines[7], "等电点 5.74");
-        assert_eq!(lines[8], "极性指数 5.7");
-        assert_eq!(lines[9], "体积 105");
-        assert_eq!(lines[10], "组成比 0");
-        assert_eq!(lines[11], "必需氨基酸 是");
+        let state = demo.driver::<State>().expect("codon is open");
+        let vars = CodonWheel::vars(state, 0, Lang::Zh);
+        assert_eq!(text_of(&vars, "codon"), "AUG");
+        assert_eq!(number_of(&vars, "count"), 1.0);
+        // The card's measurements are `f32` in the core table, so they arrive
+        // as that width rather than as the printed decimal.
+        for (name, want) in [
+            ("weight", 149.21),
+            ("pi", 5.74),
+            ("polarity", 5.7),
+            ("volume", 105.0),
+            ("composition", 0.0),
+        ] {
+            let got = number_of(&vars, name);
+            assert!((got - want).abs() < 1e-3, "{name}: {got}");
+        }
     }
 
+    /// A stop codon has no side chain, so the five measured rows carry no
+    /// number: the dash the panel prints is the file's word for that.
     #[test]
     fn stop_codons_have_no_card_numbers() {
         let demo = demo("UAA");
         let lines = demo.stats(0, Lang::En);
         assert_eq!(lines.len(), 12);
-        assert_eq!(lines[4], "codons 3");
-        for line in &lines[5..] {
-            assert!(line.ends_with('—'), "{line}");
+        let state = demo.driver::<State>().expect("codon is open");
+        let vars = CodonWheel::vars(state, 0, Lang::En);
+        assert_eq!(number_of(&vars, "count"), 3.0);
+        for name in ["weight", "pi", "polarity", "volume", "composition"] {
+            assert!(
+                !matches!(vars.get(name), Some(Var::Num(_))),
+                "{name} is a number on a stop codon"
+            );
         }
     }
 
+    /// The spoken line names the three rings in the order the codon reads
+    /// them, inner to outer. The words are the copy file's; what the screen
+    /// owns is which base sits on which ring, and that AUG is spoken of as a
+    /// start.
     #[test]
-    fn the_line_names_every_ring_at_once() {
+    fn the_line_names_the_rings_in_the_order_the_codon_reads_them() {
         let demo = demo("AUG");
+        let state = demo.driver::<State>().expect("codon is open");
         for tick in [0, 3] {
-            let line = demo.narration(tick, Lang::Zh);
-            assert!(line.contains("内圈 A"), "{line}");
-            assert!(line.contains("中圈 U"), "{line}");
-            assert!(line.contains("外圈 G"), "{line}");
-            assert!(line.contains("起始密码子"), "{line}");
+            let vars = CodonWheel::vars(state, tick, Lang::Zh);
+            let rings = text_of(&vars, "rings");
+            let at: Vec<usize> = ["A", "U", "G"]
+                .iter()
+                .map(|base| rings.find(base).expect("the line names every ring"))
+                .collect();
+            assert!(
+                at.windows(2).all(|pair| pair[0] < pair[1]),
+                "{rings}: the rings are out of reading order"
+            );
+            assert_eq!(CodonWheel::stage(&state.trace, tick), Some("read.start"));
         }
-        let en = demo.narration(0, Lang::En);
-        assert!(en.contains("inner ring A"), "{en}");
-        assert!(en.contains("outer ring G"), "{en}");
     }
 
     /// The bar's one button flips the drawing, and its word is the drawing the
@@ -1311,10 +1342,10 @@ mod tests {
         let before = demo.knobs(Lang::Zh);
         assert_eq!(before.len(), 1);
         assert!(before[0].live);
-        assert_eq!(before[0].value, "平面");
+        assert_eq!(before[0].value, SKELETAL.get(Lang::Zh));
         demo.turn(0);
         let after = demo.knobs(Lang::Zh);
-        assert_eq!(after[0].value, "三维");
+        assert_eq!(after[0].value, MODEL.get(Lang::Zh));
         assert_eq!(
             demo.driver::<State>().expect("codon is open").trace.style,
             Style::Model
@@ -1353,11 +1384,15 @@ mod tests {
         assert!(CodonWheel::click(&mut state, point), "on the band");
         assert_eq!(state.trace.codon, Codon::from_index(17));
         assert_eq!(state.index, 17, "the caption counts the codon shown");
-        assert_eq!(
-            CodonWheel::example_name(&state, Lang::Zh),
-            "CUC 亮氨酸",
-            "the caption names the codon and its residue"
-        );
+        // The caption is built from this codon's own data: its triplet and the
+        // residue's name travel into the sentence as holes.
+        let codon = Codon::from_index(17);
+        let caption = CodonWheel::example_name(&state, Lang::Zh);
+        assert!(caption.starts_with(&codon.rna()), "{caption}");
+        assert!(caption.contains(codon.amino().name_zh()), "{caption}");
+        let english = CodonWheel::example_name(&state, Lang::En);
+        assert!(english.starts_with(&codon.rna()), "{english}");
+        assert!(english.contains(codon.amino().name_en()), "{english}");
         // A click in the hub is nobody's business.
         assert!(!CodonWheel::click(&mut state, wheel.center));
         assert_eq!(state.trace.codon, Codon::from_index(17));

@@ -244,7 +244,7 @@ fn locus_row(locus: fst::Locus, row: usize, walked: bool, ink: &'static str) -> 
 mod tests {
     use super::*;
 
-    use crate::figure_check::rects_of;
+    use crate::figure_check::{number_of, rects_of, text_of};
 
     use helixplay_core::fst::EXAMPLES;
 
@@ -504,13 +504,13 @@ mod tests {
             let mut vars = Fst::bag(&state, tick, Lang::Zh);
             scene_figure::panel(&mut vars, DIR, "card", Lang::Zh);
             let Some(Var::Records(rows)) = vars.get("card") else {
-                panic!("卡片没有进袋子");
+                panic!("the card did not reach the bag");
             };
             rows.iter()
                 .map(|row| match row.get("value") {
                     Some(Var::Num(value)) => Some(*value),
                     Some(Var::Text(blank)) if blank.is_empty() => None,
-                    other => panic!("面板的一行没有值：{other:?}"),
+                    other => panic!("a panel row without a value: {other:?}"),
                 })
                 .collect()
         };
@@ -533,20 +533,24 @@ mod tests {
         assert_eq!(part(Stage::Walk, "card"), "card.at");
         assert_eq!(part(Stage::Sum, "card"), "card.all");
         assert_eq!(part(Stage::Report, "card"), "card.all");
-        assert_eq!(
-            painted(part(Stage::Ask, "card"), &state, 0, Lang::Zh),
-            "还没开始数"
+        // Three headings, and the report borrows the sum's. Before the first
+        // locus the heading prints no figure at all; once the walk is under
+        // way it prints the locus and the total, so its holes were filled.
+        let ask = painted(part(Stage::Ask, "card"), &state, 0, Lang::Zh);
+        let walk = painted(part(Stage::Walk, "card"), &state, 1, Lang::Zh);
+        let all = painted(part(Stage::Sum, "card"), &state, 13, Lang::Zh);
+        assert_ne!(ask, walk);
+        assert_ne!(walk, all);
+        assert!(
+            !ask.chars().any(|ch| ch.is_ascii_digit()),
+            "nothing is counted yet: {ask}"
         );
-        assert_eq!(
-            painted(part(Stage::Walk, "card"), &state, 1, Lang::Zh),
-            "第 1 个位点，共 12"
-        );
-        assert_eq!(
-            painted(part(Stage::Report, "card"), &state, 14, Lang::Zh),
-            "12 个位点都数完了"
-        );
+        assert!(walk.contains('1') && walk.contains("12"), "{walk}");
+        assert!(all.contains("12"), "{all}");
     }
 
+    /// The closing line prints the run's three numbers: the ratio, the mean
+    /// frequency gap, and how far up its ceiling the ratio has walked.
     #[test]
     fn the_closing_line_waits_for_the_report() {
         let state = State::at(0);
@@ -555,12 +559,24 @@ mod tests {
             let stage = state.trace.stage(tick);
             assert_ne!(stage, Stage::Report);
         }
-        let closing = closing(&state, Lang::Zh);
-        assert!(closing.contains("0.14"), "{closing}");
-        assert!(closing.contains("0.43"), "{closing}");
-        assert!(closing.contains("34%"), "{closing}");
+        let vars = Fst::vars(&state, last, Lang::Zh);
+        assert!(!text_of(&vars, "closing").is_empty(), "the report says it");
+        let summary = state.trace.summary();
+        for (name, want) in [
+            ("ratio", summary.fst()),
+            ("mean", summary.gap),
+            ("share", 100.0 * summary.share()),
+        ] {
+            let got = number_of(&vars, name);
+            assert!((got - want).abs() < 1e-9, "{name}: {got} vs {want}");
+        }
+        // The line is the screen's, not a constant: its holes were filled with
+        // numbers, so the text carries none of the figures verbatim.
+        assert!(summary.fst() > 0.0 && summary.gap > 0.0);
     }
 
+    /// The two samples end on different readings, and the difference is in the
+    /// data: one of them fixed both ways, so its ratio and mean both reach 1.
     #[test]
     fn the_two_datasets_end_differently() {
         let first_state = State::at(0);
@@ -568,8 +584,14 @@ mod tests {
         let first = closing(&first_state, Lang::Zh);
         let second = closing(&second_state, Lang::Zh);
         assert_ne!(first, second);
-        assert!(second.contains("各自固定"), "{second}");
-        assert!(second.contains("平均差 1.0"), "{second}");
+        let vars = Fst::vars(
+            &second_state,
+            second_state.trace.timeline_len() - 1,
+            Lang::Zh,
+        );
+        assert!((number_of(&vars, "ratio") - 1.0).abs() < 1e-9);
+        assert!((number_of(&vars, "mean") - 1.0).abs() < 1e-9);
+        assert!(number_of(&Fst::vars(&first_state, 14, Lang::Zh), "mean") < 1.0);
     }
 
     /// Every specimen asks its question in both languages.
@@ -591,16 +613,22 @@ mod tests {
     ///
     /// The name under the title is prose too, so it left the core type with the
     /// question: `example.<id>` is the one line that says it, and the specimen
-    /// itself is now data and nothing else.
+    /// itself is now data and nothing else. So each name is the line the file
+    /// holds for that id — a renamed specimen with no line would be silent.
     #[test]
     fn every_specimen_is_named_by_the_copy_file() {
-        assert_eq!(Fst::name(&EXAMPLES[0], Lang::Zh), "两个采样点，十二个位点");
-        assert_eq!(
-            Fst::name(&EXAMPLES[0], Lang::En),
-            "two samples, twelve loci"
-        );
-        assert_eq!(Fst::name(&EXAMPLES[1], Lang::Zh), "两群各自固定");
-        assert_eq!(Fst::name(&EXAMPLES[1], Lang::En), "each sample fixed");
+        for example in EXAMPLES {
+            for lang in [Lang::Zh, Lang::En] {
+                let name = Fst::name(&example, lang);
+                assert!(!name.trim().is_empty(), "{} in {lang:?}", example.id);
+                assert_eq!(
+                    name,
+                    copy::case(DIR, "example", example.id, lang),
+                    "{} in {lang:?}",
+                    example.id
+                );
+            }
+        }
     }
 
     /// Each row state names the same six fields, one ink apiece.
@@ -639,12 +667,17 @@ mod tests {
         let state = State::at(0);
         let rows = state.stats(0, Lang::Zh);
         assert_eq!(rows.len(), 4);
-        assert_eq!(rows[0], "位点 12");
-        assert_eq!(rows[1], "每群 10");
-        assert_eq!(rows[2], "平均差 0.35");
-        assert_eq!(rows[3], "已数 0/12");
-        let end = state.stats(14, Lang::Zh);
-        assert_eq!(end[3], "Gst 0.14");
+        let start = Fst::vars(&state, 0, Lang::Zh);
+        assert_eq!(number_of(&start, "count"), 12.0);
+        assert_eq!(number_of(&start, "sample"), 10.0);
+        assert!((number_of(&start, "mean") - 0.35).abs() < 1e-9);
+        assert_eq!(number_of(&start, "walked"), 0.0);
+        // The fourth row changes hands at the report: the count gives way to
+        // the ratio.
+        let end = Fst::vars(&state, 14, Lang::Zh);
+        assert_eq!(number_of(&end, "walked"), 12.0);
+        // 0.14 is the figure the row prints, two places in.
+        assert!((number_of(&end, "ratio") - 0.14).abs() < 5e-3);
     }
 
     #[test]

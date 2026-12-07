@@ -636,8 +636,14 @@ mod tests {
             closing.contains("L–E") && closing.contains("D–E"),
             "{closing}"
         );
+        // The last line says how many columns the block has and what the two
+        // extremes scored, so its holes were filled from this run.
+        let last_vars = vars_at(&clustered, clustered.trace.timeline_len() - 1);
         let last = clustered.narration(clustered.trace.timeline_len() - 1, Lang::Zh);
-        assert!(last.contains("十列数完了"), "{last}");
+        for name in ["top", "bottom"] {
+            let score = helixsvg::printed(number_of(&last_vars, name), "score");
+            assert!(last.contains(&score), "{last}: {name} is {score}");
+        }
     }
 
     #[test]

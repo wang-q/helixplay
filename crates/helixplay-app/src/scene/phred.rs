@@ -645,7 +645,10 @@ mod tests {
             );
             for base in BASES {
                 let base = base.to_string();
-                assert!(texts.iter().any(|text| *text == base), "{base} 不在标签里");
+                assert!(
+                    texts.iter().any(|text| *text == base),
+                    "{base} is not among the labels"
+                );
             }
             // The fixed words are the copy table's, read by the file itself
             // (`$copy:reference`, `$copy:call_caption`), in the language the

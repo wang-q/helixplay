@@ -525,7 +525,7 @@ fn flag(holds: bool) -> Var {
 mod tests {
     use super::*;
 
-    use crate::figure_check::{first_text, text_of};
+    use crate::figure_check::{first_text, number_of, text_of};
 
     use helixplay_core::dnds::EXAMPLES;
 
@@ -596,32 +596,45 @@ mod tests {
         assert!(text_of(&vars, "naive_line").contains("2.00"));
     }
 
+    /// The line arrives with the report, and it prints the ratio the walk
+    /// computed — the per-site one, which is the screen's whole point.
     #[test]
     fn the_closing_line_waits_for_the_report() {
         let state = State::at(0);
         let last = state.trace.timeline_len() - 1;
-        let closing = text_of(&Dnds::bag(&state, last, Lang::Zh), "closing");
-        assert!(closing.contains("按位点算"), "{closing}");
+        let vars = Dnds::bag(&state, last, Lang::Zh);
+        let closing = text_of(&vars, "closing");
+        assert!(!closing.is_empty());
+        let ratio = number_of(&vars, "omega_value");
+        assert!(
+            closing.contains(&format!("{ratio:.2}")),
+            "{closing}: {ratio}"
+        );
+        for tick in 0..last {
+            assert_eq!(
+                text_of(&Dnds::bag(&state, tick, Lang::Zh), "closing"),
+                "",
+                "tick {tick} prints the verdict early"
+            );
+        }
     }
 
+    /// The two pairs end on different readings, and each closing line prints
+    /// its own pair's ratio rather than the other one's.
     #[test]
     fn the_two_pairs_say_different_things_at_the_end() {
-        let one = {
-            let state = State::at(0);
-            text_of(
-                &Dnds::bag(&state, state.trace.timeline_len() - 1, Lang::Zh),
-                "closing",
-            )
+        let closing = |index: usize| {
+            let state = State::at(index);
+            let last = state.trace.timeline_len() - 1;
+            let vars = Dnds::bag(&state, last, Lang::Zh);
+            (text_of(&vars, "closing"), number_of(&vars, "omega_value"))
         };
-        let two = {
-            let state = State::at(1);
-            text_of(
-                &Dnds::bag(&state, state.trace.timeline_len() - 1, Lang::Zh),
-                "closing",
-            )
-        };
+        let (one, one_ratio) = closing(0);
+        let (two, two_ratio) = closing(1);
         assert_ne!(one, two);
-        assert!(two.contains("几乎中性"), "{two}");
+        assert_ne!(one_ratio, two_ratio);
+        assert!(two.contains(&format!("{two_ratio:.2}")), "{two}");
+        assert!(!two.contains(&format!("{one_ratio:.2}")), "{two}");
     }
 
     #[test]
@@ -636,18 +649,27 @@ mod tests {
         assert_eq!(state.phase(codons + 3), Phase::Test);
     }
 
+    /// Four rows: the codons walked, the synonymous sites, the changes, and the
+    /// ratio — a dash until the report, because the division has no numerator
+    /// before then.
     #[test]
     fn the_statistics_count_the_codons_and_the_ratio() {
         let state = State::at(0);
         let rows = state.stats(0, Lang::Zh);
         assert_eq!(rows.len(), 4);
-        assert_eq!(rows[0], "密码子 0/15");
-        assert_eq!(rows[3], "dN/dS -");
-        let end = state.stats(state.trace.timeline_len() - 1, Lang::Zh);
-        assert_eq!(end[0], "密码子 15/15");
-        assert_eq!(end[1], "同义位点 8.17");
-        assert_eq!(end[2], "变化 7.00");
-        assert_eq!(end[3], "dN/dS 0.34");
+        let start = Dnds::bag(&state, 0, Lang::Zh);
+        assert_eq!(number_of(&start, "walked"), 0.0);
+        assert_eq!(number_of(&start, "codons"), 15.0);
+        assert!(
+            !matches!(start.get("omega_value"), Some(Var::Num(_))),
+            "the ratio is undefined before the walk has counted"
+        );
+        let last = state.trace.timeline_len() - 1;
+        let end = Dnds::bag(&state, last, Lang::Zh);
+        assert_eq!(number_of(&end, "walked"), 15.0);
+        assert!((number_of(&end, "syn_sites") - 8.17).abs() < 5e-3);
+        assert!((number_of(&end, "changes") - 7.0).abs() < 5e-3);
+        assert!((number_of(&end, "omega_value") - 0.34).abs() < 5e-3);
     }
 
     /// The band is on the codon being read, and on no other tick: the list has
@@ -757,7 +779,7 @@ mod tests {
                 let left = column.at.x - half;
                 assert!(
                     head_right + CLEARANCE <= left,
-                    "{lang:?}: `{}` 到 {:.1}，压住了 `{}`（{:.1} 起）",
+                    "{lang:?}: `{}` ends at {:.1} and covers `{}` (from {:.1})",
                     head.text,
                     head_right,
                     column.text,

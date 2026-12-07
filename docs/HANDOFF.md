@@ -24,6 +24,14 @@
 画面里的标点也归文案：`dnds` 的 `->`（`arrow:`）、`edit` 的竖线（`bar:`）。验收：只动测试，
 画面不变；三闸全绿（app 682、core 574）。
 
+**十九屏的断言不再抄文案**（2026-12-08）：测试断的是数、是**数据选出来的键**、是文件自己的
+取法——不是文案文件里的句子，改一句文案不必再动 Rust（§202）。`codon` 的十二行卡片断
+`count` / `weight` / `pi` / `volume`，`fst` / `lambda` / `dnds` 的收尾句断 `closing` 槽与
+`ratio` / `mean` / `exact` / `omega_value`，`spectrum` 的三段/四段断 `plot_case`（`repeats` /
+`plain`），`microbe` 的"谷 / 半深"断 `first_mark` 与 `plot_case`（`haploid`），`fst` 的样例名断
+`copy::case(DIR, "example", id, lang)`。十九屏的中文字面量 **79 → 0**（panic 消息一并改英文）。
+验收：只动测试，画面不变；三闸全绿（app 675、core 574）。
+
 **上一批把列表分隔符、样例问句、一张袋子交给文案**：`copy::chain` 走 `<stem>.first` / `.next`、
 `Model::vars` 收 `question.<id>`、`stats` 与旁白读同一袋、`digest` 判语句按 `caption.<stage>` 取、
 `Still` 删掉五个手画方法；判据在 `LESSONS.md` §190–§199。
@@ -49,7 +57,7 @@
 ## 1. 下一轮从这里开始
 
 **接手先读四份**：`AGENTS.md`（硬性要求与文档维护）→ 本文 §0（现在是什么样）→
-`docs/LESSONS.md` §160 与 §190–§200（这一批立的判据）→ `docs/ARCHITECTURE.md` §3.7
+`docs/LESSONS.md` §160 与 §190–§202（这一批立的判据）→ `docs/ARCHITECTURE.md` §3.7
 （时间轴的形状）。搬一屏的顺序在 §2 第 6 条，验收在 §2 第 1–3 条。**这一批的边界是十九屏**；
 三十二屏要动先问用户。三条候选都在 §1.1 的第 6、7 条与 §1.2 里，不在这里另起一份。
 

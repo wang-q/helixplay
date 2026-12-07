@@ -414,7 +414,7 @@ fn fill(story: &Story<Linkage>, tick: usize, lang: Lang, vars: &mut Vars) {
 mod tests {
     use super::*;
 
-    use crate::figure_check::text_of;
+    use crate::figure_check::{number_of, text_of};
 
     use helixplay_core::linkage::EXAMPLES;
 
@@ -501,15 +501,18 @@ mod tests {
         assert_eq!(state.phase(10), crate::scene::Phase::Test);
     }
 
+    /// Four rows: the gametes, the two intervals' fractions, and the LOD. Both
+    /// intervals start from the same table, so their fractions start equal.
     #[test]
     fn the_statistics_carry_both_fractions_and_the_lod() {
         let state = State::at(0);
         let rows = state.stats(0, Lang::Zh);
         assert_eq!(rows.len(), 4);
-        assert_eq!(rows[0], "配子 100");
-        assert_eq!(rows[1], "区间一 0.300");
-        assert_eq!(rows[2], "区间二 0.300");
-        assert_eq!(rows[3], "LOD 3.57");
+        let vars = Linkage::bag(&state, 0, Lang::Zh);
+        assert_eq!(number_of(&vars, "total"), 100.0);
+        assert!((number_of(&vars, "theta_first") - 0.300).abs() < 5e-3);
+        assert!((number_of(&vars, "theta_second") - 0.300).abs() < 5e-3);
+        assert!((number_of(&vars, "lod") - 3.57).abs() < 5e-3);
     }
 
     #[test]
@@ -520,18 +523,28 @@ mod tests {
         assert_eq!(marks(0.95), 9);
     }
 
+    /// The sum undershoots here rather than overshooting: 0.180 is a perfectly
+    /// good probability, so the wording that works for 0.600 would be a lie.
+    /// The branch is data — the sum is below A–C — so the closing line prints
+    /// that sum.
     #[test]
     fn the_close_case_never_calls_the_sum_impossible() {
-        // 0.200 is a perfectly good probability, so the wording that works for
-        // 0.600 would be a lie here - the sum is wrong, not impossible.
         let state = State::at(1);
         let last = state.trace.timeline_len() - 1;
-        let closing = text_of(&Linkage::bag(&state, last, Lang::Zh), "closing");
-        assert!(!closing.contains("不可能"), "{closing}");
-        assert!(closing.contains("0.180"), "{closing}");
-        let line = &steps(&Linkage::bag(&state, 7, Lang::Zh))[2];
-        assert!(!line.contains("越过 1/2"), "{line}");
-        assert!(line.contains("0.200"), "{line}");
+        let vars = Linkage::bag(&state, last, Lang::Zh);
+        let naive = number_of(&vars, "naive");
+        assert!(naive < 0.5, "a probability, not an impossibility: {naive}");
+        assert_eq!(
+            Linkage::stage(&state.trace, last),
+            Some("report.under"),
+            "the branch is the sum, not the wording"
+        );
+        let closing = text_of(&vars, "closing");
+        assert!(closing.contains(&format!("{naive:.3}")), "{closing}");
+        // The step lines are the file's sentences, one per class of gamete.
+        let steps = steps(&Linkage::bag(&state, 7, Lang::Zh));
+        assert_eq!(steps.len(), 3);
+        assert!(steps.iter().all(|line| !line.is_empty()), "{steps:?}");
     }
 
     /// The two pictures must agree: drop a vertical from either end of the

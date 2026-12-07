@@ -442,6 +442,7 @@ mod tests {
     use super::*;
 
     use crate::cli::Options;
+    use crate::figure_check::number_of;
     use crate::scene::{Driver, Phase};
 
     /// The shell's claims: every tick lands in a stage the file has a line
@@ -455,13 +456,32 @@ mod tests {
         State::new(&Options::default())
     }
 
+    /// Four rows: the unit cost's name, the cost under the cursor, how alike
+    /// the two words are, and what the alignment took. At the end the cost is
+    /// the distance and the tally counts the three operations.
     #[test]
     fn the_panel_reports_the_cost_and_the_operations() {
         let state = state();
-        let last = state.stats(state.timeline_len() - 1, Lang::Zh);
-        assert_eq!(last[0], "单位代价");
-        assert!(last[1].starts_with("代价 "), "{}", last[1]);
-        assert!(last[3].contains('·'), "{}", last[3]);
+        let last_tick = state.timeline_len() - 1;
+        let rows = state.stats(last_tick, Lang::Zh);
+        assert_eq!(rows.len(), 4);
+        let vars = Edit::vars(&state, last_tick, Lang::Zh);
+        assert_eq!(number_of(&vars, "cost"), state.trace.best_cost() as f64);
+        let (subs, dels, ins) = state.trace.edit_ops();
+        assert_eq!(
+            number_of(&vars, "subs")
+                + number_of(&vars, "dels")
+                + number_of(&vars, "ins"),
+            (subs + dels + ins) as f64
+        );
+        assert!(subs + dels + ins > 0, "the tally has something to count");
+        // The identity row is the percentage the traceback reached.
+        assert!(
+            (number_of(&vars, "identity")
+                - f64::from(state.trace.stats.identity()) * 100.0)
+                .abs()
+                < 1e-9
+        );
     }
 
     /// The build cannot check an asset key the way `Phrase::new` checks a
@@ -491,13 +511,19 @@ mod tests {
         assert_eq!(META.scene.handout().len(), 4);
     }
 
+    /// The line names the cell by its two indices and the number under it. The
+    /// second border cell costs 2, and the sentence prints that cost.
     #[test]
     fn the_narration_reads_the_cell_as_a_cost() {
         let state = state();
         let line = state.narration(2, Lang::Zh);
+        let vars = Edit::vars(&state, 2, Lang::Zh);
+        assert_eq!(number_of(&vars, "row"), 0.0);
+        assert_eq!(number_of(&vars, "col"), 2.0);
         assert!(line.contains("D[0][2]"), "{line}");
-        // Unit cost: the second border cell costs 2.
-        assert!(line.contains("代价 2"), "{line}");
+        let cost = number_of(&vars, "value");
+        assert_eq!(cost, 2.0);
+        assert!(line.contains(&format!("{cost:.0}")), "{line}");
     }
 
     /// The picture says the same thing as the numbers: one rectangle per cell,

@@ -1621,3 +1621,17 @@ text ($page_left, $row_y) $loci:name size=15 mono color=$loci:name_ink;
   `fst-gene-flow: the drawing is 70 text runs, not 69`；只跑一遍绿不算数。
 - 断言从屏里搬走之后，屏的测试数会真的变小（`683 → 675`），而且没有一条是被"弱化"掉的：
   搬走的是同一件事的副本，不是这件事本身。
+
+## §202 第五轮：断言不抄文案（2026-12-08）
+
+- **一条断言里出现整句中文字面量，就说明资产还不是权威**：改一个字要改两处（`copy.zh.txt` 与
+  `.rs`），而两处只会越改越不一样。十九屏里这样的断言 **79 条**，最密的 `codon` 十二行卡片
+  十一条、`lambda` 的旁白与代数、`spectrum` 的"三段/四段"。
+- **换成三种读法，各读各的权威**：`number_of(&vars, 名)` 读数（`weight` 149.21、`ratio` 0.14、
+  `walked` 15）；`X::stage(...)` / `Reading::plot_case(...)` 读**数据选出来的键**（`report.under`、
+  `repeats` / `plain`、`haploid`）；`copy::case(DIR, 族, 个案, lang)` / `lookup(DIR, 键, lang)` 读
+  **文件自己的取法**。要断"这句说的是这个数"，就断数或断键，不断句子。
+- **数的写法留在印它的那一句**：断言一个两位小数时用容差（`f32` 来的 149.21 与 `f64` 的差在
+  1e-3 内），不要断言 `format!` 出来的串——那会把"印法"从文案搬回测试（§181、§158）。
+- **顺带清掉 panic 消息里的中文**：它既不在屏幕上，也不该让字体子集为它留字（`make_font_subset`
+  整文件取字）。`--stills` 不变、三闸全绿（app 675、core 574）才算完。

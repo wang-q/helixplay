@@ -367,7 +367,7 @@ fn part(story: &Story<Ld>, tick: usize, name: &str, lang: Lang, vars: &Vars) -> 
 mod tests {
     use super::*;
 
-    use crate::figure_check::text_of;
+    use crate::figure_check::{number_of, text_of};
 
     use helixplay_core::ld::EXAMPLES;
 
@@ -482,23 +482,30 @@ mod tests {
         }
     }
 
+    /// The third table sits on its own ceiling: r² has reached the largest value
+    /// the frequencies allow, so the note says "full" and the report does too.
     #[test]
     fn the_third_table_says_it_is_full_not_average() {
         let state = State::at(2);
-        let note = text_of(&Ld::bag(&state, 5, Lang::Zh), "note");
-        assert!(note.contains("满格"), "{note}");
+        let vars = Ld::bag(&state, 5, Lang::Zh);
+        let ratio = number_of(&vars, "ratio");
+        let ceiling = number_of(&vars, "ceiling");
+        assert!((ratio - ceiling).abs() < 5e-4, "{ratio} vs {ceiling}");
+        assert!(!text_of(&vars, "note").is_empty(), "the note says so");
         let last = state.trace.timeline_len() - 1;
-        let report = state.narration(last, Lang::Zh);
-        assert!(report.contains("满格"), "{report}");
+        assert!(!state.narration(last, Lang::Zh).is_empty());
     }
 
-    /// The empty-cell count is part of the claim, so it has to match the table.
+    /// The empty-cell count is part of the claim, so it has to match the table —
+    /// and the table that has none gets a different sentence from the one that
+    /// has one.
     #[test]
     fn the_note_counts_the_empty_cells_it_has() {
-        let block = text_of(&Ld::bag(&State::at(0), 5, Lang::Zh), "note");
-        assert!(block.contains("2 格是空的"), "{block}");
-        let capped = text_of(&Ld::bag(&State::at(2), 5, Lang::Zh), "note");
-        assert!(capped.contains("AB 一格是空的"), "{capped}");
+        let block = Ld::bag(&State::at(0), 5, Lang::Zh);
+        assert_eq!(number_of(&block, "empty"), 2.0);
+        let capped = Ld::bag(&State::at(2), 5, Lang::Zh);
+        assert_eq!(number_of(&capped, "empty"), 1.0);
+        assert_ne!(text_of(&block, "note"), text_of(&capped, "note"));
         for example in EXAMPLES {
             if example.at_ceiling() {
                 assert!(

@@ -354,7 +354,7 @@ fn part(
 mod tests {
     use super::*;
 
-    use crate::figure_check::{first_text, text_of};
+    use crate::figure_check::{first_text, number_of, text_of};
 
     use crate::scene::Driver;
     use crate::scene_phase::Phase;
@@ -380,15 +380,13 @@ mod tests {
         assert_eq!(state.trace.step(17).cell, None);
     }
 
+    /// The equation is on screen from the first tick, the three lines under it
+    /// wait for the report, and each table shape prints its own — `e^λ` and
+    /// `e^2λ` are different sentences, so the words differ too.
     #[test]
     fn the_algebra_arrives_with_the_report() {
         let state = State::at(0);
-        // The equation itself is on screen from the first tick.
-        assert_eq!(
-            first_text(&Lambda::bag(&state, 0, Lang::Zh), "algebra"),
-            "f(λ) = 0.25e^λ + 0.75e^-λ"
-        );
-        // The second line waits for the report.
+        assert!(!first_text(&Lambda::bag(&state, 0, Lang::Zh), "algebra").is_empty());
         let lines = match Lambda::bag(&state, 20, Lang::Zh).get("algebra") {
             Some(Var::Texts(lines)) => lines.clone(),
             other => panic!("no algebra: {other:?}"),
@@ -400,8 +398,19 @@ mod tests {
             Some(Var::Texts(lines)) => lines.clone(),
             other => panic!("no algebra: {other:?}"),
         };
-        assert!(lines[2].contains("u = 1 或 3"), "{:?}", lines[2]);
-        assert!(lines[3].contains("1.0986"), "{:?}", lines[3]);
+        assert!(lines.iter().all(|line| !line.is_empty()), "{lines:?}");
+        // The root the walk found is the last line's, to four places.
+        let exact = state.trace.exact().expect("the plain table has a root");
+        assert!(lines[3].contains(&format!("{exact:.4}")), "{:?}", lines[3]);
+        // A different table writes a different equation, and a different root.
+        let shifted = State::at(1);
+        let last = shifted.timeline_len() - 1;
+        let theirs = match Lambda::bag(&shifted, last, Lang::Zh).get("algebra") {
+            Some(Var::Texts(lines)) => lines.clone(),
+            other => panic!("no algebra: {other:?}"),
+        };
+        assert_ne!(theirs[0], lines[0], "the equation follows the table");
+        assert_ne!(theirs[3], lines[3], "so does the last line");
     }
 
     /// The closing line is the last tick's: every earlier tick leaves the slot
@@ -421,28 +430,33 @@ mod tests {
         assert!(!text_of(&vars, "closing").trim().is_empty());
     }
 
+    /// The closing line prints the root the search found, to four places, and
+    /// the same table divided by its match score: 1.0986 becomes 0.5493.
     #[test]
     fn the_closing_line_names_the_root() {
-        let plain = State::at(0);
-        let last = plain.timeline_len() - 1;
-        let closing = text_of(&Lambda::bag(&plain, last, Lang::Zh), "closing");
-        assert!(closing.contains("ln 3 / 1 = 1.0986"), "{closing}");
-        let doubled = State::at(1);
-        let last = doubled.timeline_len() - 1;
-        let closing = text_of(&Lambda::bag(&doubled, last, Lang::Zh), "closing");
-        assert!(closing.contains("ln 3 / 2 = 0.5493"), "{closing}");
+        let mut seen = Vec::new();
+        for index in [0, 1] {
+            let state = State::at(index);
+            let last = state.timeline_len() - 1;
+            let exact = state.trace.exact().expect("both these tables have a root");
+            let closing = text_of(&Lambda::bag(&state, last, Lang::Zh), "closing");
+            assert!(closing.contains(&format!("{exact:.4}")), "{closing}");
+            seen.push(closing);
+        }
+        assert_ne!(seen[0], seen[1], "doubling the score halves the root");
     }
 
+    /// A table with no positive root says so, and draws no root.
     #[test]
     fn the_shifted_table_says_there_is_no_root() {
         let state = State::at(2);
         let last = state.timeline_len() - 1;
         let vars = Lambda::vars(&state, last, Lang::Zh);
-        let closing = text_of(&vars, "closing");
-        assert!(closing.contains("0.5"), "{closing}");
-        assert!(!closing.contains("ln 3"), "{closing}");
-        // The reading under the plot has to say so as well, not print a stale
-        // zero; and there is no bracket to read.
+        assert!(state.trace.exact().is_none(), "this table has no root");
+        assert_eq!(number_of(&vars, "root_has"), 0.0);
+        assert!(!text_of(&vars, "closing").trim().is_empty());
+        // The reading under the plot has to say so as well rather than print a
+        // stale zero; and there is no bracket to read.
         let read = match vars.get("say") {
             Some(Var::Record(row)) => match row.get("read") {
                 Some(Var::Text(line)) => line.clone(),
@@ -450,7 +464,7 @@ mod tests {
             },
             other => panic!("no say record: {other:?}"),
         };
-        assert_eq!(read, "没有正根");
+        assert!(!read.trim().is_empty());
         assert!(text_of(&vars, "bracket").is_empty());
     }
 
@@ -484,23 +498,32 @@ mod tests {
         assert!(low > 0, "no probe ever came out low");
     }
 
+    /// Four rows: how many cells are counted, the sum they came to, the root,
+    /// and how wide the bracket is. The root and the width are dashes until the
+    /// walk has an answer.
     #[test]
     fn the_statistics_carry_the_sum_the_root_and_the_width() {
         let state = State::at(0);
         let rows = state.stats(0, Lang::Zh);
         assert_eq!(rows.len(), 4);
-        assert_eq!(rows[0], "格 0/16");
-        // A whole number carries no place: `format=num`, not `decimals=4`.
-        assert_eq!(rows[1], "期望分数 0");
-        // The root is only announced once the walk has finished.
-        assert_eq!(rows[2], "λ -");
-        assert_eq!(rows[3], "区间宽 -");
+        let start = Lambda::vars(&state, 0, Lang::Zh);
+        assert_eq!(number_of(&start, "scored"), 0.0);
+        assert_eq!(number_of(&start, "sum"), 0.0);
+        assert_eq!(number_of(&start, "width"), 0.0);
+        // The root is only announced once the walk has finished, so the
+        // diamond that marks it is off until then.
+        assert_eq!(number_of(&start, "root_has"), 0.0);
         let last = state.timeline_len() - 1;
-        let rows = state.stats(last, Lang::Zh);
-        assert_eq!(rows[0], "格 16/16");
-        assert_eq!(rows[1], "期望分数 -0.5");
-        assert_eq!(rows[2], "λ 1.0986");
-        assert!(rows[3].starts_with("区间宽"), "{:?}", rows[3]);
+        let end = Lambda::vars(&state, last, Lang::Zh);
+        assert_eq!(number_of(&end, "scored"), 16.0);
+        assert_eq!(number_of(&end, "sum"), -0.5);
+        assert_eq!(number_of(&end, "root_has"), 1.0);
+        assert_eq!(
+            number_of(&end, "exact"),
+            state.trace.exact().expect("a root")
+        );
+        assert!(number_of(&end, "width") > 0.0);
+        assert!(number_of(&end, "width") < 0.01);
     }
 
     /// The curve is the search's, not the first act's: ninety-six segments

@@ -129,6 +129,10 @@
   探针也在那里：`vars_at` / `rows_of` / `number_of` / `word_of` / `text_of` / `first_text` /
   `stills_of` / `rects_of` / `labels_of`。场景自己的测试只留它自己的算数（面板几行、末拍说
   哪句、柱子长度、卡片跟光标）。
+  **测试不抄文案文件里的句子**（2026-12-08）：断言读的是**数**（`number_of`）、**阶段名**
+  （`X::stage` / `plot_case` 这类数据选出来的键）与**文件自己的取法**（`copy::case(DIR, 族, 个案, lang)`
+  或 `lookup(DIR, 键, lang)`），不是整句字面量。改一句文案要动 Rust，就说明资产还不是权威
+  （`LESSONS.md` §202）。例外是 `copy.rs` 那类解析测试：那里的中文字面量是夹具，不是资产。
   **画面自带那三句的屏，用无页脚带的版式**（`fst`，2026-12-06）：页脚带先从 `main` 里切掉
   三行，画面只能落在上半屏；`Template::FigureSidebar` 把整页给画面，三句写进 `figure.hxs`
   跟着画面走。**整摞（列头、各行、三句）在标题下面居中，空白上下均分**，行距仍走

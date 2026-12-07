@@ -470,7 +470,7 @@ fn worst_change(example: &Example, query: usize) -> Option<usize> {
 mod tests {
     use super::*;
 
-    use crate::figure_check::{number_of, rows_of, vars_at, word_of};
+    use crate::figure_check::{number_of, rows_of, text_of, vars_at, word_of};
 
     use bevy::prelude::Vec2;
     use helixplay_core::profile::EXAMPLES;
@@ -516,12 +516,11 @@ mod tests {
         }
     }
 
-    /// The closing line puts both bills side by side: one query pays 2.32 in the
-    /// column that never saw anything else, the other pays nothing because the
-    /// column already held its letter.
+    /// The closing line puts both bills side by side: the two columns cost
+    /// different amounts, and both bills are in the one sentence.
     #[test]
     fn the_closing_line_puts_both_bills_side_by_side() {
-        for (index, pays) in [(0, "罚 2.32"), (1, "罚 2.32")] {
+        for index in 0..2 {
             let state = State::at(index);
             let last = state.trace.timeline_len() - 1;
             let vars = vars_at(&state, last);
@@ -529,11 +528,12 @@ mod tests {
                 Some(Var::Text(text)) => text.clone(),
                 _ => panic!("no closing line"),
             };
-            assert!(closing.contains(pays), "{closing}");
-            assert!(
-                closing.contains("不罚") || closing.contains("罚 1.00"),
-                "{closing}"
-            );
+            let first = text_of(&vars, "bill0");
+            let second = text_of(&vars, "bill1");
+            assert!(!first.is_empty() && !second.is_empty());
+            assert_ne!(first, second, "the two queries are billed differently");
+            assert!(closing.contains(&first), "{closing} / {first}");
+            assert!(closing.contains(&second), "{closing} / {second}");
         }
     }
 
@@ -627,7 +627,7 @@ mod tests {
                     "{votes} {}",
                     helixsvg::printed(f64::from(*price) / 100.0, "bits")
                 );
-                assert!(line.contains(&step), "{line} 里没有 {step}");
+                assert!(line.contains(&step), "{line} does not carry {step}");
             }
         }
     }

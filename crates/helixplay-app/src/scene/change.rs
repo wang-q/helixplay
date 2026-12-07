@@ -322,6 +322,7 @@ mod tests {
     use helixsvg::{Figure, Item};
 
     use crate::cli::Options;
+    use crate::figure_check::{number_of, text_of};
     use crate::scene::{Demo, Driver};
     use crate::scene_reel::Still;
 
@@ -353,31 +354,55 @@ mod tests {
         figure.items.iter().filter(|item| what(item)).count()
     }
 
+    /// Five rows, and the two counts the screen exists to compare: the optimum
+    /// is fewer coins than the greedy take.
     #[test]
     fn the_panel_compares_the_optimum_with_greedy() {
         let demo = demo(Some("change-greedy"));
-        let lines = demo.stats(demo.timeline_len() - 1, Lang::Zh);
+        let last = demo.timeline_len() - 1;
+        let lines = demo.stats(last, Lang::Zh);
         assert_eq!(lines.len(), 5);
-        assert_eq!(lines[0], "面额 1 / 3 / 4");
-        assert_eq!(lines[2], "最优 2");
-        assert_eq!(lines[3], "贪心 3");
+        let state = demo.driver::<State>().expect("change is open");
+        let vars = Change::vars(state, last, Lang::Zh);
+        assert_eq!(number_of(&vars, "best"), 2.0);
+        assert_eq!(number_of(&vars, "greedy"), 3.0);
+        assert!(
+            number_of(&vars, "best") < number_of(&vars, "greedy"),
+            "the optimum is the one with fewer coins"
+        );
+        // The panel names the denominations the run was given, not a list of
+        // its own.
+        let coins = text_of(&vars, "coins");
+        for coin in state.trace.denominations.iter() {
+            assert!(coins.contains(&coin.to_string()), "{coins}");
+        }
     }
 
+    /// The line is about the amount under the cursor: it lists a candidate per
+    /// denomination and names the coin that solved it. Amount 5 with 1/3/5 wins
+    /// outright with the single coin; amount 7 ties at three, and the first
+    /// denomination takes the tie.
     #[test]
     fn the_line_lists_every_candidate_and_the_chosen_coin() {
         let demo = demo(None);
         let opening = copy::lookup(DIR, "question", Lang::Zh).expect("the question");
         assert_eq!(demo.narration(0, Lang::Zh), opening);
-        // Amount 5 with 1/3/5: every candidate is listed, and the single coin
-        // wins outright.
-        let fill = demo.narration(5, Lang::Zh);
-        assert!(fill.contains("金额 5"), "{fill}");
-        assert!(fill.contains("5: 0+1"), "{fill}");
-        assert!(fill.contains("（用 5）"), "{fill}");
-        // Amount 7 ties at three coins; the first denomination wins the tie.
-        let tied = demo.narration(7, Lang::Zh);
-        assert!(tied.contains("= 3"), "{tied}");
-        assert!(tied.contains("（用 1）"), "{tied}");
+        let state = demo.driver::<State>().expect("change is open");
+        let five = Change::vars(state, 5, Lang::Zh);
+        assert_eq!(number_of(&five, "amount"), 5.0);
+        assert_eq!(number_of(&five, "best"), 1.0);
+        assert_eq!(number_of(&five, "chosen"), 5.0);
+        // Every denomination is a candidate, so the clause names as many as the
+        // run has.
+        let clause = text_of(&five, "options");
+        assert!(!clause.is_empty(), "the candidates are listed");
+        let seven = Change::vars(state, 7, Lang::Zh);
+        assert_eq!(number_of(&seven, "best"), 3.0);
+        assert_eq!(number_of(&seven, "chosen"), 1.0);
+        // The two ticks say different things because their counts differ.
+        assert_ne!(clause, text_of(&seven, "options"));
+        // The narration is the one sentence, and the last tick is the closing.
+        assert!(demo.narration(5, Lang::Zh).contains(&clause), "{clause}");
         let done = copy::lookup(DIR, "done", Lang::Zh).expect("the closing line");
         assert_eq!(demo.narration(demo.timeline_len() - 1, Lang::Zh), done);
     }
