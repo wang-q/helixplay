@@ -248,26 +248,29 @@ impl Model for Dnds {
                 Vec::new()
             })
         };
+        // The arrow between the two codons: the file's glyph, in the run that
+        // only exists while a codon is being read.
+        vars.insert(
+            "card_arrow".to_owned(),
+            card(copy::sentence(DIR, "arrow", lang).to_owned()),
+        );
+        // The arrow between the two codons: the file's glyph, in the run that
+        // only exists while a codon is being read.
+        vars.insert(
+            "card_arrow".to_owned(),
+            card(copy::sentence(DIR, "arrow", lang).to_owned()),
+        );
         vars.insert("card_ref".to_owned(), card(codon_ref.clone()));
         vars.insert("card_var".to_owned(), card(codon_var.clone()));
         vars.insert("card_acid_ref".to_owned(), card(acid_ref.clone()));
         vars.insert("card_acid_var".to_owned(), card(acid_var.clone()));
-        vars.insert("card_arrow".to_owned(), card("->".to_owned()));
         vars.insert(
             "card_first".to_owned(),
-            card(
-                copy::lookup(DIR, "first", lang)
-                    .expect("`first` is in the copy file")
-                    .to_owned(),
-            ),
+            card(copy::sentence(DIR, "first", lang).to_owned()),
         );
         vars.insert(
             "card_second".to_owned(),
-            card(
-                copy::lookup(DIR, "second", lang)
-                    .expect("`second` is in the copy file")
-                    .to_owned(),
-            ),
+            card(copy::sentence(DIR, "second", lang).to_owned()),
         );
         scene_figure::num(vars, "changed", if changed { 1.0 } else { 0.0 });
 
@@ -521,25 +524,18 @@ fn flag(holds: bool) -> Var {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use crate::figure_check::{first_text, text_of};
+
     use helixplay_core::dnds::EXAMPLES;
 
     use crate::scene::{Driver, Phase};
-    use crate::scene_script;
 
-    /// The one entry of a run of texts — or the empty string when the run is empty.
-    fn first_text(vars: &Vars, name: &str) -> String {
-        match vars.get(name) {
-            Some(Var::Texts(items)) => items.first().cloned().unwrap_or_default(),
-            other => panic!("`{name}` is {other:?}, not a run of lines"),
-        }
-    }
-
-    /// A text the bag holds, as the figure would print it.
-    fn text(vars: &Vars, name: &str) -> String {
-        match vars.get(name) {
-            Some(Var::Text(text)) | Some(Var::Word(text)) => text.clone(),
-            other => panic!("`{name}` is {other:?}, not a line"),
-        }
+    /// The shell's claims: every tick lands in a stage the file has a line
+    /// for, and the drawing compiles.
+    #[test]
+    fn the_shell_holds() {
+        crate::figure_check::audit::<Dnds>();
     }
 
     #[test]
@@ -587,49 +583,24 @@ mod tests {
         let last = state.trace.timeline_len() - 1;
         for tick in 0..last {
             let vars = Dnds::bag(&state, tick, Lang::Zh);
-            assert_eq!(text(&vars, "omega"), "", "tick {tick}");
-            assert_eq!(text(&vars, "naive_line"), "", "tick {tick}");
-            assert_eq!(text(&vars, "closing"), "", "tick {tick}");
+            assert_eq!(text_of(&vars, "omega"), "", "tick {tick}");
+            assert_eq!(text_of(&vars, "naive_line"), "", "tick {tick}");
+            assert_eq!(text_of(&vars, "closing"), "", "tick {tick}");
         }
         let vars = Dnds::bag(&state, last, Lang::Zh);
         assert!(
-            text(&vars, "omega").starts_with("dN/dS 0."),
+            text_of(&vars, "omega").starts_with("dN/dS 0."),
             "{:?}",
-            text(&vars, "omega")
+            text_of(&vars, "omega")
         );
-        assert!(text(&vars, "naive_line").contains("2.00"));
-    }
-
-    #[test]
-    fn every_tick_has_a_line_and_a_note() {
-        for index in 0..EXAMPLES.len() {
-            let state = State::at(index);
-            for tick in 0..state.trace.timeline_len() {
-                for lang in [Lang::Zh, Lang::En] {
-                    assert!(
-                        !state.narration(tick, lang).trim().is_empty(),
-                        "narration {tick} in {lang:?}"
-                    );
-                    let vars = Dnds::vars(&state, tick, lang);
-                    let note = scene_script::part(
-                        DIR,
-                        Dnds::stage(&state.trace, tick).expect("a stage"),
-                        "note",
-                    );
-                    assert!(
-                        !copy::say(DIR, note, lang, &vars).trim().is_empty(),
-                        "note {tick} in {lang:?}"
-                    );
-                }
-            }
-        }
+        assert!(text_of(&vars, "naive_line").contains("2.00"));
     }
 
     #[test]
     fn the_closing_line_waits_for_the_report() {
         let state = State::at(0);
         let last = state.trace.timeline_len() - 1;
-        let closing = text(&Dnds::bag(&state, last, Lang::Zh), "closing");
+        let closing = text_of(&Dnds::bag(&state, last, Lang::Zh), "closing");
         assert!(closing.contains("按位点算"), "{closing}");
     }
 
@@ -637,14 +608,14 @@ mod tests {
     fn the_two_pairs_say_different_things_at_the_end() {
         let one = {
             let state = State::at(0);
-            text(
+            text_of(
                 &Dnds::bag(&state, state.trace.timeline_len() - 1, Lang::Zh),
                 "closing",
             )
         };
         let two = {
             let state = State::at(1);
-            text(
+            text_of(
                 &Dnds::bag(&state, state.trace.timeline_len() - 1, Lang::Zh),
                 "closing",
             )

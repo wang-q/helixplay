@@ -401,69 +401,44 @@ fn thousandths(value: i32) -> f64 {
 mod tests {
     use super::*;
 
-    use helixplay_core::hwe::EXAMPLES;
+    use crate::figure_check::{number_of, rows_of, text_of, vars_at, word_of};
 
     use crate::scene::{Driver, Phase};
 
-    fn vars_at(state: &State, tick: usize) -> Vars {
-        Hwe::vars(state, tick, Lang::Zh)
-    }
-
-    fn records(vars: &Vars, name: &str) -> Vec<Record> {
-        match vars.get(name) {
-            Some(Var::Records(rows)) => rows.clone(),
-            _ => panic!("the bag has no `{name}`"),
-        }
-    }
-
-    fn number(record: &Record, key: &str) -> f64 {
-        match record.get(key) {
-            Some(Var::Num(value)) => *value,
-            _ => panic!("record has no `{key}`"),
-        }
-    }
-
-    fn word(record: &Record, key: &str) -> String {
-        match record.get(key) {
-            Some(Var::Word(value)) => value.clone(),
-            _ => panic!("record has no `{key}`"),
-        }
-    }
-
-    fn text(record: &Record, key: &str) -> String {
-        match record.get(key) {
-            Some(Var::Text(value)) => value.clone(),
-            _ => panic!("record has no `{key}`"),
-        }
+    /// The shell's claims: every tick lands in a stage the file has a line
+    /// for, and the drawing compiles.
+    #[test]
+    fn the_shell_holds() {
+        crate::figure_check::audit::<Hwe>();
     }
 
     #[test]
     fn the_counts_wait_for_their_row() {
         let state = State::at(0);
         let before = vars_at(&state, 1);
-        assert!(records(&before, "cells").is_empty());
+        assert!(rows_of(&before, "cells").is_empty());
 
         let first = vars_at(&state, 2);
-        let cells = records(&first, "cells");
+        let cells = rows_of(&first, "cells");
         assert_eq!(cells.len(), GENOTYPES);
-        assert_eq!(number(&cells[0], "value"), 72.0);
-        assert_eq!(number(&cells[HETERO], "value"), 96.0);
+        assert_eq!(number_of(&cells[0], "value"), 72.0);
+        assert_eq!(number_of(&cells[HETERO], "value"), 96.0);
 
         let all = vars_at(&state, 4);
-        let cells = records(&all, "cells");
+        let cells = rows_of(&all, "cells");
         assert_eq!(cells.len(), GENOTYPES * 3);
-        assert_eq!(number(&cells[6], "value"), 90.0);
-        assert_eq!(number(&cells[8], "value"), 50.0);
+        assert_eq!(number_of(&cells[6], "value"), 90.0);
+        assert_eq!(number_of(&cells[8], "value"), 50.0);
     }
 
     #[test]
     fn the_expectation_arrives_once_and_serves_every_row() {
         let state = State::at(0);
-        assert!(records(&vars_at(&state, 0), "wants").is_empty());
-        let wants = records(&vars_at(&state, 1), "wants");
+        assert!(rows_of(&vars_at(&state, 0), "wants").is_empty());
+        let wants = rows_of(&vars_at(&state, 1), "wants");
         assert_eq!(wants.len(), 3);
         for row in &wants {
-            assert_eq!(number(row, "value"), 96.0);
+            assert_eq!(number_of(row, "value"), 96.0);
         }
     }
 
@@ -471,45 +446,45 @@ mod tests {
     fn the_deficits_arrive_one_row_at_a_time() {
         let state = State::at(0);
         let first = vars_at(&state, 2);
-        let gaps = records(&first, "gaps");
+        let gaps = rows_of(&first, "gaps");
         assert_eq!(gaps.len(), 1);
-        assert_eq!(number(&gaps[0], "value"), 0.0);
+        assert_eq!(number_of(&gaps[0], "value"), 0.0);
         // A row exactly on the line is not a finding, so it keeps the table's
         // ink; the second row's half is what turns warm.
         let warm = ink::hex(theme::WARM);
-        assert_ne!(word(&gaps[0], "ink"), warm);
+        assert_ne!(word_of(&gaps[0], "ink"), warm);
 
-        let third = records(&vars_at(&state, 4), "gaps");
+        let third = rows_of(&vars_at(&state, 4), "gaps");
         assert_eq!(third.len(), 3);
-        assert_eq!(number(&third[1], "value"), 0.5);
-        assert_eq!(number(&third[2], "value"), 0.375);
-        assert_eq!(word(&third[1], "ink"), warm);
+        assert_eq!(number_of(&third[1], "value"), 0.5);
+        assert_eq!(number_of(&third[2], "value"), 0.375);
+        assert_eq!(word_of(&third[1], "ink"), warm);
     }
 
     #[test]
     fn the_split_panel_opens_one_part_at_a_time() {
         let state = State::at(0);
-        assert!(records(&vars_at(&state, 4), "parts_open").is_empty());
-        let one = records(&vars_at(&state, 5), "parts_open");
+        assert!(rows_of(&vars_at(&state, 4), "parts_open").is_empty());
+        let one = rows_of(&vars_at(&state, 5), "parts_open");
         assert_eq!(one.len(), 1);
-        assert!(text(&one[0], "head").contains("0.900"));
-        let two = records(&vars_at(&state, 6), "parts_open");
+        assert!(text_of(&one[0], "head").contains("0.900"));
+        let two = rows_of(&vars_at(&state, 6), "parts_open");
         assert_eq!(two.len(), 2);
-        assert!(text(&two[1], "head").contains("0.300"));
+        assert!(text_of(&two[1], "head").contains("0.300"));
 
-        let cells = records(&vars_at(&state, 6), "part_cells");
+        let cells = rows_of(&vars_at(&state, 6), "part_cells");
         assert_eq!(cells.len(), GENOTYPES * 2);
-        assert_eq!(number(&cells[1], "value"), 18.0);
-        assert_eq!(number(&cells[4], "value"), 42.0);
+        assert_eq!(number_of(&cells[1], "value"), 18.0);
+        assert_eq!(number_of(&cells[4], "value"), 42.0);
     }
 
     #[test]
     fn the_rail_is_there_from_the_first_tick_of_a_dataset_that_has_one() {
         let merged = State::at(0);
         for tick in [0, 2, 7] {
-            assert_eq!(records(&vars_at(&merged, tick), "split").len(), 1);
+            assert_eq!(rows_of(&vars_at(&merged, tick), "split").len(), 1);
         }
-        assert!(records(&vars_at(&State::at(1), 0), "split").is_empty());
+        assert!(rows_of(&vars_at(&State::at(1), 0), "split").is_empty());
     }
 
     #[test]
@@ -543,13 +518,13 @@ mod tests {
     #[test]
     fn a_row_with_its_own_frequency_gets_its_own_expectation() {
         let excess = State::at(1);
-        let wants = records(&vars_at(&excess, 1), "wants");
-        assert_eq!(number(&wants[0], "value"), 96.0);
+        let wants = rows_of(&vars_at(&excess, 1), "wants");
+        assert_eq!(number_of(&wants[0], "value"), 96.0);
         // Everyone heterozygous puts p at 0.5, so this row expects 100 - and its
         // deficit has to be read against that, not against the 96 above.
-        assert_eq!(number(&wants[2], "value"), 100.0);
-        let gaps = records(&vars_at(&excess, 4), "gaps");
-        assert_eq!(number(&gaps[2], "value"), -1.0);
+        assert_eq!(number_of(&wants[2], "value"), 100.0);
+        let gaps = rows_of(&vars_at(&excess, 4), "gaps");
+        assert_eq!(number_of(&gaps[2], "value"), -1.0);
     }
 
     #[test]
@@ -557,8 +532,8 @@ mod tests {
         let excess = State::at(1);
         let last = excess.timeline_len() - 1;
         let vars = vars_at(&excess, last);
-        assert!(records(&vars, "split").is_empty());
-        assert!(records(&vars, "parts_open").is_empty());
+        assert!(rows_of(&vars, "split").is_empty());
+        assert!(rows_of(&vars, "parts_open").is_empty());
         assert_eq!(text_of(&vars, "strip"), "");
         assert!(text_of(&vars, "note").contains("方向"));
     }
@@ -622,30 +597,5 @@ mod tests {
         assert_eq!(state.phase(2), Phase::Ratio);
         assert_eq!(state.phase(5), Phase::Classify);
         assert_eq!(state.phase(state.timeline_len() - 1), Phase::Test);
-    }
-
-    /// Every tick of every specimen compiles in both languages: a `$copy:` or
-    /// `$say:` name the file does not carry is a build error, not a blank line
-    /// someone notices a week later.
-    #[test]
-    fn every_tick_of_both_specimens_compiles() {
-        for (index, _) in EXAMPLES.iter().enumerate() {
-            let state = State::at(index);
-            for tick in 0..state.timeline_len() {
-                for lang in [Lang::Zh, Lang::En] {
-                    let vars = Hwe::vars(&state, tick, lang);
-                    let figure = scene_figure::compile(DIR, &vars);
-                    assert!(!figure.items.is_empty(), "tick {tick} has no marks");
-                }
-            }
-        }
-    }
-
-    fn text_of(vars: &Vars, name: &str) -> String {
-        match vars.get(name) {
-            Some(Var::Text(value)) => value.clone(),
-            Some(other) => panic!("`{name}` is not a line: {other:?}"),
-            None => panic!("the bag has no `{name}`"),
-        }
     }
 }

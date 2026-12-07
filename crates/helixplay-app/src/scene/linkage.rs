@@ -413,17 +413,19 @@ fn fill(story: &Story<Linkage>, tick: usize, lang: Lang, vars: &mut Vars) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use crate::figure_check::text_of;
+
     use helixplay_core::linkage::EXAMPLES;
 
     use crate::scene::Driver;
     use crate::scene_reel::Still;
 
-    /// A line the bag holds, as the figure would print it.
-    fn text(vars: &Vars, name: &str) -> String {
-        match vars.get(name) {
-            Some(Var::Text(text)) | Some(Var::Word(text)) => text.clone(),
-            other => panic!("`{name}` is {other:?}, not a line"),
-        }
+    /// The shell's claims: every tick lands in a stage the file has a line
+    /// for, and the drawing compiles.
+    #[test]
+    fn the_shell_holds() {
+        crate::figure_check::audit::<Linkage>();
     }
 
     /// The derivation's lines, in reading order.
@@ -471,37 +473,10 @@ mod tests {
     }
 
     #[test]
-    fn every_tick_has_a_line_a_note_and_a_narration() {
-        for (index, example) in EXAMPLES.iter().enumerate() {
-            let state = State::at(index);
-            for tick in 0..state.trace.timeline_len() {
-                for lang in [Lang::Zh, Lang::En] {
-                    assert!(
-                        !state.narration(tick, lang).trim().is_empty(),
-                        "{}: narration {tick} in {lang:?}",
-                        example.id
-                    );
-                    let vars = Linkage::bag(&state, tick, lang);
-                    assert!(
-                        !text(&vars, "strip").trim().is_empty(),
-                        "{}: strip {tick} in {lang:?}",
-                        example.id
-                    );
-                    assert!(
-                        !text(&vars, "note").trim().is_empty(),
-                        "{}: note {tick} in {lang:?}",
-                        example.id
-                    );
-                }
-            }
-        }
-    }
-
-    #[test]
     fn the_closing_line_carries_both_answers() {
         let state = State::at(0);
         let last = state.trace.timeline_len() - 1;
-        let closing = text(&Linkage::bag(&state, last, Lang::Zh), "closing");
+        let closing = text_of(&Linkage::bag(&state, last, Lang::Zh), "closing");
         assert!(closing.contains("0.600"), "{closing}");
         assert!(closing.contains("0.420"), "{closing}");
         assert!(closing.contains("3.57"), "{closing}");
@@ -551,7 +526,7 @@ mod tests {
         // 0.600 would be a lie here - the sum is wrong, not impossible.
         let state = State::at(1);
         let last = state.trace.timeline_len() - 1;
-        let closing = text(&Linkage::bag(&state, last, Lang::Zh), "closing");
+        let closing = text_of(&Linkage::bag(&state, last, Lang::Zh), "closing");
         assert!(!closing.contains("不可能"), "{closing}");
         assert!(closing.contains("0.180"), "{closing}");
         let line = &steps(&Linkage::bag(&state, 7, Lang::Zh))[2];

@@ -301,6 +301,21 @@ mod tests {
     use crate::Demo;
     use crate::cli::Options;
 
+    /// The shell's claims: every tick lands in a stage the file has a line
+    /// for, and the drawing compiles.
+    #[test]
+    fn the_shell_holds() {
+        crate::figure_check::audit::<Frames>();
+    }
+
+    /// One list of words for the whole timeline: the pool is read by position,
+    /// so a run whose length leaked into the drawing would shift every label
+    /// after it onto the wrong mark.
+    #[test]
+    fn the_pool_is_the_same_on_every_tick() {
+        crate::figure_check::same_pool::<Frames>();
+    }
+
     fn demo(scene: &str, example: &str) -> Demo {
         Demo::new(&Options {
             scene: Some(scene.to_owned()),

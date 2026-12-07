@@ -9,34 +9,35 @@
 
 **十九屏的图与文案现在都在文件里**：十八张 `figure.hxs`（`microbe` 与 `spectrum` 共用一张）、
 十九份 `copy.{zh,en}.txt`；其中十六屏是 `Model` + 胶片（`paint` 一行不用写），`evalue` /
-`spectrum` 仍是 `Driver`。`change` 这一轮从"手画 `Still`"收成 `Model` + `figure.hxs`（§199 一）：
+`spectrum` 仍是 `Driver`。`change` 上一轮从"手画 `Still`"收成 `Model` + `figure.hxs`（§199 一）：
 版面的 `let`、每一格的三种墨、梯形箭头与托盘都在文件里，Rust 只剩成交价与回溯的算数。
 
-**这一轮把"一句话里怎么排一个列表""样例问句由谁念"这类规矩从 Rust 挪进资产**（2026-12-07 夜）：
-- 列表的分隔符进文案：`copy::chain` / `chain_of` 走 `<stem>.first` / `<stem>.next` 两副模板，六屏
-  改用它（`change` 的 `coins` / `options`、`blosum` 的 `missed`、`digest` 的 `taken` / `points`、
-  `profile` 的 `takes`、`phred` 的 `vote`、`dnds` 的 `route`）。`.rest` 统一成 `.next`（同义不许
-  两名），`blosum` 的英文收尾句不再印中文顿号。
-- 样例问句由外壳读：`Model::vars` 见到 `question.<id>` 就放进 `$question`，十屏各自那三行删掉
-  （`change` 只有一句 `question`，照旧自己念）。
-- 一张袋子：`stats` / `narration` 也走 `Model::vars`（以前只跑 `facts`），统计行与旁白因此能引用
-  问句；`hwe` 的 `stats` 也跟着短了。
-- `digest` 的判语句按阶段名取（`caption.<stage>`），Rust 里那张四选一的表删掉；收尾句前的三个
-  空格也挪进文案行（`nar.done` 行首）。
-- `copy::sentence` 收走 `scene_script::sentence`（"缺键报在文件名上"只写一次）；`blosum` 的
-  `-inf` 与 `change` 的 `—` 不再由 Rust 兜底，少一条"文案改了这里不知道"的岔路。
-- 胶片不再有手画图元：`Still::rect` / `ring` / `line` / `arrow` / `text` 全删——十九屏的图都在
-  文件里，`Still::of(compile(…))` 是唯一入口（`scene_reel.rs` 471 行剩 384）。
+**这一轮把"一屏欠外壳的断言"收成一套检查**（2026-12-07 深夜，§200）：`figure_check` 从
+"记号不出页"扩成四个入口 —— `audit::<X>()`（样例 id 与名字、每一拍的阶段名、`say.<阶段>`
+每一段都念得出字、旁白非空、"声明了面板就得有行"、整条时间轴编译）、`same_pool` /
+`pinned_pool`（文字池）、`marks_on_the_page`，外加九个探针（`vars_at` / `rows_of` /
+`number_of` / `word_of` / `text_of` / `first_text` / `stills_of` / `rects_of` / `labels_of`）。
+十六屏各加一条 `the_shell_holds`，九屏那几段"每一句都能渲染""每拍都有旁白"的抄写删掉；
+测试 669 → 682，净减约一百二十行。
 
-**验收**：十九屏各出一份 `--stills`，与改动前同一批**逐字节相同**；`change` 与上一轮基线比 562
-个元素一个不差，唯一差别是一格填充 `#989e78` → `#989f78`（`mix` 在文件里算，一档一通道）。
+**顺手把画面里的两个标点搬进文案**：`dnds` 的 `->`（`arrow:`，仍跟着"正在读的密码子"出现，
+走 `Var::Texts` 的零项）与 `edit` 每列对上时格下的那道竖线（`bar:`）；`dnds` 里两处
+`copy::lookup(...).expect(...)` 也换成 `copy::sentence`。两屏 `--stills` 与前一版逐字节相同。
 
-**语言这一轮补一条**：`pick` 取出的名字掐掉两臂的空白，`fill=pick( … )@0.45` 不再报"不认识字符
-@"（§199 二）。上一轮的 `format=bits` 与 `count` / `item` / `sort` / `tally` / `score` 仍在，
-十一种印法见 `HELIXSVG.md` §2.5。
+**两条判据被这次检查纠正**：
+- 文字池的长度**不是**全屏规矩：列表随走出来是零项（§190），池按最长的 still 算、`play` 把
+  多出来的槽隐藏。能钉的只有"同一 specimen 的每一拍是同一张清单"（`edit` 两个样例 102 / 93，
+  全屏一个数就不成立），以及屏自己知道的确切条数（`fst` 69）。
+- 面板可以自己建表（`magic` 的 `stat.<行>.early|late`），所以"`say.<阶段>` 声明面板"只要求
+  "声明了就得有行"，不要求反向。
 
-**判据一次比一次紧**：内容进文件，算数留在那一屏；"图算不了"只该意味着"编译器也说不出"（§173）。
-位置、印法、混色、整列的问法都是这么进语言的（§175–§199），这一轮进的是"列表怎么粘成一行"。
+**验收**：这一轮只动测试与 `figure_check`（`#[cfg(test)]`），生产代码与资产一字未动，画面
+因此不变、无需重拍；三闸全绿（app 682、core 574）。字体子集重跑后无 diff。
+
+**上一轮（同一夜早些时候）把列表分隔符、样例问句、一张袋子挪进了文案**：`copy::chain` /
+`chain_of` 走 `<stem>.first` / `.next`（六屏）、`Model::vars` 收 `question.<id>`（十屏）、
+`stats` 与旁白读同一袋、`digest` 判语句按 `caption.<stage>` 取、`copy::sentence` 统一缺键
+报错、`Still` 删掉五个手画方法；语言补了 `pick` 两臂 trim。
 
 **还剩什么**：三十二屏仍走 `Driver` 那一代（`sketch` / `dispersion` / `net` / `taxonomy` 都在
 里面）。`evalue` / `spectrum` 留在 `Driver` 是有意的：`Model::SCENE` 是常量，而 `spectrum` 一个

@@ -470,42 +470,19 @@ fn worst_change(example: &Example, query: usize) -> Option<usize> {
 mod tests {
     use super::*;
 
+    use crate::figure_check::{number_of, rows_of, vars_at, word_of};
+
     use bevy::prelude::Vec2;
     use helixplay_core::profile::EXAMPLES;
 
     use crate::figure_check;
     use crate::scene::Driver;
-    use crate::scene_reel::Still;
 
-    fn vars_at(state: &State, tick: usize) -> Vars {
-        Profile::vars(state, tick, Lang::Zh)
-    }
-
-    fn records(vars: &Vars, name: &str) -> Vec<Record> {
-        match vars.get(name) {
-            Some(Var::Records(rows)) => rows.clone(),
-            _ => panic!("the bag has no `{name}`"),
-        }
-    }
-
-    fn number(record: &Record, key: &str) -> f64 {
-        match record.get(key) {
-            Some(Var::Num(value)) => *value,
-            _ => panic!("record has no `{key}`"),
-        }
-    }
-
-    fn word(record: &Record, key: &str) -> String {
-        match record.get(key) {
-            Some(Var::Word(value)) | Some(Var::Text(value)) => value.clone(),
-            _ => panic!("record has no `{key}`"),
-        }
-    }
-
-    fn stills(state: &State) -> Vec<Still> {
-        (0..state.trace.timeline_len())
-            .map(|tick| Still::of(scene_figure::compile(DIR, &vars_at(state, tick))))
-            .collect()
+    /// The shell's claims: every tick lands in a stage the file has a line
+    /// for, and the drawing compiles.
+    #[test]
+    fn the_shell_holds() {
+        crate::figure_check::audit::<Profile>();
     }
 
     /// The card reads the column just built, then the one just scored, and at
@@ -576,13 +553,13 @@ mod tests {
         assert_eq!(row_of(&rows(13), 'W'), Some(3));
         // Tick 13 is column 13 being built.
         let vars = vars_at(&state, 13);
-        let marks = records(&vars, "marks");
+        let marks = rows_of(&vars, "marks");
         assert_eq!(marks.len(), QUERIES);
         let at = |query: usize| {
             marks
                 .iter()
-                .find(|mark| number(mark, "query") == query as f64)
-                .map_or(-1.0, |mark| number(mark, "row"))
+                .find(|mark| number_of(mark, "query") == query as f64)
+                .map_or(-1.0, |mark| number_of(mark, "row"))
         };
         // `P13→A` is the one that changed this column, so it marks the row the
         // column never held; `W14→A` still reads `P` here and marks the first.
@@ -598,18 +575,18 @@ mod tests {
         let state = State::at(0);
         // Column 13 (`PPPP`) never saw `A`, and both queries ask for it.
         let vars = vars_at(&state, 13);
-        let card = records(&vars, "card");
+        let card = rows_of(&vars, "card");
         assert_eq!(
-            word(&card[0], "price_ink"),
+            word_of(&card[0], "price_ink"),
             ink::hex(theme::TEXT),
             "a held residue is ordinary text"
         );
         let pays = card
             .iter()
-            .find(|record| number(record, "votes") == 0.0)
+            .find(|record| number_of(record, "votes") == 0.0)
             .expect("a column of four identical residues has a row with no votes");
-        assert_eq!(word(pays, "price_ink"), ink::hex(theme::MISS));
-        assert!(number(pays, "price") < 0.0);
+        assert_eq!(word_of(pays, "price_ink"), ink::hex(theme::MISS));
+        assert!(number_of(pays, "price") < 0.0);
     }
 
     /// The cursor band rides the column being read, and is not drawn at the
@@ -617,14 +594,14 @@ mod tests {
     #[test]
     fn the_band_rides_the_column_being_read() {
         let state = State::at(0);
-        assert!(records(&vars_at(&state, 0), "cursor").is_empty());
+        assert!(rows_of(&vars_at(&state, 0), "cursor").is_empty());
         let vars = vars_at(&state, 5);
-        let cursor = records(&vars, "cursor");
+        let cursor = rows_of(&vars, "cursor");
         assert_eq!(cursor.len(), 1);
-        assert_eq!(number(&cursor[0], "column"), 4.0);
-        assert_eq!(number(&vars, "n"), 5.0);
+        assert_eq!(number_of(&cursor[0], "column"), 4.0);
+        assert_eq!(number_of(&vars, "n"), 5.0);
         let last = state.trace.timeline_len() - 1;
-        assert!(records(&vars_at(&state, last), "cursor").is_empty());
+        assert!(rows_of(&vars_at(&state, last), "cursor").is_empty());
     }
 
     /// The statistics panel: how far the walk got, and where each query stands.
@@ -663,7 +640,11 @@ mod tests {
         let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
         for index in 0..EXAMPLES.len() {
             let state = State::at(index);
-            figure_check::marks_on_the_page(&stills(&state), &frame, 1.0);
+            figure_check::marks_on_the_page(
+                &crate::figure_check::stills_of(&state),
+                &frame,
+                1.0,
+            );
         }
     }
 
@@ -691,29 +672,6 @@ mod tests {
                 lines.iter().any(|y| (y - baseline).abs() < 0.01),
                 "no line on the {name} baseline: {lines:?}"
             );
-        }
-    }
-
-    /// Every tick of every specimen compiles, in both languages: the file is the
-    /// drawing, so a missing name is a panic rather than a gap on screen.
-    #[test]
-    fn every_tick_of_every_specimen_compiles() {
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
-        for index in 0..EXAMPLES.len() {
-            let state = State::at(index);
-            for tick in 0..state.trace.timeline_len() {
-                for lang in [Lang::Zh, Lang::En] {
-                    let vars = Profile::vars(&state, tick, lang);
-                    let figure = scene_figure::compile(DIR, &vars);
-                    assert!(!figure.items.is_empty(), "{index} tick {tick}");
-                    let still = Still::of(figure);
-                    figure_check::marks_on_the_page(
-                        std::slice::from_ref(&still),
-                        &frame,
-                        1.0,
-                    );
-                }
-            }
         }
     }
 }

@@ -17,6 +17,9 @@ name: Edit distance
 subtitle: Edit distance · unit costs
 tagline: Insert, delete and replace cost 1; the corner is the distance
 
+# The one mark the figure names: the rule under a column that matched.
+bar: |
+
 opening: Insert, delete and substitute cost one each: what is the fewest? The cells hold that number
 
 # How a sentence names a cell: `D` for distance, the row and the column bracketed.

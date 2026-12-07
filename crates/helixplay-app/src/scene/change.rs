@@ -325,6 +325,13 @@ mod tests {
     use crate::scene::{Demo, Driver};
     use crate::scene_reel::Still;
 
+    /// The shell's claims: every tick lands in a stage the file has a line
+    /// for, and the drawing compiles.
+    #[test]
+    fn the_shell_holds() {
+        crate::figure_check::audit::<Change>();
+    }
+
     fn demo(example: Option<&str>) -> Demo {
         Demo::new(&Options {
             scene: Some("change".to_owned()),

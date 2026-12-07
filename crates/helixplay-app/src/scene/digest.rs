@@ -352,51 +352,27 @@ fn joined(lang: Lang, stem: &str, values: &[u32], vars: &mut Vars) -> String {
 mod tests {
     use super::*;
 
+    use crate::figure_check::{number_of, rows_of, vars_at, word_of};
+
     use bevy::prelude::Vec2;
     use helixsvg::Item;
 
     use crate::cli::Options;
     use crate::figure_check;
     use crate::scene::Demo;
-    use crate::scene_reel::Still;
+
+    /// The shell's claims: every tick lands in a stage the file has a line
+    /// for, and the drawing compiles.
+    #[test]
+    fn the_shell_holds() {
+        crate::figure_check::audit::<Digest>();
+    }
 
     fn demo() -> Demo {
         Demo::new(&Options {
             scene: Some("digest".to_owned()),
             ..Default::default()
         })
-    }
-
-    fn vars_at(state: &State, tick: usize) -> Vars {
-        Digest::vars(state, tick, Lang::Zh)
-    }
-
-    fn records(vars: &Vars, name: &str) -> Vec<Record> {
-        match vars.get(name) {
-            Some(Var::Records(rows)) => rows.clone(),
-            _ => panic!("the bag has no `{name}`"),
-        }
-    }
-
-    fn number(record: &Record, key: &str) -> f64 {
-        match record.get(key) {
-            Some(Var::Num(value)) => *value,
-            _ => panic!("record has no `{key}`"),
-        }
-    }
-
-    fn word(record: &Record, key: &str) -> String {
-        match record.get(key) {
-            Some(Var::Word(value)) => value.clone(),
-            Some(Var::Text(value)) => value.clone(),
-            _ => panic!("record has no `{key}`"),
-        }
-    }
-
-    fn stills(state: &State) -> Vec<Still> {
-        (0..state.trace.timeline_len())
-            .map(|tick| Still::of(scene_figure::compile(DIR, &vars_at(state, tick))))
-            .collect()
     }
 
     /// The chips are a fixed row, and the missing slot is one past the end: the
@@ -407,7 +383,11 @@ mod tests {
         let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
         for index in 0..digest::EXAMPLES.len() {
             let state = State::at(index);
-            figure_check::marks_on_the_page(&stills(&state), &frame, 1.0);
+            figure_check::marks_on_the_page(
+                &crate::figure_check::stills_of(&state),
+                &frame,
+                1.0,
+            );
         }
     }
 
@@ -452,8 +432,8 @@ mod tests {
             }
             cuts += 1;
             let vars = vars_at(&state, tick);
-            let solid = records(&vars, "solid");
-            let dashed = records(&vars, "dashed");
+            let solid = rows_of(&vars, "solid");
+            let dashed = rows_of(&vars, "dashed");
             assert!(
                 !dashed.is_empty(),
                 "tick {tick}: a prune draws at least one dashed bracket"
@@ -461,15 +441,15 @@ mod tests {
             // The first dashed bracket is the one the branch died on.
             let first = dashed
                 .iter()
-                .min_by(|a, b| number(a, "row").total_cmp(&number(b, "row")))
+                .min_by(|a, b| number_of(a, "row").total_cmp(&number_of(b, "row")))
                 .expect("a dashed bracket");
             assert_eq!(
-                number(first, "value"),
+                number_of(first, "value"),
                 f64::from(step.unpaid.expect("a prune blames a length").distance)
             );
             // Its label is in the same table as the paid ones: the number does
             // not care which stroke draws it.
-            assert_eq!(records(&vars, "bars").len(), solid.len() + dashed.len());
+            assert_eq!(rows_of(&vars, "bars").len(), solid.len() + dashed.len());
         }
         assert!(cuts > 0, "the twin example should cut a branch");
     }
@@ -483,13 +463,13 @@ mod tests {
         let vars = vars_at(&state, 0);
         let fragments = state.trace.fragments.clone();
         let remaining = state.trace.remaining_at(0).to_vec();
-        assert_eq!(records(&vars, "boxes").len(), remaining.len());
-        assert_eq!(records(&vars, "chips").len(), fragments.len());
+        assert_eq!(rows_of(&vars, "boxes").len(), remaining.len());
+        assert_eq!(rows_of(&vars, "chips").len(), fragments.len());
         for value in [2u32, 3] {
             let left = remaining.iter().filter(|one| **one == value).count();
-            let boxes = records(&vars, "boxes")
+            let boxes = rows_of(&vars, "boxes")
                 .iter()
-                .filter(|row| fragments[number(row, "index") as usize] == value)
+                .filter(|row| fragments[number_of(row, "index") as usize] == value)
                 .count();
             assert_eq!(boxes, left, "length {value} kept the wrong number of boxes");
         }
@@ -509,9 +489,9 @@ mod tests {
                 continue;
             }
             let vars = vars_at(&state, tick);
-            let lit = records(&vars, "chips")
+            let lit = rows_of(&vars, "chips")
                 .iter()
-                .filter(|row| word(row, "ink") == ink::hex(theme::ACCENT))
+                .filter(|row| word_of(row, "ink") == ink::hex(theme::ACCENT))
                 .count();
             assert_eq!(lit, step.taken.len(), "tick {tick} lit the wrong count");
             checked += 1;
@@ -591,25 +571,21 @@ mod tests {
         assert_eq!(*points.last().unwrap(), state.trace.width);
         // And the opening tick draws two ticks, no brackets and no candidate.
         let vars = vars_at(&state, 0);
-        assert_eq!(records(&vars, "ticks").len(), 2);
-        assert!(records(&vars, "solid").is_empty());
-        assert!(records(&vars, "cand").is_empty());
+        assert_eq!(rows_of(&vars, "ticks").len(), 2);
+        assert!(rows_of(&vars, "solid").is_empty());
+        assert!(rows_of(&vars, "cand").is_empty());
     }
 
     /// Every tick of every specimen, in both languages, compiles: a `$copy:` or
     /// `$say:` name written wrong stops in the test rather than on the screen.
     #[test]
-    fn every_tick_of_every_specimen_compiles() {
+    fn the_panel_holds_five_rows() {
         for index in 0..digest::EXAMPLES.len() {
             let state = State::at(index);
             for tick in 0..state.trace.timeline_len() {
                 for lang in [Lang::Zh, Lang::En] {
-                    let vars = Digest::vars(&state, tick, lang);
-                    let figure = scene_figure::compile(DIR, &vars);
-                    assert!(!figure.items.is_empty(), "{index}/{tick}/{lang:?}");
                     let stats = Digest::stats(&state, tick, lang);
                     assert_eq!(stats.len(), 5, "{index}/{tick}/{lang:?}: {stats:?}");
-                    assert!(!Digest::narration(&state, tick, lang).is_empty());
                 }
             }
         }

@@ -352,24 +352,25 @@ fn part(
 mod tests {
     use super::*;
 
+    use crate::figure_check::{first_text, text_of};
+
     use crate::scene::Driver;
     use crate::scene_phase::Phase;
     use helixplay_core::lambda::EXAMPLES;
 
-    /// The one entry of a run of texts, or the empty string when it is empty.
-    fn first_text(vars: &Vars, name: &str) -> String {
-        match vars.get(name) {
-            Some(Var::Texts(items)) => items.first().cloned().unwrap_or_default(),
-            other => panic!("`{name}` is {other:?}, not a run of lines"),
-        }
+    /// The shell's claims: every tick lands in a stage the file has a line
+    /// for, and the drawing compiles.
+    #[test]
+    fn the_shell_holds() {
+        crate::figure_check::audit::<Lambda>();
     }
 
-    /// A text the bag holds, as the figure would print it.
-    fn text(vars: &Vars, name: &str) -> String {
-        match vars.get(name) {
-            Some(Var::Text(text)) | Some(Var::Word(text)) => text.clone(),
-            other => panic!("`{name}` is {other:?}, not a line"),
-        }
+    /// One list of words for the whole timeline: the pool is read by position,
+    /// so a run whose length leaked into the drawing would shift every label
+    /// after it onto the wrong mark.
+    #[test]
+    fn the_pool_is_the_same_on_every_tick() {
+        crate::figure_check::same_pool::<Lambda>();
     }
 
     #[test]
@@ -383,43 +384,6 @@ mod tests {
         // Sixteen cells later the sum is exactly minus a half.
         assert_eq!(state.trace.step(16).running, -0.5);
         assert_eq!(state.trace.step(17).cell, None);
-    }
-
-    #[test]
-    fn every_tick_has_a_line_a_note_and_a_narration() {
-        for (index, example) in EXAMPLES.iter().enumerate() {
-            let state = State::at(index);
-            for tick in 0..state.trace.timeline_len() {
-                for lang in [Lang::Zh, Lang::En] {
-                    let vars = Lambda::vars(&state, tick, lang);
-                    assert!(
-                        !state.narration(tick, lang).trim().is_empty(),
-                        "{}: narration {tick} in {lang:?}",
-                        example.id
-                    );
-                    for part in ["read", "strip", "note"] {
-                        let line = match vars.get("say") {
-                            Some(Var::Record(row)) => match row.get(part) {
-                                Some(Var::Text(line)) => line.clone(),
-                                other => panic!("say.{part} is {other:?}"),
-                            },
-                            other => panic!("no say record: {other:?}"),
-                        };
-                        assert!(
-                            !line.trim().is_empty(),
-                            "{}: {part} {tick} in {lang:?}",
-                            example.id
-                        );
-                    }
-                    assert!(
-                        !text(&vars, "closing").trim().is_empty()
-                            == (tick + 1 == state.timeline_len()),
-                        "{}: closing {tick} in {lang:?}",
-                        example.id
-                    );
-                }
-            }
-        }
     }
 
     #[test]
@@ -446,15 +410,32 @@ mod tests {
         assert!(lines[3].contains("1.0986"), "{:?}", lines[3]);
     }
 
+    /// The closing line is the last tick's: every earlier tick leaves the slot
+    /// blank, which is a zero-wide run rather than a hidden one.
+    #[test]
+    fn the_closing_line_arrives_last() {
+        let state = State::at(0);
+        let last = state.timeline_len() - 1;
+        for tick in 0..last {
+            let vars = Lambda::bag(&state, tick, Lang::Zh);
+            assert!(
+                text_of(&vars, "closing").trim().is_empty(),
+                "a closing line at {tick}"
+            );
+        }
+        let vars = Lambda::bag(&state, last, Lang::Zh);
+        assert!(!text_of(&vars, "closing").trim().is_empty());
+    }
+
     #[test]
     fn the_closing_line_names_the_root() {
         let plain = State::at(0);
         let last = plain.timeline_len() - 1;
-        let closing = text(&Lambda::bag(&plain, last, Lang::Zh), "closing");
+        let closing = text_of(&Lambda::bag(&plain, last, Lang::Zh), "closing");
         assert!(closing.contains("ln 3 / 1 = 1.0986"), "{closing}");
         let doubled = State::at(1);
         let last = doubled.timeline_len() - 1;
-        let closing = text(&Lambda::bag(&doubled, last, Lang::Zh), "closing");
+        let closing = text_of(&Lambda::bag(&doubled, last, Lang::Zh), "closing");
         assert!(closing.contains("ln 3 / 2 = 0.5493"), "{closing}");
     }
 
@@ -463,7 +444,7 @@ mod tests {
         let state = State::at(2);
         let last = state.timeline_len() - 1;
         let vars = Lambda::vars(&state, last, Lang::Zh);
-        let closing = text(&vars, "closing");
+        let closing = text_of(&vars, "closing");
         assert!(closing.contains("0.5"), "{closing}");
         assert!(!closing.contains("ln 3"), "{closing}");
         // The reading under the plot has to say so as well, not print a stale
@@ -476,7 +457,7 @@ mod tests {
             other => panic!("no say record: {other:?}"),
         };
         assert_eq!(read, "没有正根");
-        assert!(text(&vars, "bracket").is_empty());
+        assert!(text_of(&vars, "bracket").is_empty());
     }
 
     #[test]

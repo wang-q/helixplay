@@ -240,11 +240,21 @@ fn locus_row(locus: fst::Locus, row: usize, walked: bool, ink: &'static str) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use crate::figure_check::rects_of;
+
     use helixplay_core::fst::EXAMPLES;
 
     use crate::scene::{Driver, Phase};
     use crate::scene_reel::Still;
     use crate::scene_script;
+
+    /// The shell's claims: every tick lands in a stage the file has a line
+    /// for, and the drawing compiles.
+    #[test]
+    fn the_shell_holds() {
+        crate::figure_check::audit::<Fst>();
+    }
 
     /// One part of a stage's line, the way the shell reads it.
     fn part(stage: Stage, name: &str) -> &'static str {
@@ -263,24 +273,10 @@ mod tests {
         painted(&key, state, state.trace.timeline_len() - 1, lang)
     }
 
-    /// Every rectangle in a still, as `(left, bottom, right, top)`.
-    fn rects(still: &Still) -> Vec<(f32, f32, f32, f32)> {
-        still
-            .items
-            .iter()
-            .filter_map(|item| match item {
-                helixsvg::Item::Rect { min, max, .. } => {
-                    Some((min.x, min.y, max.x, max.y))
-                }
-                _ => None,
-            })
-            .collect()
-    }
-
     /// The two columns of bars: everything ten pixels tall. The cursor band is
     /// a row high, so it is not in here.
     fn bars(still: &Still) -> Vec<(f32, f32, f32, f32)> {
-        rects(still)
+        rects_of(still)
             .into_iter()
             .filter(|r| (r.3 - r.1 - 10.0).abs() < 1e-3)
             .collect()
@@ -436,7 +432,7 @@ mod tests {
         let band = |tick: usize| {
             let still = Fst::still(&state, tick, Lang::Zh);
             let width = page.width() + 26.0;
-            rects(&still)
+            rects_of(&still)
                 .into_iter()
                 .find(|r| (r.2 - r.0 - width).abs() < 1e-2)
         };
@@ -549,34 +545,6 @@ mod tests {
     }
 
     #[test]
-    fn every_tick_has_a_line_and_a_note() {
-        for (index, example) in EXAMPLES.iter().enumerate() {
-            let state = State::at(index);
-            for tick in 0..state.trace.timeline_len() {
-                for lang in [Lang::Zh, Lang::En] {
-                    assert!(
-                        !state.narration(tick, lang).trim().is_empty(),
-                        "{}: narration {tick} in {lang:?}",
-                        example.id
-                    );
-                    let stage = state.trace.stage(tick);
-                    for (label, name) in
-                        [("strip", "strip"), ("note", "note"), ("card head", "card")]
-                    {
-                        assert!(
-                            !painted(part(stage, name), &state, tick, lang)
-                                .trim()
-                                .is_empty(),
-                            "{}: {label} {tick} in {lang:?}",
-                            example.id
-                        );
-                    }
-                }
-            }
-        }
-    }
-
-    #[test]
     fn the_closing_line_waits_for_the_report() {
         let state = State::at(0);
         let last = state.trace.timeline_len() - 1;
@@ -599,75 +567,6 @@ mod tests {
         assert_ne!(first, second);
         assert!(second.contains("各自固定"), "{second}");
         assert!(second.contains("平均差 1.0"), "{second}");
-    }
-
-    /// Every sentence this screen can say, on every tick, in both languages.
-    ///
-    /// This is a coverage test, not a spelling test: a template with a hole the
-    /// scene never fills panics in `copy::say`, and a stage with no key at all
-    /// panics in the same place. Both are the failure a golden dump would only
-    /// show as a blank line.
-    #[test]
-    fn every_sentence_renders_on_every_tick() {
-        for (index, example) in EXAMPLES.iter().enumerate() {
-            let state = State::at(index);
-            for tick in 0..state.trace.timeline_len() {
-                for lang in [Lang::Zh, Lang::En] {
-                    assert!(!state.narration(tick, lang).trim().is_empty());
-                    assert_eq!(state.stats(tick, lang).len(), 4);
-                    let stage = state.trace.stage(tick);
-                    let lines = [
-                        painted(part(stage, "strip"), &state, tick, lang),
-                        painted(part(stage, "note"), &state, tick, lang),
-                        painted(part(stage, "card"), &state, tick, lang),
-                    ];
-                    assert!(
-                        lines.iter().all(|line| !line.trim().is_empty()),
-                        "{}: a blank line at {tick} in {lang:?}",
-                        example.id
-                    );
-                    assert!(
-                        !example.id.is_empty(),
-                        "the specimen keeps its id at {tick}"
-                    );
-                }
-            }
-            for lang in [Lang::Zh, Lang::En] {
-                assert!(!closing(&state, lang).trim().is_empty());
-            }
-        }
-    }
-
-    /// Every key a stage's script names is a line the copy file has, in both
-    /// languages.
-    ///
-    /// A typo in `say.<stage>` is not a compile error and not a visible one
-    /// either: only that stage's sentence goes missing, and only when a reader
-    /// gets there. Walking the tables here is the cheap half of the check; the
-    /// other half is `copy::problems`, which compares the two files' keys.
-    #[test]
-    fn every_part_a_stage_names_is_a_line_the_file_has() {
-        for stage in [Stage::Ask, Stage::Walk, Stage::Sum, Stage::Report] {
-            for name in ["card", "strip", "note", "nar"] {
-                let key = part(stage, name);
-                for lang in [Lang::Zh, Lang::En] {
-                    assert!(
-                        copy::lookup(DIR, key, lang).is_some(),
-                        "say.{}: `{name}={key}` is not in {lang:?}",
-                        stage.key()
-                    );
-                }
-            }
-            let rows = part(stage, "stat");
-            assert!(
-                !copy::items(DIR, rows).is_empty(),
-                "{}: {rows}",
-                stage.key()
-            );
-            // The phase table names this stage too, with a word the HUD knows
-            // (`copy::phase` panics on a stage it cannot place).
-            copy::phase(DIR, stage.key());
-        }
     }
 
     /// Every specimen asks its question in both languages.
@@ -745,26 +644,14 @@ mod tests {
         assert_eq!(end[3], "Gst 0.14");
     }
 
+    /// The text pool is indexed by position: label n of one tick has to be the
+    /// same statement as label n of the next. A run whose length leaked into
+    /// the drawing (a list that grows) would shift every label after it,
+    /// silently, onto the wrong words. Like the page check above, this is the
+    /// template's rule, so `figure_check` owns it.
     #[test]
     fn every_tick_compiles_to_the_same_run_of_words() {
-        // The text pool is indexed by position: label n of one tick has to be
-        // the same statement as label n of the next. A run whose length leaked
-        // into the drawing (a list that grows) would shift every label after
-        // it, silently, onto the wrong words. Like the page check above, this
-        // is the template's rule, so `figure_check` owns it.
-        for index in 0..EXAMPLES.len() {
-            let state = State::at(index);
-            let stills: Vec<Still> = (0..state.trace.timeline_len())
-                .flat_map(|tick| {
-                    [Lang::Zh, Lang::En].map(|lang| Fst::still(&state, tick, lang))
-                })
-                .collect();
-            assert_eq!(
-                crate::figure_check::slot_count(&stills),
-                69,
-                "the file's own count of text statements"
-            );
-        }
+        crate::figure_check::pinned_pool::<Fst>(69);
     }
 
     #[test]

@@ -546,27 +546,18 @@ fn closing_line(
 mod tests {
     use super::*;
 
+    use crate::figure_check::{number_of, rows_of, vars_at};
+
     use bevy::prelude::Vec2;
     use helixplay_core::blosum::EXAMPLES;
 
     use crate::scene::{Driver, Phase};
 
-    fn vars_at(state: &State, tick: usize) -> Vars {
-        Blosum::vars(state, tick, Lang::Zh)
-    }
-
-    fn records(vars: &Vars, name: &str) -> Vec<Record> {
-        match vars.get(name) {
-            Some(Var::Records(rows)) => rows.clone(),
-            _ => panic!("the bag has no `{name}`"),
-        }
-    }
-
-    fn number(record: &Record, key: &str) -> f64 {
-        match record.get(key) {
-            Some(Var::Num(value)) => *value,
-            _ => panic!("record has no `{key}`"),
-        }
+    /// The shell's claims: every tick lands in a stage the file has a line
+    /// for, and the drawing compiles.
+    #[test]
+    fn the_shell_holds() {
+        crate::figure_check::audit::<Blosum>();
     }
 
     /// The grid holds counts, then shares, then scores — one table at a time,
@@ -578,21 +569,21 @@ mod tests {
         let columns = state.example().columns();
 
         let counting = vars_at(&state, 1);
-        assert_eq!(records(&counting, "values_count").len(), SIDE * SIDE);
-        assert!(records(&counting, "values_share").is_empty());
-        assert!(records(&counting, "values_score").is_empty());
+        assert_eq!(rows_of(&counting, "values_count").len(), SIDE * SIDE);
+        assert!(rows_of(&counting, "values_share").is_empty());
+        assert!(rows_of(&counting, "values_score").is_empty());
 
         let sharing = vars_at(&state, columns + 1);
-        assert_eq!(records(&sharing, "values_share").len(), SIDE * SIDE);
-        assert!(records(&sharing, "values_count").is_empty());
-        for row in records(&sharing, "values_share") {
-            let share = number(&row, "value");
+        assert_eq!(rows_of(&sharing, "values_share").len(), SIDE * SIDE);
+        assert!(rows_of(&sharing, "values_count").is_empty());
+        for row in rows_of(&sharing, "values_share") {
+            let share = number_of(&row, "value");
             assert!((0.0..=1.0).contains(&share), "{share}");
         }
 
         let scoring = vars_at(&state, columns + 2);
-        assert_eq!(records(&scoring, "values_score").len(), SIDE * SIDE);
-        assert!(records(&scoring, "values_share").is_empty());
+        assert_eq!(rows_of(&scoring, "values_score").len(), SIDE * SIDE);
+        assert!(rows_of(&scoring, "values_share").is_empty());
     }
 
     /// A pair nobody counted gets a word, not a zero: `+0.0` would read as
@@ -601,10 +592,10 @@ mod tests {
     fn a_pair_nobody_counted_shows_a_word_not_a_zero() {
         let state = State::at(1);
         let last = vars_at(&state, state.trace.timeline_len() - 1);
-        let missing = records(&last, "values_missing");
+        let missing = rows_of(&last, "values_missing");
         assert!(!missing.is_empty(), "the copies block never counts I-E");
         // Sixteen cells, each either scored or marked: never neither.
-        let scored = records(&last, "values_score").len();
+        let scored = rows_of(&last, "values_score").len();
         assert_eq!(scored + missing.len(), SIDE * SIDE);
         match last.get("absent") {
             Some(Var::Text(word)) => assert_eq!(word, "-inf"),

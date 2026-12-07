@@ -967,9 +967,11 @@ votes=… | note=… | belief=… | result=…`），**没写的槽位就是这�
 - **图全在文件里的屏，`paint` 是框架的，不是场景的。** `Model` 里声明
   `const FIGURE: Option<(&str, ViewMarker)>` 就等于说"这一屏的每个记号、每个字都来自
   `assets/scenes/<目录>/figure.hxs`"，默认 `paint` 逐拍编译、整条挂上胶片（`fst` 是第一个，
-  实现段因此没有一行绘制代码）。同一件事还有两条**检查**归模板（`app/src/figure_check.rs`，
-  只在测试里编译）：记号不许出页、文字槽位每一拍同一张清单——因为这两条是"图"的规矩，
-  每屏都欠它一遍，抄到场景测试里只会各抄一遍（`LESSONS.md` §151）。
+  实现段因此没有一行绘制代码）。同一件事还有一整套**检查**归外壳（`app/src/figure_check.rs`，
+  只在测试里编译）：`audit` 查样例名、阶段名、剧本行、旁白、统计与整条时间轴的编译，
+  `marks_on_the_page` 查记号不出页，`same_pool` / `pinned_pool` 查文字池——因为这些都是
+  "图"的规矩，每屏都欠它一遍，抄到场景测试里只会各抄一遍、各写得略有出入（`LESSONS.md`
+  §151、§200）。探针（`vars_at` / `rows_of` / `number_of` / `text_of` / `rects_of` …）同处。
   搬的时候**别把 `Gizmos` 带进去**：及时模式每帧重画，正是"一拍一张"的反面，零散线要变成
   `Item::Line`，箭头用 `style.arrow = Arrow::End`。
   两屏两种来路：画在 Rust 里的（`change`）手写 `Still`；图已经在 `assets/scenes/<dir>/figure.hxs`

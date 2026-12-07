@@ -14,6 +14,7 @@ handout.3: 一个密码子有两处差异时，先发生哪一处无法确定；
 legend: 红字＝两个序列不同 · 框＝正在读
 first: 物种一
 second: 物种二
+arrow: ->
 sites_head: 位点
 changes_head: 变化
 row_syn: 同义

@@ -364,17 +364,27 @@ fn part(story: &Story<Ld>, tick: usize, name: &str, lang: Lang, vars: &Vars) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use crate::figure_check::text_of;
+
     use helixplay_core::ld::EXAMPLES;
 
     use crate::scene::Driver;
     use crate::scene_reel::Still;
 
-    /// A line the bag holds, as the figure would print it.
-    fn text(vars: &Vars, name: &str) -> String {
-        match vars.get(name) {
-            Some(Var::Text(text)) | Some(Var::Word(text)) => text.clone(),
-            other => panic!("`{name}` is {other:?}, not a line"),
-        }
+    /// The shell's claims: every tick lands in a stage the file has a line
+    /// for, and the drawing compiles.
+    #[test]
+    fn the_shell_holds() {
+        crate::figure_check::audit::<Ld>();
+    }
+
+    /// One list of words for the whole timeline: the pool is read by position,
+    /// so a run whose length leaked into the drawing would shift every label
+    /// after it onto the wrong mark.
+    #[test]
+    fn the_pool_is_the_same_on_every_tick() {
+        crate::figure_check::same_pool::<Ld>();
     }
 
     /// The four cells' lines, in reading order.
@@ -407,22 +417,28 @@ mod tests {
     #[test]
     fn the_edges_wait_for_their_own_act() {
         let state = State::at(2);
-        assert_eq!(text(&Ld::bag(&state, 1, Lang::Zh), "edge_a"), "");
-        assert_eq!(text(&Ld::bag(&state, 2, Lang::Zh), "edge_a"), "p_A 0.600");
-        assert_eq!(text(&Ld::bag(&state, 2, Lang::Zh), "edge_b"), "p_B 0.300");
+        assert_eq!(text_of(&Ld::bag(&state, 1, Lang::Zh), "edge_a"), "");
+        assert_eq!(
+            text_of(&Ld::bag(&state, 2, Lang::Zh), "edge_a"),
+            "p_A 0.600"
+        );
+        assert_eq!(
+            text_of(&Ld::bag(&state, 2, Lang::Zh), "edge_b"),
+            "p_B 0.300"
+        );
     }
 
     #[test]
     fn the_residual_waits_for_the_subtraction() {
         let state = State::at(2);
-        assert_eq!(text(&Ld::bag(&state, 2, Lang::Zh), "worked"), "");
-        assert_eq!(text(&Ld::bag(&state, 2, Lang::Zh), "residual_text"), "");
+        assert_eq!(text_of(&Ld::bag(&state, 2, Lang::Zh), "worked"), "");
+        assert_eq!(text_of(&Ld::bag(&state, 2, Lang::Zh), "residual_text"), "");
         assert_eq!(
-            text(&Ld::bag(&state, 3, Lang::Zh), "worked"),
+            text_of(&Ld::bag(&state, 3, Lang::Zh), "worked"),
             "= 0.000 - 0.180"
         );
         assert_eq!(
-            text(&Ld::bag(&state, 3, Lang::Zh), "residual_text"),
+            text_of(&Ld::bag(&state, 3, Lang::Zh), "residual_text"),
             "D = -0.180"
         );
     }
@@ -430,8 +446,11 @@ mod tests {
     #[test]
     fn the_ratio_waits_for_the_division() {
         let state = State::at(2);
-        assert_eq!(text(&Ld::bag(&state, 3, Lang::Zh), "ratio_text"), "");
-        assert_eq!(text(&Ld::bag(&state, 4, Lang::Zh), "ratio_text"), "0.643");
+        assert_eq!(text_of(&Ld::bag(&state, 3, Lang::Zh), "ratio_text"), "");
+        assert_eq!(
+            text_of(&Ld::bag(&state, 4, Lang::Zh), "ratio_text"),
+            "0.643"
+        );
     }
 
     /// §51/§52: nothing computed later may be on screen earlier.
@@ -443,19 +462,27 @@ mod tests {
                 let vars = Ld::bag(&state, tick, Lang::Zh);
                 if !state.trace.ratio_shown(tick) {
                     assert_eq!(
-                        text(&vars, "ratio_text"),
+                        text_of(&vars, "ratio_text"),
                         "",
                         "example {index} tick {tick}"
                     );
-                    assert_eq!(text(&vars, "strip"), "", "example {index} tick {tick}");
+                    assert_eq!(
+                        text_of(&vars, "strip"),
+                        "",
+                        "example {index} tick {tick}"
+                    );
                 }
                 if !state.trace.ceiling_shown(tick) {
                     assert_eq!(
-                        text(&vars, "ceiling_text"),
+                        text_of(&vars, "ceiling_text"),
                         "",
                         "example {index} tick {tick}"
                     );
-                    assert_eq!(text(&vars, "note"), "", "example {index} tick {tick}");
+                    assert_eq!(
+                        text_of(&vars, "note"),
+                        "",
+                        "example {index} tick {tick}"
+                    );
                 }
             }
         }
@@ -464,7 +491,7 @@ mod tests {
     #[test]
     fn the_third_table_says_it_is_full_not_average() {
         let state = State::at(2);
-        let note = text(&Ld::bag(&state, 5, Lang::Zh), "note");
+        let note = text_of(&Ld::bag(&state, 5, Lang::Zh), "note");
         assert!(note.contains("满格"), "{note}");
         let last = state.trace.timeline_len() - 1;
         let report = state.narration(last, Lang::Zh);
@@ -474,9 +501,9 @@ mod tests {
     /// The empty-cell count is part of the claim, so it has to match the table.
     #[test]
     fn the_note_counts_the_empty_cells_it_has() {
-        let block = text(&Ld::bag(&State::at(0), 5, Lang::Zh), "note");
+        let block = text_of(&Ld::bag(&State::at(0), 5, Lang::Zh), "note");
         assert!(block.contains("2 格是空的"), "{block}");
-        let capped = text(&Ld::bag(&State::at(2), 5, Lang::Zh), "note");
+        let capped = text_of(&Ld::bag(&State::at(2), 5, Lang::Zh), "note");
         assert!(capped.contains("AB 一格是空的"), "{capped}");
         for example in EXAMPLES {
             if example.at_ceiling() {
@@ -492,16 +519,28 @@ mod tests {
     #[test]
     fn the_block_lands_on_the_ceiling_too() {
         let state = State::at(0);
-        assert_eq!(text(&Ld::bag(&state, 4, Lang::Zh), "ratio_text"), "1.000");
-        assert_eq!(text(&Ld::bag(&state, 5, Lang::Zh), "ceiling_text"), "1.000");
+        assert_eq!(
+            text_of(&Ld::bag(&state, 4, Lang::Zh), "ratio_text"),
+            "1.000"
+        );
+        assert_eq!(
+            text_of(&Ld::bag(&state, 5, Lang::Zh), "ceiling_text"),
+            "1.000"
+        );
         assert!(state.example().at_ceiling());
     }
 
     #[test]
     fn the_independent_table_is_not_at_its_ceiling() {
         let state = State::at(1);
-        assert_eq!(text(&Ld::bag(&state, 4, Lang::Zh), "ratio_text"), "0.000");
-        assert_eq!(text(&Ld::bag(&state, 5, Lang::Zh), "ceiling_text"), "1.000");
+        assert_eq!(
+            text_of(&Ld::bag(&state, 4, Lang::Zh), "ratio_text"),
+            "0.000"
+        );
+        assert_eq!(
+            text_of(&Ld::bag(&state, 5, Lang::Zh), "ceiling_text"),
+            "1.000"
+        );
         assert!(!state.example().at_ceiling());
     }
 
@@ -510,9 +549,9 @@ mod tests {
         for index in 0..EXAMPLES.len() {
             let state = State::at(index);
             let vars = Ld::bag(&state, 4, Lang::Zh);
-            let line = text(&vars, "strip");
+            let line = text_of(&vars, "strip");
             assert!(
-                line.ends_with(&text(&vars, "ratio_text")),
+                line.ends_with(&text_of(&vars, "ratio_text")),
                 "example {index}: {line}"
             );
         }
@@ -521,11 +560,11 @@ mod tests {
     #[test]
     fn every_line_is_empty_until_its_stage() {
         let state = State::at(0);
-        assert_eq!(text(&Ld::bag(&state, 0, Lang::Zh), "note"), "");
-        assert_eq!(text(&Ld::bag(&state, 0, Lang::Zh), "closing"), "");
+        assert_eq!(text_of(&Ld::bag(&state, 0, Lang::Zh), "note"), "");
+        assert_eq!(text_of(&Ld::bag(&state, 0, Lang::Zh), "closing"), "");
         let last = state.trace.timeline_len() - 1;
-        assert_eq!(text(&Ld::bag(&state, last - 1, Lang::Zh), "closing"), "");
-        assert!(!text(&Ld::bag(&state, last, Lang::Zh), "closing").is_empty());
+        assert_eq!(text_of(&Ld::bag(&state, last - 1, Lang::Zh), "closing"), "");
+        assert!(!text_of(&Ld::bag(&state, last, Lang::Zh), "closing").is_empty());
     }
 
     /// Every tick says something and has four rows in the panel. The ending's

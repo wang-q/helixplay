@@ -14,6 +14,7 @@ handout.3: When a codon differs at two sites, which changed first is unknown: co
 legend: red = the two differ · box = being read
 first: first
 second: second
+arrow: ->
 sites_head: sites
 changes_head: changes
 row_syn: syn

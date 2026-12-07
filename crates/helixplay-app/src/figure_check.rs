@@ -1,26 +1,138 @@
 //! What every figure screen owes its page, checked once.
 //!
 //! A screen whose drawing is `assets/scenes/<dir>/figure.hxs` does not write
-//! its own drawing code, so it should not write its own page checks either.
-//! Two invariants belong to the renderer rather than to the screen:
+//! its own drawing code, so it should not write its own checks either. Three
+//! things belong to the shell rather than to the screen:
 //!
-//! - **every mark sits on the page it was given.** A figure places itself with
-//!   `let`, from the slots the template handed it; one wrong `let` puts a row on
-//!   the footer line, and that is the same mistake in every screen.
-//! - **the text slots are the same list on every tick.** The reel's pool is
-//!   indexed by position (`scene_reel::Slot`), so label *n* of one tick has to be
-//!   the same statement as label *n* of the next. A run whose length leaks into
-//!   the drawing shifts every label after it, silently, onto the wrong words.
+//! - **every mark sits on the page it was given** ([`marks_on_the_page`]). A
+//!   figure places itself with `let`, from the slots the template handed it; one
+//!   wrong `let` puts a row on the footer line, and that is the same mistake in
+//!   every screen.
+//! - **the words are in the files** ([`audit`]): every tick lands in a stage the
+//!   copy file has a line for, every part of that line is a sentence, and the
+//!   drawing compiles on every tick of every specimen.
+//! - **the text pool is a list, read by position** ([`stills_of`]). A screen
+//!   whose drawing has a fixed number of runs says so ([`pinned_pool`]); one
+//!   whose list arrives with the walk only claims the list is the same on every
+//!   tick of a specimen ([`same_pool`]).
 //!
 //! What stays in a scene's own test module is its arithmetic: a bar ending where
 //! its frequency says, a card showing the row under the cursor. Those are the
 //! screen's claims, not the template's.
 
 use bevy::math::Vec2;
-use helixsvg::{Item, P};
+use helixsvg::{Figure, Item, P, Record, Var, Vars};
 
+use crate::copy;
 use crate::layout::Frame;
+use crate::loc::Lang;
+use crate::scene::Driver;
 use crate::scene_reel::Still;
+use crate::scene_script;
+use crate::scene_story::{Model, Story};
+
+/// Everything the shell can say about a screen without knowing which one it is.
+///
+/// A screen made of files makes four claims that hold whatever it draws: every
+/// specimen has an id the command line can name and a caption in both
+/// languages, every tick lands in a stage its copy file has a line for, every
+/// part of that line is a sentence the file holds, and the drawing compiles on
+/// every tick of every specimen. Each of those is the template's rule, not the
+/// screen's, so each screen was writing them out again with its own fixture and
+/// its own wording — and the last one only where someone remembered.
+///
+/// The length of the text pool is **not** here, because it is not one rule: a
+/// list that has not arrived yet is zero runs (§190), so a still that is
+/// shorter than its neighbours is the design, and the pool is as long as the
+/// longest one. A screen that does keep a fixed number of runs pins it itself
+/// ([`slot_count`]), which is a claim about that screen's drawing.
+///
+/// What a screen still checks itself is what only it can: how many rows its
+/// statistics panel has, which sentence the last tick says, where a bar ends.
+pub fn audit<M: Model>() {
+    let examples = M::examples();
+    assert!(
+        !examples.is_empty(),
+        "a screen with files offers a specimen"
+    );
+    let mut ids: Vec<&str> = Vec::new();
+    for example in examples {
+        let id = M::id(example);
+        assert!(!id.is_empty(), "a specimen needs an id for `--example`");
+        assert!(!ids.contains(&id), "two specimens answer to `{id}`");
+        ids.push(id);
+    }
+
+    let dir = M::ASSETS.expect("a screen of files names its directory");
+    for index in 0..examples.len() {
+        let story = Story::<M>::at(index);
+        let id = M::id(story.example());
+        let len = story.timeline_len();
+        assert!(len > 0, "{id} has no ticks");
+        for lang in [Lang::Zh, Lang::En] {
+            // The caption under the heading is the specimen's name. A screen
+            // with one specimen and nothing to choose (`magic`) leaves it empty
+            // on purpose — the caption then shows the scene's own name — so a
+            // name is owed only by a screen that offers a choice.
+            if examples.len() > 1 {
+                assert!(
+                    !M::name(story.example(), lang).trim().is_empty(),
+                    "{id} has no name in {lang:?}"
+                );
+            }
+        }
+        for tick in 0..len {
+            let stage = M::stage(&story.trace, tick)
+                .unwrap_or_else(|| panic!("{id}: tick {tick} has no stage"));
+            // The counter reads this every frame; a stage the file does not
+            // fold into a phase is a stage the screen added and did not finish.
+            story.phase(tick);
+            for lang in [Lang::Zh, Lang::En] {
+                let parts = copy::fields(dir, &format!("say.{stage}"));
+                assert!(!parts.is_empty(), "{id}: `say.{stage}` names no part");
+                let vars = M::vars(&story, tick, lang);
+                for (part, key) in parts {
+                    assert!(
+                        !part.is_empty(),
+                        "{id}: a part of `say.{stage}` has no name"
+                    );
+                    // A part the line names is a line that is said: not a key
+                    // the file forgot, and not a sentence whose holes are all
+                    // empty on this tick.
+                    assert!(
+                        !copy::say(dir, key, lang, &vars).trim().is_empty(),
+                        "{id}: `say.{stage}` says `{part}={key}` and it is blank at {tick} in {lang:?}"
+                    );
+                }
+                assert!(
+                    !story.narration(tick, lang).trim().is_empty(),
+                    "{id}: no narration at {tick} in {lang:?}"
+                );
+                // A stage that declares a panel has one; a screen that keys its
+                // rows some other way (`magic` reads its own table) is not
+                // bound by the declaration, but no row may print blank.
+                let rows = story.stats(tick, lang);
+                if scene_script::optional(dir, stage, "stat").is_some() {
+                    assert!(
+                        !rows.is_empty(),
+                        "{id}: `say.{stage}` declares a panel and prints none at {tick}"
+                    );
+                }
+                assert!(
+                    rows.iter().all(|row| !row.trim().is_empty()),
+                    "{id}: a blank statistics row at {tick} in {lang:?}: {rows:?}"
+                );
+                // The drawing itself: every sentence the stage names renders,
+                // and no number is missing from the bag.
+                let still = M::still(&story, tick, lang);
+                assert!(
+                    !still.items.is_empty() || !still.labels.is_empty(),
+                    "{id}: a blank page at {tick}"
+                );
+            }
+        }
+    }
+}
 
 /// Every mark of every still inside `frame`'s safe area, give or take `slack`.
 ///
@@ -92,6 +204,141 @@ fn outside_by(center: &P, r: f32, min: Vec2, max: Vec2, slack: f32, tick: usize)
     let far = P::new(center.x + r, center.y + r);
     inside(corner, min, max, slack, tick);
     inside(far, min, max, slack, tick);
+}
+
+/// One tick's whole bag, the way a test reads it: the page's slots, the copy
+/// table, the stage's line, and the facts — in the language the copy files are
+/// keyed in.
+///
+/// A test that has to look at what the screen handed the drawing starts here
+/// rather than at the screen's own `vars`: the same call every screen was
+/// making, one per test module, with the same language every time.
+pub fn vars_at<M: Model>(story: &Story<M>, tick: usize) -> Vars {
+    M::vars(story, tick, Lang::Zh)
+}
+
+/// The record run the bag holds under `name` — a column of cells, rows, marks.
+pub fn rows_of(vars: &Vars, name: &str) -> Vec<Record> {
+    match vars.get(name) {
+        Some(Var::Records(rows)) => rows.clone(),
+        other => panic!("`{name}` is {other:?}, not a run of records"),
+    }
+}
+
+/// One record's field, as a number.
+pub fn number_of(record: &Record, key: &str) -> f64 {
+    match record.get(key) {
+        Some(Var::Num(value)) => *value,
+        other => panic!("`{key}` is {other:?}, not a number"),
+    }
+}
+
+/// One record's field, as a line: a `Word` and a `Text` read the same here,
+/// because a test asks what the screen said, not which arm it took.
+pub fn word_of(record: &Record, key: &str) -> String {
+    match record.get(key) {
+        Some(Var::Word(text) | Var::Text(text)) => text.clone(),
+        other => panic!("`{key}` is {other:?}, not a line"),
+    }
+}
+
+/// A line the bag holds, as the figure would print it.
+pub fn text_of(vars: &Vars, name: &str) -> String {
+    match vars.get(name) {
+        Some(Var::Text(text) | Var::Word(text)) => text.clone(),
+        other => panic!("`{name}` is {other:?}, not a line"),
+    }
+}
+
+/// The first line of a run of lines the bag holds (`Var::Texts`).
+pub fn first_text(vars: &Vars, name: &str) -> String {
+    match vars.get(name) {
+        Some(Var::Texts(items)) => items.first().cloned().unwrap_or_default(),
+        other => panic!("`{name}` is {other:?}, not a run of lines"),
+    }
+}
+
+/// Every still of a specimen's timeline, in the order the reel holds them.
+pub fn stills_of<M: Model>(story: &Story<M>) -> Vec<Still> {
+    (0..story.timeline_len())
+        .map(|tick| M::still(story, tick, Lang::Zh))
+        .collect()
+}
+
+/// Every rectangle in a still, as `(left, bottom, right, top)`.
+pub fn rects_of(still: &Still) -> Vec<(f32, f32, f32, f32)> {
+    still
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Rect { min, max, .. } => Some((min.x, min.y, max.x, max.y)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Every text run of a still, in the order the file draws them.
+pub fn labels_of(still: &Still) -> Vec<String> {
+    still
+        .labels
+        .iter()
+        .map(|label| label.text.clone())
+        .collect()
+}
+
+/// Every text run of a compiled figure, in the order the file draws them —
+/// the same list [`labels_of`] gives once the still has taken them apart.
+pub fn texts_in(figure: &Figure) -> Vec<&str> {
+    figure
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Text { text, .. } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// A screen whose drawing carries the same list of text runs on every tick.
+///
+/// The pool is as long as the longest still ([`slot_count`]), so a list that
+/// grows as the walk goes shifts every label after it, silently, onto the wrong
+/// marks. That is worth writing down where it holds — and it holds per
+/// specimen, because opening another specimen mounts another reel.
+///
+/// A screen that also knows the number pins it ([`pinned_pool`]); one whose two
+/// specimens draw different lengths of list (`edit` counts a residue pair per
+/// word) only claims the constancy.
+pub fn same_pool<M: Model>() {
+    for index in 0..M::examples().len() {
+        let story = Story::<M>::at(index);
+        let stills: Vec<Still> = (0..story.timeline_len())
+            .flat_map(|tick| {
+                [Lang::Zh, Lang::En].map(|lang| M::still(&story, tick, lang))
+            })
+            .collect();
+        slot_count(&stills);
+    }
+}
+
+/// The same, with the length the screen says its drawing has.
+pub fn pinned_pool<M: Model>(slots: usize) {
+    same_pool::<M>();
+    for index in 0..M::examples().len() {
+        let story = Story::<M>::at(index);
+        let stills: Vec<Still> = (0..story.timeline_len())
+            .flat_map(|tick| {
+                [Lang::Zh, Lang::En].map(|lang| M::still(&story, tick, lang))
+            })
+            .collect();
+        let count = slot_count(&stills);
+        assert_eq!(
+            slots,
+            count,
+            "{}: the drawing is {slots} text runs, not {count}",
+            M::id(story.example())
+        );
+    }
 }
 
 /// How many text runs every still carries — the length of the reel's pool.

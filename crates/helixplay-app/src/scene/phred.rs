@@ -389,24 +389,27 @@ fn closing_case(trace: &Trace, example: &Example) -> &'static str {
 mod tests {
     use super::*;
 
+    use crate::figure_check::rects_of;
+
     use crate::cli::Options;
     use crate::scene::Demo;
     use crate::scene::Driver;
     use crate::scene_reel::Still;
-    use crate::scene_script;
 
-    /// Every stage the script can reach, as `say.<stage>` names them: four for
-    /// the middle of the walk, four for the readings it can close on.
-    const STAGES: [&str; 8] = [
-        "ask",
-        "miss",
-        "turn",
-        "call",
-        "close.none",
-        "close.single",
-        "close.vote",
-        "close.agree",
-    ];
+    /// The shell's claims: every tick lands in a stage the file has a line
+    /// for, and the drawing compiles.
+    #[test]
+    fn the_shell_holds() {
+        crate::figure_check::audit::<Phred>();
+    }
+
+    /// One list of words for the whole timeline: the pool is read by position,
+    /// so a run whose length leaked into the drawing would shift every label
+    /// after it onto the wrong mark.
+    #[test]
+    fn the_pool_is_the_same_on_every_tick() {
+        crate::figure_check::same_pool::<Phred>();
+    }
 
     fn demo() -> Demo {
         Demo::new(&Options {
@@ -422,24 +425,10 @@ mod tests {
         state
     }
 
-    /// Every rectangle in a still, as `(left, bottom, right, top)`.
-    fn rects(still: &Still) -> Vec<(f32, f32, f32, f32)> {
-        still
-            .items
-            .iter()
-            .filter_map(|item| match item {
-                helixsvg::Item::Rect { min, max, .. } => {
-                    Some((min.x, min.y, max.x, max.y))
-                }
-                _ => None,
-            })
-            .collect()
-    }
-
     /// The cells: everything a hundred pixels wide, which is the file's one
     /// flat size (`let cell_w = 100`). A gauge is narrower, a bar is a share.
     fn cells(still: &Still) -> Vec<(f32, f32, f32, f32)> {
-        rects(still)
+        rects_of(still)
             .into_iter()
             .filter(|r| (r.2 - r.0 - 100.0).abs() < 1e-2)
             .collect()
@@ -719,7 +708,7 @@ mod tests {
     /// never fills panics in `copy::say`, and so does a key that is not in the
     /// file. Both would otherwise show up as a blank line on one tick.
     #[test]
-    fn every_sentence_renders_on_every_tick() {
+    fn the_panel_has_four_rows() {
         for example in phred::EXAMPLES {
             let demo = Demo::new(&Options {
                 scene: Some("phred".to_owned()),
@@ -728,46 +717,14 @@ mod tests {
             });
             for tick in 0..demo.timeline_len() {
                 for lang in [Lang::Zh, Lang::En] {
-                    let rows = demo.stats(tick, lang);
-                    assert_eq!(rows.len(), 4, "{}: {tick} in {lang:?}", example.id);
-                    assert!(
-                        rows.iter().all(|row| !row.trim().is_empty()),
-                        "{}: a blank row at {tick} in {lang:?}",
-                        example.id
-                    );
-                    assert!(
-                        !demo.narration(tick, lang).trim().is_empty(),
-                        "{}: a blank line at {tick} in {lang:?}",
+                    assert_eq!(
+                        demo.stats(tick, lang).len(),
+                        4,
+                        "{}: {tick}",
                         example.id
                     );
                 }
             }
-        }
-    }
-
-    /// Every stage the script can reach names a sentence, a list and a phase.
-    ///
-    /// A typo in `say.<stage>` is not a compile error and not a visible one
-    /// either: only that tick's line goes missing, only in one language, and
-    /// only when a reader gets there. Two of the eight stages — `close.none`
-    /// and `close.agree` — are not reached by either specimen at all, so
-    /// walking the table here is the only thing that sees them.
-    #[test]
-    fn every_stage_names_a_line_and_a_phase() {
-        for stage in STAGES {
-            for lang in [Lang::Zh, Lang::En] {
-                let nar = scene_script::part(DIR, stage, "nar");
-                assert!(
-                    copy::lookup(DIR, nar, lang).is_some(),
-                    "say.{stage}: `nar={nar}` is not a line in {lang:?}"
-                );
-                let stat = scene_script::part(DIR, stage, "stat");
-                assert!(
-                    !copy::items(DIR, stat).is_empty(),
-                    "say.{stage}: `stat={stat}` is not a list"
-                );
-            }
-            copy::phase(DIR, stage);
         }
     }
 

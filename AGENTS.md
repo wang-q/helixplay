@@ -116,10 +116,17 @@
   `ink.answer.<读法>`。阶段与读法不是一回事（同一阶段里票可以一致也可以分歧），所以是两张表。
   **整张图都在文件里的屏，不写 `paint`**（`fst`，2026-12-06）：`const FIGURE:
   Option<(&'static str, ViewMarker)> = Some((目录, 标记))` 一声明，默认 `paint` 就逐拍编译、
-  整条挂上胶片，场景里没有一行绘制代码；`fn vars` 交这一拍的袋子即可。**页面的两条检查
-  写在模板里，不抄进场景测试**：`figure_check::marks_on_the_page(&stills, &frame, slack)`
-  （记号不出页；`slack` 只给故意越界的游标带）与 `figure_check::slot_count(&stills)`（文字
-  槽位每一拍是同一张清单）。场景自己的测试只留它自己的算数（柱子长度、卡片跟光标）。
+  整条挂上胶片，场景里没有一行绘制代码；`fn vars` 交这一拍的袋子即可。**外壳的检查
+  写在模板里，不抄进场景测试**（2026-12-07 夜）：
+  - `figure_check::audit::<X>()` —— 样例 id 与名字、每一拍有阶段名、`say.<阶段>` 的每一段
+    都念得出字、旁白非空、面板声明与行数不打架、整条时间轴编译得出来；
+  - `figure_check::marks_on_the_page(&stills, &frame, slack)`（记号不出页；`slack` 只给
+    故意越界的游标带）；
+  - `figure_check::same_pool::<X>()` / `pinned_pool::<X>(n)` —— 文字池按位置读，同一 specimen
+    的每一拍是同一张清单（列表随走出来的是零项，不是空串，见 §190，所以池长**不是**全屏规矩）。
+  探针也在那里：`vars_at` / `rows_of` / `number_of` / `word_of` / `text_of` / `first_text` /
+  `stills_of` / `rects_of` / `labels_of`。场景自己的测试只留它自己的算数（面板几行、末拍说
+  哪句、柱子长度、卡片跟光标）。
   **画面自带那三句的屏，用无页脚带的版式**（`fst`，2026-12-06）：页脚带先从 `main` 里切掉
   三行，画面只能落在上半屏；`Template::FigureSidebar` 把整页给画面，三句写进 `figure.hxs`
   跟着画面走。**整摞（列头、各行、三句）在标题下面居中，空白上下均分**，行距仍走

@@ -335,9 +335,17 @@ fn ink_name(kind: Kind, slot: usize, chosen: bool, tick: usize) -> &'static str 
 #[cfg(test)]
 mod tests {
     use super::*;
+
     use crate::cli::Options;
     use crate::scene::{Driver, Phase};
     use bevy::prelude::Vec2;
+
+    /// The shell's claims: every tick lands in a stage the file has a line
+    /// for, and the drawing compiles.
+    #[test]
+    fn the_shell_holds() {
+        crate::figure_check::audit::<Magic>();
+    }
 
     fn state() -> State {
         State::new(&Options::default())

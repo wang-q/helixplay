@@ -391,7 +391,8 @@ mod tests {
     use helixsvg::{Anchor, Item};
 
     use super::*;
-    use crate::figure_check;
+
+    use crate::figure_check::{self, texts_in};
     use crate::textgfx::{self, Face};
 
     fn state() -> State {
@@ -405,17 +406,6 @@ mod tests {
             DIR,
             &vars(&state.tail, Vec2::new(height * 16.0 / 9.0, height), lang),
         )
-    }
-
-    fn texts(figure: &helixsvg::Figure) -> Vec<&str> {
-        figure
-            .items
-            .iter()
-            .filter_map(|item| match item {
-                Item::Text { text, .. } => Some(text.as_str()),
-                _ => None,
-            })
-            .collect()
     }
 
     /// One state, and nothing to play: the bar keeps its dial and drops the
@@ -798,7 +788,7 @@ mod tests {
         let columns = state.tail.columns();
         for lang in [Lang::Zh, Lang::En] {
             let figure = still(&state, 900.0, lang);
-            let said = texts(&figure);
+            let said = texts_in(&figure);
             // The ladder's two ends, one rung between them, and the score row.
             assert!(said.contains(&"1e-12"), "{said:?}");
             assert!(said.contains(&"1e9"), "{said:?}");

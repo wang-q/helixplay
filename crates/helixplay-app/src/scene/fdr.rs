@@ -321,29 +321,32 @@ fn row(
 mod tests {
     use super::*;
 
+    use crate::figure_check::labels_of;
+
     use crate::cli::Options;
     use crate::scene::Driver;
     use crate::scene_phase::Phase;
-    use crate::scene_reel::Still;
-    use crate::scene_script;
 
-    /// Every stage the script can reach, as `say.<stage>` names them.
-    const STAGES: [&str; 5] = ["ask", "sort", "walk.pass", "walk.over", "report"];
+    /// The shell's claims: every tick lands in a stage the file has a line
+    /// for, and the drawing compiles.
+    #[test]
+    fn the_shell_holds() {
+        crate::figure_check::audit::<Fdr>();
+    }
+
+    /// One list of words for the whole timeline: the pool is read by position,
+    /// so a run whose length leaked into the drawing would shift every label
+    /// after it onto the wrong mark.
+    #[test]
+    fn the_pool_is_the_same_on_every_tick() {
+        crate::figure_check::same_pool::<Fdr>();
+    }
 
     /// One specimen open, its run built.
     fn state_for(id: &str) -> State {
         let mut state = State::new(&Options::default());
         assert!(state.select_example(id), "{id}");
         state
-    }
-
-    /// Every word on a still, in drawing order.
-    fn words(still: &Still) -> Vec<String> {
-        still
-            .labels
-            .iter()
-            .map(|label| label.text.clone())
-            .collect()
     }
 
     #[test]
@@ -466,13 +469,13 @@ mod tests {
         let state = state_for("fdr-panel");
         let last = state.timeline_len() - 1;
         for tick in 0..last {
-            let words = words(&Fdr::still(&state, tick, Lang::Zh));
+            let words = labels_of(&Fdr::still(&state, tick, Lang::Zh));
             assert!(
                 !words.iter().any(|word| word.contains("斜线收下")),
                 "tick {tick} prints the verdict early"
             );
         }
-        let words = words(&Fdr::still(&state, last, Lang::Zh));
+        let words = labels_of(&Fdr::still(&state, last, Lang::Zh));
         assert!(
             words.iter().any(|word| word.contains("斜线收下")),
             "{words:?}"
@@ -485,29 +488,19 @@ mod tests {
     /// never fills panics in `copy::say`, and the figure panics on a name it was
     /// not given — both would otherwise be a blank line on one tick.
     #[test]
-    fn every_sentence_renders_on_every_tick() {
+    fn every_tick_carries_one_word_per_mark() {
         for example in fdr::EXAMPLES {
             let state = state_for(example.id);
             for tick in 0..state.timeline_len() {
                 for lang in [Lang::Zh, Lang::En] {
                     let rows = Fdr::stats(&state, tick, lang);
                     assert_eq!(rows.len(), 4, "{}: {tick} in {lang:?}", example.id);
-                    assert!(
-                        rows.iter().all(|row| !row.trim().is_empty()),
-                        "{}: a blank row at {tick} in {lang:?}",
-                        example.id
-                    );
-                    assert!(
-                        !Fdr::narration(&state, tick, lang).trim().is_empty(),
-                        "{}: a blank line at {tick} in {lang:?}",
-                        example.id
-                    );
                     // The picture carries the two foot lines, so compiling it is
                     // the check that they are there, with their holes filled: one
                     // word per column heading, ruler mark, row cell and foot line,
                     // and nothing blank in the band under the list.
                     let still = Fdr::still(&state, tick, lang);
-                    let words = words(&still);
+                    let words = labels_of(&still);
                     assert_eq!(
                         words.len(),
                         15 + 4 * example.count(),
@@ -545,26 +538,6 @@ mod tests {
         assert!(passed > 0, "no rank ever sits under the line");
         assert!(over > 0, "every rank passes: nothing to choose between");
         assert_eq!(stage(state.timeline_len() - 1), Some("report"));
-    }
-
-    /// Every stage names a line, a list and a phase; the phase table is the
-    /// copy file's, so a typo there is a missing phase rather than a wrong one.
-    #[test]
-    fn every_stage_names_a_line_and_a_phase() {
-        for stage in STAGES {
-            for lang in [Lang::Zh, Lang::En] {
-                for part in ["nar", "strip", "note"] {
-                    let key = scene_script::part(DIR, stage, part);
-                    assert!(
-                        copy::lookup(DIR, key, lang).is_some(),
-                        "say.{stage}: `{part}={key}` is not a line in {lang:?}"
-                    );
-                }
-                let stat = scene_script::part(DIR, stage, "stat");
-                assert_eq!(copy::items(DIR, stat).len(), 4, "{stage}");
-            }
-            copy::phase(DIR, stage);
-        }
     }
 
     /// The statistics count the batch and the list; the list's size is the run's
@@ -649,12 +622,12 @@ mod tests {
         let state = state_for("fdr-panel");
         let end = state.timeline_len() - 1;
         assert_ne!(
-            words(&Fdr::still(&state, 0, Lang::Zh)),
-            words(&Fdr::still(&state, end, Lang::Zh))
+            labels_of(&Fdr::still(&state, 0, Lang::Zh)),
+            labels_of(&Fdr::still(&state, end, Lang::Zh))
         );
         assert_eq!(
-            words(&Fdr::still(&state, 0, Lang::Zh)),
-            words(&Fdr::still(&state, 0, Lang::Zh))
+            labels_of(&Fdr::still(&state, 0, Lang::Zh)),
+            labels_of(&Fdr::still(&state, 0, Lang::Zh))
         );
     }
 

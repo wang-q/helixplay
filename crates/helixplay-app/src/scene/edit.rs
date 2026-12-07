@@ -288,7 +288,11 @@ impl Model for Edit {
         let bars: Vec<String> = (0..total)
             .map(|index| {
                 let matched = index < revealed && trace.columns[index].is_match();
-                if matched { "|" } else { "" }.to_owned()
+                if matched {
+                    copy::sentence(DIR, "bar", lang).to_owned()
+                } else {
+                    String::new()
+                }
             })
             .collect();
         vars.insert("bars".to_owned(), Var::Texts(bars));
@@ -433,9 +437,16 @@ fn phrase(vars: &mut Vars, lang: Lang, name: &str, family: &str, key: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
     use crate::cli::Options;
     use crate::scene::{Driver, Phase};
-    use crate::scene_reel::Still;
+
+    /// The shell's claims: every tick lands in a stage the file has a line
+    /// for, and the drawing compiles.
+    #[test]
+    fn the_shell_holds() {
+        crate::figure_check::audit::<Edit>();
+    }
 
     fn state() -> State {
         State::new(&Options::default())
@@ -491,13 +502,7 @@ mod tests {
     /// every word after it onto the wrong string.
     #[test]
     fn every_tick_compiles_to_the_same_run_of_words() {
-        let state = state();
-        let stills: Vec<Still> = (0..state.timeline_len())
-            .flat_map(|tick| {
-                [Lang::Zh, Lang::En].map(|lang| Edit::still(&state, tick, lang))
-            })
-            .collect();
-        crate::figure_check::slot_count(&stills);
+        crate::figure_check::same_pool::<Edit>();
     }
 
     /// The picture says the same thing as the numbers: one rectangle per cell,
@@ -520,14 +525,10 @@ mod tests {
     /// with no sentence — or a template with a hole the scene never fills —
     /// panics in the same place, which is the check a golden dump cannot make.
     #[test]
-    fn every_tick_says_a_line_and_four_rows() {
+    fn every_tick_says_four_rows() {
         let state = state();
         for tick in 0..state.timeline_len() {
             for lang in [Lang::Zh, Lang::En] {
-                assert!(
-                    !state.narration(tick, lang).trim().is_empty(),
-                    "narration at {tick} in {lang:?}"
-                );
                 assert_eq!(state.stats(tick, lang).len(), 4, "stats at {tick}");
             }
         }

@@ -1174,8 +1174,24 @@ mod draw_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
     use crate::cli::Options;
     use crate::scene::Demo;
+
+    /// The shell's claims: every tick lands in a stage the file has a line
+    /// for, and the drawing compiles.
+    #[test]
+    fn the_shell_holds() {
+        crate::figure_check::audit::<CodonWheel>();
+    }
+
+    /// One list of words for the whole timeline: the pool is read by position,
+    /// so a run whose length leaked into the drawing would shift every label
+    /// after it onto the wrong mark.
+    #[test]
+    fn the_pool_is_the_same_on_every_tick() {
+        crate::figure_check::same_pool::<CodonWheel>();
+    }
 
     /// The file has to compile against what the screen measures, and it has to
     /// carry every block the wheel has — a missing run would draw a ring with a
