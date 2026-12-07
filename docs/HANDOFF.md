@@ -7,36 +7,29 @@
 `evalue` / `fdr` / `frames` / `fst` / `hwe` / `lambda` / `ld` / `linkage` / `magic` / `microbe` /
 `phred` / `profile` / `spectrum`），其余三十二屏一行没动。
 
-**十九屏的图与文案现在都在文件里**：十八张 `figure.hxs`（`microbe` 与 `spectrum` 共用一张）、
-十九份 `copy.{zh,en}.txt`，**十九屏都是 `Model` + 胶片**（`paint` 一行不用写）。`evalue` 与两条
-频谱最后收进来，`Driver` 那一代的例外在这一批清零（§203）。
+**十九屏的图与文案都在文件里**：十八张 `figure.hxs`（`microbe` 与 `spectrum` 共用一张）、
+十九份 `copy.{zh,en}.txt`，十九屏全是 `Model` + 胶片，`Driver` 那一代的例外清零（§203）。
+一屏的 `paint` 一行不用写。**屏自己的状态就是它的跑**：`evalue` 的库大小、两条频谱的三只旋钮
+都住在 `Params` 里，`story.trace` 即状态——旋钮一动重建这一跑，`Story` 不必多一个槽位。
 
 **一屏欠外壳的断言只写一遍**（§200）：`audit::<X>()` 查样例 id 与名字、三句标题是文案文件的
 键且两语都解析得出、每一拍的阶段名、`say.<阶段>` 每段都念得出字、旁白非空、"声明了面板就得
-有行"、整条时间轴编译、文字池按 `Model::POOL` 的声明（`Grows` / `Same` / `Pinned(n)`）；
-`marks_on_the_page` 查记号出页；九个探针（`vars_at` / `rows_of` / `number_of` / `word_of` /
-`text_of` / `first_text` / `stills_of` / `rects_of` / `labels_of`）。
+有行"、整条时间轴编译；`marks_on_the_page` 查记号出页；九个探针（`vars_at` / `rows_of` /
+`number_of` / `word_of` / `text_of` / `first_text` / `stills_of` / `rects_of` / `labels_of`）。
 十九屏各一条 `the_shell_holds`，屏自己的测试只留独有的算数（面板几行、末拍说哪句、条长）。
-判据被它纠正：文字池的长度**不是**全屏规矩（零项列表随走出来，§190；只能钉同一 specimen，
-`fst` 钉 69），所以它是屏的一条声明而不是一条测试；面板可以自建表（`magic`），所以"声明
-`say.<阶段>`"只要求"声明了就得有行"；标题三句曾是四屏各写一段同构的 `is_asset` + `resolved`，
-现在由 `audit` 一次查。
-画面里的标点也归文案：`dnds` 的 `->`（`arrow:`）、`edit` 的竖线（`bar:`）。
-**测试不抄文案**（§202）：断的是数（`number_of`）、数据选出来的键（`stage` / `plot_case` /
-`first_mark`）、文件自己的取法（`copy::case` / `lookup`）；十九屏的整句中文字面量 79 → 0，
-panic 消息也改英文，改一句文案不再动 Rust。
-**屏自己的状态可以就是它的跑**（§203）：`evalue` 的库大小与两条频谱的三只旋钮都住在 `Params`
-里，`story.trace` 就是状态——旋钮一动重建这一跑，不需要给 `Story` 加槽位。
+文字池因此是屏的一条**声明**（`Model::POOL` 的 `Grows` / `Same` / `Pinned(n)`）而不是一条测试：
+列表随走出来是零项（§190），能钉的只有同一 specimen 与屏自己知道的确切条数（`fst` 钉 69）。
+面板可以自建表（`magic`），所以"声明了 `say.<阶段>`"只要求"声明了就有行"，不要求反向。
 
-**上一批把列表分隔符、样例问句、一张袋子交给文案**：`copy::chain` 走 `<stem>.first` / `.next`、
-`Model::vars` 收 `question.<id>`、`stats` 与旁白读同一袋、`digest` 判语句按 `caption.<stage>` 取、
-`Still` 删掉五个手画方法；判据在 `LESSONS.md` §190–§199。
+**测试不抄文案**（§202）：断的是数（`number_of`）、数据选出来的键（`stage` / `plot_case` /
+`first_mark`）、文件自己的取法（`copy::case` / `lookup`）；十九屏的整句中文字面量清零，panic
+消息也不带中文（它不上屏，还会给字体子集多留字）。改一句文案不必再动 Rust。
 
 **还剩什么**：三十二屏仍走 `Driver` 那一代（`sketch` / `dispersion` / `net` / `taxonomy` 都在
 里面）。`spectrum` 与 `microbe` 各是一个 `Model`，共用的算术（三只旋钮、那一袋数）在
-`scene_spectrum.rs`，两屏共用同一张 `figure.hxs` 与同一份文案。环的槽数**不**改成
-`count( $列 )`：它是 `Wheel::slots` 这个数据结构（鼠标落点要按它算），交成 `$slot0..3` 而不是
-"数一数渲染列的长度"（§191 五、§192 四）。
+`scene_spectrum.rs` 的一组自由函数里，两屏共用同一张 `figure.hxs` 与同一份文案。环的槽数**不**
+改成 `count( $列 )`：它是 `Wheel::slots` 这个数据结构（鼠标落点要按它算），交成 `$slot0..3` 而
+不是"数一数渲染列的长度"（§191 五、§192 四）。
 
 **每条轴现在到哪**（细节在专篇）：版式四种 `Figure` / `FigureCaption` / `TableSidebar` /
 `FigureSidebar`，`scene_figure::page` 只发真有的槽位（`LAYOUT.md` §2）；字号 T1–T5、标定物
@@ -52,9 +45,10 @@ panic 消息也改英文，改一句文案不再动 Rust。
 ## 1. 下一轮从这里开始
 
 **接手先读四份**：`AGENTS.md`（硬性要求与文档维护）→ 本文 §0（现在是什么样）→
-`docs/LESSONS.md` §160 与 §190–§202（这一批立的判据）→ `docs/ARCHITECTURE.md` §3.7
-（时间轴的形状）。搬一屏的顺序在 §2 第 6 条，验收在 §2 第 1–3 条。**这一批的边界是十九屏**；
-三十二屏要动先问用户。三条候选都在 §1.1 的第 6、7 条与 §1.2 里，不在这里另起一份。
+`docs/LESSONS.md` §160 与 §190–§203（这一批立的判据）→ `docs/ARCHITECTURE.md` §3.7
+（时间轴的形状）。搬一屏的顺序在 §2 第 6 条，验收在 §2 第 1–3 条。**十九屏这一批已经做完**；
+再动任何一屏（不管是剩下的三十二屏，还是回改这十九屏）先问用户。三条候选都在 §1.1 的第 6、
+7 条与 §1.2 里，不在这里另起一份。
 
 ### 1.0 图形基础设施：`helixsvg`（已接上，规格在 `HELIXSVG.md`）
 
@@ -72,7 +66,7 @@ panic 消息也改英文，改一句文案不再动 Rust。
   `sort`（§2.10.1）。字段能进算式，记录不能整条进槽；拼错字段报在 `$` 上并列出这一行有哪些字段。
 - `scene_figure.rs`：`assets/scenes/<场景>/figure.hxs` 的登记表、按场景给的 `Vars` 编译、
   `panel`（按 `count( $面板 )` 搭板）、`page`（发版式槽位）、`num` / `word` / `text` 三个入口。
-  逐拍重绘那一套（`draw` / `rebind` / `fingerprint`）已随十八屏搬完删除（§192–§199）。
+  逐拍重绘那一套（`draw` / `rebind` / `fingerprint`）已随这一批搬完删除（§192–§199）。
 - `ink.rs`：`Figure` → 一个顶点色 mesh（自己剖分，没引 lyon）。
 - `textgfx.rs`：上屏文字的唯一入口（`Run::draw` / `place` / `width`；字面的 hhea 与步进来自
   字体表，`ui` 查 `metrics.tsv`，等宽是 Bevy 的 Fira Mono：0.935 / 0.265 / 0.6 em）。
@@ -127,16 +121,18 @@ panic 消息也改英文，改一句文案不再动 Rust。
    （`LESSONS.md` §183）。**别在场景里先混好再转字符串交给图**——那会多走一次 8 位，才是
    §139 那种赔法。
 
-3. **会变的字已经能进文件，胶片铺满十九屏（2026-12-07）。** 胶片路径把字交给 `Still` 的
+3. **会变的字已经能进文件，胶片铺满十九屏（2026-12-08）。** 胶片路径把字交给 `Still` 的
    `Label` 池（按拍改写、多的置 `Hidden`）；**旧的 `draw` / `rebind` 路径已经删了**（§192），
-   所以剩下三十四屏是"要么搬上胶片，要么继续用自己的 `Text2d` + `sync`"。两条边界没变：
+   所以剩下三十二屏是"要么搬上胶片，要么继续用自己的 `Text2d` + `sync`"。两条边界没变：
    一条语句的**条数不能随拍变**（槽位是"第 n 条"），字符串**不带引号转义**（带 `"` 的句子
    进不了文件）。**没有逐拍状态的屏连 `sync` 都不用有**（`spectrum` / `evalue`：`revision` 一变
-   外壳重建，整条胶片重算）。还留着 `sync` 的是三十四屏，最费的一批是 `dispersion`、`net`、`sketch`。
+   外壳重建，整条胶片重算）。还留着 `sync` 的是三十二屏，最费的一批是 `dispersion`、`net`、`sketch`。
 
-4. **骨架铺到十七屏，再铺按需。** `Story<M>` 已在 `fst` / `hwe` / `blosum` / `lambda` / `ld` /
+4. **骨架铺到十九屏，再铺按需。** `Story<M>` 已在 `fst` / `hwe` / `blosum` / `lambda` / `ld` /
    `linkage` / `phred` / `change` / `frames` / `digest` / `profile` / `fdr` / `edit` / `dnds` /
-   `codon` / `magic` 上成立，一次性投入已收回。其余同构的屏照搬每屏 −30～50，减的是"每屏抄一遍的答案"，不是屏的内容。
+   `codon` / `magic` / `evalue` / `microbe` / `spectrum` 上成立，一次性投入已收回。共用引擎的
+   两屏各自仍是一个 `impl Model`——`SCENE` 是关联常量，泛型决定不了（§203）。其余同构的屏照搬
+   每屏 −30～50，减的是"每屏抄一遍的答案"，不是屏的内容。
 
 5. **句子搬家还剩绝大多数屏（十九屏已做：`blosum` / `change` / `codon` / `digest` / `dnds` / `edit` /
    `evalue` / `fdr` / `frames` / `fst` / `hwe` / `lambda` / `ld` / `linkage` / `magic` / `microbe` /
@@ -197,7 +193,7 @@ panic 消息也改英文，改一句文案不再动 Rust。
    判据还是那一句：**这一屏的画能不能只用 `Item` 的语句说出来**，以及"每拍变的能不能写成
    `vars`"；不能写的留在场景，但要量清楚它是算数，不是版面（§170）。对数、十一种印法
    与轴上的位置 2026-12-07 已进语言（§179–§181、§192），不再算"不能写"；七屏的那句"场景交 0..1"
-   也全部删掉了——现在场景交的是原始数与轴的两端。**用户已定：只做这批屏，其余不动。**
+   也全部删掉了——现在场景交的是原始数与轴的两端。**十九屏这一批已经做完，下一屏挑谁要用户点头。**
    `dnds` 2026-12-07 也搬完了（§185–§187）：它是这批里句子最多的一屏，也是**第一屏用带情形的
    阶段名**的——`stage` 交 `walk.identical` / `walk.syn` / `walk.two` / `walk.non` /
    `correct.ok` / `report.<verdict.key()>`，`stage.phase` 再把十一个情形折回四个相位。
