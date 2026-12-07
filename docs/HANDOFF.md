@@ -9,35 +9,21 @@
 
 **十九屏的图与文案现在都在文件里**：十八张 `figure.hxs`（`microbe` 与 `spectrum` 共用一张）、
 十九份 `copy.{zh,en}.txt`；其中十六屏是 `Model` + 胶片（`paint` 一行不用写），`evalue` /
-`spectrum` 仍是 `Driver`。`change` 上一轮从"手画 `Still`"收成 `Model` + `figure.hxs`（§199 一）：
-版面的 `let`、每一格的三种墨、梯形箭头与托盘都在文件里，Rust 只剩成交价与回溯的算数。
+`spectrum` 仍是 `Driver`（理由见下面"还剩什么"）。
 
-**这一轮把"一屏欠外壳的断言"收成一套检查**（2026-12-07 深夜，§200）：`figure_check` 从
-"记号不出页"扩成四个入口 —— `audit::<X>()`（样例 id 与名字、每一拍的阶段名、`say.<阶段>`
-每一段都念得出字、旁白非空、"声明了面板就得有行"、整条时间轴编译）、`same_pool` /
-`pinned_pool`（文字池）、`marks_on_the_page`，外加九个探针（`vars_at` / `rows_of` /
+**一屏欠外壳的断言只写一遍**（§200）：`audit::<X>()` 查样例 id 与名字、每一拍的阶段名、
+`say.<阶段>` 每段都念得出字、旁白非空、"声明了面板就得有行"、整条时间轴编译；`same_pool` /
+`pinned_pool` 查文字池；`marks_on_the_page` 查记号出页；九个探针（`vars_at` / `rows_of` /
 `number_of` / `word_of` / `text_of` / `first_text` / `stills_of` / `rects_of` / `labels_of`）。
-十六屏各加一条 `the_shell_holds`，九屏那几段"每一句都能渲染""每拍都有旁白"的抄写删掉；
-测试 669 → 682，净减约一百二十行。
+十六屏各一条 `the_shell_holds`，屏自己的测试只留独有的算数（面板几行、末拍说哪句、条长）。
+两条判据被它纠正：文字池的长度**不是**全屏规矩（零项列表随走出来，§190；只能钉同一 specimen，
+`fst` 钉 69）；面板可以自建表（`magic`），所以"声明 `say.<阶段>`"只要求"声明了就得有行"。
+画面里的标点也归文案：`dnds` 的 `->`（`arrow:`）、`edit` 的竖线（`bar:`）。验收：只动测试，
+画面不变；三闸全绿（app 682、core 574）。
 
-**顺手把画面里的两个标点搬进文案**：`dnds` 的 `->`（`arrow:`，仍跟着"正在读的密码子"出现，
-走 `Var::Texts` 的零项）与 `edit` 每列对上时格下的那道竖线（`bar:`）；`dnds` 里两处
-`copy::lookup(...).expect(...)` 也换成 `copy::sentence`。两屏 `--stills` 与前一版逐字节相同。
-
-**两条判据被这次检查纠正**：
-- 文字池的长度**不是**全屏规矩：列表随走出来是零项（§190），池按最长的 still 算、`play` 把
-  多出来的槽隐藏。能钉的只有"同一 specimen 的每一拍是同一张清单"（`edit` 两个样例 102 / 93，
-  全屏一个数就不成立），以及屏自己知道的确切条数（`fst` 69）。
-- 面板可以自己建表（`magic` 的 `stat.<行>.early|late`），所以"`say.<阶段>` 声明面板"只要求
-  "声明了就得有行"，不要求反向。
-
-**验收**：这一轮只动测试与 `figure_check`（`#[cfg(test)]`），生产代码与资产一字未动，画面
-因此不变、无需重拍；三闸全绿（app 682、core 574）。字体子集重跑后无 diff。
-
-**上一轮（同一夜早些时候）把列表分隔符、样例问句、一张袋子挪进了文案**：`copy::chain` /
-`chain_of` 走 `<stem>.first` / `.next`（六屏）、`Model::vars` 收 `question.<id>`（十屏）、
-`stats` 与旁白读同一袋、`digest` 判语句按 `caption.<stage>` 取、`copy::sentence` 统一缺键
-报错、`Still` 删掉五个手画方法；语言补了 `pick` 两臂 trim。
+**上一批把列表分隔符、样例问句、一张袋子交给文案**：`copy::chain` 走 `<stem>.first` / `.next`、
+`Model::vars` 收 `question.<id>`、`stats` 与旁白读同一袋、`digest` 判语句按 `caption.<stage>` 取、
+`Still` 删掉五个手画方法；判据在 `LESSONS.md` §190–§199。
 
 **还剩什么**：三十二屏仍走 `Driver` 那一代（`sketch` / `dispersion` / `net` / `taxonomy` 都在
 里面）。`evalue` / `spectrum` 留在 `Driver` 是有意的：`Model::SCENE` 是常量，而 `spectrum` 一个
@@ -45,23 +31,23 @@
 第三次出现再说。环的槽数**不**改成 `count( $列 )`：它是 `Wheel::slots` 这个数据结构（鼠标落点
 要按它算），交成 `$slot0..3` 而不是"数一数渲染列的长度"（§191 五、§192 四）。
 
-**每条轴现在到哪**（细节在专篇，本文不重抄）：
-- 版式：`Figure` / `FigureCaption` / `TableSidebar` / `FigureSidebar`；`scene_figure::page`
-  只发这套版式真有的槽位。
-- 字号：T1–T5 五档，标定物 `lecture-slides/slides/ch-6.slides.pdf`，`LAYOUT.md` §1。
-- 骨架：`Story<M>` 在十六屏上成立（`blosum` / `change` / `codon` / `digest` / `dnds` / `edit` /
-  `fdr` / `frames` / `fst` / `hwe` / `lambda` / `ld` / `linkage` / `magic` / `phred` / `profile`）。
-- HUD：标题 / 传输 / 旋钮 / 读数四块一块面板；场景设置只有旋钮一处，`--turn` / `--param` 复现。
-- 网页包 `dist-web/` **不是每轮都重编**（用户 2026-12-07 明确）：迁移一屏不碰它，等用户说"编网页"
-  或这一批要交出去时再跑 `tools/build_wasm.ps1 -Release`；浏览器验收排在场景之后，不逐屏看。
-- `docs/img` 的配图停在旧版式，**等用户说"补"再整批重拍**（`tools/shoot.ps1 -Set docs`）。
-- 文档：`LESSONS.md` 一条只写判据、≤3 句，一节一件事，超 1800 行就删旧账（`AGENTS.md` 的
-  "文档维护"）；下一轮收尾别再往里写复盘。
+**每条轴现在到哪**（细节在专篇）：版式四种 `Figure` / `FigureCaption` / `TableSidebar` /
+`FigureSidebar`，`scene_figure::page` 只发真有的槽位（`LAYOUT.md` §2）；字号 T1–T5、标定物
+`ch-6.slides.pdf`（§1）；骨架 `Story<M>` 在十六屏上成立；HUD 四块一块面板、场景设置只有旋钮
+一处（`--turn` / `--param` 复现）。
+**网页包与配图都不每轮动**：`dist-web/` 只在说"编网页"或这一批要交出去时跑
+`tools/build_wasm.ps1 -Release`；`docs/img` 只说"补"时整批重拍（`shoot.ps1 -Set docs`）。
+文档：`LESSONS.md` 一条只写判据、≤3 句，超 1800 行删旧账（`AGENTS.md`"文档维护"）。
 
 **离屏运行一律静默**（2026-12-06）：`--screenshot` 与 `--stills` 的窗口都 `visible: false` +
 `focused: false`，判据收在 `Options::writes_files()`；再加第三种写文件的运行时必须接上它（§155）。
 
 ## 1. 下一轮从这里开始
+
+**接手先读四份**：`AGENTS.md`（硬性要求与文档维护）→ 本文 §0（现在是什么样）→
+`docs/LESSONS.md` §160 与 §190–§200（这一批立的判据）→ `docs/ARCHITECTURE.md` §3.7
+（时间轴的形状）。搬一屏的顺序在 §2 第 6 条，验收在 §2 第 1–3 条。**这一批的边界是十九屏**；
+三十二屏要动先问用户。三条候选都在 §1.1 的第 6、7 条与 §1.2 里，不在这里另起一份。
 
 ### 1.0 图形基础设施：`helixsvg`（已接上，规格在 `HELIXSVG.md`）
 
