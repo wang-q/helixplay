@@ -16,9 +16,14 @@
 //! error pile. The engine they share is [`scene_spectrum`](crate::scene_spectrum).
 
 use helixplay_core::spectrum::{HAPLOID, Params, Spectrum};
+use helixsvg::Vars;
 
-use crate::scene::{Category, Meta, Scene};
-use crate::scene_spectrum::{Plot, Reading};
+use crate::layout::{Frame, Template};
+use crate::loc::Lang;
+use crate::scene::{Category, Knob, Meta, Scene, ViewMarker};
+use crate::scene_specimen::Bacterium;
+use crate::scene_spectrum::{self, PAGE, Reading};
+use crate::scene_story::{Model, Story};
 
 /// This screen's copy directory, `assets/scenes/microbe/`.
 const DIR: &str = "microbe";
@@ -28,7 +33,7 @@ pub static META: Meta = Meta::of(
     DIR,
     Scene::Microbe,
     Category::Survey,
-    crate::scene_spectrum::PAGE,
+    PAGE,
     &["microbe", "bacteria", "bacterium", "haploid", "coli"],
 );
 
@@ -37,30 +42,16 @@ pub static META: Meta = Meta::of(
 pub struct Haploid;
 
 impl Reading for Haploid {
-    const SCENE: Scene = Scene::Microbe;
+    type Example = Bacterium;
 
     /// Twenty-five is the floor here: below it the error pile and the bell's
     /// left flank merge into one U, and the trough cannot be shown.
     const DEPTH_MIN: f64 = 25.0;
 
     /// The haploid reading always starts from [`HAPLOID`]: its genome is fixed
-    /// (*E. coli*, 4.6 Mb) and only the three dials move. Letting `E` cycle the
-    /// eukaryotic examples here would hand the reader the shoulder before the
-    /// screen has taught what the bell is.
-    fn params(_example: usize) -> Params {
+    /// (*E. coli*, 4.6 Mb) and only the three dials move.
+    fn params(_example: &Bacterium) -> Params {
         HAPLOID
-    }
-
-    fn example_count() -> usize {
-        1
-    }
-
-    fn example_id(_example: usize) -> &'static str {
-        "bacterium"
-    }
-
-    fn example_index_of(id: &str) -> Option<usize> {
-        (id == "bacterium").then_some(0)
     }
 
     fn first_mark(trace: &Spectrum) -> (f32, &'static str) {
@@ -74,8 +65,70 @@ impl Reading for Haploid {
     }
 }
 
-/// The screen's state: the shared plot, told which genome it is reading.
-pub type State = Plot<Haploid>;
+/// The story the shell drives: this screen's model, one run, one still.
+pub type State = Story<Haploid>;
+
+impl Model for Haploid {
+    type Trace = Spectrum;
+    type Example = Bacterium;
+    type Plan = Frame;
+
+    const SCENE: Scene = Scene::Microbe;
+    const TEMPLATE: Template = PAGE;
+
+    /// The eukaryotic screen's file: one drawing, read at two levels.
+    const FIGURE: Option<(&'static str, ViewMarker)> =
+        Some((scene_spectrum::DIR, ViewMarker::Spectrum));
+
+    /// Its sentences too — the panel, the line under the plot and the phase are
+    /// in `assets/scenes/spectrum/copy.*.txt`; only the name and the handout are
+    /// this screen's own.
+    const ASSETS: Option<&'static str> = Some(scene_spectrum::DIR);
+
+    fn trace(_example: &'static Bacterium) -> Spectrum {
+        Spectrum::build(HAPLOID)
+    }
+
+    fn plan(frame: &Frame, _example: &Bacterium, _trace: &Spectrum) -> Frame {
+        *frame
+    }
+
+    /// One state, and it is the whole picture: a histogram is read, not walked.
+    fn timeline_len(_trace: &Spectrum) -> usize {
+        1
+    }
+
+    /// One stage, whatever the dials say: this reading has no heterozygote to
+    /// lose, so `say.haploid` is the only line it says.
+    fn stage(_trace: &Spectrum, _tick: usize) -> Option<&'static str> {
+        Some("haploid")
+    }
+
+    fn facts(story: &Story<Self>, _tick: usize, lang: Lang, vars: &mut Vars) {
+        scene_spectrum::facts::<Self>(&story.trace, story.window, lang, vars);
+    }
+
+    fn knobs(story: &Story<Self>, lang: Lang) -> Vec<Knob> {
+        scene_spectrum::dials::<Self>(&story.trace, lang)
+    }
+
+    fn slide(story: &mut Story<Self>, index: usize, amount: f32) {
+        if let Some(trace) = scene_spectrum::turned::<Self>(&story.trace, index, amount)
+        {
+            story.trace = trace;
+        }
+    }
+
+    fn set_param(story: &mut Story<Self>, name: &str, value: f64) -> bool {
+        match scene_spectrum::named::<Self>(&story.trace, name, value) {
+            Some(trace) => {
+                story.trace = trace;
+                true
+            }
+            None => false,
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -86,20 +139,26 @@ mod tests {
     use crate::scene::Driver;
 
     fn state() -> State {
-        State::new(&crate::cli::Options::default())
+        Story::new(&crate::cli::Options::default())
     }
 
     #[test]
     fn the_bacterial_screen_reads_one_copy() {
         let state = state();
         assert_eq!(state.scene(), Scene::Microbe);
-        // One copy means two stretches, and the mark nearest the pile is the
-        // trough: halving needs a second copy to halve against.
+        // One copy: one genome for `E` to stand on, and one legend case whatever
+        // the repeats dial says — a haploid has no heterozygous stretch to lose.
+        assert_eq!(Haploid::example_count(), 1);
+        assert_eq!(Haploid::plot_case(true), "haploid");
+        assert_eq!(Haploid::plot_case(false), "haploid");
+        // The mark nearest the pile is the trough, at the valley's own column:
+        // halving needs a second copy to halve against.
+        let (column, mark) = Haploid::first_mark(&state.trace);
+        assert_eq!(mark, "trough");
+        assert_eq!(column, state.trace.valley() as f32);
+        // The line is that legend, and it prints the column.
         let line = state.narration(0, Lang::Zh);
-        assert!(line.contains("两段"), "{line}");
-        assert!(line.contains("谷"), "{line}");
-        assert!(!line.contains("半深"), "{line}");
-        assert!(!line.contains("杂合"), "{line}");
+        assert!(line.contains(&state.trace.valley().to_string()), "{line}");
     }
 
     /// Twenty-five is the floor here, and the floor is the point: below it the

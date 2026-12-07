@@ -48,6 +48,14 @@ legend.haploid: two stretches: errors · genome (full) — the trough is at {val
 legend.repeats: four stretches: errors · heterozygous (half) · homozygous (full) · repeats (double) — only the homozygous one divides
 legend.plain: three stretches: errors · heterozygous (half) · homozygous (full) — nothing at double depth, so no repeats
 
+# One tick, and its stage is the shape of the plot: a double-depth bell, none,
+# or a single copy. Each stage points the panel and the line under the plot at
+# their keys; `stage.phase` files them all under `scan`.
+say.repeats: stat=stat.rows | nar=legend.repeats
+say.plain: stat=stat.rows | nar=legend.plain
+say.haploid: stat=stat.rows | nar=legend.haploid
+stage.phase: repeats=scan | plain=scan | haploid=scan
+
 # The statistics panel: five rows, the first a list (`stat.rows`).
 stat.rows: stat.k | stat.kinds.line | stat.instances.line | stat.peak.line | stat.estimate.line
 stat.k: k {k:0}

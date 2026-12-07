@@ -8,44 +8,39 @@
 `phred` / `profile` / `spectrum`），其余三十二屏一行没动。
 
 **十九屏的图与文案现在都在文件里**：十八张 `figure.hxs`（`microbe` 与 `spectrum` 共用一张）、
-十九份 `copy.{zh,en}.txt`；其中十六屏是 `Model` + 胶片（`paint` 一行不用写），`evalue` /
-`spectrum` 仍是 `Driver`（理由见下面"还剩什么"）。
+十九份 `copy.{zh,en}.txt`，**十九屏都是 `Model` + 胶片**（`paint` 一行不用写）。`evalue` 与两条
+频谱最后收进来，`Driver` 那一代的例外在这一批清零（§203）。
 
 **一屏欠外壳的断言只写一遍**（§200）：`audit::<X>()` 查样例 id 与名字、三句标题是文案文件的
 键且两语都解析得出、每一拍的阶段名、`say.<阶段>` 每段都念得出字、旁白非空、"声明了面板就得
 有行"、整条时间轴编译、文字池按 `Model::POOL` 的声明（`Grows` / `Same` / `Pinned(n)`）；
 `marks_on_the_page` 查记号出页；九个探针（`vars_at` / `rows_of` / `number_of` / `word_of` /
 `text_of` / `first_text` / `stills_of` / `rects_of` / `labels_of`）。
-十六屏各一条 `the_shell_holds`，屏自己的测试只留独有的算数（面板几行、末拍说哪句、条长）。
+十九屏各一条 `the_shell_holds`，屏自己的测试只留独有的算数（面板几行、末拍说哪句、条长）。
 三条判据被它纠正：文字池的长度**不是**全屏规矩（零项列表随走出来，§190；只能钉同一 specimen，
 `fst` 钉 69），所以它是屏的一条声明而不是一条测试；面板可以自建表（`magic`），所以"声明
 `say.<阶段>`"只要求"声明了就得有行"；标题三句曾是四屏各写一段同构的 `is_asset` + `resolved`，
 现在由 `audit` 一次查。
-画面里的标点也归文案：`dnds` 的 `->`（`arrow:`）、`edit` 的竖线（`bar:`）。验收：只动测试，
-画面不变；三闸全绿（app 682、core 574）。
-
-**十九屏的断言不再抄文案**（2026-12-08）：测试断的是数、是**数据选出来的键**、是文件自己的
-取法——不是文案文件里的句子，改一句文案不必再动 Rust（§202）。`codon` 的十二行卡片断
-`count` / `weight` / `pi` / `volume`，`fst` / `lambda` / `dnds` 的收尾句断 `closing` 槽与
-`ratio` / `mean` / `exact` / `omega_value`，`spectrum` 的三段/四段断 `plot_case`（`repeats` /
-`plain`），`microbe` 的"谷 / 半深"断 `first_mark` 与 `plot_case`（`haploid`），`fst` 的样例名断
-`copy::case(DIR, "example", id, lang)`。十九屏的中文字面量 **79 → 0**（panic 消息一并改英文）。
-验收：只动测试，画面不变；三闸全绿（app 675、core 574）。
+画面里的标点也归文案：`dnds` 的 `->`（`arrow:`）、`edit` 的竖线（`bar:`）。
+**测试不抄文案**（§202）：断的是数（`number_of`）、数据选出来的键（`stage` / `plot_case` /
+`first_mark`）、文件自己的取法（`copy::case` / `lookup`）；十九屏的整句中文字面量 79 → 0，
+panic 消息也改英文，改一句文案不再动 Rust。
+**屏自己的状态可以就是它的跑**（§203）：`evalue` 的库大小与两条频谱的三只旋钮都住在 `Params`
+里，`story.trace` 就是状态——旋钮一动重建这一跑，不需要给 `Story` 加槽位。
 
 **上一批把列表分隔符、样例问句、一张袋子交给文案**：`copy::chain` 走 `<stem>.first` / `.next`、
 `Model::vars` 收 `question.<id>`、`stats` 与旁白读同一袋、`digest` 判语句按 `caption.<stage>` 取、
 `Still` 删掉五个手画方法；判据在 `LESSONS.md` §190–§199。
 
 **还剩什么**：三十二屏仍走 `Driver` 那一代（`sketch` / `dispersion` / `net` / `taxonomy` 都在
-里面）。`evalue` / `spectrum` 留在 `Driver` 是有意的：`Story` 里没有"这一屏自己的状态"（旋钮、
-读数）的槽位——为两屏开一个钩子，第三次出现再说。`spectrum` 与 `microbe` 各持自己的
-`Plot<R>`（共用的算术在 `scene_spectrum.rs`），两屏共用同一张 `figure.hxs` 与同一份文案，没有
-共享状态。环的槽数**不**改成 `count( $列 )`：它是 `Wheel::slots` 这个数据结构（鼠标落点
-要按它算），交成 `$slot0..3` 而不是"数一数渲染列的长度"（§191 五、§192 四）。
+里面）。`spectrum` 与 `microbe` 各是一个 `Model`，共用的算术（三只旋钮、那一袋数）在
+`scene_spectrum.rs`，两屏共用同一张 `figure.hxs` 与同一份文案。环的槽数**不**改成
+`count( $列 )`：它是 `Wheel::slots` 这个数据结构（鼠标落点要按它算），交成 `$slot0..3` 而不是
+"数一数渲染列的长度"（§191 五、§192 四）。
 
 **每条轴现在到哪**（细节在专篇）：版式四种 `Figure` / `FigureCaption` / `TableSidebar` /
 `FigureSidebar`，`scene_figure::page` 只发真有的槽位（`LAYOUT.md` §2）；字号 T1–T5、标定物
-`ch-6.slides.pdf`（§1）；骨架 `Story<M>` 在十六屏上成立；HUD 四块一块面板、场景设置只有旋钮
+`ch-6.slides.pdf`（§1）；骨架 `Story<M>` 在十九屏上成立；HUD 四块一块面板、场景设置只有旋钮
 一处（`--turn` / `--param` 复现）。
 **网页包与配图都不每轮动**：`dist-web/` 只在说"编网页"或这一批要交出去时跑
 `tools/build_wasm.ps1 -Release`；`docs/img` 只说"补"时整批重拍（`shoot.ps1 -Set docs`）。
@@ -132,7 +127,7 @@
    （`LESSONS.md` §183）。**别在场景里先混好再转字符串交给图**——那会多走一次 8 位，才是
    §139 那种赔法。
 
-3. **会变的字已经能进文件，胶片铺满十七屏（2026-12-07）。** 胶片路径把字交给 `Still` 的
+3. **会变的字已经能进文件，胶片铺满十九屏（2026-12-07）。** 胶片路径把字交给 `Still` 的
    `Label` 池（按拍改写、多的置 `Hidden`）；**旧的 `draw` / `rebind` 路径已经删了**（§192），
    所以剩下三十四屏是"要么搬上胶片，要么继续用自己的 `Text2d` + `sync`"。两条边界没变：
    一条语句的**条数不能随拍变**（槽位是"第 n 条"），字符串**不带引号转义**（带 `"` 的句子
@@ -169,9 +164,10 @@
    两个空格是文案的，不是 `format!` 的，§189）；**"这一步还没到"是零项，不是空串行**（`linkage`
    的六行推导交记录列，`progress` 三就画三行——行数是数据的，`step_key` 因此留在场景，§190）。
 
-6. **胶片铺开（主线之一）。** 十八屏已在胶片上（十六屏走 `Model` 的缺省 `paint`：
-   `Still::of(compile(dir, &vars))` 逐拍编译、`mount` 一次；`evalue` / `spectrum` 自己写 `build`，
-   因为它们的旋钮不是样例的一部分）。一屏的 `paint` 现在连一行都不用写，剩下的三十三屏还没有
+6. **胶片铺开（主线之一）。** 十九屏都在胶片上，全部走 `Model` 的缺省 `paint`：
+   `Still::of(compile(dir, &vars))` 逐拍编译、`mount` 一次。`evalue` 的库大小与两条频谱的三只
+   旋钮不是样例的一部分，但它们住在 `Params` 里，`trace` 就是状态，`slide` 重建这一跑（§203）。
+   一屏的 `paint` 现在连一行都不用写，剩下的三十二屏还没有
    `Model`，收一屏 = 先给它一份 `figure.hxs` 与两份 `copy`、写一个 `impl Model`，再删
    `sync` / `Shape` / `Part` 与 `Frame::Paint` 里那一行 `run_if`。**挑屏按
    `draw + sync + 枚举` 的行数排**，不按屏号：`sketch`、`dispersion`、`net`、`taxonomy`。一次只迁一屏，
@@ -673,9 +669,10 @@ de Bruijn 已经用掉了（`sbh` 的第三格旋钮「画法」）。**`jc69` �
   标出来的"谷"就指着空气。放开下限前先跑
   `trace spectrum --example bacterium --coverage 20 --steps`，看 `c=1` 与谷的比值；不到两个
   数量级就别放开。
-- **两屏共用一张图，不共用状态**：`microbe` 与 `spectrum` 各自 `impl Reading`（场景 id、样例
-  表、深度下限、第一处标注），`Plot<R>` 只做算术；`drivers` 里是两个不同类型，`driver::<T>()`
-  因此一型一箱。加第三种读法 = 新 `impl Reading` + 一行注册，不碰下标。
+- **两屏共用一张图，不共用状态**：`microbe` 与 `spectrum` 各自 `impl Model` 与 `Reading`（场景、
+  样例表、深度下限、第一处标注），共用的算术是 `scene_spectrum.rs` 的自由函数（`facts` / `dials` /
+  `turned` / `named`）；注册处是两个不同类型。加第三种读法 = 新 `impl Reading` + 一行注册，不碰
+  下标。
 - **画廊在 900 高度下要滚动**：五十一屏加十个分类标题已经超过抽屉的列表高度（`content_height`
   > `drawer.list`），`Drawer::fit` 于是贴着可用带封顶，列表靠滚轮与"打开时滚到当前行"来够
   最后一屏。`gallery` 的测试现在允许这两种情形（内容装得下就贴着内容长，装不下就封顶），

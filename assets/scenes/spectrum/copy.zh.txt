@@ -43,6 +43,13 @@ legend.haploid: 两段：错误 · 基因组（全深）——谷在 {valley:0}�
 legend.repeats: 四段：错误 · 杂合（半深） · 纯合（全深） · 重复（双深）——只有纯合那座能除
 legend.plain: 三段：错误 · 杂合（半深） · 纯合（全深）——这份没有重复，双深位置空着
 
+# 这一屏只有一拍，脚本里的阶段是图的样子：有双深峰、没有、还是只有一份拷贝。
+# 每个阶段把面板与图下那句指给键，`stage.phase` 把它们都记作一次扫描。
+say.repeats: stat=stat.rows | nar=legend.repeats
+say.plain: stat=stat.rows | nar=legend.plain
+say.haploid: stat=stat.rows | nar=legend.haploid
+stage.phase: repeats=scan | plain=scan | haploid=scan
+
 # 右列统计：五行，第一行是列表（`stat.rows`），其余是一句一行。
 stat.rows: stat.k | stat.kinds.line | stat.instances.line | stat.peak.line | stat.estimate.line
 stat.k: k {k:0}

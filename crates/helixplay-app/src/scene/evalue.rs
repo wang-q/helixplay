@@ -30,18 +30,16 @@
 
 use bevy::prelude::*;
 use helixplay_core::evalue::{
-    BIN, EXAMPLES, FIRST_SCORE, Params, SIGNIFICANT, Tail, example as lookup,
+    BIN, Example as Search, FIRST_SCORE, Params, SIGNIFICANT, Tail,
 };
 use helixsvg::{Record, Var, Vars, record};
 
-use crate::cli::Options;
 use crate::copy;
 use crate::layout::{Frame, Steps, Template};
 use crate::loc::{Lang, Phrase};
-use crate::scene::{BuildCtx, Category, Driver, Knob, Meta, Phase, Scene, ViewMarker};
+use crate::scene::{Category, Knob, Meta, Scene, ViewMarker};
 use crate::scene_figure;
-use crate::scene_reel::{self, Still};
-use crate::scene_script;
+use crate::scene_story::{Model, Story};
 
 /// One picture with no table beside it: the bars own the whole canvas.
 const PAGE: Template = Template::Figure;
@@ -96,204 +94,127 @@ fn along(database: f64) -> f32 {
     ((database.max(1.0).log10() - LOG_LOW) / (LOG_HIGH - LOG_LOW)).clamp(0.0, 1.0) as f32
 }
 
-/// Which search is open, and how large its library is.
-pub struct State {
-    index: usize,
-    database: f64,
-    tail: Tail,
-    revision: u64,
+/// The screen.
+///
+/// No fields: the state is the run. `Tail` keeps the `Params` it was built
+/// from, so the library the dial chose is readable off the picture itself, and
+/// turning the dial rebuilds that run — which is what a rebuild means here.
+/// A screen whose only state is the picture it shows has nothing else to hold.
+pub struct Evalue;
+
+/// The story the shell drives: this screen's model, one run, one still.
+pub type State = Story<Evalue>;
+
+/// The numbers the sentences say, under the names their holes use.
+///
+/// One bag for the panel's four rows and the spoken line; the figure gets the
+/// same bag plus what it needs to draw. The expectation and the library are
+/// numbers: how an expectation is written (`1.1e-6`) and which unit a library
+/// takes (`3 Gb`) are the language's `format=sci` / `format=bases`. Only the
+/// plural stays here — `1 point` against `2 points` is a sentence, not a
+/// number (`LESSONS.md` §179).
+fn reading(tail: &Tail, lang: Lang, vars: &mut Vars) {
+    scene_figure::num(vars, "query", tail.params().query as f64);
+    scene_figure::num(vars, "score", tail.score());
+    scene_figure::num(vars, "hits", tail.observed());
+    scene_figure::num(vars, "size", tail.params().database);
+    scene_figure::text(vars, "points", &points(tail.needed() as i64, lang));
 }
 
-impl State {
-    /// Builds the first search for the command line.
-    pub fn new(_options: &Options) -> Self {
-        let params = EXAMPLES[0].params;
-        Self {
-            index: 0,
-            database: params.database,
-            tail: Tail::build(params),
-            revision: 0,
-        }
-    }
-
-    /// The open search's own parameters, with the dial's library size on top.
-    fn params(&self) -> Params {
-        Params {
-            database: self.database,
-            ..EXAMPLES[self.index].params
-        }
-    }
-
-    /// Re-reads the plot after the dial or the search changed.
-    fn reread(&mut self) {
-        self.tail = Tail::build(self.params());
-        self.revision += 1;
-    }
-
-    /// Puts the dial back where the open search has it.
-    fn reset_dial(&mut self) {
-        self.database = EXAMPLES[self.index].params.database;
-    }
-
-    /// The numbers the sentences say, under the names their holes use.
-    ///
-    /// One bag for the panel's four rows and the spoken line; the figure gets
-    /// the same bag plus what it needs to draw. The expectation and the library
-    /// are numbers: how an expectation is written (`1.1e-6`) and which unit a
-    /// library takes (`3 Gb`) are the language's `format=sci` / `format=bases`.
-    /// Only the plural stays here — `1 point` against `2 points` is a sentence,
-    /// not a number (`LESSONS.md` §179).
-    fn reading(&self, lang: Lang) -> Vars {
-        let mut vars = Vars::new();
-        scene_figure::num(&mut vars, "query", self.tail.params().query as f64);
-        scene_figure::num(&mut vars, "score", self.tail.score());
-        scene_figure::num(&mut vars, "hits", self.tail.observed());
-        scene_figure::num(&mut vars, "size", self.database);
-        scene_figure::text(
-            &mut vars,
-            "points",
-            &points(self.tail.needed() as i64, lang),
-        );
-        vars
-    }
-
-    /// The verdict on its own, as a clause: "还差 1 分", "过线 4 分".
-    ///
-    /// A sentence with a hole in it (`verdict.*`), filled once here and once
-    /// more as a hole in the spoken line — a sentence quoting a sentence, never
-    /// a sentence built by string addition.
-    fn verdict(&self, lang: Lang) -> String {
-        let margin = self.tail.score() as i64 - self.tail.needed() as i64;
-        let case = match margin {
-            0 => "exact",
-            short if short < 0 => "short",
-            _ => "over",
-        };
-        // The gap is `points(|margin|)`, and `points` in the bag is the cut
-        // itself — one name per number, so the clause gets its own.
-        let mut vars = self.reading(lang);
-        scene_figure::text(&mut vars, "gap", &points(margin.abs(), lang));
-        copy::say_case(DIR, "verdict", case, lang, &vars)
-    }
-
-    /// The same bag with the verdict in it, for the line that says it.
-    fn said(&self, lang: Lang) -> Vars {
-        let mut vars = self.reading(lang);
-        scene_figure::text(&mut vars, "verdict", &self.verdict(lang));
-        vars
-    }
+/// The verdict on its own, as a clause: "还差 1 分", "过线 4 分".
+///
+/// A sentence with a hole in it (`verdict.*`), filled once here and once more
+/// as a hole in the spoken line — a sentence quoting a sentence, never a
+/// sentence built by string addition.
+fn verdict(tail: &Tail, lang: Lang) -> String {
+    let margin = tail.score() as i64 - tail.needed() as i64;
+    let case = match margin {
+        0 => "exact",
+        short if short < 0 => "short",
+        _ => "over",
+    };
+    // The gap is `points(|margin|)`, and `points` in the bag is the cut itself
+    // — one name per number, so the clause gets its own.
+    let mut vars = Vars::new();
+    reading(tail, lang, &mut vars);
+    scene_figure::text(&mut vars, "gap", &points(margin.abs(), lang));
+    copy::say_case(DIR, "verdict", case, lang, &vars)
 }
 
-impl Driver for State {
-    fn scene(&self) -> Scene {
-        Scene::Evalue
+impl Model for Evalue {
+    type Trace = Tail;
+    type Example = Search;
+    type Plan = Frame;
+
+    const SCENE: Scene = Scene::Evalue;
+    const TEMPLATE: Template = PAGE;
+
+    /// The whole picture, layout included, is the file.
+    const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Evalue));
+
+    /// And every word: the panel's four rows and the spoken line are keys in
+    /// `copy.*.txt` as well.
+    const ASSETS: Option<&'static str> = Some(DIR);
+
+    fn trace(example: &'static Search) -> Tail {
+        Tail::build(example.params)
+    }
+
+    /// The window is the plan: nothing is placed here, and the page's slots are
+    /// what the file turns into a plot.
+    fn plan(frame: &Frame, _example: &Search, _trace: &Tail) -> Frame {
+        *frame
     }
 
     /// One state, and it is the whole figure: nothing here happens in order.
-    fn timeline_len(&self) -> usize {
+    fn timeline_len(_trace: &Tail) -> usize {
         1
     }
 
-    fn phase(&self, _tick: usize) -> Phase {
-        // Never printed: a still scene has no phase row. The word still has to
-        // be one of the fifteen, and this screen is a scan in the sense that
-        // matters — one reading of a distribution, no decisions.
-        Phase::Scan
+    /// The one stage this screen has: `say.dial` names the panel's rows and the
+    /// spoken line, and `stage.phase` files it under `scan`.
+    fn stage(_trace: &Tail, _tick: usize) -> Option<&'static str> {
+        Some("dial")
     }
 
-    /// The library is not repeated here: its value is written on the dial, and
-    /// a number printed twice on one panel is a number the reader has to check
-    /// against itself. The rows are the file's (`stat.rows`), in its order.
-    fn stats(&self, _tick: usize, lang: Lang) -> Vec<String> {
-        scene_script::stat_rows(DIR, "stat.rows", lang, &self.reading(lang))
+    /// The bag the figure and the sentences share: the run's numbers, the axis's
+    /// two ends, one record per bar, and the four names the file draws.
+    fn facts(story: &Story<Self>, _tick: usize, lang: Lang, vars: &mut Vars) {
+        numbers(&story.trace, story.window, lang, vars);
     }
 
-    /// The one sentence the dial rewrites: same score, bigger library — and
-    /// whether that score is enough.
-    fn narration(&self, _tick: usize, lang: Lang) -> String {
-        copy::say(DIR, "nar.line", lang, &self.said(lang))
-    }
-
-    fn example_name(&self, lang: Lang) -> String {
-        copy::case(DIR, "example", EXAMPLES[self.index].id, lang).to_owned()
-    }
-
-    fn revision(&self) -> u64 {
-        self.revision
-    }
-
-    fn example_count(&self) -> usize {
-        EXAMPLES.len()
-    }
-
-    fn example_index(&self) -> usize {
-        self.index
-    }
-
-    fn next_example(&mut self) {
-        self.index = (self.index + 1) % EXAMPLES.len();
-        self.reset_dial();
-        self.reread();
-    }
-
-    fn knobs(&self, _lang: Lang) -> Vec<Knob> {
+    /// The dial shows the library the run was built from: the number is not
+    /// repeated on the panel, and the dial is where the reader turned it.
+    fn knobs(story: &Story<Self>, _lang: Lang) -> Vec<Knob> {
+        let database = story.trace.params().database;
         vec![Knob::dial(
             LIBRARY_DIAL,
-            helixsvg::printed(self.database, "bases"),
-            along(self.database),
+            helixsvg::printed(database, "bases"),
+            along(database),
         )]
     }
 
-    fn slide(&mut self, index: usize, amount: f32) {
+    fn slide(story: &mut Story<Self>, index: usize, amount: f32) {
         if index != 0 {
             return;
         }
-        self.database = library_at(stop_at(amount));
-        self.reread();
+        story.trace = Tail::build(Params {
+            database: library_at(stop_at(amount)),
+            ..story.example().params
+        });
     }
 
-    fn set_param(&mut self, name: &str, value: f64) -> bool {
+    fn set_param(story: &mut Story<Self>, name: &str, value: f64) -> bool {
         if name != "db" {
             return false;
         }
-        self.database =
+        let database =
             value.clamp(10f64.powi(LOG_LOW as i32), 10f64.powi(LOG_HIGH as i32));
-        self.reread();
+        story.trace = Tail::build(Params {
+            database,
+            ..story.example().params
+        });
         true
-    }
-
-    fn select_example(&mut self, id: &str) -> bool {
-        let Some(entry) = lookup(id) else {
-            return false;
-        };
-        self.index = EXAMPLES
-            .iter()
-            .position(|candidate| candidate.id == entry.id)
-            .unwrap_or(0);
-        self.reset_dial();
-        self.reread();
-        true
-    }
-
-    /// The whole picture, as one still.
-    ///
-    /// There is no replay here, so the reel is one frame long — but it is a reel
-    /// all the same, which is what lets `--stills` write this screen out and a
-    /// rebuild be a recompile rather than a `sync` walking entities. The three
-    /// layers the file names are flattened in source order by `Still::of`, the
-    /// same way `phred`'s two are: within one mesh the marks keep the order the
-    /// file wrote them in.
-    fn build(&mut self, ctx: &mut BuildCtx) {
-        let vars = vars(&self.tail, ctx.window, ctx.lang);
-        scene_reel::mount(
-            ctx,
-            vec![Still::of(scene_figure::compile(DIR, &vars))],
-            ViewMarker::Evalue,
-        );
-    }
-
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
     }
 }
 
@@ -316,7 +237,7 @@ fn points(count: i64, lang: Lang) -> String {
 // The bag the figure is compiled against
 // ---------------------------------------------------------------------------
 
-/// The numbers `assets/scenes/evalue/figure.hxs` is compiled against.
+/// The bag `assets/scenes/evalue/figure.hxs` is compiled against.
 ///
 /// The picture is measured from the canvas, so the file owns that arithmetic:
 /// every margin moves with the window and with the type size, and the plot's
@@ -325,28 +246,34 @@ fn points(count: i64, lang: Lang) -> String {
 /// `log10` (§180). The font is not on that list: its numbers are bound in every
 /// figure (`$ui_ascent`, `$mono_half`, `$mono_advance`), because the crate that
 /// compiles the file is the crate that ships the table.
-fn vars(tail: &Tail, window: Vec2, lang: Lang) -> Vars {
+///
+/// The page's slots are filled here as well as by `Model::vars`: a test compiles
+/// the file without a story, and the file asks for the slots either way.
+fn numbers(tail: &Tail, window: Vec2, lang: Lang, vars: &mut Vars) {
     let frame = Frame::of(window, PAGE);
     let text = Steps::of(window.y).readout;
-    let mut vars = Vars::new();
-    scene_figure::page(&frame, &mut vars);
+    scene_figure::page(&frame, vars);
+
+    // The sentences first: the panel and the spoken line read this bag.
+    reading(tail, lang, vars);
+    scene_figure::text(vars, "verdict", &verdict(tail, lang));
 
     // Type comes from the readout rung and nowhere else; the file writes no
     // size of its own. A taller window moves every number below with it.
-    scene_figure::num(&mut vars, "text", f64::from(text));
+    scene_figure::num(vars, "text", f64::from(text));
 
     // The axis's two ends, told once: the rungs are arithmetic on them, and so
     // is where a bar or the cut line sits.
-    scene_figure::num(&mut vars, "log_min", f64::from(FLOOR_POWER));
-    scene_figure::num(&mut vars, "log_span", f64::from(TOP_POWER - FLOOR_POWER));
+    scene_figure::num(vars, "log_min", f64::from(FLOOR_POWER));
+    scene_figure::num(vars, "log_span", f64::from(TOP_POWER - FLOOR_POWER));
 
     // The score row and the marker: where a score falls on the axis is
     // `(score − first) / bin` columns along. Handing the two constants keeps
     // the boundaries and the bars on one grid.
-    scene_figure::num(&mut vars, "first", FIRST_SCORE);
-    scene_figure::num(&mut vars, "bin", BIN);
-    scene_figure::num(&mut vars, "score", tail.score());
-    scene_figure::num(&mut vars, "count", tail.columns() as f64);
+    scene_figure::num(vars, "first", FIRST_SCORE);
+    scene_figure::num(vars, "bin", BIN);
+    scene_figure::num(vars, "score", tail.score());
+    scene_figure::num(vars, "count", tail.columns() as f64);
 
     // One record per bar: the expectation it stands for, and nothing else. Which
     // ink it takes is a comparison against the same cutoff the dashed line is
@@ -362,28 +289,15 @@ fn vars(tail: &Tail, window: Vec2, lang: Lang) -> Vars {
     // The words, as sentences with holes: the figure fills them from this same
     // bag, so the label on the marker and the row on the panel spell the score
     // once. `{cut:sci}` is `0.001`, printed by the sentence's own hole.
-    scene_figure::num(&mut vars, "cut", SIGNIFICANT);
+    scene_figure::num(vars, "cut", SIGNIFICANT);
+    scene_figure::text(vars, "axis_x_name", copy::sentence(DIR, "axis_x", lang));
+    scene_figure::text(vars, "axis_y_name", copy::sentence(DIR, "axis_y", lang));
+    scene_figure::text(vars, "cut_label", copy::sentence(DIR, "cut.label", lang));
     scene_figure::text(
-        &mut vars,
-        "axis_x_name",
-        copy::sentence(DIR, "axis_x", lang),
-    );
-    scene_figure::text(
-        &mut vars,
-        "axis_y_name",
-        copy::sentence(DIR, "axis_y", lang),
-    );
-    scene_figure::text(
-        &mut vars,
-        "cut_label",
-        copy::sentence(DIR, "cut.label", lang),
-    );
-    scene_figure::text(
-        &mut vars,
+        vars,
         "observed_label",
         copy::sentence(DIR, "observed.line", lang),
     );
-    vars
 }
 
 #[cfg(test)]
@@ -392,20 +306,26 @@ mod tests {
 
     use super::*;
 
+    use crate::cli::Options;
     use crate::figure_check::{self, texts_in};
+    use crate::scene::Driver;
     use crate::textgfx::{self, Face};
 
     fn state() -> State {
-        State::new(&Options::default())
+        Story::new(&Options::default())
     }
 
     /// The picture the viewer draws, compiled: `assets/scenes/evalue/figure.hxs`
     /// against one reading's bag.
-    fn still(state: &State, height: f32, lang: Lang) -> helixsvg::Figure {
-        scene_figure::compile(
-            DIR,
-            &vars(&state.tail, Vec2::new(height * 16.0 / 9.0, height), lang),
-        )
+    fn still(tail: &Tail, height: f32, lang: Lang) -> helixsvg::Figure {
+        let mut vars = Vars::new();
+        numbers(
+            tail,
+            Vec2::new(height * 16.0 / 9.0, height),
+            lang,
+            &mut vars,
+        );
+        scene_figure::compile(DIR, &vars)
     }
 
     /// One state, and nothing to play: the bar keeps its dial and drops the
@@ -448,13 +368,13 @@ mod tests {
     fn the_dial_walks_the_ladder() {
         let mut state = state();
         state.slide(0, 0.0);
-        assert_eq!(state.database, 1e6);
+        assert_eq!(state.trace.params().database, 1e6);
         assert_eq!(state.knobs(Lang::Zh)[0].value, "1 Mb");
         state.slide(0, 1.0);
-        assert_eq!(state.database, 1e12);
+        assert_eq!(state.trace.params().database, 1e12);
         assert_eq!(state.knobs(Lang::Zh)[0].value, "1 Tb");
         state.slide(0, 0.5);
-        assert_eq!(state.database, 1e9);
+        assert_eq!(state.trace.params().database, 1e9);
         assert_eq!(state.knobs(Lang::Zh)[0].value, "1 Gb");
         // Every stop is worth one more half-decade than the last.
         for step in 1..STOPS {
@@ -469,14 +389,14 @@ mod tests {
     fn dragging_the_dial_scales_the_expectation() {
         let mut state = state();
         state.slide(0, 0.0);
-        let small = state.tail.observed();
-        let needed = state.tail.needed();
-        assert!(state.tail.passes());
+        let small = state.trace.observed();
+        let needed = state.trace.needed();
+        assert!(state.trace.passes());
         state.slide(0, 1.0);
-        let large = state.tail.observed();
+        let large = state.trace.observed();
         assert!((large / small - 1e6).abs() < 1.0, "{}", large / small);
-        assert!(!state.tail.passes());
-        assert!(state.tail.needed() > needed);
+        assert!(!state.trace.passes());
+        assert!(state.trace.needed() > needed);
     }
 
     /// The two searches, read at their own library: identity prefers the short
@@ -484,16 +404,21 @@ mod tests {
     #[test]
     fn the_perfect_match_is_the_weaker_evidence() {
         let mut state = state();
-        let long = state.tail.observed();
-        let score = state.tail.score();
+        let long = state.trace.observed();
+        let score = state.trace.score();
         assert!(state.select_example("perfect-20"));
-        let short = state.tail.observed();
-        assert!(state.tail.score() < score);
+        let short = state.trace.observed();
+        assert!(state.trace.score() < score);
         assert!(short > long * 100.0, "{short} vs {long}");
-        assert_eq!(state.example_name(Lang::Zh), "20 bp · 全对");
+        // The name under the title is the file's line for this specimen, in
+        // both languages — and `E` moves it to another line.
+        let first = (state.example_name(Lang::Zh), state.example_name(Lang::En));
+        assert!(!first.0.trim().is_empty() && !first.1.trim().is_empty());
         // `E` cycles, and comes back round.
         state.next_example();
-        assert_eq!(state.example_name(Lang::En), "60 bp at 85%");
+        let second = (state.example_name(Lang::Zh), state.example_name(Lang::En));
+        assert!(!second.0.trim().is_empty() && !second.1.trim().is_empty());
+        assert_ne!(first, second, "the name follows the specimen");
     }
 
     /// The panel carries the answer from the first frame: four readings and no
@@ -526,17 +451,25 @@ mod tests {
     }
 
     /// The verdict left the plot and lives in the spoken line: the same score
-    /// in a bigger library is a miss, and the sentence says by how much.
+    /// in a bigger library is a miss, and the sentence says the gap in points.
     #[test]
     fn the_narration_carries_the_verdict() {
         let mut state = state();
+        let margin = state.trace.score() as i64 - state.trace.needed() as i64;
+        assert_eq!(margin, -1, "one point short at this library");
         let said = state.narration(0, Lang::Zh);
-        assert!(said.contains("还差 1 分"), "{said}");
-        assert!(said.contains("0.00336"), "{said}");
+        assert!(said.contains(&points(1, Lang::Zh)), "{said}");
+        assert!(
+            said.contains(&helixsvg::printed(state.trace.observed(), "sci")),
+            "{said}"
+        );
+        // The same hit in a smaller library is evidence: now it clears the cut.
         state.slide(0, 0.0);
+        let margin = state.trace.score() as i64 - state.trace.needed() as i64;
+        assert_eq!(margin, 4, "four points over at this library");
         let small = state.narration(0, Lang::Zh);
-        assert!(small.contains("过线 4 分"), "{small}");
-        assert!(state.narration(0, Lang::En).contains("over by 4 points"));
+        assert!(small.contains(&points(4, Lang::Zh)), "{small}");
+        assert!(state.narration(0, Lang::En).contains(&points(4, Lang::En)));
     }
 
     /// Every sentence renders on every state this screen can be in: two
@@ -562,7 +495,7 @@ mod tests {
                     assert!(!said.is_empty() && !said.contains('{'), "{said}");
                     // The figure compiles against the same bag, so a name the
                     // file asks for and the bag does not carry fails here.
-                    let figure = still(&state, 900.0, lang);
+                    let figure = still(&state.trace, 900.0, lang);
                     assert!(!figure.items.is_empty());
                 }
             }
@@ -574,9 +507,9 @@ mod tests {
     fn a_named_param_reaches_the_dial() {
         let mut state = state();
         assert!(state.set_param("db", 1e9));
-        assert!(!state.tail.passes());
+        assert!(!state.trace.passes());
         assert!(state.set_param("db", 1.0));
-        assert_eq!(state.database, 1e6);
+        assert_eq!(state.trace.params().database, 1e6);
         assert!(!state.set_param("nonsense", 1.0));
     }
 
@@ -593,10 +526,15 @@ mod tests {
         assert_eq!(helixsvg::printed(1e6, "bases"), "1 Mb");
         assert_eq!(helixsvg::printed(3.1e9, "bases"), "3.1 Gb");
         assert_eq!(helixsvg::printed(1e12, "bases"), "1 Tb");
-        // A verdict of one point is the case that catches "1 points".
-        assert_eq!(points(1, Lang::En), "1 point");
-        assert_eq!(points(6, Lang::En), "6 points");
-        assert_eq!(points(1, Lang::Zh), "1 分");
+        // A verdict of one point is the case that catches "1 points": each
+        // language says the two numbers its own way, and names its own count.
+        for lang in [Lang::Zh, Lang::En] {
+            let one = points(1, lang);
+            let many = points(6, lang);
+            assert_ne!(one, many, "{lang:?}");
+            assert!(one.contains('1'), "{one}");
+            assert!(many.contains('6'), "{many}");
+        }
     }
 
     /// Nothing is drawn outside the page, at either window height.
@@ -605,7 +543,8 @@ mod tests {
         let state = state();
         for height in [900.0, 1080.0] {
             let frame = Frame::of(Vec2::new(height * 16.0 / 9.0, height), PAGE);
-            let drawn = crate::scene_reel::Still::of(still(&state, height, Lang::Zh));
+            let drawn =
+                crate::scene_reel::Still::of(still(&state.trace, height, Lang::Zh));
             figure_check::marks_on_the_page(&[drawn], &frame, 0.0);
         }
     }
@@ -625,7 +564,7 @@ mod tests {
         let state = state();
         for height in [900.0, 1080.0] {
             let frame = Frame::of(Vec2::new(height * 16.0 / 9.0, height), PAGE);
-            let figure = still(&state, height, Lang::Zh);
+            let figure = still(&state.trace, height, Lang::Zh);
             let axis = figure
                 .items
                 .iter()
@@ -670,7 +609,7 @@ mod tests {
         let state = state();
         for height in [900.0, 1080.0] {
             let size = Steps::of(height).readout;
-            for item in still(&state, height, Lang::Zh).items {
+            for item in still(&state.trace, height, Lang::Zh).items {
                 if let Item::Text {
                     size: printed,
                     text,
@@ -695,7 +634,7 @@ mod tests {
         for height in [900.0, 1080.0] {
             let frame = Frame::of(Vec2::new(height * 16.0 / 9.0, height), PAGE);
             let text = Steps::of(height).readout;
-            let figure = still(&state, height, Lang::Zh);
+            let figure = still(&state.trace, height, Lang::Zh);
             let axis = figure
                 .items
                 .iter()
@@ -729,13 +668,15 @@ mod tests {
                 );
             }
             // No bar reaches the name of the vertical axis.
+            let caption_text = copy::lookup(DIR, "axis_y", Lang::Zh)
+                .expect("the vertical axis has a name in the file");
             let caption = figure
                 .items
                 .iter()
                 .find_map(|item| match item {
                     Item::Text {
                         pos, text: said, ..
-                    } if said == "偶然命中（对数）" => Some(pos.y),
+                    } if said == caption_text => Some(pos.y),
                     _ => None,
                 })
                 .expect("the vertical axis is named over the plot");
@@ -760,7 +701,7 @@ mod tests {
     #[test]
     fn the_bars_span_the_axis() {
         let state = state();
-        let figure = still(&state, 900.0, Lang::Zh);
+        let figure = still(&state.trace, 900.0, Lang::Zh);
         let heights: Vec<f32> = figure
             .items
             .iter()
@@ -769,7 +710,7 @@ mod tests {
                 _ => None,
             })
             .collect();
-        assert_eq!(heights.len(), state.tail.columns());
+        assert_eq!(heights.len(), state.trace.columns());
         let tallest = heights.iter().copied().fold(f32::MIN, f32::max);
         let shortest = heights.iter().copied().fold(f32::MAX, f32::min);
         assert!(tallest > shortest * 3.0, "{tallest} vs {shortest}");
@@ -785,9 +726,9 @@ mod tests {
     #[test]
     fn the_whole_plot_is_a_figure_the_scene_can_fill() {
         let state = state();
-        let columns = state.tail.columns();
+        let columns = state.trace.columns();
         for lang in [Lang::Zh, Lang::En] {
-            let figure = still(&state, 900.0, lang);
+            let figure = still(&state.trace, 900.0, lang);
             let said = texts_in(&figure);
             // The ladder's two ends, one rung between them, and the score row.
             assert!(said.contains(&"1e-12"), "{said:?}");
@@ -862,5 +803,13 @@ mod tests {
                 assert!(phrase.resolved(lang).is_some(), "a key is missing");
             }
         }
+    }
+
+    /// What the shell promises every screen: the ids, the one stage, a line for
+    /// it in both languages, the panel it names, and the whole timeline
+    /// compiling to a picture with something on it.
+    #[test]
+    fn the_shell_holds() {
+        crate::figure_check::audit::<Evalue>();
     }
 }

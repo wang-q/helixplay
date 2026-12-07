@@ -1634,4 +1634,14 @@ text ($page_left, $row_y) $loci:name size=15 mono color=$loci:name_ink;
 - **数的写法留在印它的那一句**：断言一个两位小数时用容差（`f32` 来的 149.21 与 `f64` 的差在
   1e-3 内），不要断言 `format!` 出来的串——那会把"印法"从文案搬回测试（§181、§158）。
 - **顺带清掉 panic 消息里的中文**：它既不在屏幕上，也不该让字体子集为它留字（`make_font_subset`
-  整文件取字）。`--stills` 不变、三闸全绿（app 675、core 574）才算完。
+  整文件取字）。`--stills` 不变、三闸全绿才算完。
+
+## §203 第六轮：屏的状态就是它的跑（2026-12-08）
+
+- **"这一屏自己的状态"不必是 `Story` 的新槽位**：`evalue` 的库大小与两条频谱的三只旋钮都住在
+  `Params` 里，`story.trace` 就是状态——`slide` / `set_param` 重建这一跑，`revision` 由外壳加。
+  为两屏开一个钩子，等于把状态从数据里拆出来，多一份要同步的东西。
+- **共用引擎时 `Model` 仍是一屏一个**：`SCENE` 是关联常量，不能由泛型参数决定；把差异收进
+  `Reading`，共用算术写成泛型自由函数，每屏的 `impl Model` 只有二十行。
+- **换样例时 `trace` 重算就是旋钮复位**：`Story::rebuild` 走 `Model::trace(example)`，屏不必再写
+  `reset_dial`。验收：三屏 `--stills` 与改造前逐字节相同（`evalue` / `spectrum` / `microbe`）。

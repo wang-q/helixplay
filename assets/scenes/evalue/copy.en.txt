@@ -30,6 +30,12 @@ cut.label: the cut {cut:sci}
 # it is already written on the dial.
 library: library
 
+# One tick, one stage: it points the panel and the spoken line at their keys,
+# and files the tick under `scan` (`stage.phase`). The dial changes the reading
+# of that tick, not the tick.
+say.dial: stat=stat.rows | nar=nar.line
+stage.phase: dial=scan
+
 # The panel's four rows, in the order `stat.rows` lists them.
 stat.rows: stat.query | stat.score | stat.hits | stat.cut
 stat.query: query {query:0} bp

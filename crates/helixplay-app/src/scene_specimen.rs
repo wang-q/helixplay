@@ -25,7 +25,7 @@
 
 use helixplay_core::{
     align, blosum, change, codon, digest, dnds, evalue, fdr, frames, fst, hwe, lambda,
-    ld, linkage, phred, profile,
+    ld, linkage, phred, profile, spectrum,
 };
 
 use crate::copy;
@@ -273,6 +273,60 @@ impl Specimen for align::PairExample {
     }
 }
 
+/// A spectrum specimen is a genome and the dial positions it opens on; what it
+/// is called under the title is the copy file's prose (`example.<id>`), like
+/// `fst`'s specimens — the core type carries data only.
+///
+/// Both spectrum screens read the same names: the bacterial screen's genome is
+/// not in this table (it is [`Bacterium`] below), but its line lives in the
+/// same `assets/scenes/spectrum/` copy file.
+impl Specimen for spectrum::SpectrumExample {
+    fn all() -> &'static [Self] {
+        spectrum::EXAMPLES
+    }
+
+    fn id(&self) -> &'static str {
+        self.id
+    }
+
+    fn zh(&self) -> &'static str {
+        copy::case("spectrum", "example", self.id, Lang::Zh)
+    }
+
+    fn en(&self) -> &'static str {
+        copy::case("spectrum", "example", self.id, Lang::En)
+    }
+}
+
+/// The bacterial screen's one genome.
+///
+/// `E` has nothing to cycle here: a bacterium's chromosome is fixed, and the
+/// screen exists to teach the bell before the eukaryotic one adds its shoulder.
+/// It is not in [`spectrum::EXAMPLES`] — it has a screen of its own — so it
+/// names itself, with the id its URL takes and the line the shared copy file
+/// already has for it.
+pub struct Bacterium;
+
+static BACTERIUM: [Bacterium; 1] = [Bacterium];
+
+impl Specimen for Bacterium {
+    fn all() -> &'static [Self] {
+        &BACTERIUM
+    }
+
+    fn id(&self) -> &'static str {
+        "bacterium"
+    }
+
+    fn zh(&self) -> &'static str {
+        copy::case("spectrum", "example", "bacterium", Lang::Zh)
+    }
+
+    fn en(&self) -> &'static str {
+        copy::case("spectrum", "example", "bacterium", Lang::En)
+    }
+}
+
 impl Specimen for hwe::Example {
     fn all() -> &'static [Self] {
         &hwe::EXAMPLES
@@ -491,5 +545,7 @@ mod tests {
         every_specimen_names_itself::<&'static linkage::Example>(&mut ids);
         every_specimen_names_itself::<&'static ld::Example>(&mut ids);
         every_specimen_names_itself::<&'static phred::Example>(&mut ids);
+        every_specimen_names_itself::<spectrum::SpectrumExample>(&mut ids);
+        every_specimen_names_itself::<Bacterium>(&mut ids);
     }
 }

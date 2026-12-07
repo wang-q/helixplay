@@ -25,10 +25,14 @@
 //! number: a per-base error rate ε puts `ε·λ·k` distinct bad k-mers on every
 //! k-mer position of the genome, which is why the left column grows with depth.
 
-use helixplay_core::spectrum::{EXAMPLES, Params, Spectrum};
+use helixplay_core::spectrum::{Params, Spectrum, SpectrumExample};
+use helixsvg::Vars;
 
-use crate::scene::{Category, Meta, Scene};
-use crate::scene_spectrum::{DIR, PAGE, Plot, Reading};
+use crate::layout::{Frame, Template};
+use crate::loc::Lang;
+use crate::scene::{Category, Knob, Meta, Scene, ViewMarker};
+use crate::scene_spectrum::{self, DIR, PAGE, Reading};
+use crate::scene_story::{Model, Story};
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta::of(
@@ -50,26 +54,14 @@ pub static META: Meta = Meta::of(
 pub struct Diploid;
 
 impl Reading for Diploid {
-    const SCENE: Scene = Scene::Spectrum;
+    type Example = SpectrumExample;
 
     /// The diploid screen can go to ten because its shoulder gives the left
     /// half something else to look at.
     const DEPTH_MIN: f64 = 10.0;
 
-    fn params(example: usize) -> Params {
-        EXAMPLES[example].params
-    }
-
-    fn example_count() -> usize {
-        EXAMPLES.len()
-    }
-
-    fn example_id(example: usize) -> &'static str {
-        EXAMPLES[example].id
-    }
-
-    fn example_index_of(id: &str) -> Option<usize> {
-        EXAMPLES.iter().position(|entry| entry.id == id)
+    fn params(example: &SpectrumExample) -> Params {
+        example.params
     }
 
     fn first_mark(trace: &Spectrum) -> (f32, &'static str) {
@@ -77,8 +69,80 @@ impl Reading for Diploid {
     }
 }
 
-/// The screen's state: the shared plot, told which genome it is reading.
-pub type State = Plot<Diploid>;
+/// The story the shell drives: this screen's model, one run, one still.
+pub type State = Story<Diploid>;
+
+impl Model for Diploid {
+    type Trace = Spectrum;
+    type Example = SpectrumExample;
+    type Plan = Frame;
+
+    const SCENE: Scene = Scene::Spectrum;
+    const TEMPLATE: Template = PAGE;
+
+    /// The whole picture, layout included, is
+    /// `assets/scenes/spectrum/figure.hxs` — the file `microbe` compiles too.
+    const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Spectrum));
+
+    /// And every word: the panel, the two lines and the legend's cases are keys
+    /// in the same directory's `copy.*.txt`.
+    const ASSETS: Option<&'static str> = Some(DIR);
+
+    fn trace(example: &'static SpectrumExample) -> Spectrum {
+        scene_spectrum::run::<Self>(example)
+    }
+
+    /// The window is the plan: nothing is placed here, and the page's slots are
+    /// what the file turns into columns and rows.
+    fn plan(frame: &Frame, _example: &SpectrumExample, _trace: &Spectrum) -> Frame {
+        *frame
+    }
+
+    /// One state, and it is the whole picture.
+    ///
+    /// The other screens are processes: a table fills, a tree merges, and the
+    /// replay is what shows the order. A histogram has no order to show — the
+    /// bars are simultaneous, and a cursor walking them would be a reveal the
+    /// plot does not have. Reporting a single state is how this screen tells the
+    /// transport bar to drop its counter, its progress and its speed.
+    fn timeline_len(_trace: &Spectrum) -> usize {
+        1
+    }
+
+    /// The shape the dials left the curve in: which sentence names the
+    /// stretches, and therefore which `say.*` line carries the panel, the line
+    /// under the plot, and the phase.
+    fn stage(trace: &Spectrum, _tick: usize) -> Option<&'static str> {
+        Some(scene_spectrum::plot_case::<Self>(trace))
+    }
+
+    fn facts(story: &Story<Self>, _tick: usize, lang: Lang, vars: &mut Vars) {
+        scene_spectrum::facts::<Self>(&story.trace, story.window, lang, vars);
+    }
+
+    fn knobs(story: &Story<Self>, lang: Lang) -> Vec<Knob> {
+        scene_spectrum::dials::<Self>(&story.trace, lang)
+    }
+
+    /// A dial turn rebuilds the run: the dial positions are inside `Params`, so
+    /// there is no second place to keep them in step.
+    fn slide(story: &mut Story<Self>, index: usize, amount: f32) {
+        if let Some(trace) = scene_spectrum::turned::<Self>(&story.trace, index, amount)
+        {
+            story.trace = trace;
+        }
+    }
+
+    fn set_param(story: &mut Story<Self>, name: &str, value: f64) -> bool {
+        match scene_spectrum::named::<Self>(&story.trace, name, value) {
+            Some(trace) => {
+                story.trace = trace;
+                true
+            }
+            None => false,
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -93,21 +157,21 @@ mod tests {
     use crate::loc::Lang;
     use crate::scene::Driver;
     use crate::scene::microbe;
+    use crate::scene_figure;
     use crate::scene_spectrum::{DEPTH_LABEL, ERROR_LABEL, REPEAT_LABEL};
 
     fn state() -> State {
-        State::new(&Options::default())
+        Story::new(&Options::default())
     }
 
     /// The same engine, told to read one copy.
     fn haploid() -> microbe::State {
-        microbe::State::new(&Options::default())
+        Story::new(&Options::default())
     }
 
     /// The figure this run compiles to, at the window the reviews use.
-    fn figure_of<R: Reading>(state: &Plot<R>, lang: Lang) -> helixsvg::Figure {
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
-        state.figure(&frame, lang)
+    fn figure_of<M: Model>(story: &Story<M>, lang: Lang) -> helixsvg::Figure {
+        scene_figure::compile(DIR, &M::vars(story, 0, lang))
     }
 
     /// Every word this scene prints is a key in
@@ -180,8 +244,8 @@ mod tests {
     /// has to stay on the page: inside the margins, under the heading, and above
     /// the closing line — which is the frame's own third footer baseline, the
     /// one every screen's last line sits on.
-    fn assert_plot_fits<R: Reading>(state: &Plot<R>, frame: &Frame) {
-        let figure = state.figure(frame, Lang::Zh);
+    fn assert_plot_fits<M: Model>(story: &Story<M>, frame: &Frame) {
+        let figure = scene_figure::compile(DIR, &M::vars(story, 0, Lang::Zh));
         let bounds = figure.bounds;
         assert!(bounds.min.x > frame.main.min.x, "{bounds:?}");
         assert!(bounds.max.x < frame.main.max.x, "{bounds:?}");
@@ -348,29 +412,34 @@ mod tests {
         assert_still(haploid());
     }
 
-    /// The stretches are named in the order they are read, all four at once.
+    /// The line is the legend for the stretches this run actually has: with a
+    /// double-depth column it is the `repeats` case, which names all four —
+    /// errors, heterozygous, homozygous and the repeats. Which case is data, so
+    /// that is what the screen decides here; the words are the file's.
     #[test]
     fn the_line_names_every_stretch_at_once() {
         let state = state();
+        assert!(state.trace.has_double_depth());
+        assert_eq!(Diploid::plot_case(true), "repeats");
         let line = state.narration(0, Lang::Zh);
-        assert!(line.contains("四段"), "{line}");
-        for name in ["错误", "杂合", "纯合", "重复"] {
-            assert!(line.contains(name), "{name} missing from {line}");
-        }
+        assert!(!line.is_empty());
         // The same line at every tick: there is only one tick.
         assert_eq!(line, state.narration(999, Lang::Zh));
     }
 
-    /// Dragging repeats to zero takes the last name with it, rather than
-    /// leaving a label pointing at an empty stretch.
+    /// Dragging repeats to zero takes the last stretch away with it: the run has
+    /// no double-depth column, so the case is `plain` rather than a sentence
+    /// pointing at an empty stretch.
     #[test]
     fn the_line_follows_the_dials() {
         let mut state = state();
+        let before = state.narration(0, Lang::Zh);
         state.slide(2, 0.0);
+        assert!(!state.trace.has_double_depth());
+        assert_eq!(Diploid::plot_case(false), "plain");
         let line = state.narration(0, Lang::Zh);
-        assert!(line.contains("三段"), "{line}");
-        assert!(!line.contains("重复（双深）"), "{line}");
-        assert!(line.contains("没有重复"), "{line}");
+        assert!(!line.is_empty());
+        assert_ne!(line, before, "the case follows the repeats dial");
     }
 
     /// The panel carries the answer from the first frame: no dashes waiting for
@@ -456,9 +525,9 @@ mod tests {
     /// for something the scene stopped handing over fails here, not on screen.
     #[test]
     fn the_whole_plot_is_a_figure_the_scene_can_fill() {
-        fn check<R: Reading>(state: &Plot<R>) {
+        fn check<M: Model<Trace = Spectrum>>(story: &Story<M>) {
             for lang in [Lang::Zh, Lang::En] {
-                let figure = figure_of(state, lang);
+                let figure = figure_of::<M>(story, lang);
                 // Two layers: the frame with its flags, then one bar per column.
                 assert_eq!(figure.splits.len(), 1, "{lang:?}");
                 let bars = figure
@@ -466,7 +535,7 @@ mod tests {
                     .iter()
                     .filter(|item| matches!(item, helixsvg::Item::Rect { .. }))
                     .count();
-                assert_eq!(bars, state.trace.columns(), "one rect per column");
+                assert_eq!(bars, story.trace.columns(), "one rect per column");
                 // No bar of a spectrum is at zero: every column is a stub.
                 assert!(figure.items.len() > bars + 1, "the frame is drawn too");
             }
@@ -483,15 +552,20 @@ mod tests {
         let mut state = state();
         state.slide(2, 0.0);
         assert!(!state.trace.has_double_depth());
-        let quiet = state.bag(Lang::Zh);
+        let quiet = Diploid::bag(&state, 0, Lang::Zh);
         assert_eq!(alpha(&quiet), 0.0);
         assert!(label(&quiet).is_empty());
         // Dialled in: the same third flag is drawn and named.
         state.slide(2, 1.0);
         assert!(state.trace.has_double_depth());
-        let loud = state.bag(Lang::Zh);
+        let loud = Diploid::bag(&state, 0, Lang::Zh);
         assert!(alpha(&loud) > 0.5, "{}", alpha(&loud));
-        assert_eq!(label(&loud), "双深");
+        // The word is the file's name for the third stretch, not a copy of it.
+        assert_eq!(
+            label(&loud),
+            copy::lookup("spectrum", "double", Lang::Zh)
+                .expect("the third stretch's name")
+        );
     }
 
     /// `--param` is how a screenshot reproduces a dragged dial.

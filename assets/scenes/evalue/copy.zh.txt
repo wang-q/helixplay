@@ -25,6 +25,11 @@ cut.label: 显著线 {cut:sci}
 # 旋钮的名字。库大小不在读数里印第二遍——它就在旋钮上。
 library: 库大小
 
+# 这一屏只有一拍，脚本里只有一个阶段：它把面板与旁白指给键，并把这一拍记作
+# 一次扫描（`stage.phase`）。旋钮改的是同一拍的读数，不是另一拍。
+say.dial: stat=stat.rows | nar=nar.line
+stage.phase: dial=scan
+
 # 右列四行，顺序就是 `stat.rows`。
 stat.rows: stat.query | stat.score | stat.hits | stat.cut
 stat.query: 查询 {query:0} bp
