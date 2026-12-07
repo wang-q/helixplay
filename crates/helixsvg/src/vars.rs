@@ -1562,7 +1562,7 @@ pub fn spell(value: f64, digits: usize) -> String {
 /// `evalue::size`、`codon::trimmed`）——它们不是内容，是"这个数印成什么样"的
 /// 规则，所以归语言（`docs/LESSONS.md` §179、§181）。`num`、`signed`、`tally`
 /// 是后来补的三种"差额"：量出来的小数、带符号的份额、带符号的计数。
-pub const FORMATS: &str = "p/sci/si/bases/plain/num/signed/tally";
+pub const FORMATS: &str = "p/sci/si/bases/plain/num/signed/score/tally";
 
 /// 一个数按 `format=` 说的印法写出来。
 ///
@@ -1584,6 +1584,10 @@ pub const FORMATS: &str = "p/sci/si/bases/plain/num/signed/tally";
 /// - `signed`：三位，**符号常在**：`+0.250`、`-0.180`、`+0.000`。`ld` 的 D 与
 ///   它那个上下界用它：那个数"往哪边差"是它的一半意思，三位是份额的写法
 ///   （`decimals=3` 的正数没有加号，负号只在负的时候出现）。
+/// - `score`：一位，**符号常在**：`+0.9`、`-2.1`、`+0.0`。`blosum` 的十六格
+///   用它：一个对数几率分数看的是"比随机多多少"，所以符号是它的一半意思，
+///   而两位小数在这个量上没有意义（分数本来就只有一位）。一次也没数到的对
+///   没有分数可印，那一格是文案里的 `-inf`，不经过这里。
 /// - `tally`：整数，**正号常在**：`+1`、`+0`、`-2`。`lambda` 格子里的分数用它：
 ///   那个数是一个计数之差，"偏好哪一边"比差多少更要说，而它没有小数位可留
 ///   （`signed` 会把它印成 `+1.000`）。零照 `{:+}` 的规矩印成 `+0`。
@@ -1634,6 +1638,13 @@ pub fn printed(value: f64, form: &str) -> String {
             }
             let sign = if value < 0.0 { '-' } else { '+' };
             format!("{sign}{:.3}", value.abs())
+        }
+        "score" => {
+            if !value.is_finite() {
+                return number(value);
+            }
+            let sign = if value < 0.0 { '-' } else { '+' };
+            format!("{sign}{:.1}", value.abs())
         }
         "tally" => {
             if !value.is_finite() {
@@ -2217,6 +2228,19 @@ mod tests {
         let bag = vars(&[("d", Var::Num(-0.18)), ("z", Var::Num(0.0))]);
         assert_eq!(interpolate("D = {d:signed}", &bag).unwrap(), "D = -0.180");
         assert_eq!(interpolate("D = {z:signed}", &bag).unwrap(), "D = +0.000");
+    }
+
+    /// 一个对数几率分数：一位、符号常在——`0` 是"与随机一样"，不是"没数到"。
+    #[test]
+    fn a_score_keeps_one_place_and_says_minus_infinity() {
+        let bag = vars(&[
+            ("up", Var::Num(0.94)),
+            ("down", Var::Num(-2.1)),
+            ("flat", Var::Num(0.0)),
+        ]);
+        assert_eq!(interpolate("{up:score}", &bag).unwrap(), "+0.9");
+        assert_eq!(interpolate("{down:score}", &bag).unwrap(), "-2.1");
+        assert_eq!(interpolate("{flat:score}", &bag).unwrap(), "+0.0");
     }
 
     /// 一句话里的数也有两种读法：`{x:2}` 是最多两位（0.5 印 `0.5`），

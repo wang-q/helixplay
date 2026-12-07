@@ -1,0 +1,103 @@
+// 对数几率：左边一块比对（六行 × 十列），右边十六格的分数表。
+//
+// 一屏一张图，连版面也是这张图算的：`let` 把页的槽位化成列宽、行距、两块的
+// 左端与三条基线。场景交上来的只有这一拍的事实——每格的字与填色、每个字母的
+// 墨、光标落在哪一列、三行页脚的话——没有一个坐标。
+//
+// 十六格的数字分三张表：数的时候是计数、除完是三位小数、取过对数是分数。
+// 每拍只有一张有项，另两张是零项，那两句自然不画（没有"画不画"的条件）。
+//
+// 分数这一张用 `format=score`：一位、符号常在。没数到的对不在这一张里——它不是
+// "和随机一样"（那会印 `+0.0`），是"一次也没数到"，所以另起一张表画 `-inf` 这个字。
+//
+// 块里字母的墨随"数到第几列"淡下去（`$block:ink`），光标是一条竖带（`$cursor`
+// 零项或一项），两者都不是图里的条件。
+
+layer 0;
+
+// ═══ 尺寸：这一屏的形状。改这里就是改这张图。
+let block_step = 76;
+let block_gap = 44;
+let grid_step = 100;
+let grid_gap = 70;
+let cell_w = 96;
+let cell_h = 62;
+let label_pad = 56;
+let panel_gap = 120;
+let band_w = 44;
+let band_pad = 30;
+let number_size = 20;
+let text_size = 15;
+let small_size = 12;
+let letter_size = $( $number_size * 0.85 );
+
+// ═══ 版面：两块按自己的宽度排好，整摞在页里居中（不留一条空栏）。
+let block_w = $( ( max( $columns, 2 ) - 1 ) * $block_step + 34 );
+let grid_w = $( $label_pad + 3 * $grid_step + $cell_w );
+let total = $( $block_w + $panel_gap + $grid_w );
+let left = $( $page_left + max( $page_right - $page_left - $total, 0 ) * 0.5 );
+let block_left = $( $left + 17 );
+let grid_left = $( $left + $block_w + $panel_gap + $label_pad + $cell_w * 0.5 );
+let heading_line = $head;
+let header_line = $( $head - 30 );
+let block_top = $( $header_line - 38 );
+let grid_top = $( $block_top - 2 );
+// 光标带：六行加上一行字的高度，不是六个整行距。
+let band_h = $( ( $rows - 1 ) * $block_gap + $band_pad );
+let band_y = $( $block_top - ( $rows - 1 ) * $block_gap * 0.5 );
+
+// ═══ 两块各自的坐标。
+let block_x = $block_left + $block:column * $block_step for $block;
+let block_y = $block_top - $block:row * $block_gap for $block;
+let head_x = $block_left + $heads:column * $block_step for $heads;
+let row_y = $grid_top - $row_letters:y * $grid_gap for $row_letters;
+let cell_cx = $grid_left + $cells:x * $grid_step for $cells;
+let cell_cy = $grid_top - $cells:y * $grid_gap for $cells;
+let count_cx = $grid_left + $values_count:x * $grid_step for $values_count;
+let count_cy = $grid_top - $values_count:y * $grid_gap for $values_count;
+let share_cx = $grid_left + $values_share:x * $grid_step for $values_share;
+let share_cy = $grid_top - $values_share:y * $grid_gap for $values_share;
+let score_cx = $grid_left + $values_score:x * $grid_step for $values_score;
+let score_cy = $grid_top - $values_score:y * $grid_gap for $values_score;
+let miss_cx = $grid_left + $values_missing:x * $grid_step for $values_missing;
+let miss_cy = $grid_top - $values_missing:y * $grid_gap for $values_missing;
+
+// 抬头的字母与它旁边多出来的频率：整串 `L 0.28` 六个字符宽，左端在格心左边
+// 三个字宽处；频率从左边第二个字宽起。两个字各按自己的左端着笔，合起来仍是居中。
+let head_em = $( $text_size * 0.6 );
+let col_x = $( $grid_left + $col_letters:x * $grid_step ) for $col_letters;
+let wide_x = $( $grid_left - 3 * $head_em + $col_heads:x * $grid_step ) for $col_heads;
+let freq_x = $( $grid_left - 1 * $head_em + $col_freq:x * $grid_step ) for $col_freq;
+
+// ═══ 两块抬头：各自贴着自己的左端。
+text ($( $block_left - 17 ), $heading_line) $copy:block_head anchor=w size=$text_size color=text_dim;
+text ($( $grid_left - $label_pad ), $heading_line) $copy:table_head anchor=w size=$text_size color=text_dim;
+
+// ═══ 光标：正在数的那一列。零项时这一笔不存在。
+rect ($( $block_left + $cursor:column * $block_step - $band_w / 2 ), $( $band_y - $band_h / 2 ))
+     ($( $block_left + $cursor:column * $block_step + $band_w / 2 ), $( $band_y + $band_h / 2 ))
+     fill=$cursor:fill;
+
+// ═══ 块的列号与字母。
+text ($head_x, $header_line) $heads:num decimals=0 anchor=c valign=middle size=$small_size mono color=text_dim;
+text ($block_x, $block_y) $block:letter anchor=c valign=middle size=$letter_size mono color=$block:ink;
+
+// ═══ 十六格：底、数。数有三张表，同一处落笔，每拍只有一张有项。
+rect ($( $cell_cx - $cell_w / 2 ), $( $cell_cy - $cell_h / 2 ))
+     ($( $cell_cx + $cell_w / 2 ), $( $cell_cy + $cell_h / 2 ))
+     fill=$cells:fill;
+text ($count_cx, $count_cy) $values_count:value decimals=0 anchor=c valign=middle size=$number_size mono color=text;
+text ($share_cx, $share_cy) $values_share:value fixed=3 anchor=c valign=middle size=$number_size mono color=text_secondary;
+text ($score_cx, $score_cy) $values_score:value format=score anchor=c valign=middle size=$number_size mono color=$values_score:ink;
+text ($miss_cx, $miss_cy) $absent anchor=c valign=middle size=$number_size mono color=$values_missing:ink;
+
+// ═══ 格的标签：四行在左、四列在上。列抬头在除过之后多一个频率。
+text ($( $grid_left - $label_pad ), $row_y) $row_letters:letter anchor=e valign=middle size=$text_size mono color=text_secondary;
+text ($col_x, $header_line) $col_letters:letter anchor=c valign=middle size=$text_size mono color=text_secondary;
+text ($wide_x, $header_line) $col_heads:letter anchor=w valign=middle size=$text_size mono color=text_secondary;
+text ($freq_x, $header_line) $col_freq:q fixed=2 anchor=w valign=middle size=$text_size mono color=text_secondary;
+
+// ═══ 屏底三行：算术那一行、它下面一句、只在报账那一拍出现的末句。
+text ($page_left, $foot_strip) $say:strip size=$( $text_size * 1.05 ) color=text_secondary;
+text ($page_left, $foot_note) $say:note size=$text_size color=text_dim;
+text ($page_left, $foot_closing) $closing size=$text_size color=text_dim;

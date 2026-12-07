@@ -1,0 +1,78 @@
+# Log-odds — the screen's copy (English)
+#
+# One key per line: `key: text`; `#` starts a comment, blank lines are ignored.
+# `handout.N` are the lecture paragraphs, shown in numeric order. The keys must
+# match copy.zh.txt one for one (`cargo test` compares them). After editing, run
+# `py -3 tools/make_font_subset.py`: the embedded font takes its characters here.
+#
+# Two kinds of pair appear in one sentence: `{fa}–{fb}` is the focal pair the
+# screen keeps pointing at, `{pa}–{pb}` the pair the last counted column added
+# most of. The statistics panel spells a pair without the dash (`{pair}`).
+
+name: Log-odds
+subtitle: how one score is computed
+tagline: A score is a log-odds: the observed frequency over the random expectation
+
+handout.1: The matrix is not prescribed, it is counted. Six sequences aligned into ten columns give fifteen pairs per column, a hundred and fifty in all, falling into sixteen cells; the score is the log of the observed frequency over the random expectation.
+handout.2: Using counts as scores goes wrong. E-E is only one pair more common than L-E, yet its score runs from -2.1 to +0.2: what separates them is not how often they were seen but how often they would be seen by chance.
+handout.3: Three steps: count pairs, divide by the expectation, take 2*log2. Equal to expectation scores 0, twice as often +2. Working matrices count hundreds of thousands of conserved blocks, clustered at 62% identity first; unclustered, the diagonal floods with close relatives, as in the second example.
+
+# ═══ Words in the drawing: the figure reads them itself (`$copy:…`).
+block_head: counting this block
+cell.missing: -inf
+table_head: one score per cell
+
+# ═══ The three footer lines: the arithmetic, the note, the closing line.
+strip.ask: nothing counted yet: all sixteen cells are zero
+strip.count: {pairs:0} pairs counted, and the cells hold nothing but those counts
+strip.share: {fa}–{fb}: {seen:0} counted / {expected:.2} expected = {ratio:.2} times chance
+strip.score: {fa}–{fb}: 2·log2({ratio:.2}) = {score:score} (1x is 0, 2x is +2)
+
+note.ask: ten columns give a hundred and fifty pairs, enough for a table
+note.count: six letters per column make fifteen pairs, each landing in a cell
+note.share: {fa}–{fb} is expected {cross:.2} times, a like pair such as {fa}–{fa} only {same:.2}
+note.score: {ra}–{rb} counted {rseen:0} scores {rscore:score}, {fa}–{fb} counted {fseen:0} scores {fscore:score}
+note.report: two equal letters are expected half as often, so the diagonal need not top the table
+
+# The closing line: the first says why a cell here is -inf, the second what a
+# score says.
+closing.missed: {missed} is never counted (-inf): the same rows twice overswell the diagonal. The real table clusters rows above 62% first.
+closing.filled: {ra}–{rb} counted {rseen:0} scores {rscore:score}, {fa}–{fb} counted {fseen:0} scores {fscore:score}: a score is how far past chance, not how often.
+
+# ═══ The statistics panel: four rows. The first two are there every tick; the
+# last two are two more rows while counting, and two while scoring.
+stat.column: columns {counted:0}/{columns:0}
+stat.pairs: pairs {pairs:0}
+stat.most: most {most_pair} {most:0}
+stat.unseen: unseen {unseen:0}
+stat.high: top {high_pair} {top:score}
+stat.low: bottom {low_pair} {bottom:score}
+stat.rows.tally: stat.column | stat.pairs | stat.most | stat.unseen
+stat.rows.score: stat.column | stat.pairs | stat.high | stat.low
+
+# ═══ Narration: one line per stage. The opening line is the specimen's own
+# question; the sentence still belongs here.
+nar.ask: {question}
+nar.count: column {column:0} {letters}: {pa}–{pb} gains {added:0}
+nar.share: letters at L {q0:.2} I {q1:.2} D {q2:.2} E {q3:.2}: divide each cell by how often chance gives it
+nar.log: take the log: 1x is 0, 2x is +2; {fa}–{fb} counted {fseen:0} is {fscore:score}, {ra}–{rb} counted {rseen:0} is {rscore:score}
+nar.report: ten columns done: top {top_speech} {top:score}, bottom {low_speech} {bottom:score}; {near_said}
+
+# How many cells sit near zero: none, one, or more.
+near.none: no cell sits near zero
+near.one: 1 cell sits near zero
+near.many: {near:0} cells sit near zero
+
+# ═══ Which sentences this tick says: five stages, four parts each.
+say.ask: strip=strip.ask | note=note.ask | nar=nar.ask | stat=stat.rows.tally
+say.count: strip=strip.count | note=note.count | nar=nar.count | stat=stat.rows.tally
+say.share: strip=strip.share | note=note.share | nar=nar.share | stat=stat.rows.tally
+say.log: strip=strip.score | note=note.score | nar=nar.log | stat=stat.rows.score
+say.report: strip=strip.score | note=note.report | nar=nar.report | stat=stat.rows.score
+
+# The phase: counting while counting, scoring after the division and the log.
+stage.phase: ask=tally | count=tally | share=score | log=score | report=score
+
+# Each specimen's own question, keyed by its id (`--example` uses the same).
+question.blosum-core: Where do those sixteen scores come from?
+question.blosum-copies: What happens to the table when three rows are counted twice?

@@ -4919,3 +4919,46 @@ gizmo 的透明度搬进文件时**不能照抄数字**，要先想"要的是哪
 tick 6 差 1.14%（都是残基词与框边）；`--stills` 出 7 张、`EXIT=0`；英文末拍目视无溢出。
 三闸门全绿（app 663 / core 574 / helixsvg 40·3·4·66·3·15·6·17），字体子集仍是 1053 字
 （`magic` 的中文从 `.rs` 搬进 copy，扫到的字一个没多）。
+
+## §195 `blosum` 收成 `Model`：一个"字"过不了 `format=` 的门（2026-12-07）
+
+913 → 731 行（正文约 490，其余是测试）。删掉 `Board` / `Shape` / `Part` / `draw` / `sync`，
+只剩 `facts` 与几条纯函数；版面、十六格、三行页脚都在 `figure.hxs`（103 行），句子在
+两份 `copy.*.txt`（74 行）。
+
+**一、`format=` 只收得到有限的数。** 十六格里没数到的对旧屏印 `-inf`。第一版让场景交
+`f64::NEG_INFINITY`、图里 `format=score` 印出来——屏上是 `+0.0`。原因在变量替换**先于**解析：
+`$values:value` 这个洞由 `vars::substitute` 写成字面量，而 `number()` 对非有限数的规矩是
+"印 `0`"（`-inf` 不是语言里的数字，写进 IR 会解析失败）。于是 `printed(-inf, "score")` 那
+一条分支永远走不到。所以 `score` 定成"一位、符号常在"，**没有** `-inf` 这一支；没数到的对
+另起一张表 `$values_missing`，图里画 `$absent`——那个 `-inf` 是**文案里的字**（`cell.missing`），
+不是印出来的数。判据：印法是"这个数印成什么样"，不是"这个数没有时印什么"。
+
+**二、抬头在"数"与"除"两个阶段落笔不同，是两张表不是一条偏移。** 数的时候只有字母，居中
+在格心；除过之后是 `L 0.28` 六个字符，居中意味着左端在格心左边三个字宽（`$head_em`）。
+第一版用一条 `anchor=w` 走到底，tick 0 差 0.06%（每个字母偏右两个字宽）；改成两条语句、
+两张表（`$col_letters` / `$col_heads`），每拍只有一张有项，差降到 `max=1`。**同一个位置在
+两个情形里落笔不同，就是两条语句**，别拿一个偏移去凑。
+
+**三、"最多"是累计的，不是这一列的。** 读数卡第三行旧代码读 `counts`（到这一拍为止的
+整张表），不是 `step.added`；`nar.count` 那句才读这一列新增。两处同名不同源，第一种写法
+（都读 `added`）在 tick 5 差 0.03%、差在高亮出来的那一个数。**旧屏的每一行先看清楚它读的是
+`counts` 还是 `added`**，名字像"最多"不代表它是这一列的。
+
+**四、`const SPEED` 是会被弄丢的那类东西。** 旧 `Model` 上有 `const SPEED: f32 = 2.0;`，
+重写 impl 时漏掉，HUD 从 `2×` 变 `1×`，tick 0 就在右上角差出一块（0.06%，`max=209`）。
+速度不是图里的事，四张图都对齐了它也照样错。**重写 `impl Model` 时逐条对旧 impl 的常量**。
+
+**五、标题行不写 `valign=middle`。** 旧 `Run::draw(pos, Anchor::West)` 的 `pos` 是**基线**；
+图里 `text … anchor=w valign=middle` 是按行心摆，两个标题因此下移半行（0.06%，集中在两个
+`$copy:*_head` 上）。图里凡是"旧代码 `Anchor::West` 直接落基线"的地方，**不要**补 `valign`。
+
+**六、句子缺变量会 panic 在 copy 的那一行，图缺变量不会。** `strip.count` 的 `{total:0}` 写
+错名字时，`copy::say` 直接报 `assets/scenes/blosum/copy.zh.txt:25: 要 {total}`——这一条省了
+半小时；而同一个洞在**图**里（`$say:strip` 是未填的模板，由 `compile` 填）走的是另一条路，
+`substitute` 失败后屏上没有那句话，也没有诊断。**句子里的洞先用 `copy::say` 在测试里跑一
+遍**（`the_strip_works_the_focal_pair_out_loud` 就是这条）。
+
+**验收**：`--tick 0/1/5/10/11/12/13` 七张 + `--lang en` 末拍 + `--example blosum-copies` 末拍，
+九张与改造前 **`max ≤ 2`、`(d>16)` 全为 0.00%**（比 `frames` / `magic` 还干净）；`--stills`
+出 14 张、`EXIT=0`；三闸门全绿（app 663 / core 574）；字体子集 1053 字不变。

@@ -1,0 +1,74 @@
+# 对数几率 —— 场景文案（中文）
+#
+# 一行一个键：`键: 文本`；`#` 开头是注释，空行忽略。`handout.N` 是讲义的段落，
+# 按编号顺序显示。键必须与 copy.en.txt 一一对应（`cargo test` 会比对）。
+# 改完文案跑一次 `py -3 tools/make_font_subset.py`：内嵌字体是从这里取字的。
+#
+# 这一屏的一句话里有两种字母对：`{fa}–{fb}` 是这一屏一直盯着的 focal 对，
+# `{pa}–{pb}` 是刚数完那一列加得最多的对。统计面板用不带破折号的写法（`{pair}`），
+# 因为那一栏窄，`LE` 两个字读得开、`L–E` 就挤了。
+
+name: 对数几率
+subtitle: 对数几率 · 一格分数怎么算
+tagline: 分数是对数几率：观测频率与随机期望之比取对数
+
+handout.1: 右边这张表不是规定的，是从比对数据中统计出来的。六条序列排成十列，每列六个残基配成十五对，共一百五十对，落入十六个格子；把频率与随机期望相比取对数，就是分数。
+handout.2: 把出现次数直接当作分数会出错。E-E 比 L-E 只多一对，分数却从 -2.1 变为 +0.2：差别不在计数，而在随机情况下该出现多少次。
+handout.3: 三步：数对、除以期望、取 2*log2。观测与期望相等记 0 分，两倍记 +2。实用的矩阵由几十万个保守块统计而来，块先按 62% 一致性聚类；不聚类，对角线会被近缘序列灌满（见第二个样例）。
+
+# ═══ 图里的静态字：图自己读（`$copy:…`）。
+block_head: 数这一块
+cell.missing: -inf
+table_head: 一格一个分
+
+# ═══ 页脚三行：算术那一行（按阶段）、图注、末拍的收尾。
+strip.ask: 还没数：十六个格子都是 0
+strip.count: 已经数出 {pairs:0} 对，十六个格子里装的就是这些数
+strip.share: {fa}–{fb}：{seen:0} 对 ÷ 该有 {expected:.2} = {ratio:.2} 倍
+strip.score: {fa}–{fb}：2·log2({ratio:.2}) = {score:score} 分（1 倍是 0 分，2 倍是 +2）
+
+note.ask: 十列数完，这一百五十对就够算表了
+note.count: 一列六个字母配十五对，落进格子
+note.share: {fa}–{fb} 该有 {cross:.2} 次，{fa}–{fa} 这种同类对子只有 {same:.2} 次
+note.score: {ra}–{rb} 数了 {rseen:0} 对是 {rscore:score}，{fa}–{fb} 数了 {fseen:0} 对是 {fscore:score}
+note.report: 同样两个字母只该有一半的次数，所以对角不一定是最高分
+
+# 收尾句：第一句说这一块为什么有格子是 -inf，第二句才是分数要说的话。
+closing.missed: {missed} 一次也没数到（-inf）：同样的行进了两遍，对角被灌满。真实的表先按 62% 聚成簇再数。
+closing.filled: {ra}–{rb} 数了 {rseen:0} 对是 {rscore:score}，{fa}–{fb} 数了 {fseen:0} 对是 {fscore:score}——分数看的是比随机多多少。
+
+# ═══ 统计面板：四行。前两行每拍都在，后两行在"数"与"算"两个阶段各是另外两行。
+stat.column: 列 {counted:0}/{columns:0}
+stat.pairs: 对 {pairs:0}
+stat.most: 最多 {most_pair} {most:0}
+stat.unseen: 没出现 {unseen:0}
+stat.high: 最高 {high_pair} {top:score}
+stat.low: 最低 {low_pair} {bottom:score}
+stat.rows.tally: stat.column | stat.pairs | stat.most | stat.unseen
+stat.rows.score: stat.column | stat.pairs | stat.high | stat.low
+
+# ═══ 旁白：一个阶段一句。开场那一句就是样例的问句，句子仍归这里。
+nar.ask: {question}
+nar.count: 第 {column:0} 列 {letters}：{pa}–{pb} 加 {added:0} 对
+nar.share: 字母频率 L {q0:.2} I {q1:.2} D {q2:.2} E {q3:.2}：每格除以「随机该出现多少次」
+nar.log: 取对数：1 倍是 0 分、2 倍是 +2；{fa}–{fb} {fseen:0} 对是 {fscore:score}，{ra}–{rb} {rseen:0} 对是 {rscore:score}
+nar.report: 十列数完了：最高 {top_speech} {top:score}，最低 {low_speech} {bottom:score}；{near_said}
+
+# 停在 0 附近的有几格：零、一、多，各一句。
+near.none: 没有一格停在 0 附近
+near.one: 1 格停在 0 附近
+near.many: {near:0} 格停在 0 附近
+
+# ═══ 每拍说哪几句：五个阶段，名字是这一屏自己的四个部分。
+say.ask: strip=strip.ask | note=note.ask | nar=nar.ask | stat=stat.rows.tally
+say.count: strip=strip.count | note=note.count | nar=nar.count | stat=stat.rows.tally
+say.share: strip=strip.share | note=note.share | nar=nar.share | stat=stat.rows.tally
+say.log: strip=strip.score | note=note.score | nar=nar.log | stat=stat.rows.score
+say.report: strip=strip.score | note=note.report | nar=nar.report | stat=stat.rows.score
+
+# 相位：数的时候是计数，除与取对数之后是分数。
+stage.phase: ask=tally | count=tally | share=score | log=score | report=score
+
+# 样例自己的问句：键是样例的 id（`--example` 用同一个）。
+question.blosum-core: 右边这十六个分数，是从左边这块比对的哪里来的？
+question.blosum-copies: 同样的三条序列各数两遍，表会变成什么样？

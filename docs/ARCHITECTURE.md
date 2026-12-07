@@ -771,8 +771,11 @@ crates/helixplay-app/src/
                 右栏四根后验条与"数票 / 证据"对照
     phase.rs    两行单倍型格（未定相写 `?`）、位点列与块条、每条 read 一条横线
                 带读数方块、右侧块清单
-    blosum.rs   左栏 6×10 的字母块（当前列一条亮带）、右栏 4×4 的格子
-                （计数 / 份额 / 分数三副面孔）、下方三行：算式、说明、末句
+    blosum.rs   一拍一张静帧（`scene_reel`，`still = Still::of(compile(...))`）。资产在
+                `assets/scenes/blosum/`：`figure.hxs` 自己算两块的位置与三条页脚基线，
+                `copy.*.txt` 带句子、阶段表与五行的读数卡。左栏 6×10 的字母块（当前列
+                一条亮带）、右栏 4×4 的格子（计数 / 份额 / 分数三副面孔，各是一张表，
+                每拍只有一张有项）、下方三行：算式、说明、末句
     profile.rs  左：4×18 的字母块（当前列一条亮带）+ 两行 query（改动的字母染色）；
                 右：当前列的残基卡（票数条 / 票数 / 价目）与两条 query 的落点标记；
                 卡下五档价目、两行总分条、三行：算式、说明、末句
@@ -1012,7 +1015,7 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
   数字原样、不预格式化）。画出来的句子走图：`text (...) $strip size=…;`，语法在**替换这一拍**
   把文本值里的洞填掉（`helixsvg::interpolate`）；说出来的句子走 `copy::say(dir, key, lang, &vars)`，
   调的是同一个函数。数字的写法只有一处（`helixsvg::spell`：两位、去尾零、`0.0` 留一位；
-  2026-12-07 起还有 `printed` 的九种印法 `p`/`sci`/`si`/`bases`/`plain`/`num`/`signed`/`tally`，洞写 `{p:p}`），
+  2026-12-07 起还有 `printed` 的十种印法 `p`/`sci`/`si`/`bases`/`plain`/`num`/`signed`/`score`/`tally`，洞写 `{p:p}`），
   所以**图和句子印的是同一串数字**。条件措辞不进文件，写成两条 key 由代码挑。
   **画上的标签也走这里**（2026-12-06）：`text` 槽收 `Var::Num`，语句说 `decimals=` /
   `pad=` / `prefix=` / `format=`，于是 `L01`、`+0.08`、`2e-5`、`3 Gb`、卡片的一行一个数
@@ -1021,8 +1024,8 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
   `fst` 的旁白、统计面板四行、条带算式、图注、卡片标题、收尾句与四档评语都走这条，验收是
   "每个 tick × 两种语言"的输出逐字节相同 + 30 张静帧逐字节相同（`LESSONS.md` §143、§149）。
 - **图形的去处是同一个目录**（`assets/scenes/<场景>/figure.hxs`，2026-12-05 起搬了七屏、
-  2026-12-07 收齐到十三屏：`codon`、`dnds`、`edit`、`evalue`、`fdr`、`frames`、`fst`、`lambda`、
-  `ld`、`linkage`、`magic`、`phred`、`spectrum`）。文案能直接搬，是因为一张纸上的字是死的；一屏的画不是——它多数
+  2026-12-07 收齐到十四屏：`blosum`、`codon`、`dnds`、`edit`、`evalue`、`fdr`、`frames`、`fst`、
+  `lambda`、`ld`、`linkage`、`magic`、`phred`、`spectrum`）。文案能直接搬，是因为一张纸上的字是死的；一屏的画不是——它多数
   是"按数据算出来的坐标"。所以给语言补了三件，缺一件都搬不动：
   1. **变量**（`$名字`，编译前替换成字面量，`HELIXSVG.md` §2.9）；
   2. **序列**（`Var::Nums`/`Points`/`Texts`/`Words`：一条语句按列复制，§2.10）——柱状图
@@ -1032,7 +1035,7 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
   2026-12-06 至 07 又补了五处，都是某一屏真在等：`text rotate=`（转过来的字，§178）、
   `for` 收一列（份数不必另交一个数，§178）、`ln` / `log10` / `exp`（对数轴的位置，§179、
   §180：`fdr` / `evalue` / `spectrum` 的轴位置由文件算）、
-  `format=` 的九种印法（§179、§181、§188、§189、§192）、整列的问法 `count` / `item` / `sort`
+  `format=` 的十种印法（§179、§181、§188、§189、§192、§195）、整列的问法 `count` / `item` / `sort`
   （行数与次序进文件，§192）。
 
   于是判据从"每拍变的留在代码里"收紧成一句话：**图留在代码里的只有算数**。`evalue` 的
@@ -1044,9 +1047,9 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
   **整条时间轴在 `build` 里一次算完**：`paint` 逐拍 `compile` 出一张 `Still`（`Item` 的记 +
   一句一句话的 `Label`），`scene_reel::mount` 收下整条胶片，拨一步只换 mesh 资产与文字池
   （§192，`scene_reel.rs` 的 `play`）。旧的"`sync` 每拍重编、`rebind` 就地
-  覆盖、`fingerprint` 判该不该重编"那条路已经删了。**但"半拍重绘"还没绝迹**：`blosum` /
-  `digest` / `hwe` 三屏仍是有 `Model`、`paint` 画一遍静态框、`sync` 再用 `Gizmos`
-  补每拍的那几笔——它们没有图、没有胶片，是下一批要收的（`HANDOFF.md` §1.1 第 6 条）。
+  覆盖、`fingerprint` 判该不该重编"那条路已经删了。**但"半拍重绘"还没绝迹**：`digest` /
+  `hwe` 两屏仍是有 `Model`、`paint` 画一遍静态框、`sync` 再补每拍的那几笔——它们没有图、
+  没有胶片，是下一批要收的（`HANDOFF.md` §1.1 第 6 条）。
   算出来的颜色（混色）以 `#rrggbbaa` 进来，代价是 8 位置化，
   见 `HELIXSVG.md` §5.3.1 与 `LESSONS.md` §139。
   编译失败**panic**（带 `assets/scenes/<场景>/figure.hxs:行:列`），没有"屏上少一块"这种状态。

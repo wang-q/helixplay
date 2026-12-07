@@ -50,10 +50,6 @@ pub struct Example {
     pub zh: &'static str,
     /// Name under the title, English.
     pub en: &'static str,
-    /// What the reader is asked before the counting starts.
-    pub question: &'static str,
-    /// The same question in English.
-    pub question_en: &'static str,
     /// The aligned block, one string per row, all the same length.
     pub rows: [&'static str; ROWS],
     /// The pair the arithmetic strip works through.
@@ -274,8 +270,6 @@ pub const CORE: Example = Example {
     id: "blosum-core",
     zh: "六条疏水核心",
     en: "six rows of a core",
-    question: "右边这十六个分数，是从左边这块比对的哪里来的？",
-    question_en: "Where do those sixteen scores come from?",
     rows: [
         "LLDDLILDLD",
         "LLDDLIIEIE",
@@ -294,8 +288,6 @@ pub const COPIES: Example = Example {
     id: "blosum-copies",
     zh: "三条各算了两遍",
     en: "three rows, each entered twice",
-    question: "同样的三条序列各数两遍，表会变成什么样？",
-    question_en: "What happens to the table when three rows are counted twice?",
     rows: [
         "LLDDLILDLD",
         "LLDDLIIEIE",

@@ -1090,7 +1090,6 @@ impl Plugin for ViewPlugin {
                 permutation::sync.run_if(in_permutation),
                 hwe::sync.run_if(in_hwe),
                 phase::sync.run_if(in_phase),
-                blosum::sync.run_if(in_blosum),
             )
                 .in_set(Frame::Paint),
         )
@@ -1284,10 +1283,6 @@ fn in_phase(demo: Res<Demo>) -> bool {
 }
 
 /// True while the counted table is open.
-fn in_blosum(demo: Res<Demo>) -> bool {
-    demo.scene() == Scene::Blosum
-}
-
 /// True while the per-column table is open.
 fn in_profile(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Profile
