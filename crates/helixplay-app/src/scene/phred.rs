@@ -38,7 +38,7 @@ use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Phrase};
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
-use crate::scene_story::{Model, Pool, Story};
+use crate::scene_story::{Model, Pool, Story, plan_is_the_page};
 use crate::theme::{BASE_COLORS, TEXT_SECONDARY};
 
 /// The pileup in the wide slot, the belief panel in the narrow one: the reads
@@ -78,10 +78,9 @@ pub type State = Story<Phred>;
 impl Model for Phred {
     type Trace = Trace;
     type Example = &'static phred::Example;
-    type Plan = Frame;
+    plan_is_the_page!(Frame);
 
     const SCENE: Scene = Scene::Phred;
-    const TEMPLATE: Template = PAGE;
     /// The whole screen is `assets/scenes/phred/figure.hxs`, so nothing is
     /// painted here.
     const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Phred));
@@ -95,12 +94,6 @@ impl Model for Phred {
 
     fn trace(example: &'static Self::Example) -> Trace {
         phred::trace(example)
-    }
-
-    /// The figure places its own columns and rows; the page is all this screen
-    /// asks the window for.
-    fn plan(frame: &Frame, _example: &Self::Example, _trace: &Trace) -> Frame {
-        *frame
     }
 
     fn timeline_len(trace: &Trace) -> usize {

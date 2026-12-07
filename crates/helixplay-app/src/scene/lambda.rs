@@ -41,7 +41,7 @@ use crate::layout::{Frame, Template};
 use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
-use crate::scene_story::{Model, Pool, Story};
+use crate::scene_story::{Model, Pool, Story, plan_is_the_page};
 use crate::theme;
 
 /// What the gallery and the subtitle call this scene.
@@ -83,10 +83,9 @@ pub type State = Story<Lambda>;
 impl Model for Lambda {
     type Trace = lambda::Trace;
     type Example = &'static lambda::Example;
-    type Plan = Frame;
+    plan_is_the_page!(Frame);
 
     const SCENE: Scene = Scene::Lambda;
-    const TEMPLATE: Template = PAGE;
     /// The whole screen is `assets/scenes/lambda/figure.hxs`, so nothing is
     /// painted here.
     const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Lambda));
@@ -98,12 +97,6 @@ impl Model for Lambda {
 
     fn trace(example: &'static Self::Example) -> lambda::Trace {
         lambda::trace(example)
-    }
-
-    /// The figure places its own columns and rows; the page is all this screen
-    /// asks the window for.
-    fn plan(frame: &Frame, _example: &Self::Example, _trace: &lambda::Trace) -> Frame {
-        *frame
     }
 
     fn timeline_len(trace: &lambda::Trace) -> usize {

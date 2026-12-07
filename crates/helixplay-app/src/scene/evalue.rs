@@ -39,7 +39,7 @@ use crate::layout::{Frame, Steps, Template};
 use crate::loc::{Lang, Phrase};
 use crate::scene::{Category, Knob, Meta, Scene, ViewMarker};
 use crate::scene_figure;
-use crate::scene_story::{Model, Story};
+use crate::scene_story::{Model, Story, plan_is_the_page};
 
 /// One picture with no table beside it: the bars own the whole canvas.
 const PAGE: Template = Template::Figure;
@@ -144,10 +144,9 @@ fn verdict(tail: &Tail, lang: Lang) -> String {
 impl Model for Evalue {
     type Trace = Tail;
     type Example = Search;
-    type Plan = Frame;
+    plan_is_the_page!(Frame);
 
     const SCENE: Scene = Scene::Evalue;
-    const TEMPLATE: Template = PAGE;
 
     /// The whole picture, layout included, is the file.
     const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Evalue));
@@ -158,12 +157,6 @@ impl Model for Evalue {
 
     fn trace(example: &'static Search) -> Tail {
         Tail::build(example.params)
-    }
-
-    /// The window is the plan: nothing is placed here, and the page's slots are
-    /// what the file turns into a plot.
-    fn plan(frame: &Frame, _example: &Search, _trace: &Tail) -> Frame {
-        *frame
     }
 
     /// One state, and it is the whole figure: nothing here happens in order.

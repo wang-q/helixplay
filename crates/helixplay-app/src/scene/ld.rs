@@ -38,7 +38,7 @@ use crate::layout::{Frame, Template};
 use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
-use crate::scene_story::{Model, Pool, Story};
+use crate::scene_story::{Model, Pool, Story, plan_is_the_page};
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta::of(
@@ -76,10 +76,9 @@ pub type State = Story<Ld>;
 impl Model for Ld {
     type Trace = ld::Trace;
     type Example = &'static ld::Example;
-    type Plan = Frame;
+    plan_is_the_page!(Frame);
 
     const SCENE: Scene = Scene::Ld;
-    const TEMPLATE: Template = PAGE;
     /// The whole screen is `assets/scenes/ld/figure.hxs`, so nothing is painted
     /// here.
     const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Ld));
@@ -91,12 +90,6 @@ impl Model for Ld {
 
     fn trace(example: &'static Self::Example) -> ld::Trace {
         ld::trace(example)
-    }
-
-    /// The figure places its own columns; the page is all this screen asks the
-    /// window for.
-    fn plan(frame: &Frame, _example: &Self::Example, _trace: &ld::Trace) -> Frame {
-        *frame
     }
 
     fn timeline_len(trace: &ld::Trace) -> usize {

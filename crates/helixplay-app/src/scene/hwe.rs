@@ -25,7 +25,7 @@ use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
 use crate::scene_script;
-use crate::scene_story::{Model, Story};
+use crate::scene_story::{Model, Story, plan_is_the_page};
 use crate::theme;
 
 /// The table on the left, the row it opens up in the right column.
@@ -56,10 +56,9 @@ pub type State = Story<Hwe>;
 impl Model for Hwe {
     type Trace = hwe::Trace;
     type Example = Example;
-    type Plan = Frame;
+    plan_is_the_page!(Frame);
 
     const SCENE: Scene = Scene::Hwe;
-    const TEMPLATE: Template = PAGE;
     const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Hwe));
     const ASSETS: Option<&'static str> = Some(DIR);
     /// Two states a second: a row at a time reads faster than a walk.
@@ -67,12 +66,6 @@ impl Model for Hwe {
 
     fn trace(example: &'static Self::Example) -> hwe::Trace {
         hwe::trace(example)
-    }
-
-    /// The page is the plan: the table, the rail and the three footer lines are
-    /// placed by the file's own `let`s, which read the page's slots.
-    fn plan(frame: &Frame, _example: &Self::Example, _trace: &hwe::Trace) -> Frame {
-        *frame
     }
 
     fn timeline_len(trace: &hwe::Trace) -> usize {

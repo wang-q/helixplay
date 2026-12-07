@@ -28,11 +28,11 @@
 use helixplay_core::spectrum::{Params, Spectrum, SpectrumExample};
 use helixsvg::Vars;
 
-use crate::layout::{Frame, Template};
+use crate::layout::Frame;
 use crate::loc::Lang;
 use crate::scene::{Category, Knob, Meta, Scene, ViewMarker};
 use crate::scene_spectrum::{self, DIR, PAGE, Reading};
-use crate::scene_story::{Model, Story};
+use crate::scene_story::{Model, Story, plan_is_the_page};
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta::of(
@@ -75,10 +75,9 @@ pub type State = Story<Diploid>;
 impl Model for Diploid {
     type Trace = Spectrum;
     type Example = SpectrumExample;
-    type Plan = Frame;
+    plan_is_the_page!(Frame);
 
     const SCENE: Scene = Scene::Spectrum;
-    const TEMPLATE: Template = PAGE;
 
     /// The whole picture, layout included, is
     /// `assets/scenes/spectrum/figure.hxs` — the file `microbe` compiles too.
@@ -90,12 +89,6 @@ impl Model for Diploid {
 
     fn trace(example: &'static SpectrumExample) -> Spectrum {
         scene_spectrum::run::<Self>(example)
-    }
-
-    /// The window is the plan: nothing is placed here, and the page's slots are
-    /// what the file turns into columns and rows.
-    fn plan(frame: &Frame, _example: &SpectrumExample, _trace: &Spectrum) -> Frame {
-        *frame
     }
 
     /// One state, and it is the whole picture.

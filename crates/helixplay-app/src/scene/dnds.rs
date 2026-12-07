@@ -36,7 +36,7 @@ use crate::layout::{Frame, Template};
 use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
-use crate::scene_story::{Model, Story};
+use crate::scene_story::{Model, Story, plan_is_the_page};
 
 /// This screen's copy and figure directory, `assets/scenes/dnds/`.
 const DIR: &str = "dnds";
@@ -76,10 +76,9 @@ pub type State = Story<Dnds>;
 impl Model for Dnds {
     type Trace = dnds::Trace;
     type Example = &'static dnds::Example;
-    type Plan = Frame;
+    plan_is_the_page!(Frame);
 
     const SCENE: Scene = Scene::Dnds;
-    const TEMPLATE: Template = PAGE;
     /// Every mark on this screen is `assets/scenes/dnds/figure.hxs`.
     const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Dnds));
     /// Every word — the card's headings, the ledger's labels, the footer's three
@@ -90,12 +89,6 @@ impl Model for Dnds {
 
     fn trace(example: &'static Self::Example) -> dnds::Trace {
         dnds::trace(example)
-    }
-
-    /// The figure places both bands, the card and the ledger itself; the page is
-    /// all this screen asks the window for.
-    fn plan(frame: &Frame, _example: &Self::Example, _trace: &dnds::Trace) -> Frame {
-        *frame
     }
 
     fn timeline_len(trace: &dnds::Trace) -> usize {

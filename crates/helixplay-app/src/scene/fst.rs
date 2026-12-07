@@ -24,7 +24,7 @@ use crate::layout::{Frame, Template};
 use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
-use crate::scene_story::{Model, Pool, Story};
+use crate::scene_story::{Model, Pool, Story, plan_is_the_page};
 
 /// This screen's copy and figure directory, `assets/scenes/fst/`.
 const DIR: &str = "fst";
@@ -58,10 +58,9 @@ pub type State = Story<Fst>;
 impl Model for Fst {
     type Trace = fst::Trace;
     type Example = &'static fst::Example;
-    type Plan = Frame;
+    plan_is_the_page!(Frame);
 
     const SCENE: Scene = Scene::Fst;
-    const TEMPLATE: Template = PAGE;
     /// The whole screen is `assets/scenes/fst/figure.hxs`, so nothing is painted
     /// here.
     const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Fst));
@@ -76,12 +75,6 @@ impl Model for Fst {
 
     fn trace(example: &'static Self::Example) -> fst::Trace {
         fst::trace(example)
-    }
-
-    /// The figure places its own columns and rows; the page is all this screen
-    /// asks the window for.
-    fn plan(frame: &Frame, _example: &Self::Example, _trace: &fst::Trace) -> Frame {
-        *frame
     }
 
     fn timeline_len(trace: &fst::Trace) -> usize {

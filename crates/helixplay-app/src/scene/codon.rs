@@ -103,7 +103,6 @@ impl Model for CodonWheel {
     type Plan = Plan;
 
     const SCENE: Scene = Scene::Codon;
-    const TEMPLATE: Template = PAGE;
     const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Codon));
     const ASSETS: Option<&'static str> = Some(DIR);
     /// One list of words for the whole timeline: the pool is read by position.

@@ -21,7 +21,7 @@ use crate::loc::Lang;
 use crate::scene::table;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
-use crate::scene_story::{Model, Pool, Story};
+use crate::scene_story::{Model, Pool, Story, plan_is_the_page};
 
 /// This screen's copy and figure directory, `assets/scenes/edit/`.
 const DIR: &str = "edit";
@@ -51,10 +51,9 @@ pub type State = Story<Edit>;
 impl Model for Edit {
     type Trace = AlignTrace;
     type Example = PairExample;
-    type Plan = Frame;
+    plan_is_the_page!(Frame);
 
     const SCENE: Scene = Scene::Edit;
-    const TEMPLATE: Template = PAGE;
     /// Every mark is `assets/scenes/edit/figure.hxs`.
     const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Table));
     /// Every word, the panel's rows and the stage table are the copy files'.
@@ -74,12 +73,6 @@ impl Model for Edit {
 
     fn trace(example: &'static Self::Example) -> AlignTrace {
         trace(example)
-    }
-
-    /// The figure places the grid inside the page's main slot; the page is all
-    /// this screen asks the window for.
-    fn plan(frame: &Frame, _example: &Self::Example, _trace: &AlignTrace) -> Frame {
-        *frame
     }
 
     fn timeline_len(trace: &AlignTrace) -> usize {

@@ -36,7 +36,7 @@ use crate::layout::{Frame, Template};
 use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
-use crate::scene_story::{Model, Pool, Story};
+use crate::scene_story::{Model, Pool, Story, plan_is_the_page};
 use crate::theme::{self, TEXT, TEXT_DIM, TEXT_SECONDARY};
 
 /// The list, its axis and the answer column are one picture, so one template.
@@ -80,10 +80,9 @@ pub type State = Story<Fdr>;
 impl Model for Fdr {
     type Trace = fdr::Trace;
     type Example = &'static fdr::Example;
-    type Plan = Frame;
+    plan_is_the_page!(Frame);
 
     const SCENE: Scene = Scene::Fdr;
-    const TEMPLATE: Template = PAGE;
     /// The whole screen is `assets/scenes/fdr/figure.hxs`.
     const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Fdr));
     /// The words are files too: the script, the statistics list, the specimen's
@@ -96,12 +95,6 @@ impl Model for Fdr {
 
     fn trace(example: &'static Self::Example) -> fdr::Trace {
         fdr::trace(example)
-    }
-
-    /// The figure places its own rows and axis; the page is all this screen asks
-    /// the window for.
-    fn plan(frame: &Frame, _example: &Self::Example, _trace: &fdr::Trace) -> Frame {
-        *frame
     }
 
     fn timeline_len(trace: &fdr::Trace) -> usize {

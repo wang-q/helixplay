@@ -16,7 +16,7 @@ use crate::layout::{Frame, Template};
 use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
-use crate::scene_story::{Model, Story};
+use crate::scene_story::{Model, Story, plan_is_the_page};
 
 /// The amount line and the tray fill the width; the caption rides above them.
 const PAGE: Template = Template::Figure;
@@ -53,20 +53,14 @@ pub type State = Story<Change>;
 impl Model for Change {
     type Trace = CoinTrace;
     type Example = CoinExample;
-    type Plan = Frame;
+    plan_is_the_page!(Frame);
 
     const SCENE: Scene = Scene::Change;
-    const TEMPLATE: Template = PAGE;
     const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Change));
     const ASSETS: Option<&'static str> = Some(DIR);
 
     fn trace(example: &'static Self::Example) -> CoinTrace {
         example.trace()
-    }
-
-    /// The page is the plan: the file places every box against its slots.
-    fn plan(frame: &Frame, _example: &Self::Example, _trace: &CoinTrace) -> Frame {
-        *frame
     }
 
     fn timeline_len(trace: &CoinTrace) -> usize {

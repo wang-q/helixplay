@@ -41,7 +41,7 @@ use crate::layout::{Frame, Template};
 use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
-use crate::scene_story::{Model, Story};
+use crate::scene_story::{Model, Story, plan_is_the_page};
 use crate::theme;
 
 /// What the gallery and the subtitle call this scene.
@@ -78,10 +78,9 @@ pub type State = Story<Linkage>;
 impl Model for Linkage {
     type Trace = linkage::Trace;
     type Example = &'static linkage::Example;
-    type Plan = Frame;
+    plan_is_the_page!(Frame);
 
     const SCENE: Scene = Scene::Linkage;
-    const TEMPLATE: Template = PAGE;
     /// The whole screen is `assets/scenes/linkage/figure.hxs`, so nothing is
     /// painted here.
     const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Linkage));
@@ -91,12 +90,6 @@ impl Model for Linkage {
 
     fn trace(example: &'static Self::Example) -> linkage::Trace {
         linkage::trace(example)
-    }
-
-    /// The figure places its own columns; the page is all this screen asks the
-    /// window for.
-    fn plan(frame: &Frame, _example: &Self::Example, _trace: &linkage::Trace) -> Frame {
-        *frame
     }
 
     fn timeline_len(trace: &linkage::Trace) -> usize {

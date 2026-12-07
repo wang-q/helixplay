@@ -29,7 +29,7 @@ use crate::layout::{Frame, Template};
 use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
-use crate::scene_story::{Model, Story};
+use crate::scene_story::{Model, Story, plan_is_the_page};
 use crate::theme;
 
 /// The block and the table it feeds are one picture in two panels, side by
@@ -61,10 +61,9 @@ pub type State = Story<Blosum>;
 impl Model for Blosum {
     type Trace = Trace;
     type Example = &'static blosum::Example;
-    type Plan = Frame;
+    plan_is_the_page!(Frame);
 
     const SCENE: Scene = Scene::Blosum;
-    const TEMPLATE: Template = PAGE;
     const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Blosum));
     const ASSETS: Option<&'static str> = Some(DIR);
     /// Two states a second: a column at a time reads faster than a walk.
@@ -72,12 +71,6 @@ impl Model for Blosum {
 
     fn trace(example: &'static Self::Example) -> Trace {
         blosum::trace(example)
-    }
-
-    /// The page itself is the plan: both panels are placed by the file's own
-    /// `let`s, from the column count this specimen brings.
-    fn plan(frame: &Frame, _example: &Self::Example, _trace: &Trace) -> Frame {
-        *frame
     }
 
     fn timeline_len(trace: &Trace) -> usize {

@@ -28,7 +28,7 @@ use crate::layout::{Frame, Template};
 use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
-use crate::scene_story::{Model, Story};
+use crate::scene_story::{Model, Story, plan_is_the_page};
 use crate::theme;
 
 /// The block and the card share one wide column; neither is a side panel.
@@ -59,10 +59,9 @@ pub type State = Story<Profile>;
 impl Model for Profile {
     type Trace = Trace;
     type Example = &'static Example;
-    type Plan = Frame;
+    plan_is_the_page!(Frame);
 
     const SCENE: Scene = Scene::Profile;
-    const TEMPLATE: Template = PAGE;
     const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Profile));
     const ASSETS: Option<&'static str> = Some(DIR);
     /// Two states a second: a column at a time reads faster than a walk.
@@ -70,13 +69,6 @@ impl Model for Profile {
 
     fn trace(example: &'static Self::Example) -> Trace {
         profile::trace(example)
-    }
-
-    /// The page is the plan: the drawing places itself from the slots, so what
-    /// this screen would otherwise compute — the block's pitch, the card's
-    /// width, where the ladder hangs — is the file's `let`.
-    fn plan(frame: &Frame, _example: &Self::Example, _trace: &Trace) -> Frame {
-        *frame
     }
 
     fn timeline_len(trace: &Trace) -> usize {

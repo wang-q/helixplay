@@ -18,12 +18,12 @@
 use helixplay_core::spectrum::{HAPLOID, Params, Spectrum};
 use helixsvg::Vars;
 
-use crate::layout::{Frame, Template};
+use crate::layout::Frame;
 use crate::loc::Lang;
 use crate::scene::{Category, Knob, Meta, Scene, ViewMarker};
 use crate::scene_specimen::Bacterium;
 use crate::scene_spectrum::{self, PAGE, Reading};
-use crate::scene_story::{Model, Story};
+use crate::scene_story::{Model, Story, plan_is_the_page};
 
 /// This screen's copy directory, `assets/scenes/microbe/`.
 const DIR: &str = "microbe";
@@ -71,10 +71,9 @@ pub type State = Story<Haploid>;
 impl Model for Haploid {
     type Trace = Spectrum;
     type Example = Bacterium;
-    type Plan = Frame;
+    plan_is_the_page!(Frame);
 
     const SCENE: Scene = Scene::Microbe;
-    const TEMPLATE: Template = PAGE;
 
     /// The eukaryotic screen's file: one drawing, read at two levels.
     const FIGURE: Option<(&'static str, ViewMarker)> =
@@ -87,10 +86,6 @@ impl Model for Haploid {
 
     fn trace(_example: &'static Bacterium) -> Spectrum {
         Spectrum::build(HAPLOID)
-    }
-
-    fn plan(frame: &Frame, _example: &Bacterium, _trace: &Spectrum) -> Frame {
-        *frame
     }
 
     /// One state, and it is the whole picture: a histogram is read, not walked.

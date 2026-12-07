@@ -25,7 +25,7 @@ use crate::layout::{Frame, Template};
 use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_specimen::One;
-use crate::scene_story::{Model, Story};
+use crate::scene_story::{Model, Story, plan_is_the_page};
 use crate::theme;
 
 /// Three bands of the argument on one grid, nothing in a rail: one picture
@@ -96,10 +96,9 @@ enum Kind {
 impl Model for Magic {
     type Trace = Grid;
     type Example = One;
-    type Plan = Frame;
+    plan_is_the_page!(Frame);
 
     const SCENE: Scene = Scene::Magic;
-    const TEMPLATE: Template = PAGE;
     const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Magic));
     const ASSETS: Option<&'static str> = Some(DIR);
     /// One state is one more letter in a sentence, not one more cell: two
@@ -112,10 +111,6 @@ impl Model for Magic {
             loners: self_looping(),
             chosen: comma_free(),
         }
-    }
-
-    fn plan(frame: &Frame, _example: &One, _trace: &Grid) -> Frame {
-        *frame
     }
 
     fn timeline_len(_trace: &Grid) -> usize {

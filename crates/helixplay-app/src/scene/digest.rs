@@ -23,7 +23,7 @@ use crate::layout::{Frame, Template};
 use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
-use crate::scene_story::{Model, Story};
+use crate::scene_story::{Model, Story, plan_is_the_page};
 use crate::theme;
 
 /// The strand in the wide slot, the verdicts under it.
@@ -54,22 +54,14 @@ pub type State = Story<Digest>;
 impl Model for Digest {
     type Trace = DigestTrace;
     type Example = digest::DigestExample;
-    type Plan = Frame;
+    plan_is_the_page!(Frame);
 
     const SCENE: Scene = Scene::Digest;
-    const TEMPLATE: Template = PAGE;
     const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Digest));
     const ASSETS: Option<&'static str> = Some(DIR);
 
     fn trace(example: &'static Self::Example) -> DigestTrace {
         example.trace()
-    }
-
-    /// The page is the plan: the drawing places itself from the slots, so what
-    /// this screen would otherwise compute — where the line sits, how far apart
-    /// the chips are — is the file's `let`.
-    fn plan(frame: &Frame, _example: &Self::Example, _trace: &DigestTrace) -> Frame {
-        *frame
     }
 
     fn timeline_len(trace: &DigestTrace) -> usize {

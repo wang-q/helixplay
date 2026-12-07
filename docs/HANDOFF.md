@@ -208,16 +208,21 @@
    `stage`，实现在 `scene_script.rs`），以及这一轮的：读数卡的六个值（改读位点行的记录，名字取
    `card.rows`）、六支墨收件人（`ink.<状态>` 写成 `字段 = 颜色`）、样例的问句（`question.<id>`，
    从 `core::fst::Example` 里删掉两个字段）。现在一屏要声明的只有
-   `SCENE` / `TEMPLATE` / `FIGURE` / `ASSETS` / `SPEED`，`trace` / `plan` / `timeline_len` /
-   `stage` 各一行，和 `fn facts`。
+   `SCENE` / `FIGURE` / `ASSETS` / `SPEED`，`trace` / `timeline_len` / `stage` 各一行，和
+   `fn facts`。
+   **版式不再在 `Model` 里再说一遍**（2026-12-08）：`TEMPLATE` 那条删了，`Model::template()`
+   从 `SCENE.meta().template` 读——一屏的构成只在 `META` 里写一次（`Meta::of` 的第四个参数）。
+   原先"两处声明同一个 `PAGE`"是十九屏各抄一行，改版式时两处都得动，且没有谁会报错。
    剩下的两样：
    - **`stage`**（`Some(trace.stage(tick).key())`）：时间轴是 `Trace` 的算数，文件里没有"第几拍"。
      一句话换回 `phase`、`stats`、`narration` 三个默认实现。
    - **`facts`**：这一屏的算数（游标、总数、一行一个记录）。名字是文案的、值是 run 的，两边
      只有它知道怎么对上。**面板的六个名字现在也在 file 里**（`card.rows`），`facts` 只是把那一行
      的名字从记录里取出来放进袋子，一条硬编码的名字都没了。
-   `plan` 仍是 `*frame`（整页交给图）：要默认实现得写 `Self::Plan: From<Frame>`，而别的屏的
-   `Board` / `Layout` 不是从 `Frame` 变的；Rust 没有 specialization。`trace` / `timeline_len`
+   `plan` 仍是 `*frame`（整页交给图），但这一行由 `plan_is_the_page!(Frame)` 写（2026-12-08）：
+   **默认实现做不到**——要写 `Self::Plan: From<Frame>`，而别的屏的 `Board` / `Layout` 不是从
+   `Frame` 变的，Rust 又没有 specialization；十八屏的写法一字不差，所以是"一次声明"，不是默认。
+   `codon` 的 `Plan` 自己写（轮盘是从 `Frame` 量出来的）。`trace` / `timeline_len`
    各一行，是"这一屏的算法是哪个函数"，不是样板。
    墨表不在这里：三种行态各自六条 `字段 = 颜色` 写在 `copy.*.txt`（`LESSONS.md` §161、§164）。
    样例的**名字**这一轮也搬走了（`example.<id>`，`LESSONS.md` §165）：`fst::Example` 只剩

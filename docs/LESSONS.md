@@ -1645,3 +1645,17 @@ text ($page_left, $row_y) $loci:name size=15 mono color=$loci:name_ink;
   `Reading`，共用算术写成泛型自由函数，每屏的 `impl Model` 只有二十行。
 - **换样例时 `trace` 重算就是旋钮复位**：`Story::rebuild` 走 `Model::trace(example)`，屏不必再写
   `reset_dial`。验收：三屏 `--stills` 与改造前逐字节相同（`evalue` / `spectrum` / `microbe`）。
+
+## §204 第七轮：能收的是壳，不是算数（2026-12-08）
+
+- **收样板的判据是"换个模块名就一字不差"**：十六个 `impl Specimen` 与十八屏 `plan` 都是三段
+  同形的声明，收掉换来 291 行；`trace` / `timeline_len` / `facts` 一行没收——每条是另一个构造函数
+  或另一段算数，抽成表就把"一个数一个主人"拆了。用户问"能不能缩 Rust"，答的是"只剩壳可缩"。
+- **宏写在 `impl` 里只省声明，不省类型**：`plan_is_the_page!(Frame)` 一个调用同时是 `type Plan` 与
+  `plan` 的那一行，且仍是编译期检查（不像 `Self::Plan: From<Frame>` 那条路，Rust 没有
+  specialization，别的屏的 `Board` / `Layout` 也不从 `Frame` 变）。代价是 `///` 挂在宏调用上会报
+  `unused doc comment`，那几段判据只能降成 `//`，说明留在宏定义里写一遍。
+- **同一条事实两处声明就会漂**：`const TEMPLATE = PAGE` 与 `Meta::of` 的第四个参数从不同步也不
+  报错；改成 `Model::template()` 读 `SCENE.meta().template`，版式只剩 `META` 一处。
+- **验收**：282 张 `--stills` 与改动前逐字节相同，三闸全绿；`plan_is_the_page!` 的位置就是它替掉的
+  `type Plan` 那一行，读者仍能在 `impl` 开头看见这一屏的版面是什么。

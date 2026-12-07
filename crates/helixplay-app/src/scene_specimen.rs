@@ -3,19 +3,25 @@
 //! A screen offers a handful of specimens — `fst`'s two samples, `lambda`'s
 //! three tables — and each screen's `Model` impl used to spell out the same
 //! three answers for them: the list, the `--example` id, and the two names.
-//! Those lines were identical in all eight files with the module name changed,
-//! and they sat at the top, in front of the screen's own content.
+//! Those lines were identical in every file with the module name changed, and
+//! they sat at the top, in front of the screen's own content.
 //!
 //! So a specimen says it once, here: which list it belongs to and what it is
 //! called in each language. [`crate::scene_story::Model`] then needs none of
-//! those three, and a new screen with ordinary specimens writes one
-//! `impl Specimen` and nothing else about them.
+//! those three, and a new screen with ordinary specimens writes one line about
+//! them and nothing else.
+//!
+//! **Almost every impl has one of two shapes** (2026-12-08). Sixteen of the
+//! nineteen spelled the same four methods with a different type and list, so
+//! each is now one line naming one of the two macros below; the three that do
+//! something else (`One`, `Bacterium`, the codon wheel) are still written out.
 //!
 //! **Where the name comes from is the impl's choice.** Most screens keep the two
 //! names as fields on the core type, because a short label travels with the data
-//! it labels. A screen whose words have all moved into a copy file reads them
-//! there instead — `example.<id>`, the same naming rule as `question.<id>` — and
-//! its core type then carries data only (`fst` is the first).
+//! it labels — that is `named_by_the_data`. A screen whose words have all moved
+//! into a copy file reads them there instead — `example.<id>`, the same naming
+//! rule as `question.<id>` — and its core type then carries data only
+//! (`named_by_the_copy`; `fst` is the first).
 //!
 //! **Where the impl goes.** Specimens are data types from `helixplay-core`, and
 //! `Lang` is this crate's — so the impl cannot live beside the data (core knows
@@ -63,6 +69,60 @@ pub trait Specimen: Sized + 'static {
     }
 }
 
+/// A specimen whose own fields are its three words: `id`, `zh`, `en`.
+///
+/// The ordinary shape. The list is the one its module declares, so a screen
+/// that offers a subset or another order says so in `Model::examples` — nothing
+/// about the list is this file's.
+macro_rules! named_by_the_data {
+    ($specimen:ty, $list:expr) => {
+        impl Specimen for $specimen {
+            fn all() -> &'static [Self] {
+                $list
+            }
+
+            fn id(&self) -> &'static str {
+                self.id
+            }
+
+            fn zh(&self) -> &'static str {
+                self.zh
+            }
+
+            fn en(&self) -> &'static str {
+                self.en
+            }
+        }
+    };
+}
+
+/// A specimen whose name is the screen's prose: `example.<id>` in its copy file.
+///
+/// For a screen whose words have all moved out: the core type carries data
+/// only, and even the line under the title is a key. A new specimen without a
+/// line fails on the tick that prints it, naming the file and the key.
+macro_rules! named_by_the_copy {
+    ($specimen:ty, $list:expr, $dir:literal) => {
+        impl Specimen for $specimen {
+            fn all() -> &'static [Self] {
+                $list
+            }
+
+            fn id(&self) -> &'static str {
+                self.id
+            }
+
+            fn zh(&self) -> &'static str {
+                copy::case($dir, "example", self.id, Lang::Zh)
+            }
+
+            fn en(&self) -> &'static str {
+                copy::case($dir, "example", self.id, Lang::En)
+            }
+        }
+    };
+}
+
 /// A screen with one specimen and nothing to switch.
 ///
 /// `magic` walks a fixed seven-step argument: the content is the argument, not a
@@ -92,211 +152,47 @@ impl Specimen for One {
     }
 }
 
-impl Specimen for &'static blosum::Example {
-    fn all() -> &'static [Self] {
-        &blosum::EXAMPLES
-    }
+named_by_the_data!(&'static blosum::Example, &blosum::EXAMPLES);
 
-    fn id(&self) -> &'static str {
-        self.id
-    }
+// `change` keeps its specimens as values rather than references; both shapes
+// the core uses are fine, and a screen's `type Example` says which one it has.
+named_by_the_data!(change::CoinExample, change::EXAMPLES);
 
-    fn zh(&self) -> &'static str {
-        self.zh
-    }
+named_by_the_data!(digest::DigestExample, digest::EXAMPLES);
 
-    fn en(&self) -> &'static str {
-        self.en
-    }
-}
+// A search is a query and a library: what it is called under the title is
+// prose, so the names are the copy file's.
+named_by_the_copy!(evalue::Example, evalue::EXAMPLES, "evalue");
 
-/// `change` keeps its specimens as values rather than references; both shapes
-/// the core uses are fine, and a screen's `type Example` says which one it has.
-impl Specimen for change::CoinExample {
-    fn all() -> &'static [Self] {
-        change::EXAMPLES
-    }
+// A batch is twenty p-values; what it is called under the title is prose.
+named_by_the_copy!(&'static fdr::Example, fdr::EXAMPLES, "fdr");
 
-    fn id(&self) -> &'static str {
-        self.id
-    }
+named_by_the_data!(frames::FrameExample, frames::EXAMPLES);
 
-    fn zh(&self) -> &'static str {
-        self.zh
-    }
+// The core type is the alignment, and what it is called under the title is
+// prose: `dnds` names its two pairs in its copy file, like `fst`.
+named_by_the_copy!(&'static dnds::Example, dnds::EXAMPLES, "dnds");
 
-    fn en(&self) -> &'static str {
-        self.en
-    }
-}
+// A specimen is data, and what it is called under the title is prose — so even
+// its name moved out of the core type, keyed by the specimen's own id.
+named_by_the_copy!(&'static fst::Example, &fst::EXAMPLES, "fst");
 
-impl Specimen for digest::DigestExample {
-    fn all() -> &'static [Self] {
-        digest::EXAMPLES
-    }
+// One specimen type, three screens: `dp`, `edit` and scoring alignment all walk
+// `PairExample`, so the list here is `edit`'s and a screen with a different
+// list says so in `Model::examples` (`edit` does). The two names are `edit`'s
+// copy file's, keyed by the specimen's id like `fst`'s — `dp` and `align` still
+// answer their own `Driver` and read the core fields, so this moves them
+// nothing.
+named_by_the_copy!(align::PairExample, helixplay_core::edit::EXAMPLES, "edit");
 
-    fn id(&self) -> &'static str {
-        self.id
-    }
-
-    fn zh(&self) -> &'static str {
-        self.zh
-    }
-
-    fn en(&self) -> &'static str {
-        self.en
-    }
-}
-
-impl Specimen for evalue::Example {
-    fn all() -> &'static [Self] {
-        evalue::EXAMPLES
-    }
-
-    fn id(&self) -> &'static str {
-        self.id
-    }
-
-    /// The copy file's names, like `fst`'s: a search is a query and a library,
-    /// and what it is called under the title is prose.
-    fn zh(&self) -> &'static str {
-        copy::case("evalue", "example", self.id, Lang::Zh)
-    }
-
-    fn en(&self) -> &'static str {
-        copy::case("evalue", "example", self.id, Lang::En)
-    }
-}
-
-impl Specimen for &'static fdr::Example {
-    fn all() -> &'static [Self] {
-        fdr::EXAMPLES
-    }
-
-    fn id(&self) -> &'static str {
-        self.id
-    }
-
-    /// The copy file's names, like `fst`'s and `phred`'s: a batch is twenty
-    /// p-values, and what it is called under the title is prose.
-    fn zh(&self) -> &'static str {
-        copy::case("fdr", "example", self.id, Lang::Zh)
-    }
-
-    fn en(&self) -> &'static str {
-        copy::case("fdr", "example", self.id, Lang::En)
-    }
-}
-
-impl Specimen for frames::FrameExample {
-    fn all() -> &'static [Self] {
-        frames::EXAMPLES
-    }
-
-    fn id(&self) -> &'static str {
-        self.id
-    }
-
-    fn zh(&self) -> &'static str {
-        self.zh
-    }
-
-    fn en(&self) -> &'static str {
-        self.en
-    }
-}
-
-/// `dnds` names its two pairs in its copy file, like `fst`: the core type is
-/// the alignment, and what it is called under the title is prose.
-impl Specimen for &'static dnds::Example {
-    fn all() -> &'static [Self] {
-        dnds::EXAMPLES
-    }
-
-    fn id(&self) -> &'static str {
-        self.id
-    }
-
-    fn zh(&self) -> &'static str {
-        copy::case("dnds", "example", self.id, Lang::Zh)
-    }
-
-    fn en(&self) -> &'static str {
-        copy::case("dnds", "example", self.id, Lang::En)
-    }
-}
-
-impl Specimen for &'static fst::Example {
-    fn all() -> &'static [Self] {
-        &fst::EXAMPLES
-    }
-
-    fn id(&self) -> &'static str {
-        self.id
-    }
-
-    /// Both names are the screen's copy file's, keyed by the specimen's own id
-    /// (`example.<id>`): a specimen is data, and what it is called under the
-    /// title is prose — so even its name moved out of the core type. A new
-    /// specimen without a line fails on the tick that prints it, naming the
-    /// file and the key.
-    fn zh(&self) -> &'static str {
-        copy::case("fst", "example", self.id, Lang::Zh)
-    }
-
-    fn en(&self) -> &'static str {
-        copy::case("fst", "example", self.id, Lang::En)
-    }
-}
-
-/// One specimen type, three screens: `dp`, `edit` and scoring alignment all walk
-/// `PairExample`, so the list here is `edit`'s and a screen with a different
-/// list says so in `Model::examples` (`edit` does). The two names are `edit`'s
-/// copy file's, keyed by the specimen's id like `fst`'s — `dp` and `align` still
-/// answer their own `Driver` and read the core fields, so this moves them
-/// nothing.
-impl Specimen for align::PairExample {
-    fn all() -> &'static [Self] {
-        helixplay_core::edit::EXAMPLES
-    }
-
-    fn id(&self) -> &'static str {
-        self.id
-    }
-
-    fn zh(&self) -> &'static str {
-        copy::case("edit", "example", self.id, Lang::Zh)
-    }
-
-    fn en(&self) -> &'static str {
-        copy::case("edit", "example", self.id, Lang::En)
-    }
-}
-
-/// A spectrum specimen is a genome and the dial positions it opens on; what it
-/// is called under the title is the copy file's prose (`example.<id>`), like
-/// `fst`'s specimens — the core type carries data only.
-///
-/// Both spectrum screens read the same names: the bacterial screen's genome is
-/// not in this table (it is [`Bacterium`] below), but its line lives in the
-/// same `assets/scenes/spectrum/` copy file.
-impl Specimen for spectrum::SpectrumExample {
-    fn all() -> &'static [Self] {
-        spectrum::EXAMPLES
-    }
-
-    fn id(&self) -> &'static str {
-        self.id
-    }
-
-    fn zh(&self) -> &'static str {
-        copy::case("spectrum", "example", self.id, Lang::Zh)
-    }
-
-    fn en(&self) -> &'static str {
-        copy::case("spectrum", "example", self.id, Lang::En)
-    }
-}
+// A spectrum specimen is a genome and the dial positions it opens on; what it
+// is called under the title is the copy file's prose (`example.<id>`), like
+// `fst`'s specimens — the core type carries data only.
+//
+// Both spectrum screens read the same names: the bacterial screen's genome is
+// not in this table (it is [`Bacterium`] below), but its line lives in the
+// same `assets/scenes/spectrum/` copy file.
+named_by_the_copy!(spectrum::SpectrumExample, spectrum::EXAMPLES, "spectrum");
 
 /// The bacterial screen's one genome.
 ///
@@ -327,120 +223,23 @@ impl Specimen for Bacterium {
     }
 }
 
-impl Specimen for hwe::Example {
-    fn all() -> &'static [Self] {
-        &hwe::EXAMPLES
-    }
-    fn id(&self) -> &'static str {
-        self.id
-    }
+named_by_the_data!(hwe::Example, &hwe::EXAMPLES);
 
-    fn zh(&self) -> &'static str {
-        self.zh
-    }
+named_by_the_data!(&'static profile::Example, &profile::EXAMPLES);
 
-    fn en(&self) -> &'static str {
-        self.en
-    }
-}
+// A specimen here is four cells; what it is called is prose.
+named_by_the_copy!(&'static ld::Example, &ld::EXAMPLES, "ld");
 
-impl Specimen for &'static profile::Example {
-    fn all() -> &'static [Self] {
-        &profile::EXAMPLES
-    }
+// A specimen here is four counts; what it is called is prose.
+named_by_the_copy!(&'static linkage::Example, &linkage::EXAMPLES, "linkage");
 
-    fn id(&self) -> &'static str {
-        self.id
-    }
+// A specimen of this screen is a scoring table, and what it is called under the
+// title is prose.
+named_by_the_copy!(&'static lambda::Example, &lambda::EXAMPLES, "lambda");
 
-    fn zh(&self) -> &'static str {
-        self.zh
-    }
-
-    fn en(&self) -> &'static str {
-        self.en
-    }
-}
-
-impl Specimen for &'static ld::Example {
-    fn all() -> &'static [Self] {
-        &ld::EXAMPLES
-    }
-
-    fn id(&self) -> &'static str {
-        self.id
-    }
-
-    /// A specimen here is four cells; what it is called is prose, so the name
-    /// is `example.<id>` in the copy file.
-    fn zh(&self) -> &'static str {
-        copy::case("ld", "example", self.id, Lang::Zh)
-    }
-
-    fn en(&self) -> &'static str {
-        copy::case("ld", "example", self.id, Lang::En)
-    }
-}
-
-impl Specimen for &'static linkage::Example {
-    fn all() -> &'static [Self] {
-        &linkage::EXAMPLES
-    }
-
-    fn id(&self) -> &'static str {
-        self.id
-    }
-
-    /// A specimen here is four counts; what it is called is prose, so the name
-    /// is `example.<id>` in the copy file.
-    fn zh(&self) -> &'static str {
-        copy::case("linkage", "example", self.id, Lang::Zh)
-    }
-
-    fn en(&self) -> &'static str {
-        copy::case("linkage", "example", self.id, Lang::En)
-    }
-}
-
-impl Specimen for &'static lambda::Example {
-    fn all() -> &'static [Self] {
-        &lambda::EXAMPLES
-    }
-
-    fn id(&self) -> &'static str {
-        self.id
-    }
-
-    /// The copy file's names, like `fst`'s: a specimen of this screen is a
-    /// scoring table, and what it is called under the title is prose.
-    fn zh(&self) -> &'static str {
-        copy::case("lambda", "example", self.id, Lang::Zh)
-    }
-
-    fn en(&self) -> &'static str {
-        copy::case("lambda", "example", self.id, Lang::En)
-    }
-}
-
-impl Specimen for &'static phred::Example {
-    fn all() -> &'static [Self] {
-        phred::EXAMPLES
-    }
-
-    fn id(&self) -> &'static str {
-        self.id
-    }
-
-    /// The copy file's names, like `fst`'s: a specimen of this screen is sites
-    /// and reads, and what it is called under the title is prose.
-    fn zh(&self) -> &'static str {
-        copy::case("phred", "example", self.id, Lang::Zh)
-    }
-
-    fn en(&self) -> &'static str {
-        copy::case("phred", "example", self.id, Lang::En)
-    }
-}
+// A specimen of this screen is sites and reads, and what it is called under the
+// title is prose.
+named_by_the_copy!(&'static phred::Example, phred::EXAMPLES, "phred");
 
 /// The codon wheel's specimens are its sixty-four triplets.
 ///

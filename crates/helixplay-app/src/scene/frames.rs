@@ -23,7 +23,7 @@ use crate::layout::{Frame as PageFrame, Template};
 use crate::loc::Lang;
 use crate::scene::{Meta, Scene, ViewMarker};
 use crate::scene_figure;
-use crate::scene_story::{Model, Pool, Story};
+use crate::scene_story::{Model, Pool, Story, plan_is_the_page};
 
 /// This screen's copy and figure directory, `assets/scenes/frames/`.
 const DIR: &str = "frames";
@@ -53,10 +53,9 @@ pub type State = Story<Frames>;
 impl Model for Frames {
     type Trace = FramesTrace;
     type Example = frames::FrameExample;
-    type Plan = PageFrame;
+    plan_is_the_page!(PageFrame);
 
     const SCENE: Scene = Scene::Frames;
-    const TEMPLATE: Template = PAGE;
     /// Every letter, box and tick on this screen is `assets/scenes/frames/figure.hxs`.
     const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Frames));
     /// Every word — the two strand headers, the panel's three rows, the narration
@@ -67,16 +66,6 @@ impl Model for Frames {
 
     fn trace(example: &'static Self::Example) -> FramesTrace {
         example.trace()
-    }
-
-    /// The figure places the six rows itself; the page is all this screen asks
-    /// the window for.
-    fn plan(
-        frame: &PageFrame,
-        _example: &Self::Example,
-        _trace: &FramesTrace,
-    ) -> PageFrame {
-        *frame
     }
 
     /// The whole answer is on screen at once; there is nothing to replay.

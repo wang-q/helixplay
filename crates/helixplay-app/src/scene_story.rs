@@ -90,8 +90,17 @@ pub trait Model: Sized + 'static {
 
     /// Which scene this is, as the gallery and the URL know it.
     const SCENE: Scene;
+
     /// The template its page is set on.
-    const TEMPLATE: Template;
+    ///
+    /// Read off the gallery entry ([`crate::scene::Meta::template`]) rather
+    /// than declared a second time under the same name: a screen says its
+    /// composition once, in its `META`, and a screen whose page changes changes
+    /// that one line.
+    fn template() -> Template {
+        Self::SCENE.meta().template
+    }
+
     /// The figure file this screen draws from, if its drawing is a file.
     ///
     /// `Some((目录, 标记))` means every mark on this screen comes from
@@ -136,6 +145,10 @@ pub trait Model: Sized + 'static {
     /// (`blosum` counts a block's columns), some off the run (`fst` reads the
     /// locus count the walk found); both are handed down so neither has to be
     /// smuggled through the other.
+    ///
+    /// A screen whose figure places every mark has no geometry of its own: its
+    /// plan is the page, and [`plan_is_the_page!`] writes both this method and
+    /// the type for it.
     fn plan(frame: &Frame, example: &Self::Example, trace: &Self::Trace) -> Self::Plan;
 
     /// Number of replayable states.
@@ -390,6 +403,32 @@ pub trait Model: Sized + 'static {
     }
 }
 
+/// A screen whose plan is the page itself.
+///
+/// Expands to the associated type and the three lines eighteen of the nineteen
+/// screens wrote out identically: `type Plan = Frame`, and a [`Model::plan`]
+/// that hands the frame straight back. It is what a screen means when its
+/// figure places every mark — the page is then all it asks the window for, and
+/// there is nothing left for it to place. A screen whose picture needs a plan of
+/// its own (`codon`'s wheel, measured from the frame) writes both by hand.
+macro_rules! plan_is_the_page {
+    ($frame:ty) => {
+        /// The page itself: every mark is placed by the figure.
+        type Plan = $frame;
+
+        /// Nothing to place: the page the shell cut is the plan.
+        fn plan(
+            frame: &$frame,
+            _example: &Self::Example,
+            _trace: &Self::Trace,
+        ) -> $frame {
+            *frame
+        }
+    };
+}
+
+pub(crate) use plan_is_the_page;
+
 /// One example, its run, and where the pieces sit.
 ///
 /// Generic over the scene's [`Model`]: the field names are the ones the scene
@@ -415,7 +454,7 @@ impl<M: Model> Story<M> {
         let example = &M::examples()[index];
         let trace = M::trace(example);
         let window = Vec2::new(1600.0, 900.0);
-        let plan = M::plan(&Frame::of(window, M::TEMPLATE), example, &trace);
+        let plan = M::plan(&Frame::of(window, M::template()), example, &trace);
         let mut story = Self {
             index,
             trace,
@@ -450,7 +489,8 @@ impl<M: Model> Story<M> {
     pub fn rebuild(&mut self) {
         let example = self.example();
         self.trace = M::trace(example);
-        self.plan = M::plan(&Frame::of(self.window, M::TEMPLATE), example, &self.trace);
+        self.plan =
+            M::plan(&Frame::of(self.window, M::template()), example, &self.trace);
         self.revision += 1;
     }
 }
@@ -514,7 +554,7 @@ impl<M: Model> Driver for Story<M> {
     fn build(&mut self, ctx: &mut BuildCtx) {
         self.window = ctx.window;
         let example = &M::examples()[self.index];
-        self.plan = M::plan(&Frame::of(ctx.window, M::TEMPLATE), example, &self.trace);
+        self.plan = M::plan(&Frame::of(ctx.window, M::template()), example, &self.trace);
         M::paint(ctx, self);
     }
 
@@ -591,7 +631,6 @@ mod tests {
         type Plan = f32;
 
         const SCENE: Scene = Scene::Fst;
-        const TEMPLATE: Template = Template::Figure;
 
         fn trace(_example: &'static Only) -> u32 {
             7
