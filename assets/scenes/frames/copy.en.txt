@@ -1,0 +1,51 @@
+# frames: six reading frames. Title, the two strand headers, the statistics
+# panel, the narration and the handout. Holes `{name}` are filled by the numbers
+# frames.rs hands over each tick; the keys mirror copy.zh.txt one for one.
+
+name: Six reading frames
+subtitle: Frames · six ways to read
+tagline: Move one base and the protein is gone
+
+handout.1: The previous screen said what a triplet encodes, not where the reading starts. DNA has no punctuation: one strand can be read from base 1, 2 or 3, the reverse strand adds three more, and that is six frames.
+handout.2: The six rows are aligned so a column is one base: what changes is the cut, not the letters. Most frames hit a stop codon quickly or have no start at all, and yield a short peptide rather than a protein.
+handout.3: The warm row runs from a start codon to a stop; other frames hit TGA by the fourth codon, or have no ATG at all. Rewrite the same stretch as the reverse strand, the second example, and the marked row moves.
+
+# ═══ Words the figure reads for itself (`$copy:…`).
+forward: forward 5'→3'
+reverse: reverse 5'→3'
+
+# ═══ The statistics panel: three rows, label and value in one line. With no
+# open reading frame the third row is a dash.
+stat.bases.line: bases {bases:0}
+stat.starts.line: with a start {starts:0}/{frames:0}
+stat.best.line: longest ORF {label} · {acids:0}
+stat.best.none: longest ORF —
+stat.rows: stat.bases.line | stat.starts.line | stat.best.line
+stat.rows.none: stat.bases.line | stat.starts.line | stat.best.none
+
+# ═══ The narration: one tick, so it says which frame reads through and why.
+# The two halves are two spaces apart; that gap belongs to the sentence.
+nar.read.closed.one: {label}: start to stop, {acids:0} amino acids.  Only this one reads through; the other five are fragments - that is the reading frame.
+nar.read.closed.many: {label}: start to stop, {acids:0} amino acids.  Several frames meet a start; the longest one is the gene.
+nar.read.open.one: {label}: no stop before the row ends.  Only this one reads through; the other five are fragments - that is the reading frame.
+nar.read.open.many: {label}: no stop before the row ends.  Several frames meet a start; the longest one is the gene.
+nar.read.stop.one: {label}: a stop is the first codon.  Only this one reads through; the other five are fragments - that is the reading frame.
+nar.read.stop.many: {label}: a stop is the first codon.  Several frames meet a start; the longest one is the gene.
+nar.read.nostart.one: {label}: no start codon in the row.  Only this one reads through; the other five are fragments - that is the reading frame.
+nar.read.nostart.many: {label}: no start codon in the row.  Several frames meet a start; the longest one is the gene.
+nar.read.none: no frame runs from a start to a stop
+
+# ═══ Which line this tick says: the narration and the panel, nothing else.
+# The stage names the case it fell in, so the picking lives here.
+say.read.closed.one: nar=nar.read.closed.one | stat=stat.rows
+say.read.closed.many: nar=nar.read.closed.many | stat=stat.rows
+say.read.open.one: nar=nar.read.open.one | stat=stat.rows
+say.read.open.many: nar=nar.read.open.many | stat=stat.rows
+say.read.stop.one: nar=nar.read.stop.one | stat=stat.rows
+say.read.stop.many: nar=nar.read.stop.many | stat=stat.rows
+say.read.nostart.one: nar=nar.read.nostart.one | stat=stat.rows
+say.read.nostart.many: nar=nar.read.nostart.many | stat=stat.rows
+say.read.none: nar=nar.read.none | stat=stat.rows.none
+
+# Phase: all nine cases are one reading.
+stage.phase: read.closed.one=read | read.closed.many=read | read.open.one=read | read.open.many=read | read.stop.one=read | read.stop.many=read | read.nostart.one=read | read.nostart.many=read | read.none=read

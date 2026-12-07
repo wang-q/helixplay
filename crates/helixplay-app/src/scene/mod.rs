@@ -1046,7 +1046,6 @@ impl Plugin for ViewPlugin {
             (
                 table::sync.run_if(in_table),
                 tree::sync.run_if(in_tree),
-                frames::sync.run_if(in_frames),
                 magic::sync.run_if(in_magic),
                 crate::scene_reel::play,
                 tour::sync.run_if(in_tour),
@@ -1189,11 +1188,6 @@ fn box_2d(gizmos: &mut Gizmos, rect: bevy::math::Rect, color: Color) {
 /// True while the tree scene is open.
 fn in_tree(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Tree
-}
-
-/// True while the six reading frames are open.
-fn in_frames(demo: Res<Demo>) -> bool {
-    demo.scene() == Scene::Frames
 }
 
 /// True while the "why twenty" grid is open.

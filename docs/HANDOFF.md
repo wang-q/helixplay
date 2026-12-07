@@ -3,10 +3,10 @@
 五十一屏、十类、每屏一张讲义卡；`fmt` / `clippy -D warnings` / `cargo test --workspace` 全绿。
 三条轴各有各的位置：**讲义走完了**（十九讲读完，四个教学点落地，`REFERENCE.md` §2.15）；
 **版式走完了**（五十一屏都在 `Template` 的四种版式上，场景只声明一种、只拿槽位，`LAYOUT.md` §2）；
-**场景资源在推进**——十一个资产目录（`codon` / `dnds` / `edit` / `evalue` / `fdr` / `fst` /
-`lambda` / `ld` / `linkage` / `phred` / `spectrum`），其余四十屏一行没动。
+**场景资源在推进**——十二个资产目录（`codon` / `dnds` / `edit` / `evalue` / `fdr` / `frames` /
+`fst` / `lambda` / `ld` / `linkage` / `phred` / `spectrum`），其余三十九屏一行没动。
 
-**这十一屏现在全是"图在文件里"**（§192）：`codon` 从 `Driver` 收成 `Model`（两个新钩子——
+**这十二屏现在全是"图在文件里"**（§192、§193）：`codon` 从 `Driver` 收成 `Model`（两个新钩子——
 `absorb` 把环的几何从编译好的图读回计划、`open` 把首屏定在 `AUG` 并按 `--figure 3d` 开在立体），
 `evalue` 与 `spectrum` 挂上胶片，`build` 只剩一句 `scene_reel::mount`。旧的逐拍重绘路径
 （`scene_figure::draw` / `rebind` / `fingerprint` / `FigurePart`）已删——十一屏没有一屏走它。
@@ -28,8 +28,9 @@
 §192）、轴上的位置（§180）、真值就是一个数（§182）、混色（§183）、一页自己的数（§184）、
 整列的 `count` / `item` / `sort`（§192）都是这么进语言的。
 
-**还剩什么**：四十屏仍走 `Driver` 那一代（`profile` / `sketch` / `dispersion` / `net` /
-`taxonomy` / `blosum` / `hwe` 都在里面）。环的槽数**不**改成 `count( $列 )`：它是
+**还剩什么**：三十九屏仍走 `Driver` 那一代（`profile` / `sketch` / `dispersion` / `net` /
+`taxonomy` / `blosum` / `hwe` 都在里面）；`digest` / `blosum` / `hwe` 三屏已有 `Model`、
+`paint` + `sync` 两段还在手画，是下一批（§1.1 第 6 条）。环的槽数**不**改成 `count( $列 )`：它是
 `Wheel::slots` 这个数据结构（鼠标落点要按它算），交成 `$slot0..3` 而不是"数一数渲染列的
 长度"（§191 五、§192 四）。
 
@@ -134,8 +135,7 @@
    所以剩下四十屏是"要么搬上胶片，要么继续用自己的 `Text2d` + `sync`"。两条边界没变：
    一条语句的**条数不能随拍变**（槽位是"第 n 条"），字符串**不带引号转义**（带 `"` 的句子
    进不了文件）。**没有逐拍状态的屏连 `sync` 都不用有**（`spectrum` / `evalue`：`revision` 一变
-   外壳重建，整条胶片重算）。还留着 `sync` 的是四十屏，最费的一批是 `frames`、`digest`、
-   `dispersion`。
+   外壳重建，整条胶片重算）。还留着 `sync` 的是三十九屏，最费的一批是 `digest`、`dispersion`、`net`。
 
 4. **骨架铺到十四屏，再铺按需。** `Story<M>` 已在 `fst` / `hwe` / `blosum` / `lambda` / `ld` /
    `linkage` / `phred` / `change` / `frames` / `digest` / `fdr` / `edit` / `dnds` / `codon`
@@ -166,7 +166,7 @@
    两个空格是文案的，不是 `format!` 的，§189）；**"这一步还没到"是零项，不是空串行**（`linkage`
    的六行推导交记录列，`progress` 三就画三行——行数是数据的，`step_key` 因此留在场景，§190）。
 
-6. **胶片铺开（主线之一）。** 十一屏已在胶片上：`change`（手画 `Still`）与其余十屏
+6. **胶片铺开（主线之一）。** 十二屏已在胶片上：`change`（手画 `Still`）与其余十屏
    （`Still::of(compile(dir, &vars))`）。画在 Rust 里的屏写 `fn still(trace, plan, tick, lang)`；
    图在文件里的屏只写一行 `Still::of`，而 `Model` 缺省 `paint` 连这一行都不用写——它把整条
    时间轴逐拍编译、`mount` 一次（`codon` / `evalue` / `spectrum` 就是这么收的，§192）。

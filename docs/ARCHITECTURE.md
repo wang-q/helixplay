@@ -1021,8 +1021,8 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
   `fst` 的旁白、统计面板四行、条带算式、图注、卡片标题、收尾句与四档评语都走这条，验收是
   "每个 tick × 两种语言"的输出逐字节相同 + 30 张静帧逐字节相同（`LESSONS.md` §143、§149）。
 - **图形的去处是同一个目录**（`assets/scenes/<场景>/figure.hxs`，2026-12-05 起搬了七屏、
-  2026-12-07 收齐到十一屏：`codon`、`dnds`、`edit`、`evalue`、`fdr`、`fst`、`lambda`、`ld`、
-  `linkage`、`phred`、`spectrum`）。文案能直接搬，是因为一张纸上的字是死的；一屏的画不是——它多数
+  2026-12-07 收齐到十二屏：`codon`、`dnds`、`edit`、`evalue`、`fdr`、`frames`、`fst`、`lambda`、
+  `ld`、`linkage`、`phred`、`spectrum`）。文案能直接搬，是因为一张纸上的字是死的；一屏的画不是——它多数
   是"按数据算出来的坐标"。所以给语言补了三件，缺一件都搬不动：
   1. **变量**（`$名字`，编译前替换成字面量，`HELIXSVG.md` §2.9）；
   2. **序列**（`Var::Nums`/`Points`/`Texts`/`Words`：一条语句按列复制，§2.10）——柱状图
@@ -1044,8 +1044,10 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
   **整条时间轴在 `build` 里一次算完**：`paint` 逐拍 `compile` 出一张 `Still`（`Item` 的记 +
   一句一句话的 `Label`），`scene_reel::mount` 收下整条胶片，拨一步只换 mesh 资产与文字池
   （§192，`scene_reel.rs` 的 `play`）。旧的"`sync` 每拍重编、`rebind` 就地
-  覆盖、`fingerprint` 判该不该重编"那条路已经删了——**一屏要么有胶片，要么没有**，没有
-  "半拍重绘"。算出来的颜色（混色）以 `#rrggbbaa` 进来，代价是 8 位置化，
+  覆盖、`fingerprint` 判该不该重编"那条路已经删了。**但"半拍重绘"还没绝迹**：`blosum` /
+  `digest` / `hwe` 三屏仍是有 `Model`、`paint` 画一遍静态框、`sync` 再用 `Gizmos`
+  补每拍的那几笔——它们没有图、没有胶片，是下一批要收的（`HANDOFF.md` §1.1 第 6 条）。
+  算出来的颜色（混色）以 `#rrggbbaa` 进来，代价是 8 位置化，
   见 `HELIXSVG.md` §5.3.1 与 `LESSONS.md` §139。
   编译失败**panic**（带 `assets/scenes/<场景>/figure.hxs:行:列`），没有"屏上少一块"这种状态。
 - **形状写进图**（2026-12-06 收口）。`layout.rs` 决定**槽位**在哪：边距、标题基线、页脚三行、

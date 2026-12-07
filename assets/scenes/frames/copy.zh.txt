@@ -1,0 +1,52 @@
+# frames：六种读框。标题、两处抬头、统计面板、旁白与讲义。
+# 句子里的 {name} 由 frames.rs 每拍交上来的数填：`{name}` 两位小数、`{name:0}` 整数；
+# 键名与 copy.en.txt 一一对应。
+
+name: 六种读框
+subtitle: 读框 · 同一段 DNA 六种读法
+tagline: 挪一个碱基，读出来的蛋白全变
+
+handout.1: 上一节只说明一个三联体编码什么，未说明从哪里开始切分。DNA 没有标点：同一条链从第 1、2、3 个碱基起都可读，反向链另有三种，共六种读框。
+handout.2: 六行上下对齐，同一列是同一个碱基：变化的是切分位置，不是字母。多数读框很快遇到终止密码子，或根本没有起始密码子，读出的是一串短肽而非完整蛋白。
+handout.3: 暖色圈出的一行从起始密码子读到终止密码子；其余读框中，有的在第 4 个密码子即遇 TGA，有的连 ATG 也没有。把同一段序列改写为反向链（按 E 切换样例），圈出的行会移到另一处。
+
+# ═══ 图里的静态字：图自己读（`$copy:…`）。
+forward: 前链 5'→3'
+reverse: 反链 5'→3'
+
+# ═══ 统计面板：三行，标签与值在同一句里。没有读框时第三行换成破折号。
+stat.bases.line: 碱基 {bases:0}
+stat.starts.line: 有起始 {starts:0}/{frames:0}
+stat.best.line: 最长开放读框 {label} · {acids:0}
+stat.best.none: 最长开放读框 —
+stat.rows: stat.bases.line | stat.starts.line | stat.best.line
+stat.rows.none: stat.bases.line | stat.starts.line | stat.best.none
+
+# ═══ 旁白：这一屏只有一拍，说的是"哪一框读得通、为什么"。
+# 两个半句之间是两个空格：那段空隙属于这句话，不是分隔符。
+# 半句一：那一框的结论（四种情形）；半句二：六框之间的比较（只有一框 / 有好几框）。
+nar.read.closed.one: {label} 框：起始到终止，{acids:0} 个氨基酸。  只有这一框读得通，其余五框都是碎片——这就是读框。
+nar.read.closed.many: {label} 框：起始到终止，{acids:0} 个氨基酸。  有几框都有起始密码子，最长的那一框才是基因。
+nar.read.open.one: {label} 框：读到末尾也没遇到终止。  只有这一框读得通，其余五框都是碎片——这就是读框。
+nar.read.open.many: {label} 框：读到末尾也没遇到终止。  有几框都有起始密码子，最长的那一框才是基因。
+nar.read.stop.one: {label} 框：第一个密码子就是终止。  只有这一框读得通，其余五框都是碎片——这就是读框。
+nar.read.stop.many: {label} 框：第一个密码子就是终止。  有几框都有起始密码子，最长的那一框才是基因。
+nar.read.nostart.one: {label} 框：整框没有起始密码子。  只有这一框读得通，其余五框都是碎片——这就是读框。
+nar.read.nostart.many: {label} 框：整框没有起始密码子。  有几框都有起始密码子，最长的那一框才是基因。
+nar.read.none: 六框都读不通：没有一框从起始读到终止
+
+# ═══ 每拍说哪几句：这一屏只有旁白与统计面板两部分。
+# 阶段名带上它落在哪种情形：那一框是读到终止、读到末尾、一上来就终止、还是没有起始，
+# 以及六框里有几框读得通——"说哪句"因此全在文件里，代码只交一个名字。
+say.read.closed.one: nar=nar.read.closed.one | stat=stat.rows
+say.read.closed.many: nar=nar.read.closed.many | stat=stat.rows
+say.read.open.one: nar=nar.read.open.one | stat=stat.rows
+say.read.open.many: nar=nar.read.open.many | stat=stat.rows
+say.read.stop.one: nar=nar.read.stop.one | stat=stat.rows
+say.read.stop.many: nar=nar.read.stop.many | stat=stat.rows
+say.read.nostart.one: nar=nar.read.nostart.one | stat=stat.rows
+say.read.nostart.many: nar=nar.read.nostart.many | stat=stat.rows
+say.read.none: nar=nar.read.none | stat=stat.rows.none
+
+# 相位：六框是同一件事的一次读法，九种情形都在同一个相位里。
+stage.phase: read.closed.one=read | read.closed.many=read | read.open.one=read | read.open.many=read | read.stop.one=read | read.stop.many=read | read.nostart.one=read | read.nostart.many=read | read.none=read

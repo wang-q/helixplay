@@ -1,0 +1,104 @@
+// 六种读框：六行碱基、每个密码子一个框、两条链的抬头。
+//
+// 全屏一张图，连版面都是这张图算的。`let` 把页的槽位化成这一屏的行与列：
+// 六行按同一条列轴摆（同一列是同一个碱基），两条链之间让出一条空。
+//
+// 场景交上来的只有这一屏的事实：每行的字与墨、每个密码子的酸与墨、框的墨、
+// 哪几个密码子上有起始/终止的短横、读通的那一段落在哪一行，以及两处抬头。
+// 没有一个坐标：一个碱基画在哪、一行落在多高，都是下面这几条 `let` 算的。
+//
+// 反向的三行与正向的三行是两张表（`$fwd` / `$rev`，各自 `row` 从 0 数起）：
+// 它们只是同一套形状往下挪了一条空，两张表因此同构，换的是 `$y3` 那一行。
+//
+// 空的一列就是"这一拍没有它"：没有读通的那一段时 `$fwd_band` / `$rev_band` 是零项，
+// 那一圈暖色自己消失；没有起始、终止的密码子不进 `$fwd_mark` 的表，短横也就不画。
+//
+// 读通的那一段画的是一圈，不是一层填充：这句教学话是"暖色圈出的一行"，圈比底更贴。
+
+// ═══ 尺寸：这一屏的形状。改这里就是改这张图。
+let header_size = 14;
+let label_size = 16;
+// 一个碱基占多宽：页宽先让出右栏（统计面板），再按碱基数分；夹在 12 与 28 之间，
+// 太窄读不清、太宽就不像一条序列。
+let span = $( clamp( $page_right - $page_left - 460, 360, 980 ) );
+let cell = $( clamp( $span / max( $bases, 1 ), 12, 28 ) );
+let letter_size = $( clamp( $cell * 0.62, 10, 18 ) );
+let acid_size = $( $letter_size * 0.86 );
+// 一个密码子框比三个碱基宽一点点、高出去一行字的上下沿；酸在框下面一行。
+let box_h = $( $letter_size + 12 );
+let acid_dy = $( $letter_size * 0.5 + $acid_size );
+
+// ═══ 列：一条列轴，六行共用。整摞居中，左边留出行的标签与抬头。
+let head_gap = 28;
+let strand_gap = 46;
+let row_pitch = $( clamp( ( $page_top - $page_bottom - 2 * $head_gap - $strand_gap ) / 6, 44, 78 ) );
+let cx = $( ( $page_left + $page_right ) * 0.5 );
+let first = $( $cx - ( $bases - 1 ) * $cell * 0.5 + 26 );
+let label_x = $( $cx - ( $bases - 1 ) * $cell * 0.5 - 26 );
+
+// 六行先按相对位置排：三行正向、一条空、三行反向。整摞的高度取"抬头到最后一行的酸尖"，
+// 再把它摆到页的正中，所以两条链之间的空不会把整摞推到底下。
+let r3 = $( 0 - 2 * $row_pitch - $head_gap - $strand_gap - $head_gap );
+let top = 14;
+let bottom = $( $r3 - 2 * $row_pitch - $acid_size - $acid_size * 0.5 );
+let shift = $( ( $page_top + $page_bottom ) * 0.5 - ( $top + $bottom ) * 0.5 );
+let y0 = $( 0 - $head_gap + $shift );
+let y3 = $( $r3 + $shift );
+let hy0 = $( $shift );
+let hy1 = $( $r3 + $head_gap + $shift );
+
+// ═══ 正向三行：字、酸、框、短横、读通的那一段。
+let fwd_y = $y0 - $fwd:row * $row_pitch for $fwd;
+let fwd_x = $first + $fwd:slot * $cell for $fwd;
+let fwd_acid_x = $first + ( $fwd_acid:row + 3 * $fwd_acid:codon + 1 ) * $cell for $fwd_acid;
+let fwd_acid_y = $y0 - $fwd_acid:row * $row_pitch - $acid_dy for $fwd_acid;
+let fwd_box_l = $first + ( $fwd_box:row + 3 * $fwd_box:codon ) * $cell - $cell * 0.5 for $fwd_box;
+let fwd_box_r = $first + ( $fwd_box:row + 3 * $fwd_box:codon + 3 ) * $cell - $cell * 0.5 for $fwd_box;
+let fwd_box_t = $y0 - $fwd_box:row * $row_pitch + $box_h * 0.5 for $fwd_box;
+let fwd_box_b = $y0 - $fwd_box:row * $row_pitch - $box_h * 0.5 for $fwd_box;
+let fwd_mark_l = $first + ( $fwd_mark:row + 3 * $fwd_mark:codon ) * $cell + 2 for $fwd_mark;
+let fwd_mark_r = $first + ( $fwd_mark:row + 3 * $fwd_mark:codon + 3 ) * $cell - 2 for $fwd_mark;
+let fwd_mark_y = $y0 - $fwd_mark:row * $row_pitch + $fwd_mark:z * ( $box_h * 0.5 - 3 ) for $fwd_mark;
+let fwd_band_l = $first + ( $fwd_band:row + 3 * $fwd_band:first ) * $cell - $cell * 0.5 for $fwd_band;
+let fwd_band_r = $first + ( $fwd_band:row + 3 * $fwd_band:last + 3 ) * $cell - $cell * 0.5 for $fwd_band;
+let fwd_band_y = $y0 - $fwd_band:row * $row_pitch for $fwd_band;
+let fwd_band_t = $fwd_band_y + ( $box_h * 0.5 + 2 ) for $fwd_band_y;
+let fwd_band_b = $fwd_band_y - ( $box_h * 0.5 + 2 ) for $fwd_band_y;
+let label_y_f = $y0 - $labels_f:row * $row_pitch for $labels_f;
+
+rect ($fwd_band_l, $fwd_band_t) ($fwd_band_r, $fwd_band_b) stroke=warm width=1.45;
+line ($fwd_box_l, $fwd_box_t) ($fwd_box_r, $fwd_box_t) ($fwd_box_r, $fwd_box_b) ($fwd_box_l, $fwd_box_b) close stroke=$fwd_box:ink width=1.45;
+line ($fwd_mark_l, $fwd_mark_y) ($fwd_mark_r, $fwd_mark_y) stroke=$fwd_mark:ink width=1.45;
+text ($fwd_x, $fwd_y) $fwd:letter size=$letter_size mono anchor=c valign=middle color=$fwd:ink;
+text ($fwd_acid_x, $fwd_acid_y) $fwd_acid:acid size=$acid_size mono anchor=c valign=middle color=$fwd_acid:ink;
+text ($label_x, $label_y_f) $labels_f:label size=$label_size mono anchor=e valign=middle color=$labels_f:ink;
+
+// ═══ 反向三行：同一套形状，只是从 `$y3` 往下数。
+let rev_y = $y3 - $rev:row * $row_pitch for $rev;
+let rev_x = $first + $rev:slot * $cell for $rev;
+let rev_acid_x = $first + ( $rev_acid:row + 3 * $rev_acid:codon + 1 ) * $cell for $rev_acid;
+let rev_acid_y = $y3 - $rev_acid:row * $row_pitch - $acid_dy for $rev_acid;
+let rev_box_l = $first + ( $rev_box:row + 3 * $rev_box:codon ) * $cell - $cell * 0.5 for $rev_box;
+let rev_box_r = $first + ( $rev_box:row + 3 * $rev_box:codon + 3 ) * $cell - $cell * 0.5 for $rev_box;
+let rev_box_t = $y3 - $rev_box:row * $row_pitch + $box_h * 0.5 for $rev_box;
+let rev_box_b = $y3 - $rev_box:row * $row_pitch - $box_h * 0.5 for $rev_box;
+let rev_mark_l = $first + ( $rev_mark:row + 3 * $rev_mark:codon ) * $cell + 2 for $rev_mark;
+let rev_mark_r = $first + ( $rev_mark:row + 3 * $rev_mark:codon + 3 ) * $cell - 2 for $rev_mark;
+let rev_mark_y = $y3 - $rev_mark:row * $row_pitch + $rev_mark:z * ( $box_h * 0.5 - 3 ) for $rev_mark;
+let rev_band_l = $first + ( $rev_band:row + 3 * $rev_band:first ) * $cell - $cell * 0.5 for $rev_band;
+let rev_band_r = $first + ( $rev_band:row + 3 * $rev_band:last + 3 ) * $cell - $cell * 0.5 for $rev_band;
+let rev_band_y = $y3 - $rev_band:row * $row_pitch for $rev_band;
+let rev_band_t = $rev_band_y + ( $box_h * 0.5 + 2 ) for $rev_band_y;
+let rev_band_b = $rev_band_y - ( $box_h * 0.5 + 2 ) for $rev_band_y;
+let label_y_r = $y3 - $labels_r:row * $row_pitch for $labels_r;
+
+rect ($rev_band_l, $rev_band_t) ($rev_band_r, $rev_band_b) stroke=warm width=1.45;
+line ($rev_box_l, $rev_box_t) ($rev_box_r, $rev_box_t) ($rev_box_r, $rev_box_b) ($rev_box_l, $rev_box_b) close stroke=$rev_box:ink width=1.45;
+line ($rev_mark_l, $rev_mark_y) ($rev_mark_r, $rev_mark_y) stroke=$rev_mark:ink width=1.45;
+text ($rev_x, $rev_y) $rev:letter size=$letter_size mono anchor=c valign=middle color=$rev:ink;
+text ($rev_acid_x, $rev_acid_y) $rev_acid:acid size=$acid_size mono anchor=c valign=middle color=$rev_acid:ink;
+text ($label_x, $label_y_r) $labels_r:label size=$label_size mono anchor=e valign=middle color=$labels_r:ink;
+
+// ═══ 两条链的抬头：与行的标签同一条左线。
+text ($label_x, $hy0) $copy:forward size=$header_size anchor=w valign=middle color=text_dim;
+text ($label_x, $hy1) $copy:reverse size=$header_size anchor=w valign=middle color=text_dim;
