@@ -1059,7 +1059,6 @@ impl Plugin for ViewPlugin {
                 motif::sync.run_if(in_motif),
                 msa::sync.run_if(in_msa),
                 rna::sync.run_if(in_rna),
-                digest::sync.run_if(in_digest),
             )
                 .in_set(Frame::Paint),
         )
@@ -1303,11 +1302,6 @@ fn in_poa(demo: Res<Demo>) -> bool {
 /// True while the shared-motif search is open.
 fn in_motif(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Motif
-}
-
-/// True while the partial-digest search is open.
-fn in_digest(demo: Res<Demo>) -> bool {
-    demo.scene() == Scene::Digest
 }
 
 /// True while the reversal row is open.

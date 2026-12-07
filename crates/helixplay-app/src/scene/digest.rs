@@ -6,122 +6,50 @@
 //! the branch dies and the walk backs out). The screen is built to make those
 //! two moves visible: each owed distance is a bracket over the number line, and
 //! the fragment chips underneath lose the lengths a bracket just consumed.
+//!
+//! **The drawing and the words are files** (2026-12-07). `figure.hxs` owns the
+//! two ends of the number line, the chip pitch, the three horizontal bands and
+//! the four text sizes; the two `copy.*.txt` files own every sentence, which
+//! stage says it, and the verdict under the picture. What is left here is one
+//! tick's arithmetic: which sites are on the strand, which lengths the bracket
+//! still owes, and which chips have been struck off.
 
-use bevy::prelude::*;
 use helixplay_core::digest::{self, DigestTrace, StepKind};
-use helixsvg::Anchor;
+use helixsvg::{Record, Var, Vars};
 
+use crate::copy;
+use crate::ink;
 use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Phrase};
-use crate::playback::Playback;
-use crate::scene::{BuildCtx, Category, Demo, Meta, Phase, Scene, ViewMarker};
+use crate::scene::{Category, Meta, Scene, ViewMarker};
+use crate::scene_figure;
 use crate::scene_story::{Model, Story};
-use crate::textgfx::{self, Face, Run};
 use crate::theme;
 
 /// The strand in the wide slot, the verdicts under it.
 const PAGE: Template = Template::FigureCaption;
 
+/// Where this screen's words and its drawing live.
+const DIR: &str = "digest";
+
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
     scene: Scene::Digest,
-    name: Phrase::new("部分酶切图谱", "Partial digest"),
-    subtitle: Phrase::new(
-        "部分酶切 · 从片段长度倒推切点",
-        "Partial digest · lengths back to sites",
-    ),
-    tagline: Phrase::new(
-        "由片段长度集合反推切点位置",
-        "Recovering cut sites from a set of fragment lengths",
-    ),
+    name: Phrase::asset(DIR, "name"),
+    subtitle: Phrase::asset(DIR, "subtitle"),
+    tagline: Phrase::asset(DIR, "tagline"),
     template: PAGE,
     category: Category::Mapping,
     aliases: &["digest", "partial", "mapping", "restriction"],
-    handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
+    // Empty: `handout.1`.. in the copy file, read by `Scene::handout`.
+    handout: &[],
 };
-
-/// The question, asked before any motion.
-const OPENING: Phrase = Phrase::new(
-    "胶上只剩片段长度，切点怎么反推？最长的一条是整条链，两端由此已知",
-    "Only fragment lengths remain: how are the cut sites recovered? The longest fragment is the whole chain, so both ends are known",
-);
-/// A site went in.
-const PLACE: Phrase = Phrase::new(
-    "放上这个位点：它欠的每个长度都还在集合里，量过就划掉",
-    "the site goes in: every distance it owes is still in the multiset",
-);
-/// A site was rejected.
-const PRUNE: Phrase = Phrase::new(
-    "剪掉这一支：它要的长度不在集合里，继续放也不可能成立",
-    "Prune this branch: a length it needs is missing, so no continuation can work",
-);
-/// The multiset emptied.
-const ACCEPT: Phrase = Phrase::new(
-    "集合空了：这一组位点正好量出全部片段，记下来再退回去",
-    "the multiset is empty: this set reproduces every fragment, so record it and back out",
-);
-/// A site was taken back out.
-const UNDO: Phrase = Phrase::new(
-    "撤掉这个位点，它量过的长度还回集合，换另一个候选",
-    "take the site back out, return its distances, and try the other candidate",
-);
-/// Every branch is done.
-const DONE: Phrase = Phrase::new(
-    "所有分支走完；镜像也算一组，所以至少两组",
-    "every branch is done; a mirror image counts too, so expect at least two",
-);
-
-/// Strand length label.
-const STRAND: Phrase = Phrase::new("链长", "length");
-/// Sites on the strand.
-const SITES: Phrase = Phrase::new("位点", "sites");
-/// Fragment lengths left.
-const REMAIN: Phrase = Phrase::new("还剩", "left");
-/// Branches cut.
-const CUT: Phrase = Phrase::new("砍掉", "pruned");
-/// Reconstructions found.
-const ANSWERS: Phrase = Phrase::new("答案", "answers");
-
-/// Caption word: a site was placed.
-const PUT: Phrase = Phrase::new("放", "place");
-/// Caption word: this one owes these lengths.
-const OWES: Phrase = Phrase::new("欠", "owed");
-/// Caption word: a candidate was tried.
-const TRY: Phrase = Phrase::new("试", "try");
-/// Caption word: the multiset lacks this length.
-const MISSING: Phrase = Phrase::new("缺", "missing");
-/// Caption word: the branch is dead.
-const CUT_OFF: Phrase = Phrase::new("砍掉", "cut");
-/// Caption word: the set measures out.
-const MEASURES: Phrase = Phrase::new("量得通", "measures out");
-/// Caption word: these lengths go back into the pool.
-const GIVE_BACK: Phrase = Phrase::new("还", "returns");
-
-/// Caption word: a site was taken back.
-const TAKE_BACK: Phrase = Phrase::new("撤", "undo");
-/// Caption: the next length to look at.
-const NEXT: Phrase = Phrase::new("下一个", "next");
-/// Caption: nothing left to place.
-const EMPTY: Phrase = Phrase::new("集合已空", "multiset empty");
-
-const HANDOUT_1: Phrase = Phrase::new(
-    "部分酶切只让一部分位点被切开，电泳因此给出所有两两距离，却不同时给出对应关系。把最长片段当作相邻两点的间距是错误的：最长的那条是整条链。",
-    "Partial digestion cuts only some sites, so the gel gives every pairwise distance but not which pair is which. Reading the longest fragment as the spacing between adjacent sites is wrong: the longest fragment is the whole chain.",
-);
-const HANDOUT_2: Phrase = Phrase::new(
-    "最长片段为整条链，两端已知。此后每步取剩余集合中的最大长度 y：该片段到左端或到右端恰为 y，只有两种可能；它所需的其余距离必须仍在集合中，缺一条则该分支不可行。",
-    "The longest fragment is the chain, so both ends are known. Each step then takes the largest remaining length y: it lies y from the left end or y from the right, two possibilities only, and every distance it implies must still be in the set or the branch is dead.",
-);
-const HANDOUT_3: Phrase = Phrase::new(
-    "按 → 逐步进行：先放 5；再试 4，其所需的 1 不在集合中，立即剪除；改放 2 后集合吻合。集合中缺失的长度以红色短标记出，表示该分支到此为止。",
-    "Step through with →: place 5, try 4, whose implied 1 is missing from the set and is pruned at once, then place 2 and the set agrees. A length missing from the set is marked in red: that branch ends here.",
-);
 
 /// What this screen offers and how it says it.
 ///
-/// The walk — which example is open, its run, its layout, the rebuild after a
-/// switch — belongs to [`Story`]. This type holds only what `digest` is: the
-/// digests, the two sentences per tick, and the drawing.
+/// The walk — which specimen is open and the rebuild after a switch — belongs to
+/// [`Story`]. This type holds only what `digest` is: the search's own states,
+/// the four verdicts, and the shape of the number line.
 pub struct Digest;
 
 /// The open specimen and its run.
@@ -130,101 +58,290 @@ pub type State = Story<Digest>;
 impl Model for Digest {
     type Trace = DigestTrace;
     type Example = digest::DigestExample;
-    type Plan = DigestLayout;
+    type Plan = Frame;
 
     const SCENE: Scene = Scene::Digest;
     const TEMPLATE: Template = PAGE;
+    const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Digest));
+    const ASSETS: Option<&'static str> = Some(DIR);
 
     fn trace(example: &'static Self::Example) -> DigestTrace {
         example.trace()
     }
 
-    /// The strand's length, its fragments and its sites are all the run's.
-    fn plan(
-        frame: &Frame,
-        _example: &Self::Example,
-        trace: &DigestTrace,
-    ) -> DigestLayout {
-        DigestLayout::compute(
-            frame,
-            trace.width,
-            trace.fragments.len(),
-            trace.site_count(),
-        )
+    /// The page is the plan: the drawing places itself from the slots, so what
+    /// this screen would otherwise compute — where the line sits, how far apart
+    /// the chips are — is the file's `let`.
+    fn plan(frame: &Frame, _example: &Self::Example, _trace: &DigestTrace) -> Frame {
+        *frame
     }
 
     fn timeline_len(trace: &DigestTrace) -> usize {
         trace.timeline_len()
     }
 
-    /// One act from the first site to the last: a search, not a sequence of
-    /// different things.
-    fn phase(_trace: &DigestTrace, _tick: usize) -> Phase {
-        Phase::Search
+    /// Four moves, four stages: the walk is one act, but what it says depends on
+    /// which move it just made.
+    fn stage(trace: &DigestTrace, tick: usize) -> Option<&'static str> {
+        Some(match trace.step_at(tick) {
+            None => "open",
+            Some(step) => match step.kind {
+                StepKind::Place => "place",
+                StepKind::Prune => "prune",
+                StepKind::Accept => "accept",
+                StepKind::Undo => "undo",
+            },
+        })
     }
 
-    fn stats(story: &Story<Self>, tick: usize, lang: Lang) -> Vec<String> {
-        let trace = &story.trace;
-        let tick = clamp(trace, tick);
-        vec![
-            format!("{} {}", STRAND.get(lang), trace.width),
-            format!(
-                "{} {}/{}",
-                SITES.get(lang),
-                trace.points_at(tick).len(),
-                trace.site_count()
-            ),
-            format!("{} {}", REMAIN.get(lang), trace.remaining_at(tick).len()),
-            format!("{} {}", CUT.get(lang), trace.pruned_at(tick)),
-            format!(
-                "{} {}/{}",
-                ANSWERS.get(lang),
-                trace.found_at(tick),
-                trace.solutions().len()
-            ),
-        ]
-    }
-
-    fn narration(story: &Story<Self>, tick: usize, lang: Lang) -> String {
+    fn facts(story: &Story<Self>, tick: usize, lang: Lang, vars: &mut Vars) {
         let trace = &story.trace;
         let tick = clamp(trace, tick);
         let last = trace.timeline_len().saturating_sub(1);
-        let body = match trace.step_at(tick) {
-            None => OPENING.get(lang).to_owned(),
-            Some(step) => match step.kind {
-                StepKind::Place => format!(
-                    "{}   {} {}",
-                    PLACE.get(lang),
-                    step.at.unwrap_or(0),
-                    numbers(&step.taken)
-                ),
-                StepKind::Prune => {
-                    let unpaid = step.unpaid.expect("a prune always blames a site");
-                    format!(
-                        "{}   {}→{} = {}",
-                        PRUNE.get(lang),
-                        step.at.unwrap_or(0),
-                        step.points[unpaid.point],
-                        unpaid.distance
-                    )
-                }
-                StepKind::Accept => {
-                    format!("{}   {{{}}}", ACCEPT.get(lang), numbers(&step.points))
-                }
-                StepKind::Undo => {
-                    format!("{}   {}", UNDO.get(lang), step.at.unwrap_or(0))
-                }
-            },
-        };
-        if tick == last {
-            format!("{body}   {}", DONE.get(lang))
-        } else {
-            body
-        }
-    }
+        let step = trace.step_at(tick);
+        let points = trace.points_at(tick);
+        let remaining = trace.remaining_at(tick);
 
-    fn paint(ctx: &mut BuildCtx, story: &mut Story<Self>) {
-        render(ctx, &story.trace, story.plan);
+        // The strand's length, the fragment count and the site count it implies
+        // are three numbers the picture lays itself out with.
+        scene_figure::num(vars, "strand", f64::from(trace.width));
+        scene_figure::num(vars, "chip_count", trace.fragments.len() as f64);
+        scene_figure::num(vars, "sites", trace.site_count() as f64);
+
+        // The card's readings.
+        scene_figure::num(vars, "sites_now", points.len() as f64);
+        scene_figure::num(vars, "sites_all", trace.site_count() as f64);
+        scene_figure::num(vars, "pool", remaining.len() as f64);
+        scene_figure::num(vars, "pruned", trace.pruned_at(tick) as f64);
+        scene_figure::num(vars, "found", trace.found_at(tick) as f64);
+        scene_figure::num(vars, "found_all", trace.solutions().len() as f64);
+
+        // What this move was about, and what it was short of. Every sentence
+        // reads the bag, so the names have to be there on every tick even when
+        // no sentence of this stage uses them.
+        let at = step.and_then(|step| step.at).unwrap_or(0);
+        let unpaid = step.and_then(|step| step.unpaid);
+        scene_figure::num(vars, "at", f64::from(at));
+        scene_figure::num(
+            vars,
+            "missing",
+            f64::from(unpaid.map_or(0, |one| one.distance)),
+        );
+        let point = match (step, unpaid) {
+            (Some(step), Some(one)) => step.points[one.point],
+            _ => 0,
+        };
+        scene_figure::num(vars, "point", f64::from(point));
+        scene_figure::num(
+            vars,
+            "next",
+            f64::from(remaining.last().copied().unwrap_or(0)),
+        );
+
+        // A list of lengths becomes one line here: the copy file has the two
+        // templates (first item, every item after it) and this walks them, so
+        // the comma and the spaces are the file's business (`LESSONS §181`).
+        let taken = joined(
+            lang,
+            "taken",
+            step.map(|step| &step.taken[..]).unwrap_or(&[]),
+            vars,
+        );
+        let listed = joined(lang, "points", points, vars);
+        scene_figure::text(vars, "taken", &taken);
+        scene_figure::text(vars, "points", &listed);
+
+        // The clause the last tick adds. Empty on every other tick: a zero-wide
+        // run, so the line ends where it ended before.
+        let tail = if tick == last {
+            format!("   {}", copy::say(DIR, "nar.done", lang, &*vars))
+        } else {
+            String::new()
+        };
+        scene_figure::text(vars, "tail", &tail);
+
+        // The verdict under the picture, then the state of the pool.
+        let caption = match step {
+            None => String::new(),
+            Some(step) => copy::say(
+                DIR,
+                match step.kind {
+                    StepKind::Place => "caption.place",
+                    StepKind::Prune => "caption.prune",
+                    StepKind::Accept => "caption.accept",
+                    StepKind::Undo => "caption.undo",
+                },
+                lang,
+                &*vars,
+            ),
+        };
+        scene_figure::text(vars, "caption0", &caption);
+        let pool = if remaining.is_empty() {
+            copy::say(DIR, "caption.empty", lang, &*vars)
+        } else {
+            copy::say(DIR, "caption.remaining", lang, &*vars)
+        };
+        scene_figure::text(vars, "caption1", &pool);
+
+        // What the move cost, one bracket per site already on the strand. The
+        // two ink-and-dash pairs are split into two tables because a dash is a
+        // literal in the statement, not a value: within one prune the distances
+        // already paid are solid and the rest are dashed.
+        let mut solid: Vec<Record> = Vec::new();
+        let mut dashed: Vec<Record> = Vec::new();
+        let mut bars: Vec<Record> = Vec::new();
+        let moving = step.filter(|step| {
+            matches!(
+                step.kind,
+                StepKind::Place | StepKind::Prune | StepKind::Undo
+            )
+        });
+        if let Some(step) = moving {
+            let stop = step.unpaid.map(|one| one.point);
+            for (site_index, site) in points.iter().enumerate() {
+                let distance = at.abs_diff(*site);
+                if distance == 0 {
+                    continue;
+                }
+                let (colour, is_dashed) = match (step.kind, stop) {
+                    (StepKind::Prune, Some(stop)) if site_index == stop => {
+                        (theme::MISS, true)
+                    }
+                    (StepKind::Prune, Some(stop)) if site_index > stop => {
+                        (theme::GAP, true)
+                    }
+                    (StepKind::Undo, _) => (theme::GAP, true),
+                    _ => (theme::ACCENT, false),
+                };
+                let mut bar = Record::new();
+                bar.insert("from".to_owned(), Var::Num(f64::from(at)));
+                bar.insert("to".to_owned(), Var::Num(f64::from(*site)));
+                // The stack is compacted: a bracket that was not drawn at all
+                // (a site at the candidate's own position) takes no rung.
+                bar.insert("row".to_owned(), Var::Num(bars.len() as f64));
+                bar.insert("value".to_owned(), Var::Num(f64::from(distance)));
+                bar.insert("ink".to_owned(), Var::Word(ink::hex(colour)));
+                if is_dashed {
+                    dashed.push(bar.clone());
+                } else {
+                    solid.push(bar.clone());
+                }
+                bars.push(bar);
+            }
+        }
+        vars.insert("solid".to_owned(), Var::Records(solid));
+        vars.insert("dashed".to_owned(), Var::Records(dashed));
+        vars.insert("bars".to_owned(), Var::Records(bars));
+
+        // The sites: a foot on the line, a disc, and the number above it. The
+        // one this move placed is the accent; the rest are the settled colour.
+        let mut ticks = Vec::new();
+        for site in points {
+            let newest = step.map(|step| step.kind) == Some(StepKind::Place)
+                && step.and_then(|step| step.at) == Some(*site);
+            let mut record = Record::new();
+            record.insert("at".to_owned(), Var::Num(f64::from(*site)));
+            record.insert("value".to_owned(), Var::Num(f64::from(*site)));
+            // Two inks: the mark is the settled colour, the number above it is
+            // prose and sits one shade back until this move is the one that put
+            // the site there.
+            record.insert(
+                "ink".to_owned(),
+                Var::Word(ink::hex(if newest { theme::ACCENT } else { theme::MATCH })),
+            );
+            record.insert(
+                "label_ink".to_owned(),
+                Var::Word(ink::hex(if newest {
+                    theme::ACCENT
+                } else {
+                    theme::TEXT_SECONDARY
+                })),
+            );
+            ticks.push(record);
+        }
+        vars.insert("ticks".to_owned(), Var::Records(ticks));
+
+        // The candidate, while it is not on the strand: dashed, so it never
+        // reads as a site that is already part of the answer.
+        let mut cand = Vec::new();
+        if let Some(at) = step
+            .and_then(|step| step.at)
+            .filter(|at| !points.contains(at))
+        {
+            let colour = match step.map(|step| step.kind) {
+                Some(StepKind::Prune) => theme::MISS,
+                _ => theme::GAP,
+            };
+            let mut record = Record::new();
+            record.insert("at".to_owned(), Var::Num(f64::from(at)));
+            record.insert("value".to_owned(), Var::Num(f64::from(at)));
+            record.insert("ink".to_owned(), Var::Word(ink::hex(colour)));
+            cand.push(record);
+        }
+        vars.insert("cand".to_owned(), Var::Records(cand));
+
+        // The multiset, as a fixed row of chips: a length that has been paid for
+        // keeps its slot and loses its box, so the row never slides under the
+        // reader. Duplicates are matched by count, which is why the strike-off
+        // walks the multiset rather than testing membership.
+        let mut spent = vec![false; trace.fragments.len()];
+        let mut pool = remaining.to_vec();
+        for (index, value) in trace.fragments.iter().enumerate() {
+            match pool.iter().position(|left| left == value) {
+                Some(found) => {
+                    pool.remove(found);
+                }
+                None => spent[index] = true,
+            }
+        }
+        // Lengths this move handed back (an undo) light up again; a placement
+        // has already struck its chips off, and lights the same way.
+        let mut given_back: Vec<u32> =
+            step.map(|step| step.taken.clone()).unwrap_or_default();
+        let mut chips = Vec::new();
+        let mut boxes = Vec::new();
+        for (index, value) in trace.fragments.iter().enumerate() {
+            let lit = match given_back.iter().position(|taken| taken == value) {
+                Some(found) => {
+                    given_back.remove(found);
+                    true
+                }
+                None => false,
+            };
+            let colour = if lit {
+                theme::ACCENT
+            } else if spent[index] {
+                theme::TEXT_DIM
+            } else {
+                theme::TEXT_SECONDARY
+            };
+            let mut record = Record::new();
+            record.insert("index".to_owned(), Var::Num(index as f64));
+            record.insert("value".to_owned(), Var::Num(f64::from(*value)));
+            record.insert("ink".to_owned(), Var::Word(ink::hex(colour)));
+            chips.push(record);
+            if !spent[index] {
+                let mut slot = Record::new();
+                slot.insert("index".to_owned(), Var::Num(index as f64));
+                boxes.push(slot);
+            }
+        }
+        vars.insert("chips".to_owned(), Var::Records(chips));
+        vars.insert("boxes".to_owned(), Var::Records(boxes));
+
+        // The length the multiset cannot pay, in an empty slot past the last
+        // chip: the slot is the shape, the sentence above it is the word.
+        let mut miss = Vec::new();
+        if unpaid.is_some() {
+            let mut record = Record::new();
+            record.insert("index".to_owned(), Var::Num(trace.fragments.len() as f64));
+            record.insert(
+                "text".to_owned(),
+                Var::Text(copy::say(DIR, "gap", lang, &*vars)),
+            );
+            miss.push(record);
+        }
+        vars.insert("miss".to_owned(), Var::Records(miss));
     }
 }
 
@@ -234,561 +351,43 @@ fn clamp(trace: &DigestTrace, tick: usize) -> usize {
     tick.min(trace.timeline_len().saturating_sub(1))
 }
 
-// ---------------------------------------------------------------------------
-// Layout
-// ---------------------------------------------------------------------------
-
-/// Geometry of the number line, the brackets over it and the chip row under it.
-#[derive(Clone, Copy, Debug)]
-pub struct DigestLayout {
-    /// X of site 0.
-    pub origin_x: f32,
-    /// World units per length unit.
-    pub scale: f32,
-    /// Y of the number line.
-    pub line_y: f32,
-    /// Y of a site label, above the line.
-    pub label_y: f32,
-    /// Y of the first bracket.
-    pub bar_y: f32,
-    /// Vertical step between brackets.
-    pub bar_step: f32,
-    /// Size of one chip.
-    pub chip: Vec2,
-    /// Horizontal step between chips.
-    pub chip_step: f32,
-    /// X of the first chip's centre.
-    pub chip_x: f32,
-    /// Y of the chip row.
-    pub chip_y: f32,
-    /// Y of the first caption line.
-    pub caption_y: f32,
-    /// Vertical step between caption lines.
-    pub caption_step: f32,
-    /// Font size of the numbers.
-    pub text: f32,
-}
-
-impl Default for DigestLayout {
-    fn default() -> Self {
-        Self::compute(&Frame::of(Vec2::new(1600.0, 900.0), PAGE), 10, 10, 4)
-    }
-}
-
-impl DigestLayout {
-    /// Spans the strand across the stage and stacks the readings around it.
-    ///
-    /// This screen does have something under the picture: the verdict on the
-    /// move and the running count, which are the two footer lines every other
-    /// screen writes there. So the picture takes the stage and the numbers stop
-    /// above the first of those lines.
-    pub fn compute(frame: &Frame, width: u32, chips: usize, sites: usize) -> Self {
-        let stage = frame.main;
-        let left = frame.left() + 64.0;
-        let right = (stage.max.x - 64.0).max(left + 200.0);
-        let span = right - left;
-        let scale = span / width.max(1) as f32;
-        // The missing length gets a slot past the last chip, so the row is
-        // measured with one extra slot rather than discovered to overflow.
-        let slot_step = (span / (chips + 1).max(2) as f32).min(66.0);
-        let chip_w = (slot_step - 8.0).clamp(24.0, 58.0);
-        let row = chips.max(1) as f32 * slot_step + chip_w;
-        let centre = (left + right) * 0.5;
-        // The stack is chip row, number line, and one bracket per site above
-        // it. It is centred in the stage as a block, but the *line* is what
-        // stays put: the block height depends on how many sites the answer has,
-        // not on how many brackets this particular tick draws.
-        let above = 52.0 + sites.saturating_sub(2) as f32 * 26.0 + 20.0;
-        let below = 84.0;
-        let slack = (stage.height() - above - below).max(0.0);
-        let line_y = (stage.min.y + below + slack * 0.5).min(stage.max.y - above);
-        let chip_y = line_y - 52.0;
-        Self {
-            origin_x: left,
-            scale,
-            line_y,
-            label_y: line_y + 26.0,
-            bar_y: line_y + 52.0,
-            bar_step: 26.0,
-            chip: Vec2::new(chip_w, 32.0),
-            chip_step: slot_step,
-            chip_x: centre - row * 0.5 + chip_w * 0.5,
-            chip_y,
-            caption_y: frame.foot.strip,
-            // The two lines sit at the frame's first two footers: the verdict
-            // right under the picture, the running count under that.
-            caption_step: frame.foot.strip - frame.foot.note,
-            text: (scale * 0.2).clamp(12.0, 22.0),
-        }
-    }
-
-    /// X of a point `value` units along the strand.
-    pub fn x_of(&self, value: u32) -> f32 {
-        self.origin_x + value as f32 * self.scale
-    }
-
-    /// Centre of chip `index`.
-    pub fn chip_pos(&self, index: usize) -> Vec2 {
-        Vec2::new(self.chip_x + index as f32 * self.chip_step, self.chip_y)
-    }
-}
-
-/// A site number, a bracket length, a chip, or a caption line.
-#[derive(Component)]
-pub enum Part {
-    /// Label of site `index` of the current set, above the line.
-    Site {
-        /// Position in the sorted site list.
-        index: usize,
-    },
-    /// Length of bracket `index`.
-    Bar {
-        /// Position in the sorted site list.
-        index: usize,
-    },
-    /// Number above the candidate site, when it is not on the strand yet.
-    Candidate,
-    /// Fragment length `index` of the current multiset.
-    Chip {
-        /// Position in the sorted multiset.
-        index: usize,
-    },
-    /// The length the multiset is missing, drawn past the last chip.
-    Gap,
-    /// Caption line `slot`.
-    Caption {
-        /// 0 is the verdict, 1 the running state.
-        slot: usize,
-    },
-}
-
-/// Spawns the site labels, the bracket lengths, the chips and the captions.
-fn render(ctx: &mut BuildCtx, trace: &DigestTrace, layout: DigestLayout) {
-    let site_size = layout.text;
-    let bar_size = (layout.text * 0.72).clamp(10.0, 15.0);
-    let chip_size = (layout.text * 0.78).clamp(11.0, 17.0);
-    let caption_size = (layout.text * 0.68).clamp(12.0, 18.0);
-
-    for index in 0..trace.site_count() {
-        Run::new("", Face::Mono, site_size, theme::TEXT_SECONDARY).draw(
-            ctx,
-            Vec2::new(
-                0.0,
-                textgfx::baseline_of_middle(layout.label_y, Face::Mono, site_size),
-            ),
-            Anchor::Center,
-            (Part::Site { index }, ViewMarker::Digest),
-        );
-        Run::new("", Face::Mono, bar_size, theme::TEXT_DIM).draw(
-            ctx,
-            Vec2::new(
-                0.0,
-                textgfx::baseline_of_middle(
-                    layout.bar_y + index as f32 * layout.bar_step + 10.0,
-                    Face::Mono,
-                    bar_size,
-                ),
-            ),
-            Anchor::West,
-            (Part::Bar { index }, ViewMarker::Digest),
-        );
-    }
-
-    Run::new("", Face::Mono, site_size, theme::WARM).draw(
-        ctx,
-        Vec2::new(
-            0.0,
-            textgfx::baseline_of_middle(layout.label_y, Face::Mono, site_size),
-        ),
-        Anchor::Center,
-        (Part::Candidate, ViewMarker::Digest),
-    );
-
-    for index in 0..trace.fragments.len() {
-        let pos = layout.chip_pos(index);
-        Run::new("", Face::Mono, chip_size, theme::TEXT_SECONDARY).draw(
-            ctx,
-            Vec2::new(
-                pos.x,
-                textgfx::baseline_of_middle(layout.chip_y, Face::Mono, chip_size),
-            ),
-            Anchor::Center,
-            (Part::Chip { index }, ViewMarker::Digest),
-        );
-    }
-
-    // `缺 1` is Chinese in the mono face, which has no CJK: the label is set in
-    // the UI face and sits above the slot, where the slot is too narrow to hold
-    // it (LESSONS §86).
-    Run::new("", Face::Ui, chip_size * 0.9, theme::MISS).draw(
-        ctx,
-        Vec2::new(0.0, layout.chip_y + 28.0),
-        Anchor::East,
-        (Part::Gap, ViewMarker::Digest),
-    );
-
-    for slot in 0..2 {
-        let colour = if slot == 0 {
-            theme::TEXT_SECONDARY
+/// A list of lengths as one line of prose, out of two templates in the file.
+///
+/// `first` writes the leading item, `rest` writes every item after it — comma,
+/// space and all. An empty list is an empty line, which is what a tick with
+/// nothing to say about its distances gets.
+fn joined(lang: Lang, stem: &str, values: &[u32], vars: &mut Vars) -> String {
+    let mut line = String::new();
+    for (index, value) in values.iter().enumerate() {
+        scene_figure::num(vars, "item", f64::from(*value));
+        let key = if index == 0 {
+            format!("{stem}.first")
         } else {
-            theme::TEXT_DIM
+            format!("{stem}.rest")
         };
-        Run::new("", Face::Ui, caption_size, colour).draw(
-            ctx,
-            Vec2::new(
-                layout.origin_x,
-                layout.caption_y - slot as f32 * layout.caption_step,
-            ),
-            Anchor::West,
-            (Part::Caption { slot }, ViewMarker::Digest),
-        );
+        line.push_str(&copy::say(DIR, &key, lang, &*vars));
     }
-}
-
-// ---------------------------------------------------------------------------
-// Drawing
-// ---------------------------------------------------------------------------
-
-/// Joins numbers for a caption line.
-fn numbers(values: &[u32]) -> String {
-    values
-        .iter()
-        .map(|value| value.to_string())
-        .collect::<Vec<_>>()
-        .join(", ")
-}
-
-/// Draws a horizontal bracket, dashed when the branch never reached it.
-fn bracket(gizmos: &mut Gizmos, from: f32, to: f32, y: f32, color: Color, dashed: bool) {
-    let (start, end) = (from.min(to), from.max(to));
-    let mut x = start;
-    while x < end {
-        let stop = if dashed { (x + 6.0).min(end) } else { end };
-        gizmos.line_2d(Vec2::new(x, y), Vec2::new(stop, y), color);
-        x += 11.0;
-    }
-    // Both ends get a cap, so a bracket one unit wide still reads as a bracket.
-    for edge in [start, end] {
-        gizmos.line_2d(Vec2::new(edge, y - 5.0), Vec2::new(edge, y + 5.0), color);
-    }
-}
-
-/// Repaints the strand, the brackets, the chips and the captions for `tick`.
-pub fn sync(
-    demo: Res<Demo>,
-    playback: Res<Playback>,
-    loc: Res<crate::loc::Loc>,
-    mut gizmos: Gizmos,
-    mut parts: Query<(&Part, &mut Text2d, &mut TextColor, &mut Transform)>,
-) {
-    let Some(story) = demo.driver::<State>() else {
-        return;
-    };
-    let trace = &story.trace;
-    let layout = story.plan;
-    let lang = loc.lang;
-    let tick = clamp(&story.trace, playback.tick());
-    let points = trace.points_at(tick);
-    let remaining = trace.remaining_at(tick);
-    let step = trace.step_at(tick);
-
-    // The strand, end to end.
-    let line_y = layout.line_y;
-    gizmos.line_2d(
-        Vec2::new(layout.x_of(0), line_y),
-        Vec2::new(layout.x_of(trace.width), line_y),
-        theme::TEXT_DIM,
-    );
-
-    // What this step owes, one bracket per site already on the strand. A prune
-    // draws the check stopping at the first unpaid distance: the brackets
-    // before it were payable, the ones after it were never reached.
-    let mut bars: Vec<(f32, f32, u32, Color, bool)> = Vec::new();
-    let mut caption = [String::new(), String::new()];
-    if let Some(step) = step {
-        match step.kind {
-            StepKind::Place | StepKind::Prune | StepKind::Undo => {
-                let at = step.at.unwrap_or(0);
-                let stop = step.unpaid.map(|unpaid| unpaid.point);
-                for (index, site) in points.iter().enumerate() {
-                    let distance = at.abs_diff(*site);
-                    if distance == 0 {
-                        continue;
-                    }
-                    let (color, dashed) = match (step.kind, stop) {
-                        (StepKind::Prune, Some(stop)) if index == stop => {
-                            (theme::MISS, true)
-                        }
-                        (StepKind::Prune, Some(stop)) if index > stop => {
-                            (theme::GAP, true)
-                        }
-                        (StepKind::Undo, _) => (theme::GAP, true),
-                        _ => (theme::ACCENT, false),
-                    };
-                    bars.push((
-                        layout.x_of(at),
-                        layout.x_of(*site),
-                        distance,
-                        color,
-                        dashed,
-                    ));
-                }
-            }
-            StepKind::Accept => {}
-        }
-
-        caption[0] = match step.kind {
-            StepKind::Place => format!(
-                "{} {} · {} {}",
-                PUT.get(lang),
-                step.at.unwrap_or(0),
-                OWES.get(lang),
-                numbers(&step.taken)
-            ),
-            StepKind::Prune => {
-                let unpaid = step.unpaid.expect("a prune always blames a site");
-                format!(
-                    "{} {} · {} {} · {}",
-                    TRY.get(lang),
-                    step.at.unwrap_or(0),
-                    MISSING.get(lang),
-                    unpaid.distance,
-                    CUT_OFF.get(lang)
-                )
-            }
-            StepKind::Accept => {
-                format!("{{{}}} · {}", numbers(&step.points), MEASURES.get(lang))
-            }
-            StepKind::Undo => format!(
-                "{} {} · {} {}",
-                TAKE_BACK.get(lang),
-                step.at.unwrap_or(0),
-                GIVE_BACK.get(lang),
-                numbers(&step.taken)
-            ),
-        };
-    }
-    for (index, (from, to, _, color, dashed)) in bars.iter().enumerate() {
-        let y = layout.bar_y + index as f32 * layout.bar_step;
-        bracket(&mut gizmos, *from, *to, y, *color, *dashed);
-    }
-
-    caption[1] = match remaining.last() {
-        Some(next) => format!(
-            "{} {} · {} {next}",
-            REMAIN.get(lang),
-            remaining.len(),
-            NEXT.get(lang)
-        ),
-        None => format!("{} {} · {}", REMAIN.get(lang), 0, EMPTY.get(lang)),
-    };
-
-    // Sites: a tick, a foot on the line, and the number above it.
-    for value in points {
-        let x = layout.x_of(*value);
-        let newest = step.map(|step| step.kind) == Some(StepKind::Place)
-            && step.and_then(|step| step.at) == Some(*value);
-        let color = if newest { theme::ACCENT } else { theme::MATCH };
-        gizmos.line_2d(Vec2::new(x, line_y), Vec2::new(x, line_y + 14.0), color);
-        gizmos.circle_2d(Vec2::new(x, line_y), 4.0, color);
-    }
-
-    // The candidate, when it is not on the strand: dashed, so it never reads as
-    // a site that is already part of the answer.
-    let candidate = step
-        .and_then(|step| step.at)
-        .filter(|at| !points.contains(at));
-    if let Some(at) = candidate {
-        let x = layout.x_of(at);
-        let color = match step.map(|step| step.kind) {
-            Some(StepKind::Prune) => theme::MISS,
-            _ => theme::GAP,
-        };
-        gizmos.line_2d(Vec2::new(x, line_y), Vec2::new(x, line_y + 7.0), color);
-        gizmos.line_2d(
-            Vec2::new(x, line_y + 11.0),
-            Vec2::new(x, line_y + 18.0),
-            color,
-        );
-    }
-
-    // The multiset, as a fixed row of chips: a length that has been paid for is
-    // struck off rather than removed, so the row never slides under the reader.
-    // The missing length gets an empty red slot past the last chip.
-    let mut pool = remaining.to_vec();
-    let mut spent = vec![false; trace.fragments.len()];
-    for (index, value) in trace.fragments.iter().enumerate() {
-        match pool.iter().position(|left| left == value) {
-            Some(found) => {
-                pool.remove(found);
-            }
-            None => spent[index] = true,
-        }
-    }
-    for (index, gone) in spent.iter().enumerate() {
-        if *gone {
-            continue;
-        }
-        gizmos.rect_2d(layout.chip_pos(index), layout.chip, theme::GAP);
-    }
-    let gap_slot = if let Some(unpaid) = step.and_then(|step| step.unpaid) {
-        let pos = layout.chip_pos(trace.fragments.len());
-        gizmos.rect_2d(pos, layout.chip, theme::MISS);
-        Some((pos, unpaid.distance))
-    } else {
-        None
-    };
-
-    // Lengths this step handed back to the multiset, so their chips light up.
-    let mut given_back = step.map(|step| step.taken.clone()).unwrap_or_default();
-    let site_size = layout.text;
-    let bar_size = (layout.text * 0.72).clamp(10.0, 15.0);
-    let chip_size = (layout.text * 0.78).clamp(11.0, 17.0);
-
-    for (part, mut text, mut color, mut transform) in &mut parts {
-        match *part {
-            Part::Site { index } => {
-                let value = points.get(index).copied();
-                let line = value.map_or_else(String::new, |value| value.to_string());
-                if text.0 != line {
-                    text.0 = line.clone();
-                }
-                if let Some(value) = value {
-                    textgfx::place(
-                        &mut transform,
-                        &line,
-                        Face::Mono,
-                        Vec2::new(
-                            layout.x_of(value),
-                            textgfx::baseline_of_middle(
-                                layout.label_y,
-                                Face::Mono,
-                                site_size,
-                            ),
-                        ),
-                        Anchor::Center,
-                        site_size,
-                    );
-                }
-                color.0 = if step.map(|step| step.kind) == Some(StepKind::Place)
-                    && step.and_then(|step| step.at) == value
-                {
-                    theme::ACCENT
-                } else {
-                    theme::TEXT_SECONDARY
-                };
-            }
-            Part::Bar { index } => {
-                let bar = bars.get(index);
-                let line = bar.map_or_else(String::new, |bar| bar.2.to_string());
-                if text.0 != line {
-                    text.0 = line.clone();
-                }
-                if let Some((from, to, _, color_of, _)) = bar {
-                    // Hug the left end of the bracket: every length then starts
-                    // at the same column, so a stack of five stays readable.
-                    textgfx::place(
-                        &mut transform,
-                        &line,
-                        Face::Mono,
-                        Vec2::new(
-                            from.min(*to) + 5.0,
-                            textgfx::baseline_of_middle(
-                                layout.bar_y + index as f32 * layout.bar_step + 10.0,
-                                Face::Mono,
-                                bar_size,
-                            ),
-                        ),
-                        Anchor::West,
-                        bar_size,
-                    );
-                    color.0 = *color_of;
-                }
-            }
-            Part::Candidate => {
-                let line = candidate.map_or_else(String::new, |at| at.to_string());
-                if text.0 != line {
-                    text.0 = line.clone();
-                }
-                if let Some(at) = candidate {
-                    textgfx::place(
-                        &mut transform,
-                        &line,
-                        Face::Mono,
-                        Vec2::new(
-                            layout.x_of(at),
-                            textgfx::baseline_of_middle(
-                                layout.label_y,
-                                Face::Mono,
-                                site_size,
-                            ),
-                        ),
-                        Anchor::Center,
-                        site_size,
-                    );
-                }
-            }
-            Part::Chip { index } => {
-                let value = trace.fragments.get(index).copied();
-                let line = value.map_or_else(String::new, |value| value.to_string());
-                if text.0 != line {
-                    text.0 = line;
-                }
-                // An undo hands lengths back, so those chips light up; a
-                // placement has already struck its chips off.
-                let lit = match value {
-                    Some(value) => {
-                        match given_back.iter().position(|taken| *taken == value) {
-                            Some(found) => {
-                                given_back.remove(found);
-                                true
-                            }
-                            None => false,
-                        }
-                    }
-                    None => false,
-                };
-                color.0 = if lit {
-                    theme::ACCENT
-                } else if spent.get(index).copied().unwrap_or(true) {
-                    theme::TEXT_DIM
-                } else {
-                    theme::TEXT_SECONDARY
-                };
-            }
-            Part::Gap => {
-                let line = gap_slot.map_or_else(String::new, |(_, distance)| {
-                    format!("{} {distance}", MISSING.get(lang))
-                });
-                if text.0 != line {
-                    text.0 = line.clone();
-                }
-                if let Some((pos, _)) = gap_slot {
-                    textgfx::place(
-                        &mut transform,
-                        &line,
-                        Face::Ui,
-                        Vec2::new(pos.x + layout.chip.x * 0.5, layout.chip_y + 28.0),
-                        Anchor::East,
-                        chip_size * 0.9,
-                    );
-                }
-            }
-            Part::Caption { slot } => {
-                let line = caption[slot].clone();
-                if text.0 != line {
-                    text.0 = line;
-                }
-            }
-        }
-    }
+    line
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    use bevy::prelude::Vec2;
+    use helixsvg::Item;
+
     use crate::cli::Options;
+    use crate::figure_check;
+    use crate::scene::Demo;
+    use crate::scene_reel::Still;
+
+    fn state(index: usize) -> State {
+        let mut state = State::new(&Options::default());
+        state.index = index;
+        state.rebuild();
+        state
+    }
 
     fn demo() -> Demo {
         Demo::new(&Options {
@@ -797,55 +396,160 @@ mod tests {
         })
     }
 
-    #[test]
-    fn the_strand_spans_the_window_without_touching_the_edges() {
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
-        for width in [6u32, 11, 20] {
-            let layout = DigestLayout::compute(&frame, width, 10, 4);
-            assert_eq!(layout.x_of(0), layout.origin_x);
-            let right = layout.x_of(width);
-            assert!(right > layout.x_of(0), "width {width} runs backwards");
-            assert!(
-                right <= frame.main.max.x,
-                "width {width} runs off the stage: {right}"
-            );
-            assert!(layout.x_of(1) > layout.x_of(0));
+    fn vars_at(state: &State, tick: usize) -> Vars {
+        Digest::vars(state, tick, Lang::Zh)
+    }
+
+    fn records(vars: &Vars, name: &str) -> Vec<Record> {
+        match vars.get(name) {
+            Some(Var::Records(rows)) => rows.clone(),
+            _ => panic!("the bag has no `{name}`"),
         }
     }
 
-    #[test]
-    fn every_chip_slot_stays_inside_the_window() {
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
-        for entry in digest::EXAMPLES {
-            let layout = DigestLayout::compute(&frame, 20, entry.fragments.len(), 4);
-            let last = layout.chip_pos(entry.fragments.len());
-            assert!(
-                last.x + layout.chip.x * 0.5 <= frame.main.max.x,
-                "{} runs off the right edge",
-                entry.id
-            );
-            assert!(
-                layout.chip_pos(0).x - layout.chip.x * 0.5 >= frame.left(),
-                "{} runs off the left edge",
-                entry.id
-            );
+    fn number(record: &Record, key: &str) -> f64 {
+        match record.get(key) {
+            Some(Var::Num(value)) => *value,
+            _ => panic!("record has no `{key}`"),
         }
     }
 
+    fn word(record: &Record, key: &str) -> String {
+        match record.get(key) {
+            Some(Var::Word(value)) => value.clone(),
+            Some(Var::Text(value)) => value.clone(),
+            _ => panic!("record has no `{key}`"),
+        }
+    }
+
+    fn stills(state: &State) -> Vec<Still> {
+        (0..state.trace.timeline_len())
+            .map(|tick| Still::of(scene_figure::compile(DIR, &vars_at(state, tick))))
+            .collect()
+    }
+
+    /// The chips are a fixed row, and the missing slot is one past the end: the
+    /// row therefore has to be measured with that slot in it rather than found
+    /// to overflow on the tick that shows it.
     #[test]
-    fn the_verdict_and_the_count_are_the_frame_s_footer() {
+    fn every_slot_of_the_chip_row_stays_on_the_page() {
         let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
-        let layout = DigestLayout::compute(&frame, 10, 10, 4);
-        assert!((layout.caption_y - frame.foot.strip).abs() < 1e-4);
-        assert!((layout.caption_y - layout.caption_step - frame.foot.note).abs() < 1e-4);
-        // The chips and their brackets all sit above the verdict.
-        assert!(layout.chip_y - layout.chip.y * 0.5 > layout.caption_y + 12.0);
-        assert!(layout.bar_y > layout.line_y);
-        assert!(layout.line_y > layout.chip_y);
+        for index in 0..digest::EXAMPLES.len() {
+            let state = state(index);
+            figure_check::marks_on_the_page(&stills(&state), &frame, 1.0);
+        }
+    }
+
+    /// The two lines under the picture are the page's own footer baselines, not
+    /// two lines the scene worked out for itself.
+    #[test]
+    fn the_verdict_and_the_pool_are_the_page_s_footer() {
+        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
+        let state = state(0);
+        let figure = scene_figure::compile(DIR, &vars_at(&state, 1));
+        let mut lines = Vec::new();
+        for item in &figure.items {
+            if let Item::Text { pos, .. } = item
+                && pos.x < frame.main.min.x + 70.0
+            {
+                lines.push(pos.y);
+            }
+        }
+        assert!(
+            lines.iter().any(|y| (y - frame.foot.strip).abs() < 0.01),
+            "no line on the arithmetic baseline: {lines:?}"
+        );
+        assert!(
+            lines.iter().any(|y| (y - frame.foot.note).abs() < 0.01),
+            "no line on the note baseline: {lines:?}"
+        );
+    }
+
+    /// A prune cuts the branch at the first length it cannot pay: the brackets
+    /// before it were paid in accent, this one is the miss, and the ones after it
+    /// were never reached. That is three tables' worth of ink in one tick.
+    #[test]
+    fn a_prune_splits_the_brackets_into_paid_dashed_and_unreached() {
+        let state = state(1);
+        let mut cuts = 0;
+        for tick in 1..state.trace.timeline_len() {
+            let Some(step) = state.trace.step_at(tick) else {
+                continue;
+            };
+            if step.kind != StepKind::Prune {
+                continue;
+            }
+            cuts += 1;
+            let vars = vars_at(&state, tick);
+            let solid = records(&vars, "solid");
+            let dashed = records(&vars, "dashed");
+            assert!(
+                !dashed.is_empty(),
+                "tick {tick}: a prune draws at least one dashed bracket"
+            );
+            // The first dashed bracket is the one the branch died on.
+            let first = dashed
+                .iter()
+                .min_by(|a, b| number(a, "row").total_cmp(&number(b, "row")))
+                .expect("a dashed bracket");
+            assert_eq!(
+                number(first, "value"),
+                f64::from(step.unpaid.expect("a prune blames a length").distance)
+            );
+            // Its label is in the same table as the paid ones: the number does
+            // not care which stroke draws it.
+            assert_eq!(records(&vars, "bars").len(), solid.len() + dashed.len());
+        }
+        assert!(cuts > 0, "the twin example should cut a branch");
+    }
+
+    /// Striking off is by count, not by membership: the twin example's multiset
+    /// has `2` and `3` twice each, so a chip loses its box only as often as the
+    /// pool lost that length.
+    #[test]
+    fn a_repeated_length_keeps_one_box_per_remaining_copy() {
+        let state = state(1);
+        let vars = vars_at(&state, 0);
+        let fragments = state.trace.fragments.clone();
+        let remaining = state.trace.remaining_at(0).to_vec();
+        assert_eq!(records(&vars, "boxes").len(), remaining.len());
+        assert_eq!(records(&vars, "chips").len(), fragments.len());
+        for value in [2u32, 3] {
+            let left = remaining.iter().filter(|one| **one == value).count();
+            let boxes = records(&vars, "boxes")
+                .iter()
+                .filter(|row| fragments[number(row, "index") as usize] == value)
+                .count();
+            assert_eq!(boxes, left, "length {value} kept the wrong number of boxes");
+        }
+    }
+
+    /// A length in the multiset twice lights one chip, not two: the strike-off
+    /// walks the multiset, so it consumes one match per copy.
+    #[test]
+    fn a_claim_lights_one_chip_per_copy() {
+        let state = state(1);
+        let mut checked = 0;
+        for tick in 1..state.trace.timeline_len() {
+            let Some(step) = state.trace.step_at(tick) else {
+                continue;
+            };
+            if step.kind != StepKind::Undo || step.taken.is_empty() {
+                continue;
+            }
+            let vars = vars_at(&state, tick);
+            let lit = records(&vars, "chips")
+                .iter()
+                .filter(|row| word(row, "ink") == ink::hex(theme::ACCENT))
+                .count();
+            assert_eq!(lit, step.taken.len(), "tick {tick} lit the wrong count");
+            checked += 1;
+        }
+        assert!(checked > 0, "the twin example undoes at least one site");
     }
 
     #[test]
-    fn the_caption_opens_with_the_question_and_ends_on_every_branch() {
+    fn the_narration_opens_with_the_question_and_ends_on_every_branch() {
         let demo = demo();
         assert!(demo.narration(0, Lang::Zh).contains('？'));
         assert!(demo.narration(0, Lang::En).contains('?'));
@@ -855,6 +559,8 @@ mod tests {
             demo.narration(demo.timeline_len() - 1, Lang::En)
                 .contains("mirror")
         );
+        // The closing clause is the last tick's alone.
+        assert!(!demo.narration(1, Lang::Zh).contains('镜') || demo.timeline_len() == 2);
     }
 
     #[test]
@@ -879,6 +585,12 @@ mod tests {
                     line.contains(&unpaid.distance.to_string()),
                     "{lang:?} lost the missing length: {line}"
                 );
+                let caption =
+                    copy::say(DIR, "caption.prune", lang, &vars_at(story, tick));
+                assert!(
+                    caption.contains(&unpaid.distance.to_string()),
+                    "{lang:?} caption lost it: {caption}"
+                );
             }
         }
         assert!(prunes > 0, "the first example should cut a branch");
@@ -901,13 +613,34 @@ mod tests {
 
     #[test]
     fn the_search_opens_on_the_two_ends() {
-        let demo = demo();
-        let Some(story) = demo.driver::<State>() else {
-            panic!("the digest scene is not loaded");
-        };
-        let points = story.trace.points_at(0);
+        let state = state(0);
+        let points = state.trace.points_at(0);
         assert_eq!(points.len(), 2, "tick 0 should be the strand's two ends");
         assert_eq!(points[0], 0);
-        assert_eq!(*points.last().unwrap(), story.trace.width);
+        assert_eq!(*points.last().unwrap(), state.trace.width);
+        // And the opening tick draws two ticks, no brackets and no candidate.
+        let vars = vars_at(&state, 0);
+        assert_eq!(records(&vars, "ticks").len(), 2);
+        assert!(records(&vars, "solid").is_empty());
+        assert!(records(&vars, "cand").is_empty());
+    }
+
+    /// Every tick of every specimen, in both languages, compiles: a `$copy:` or
+    /// `$say:` name written wrong stops in the test rather than on the screen.
+    #[test]
+    fn every_tick_of_every_specimen_compiles() {
+        for index in 0..digest::EXAMPLES.len() {
+            let state = state(index);
+            for tick in 0..state.trace.timeline_len() {
+                for lang in [Lang::Zh, Lang::En] {
+                    let vars = Digest::vars(&state, tick, lang);
+                    let figure = scene_figure::compile(DIR, &vars);
+                    assert!(!figure.items.is_empty(), "{index}/{tick}/{lang:?}");
+                    let stats = Digest::stats(&state, tick, lang);
+                    assert_eq!(stats.len(), 5, "{index}/{tick}/{lang:?}: {stats:?}");
+                    assert!(!Digest::narration(&state, tick, lang).is_empty());
+                }
+            }
+        }
     }
 }

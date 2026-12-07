@@ -3,12 +3,13 @@
 五十一屏、十类、每屏一张讲义卡；`fmt` / `clippy -D warnings` / `cargo test --workspace` 全绿。
 三条轴各有各的位置：**讲义走完了**（十九讲读完，四个教学点落地，`REFERENCE.md` §2.15）；
 **版式走完了**（五十一屏都在 `Template` 的四种版式上，场景只声明一种、只拿槽位，`LAYOUT.md` §2）；
-**场景资源在推进**——十五个资产目录（`blosum` / `codon` / `dnds` / `edit` / `evalue` / `fdr` /
-`frames` / `fst` / `hwe` / `lambda` / `ld` / `linkage` / `magic` / `phred` / `spectrum`），其余三十六屏一行没动。
+**场景资源在推进**——十六个资产目录（`blosum` / `codon` / `digest` / `dnds` / `edit` / `evalue` /
+`fdr` / `frames` / `fst` / `hwe` / `lambda` / `ld` / `linkage` / `magic` / `phred` / `spectrum`），
+其余三十五屏一行没动。
 
-**这十五屏现在全是"图在文件里"**（§192–§196）：`codon` 从 `Driver` 收成 `Model`（两个新钩子——
+**这十六屏现在全是"图在文件里"**（§192–§197）：`codon` 从 `Driver` 收成 `Model`（两个新钩子——
 `absorb` 把环的几何从编译好的图读回计划、`open` 把首屏定在 `AUG` 并按 `--figure 3d` 开在立体），
-`evalue` / `spectrum` 挂上胶片，`frames` / `magic` / `blosum` / `hwe` 从"`paint` + `sync` 两段"收成一条
+`evalue` / `spectrum` 挂上胶片，`frames` / `magic` / `blosum` / `hwe` / `digest` 从"`paint` + `sync` 两段"收成一条
 胶片，`build` 只剩一句 `scene_reel::mount`。逐拍重绘那条老路（`draw` / `rebind` / `fingerprint`）已删。
 
 **逐字节验收（改造前 vs 改造后，各拍同名图再 `cmp`）**：`evalue`、`spectrum`（含
@@ -17,7 +18,9 @@
 1 px vs mesh 1.45），`magic` 的 tick 0/2 相同、tick 4/6 差 0.24% / 1.14%（残基词从"格心向右长"
 改成真居中，§194 四），`blosum` 九张（七拍 + `--lang en` + `--example blosum-copies`）`max ≤ 2`、
 `(d>16)` 全 0.00%（§195），`hwe` 十五张（八拍 + `--example hwe-excess` 六张 + `--lang en`
-末拍）差 0.15%–0.19%，差异只在三行群体名（旧屏把它们摆在等宽基线上下沉 1.4 px，§196 五）。
+末拍）差 0.15%–0.19%，差异只在三行群体名（旧屏把它们摆在等宽基线上下沉 1.4 px，§196 五），
+`digest` 二十七张（十四拍 + 两份样例的十二张 + `--lang en`）差 0.23%–0.60%（片段数字的半个
+字符、1 px 的线、一处画不出花括号的判语，§197）。
 基线用 `git stash push` → 编基线 → 拍 → `pop`，不必另存。
 
 **语言这轮补三件"整列自己的说法" + 两种印法**：`count( $列 )`（`fst` 的面板行数不再由场景交，
@@ -30,9 +33,10 @@
 §192、§195）、轴上的位置（§180）、真值就是一个数（§182）、混色（§183）、一页自己的数（§184）、
 整列的 `count` / `item` / `sort`（§192）都是这么进语言的。
 
-**还剩什么**：三十六屏仍走 `Driver` 那一代（`profile` / `sketch` / `dispersion` / `net` /
-`taxonomy` 都在里面）；`digest` 一屏已有 `Model`、`paint` + `sync` 两段还在手画，是最后一屏
-有 `Model` 却没收的（§1.1 第 6 条）；它也是最后一屏还用 `Gizmos` 的，`line dash=` 要先通。环的槽数**不**改成 `count( $列 )`：它是 `Wheel::slots` 这个数据结构
+**还剩什么**：三十五屏仍走 `Driver` 那一代（`profile` / `sketch` / `dispersion` / `net` /
+`taxonomy` 都在里面）。**带 `Model` 的屏全收完了**：`digest` 是最后一屏（也是最后一屏用
+`Gizmos` 的），它收完之后 `scene/` 里没有一个 `sync` 是给"有 `Model` 的屏"补笔画的。
+环的槽数**不**改成 `count( $列 )`：它是 `Wheel::slots` 这个数据结构
 （鼠标落点要按它算），交成 `$slot0..3` 而不是"数一数渲染列的长度"（§191 五、§192 四）。
 
 **语言已经能画一屏的一帧**（正式文本 `HELIXSVG.md`）：变量 `$名字`、标量与序列、按列复制
@@ -48,11 +52,12 @@
 - 版式：`Figure` / `FigureCaption` / `TableSidebar` / `FigureSidebar`；`scene_figure::page`
   只发这套版式真有的槽位。
 - 字号：T1–T5 五档，标定物 `lecture-slides/slides/ch-6.slides.pdf`，`LAYOUT.md` §1。
-- 骨架：`Story<M>` 在十五屏上成立（`dnds` / `fst` / `hwe` / `blosum` / `lambda` / `ld` /
-  `linkage` / `phred` / `change` / `frames` / `digest` / `fdr` / `edit` / `codon` / `magic`）。
+- 骨架：`Story<M>` 在十六屏上成立（`dnds` / `fst` / `hwe` / `blosum` / `digest` / `lambda` / `ld` /
+  `linkage` / `phred` / `change` / `frames` / `fdr` / `edit` / `codon` / `magic`）。
 - HUD：标题 / 传输 / 旋钮 / 读数四块一块面板；场景设置只有旋钮一处，`--turn` / `--param` 复现。
-- 网页包 `dist-web/` 每次收尾重编（`tools/build_wasm.ps1 -Release`）；浏览器验收排在场景之后
-  （用户 2026-11-30 明确），不逐屏看。
+- 网页包 `dist-web/` **不是每轮都重编**（用户 2026-12-07 明确）：迁移一屏不碰它，等用户说
+  "编网页"、或者这一批要交出去时再跑一次 `tools/build_wasm.ps1 -Release`。浏览器验收本来就排在
+  场景之后（用户 2026-11-30 明确），不逐屏看。
 - `docs/img` 的配图停在旧版式，**等用户说"补"再整批重拍**（`tools/shoot.ps1 -Set docs`）。
 
 **离屏运行一律静默**（2026-12-06）：`--screenshot` 与 `--stills` 的窗口都 `visible: false` +
@@ -76,7 +81,7 @@
   `sort`（§2.10.1）。字段能进算式，记录不能整条进槽；拼错字段报在 `$` 上并列出这一行有哪些字段。
 - `scene_figure.rs`：`assets/scenes/<场景>/figure.hxs` 的登记表、按场景给的 `Vars` 编译、
   `panel`（按 `count( $面板 )` 搭板）、`page`（发版式槽位）、`num` / `word` / `text` 三个入口。
-  逐拍重绘那一套（`draw` / `rebind` / `fingerprint`）已随十五屏搬完删除（§192–§196）。
+  逐拍重绘那一套（`draw` / `rebind` / `fingerprint`）已随十六屏搬完删除（§192–§197）。
 - `ink.rs`：`Figure` → 一个顶点色 mesh（自己剖分，没引 lyon）。
 - `textgfx.rs`：上屏文字的唯一入口（`Run::draw` / `place` / `width`；字面的 hhea 与步进来自
   字体表，`ui` 查 `metrics.tsv`，等宽是 Bevy 的 Fira Mono：0.935 / 0.265 / 0.6 em）。
@@ -131,18 +136,18 @@
    （`LESSONS.md` §183）。**别在场景里先混好再转字符串交给图**——那会多走一次 8 位，才是
    §139 那种赔法。
 
-3. **会变的字已经能进文件，胶片铺满十五屏（2026-12-07）。** 胶片路径把字交给 `Still` 的
+3. **会变的字已经能进文件，胶片铺满十六屏（2026-12-07）。** 胶片路径把字交给 `Still` 的
    `Label` 池（按拍改写、多的置 `Hidden`）；**旧的 `draw` / `rebind` 路径已经删了**（§192），
-   所以剩下三十六屏是"要么搬上胶片，要么继续用自己的 `Text2d` + `sync`"。两条边界没变：
+   所以剩下三十五屏是"要么搬上胶片，要么继续用自己的 `Text2d` + `sync`"。两条边界没变：
    一条语句的**条数不能随拍变**（槽位是"第 n 条"），字符串**不带引号转义**（带 `"` 的句子
    进不了文件）。**没有逐拍状态的屏连 `sync` 都不用有**（`spectrum` / `evalue`：`revision` 一变
-   外壳重建，整条胶片重算）。还留着 `sync` 的是三十六屏，最费的一批是 `digest`、`dispersion`、`net`。
+   外壳重建，整条胶片重算）。还留着 `sync` 的是三十五屏，最费的一批是 `dispersion`、`net`、`sketch`。
 
-4. **骨架铺到十五屏，再铺按需。** `Story<M>` 已在 `fst` / `hwe` / `blosum` / `lambda` / `ld` /
+4. **骨架铺到十六屏，再铺按需。** `Story<M>` 已在 `fst` / `hwe` / `blosum` / `lambda` / `ld` /
    `linkage` / `phred` / `change` / `frames` / `digest` / `fdr` / `edit` / `dnds` / `codon` / `magic`
    上成立，一次性投入已收回。其余同构的屏照搬每屏 −30～50，减的是"每屏抄一遍的答案"，不是屏的内容。
 
-5. **句子搬家还剩绝大多数屏（十五屏已做：`blosum` / `codon` / `dnds` / `edit` / `evalue` / `fdr` /
+5. **句子搬家还剩绝大多数屏（十六屏已做：`blosum` / `codon` / `digest` / `dnds` / `edit` / `evalue` / `fdr` /
    `frames` / `fst` / `hwe` / `lambda` / `ld` / `linkage` / `magic` / `phred` / `spectrum`）。** 形态已定型：`copy.*.txt` 写带
    `{name:2}` 洞的句子 → 场景每拍交一袋数（`fn facts(trace, tick, lang) -> Vars`，数字原样进去，
    不预先格式化成串）→ 打印它的那一处把洞填掉。**两条入口，别混**：图里的槽用 `copy::case`
@@ -156,10 +161,10 @@
    位数由模板的 `{x:.2}` 说，不掉尾零（`0.30%` 不再变成 `0.3%`，见 §191）。
    判据：模板只替换（没有条件、没有循环）、同名必须同义（`phred` 的 `read_base` 对 `base`）、
    写法只有一处（`helixsvg::spell`，尾零照它的规矩掉）、验收靠 dump 与"每 tick × 两语都渲染过"
-   的测试，不靠截图。按句子占比排：`profile`、`digest`、`dispersion`。顺手把
+   的测试，不靠截图。按句子占比排：`profile`、`dispersion`、`sketch`。顺手把
    这一屏的标题、讲义、标签、样例的问句与名字一起搬（`SOURCES` 加一行、core 的 `Example` 减
    `zh`/`en`/`question`）。**按屏号排没有意义，按"这一屏有多少句"排。**
-   已做十五屏之后剩下句子最多的是 `profile` / `digest` / `dispersion`。四条写法是最近三轮
+   已做十六屏之后剩下句子最多的是 `profile` / `dispersion` / `sketch`。四条写法是最近三轮
    立住的：**阶段名带情形**（`stage` 交 `walk.syn` / `report.<verdict>` / `solve.high` /
    `ceiling.empty.one`，代码只交一个名字，挑哪句整段在 `say.<阶段>` 里，§187）；**同一段话按数据
    分几套**（`lambda` 的代数栏按三张表分 `algebra.<kind>.<行号>`，因为 `e^λ` 与 `e^2λ` 是两句
@@ -167,13 +172,13 @@
    两个空格是文案的，不是 `format!` 的，§189）；**"这一步还没到"是零项，不是空串行**（`linkage`
    的六行推导交记录列，`progress` 三就画三行——行数是数据的，`step_key` 因此留在场景，§190）。
 
-6. **胶片铺开（主线之一）。** 十五屏已在胶片上：`change`（手画 `Still`）与其余十二屏
-   （`Still::of(compile(dir, &vars))`）。画在 Rust 里的屏写 `fn still(trace, plan, tick, lang)`；
-   图在文件里的屏只写一行 `Still::of`，而 `Model` 缺省 `paint` 连这一行都不用写——它把整条
-   时间轴逐拍编译、`mount` 一次（`codon` / `evalue` / `spectrum` 就是这么收的，§192）。
-   然后删 `sync` 与 `Shape` / `Part`、在 `Frame::Paint` 里去掉那一行 `run_if`。**挑屏按
+6. **胶片铺开（主线之一）。** 十六屏已在胶片上：`change`（手画 `Still`）与其余十五屏
+   （`Still::of(compile(dir, &vars))`），后十五屏的 `paint` 连一行都不用写——`Model` 的缺省把
+   整条时间轴逐拍编译、`mount` 一次。**带 `Model` 的屏到此全收完**（`digest` 是最后一屏，
+   §197）；剩下的三十五屏没有 `Model`，收一屏 = 先给它一份 `figure.hxs` 与两份 `copy`、写一个
+   `impl Model`，再删 `sync` / `Shape` / `Part` 与 `Frame::Paint` 里那一行 `run_if`。**挑屏按
    `draw + sync + 枚举` 的行数排**，不按屏号：`profile`、
-   `sketch`、`dispersion`、`net`、`taxonomy`、`digest`。一次只迁一屏，
+   `sketch`、`dispersion`、`net`、`taxonomy`。一次只迁一屏，
    迁完拍两张（填表拍、回溯拍），再与改造前同一 tick 逐像素差；`--stills DIR` 顺手把整条时间轴
    写成 SVG，翻一遍比逐拍截图快。**图在文件里的屏还要多一步：量像素**——`fst` 的轨道曾被不透明
    材质抹成实心 accent，肉眼只觉得"有点亮"（§145）。
@@ -189,9 +194,9 @@
    `edit` 证明"表"能整张交给图：光标框、回溯圈、候选线、路径段都只交行/列对，两条总账条是
    `let … for $count`——同族的 `dp` / `align` 仍走 `table::sync`，可以照这一例搬（`dp` 还多
    一个找零问题的钱包，`align` 多模式与空位价目环）。
-   接着是
-   `digest` 与 `dispersion`：前者有 `sync` 与 `Gizmos`（括号要换成 `line dash=`，线段会失去
-   gizmo 的抗锯齿，验收按 §171 的"看差在哪"），后者是全 `Sprite` 的表 + 图 + 账。
+   接着是 `dispersion`：全 `Sprite` 的表 + 图 + 账。它前面那一屏 `digest` 2026-12-07 也搬完了
+   （§197）——两条括号各画各的，`dash=6,5` 收字面量，所以"gizmo 的抗锯齿"这个问题没发生；
+   顺手立住的是"`circle` 是实心盘、圈要 `stroke=`"与"一个记号可以有两种墨"。
    也别挑带 `mathgfx` 的行（`Item::Math` 进不了胶片，`dispersion` 账本那三行是例外，得先
    决定它们算字还是算公式）。
    判据还是那一句：**这一屏的画能不能只用 `Item` 的语句说出来**，以及"每拍变的能不能写成
@@ -267,9 +272,9 @@ de Bruijn 已经用掉了（`sbh` 的第三格旋钮「画法」）。**`jc69` �
   **旁白是讲台上说的话，可以提示按哪个键、看哪一格；讲义是读物，只写陈述。** 两处不必同一语域，
   但都不该拟人。判据见 `LESSONS.md` §121。
 - **浏览器里看一眼（不用再跑）。** 场景还在完善，**别把 WebGPU 验收排在场景前面**
-  （用户 2026-11-30 明确）。`dist-web/` 是最近一次收尾用 `tools/build_wasm.ps1 -Release` 重编的
-  那一份，五十一屏全在包里；双击 `dist-web/serve.cmd` 就能开。下次动过画布、字体或新场景再跑
-  一次同样的命令。浏览器里用户已经手工看过几屏，不逐屏验收。真要一看，值得留意的是 WebGPU 上的
+  （用户 2026-11-30 明确）。`dist-web/` 是最近一次用 `tools/build_wasm.ps1 -Release` 重编的
+  那一份；双击 `dist-web/serve.cmd` 就能开。**只在用户说"编网页"时重编**（2026-12-07）：搬一屏
+  不进包，包里落后几屏不算事，真要交出去之前补一次。浏览器里用户已经手工看过几屏，不逐屏验收。真要一看，值得留意的是 WebGPU 上的
   文字渲染与按钮命中区（`frames` 那条收起的控制条、静止屏只剩自己的旋钮），与桌面不一致就记进
   §3，别急着改布局。
 - **每屏各留了一处没搬，都不挡路。** 想动任何一条，先问它给读者多看清了什么：
@@ -391,9 +396,10 @@ de Bruijn 已经用掉了（`sbh` 的第三格旋钮「画法」）。**`jc69` �
    画面出豆腐块。**不一定是方块**：缺字被 fallback 成别的字形时，看上去像"两个标签叠印"，
    于是很容易去改布局——先查子集再查定位规则（`LESSONS.md` §55）。用 `py -3`，
    `python` 那个解释器没有 fontTools。
-5. 网页包：`powershell -ExecutionPolicy Bypass -File tools/build_wasm.ps1`（发布才加
-   `-Release`；`dist-web/` 平时留 `-Release` 那一份）。动过 `cli.rs`、画布、字体或新场景之后
-   跑一次——**编得过不等于画得对**；浏览器验收排在场景之后，不逐屏看（§1.2）。
+5. 网页包：**搬屏那一轮不收尾它**（用户 2026-12-07 明确）。等用户说"编网页"、或者这一批要
+   交出去时才跑 `tools/build_wasm.ps1 -Release`；其余时候不论动过什么（`cli.rs`、画布、字体、
+   新场景）都不跑，`dist-web/` 落后几屏是常态。真要跑的那次——**编得过不等于画得对**，浏览器
+   验收仍排在场景之后，不逐屏看（§1.2）。
 6. **搬一屏（场景资源这一轴的主线）照这个顺序**：先量这一屏"画 / 内容 / 版面 / 脚手架"各多少行
    （别凭感觉挑第一刀）→ 文案进 `copy.{zh,en}.txt` + `SOURCES` 加一行 → 图进
    `assets/scenes/<名>/figure.hxs`（版面用 `let` 自己算，坐标不进 Rust）→ 台词与面板行序进文案

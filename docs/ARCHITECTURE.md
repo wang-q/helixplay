@@ -740,7 +740,10 @@ crates/helixplay-app/src/
     wave.rs     带碱基字母的编辑距离网格、波前扫过的每一格亮一个方块（暖色 = 这一波）、
                 末拍的折线路径（绿 = 匹配、橙 = 编辑）、右栏的对角线与最远点
     rna.rs      碱基行、按长度递增的区间括号、候选虚线弧与选中实线弧、两个分支行
-    digest.rs   数轴、每个位点欠的括号、片段筹码（划掉而非消失）、缺一格的空槽
+    digest.rs   一拍一张静帧（`scene_reel`，`still = Still::of(compile(...))`）。资产在
+                `assets/scenes/digest/`：`figure.hxs` 自己算轴的两端、片段格距、三条横带与
+                两行页脚的基线，`copy.*.txt` 带句子、阶段表与五行的读数卡。数轴、每个位点
+                欠的括号（实线与虚线各一张表）、片段筹码（划掉而非消失）、缺一格的空槽
     reversal.rs 方块行、断点红标与相邻绿线、翻转括号、断点计数行
     sbh.rs      节点横排（按走法首次遇到排序）、前向弧在上 / 回边弧在下、串逐字长出来；
                 骨架画法压成每段一条线（回边段绕到下方）、只有岔口带框
@@ -1027,8 +1030,8 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
   `fst` 的旁白、统计面板四行、条带算式、图注、卡片标题、收尾句与四档评语都走这条，验收是
   "每个 tick × 两种语言"的输出逐字节相同 + 30 张静帧逐字节相同（`LESSONS.md` §143、§149）。
 - **图形的去处是同一个目录**（`assets/scenes/<场景>/figure.hxs`，2026-12-05 起搬了七屏、
-  2026-12-07 收齐到十五屏：`blosum`、`codon`、`dnds`、`edit`、`evalue`、`fdr`、`frames`、`fst`、
-  `hwe`、`lambda`、`ld`、`linkage`、`magic`、`phred`、`spectrum`）。文案能直接搬，是因为一张纸上的字是死的；一屏的画不是——它多数
+  2026-12-07 收齐到十六屏：`blosum`、`codon`、`digest`、`dnds`、`edit`、`evalue`、`fdr`、`frames`、
+  `fst`、`hwe`、`lambda`、`ld`、`linkage`、`magic`、`phred`、`spectrum`）。文案能直接搬，是因为一张纸上的字是死的；一屏的画不是——它多数
   是"按数据算出来的坐标"。所以给语言补了三件，缺一件都搬不动：
   1. **变量**（`$名字`，编译前替换成字面量，`HELIXSVG.md` §2.9）；
   2. **序列**（`Var::Nums`/`Points`/`Texts`/`Words`：一条语句按列复制，§2.10）——柱状图
@@ -1050,9 +1053,10 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
   **整条时间轴在 `build` 里一次算完**：`paint` 逐拍 `compile` 出一张 `Still`（`Item` 的记 +
   一句一句话的 `Label`），`scene_reel::mount` 收下整条胶片，拨一步只换 mesh 资产与文字池
   （§192，`scene_reel.rs` 的 `play`）。旧的"`sync` 每拍重编、`rebind` 就地
-  覆盖、`fingerprint` 判该不该重编"那条路已经删了。**但"半拍重绘"还没绝迹**：`digest` 一屏仍是有 `Model`、`paint`
-  画一遍静态框、`sync` 再补每拍的那几笔——它没有图、没有胶片，是最后一屏要收的
-  （`HANDOFF.md` §1.1 第 6 条）。它也是最后一屏还在用 `Gizmos` 的。
+  覆盖、`fingerprint` 判该不该重编"那条路已经删了。**"半拍重绘"到此绝迹**（2026-12-07）：
+  `digest` 是最后一屏有 `Model` 又有 `paint` + `sync` 的（也是最后一屏用 `Gizmos` 的），
+  收掉之后 `scene/` 里没有一个 `sync` 是给"有 `Model` 的屏"补笔画的（`LESSONS.md` §197）。
+  剩下的 `sync` 全属于没有 `Model` 的老屏。
   算出来的颜色（混色）以 `#rrggbbaa` 进来，代价是 8 位置化，
   见 `HELIXSVG.md` §5.3.1 与 `LESSONS.md` §139。
   编译失败**panic**（带 `assets/scenes/<场景>/figure.hxs:行:列`），没有"屏上少一块"这种状态。

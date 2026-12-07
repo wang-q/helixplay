@@ -1,0 +1,69 @@
+# Partial digest — scene copy (English)
+#
+# One key per line: `key: text`; `#` starts a comment and blank lines are
+# ignored. `handout.N` is a paragraph of the handout, shown in order. Keys must
+# match copy.zh.txt one for one (a `cargo test` compares them). Rerun
+# `py -3 tools/make_font_subset.py` after editing: the embedded font is cut from
+# these files.
+#
+# Holes: `{name}` (a quantity), `{name:0}` (a whole number). Two of them are
+# assembled here rather than in the scene: `{taken}` and `{points}` are a list of
+# lengths joined into one line (`taken.first` / `taken.rest` are the two
+# templates, and the comma lives in the second), and `{tail}` is the clause the
+# last tick adds — empty otherwise, so the line ends without a trailing space.
+
+name: Partial digest
+subtitle: Partial digest · lengths back to sites
+tagline: Recovering cut sites from a set of fragment lengths
+
+handout.1: Partial digestion cuts only some sites, so the gel gives every pairwise distance but not which pair is which. Reading the longest fragment as the spacing between adjacent sites is wrong: the longest fragment is the whole chain.
+handout.2: The longest fragment is the chain, so both ends are known. Each step then takes the largest remaining length y: it lies y from the left end or y from the right, two possibilities only, and every distance it implies must still be in the set or the branch is dead.
+handout.3: Step through with →: place 5, try 4, whose implied 1 is missing from the set and is pruned at once, then place 2 and the set agrees. A length missing from the set is marked in red: that branch ends here.
+
+# ═══ The figure's own words. This screen's picture carries one: the length that
+# is missing, written over the empty slot.
+gap: missing {missing:0}
+
+# ═══ The two lines under the picture: the verdict on this tick, then the state
+# of the pool. The verdict is four sentences because the tick did one of four
+# things — that is what happened, not how far along the walk is.
+caption.place: place {at:0} · owed {taken}
+caption.prune: try {at:0} · missing {missing:0} · cut
+caption.accept: {points} · measures out
+caption.undo: undo {at:0} · returns {taken}
+caption.remaining: left {pool:0} · next {next:0}
+caption.empty: left 0 · multiset empty
+
+# ═══ A list of lengths joined into one line: the first item carries no
+# separator, every one after it carries a comma.
+taken.first: {item:0}
+taken.rest: , {item:0}
+points.first: {item:0}
+points.rest: , {item:0}
+
+# ═══ The readings card: the five names are here, the numbers are the scene's.
+stat.rows: stat.width.line | stat.sites.line | stat.left.line | stat.pruned.line | stat.found.line
+stat.width.line: length {strand:0}
+stat.sites.line: sites {sites_now:0}/{sites_all:0}
+stat.left.line: left {pool:0}
+stat.pruned.line: pruned {pruned:0}
+stat.found.line: answers {found:0}/{found_all:0}
+
+# ═══ What each tick says. `nar` is the line said out loud, `stat` the readings
+# panel; the two lines under the picture are the scene's own choice of
+# `caption.*`, because they are the tick's verdict rather than a sentence of the
+# walk.
+say.open: nar=nar.open | stat=stat.rows
+say.place: nar=nar.place | stat=stat.rows
+say.prune: nar=nar.prune | stat=stat.rows
+say.accept: nar=nar.accept | stat=stat.rows
+say.undo: nar=nar.undo | stat=stat.rows
+
+stage.phase: open=search | place=search | prune=search | accept=search | undo=search
+
+nar.open: Only fragment lengths remain: how are the cut sites recovered? The longest fragment is the whole chain, so both ends are known
+nar.place: the site goes in: every distance it owes is still in the multiset   {at:0} {taken}{tail}
+nar.prune: Prune this branch: a length it needs is missing, so no continuation can work   {at:0}→{point:0} = {missing:0}{tail}
+nar.accept: the multiset is empty: this set reproduces every fragment, so record it and back out   {points}{tail}
+nar.undo: take the site back out, return its distances, and try the other candidate   {at:0}{tail}
+nar.done: every branch is done; a mirror image counts too, so expect at least two

@@ -1,0 +1,62 @@
+# 部分酶切图谱 —— 场景文案（中文）
+#
+# 一行一个键：`键: 文本`；`#` 开头是注释，空行忽略。`handout.N` 是讲义的段落，
+# 按编号顺序显示。键必须与 copy.en.txt 一一对应（`cargo test` 会比对）。
+# 改完文案跑一次 `py -3 tools/make_font_subset.py`：内嵌字体是从这里取字的。
+#
+# 句子里的洞：`{name}`（数量）、`{name:0}`（整数）。这一屏的洞比别处多两个：
+# `{taken}` 与 `{points}` 是一列数拼成的一行（`taken.first` / `taken.rest` 两副
+# 模板，逗号在"其余"那一副里），`{tail}` 是末拍多出来的那一句——不是末拍时交空串，
+# 空串零宽，句尾因此不留一个多余的空格。
+
+name: 部分酶切图谱
+subtitle: 部分酶切 · 从片段长度倒推切点
+tagline: 由片段长度集合反推切点位置
+
+handout.1: 部分酶切只让一部分位点被切开，电泳因此给出所有两两距离，却不同时给出对应关系。把最长片段当作相邻两点的间距是错误的：最长的那条是整条链。
+handout.2: 最长片段为整条链，两端已知。此后每步取剩余集合中的最大长度 y：该片段到左端或到右端恰为 y，只有两种可能；它所需的其余距离必须仍在集合中，缺一条则该分支不可行。
+handout.3: 按 → 逐步进行：先放 5；再试 4，其所需的 1 不在集合中，立即剪除；改放 2 后集合吻合。集合中缺失的长度以红色短标记出，表示该分支到此为止。
+
+# ═══ 图里的字。这一屏图上只有一个词：缺的那个长度写在空槽上方。
+gap: 缺 {missing:0}
+
+# ═══ 图下两行：第一行是这一拍的判语，第二行是池子的状态。
+# 判语按四种动作分四句——那是这一拍做了什么，不是第几拍。
+caption.place: 放 {at:0} · 欠 {taken}
+caption.prune: 试 {at:0} · 缺 {missing:0} · 砍掉
+caption.accept: {points} · 量得通
+caption.undo: 撤 {at:0} · 还 {taken}
+caption.remaining: 还剩 {pool:0} · 下一个 {next:0}
+caption.empty: 还剩 0 · 集合已空
+
+# ═══ 一列数拼成一行：首项不带分隔，其余每项带一个逗号。
+taken.first: {item:0}
+taken.rest: , {item:0}
+points.first: {item:0}
+points.rest: , {item:0}
+
+# ═══ 读数卡：五行的名字在这里，数在场景里。
+stat.rows: stat.width.line | stat.sites.line | stat.left.line | stat.pruned.line | stat.found.line
+stat.width.line: 链长 {strand:0}
+stat.sites.line: 位点 {sites_now:0}/{sites_all:0}
+stat.left.line: 还剩 {pool:0}
+stat.pruned.line: 砍掉 {pruned:0}
+stat.found.line: 答案 {found:0}/{found_all:0}
+
+# ═══ 每拍说的话。`nar` 是旁白，`stat` 是统计面板那张表；图下那两行由场景按
+# 动作挑句（`caption.*`），不走 `say.*` 的槽位——它们不是"这一拍说的话"，
+# 是这一拍的判语，图里画。
+say.open: nar=nar.open | stat=stat.rows
+say.place: nar=nar.place | stat=stat.rows
+say.prune: nar=nar.prune | stat=stat.rows
+say.accept: nar=nar.accept | stat=stat.rows
+say.undo: nar=nar.undo | stat=stat.rows
+
+stage.phase: open=search | place=search | prune=search | accept=search | undo=search
+
+nar.open: 胶上只剩片段长度，切点怎么反推？最长的一条是整条链，两端由此已知
+nar.place: 放上这个位点：它欠的每个长度都还在集合里，量过就划掉   {at:0} {taken}{tail}
+nar.prune: 剪掉这一支：它要的长度不在集合里，继续放也不可能成立   {at:0}→{point:0} = {missing:0}{tail}
+nar.accept: 集合空了：这一组位点正好量出全部片段，记下来再退回去   {points}{tail}
+nar.undo: 撤掉这个位点，它量过的长度还回集合，换另一个候选   {at:0}{tail}
+nar.done: 所有分支走完；镜像也算一组，所以至少两组
