@@ -17,7 +17,7 @@
 `marks_on_the_page` 查记号出页；九个探针（`vars_at` / `rows_of` / `number_of` / `word_of` /
 `text_of` / `first_text` / `stills_of` / `rects_of` / `labels_of`）。
 十九屏各一条 `the_shell_holds`，屏自己的测试只留独有的算数（面板几行、末拍说哪句、条长）。
-三条判据被它纠正：文字池的长度**不是**全屏规矩（零项列表随走出来，§190；只能钉同一 specimen，
+判据被它纠正：文字池的长度**不是**全屏规矩（零项列表随走出来，§190；只能钉同一 specimen，
 `fst` 钉 69），所以它是屏的一条声明而不是一条测试；面板可以自建表（`magic`），所以"声明
 `say.<阶段>`"只要求"声明了就得有行"；标题三句曾是四屏各写一段同构的 `is_asset` + `resolved`，
 现在由 `audit` 一次查。
