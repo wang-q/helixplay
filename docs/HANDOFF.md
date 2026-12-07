@@ -11,13 +11,16 @@
 十九份 `copy.{zh,en}.txt`；其中十六屏是 `Model` + 胶片（`paint` 一行不用写），`evalue` /
 `spectrum` 仍是 `Driver`（理由见下面"还剩什么"）。
 
-**一屏欠外壳的断言只写一遍**（§200）：`audit::<X>()` 查样例 id 与名字、每一拍的阶段名、
-`say.<阶段>` 每段都念得出字、旁白非空、"声明了面板就得有行"、整条时间轴编译；`same_pool` /
-`pinned_pool` 查文字池；`marks_on_the_page` 查记号出页；九个探针（`vars_at` / `rows_of` /
-`number_of` / `word_of` / `text_of` / `first_text` / `stills_of` / `rects_of` / `labels_of`）。
+**一屏欠外壳的断言只写一遍**（§200）：`audit::<X>()` 查样例 id 与名字、三句标题是文案文件的
+键且两语都解析得出、每一拍的阶段名、`say.<阶段>` 每段都念得出字、旁白非空、"声明了面板就得
+有行"、整条时间轴编译、文字池按 `Model::POOL` 的声明（`Grows` / `Same` / `Pinned(n)`）；
+`marks_on_the_page` 查记号出页；九个探针（`vars_at` / `rows_of` / `number_of` / `word_of` /
+`text_of` / `first_text` / `stills_of` / `rects_of` / `labels_of`）。
 十六屏各一条 `the_shell_holds`，屏自己的测试只留独有的算数（面板几行、末拍说哪句、条长）。
-两条判据被它纠正：文字池的长度**不是**全屏规矩（零项列表随走出来，§190；只能钉同一 specimen，
-`fst` 钉 69）；面板可以自建表（`magic`），所以"声明 `say.<阶段>`"只要求"声明了就得有行"。
+三条判据被它纠正：文字池的长度**不是**全屏规矩（零项列表随走出来，§190；只能钉同一 specimen，
+`fst` 钉 69），所以它是屏的一条声明而不是一条测试；面板可以自建表（`magic`），所以"声明
+`say.<阶段>`"只要求"声明了就得有行"；标题三句曾是四屏各写一段同构的 `is_asset` + `resolved`，
+现在由 `audit` 一次查。
 画面里的标点也归文案：`dnds` 的 `->`（`arrow:`）、`edit` 的竖线（`bar:`）。验收：只动测试，
 画面不变；三闸全绿（app 682、core 574）。
 

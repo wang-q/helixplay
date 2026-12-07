@@ -52,6 +52,26 @@ use crate::scene_reel::{self, Still};
 use crate::scene::{BuildCtx, Driver, Knob, Phase, Scene, ViewMarker};
 use crate::scene_specimen::Specimen;
 
+/// What a screen's text pool does from tick to tick.
+///
+/// The reel finds a label by position, so a pool that changes length between
+/// ticks silently shifts every label after the change onto the wrong mark. A
+/// list that has not arrived yet is shorter *on purpose* (`LESSONS.md` §190),
+/// so this cannot be one rule for every screen: the screen says which kind it
+/// has, and the shell checks that ([`crate::figure_check::audit`]).
+// The shell's checks live under `cfg(test)`, so a release build never reads
+// this; the screen's declaration is still here, beside the rest of its shape.
+#[allow(dead_code)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pool {
+    /// The list grows and shrinks with the walk; its length is the design.
+    Grows,
+    /// Every still of one specimen carries the same number of runs.
+    Same,
+    /// Every still carries exactly this many runs.
+    Pinned(usize),
+}
+
 /// What one scene has to say for itself.
 ///
 /// Everything here is the screen's own: which specimens it offers, how a run is
@@ -136,6 +156,14 @@ pub trait Model: Sized + 'static {
     /// statistics panel — and the screen is left with its arithmetic
     /// ([`Model::facts`]) and its lists.
     const ASSETS: Option<&'static str> = None;
+
+    /// What this screen's text pool does from tick to tick; see [`Pool`].
+    ///
+    /// A screen that draws a list which has not arrived yet leaves this alone:
+    /// nothing can be claimed about a length that is the walk's. Only the
+    /// shell's own check reads it, so a release build never asks.
+    #[allow(dead_code)]
+    const POOL: Pool = Pool::Grows;
 
     /// Which phase `tick` belongs to.
     ///

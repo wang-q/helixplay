@@ -24,7 +24,7 @@ use crate::layout::{Frame, Template};
 use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
-use crate::scene_story::{Model, Story};
+use crate::scene_story::{Model, Pool, Story};
 
 /// This screen's copy and figure directory, `assets/scenes/fst/`.
 const DIR: &str = "fst";
@@ -68,6 +68,9 @@ impl Model for Fst {
     /// Every word, the panels' rows and the stage table are the copy files' —
     /// including which stage each tick is in (`stage.phase`).
     const ASSETS: Option<&'static str> = Some(DIR);
+    /// Sixty-nine text runs, the same on every tick: the ledger, the four rows
+    /// of each locus, and the three lines the figure says itself.
+    const POOL: Pool = Pool::Pinned(69);
     /// Twelve short rows and a two-sentence footer read better at double rate.
     const SPEED: f32 = 2.0;
 
@@ -642,16 +645,6 @@ mod tests {
         assert_eq!(rows[3], "已数 0/12");
         let end = state.stats(14, Lang::Zh);
         assert_eq!(end[3], "Gst 0.14");
-    }
-
-    /// The text pool is indexed by position: label n of one tick has to be the
-    /// same statement as label n of the next. A run whose length leaked into
-    /// the drawing (a list that grows) would shift every label after it,
-    /// silently, onto the wrong words. Like the page check above, this is the
-    /// template's rule, so `figure_check` owns it.
-    #[test]
-    fn every_tick_compiles_to_the_same_run_of_words() {
-        crate::figure_check::pinned_pool::<Fst>(69);
     }
 
     #[test]

@@ -38,7 +38,7 @@ use crate::layout::{Frame, Template};
 use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
-use crate::scene_story::{Model, Story};
+use crate::scene_story::{Model, Pool, Story};
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta::of(
@@ -86,6 +86,8 @@ impl Model for Ld {
     /// The words are files too: the script, the readings, the statistics panel's
     /// four rows, the specimens' own questions.
     const ASSETS: Option<&'static str> = Some(DIR);
+    /// One list of words for the whole timeline: the pool is read by position.
+    const POOL: Pool = Pool::Same;
 
     fn trace(example: &'static Self::Example) -> ld::Trace {
         ld::trace(example)
@@ -377,14 +379,6 @@ mod tests {
     #[test]
     fn the_shell_holds() {
         crate::figure_check::audit::<Ld>();
-    }
-
-    /// One list of words for the whole timeline: the pool is read by position,
-    /// so a run whose length leaked into the drawing would shift every label
-    /// after it onto the wrong mark.
-    #[test]
-    fn the_pool_is_the_same_on_every_tick() {
-        crate::figure_check::same_pool::<Ld>();
     }
 
     /// The four cells' lines, in reading order.

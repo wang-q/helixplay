@@ -1604,3 +1604,20 @@ text ($page_left, $row_y) $loci:name size=15 mono color=$loci:name_ink;
 - **静态的记号进文案，但它出不出现仍是算数**：`dnds` 的 `->` 从 `Var::Text("->")` 换成文案的
   `arrow:`，仍包在"正在读的密码子"那个 `Texts` 里——直接交一个常量会让箭头在空卡片上也画出来
   （`--stills` 第一帧立刻多一行字）。
+
+## §201 第四轮：屏能声明的事，交给声明（2026-12-07 夜）
+
+- **一条人人照抄的测试，第三次就该是一次声明**：八屏各写一条 `same_pool::<X>()` /
+  `pinned_pool::<X>(n)`，外加四五句一样的文档注释。现在是一行
+  `const POOL: Pool = Pool::Same`（或 `Pinned(69)`），`audit` 按声明跑。`Grows` 是默认：
+  列表随走出来，什么都不该钉（§190）。它放在 `Model` 上与 `FIGURE` / `ASSETS` 同类——
+  是这一屏的形状，不是配置项。
+- **标题三句归外壳**：`is_asset()` + 两语 `resolved()` 那段，四屏写得一模一样（`fdr` /
+  `phred` / `spectrum` / `microbe`），现在 `audit` 对每屏查一次。`handout` 的段数仍归屏
+  （三段还是四段是这一屏的文案），外壳只查全表 `2..=4`。
+- 只为测试存在的常量要带 `#[allow(dead_code)]` 与一句理由：`figure_check` 整块在 `cfg(test)`
+  里，release 构建读不到 `POOL`，不加就是 `-D warnings` 的一条 error。
+- 验收要能看见检查还在：把 `fst` 的 69 临时写成 70，`the_shell_holds` 立刻报
+  `fst-gene-flow: the drawing is 70 text runs, not 69`；只跑一遍绿不算数。
+- 断言从屏里搬走之后，屏的测试数会真的变小（`683 → 675`），而且没有一条是被"弱化"掉的：
+  搬走的是同一件事的副本，不是这件事本身。

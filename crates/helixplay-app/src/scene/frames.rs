@@ -23,7 +23,7 @@ use crate::layout::{Frame as PageFrame, Template};
 use crate::loc::Lang;
 use crate::scene::{Meta, Scene, ViewMarker};
 use crate::scene_figure;
-use crate::scene_story::{Model, Story};
+use crate::scene_story::{Model, Pool, Story};
 
 /// This screen's copy and figure directory, `assets/scenes/frames/`.
 const DIR: &str = "frames";
@@ -62,6 +62,8 @@ impl Model for Frames {
     /// Every word — the two strand headers, the panel's three rows, the narration
     /// and the handout — is the copy files'.
     const ASSETS: Option<&'static str> = Some(DIR);
+    /// One list of words for the whole timeline: the pool is read by position.
+    const POOL: Pool = Pool::Same;
 
     fn trace(example: &'static Self::Example) -> FramesTrace {
         example.trace()
@@ -306,14 +308,6 @@ mod tests {
     #[test]
     fn the_shell_holds() {
         crate::figure_check::audit::<Frames>();
-    }
-
-    /// One list of words for the whole timeline: the pool is read by position,
-    /// so a run whose length leaked into the drawing would shift every label
-    /// after it onto the wrong mark.
-    #[test]
-    fn the_pool_is_the_same_on_every_tick() {
-        crate::figure_check::same_pool::<Frames>();
     }
 
     fn demo(scene: &str, example: &str) -> Demo {

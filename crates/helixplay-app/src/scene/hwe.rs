@@ -535,40 +535,47 @@ mod tests {
         assert!(rows_of(&vars, "split").is_empty());
         assert!(rows_of(&vars, "parts_open").is_empty());
         assert_eq!(text_of(&vars, "strip"), "");
-        assert!(text_of(&vars, "note").contains("方向"));
+        assert!(
+            !text_of(&vars, "note").is_empty(),
+            "no note under the table"
+        );
     }
 
     #[test]
     fn the_panel_reports_one_row_signed_not_a_count() {
         let merged = State::at(0);
-        assert!(merged.stats(0, Lang::Zh)[2].ends_with('-'));
-        assert_eq!(merged.stats(2, Lang::Zh)[2], "偏离 0.000");
-        assert_eq!(merged.stats(4, Lang::Zh)[2], "偏离 0.375");
+        assert_eq!(number_of(&vars_at(&merged, 2), "off"), 0.0);
+        assert_eq!(number_of(&vars_at(&merged, 4), "off"), 0.375);
         // A surplus reads negative instead of being clamped away.
-        assert_eq!(State::at(1).stats(3, Lang::Zh)[2], "偏离 -0.250");
+        assert_eq!(number_of(&vars_at(&State::at(1), 3), "off"), -0.25);
     }
 
     #[test]
     fn the_panel_says_so_when_there_are_no_subpopulations() {
         let excess = State::at(1);
-        let rows = excess.stats(3, Lang::Zh);
-        assert_eq!(rows.len(), 4);
-        assert!(rows[3].ends_with('-'), "{}", rows[3]);
-        // A dataset with a merge prints the share instead of a dash.
-        assert!(State::at(0).stats(3, Lang::Zh)[3].contains("0.375"));
+        assert_eq!(excess.stats(3, Lang::Zh).len(), 4);
+        // The last row is the F_ST line, and it prints no number here because
+        // this dataset has no subpopulations to compare.
+        let vars = vars_at(&excess, 3);
+        assert!(!vars.contains_key("between"), "F_ST has a value to print");
+        // A dataset with a merge does have one.
+        assert_eq!(number_of(&vars_at(&State::at(0), 3), "between"), 0.375);
     }
 
     #[test]
     fn the_closing_line_follows_the_story_the_data_has() {
+        // The two datasets end on two different sentences: one has
+        // subpopulations that lost heterozygotes, the other has a row that
+        // gained them. The words are the file's; what this pins is that the run
+        // picked a different one, and that the surplus is real.
         let merged = State::at(0);
         let last = merged.timeline_len() - 1;
-        let line = text_of(&vars_at(&merged, last), "closing");
-        assert!(line.contains("亚群"), "{line}");
+        let one = text_of(&vars_at(&merged, last), "closing");
         let excess = State::at(1);
         let last = excess.timeline_len() - 1;
-        let line = text_of(&vars_at(&excess, last), "closing");
-        assert!(line.contains("多出"), "{line}");
-        assert!(!line.contains("亚群"), "{line}");
+        let vars = vars_at(&excess, last);
+        assert_ne!(one, text_of(&vars, "closing"));
+        assert!(number_of(&vars, "over1") > 0.0, "no surplus to report");
     }
 
     #[test]

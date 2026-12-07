@@ -41,7 +41,7 @@ use crate::layout::{Frame, Template};
 use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
-use crate::scene_story::{Model, Story};
+use crate::scene_story::{Model, Pool, Story};
 use crate::theme;
 
 /// What the gallery and the subtitle call this scene.
@@ -93,6 +93,8 @@ impl Model for Lambda {
     /// The words are files too: the script, the algebra column per table shape,
     /// the statistics panel's four rows, the specimen's own question.
     const ASSETS: Option<&'static str> = Some(DIR);
+    /// One list of words for the whole timeline: the pool is read by position.
+    const POOL: Pool = Pool::Same;
 
     fn trace(example: &'static Self::Example) -> lambda::Trace {
         lambda::trace(example)
@@ -363,14 +365,6 @@ mod tests {
     #[test]
     fn the_shell_holds() {
         crate::figure_check::audit::<Lambda>();
-    }
-
-    /// One list of words for the whole timeline: the pool is read by position,
-    /// so a run whose length leaked into the drawing would shift every label
-    /// after it onto the wrong mark.
-    #[test]
-    fn the_pool_is_the_same_on_every_tick() {
-        crate::figure_check::same_pool::<Lambda>();
     }
 
     #[test]

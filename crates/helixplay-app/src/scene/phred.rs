@@ -38,7 +38,7 @@ use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Phrase};
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
-use crate::scene_story::{Model, Story};
+use crate::scene_story::{Model, Pool, Story};
 use crate::theme::{BASE_COLORS, TEXT_SECONDARY};
 
 /// The pileup in the wide slot, the belief panel in the narrow one: the reads
@@ -90,6 +90,8 @@ impl Model for Phred {
     /// the specimen's own question. The shell reads them, so this impl is left
     /// with the run's arithmetic and the two cases it falls in.
     const ASSETS: Option<&'static str> = Some(DIR);
+    /// One list of words for the whole timeline: the pool is read by position.
+    const POOL: Pool = Pool::Same;
 
     fn trace(example: &'static Self::Example) -> Trace {
         phred::trace(example)
@@ -389,7 +391,7 @@ fn closing_case(trace: &Trace, example: &Example) -> &'static str {
 mod tests {
     use super::*;
 
-    use crate::figure_check::rects_of;
+    use crate::figure_check::{number_of, rects_of, vars_at};
 
     use crate::cli::Options;
     use crate::scene::Demo;
@@ -401,14 +403,6 @@ mod tests {
     #[test]
     fn the_shell_holds() {
         crate::figure_check::audit::<Phred>();
-    }
-
-    /// One list of words for the whole timeline: the pool is read by position,
-    /// so a run whose length leaked into the drawing would shift every label
-    /// after it onto the wrong mark.
-    #[test]
-    fn the_pool_is_the_same_on_every_tick() {
-        crate::figure_check::same_pool::<Phred>();
     }
 
     fn demo() -> Demo {
@@ -541,73 +535,66 @@ mod tests {
         assert!(last_chip <= frame.main.max.x, "{last_chip}");
     }
 
+    /// The stage is what this tick's read did, so it is also which sentence the
+    /// file prints. What the screen owns is the case, not the wording.
+    fn stage_at(state: &State, tick: usize) -> Option<&'static str> {
+        Phred::stage(&state.trace, tick)
+    }
+
     #[test]
     fn the_screen_opens_with_the_reads_and_no_call() {
-        let demo = demo();
-        assert_eq!(demo.stats(0, Lang::Zh)[0], "read 0/6");
-        assert_eq!(demo.stats(0, Lang::Zh)[1], "深度 0");
-        assert_eq!(demo.stats(0, Lang::Zh)[2], "证据 —");
-        assert_eq!(demo.stats(0, Lang::Zh)[3], "结论 —");
-        assert!(demo.narration(0, Lang::Zh).contains('？'));
-        assert_eq!(demo.knobs(Lang::Zh).len(), 0, "no knobs on this screen");
+        let state = state_for("phred-poll");
+        assert_eq!(stage_at(&state, 0), Some("ask"));
+        let vars = vars_at(&state, 0);
+        assert_eq!(number_of(&vars, "taken"), 0.0, "a read is already taken");
+        assert_eq!(number_of(&vars, "depth"), 0.0);
+        assert_eq!(Phred::knobs(&state, Lang::Zh).len(), 0, "no knobs here");
     }
 
     #[test]
     fn a_read_that_misses_the_site_leaves_it_alone() {
-        let demo = demo();
-        let line = demo.narration(1, Lang::Zh);
-        assert!(line.contains("R1"), "{line}");
-        assert!(line.contains("没跨到"), "{line}");
-        assert_eq!(demo.stats(1, Lang::Zh)[1], "深度 0");
+        let state = state_for("phred-poll");
+        assert_eq!(stage_at(&state, 1), Some("miss"));
+        assert_eq!(number_of(&vars_at(&state, 1), "depth"), 0.0);
     }
 
     #[test]
     fn the_weak_reads_are_named_with_their_scores() {
-        let demo = demo();
-        let line = demo.narration(2, Lang::Zh);
-        assert!(line.contains("R2"), "{line}");
-        assert!(line.contains("A，Q10"), "{line}");
-        assert_eq!(demo.stats(2, Lang::Zh)[1], "深度 1");
-        assert_eq!(demo.stats(2, Lang::Zh)[3], "结论 A Q10");
+        let state = state_for("phred-poll");
+        assert_eq!(stage_at(&state, 2), Some("turn"));
+        let vars = vars_at(&state, 2);
+        assert_eq!(number_of(&vars, "depth"), 1.0);
+        assert_eq!(number_of(&vars, "read_q"), 10.0);
     }
 
     #[test]
     fn the_strong_read_turns_the_site_over() {
-        let demo = demo();
-        let line = demo.narration(4, Lang::Zh);
-        assert!(line.contains("R4"), "{line}");
-        assert!(line.contains("G，Q30"), "{line}");
-        assert!(line.contains("翻"), "{line}");
-        // `{chance:2}` is two places, trailing zeros dropped: `0.8`, not
-        // `0.80` (one spelling of a number, `LESSONS.md` §158).
-        assert_eq!(demo.stats(4, Lang::Zh)[2], "证据 G 0.8");
-        assert_eq!(demo.stats(4, Lang::Zh)[3], "结论 G Q7");
+        let state = state_for("phred-poll");
+        assert_eq!(stage_at(&state, 4), Some("turn"));
+        let vars = vars_at(&state, 4);
+        // The odds the strong read is right are just over 0.8. The sentence
+        // prints two places with trailing zeros dropped — `0.8`, not `0.80`
+        // (one spelling of a number, `LESSONS.md` §158).
+        let chance = number_of(&vars, "chance");
+        assert!((chance - 0.8).abs() < 0.01, "{chance}");
+        assert_eq!(number_of(&vars, "read_q"), 30.0);
     }
 
     #[test]
     fn the_closing_line_names_the_vote_that_lost() {
-        let demo = demo();
-        let end = demo.timeline_len() - 1;
-        let line = demo.narration(end, Lang::Zh);
-        assert!(line.contains("判成 G"), "{line}");
-        assert!(line.contains("Q7"), "{line}");
-        assert!(line.contains("数票给的是 A"), "{line}");
-        let english = demo.narration(end, Lang::En);
-        assert!(english.contains("Counting votes says A"), "{english}");
+        // Two weak votes for `A` lose to one strong `G`: the run ends in the
+        // disagreement case, which is the sentence the file has for it.
+        let state = state_for("phred-poll");
+        let end = state.timeline_len() - 1;
+        assert_eq!(stage_at(&state, end), Some("close.vote"));
     }
 
     #[test]
     fn one_read_deep_answers_with_that_reads_score() {
-        let demo = Demo::new(&Options {
-            scene: Some("phred".to_owned()),
-            example: Some("phred-single".to_owned()),
-            ..Default::default()
-        });
-        let end = demo.timeline_len() - 1;
-        let line = demo.narration(end, Lang::Zh);
-        assert!(line.contains("只有一条 read"), "{line}");
-        assert!(line.contains("Q30"), "{line}");
-        assert_eq!(demo.stats(end, Lang::Zh)[1], "深度 1");
+        let state = state_for("phred-single");
+        let end = state.timeline_len() - 1;
+        assert_eq!(stage_at(&state, end), Some("close.single"));
+        assert_eq!(number_of(&vars_at(&state, end), "depth"), 1.0);
     }
 
     /// The whole pileup — rows, cells, gauges, tracks, bars — is
@@ -681,22 +668,18 @@ mod tests {
     /// Every word this scene prints is a key in `assets/scenes/phred/copy.*.txt`.
     #[test]
     fn every_string_this_scene_asks_for_is_in_its_files() {
-        let phrases = [META.name, META.subtitle, META.tagline, TIE];
-        for phrase in phrases {
+        // The three headings are the shell's check. This screen also has a
+        // phrase of its own, and the handout's length is its own claim.
+        for lang in [Lang::Zh, Lang::En] {
+            assert!(TIE.is_asset(), "phred's copy lives in assets/scenes/phred");
             assert!(
-                phrase.is_asset(),
-                "phred's copy lives in assets/scenes/phred"
+                TIE.resolved(lang).is_some(),
+                "a key in copy.{} is missing",
+                match lang {
+                    Lang::Zh => "zh.txt",
+                    Lang::En => "en.txt",
+                }
             );
-            for lang in [Lang::Zh, Lang::En] {
-                assert!(
-                    phrase.resolved(lang).is_some(),
-                    "a key in copy.{} is missing",
-                    match lang {
-                        Lang::Zh => "zh.txt",
-                        Lang::En => "en.txt",
-                    }
-                );
-            }
         }
         let handout = crate::copy::handout(Scene::Phred).expect("phred is registered");
         assert_eq!(handout.len(), 3, "three paragraphs");
@@ -853,8 +836,6 @@ mod tests {
                 );
             }
         }
-        assert_eq!(Phred::name(&phred::EXAMPLES[0], Lang::Zh), "两条弱，一条强");
-        assert_eq!(Phred::name(&phred::EXAMPLES[1], Lang::En), "one read deep");
     }
 
     /// A tick moves the picture, and the same tick twice is the same picture.

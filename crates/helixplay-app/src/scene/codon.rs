@@ -23,7 +23,7 @@ use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Phrase};
 use crate::scene::{Knob, Meta, Scene, ViewMarker};
 use crate::scene_figure;
-use crate::scene_story::{Model, Story};
+use crate::scene_story::{Model, Pool, Story};
 use crate::theme;
 
 /// A wheel and the key beside it, sized against the frame's canvas.
@@ -106,6 +106,8 @@ impl Model for CodonWheel {
     const TEMPLATE: Template = PAGE;
     const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Codon));
     const ASSETS: Option<&'static str> = Some(DIR);
+    /// One list of words for the whole timeline: the pool is read by position.
+    const POOL: Pool = Pool::Same;
 
     fn trace(example: &'static Codon) -> Reading {
         Reading {
@@ -1183,14 +1185,6 @@ mod tests {
     #[test]
     fn the_shell_holds() {
         crate::figure_check::audit::<CodonWheel>();
-    }
-
-    /// One list of words for the whole timeline: the pool is read by position,
-    /// so a run whose length leaked into the drawing would shift every label
-    /// after it onto the wrong mark.
-    #[test]
-    fn the_pool_is_the_same_on_every_tick() {
-        crate::figure_check::same_pool::<CodonWheel>();
     }
 
     /// The file has to compile against what the screen measures, and it has to

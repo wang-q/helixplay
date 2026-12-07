@@ -36,7 +36,7 @@ use crate::layout::{Frame, Template};
 use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
-use crate::scene_story::{Model, Story};
+use crate::scene_story::{Model, Pool, Story};
 use crate::theme::{self, TEXT, TEXT_DIM, TEXT_SECONDARY};
 
 /// The list, its axis and the answer column are one picture, so one template.
@@ -89,6 +89,8 @@ impl Model for Fdr {
     /// The words are files too: the script, the statistics list, the specimen's
     /// own name and question. The shell reads them.
     const ASSETS: Option<&'static str> = Some(DIR);
+    /// One list of words for the whole timeline: the pool is read by position.
+    const POOL: Pool = Pool::Same;
     /// Two ranks a second: the walk is twenty ticks of one comparison.
     const SPEED: f32 = 2.0;
 
@@ -196,8 +198,9 @@ fn fill(story: &Story<Fdr>, tick: usize, lang: Lang, vars: &mut Vars) {
     scene_figure::text(vars, "last_id", last.id);
     scene_figure::num(vars, "last_p", last.p);
 
-    // 图的数据：二十行、每一行的四个字与三样颜色、轴上的点、斜线的两端、
-    // 两块底。图放在哪里由它自己算，这里只说它们是什么。
+    // The figure's data: twenty rows, each with four words and three inks, the
+    // axis's dots, the rising line's two ends, and the two bands. Where they sit
+    // is the figure's own business; this says only what they are.
     let rows: Vec<Record> = (1..=count)
         .map(|rank| row(trace, stage, step, rank, lang))
         .collect();
@@ -321,7 +324,7 @@ fn row(
 mod tests {
     use super::*;
 
-    use crate::figure_check::labels_of;
+    use crate::figure_check::{labels_of, number_of, text_of, vars_at};
 
     use crate::cli::Options;
     use crate::scene::Driver;
@@ -332,14 +335,6 @@ mod tests {
     #[test]
     fn the_shell_holds() {
         crate::figure_check::audit::<Fdr>();
-    }
-
-    /// One list of words for the whole timeline: the pool is read by position,
-    /// so a run whose length leaked into the drawing would shift every label
-    /// after it onto the wrong mark.
-    #[test]
-    fn the_pool_is_the_same_on_every_tick() {
-        crate::figure_check::same_pool::<Fdr>();
     }
 
     /// One specimen open, its run built.
@@ -378,7 +373,8 @@ mod tests {
         assert_eq!(before, after, "the same twenty p-values, in another order");
     }
 
-    /// 轴上的二十个点：小 p 在左，大 p 在右，一行一个。
+    /// The axis's twenty dots: small p on the left, large p on the right, one
+    /// per row.
     ///
     /// The position used to be `axis_fraction`, the one logarithm the scene
     /// owned; the file does it now, so the test asks the drawing (§180).
@@ -464,21 +460,23 @@ mod tests {
     }
 
     /// The last line is the answer, so it is not on screen before the report.
+    ///
+    /// The sentences themselves are the file's; what this pins is the slot the
+    /// screen fills only on the report's tick. A copy file that moved the
+    /// sentence somewhere else would not move this.
     #[test]
     fn the_closing_line_waits_for_the_report() {
         let state = state_for("fdr-panel");
         let last = state.timeline_len() - 1;
         for tick in 0..last {
-            let words = labels_of(&Fdr::still(&state, tick, Lang::Zh));
             assert!(
-                !words.iter().any(|word| word.contains("斜线收下")),
+                text_of(&vars_at(&state, tick), "closing").trim().is_empty(),
                 "tick {tick} prints the verdict early"
             );
         }
-        let words = labels_of(&Fdr::still(&state, last, Lang::Zh));
         assert!(
-            words.iter().any(|word| word.contains("斜线收下")),
-            "{words:?}"
+            !text_of(&vars_at(&state, last), "closing").trim().is_empty(),
+            "the report's tick says nothing"
         );
     }
 
@@ -542,17 +540,19 @@ mod tests {
 
     /// The statistics count the batch and the list; the list's size is the run's
     /// judgement, so it moves with the walk.
+    ///
+    /// The four rows' words are the file's `stat.rows`; what this pins is that
+    /// the numbers behind them are the run's.
     #[test]
     fn the_statistics_count_the_batch_and_the_list() {
         let state = state_for("fdr-panel");
-        let rows = Fdr::stats(&state, 0, Lang::Zh);
-        assert_eq!(rows[0], "检验 20");
-        assert_eq!(rows[1], "每次 0.05");
-        assert_eq!(rows[2], "平线 0.0025");
-        assert_eq!(rows[3], "收下 0/20");
-        let end = Fdr::stats(&state, state.timeline_len() - 1, Lang::Zh);
-        assert_eq!(end[3], "收下 6/20");
-        assert_eq!(Fdr::stats(&state, 0, Lang::En)[3], "kept 0/20");
+        let first = vars_at(&state, 0);
+        assert_eq!(number_of(&first, "count"), 20.0);
+        assert_eq!(number_of(&first, "rate"), 0.05);
+        assert_eq!(number_of(&first, "flat"), 0.0025);
+        assert_eq!(number_of(&first, "kept"), 0.0);
+        let last = state.timeline_len() - 1;
+        assert_eq!(number_of(&vars_at(&state, last), "kept"), 6.0);
     }
 
     /// The phases follow the stages, and the two middle ones share a phase.
@@ -584,8 +584,6 @@ mod tests {
                 );
             }
         }
-        assert_eq!(Fdr::name(&fdr::EXAMPLES[0], Lang::Zh), "八个真变");
-        assert_eq!(Fdr::name(&fdr::EXAMPLES[1], Lang::En), "nothing happened");
     }
 
     /// The two batches say different things at the end: one has real changes to
@@ -594,26 +592,18 @@ mod tests {
     fn the_two_batches_say_different_things_at_the_end() {
         let first = state_for("fdr-panel");
         let second = state_for("fdr-null");
-        let one = closing(&first);
-        let two = closing(&second);
-        assert_ne!(one, two);
-        assert!(two.contains("一个基因都没变"), "{two}");
-        assert!(one.contains("斜线收下"), "{one}");
-    }
-
-    /// The closing line the last tick of a run draws: the last word of the file.
-    fn closing(state: &State) -> String {
-        let last = state.timeline_len() - 1;
-        let figure = scene_figure::compile(DIR, &Fdr::vars(state, last, Lang::Zh));
-        figure
-            .items
-            .iter()
-            .filter_map(|item| match item {
-                helixsvg::Item::Text { text, .. } => Some(text.clone()),
-                _ => None,
-            })
-            .next_back()
-            .unwrap_or_default()
+        let last = first.timeline_len() - 1;
+        let (one, two) = (vars_at(&first, last), vars_at(&second, last));
+        assert_ne!(text_of(&one, "closing"), text_of(&two, "closing"));
+        assert!(
+            number_of(&one, "rising_kept") > 0.0,
+            "the first batch has nothing to keep"
+        );
+        assert_eq!(
+            number_of(&two, "rising_kept"),
+            0.0,
+            "the null batch keeps a real change"
+        );
     }
 
     /// A tick moves the picture, and the same tick twice is the same picture.
@@ -634,13 +624,7 @@ mod tests {
     /// The scene's fixed words are the copy file's, and the handout is three
     /// paragraphs long.
     #[test]
-    fn every_string_this_scene_asks_for_is_in_its_files() {
-        for phrase in [META.name, META.subtitle, META.tagline] {
-            assert!(phrase.is_asset(), "fdr's copy lives in assets/scenes/fdr");
-            for lang in [Lang::Zh, Lang::En] {
-                assert!(phrase.resolved(lang).is_some(), "a key is missing");
-            }
-        }
+    fn the_handout_is_three_paragraphs() {
         let handout = crate::copy::handout(Scene::Fdr).expect("fdr is registered");
         assert_eq!(handout.len(), 3, "three paragraphs");
     }
@@ -653,7 +637,5 @@ mod tests {
                 assert!(copy::lookup(DIR, key, lang).is_some(), "{key} in {lang:?}");
             }
         }
-        assert_eq!(copy::case(DIR, "truth", "real", Lang::Zh), "真");
-        assert_eq!(copy::case(DIR, "truth", "null", Lang::En), "null");
     }
 }

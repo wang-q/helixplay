@@ -12,9 +12,10 @@
 //!   copy file has a line for, every part of that line is a sentence, and the
 //!   drawing compiles on every tick of every specimen.
 //! - **the text pool is a list, read by position** ([`stills_of`]). A screen
-//!   whose drawing has a fixed number of runs says so ([`pinned_pool`]); one
-//!   whose list arrives with the walk only claims the list is the same on every
-//!   tick of a specimen ([`same_pool`]).
+//!   says what its pool does in [`crate::scene_story::Model::POOL`]: a fixed
+//!   number of runs is pinned, a list that arrives with the walk only claims
+//!   it is the same on every tick of a specimen, and a list that grows claims
+//!   nothing.
 //!
 //! What stays in a scene's own test module is its arithmetic: a bar ending where
 //! its frequency says, a card showing the row under the cursor. Those are the
@@ -29,23 +30,23 @@ use crate::loc::Lang;
 use crate::scene::Driver;
 use crate::scene_reel::Still;
 use crate::scene_script;
-use crate::scene_story::{Model, Story};
+use crate::scene_story::{Model, Pool, Story};
 
 /// Everything the shell can say about a screen without knowing which one it is.
 ///
-/// A screen made of files makes four claims that hold whatever it draws: every
-/// specimen has an id the command line can name and a caption in both
-/// languages, every tick lands in a stage its copy file has a line for, every
-/// part of that line is a sentence the file holds, and the drawing compiles on
-/// every tick of every specimen. Each of those is the template's rule, not the
-/// screen's, so each screen was writing them out again with its own fixture and
-/// its own wording — and the last one only where someone remembered.
+/// A screen made of files makes these claims, and each holds whatever it draws:
+/// every specimen has an id the command line can name and a caption in both
+/// languages, the three headings are keys in the copy file, every tick lands in
+/// a stage its copy file has a line for, every part of that line is a sentence
+/// the file holds, the drawing compiles on every tick of every specimen, and
+/// the text pool behaves as the screen declared ([`Pool`]). Each of those is
+/// the template's rule, not the screen's, so each screen was writing them out
+/// again with its own fixture and its own wording — and the last one only where
+/// someone remembered.
 ///
-/// The length of the text pool is **not** here, because it is not one rule: a
-/// list that has not arrived yet is zero runs (§190), so a still that is
-/// shorter than its neighbours is the design, and the pool is as long as the
-/// longest one. A screen that does keep a fixed number of runs pins it itself
-/// ([`slot_count`]), which is a claim about that screen's drawing.
+/// The *length* of the pool is not one rule — a list that has not arrived yet
+/// is zero runs (§190) — so the screen says which kind it has and this asks for
+/// exactly that.
 ///
 /// What a screen still checks itself is what only it can: how many rows its
 /// statistics panel has, which sentence the last tick says, where a bar ends.
@@ -64,6 +65,27 @@ pub fn audit<M: Model>() {
     }
 
     let dir = M::ASSETS.expect("a screen of files names its directory");
+    // The three phrases under the title are the file's too. A key the file
+    // forgot is a panic on the first frame rather than a compile error, so the
+    // screen that moved its words out has them looked up here.
+    for phrase in [
+        M::SCENE.meta().name,
+        M::SCENE.meta().subtitle,
+        M::SCENE.meta().tagline,
+    ] {
+        assert!(
+            phrase.is_asset(),
+            "{:?}: a screen of files reads its headings from `{dir}`",
+            M::SCENE
+        );
+        for lang in [Lang::Zh, Lang::En] {
+            assert!(
+                phrase.resolved(lang).is_some(),
+                "{:?}: a heading key is missing in `{dir}` for {lang:?}",
+                M::SCENE
+            );
+        }
+    }
     for index in 0..examples.len() {
         let story = Story::<M>::at(index);
         let id = M::id(story.example());
@@ -131,6 +153,14 @@ pub fn audit<M: Model>() {
                 );
             }
         }
+    }
+
+    // The pool, in the form the screen said it has. A screen whose list arrives
+    // with the walk claims nothing about its length, and this asks for nothing.
+    match M::POOL {
+        Pool::Grows => {}
+        Pool::Same => same_pool::<M>(),
+        Pool::Pinned(slots) => pinned_pool::<M>(slots),
     }
 }
 
@@ -306,9 +336,8 @@ pub fn texts_in(figure: &Figure) -> Vec<&str> {
 /// marks. That is worth writing down where it holds — and it holds per
 /// specimen, because opening another specimen mounts another reel.
 ///
-/// A screen that also knows the number pins it ([`pinned_pool`]); one whose two
-/// specimens draw different lengths of list (`edit` counts a residue pair per
-/// word) only claims the constancy.
+/// Called from [`audit`] when the screen declares [`Pool::Same`]; a screen that
+/// also knows the number declares [`Pool::Pinned`] instead ([`pinned_pool`]).
 pub fn same_pool<M: Model>() {
     for index in 0..M::examples().len() {
         let story = Story::<M>::at(index);

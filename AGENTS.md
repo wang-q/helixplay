@@ -118,12 +118,14 @@
   Option<(&'static str, ViewMarker)> = Some((目录, 标记))` 一声明，默认 `paint` 就逐拍编译、
   整条挂上胶片，场景里没有一行绘制代码；`fn vars` 交这一拍的袋子即可。**外壳的检查
   写在模板里，不抄进场景测试**（2026-12-07 夜）：
-  - `figure_check::audit::<X>()` —— 样例 id 与名字、每一拍有阶段名、`say.<阶段>` 的每一段
-    都念得出字、旁白非空、面板声明与行数不打架、整条时间轴编译得出来；
+  - `figure_check::audit::<X>()` —— 样例 id 与名字、三句标题是文案文件的键（`is_asset` 且两语
+    都解析得出）、每一拍有阶段名、`say.<阶段>` 的每一段都念得出字、旁白非空、面板声明与行数
+    不打架、整条时间轴编译得出来、文字池按 `Model::POOL` 的声明查；
   - `figure_check::marks_on_the_page(&stills, &frame, slack)`（记号不出页；`slack` 只给
     故意越界的游标带）；
-  - `figure_check::same_pool::<X>()` / `pinned_pool::<X>(n)` —— 文字池按位置读，同一 specimen
-    的每一拍是同一张清单（列表随走出来的是零项，不是空串，见 §190，所以池长**不是**全屏规矩）。
+  - **文字池是屏的一条声明，不是一条测试**（`Model::POOL`，2026-12-07 夜）：`Grows`（列表随走
+    出来，§190，什么都不断言）/ `Same`（同一 specimen 的每一拍同一张清单）/ `Pinned(n)`
+    （还钉住条数）。`audit` 按声明跑 `same_pool` / `pinned_pool`，屏不再各写一条测试。
   探针也在那里：`vars_at` / `rows_of` / `number_of` / `word_of` / `text_of` / `first_text` /
   `stills_of` / `rects_of` / `labels_of`。场景自己的测试只留它自己的算数（面板几行、末拍说
   哪句、柱子长度、卡片跟光标）。

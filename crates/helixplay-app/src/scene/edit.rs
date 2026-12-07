@@ -21,7 +21,7 @@ use crate::loc::Lang;
 use crate::scene::table;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
-use crate::scene_story::{Model, Story};
+use crate::scene_story::{Model, Pool, Story};
 
 /// This screen's copy and figure directory, `assets/scenes/edit/`.
 const DIR: &str = "edit";
@@ -59,6 +59,9 @@ impl Model for Edit {
     const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Table));
     /// Every word, the panel's rows and the stage table are the copy files'.
     const ASSETS: Option<&'static str> = Some(DIR);
+    /// A label is indexed by position, so the list may not change length; the
+    /// two specimens draw different lengths, so it is not pinned to one number.
+    const POOL: Pool = Pool::Same;
     /// A cell is worth half a second: the table is read as a sweep, and the
     /// traceback that follows gets the same tempo.
     const SPEED: f32 = 2.0;
@@ -495,14 +498,6 @@ mod tests {
         assert!(line.contains("D[0][2]"), "{line}");
         // Unit cost: the second border cell costs 2.
         assert!(line.contains("代价 2"), "{line}");
-    }
-
-    /// Every tick compiles, in both languages, and the text run never changes
-    /// length: a label is indexed by position, so a run that grew would shift
-    /// every word after it onto the wrong string.
-    #[test]
-    fn every_tick_compiles_to_the_same_run_of_words() {
-        crate::figure_check::same_pool::<Edit>();
     }
 
     /// The picture says the same thing as the numbers: one rectangle per cell,
