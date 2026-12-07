@@ -214,7 +214,7 @@ impl Model for Change {
         )
     }
 
-    fn paint(ctx: &mut BuildCtx, story: &Story<Self>) {
+    fn paint(ctx: &mut BuildCtx, story: &mut Story<Self>) {
         let lang = ctx.lang;
         let stills = (0..story.trace.timeline_len())
             .map(|tick| still(&story.trace, story.plan, tick, lang))

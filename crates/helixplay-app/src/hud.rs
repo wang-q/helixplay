@@ -991,10 +991,11 @@ fn paint_figure(
     mut drawing: FigureDrawings,
 ) {
     let state = demo.driver::<codon::State>();
-    let acid = state.map(|state| state.codon().amino());
-    // The drawing is the codon scene's dial, so the scene owns the answer;
-    // asking it here keeps `--figure` and the bar button on one path.
-    let style = state.map_or(Style::default(), codon::State::style);
+    // Both answers are the open reading's: which residue, and which drawing.
+    // The scene owns them, so asking its run keeps `--figure`, the bar button
+    // and this plate on one path.
+    let acid = state.map(|state| state.trace.codon.amino());
+    let style = state.map_or(Style::default(), |state| state.trace.style);
     let picture = match (&figures, demo.scene(), acid) {
         (Some(figures), Scene::Codon, Some(acid)) => figures.picture(acid, style),
         _ => None,

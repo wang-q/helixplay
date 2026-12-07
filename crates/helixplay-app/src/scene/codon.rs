@@ -11,7 +11,6 @@
 
 use std::f32::consts::TAU;
 
-use bevy::mesh::Mesh2d;
 use bevy::prelude::*;
 use helixplay_core::codon::{Base, Codon, Group, codon_count, spans};
 use helixsvg::{Figure, Var, Vars};
@@ -22,8 +21,9 @@ use crate::figure::Style;
 use crate::ink;
 use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Phrase};
-use crate::scene::{BuildCtx, Demo, Driver, Knob, Meta, Phase, Scene, ViewMarker};
+use crate::scene::{Knob, Meta, Scene, ViewMarker};
 use crate::scene_figure;
+use crate::scene_story::{Model, Story};
 use crate::theme;
 
 /// A wheel and the key beside it, sized against the frame's canvas.
@@ -61,25 +61,227 @@ const SKELETAL: Phrase = Phrase::asset(DIR, "skeletal");
 /// The space-filling model.
 const MODEL: Phrase = Phrase::asset(DIR, "model");
 
-/// Codon-wheel state: the triplet being read and the wheel geometry.
-pub struct State {
-    codon: Codon,
-    wheel: Wheel,
-    /// The page the wheel was measured against. Kept because the figure reads
-    /// the page's own slots (the key hugs the picture's left edge) and `sync`
-    /// has no window to ask.
-    frame: Frame,
-    /// Which structure drawing the card carries. `--figure` sets the first one
-    /// and the bar's button flips it; the HUD reads the value here rather than
-    /// keeping a copy of its own.
-    style: Style,
-    revision: u64,
+/// The screen: its specimens are the sixty-four triplets, and its run is the
+/// one it is reading.
+///
+/// There is no walk here — the wheel is a lookup table, and looking a triplet up
+/// is not four steps — so this screen's `Trace` is a `Reading`: which codon is
+/// under the cursor and which structure drawing the card carries. `Story` owns
+/// the specimen index, the window and the rebuild; what is left here is the
+/// wheel's geometry and the data the picture is painted from.
+pub struct CodonWheel;
+
+/// The open reading and its run.
+pub type State = Story<CodonWheel>;
+
+/// What the screen is reading, and how the card draws it.
+///
+/// The codon doubles as the run: `Model::trace` copies the specimen into this,
+/// a click replaces it, and every tick's picture is a function of it. `style`
+/// travels with it rather than with the plan because the plan is cut from the
+/// window on every build — state that has to survive a rebuild cannot live
+/// there.
+#[derive(Clone, Copy, Debug)]
+pub struct Reading {
+    /// The triplet the wheel is reading.
+    pub codon: Codon,
+    /// Skeletal formula or space-filling model.
+    pub style: Style,
 }
 
-impl State {
-    /// Starts on AUG, or on the triplet given with `--example`.
-    pub fn new(options: &Options) -> Self {
-        let style = match options.figure.as_deref() {
+/// The wheel, measured for one window.
+///
+/// `frame` is the page the figure reads its slots from; `wheel` is the geometry
+/// a click is tested against. The four bands' edges are not computed here — the
+/// figure owns them and [`Model::absorb`] takes them back out of the compiled
+/// page, so the hit test and the wedges cannot disagree (`LESSONS.md` §184).
+pub struct Plan {
+    /// The page the wheel was measured against.
+    pub frame: Frame,
+    /// Centre, radius, and the bands once the figure has been compiled.
+    pub wheel: Wheel,
+}
+
+impl Model for CodonWheel {
+    type Trace = Reading;
+    type Example = Codon;
+    type Plan = Plan;
+
+    const SCENE: Scene = Scene::Codon;
+    const TEMPLATE: Template = PAGE;
+    const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Codon));
+    const ASSETS: Option<&'static str> = Some(DIR);
+
+    fn trace(example: &'static Codon) -> Reading {
+        Reading {
+            codon: *example,
+            style: Style::Skeletal,
+        }
+    }
+
+    fn plan(frame: &Frame, _example: &Codon, _trace: &Reading) -> Plan {
+        Plan {
+            frame: *frame,
+            wheel: Wheel::compute(frame),
+        }
+    }
+
+    /// One state, and it is the whole picture: nothing about the wheel is held
+    /// back for a later tick.
+    fn timeline_len(_trace: &Reading) -> usize {
+        1
+    }
+
+    /// Which of the three sentences the spoken line is.
+    ///
+    /// The line is one shape with three endings — a plain reading, a start, a
+    /// stop — so the ending is the case and the sentence table is the script's
+    /// (`nar.plain` / `nar.start` / `nar.stop`). All three are one phase: the
+    /// reader is looking up a codon either way.
+    fn stage(trace: &Reading, _tick: usize) -> Option<&'static str> {
+        let acid = trace.codon.amino();
+        Some(match (acid.is_stop(), acid.is_start()) {
+            (true, _) => "read.stop",
+            (false, true) => "read.start",
+            (false, false) => "read.plain",
+        })
+    }
+
+    fn facts(story: &Story<Self>, _tick: usize, lang: Lang, vars: &mut Vars) {
+        let codon = story.trace.codon;
+        let wheel = story.plan.wheel;
+        fill(vars, codon, lang);
+
+        scene_figure::num(vars, "cx", f64::from(wheel.center.x));
+        scene_figure::num(vars, "cy", f64::from(wheel.center.y));
+        scene_figure::num(vars, "radius", f64::from(wheel.radius));
+
+        // How many slots each ring has. The number is one — `Wheel::slots`
+        // answers `hit` with it, so a point on the wheel lands in a slot that
+        // exists — and the file divides a turn by it instead of writing
+        // `360 / 4` beside it. A ring that grew a slot would otherwise keep its
+        // old angles and quietly put its labels between the blocks.
+        for ring in 0..RINGS {
+            scene_figure::num(vars, &format!("slot{ring}"), Wheel::slots(ring) as f64);
+        }
+
+        // One colour column and one letter column per ring, because the file
+        // paints and letters each ring with its own statement. Both are
+        // measured again every time the codon moves: a lit wedge turns its own
+        // label dark, and the glyphs go dark with the fill.
+        let mut tints: [Vec<String>; RINGS] = Default::default();
+        let mut letters: [Vec<String>; RINGS] = Default::default();
+        let mut inks: [Vec<String>; RINGS] = Default::default();
+        let mut span_start = Vec::new();
+        let mut span_len = Vec::new();
+        for (ring, slot, len) in wedges() {
+            let lit = is_lit(ring, slot, len, codon);
+            tints[ring].push(ink::hex(fill_of(ring, slot, lit)));
+            letters[ring].push(label_text(ring, slot));
+            inks[ring].push(ink::hex(if lit { INK } else { theme::TEXT }));
+            if ring == RINGS - 1 {
+                span_start.push(slot as f32);
+                span_len.push(len as f32);
+            }
+        }
+        for ring in 0..RINGS {
+            vars.insert(format!("tint{ring}"), Var::Words(tints[ring].clone()));
+            vars.insert(format!("label{ring}"), Var::Texts(letters[ring].clone()));
+            vars.insert(format!("ink{ring}"), Var::Words(inks[ring].clone()));
+        }
+        vars.insert("span_start".to_owned(), Var::Nums(span_start));
+        vars.insert("span_len".to_owned(), Var::Nums(span_len));
+
+        // The key's five rows: a swatch reads as its class mixed down towards
+        // the background, lighter than an unread wedge so the two reds stay
+        // apart. The names and the letters are the copy file's
+        // (`family.<key>`, `mark.<key>`), and the key's own title is
+        // `$copy:family` in the figure.
+        let mut key_tints = Vec::new();
+        let mut marks = Vec::new();
+        let mut names = Vec::new();
+        for group in Group::ALL {
+            key_tints.push(ink::hex(theme::mix(
+                theme::group_color(group, 0),
+                theme::BG,
+                KEY_SHADE,
+            )));
+            // One ASCII letter per class, printed inside its swatch. Colour
+            // alone is not enough: under deuteranopia the gold, acidic and stop
+            // swatches collapse into one olive, the very pair the lighter
+            // `KEY_SHADE` was meant to separate, so the letter is the second
+            // channel.
+            marks.push(
+                copy::lookup(DIR, &format!("mark.{}", group.key()), lang)
+                    .expect("every side-chain class has a mark")
+                    .to_owned(),
+            );
+            names.push(copy::case(DIR, "family", group.key(), lang).to_owned());
+        }
+        vars.insert("key_tint".to_owned(), Var::Words(key_tints));
+        vars.insert("key_mark".to_owned(), Var::Texts(marks));
+        vars.insert("key_label".to_owned(), Var::Texts(names));
+
+        // A sentence inside a sentence: the three rings are read in one order,
+        // so `rings` is filled first and handed in as a hole.
+        let rings = copy::say(DIR, "rings", lang, vars);
+        scene_figure::text(vars, "rings", &rings);
+    }
+
+    /// The specimen is named by a sentence, not a word: `AUG Met`.
+    fn example_name(story: &Story<Self>, lang: Lang) -> String {
+        let mut vars = Vars::new();
+        fill(&mut vars, story.trace.codon, lang);
+        copy::say(DIR, "example", lang, &vars)
+    }
+
+    fn page(plan: &Plan) -> Option<&Frame> {
+        Some(&plan.frame)
+    }
+
+    fn knobs(story: &Story<Self>, lang: Lang) -> Vec<Knob> {
+        let value = match story.trace.style {
+            Style::Skeletal => SKELETAL.get(lang),
+            Style::Model => MODEL.get(lang),
+        };
+        vec![Knob::new(FIGURE, value)]
+    }
+
+    fn turn(story: &mut Story<Self>, index: usize) {
+        if index == 0 {
+            story.trace.style = story.trace.style.other();
+        }
+    }
+
+    /// A click changes one base of the reading, or takes the whole triplet off
+    /// the amino-acid band; either way the specimen index follows, so the
+    /// caption counts the codon the wheel now shows.
+    fn click(story: &mut Story<Self>, point: Vec2) -> bool {
+        let Some(codon) = pick(&story.plan.wheel, story.trace.codon, point) else {
+            return false;
+        };
+        story.trace.codon = codon;
+        story.index = codon.index();
+        true
+    }
+
+    /// The four bands' edges, back out of the page that was just compiled.
+    fn absorb(plan: &mut Plan, _tick: usize, figure: &Figure) {
+        plan.wheel.read(figure);
+    }
+
+    /// The wheel opens on the reading start, and on the drawing `--figure`
+    /// names.
+    ///
+    /// `AUG` is not the first triplet in wheel order (that is `UUU`) — it is
+    /// where translation begins, and it is the one the course opens on. A
+    /// specimen given with `--example` is resolved after this, by `Story`, so
+    /// only the default is set here.
+    fn open(story: &mut Story<Self>, options: &Options) {
+        let opening = Codon::parse("AUG").expect("AUG is a codon");
+        story.index = opening.index();
+        story.trace = Self::trace(&Codon::ALL[story.index]);
+        story.trace.style = match options.figure.as_deref() {
             Some("3d") => Style::Model,
             Some("2d") | None => Style::Skeletal,
             Some(other) => {
@@ -87,180 +289,21 @@ impl State {
                 Style::Skeletal
             }
         };
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
-        let wheel = Wheel::compute(&frame);
-        Self {
-            codon: Codon::parse("AUG").expect("AUG is a codon"),
-            wheel,
-            frame,
-            style,
-            revision: 0,
-        }
-    }
-
-    /// Points the wheel at another triplet.
-    fn set_codon(&mut self, codon: Codon) {
-        if self.codon == codon {
-            return;
-        }
-        self.codon = codon;
-        self.revision += 1;
-    }
-
-    /// The triplet the wheel is reading.
-    pub fn codon(&self) -> Codon {
-        self.codon
-    }
-
-    /// Which structure drawing the card carries.
-    pub fn style(&self) -> Style {
-        self.style
-    }
-}
-
-impl Driver for State {
-    fn scene(&self) -> Scene {
-        Scene::Codon
-    }
-
-    fn timeline_len(&self) -> usize {
-        1
-    }
-
-    fn phase(&self, _tick: usize) -> Phase {
-        Phase::Read
-    }
-
-    /// The card's twelve rows, read out of the copy file.
-    ///
-    /// The panel is a shape, not a list the data picks: a stop codon fills nine
-    /// of the twelve with a dash and the row count does not move. Which rows
-    /// there are and in what order is `stat.rows`; what each of them says is
-    /// `stat.<row>`, with the value arriving in the bag.
-    fn stats(&self, _tick: usize, lang: Lang) -> Vec<String> {
-        let vars = bag(self.codon, lang);
-        copy::items(DIR, "stat.rows")
-            .into_iter()
-            .map(|row| copy::say(DIR, row, lang, &vars))
-            .collect()
-    }
-
-    /// The whole reading in one line: which base sits on which ring, and the
-    /// amino acid they name. The order still matters — the inner ring is read
-    /// first — so the line says it instead of lighting one ring at a time.
-    fn narration(&self, _tick: usize, lang: Lang) -> String {
-        let acid = self.codon.amino();
-        let mut vars = bag(self.codon, lang);
-        // A sentence inside a sentence: `rings` is filled first and handed in
-        // as a hole, the same way `evalue` hands its verdict in.
-        let rings = copy::say(DIR, "rings", lang, &vars);
-        scene_figure::text(&mut vars, "rings", &rings);
-        // Three sentences share one shape; which of them is said is the data's
-        // call, and the sentence itself carries no condition.
-        let case = match (acid.is_stop(), acid.is_start()) {
-            (true, _) => "stop",
-            (false, true) => "start",
-            (false, false) => "plain",
-        };
-        copy::say_case(DIR, "nar", case, lang, &vars)
-    }
-
-    fn example_name(&self, lang: Lang) -> String {
-        copy::say(DIR, "example", lang, &bag(self.codon, lang))
-    }
-
-    fn revision(&self) -> u64 {
-        self.revision
-    }
-
-    /// `E` walks the code wheel one triplet at a time, so the counter counts
-    /// triplets — 64 of them, in the wheel's own order.
-    fn example_count(&self) -> usize {
-        Codon::ALL.len()
-    }
-
-    fn example_index(&self) -> usize {
-        self.codon.index()
-    }
-
-    fn next_example(&mut self) {
-        let next = self.codon.stepped(1);
-        self.set_codon(next);
-    }
-
-    fn knobs(&self, lang: Lang) -> Vec<Knob> {
-        let value = match self.style {
-            Style::Skeletal => SKELETAL.get(lang),
-            Style::Model => MODEL.get(lang),
-        };
-        vec![Knob::new(FIGURE, value)]
-    }
-
-    fn turn(&mut self, index: usize) {
-        if index == 0 {
-            self.style = self.style.other();
-        }
-    }
-
-    fn select_example(&mut self, id: &str) -> bool {
-        let Some(codon) = Codon::parse(id) else {
-            return false;
-        };
-        self.set_codon(codon);
-        true
-    }
-
-    fn build(&mut self, ctx: &mut BuildCtx) {
-        let frame = Frame::of(ctx.window, PAGE);
-        self.wheel = Wheel::compute(&frame);
-        self.frame = frame;
-        // The wheel, its labels and the key are one figure, compiled against
-        // the centre and radius this screen just measured. The labels are in it
-        // because the letters are the core's data and the rest — where a label
-        // sits, how big it is, how far it turns — is the page's arithmetic; a
-        // lit wedge darkens its own letter because the ink is handed in with
-        // the tint, and both change together when the codon does.
-        let figure = scene_figure::draw(
-            ctx,
-            "codon",
-            &vars(self, ctx.lang),
-            ViewMarker::Codon,
-            &DEPTHS,
-        );
-        // The four bands are the page's, and so is every click on them: read
-        // the edges back rather than measure the wheel twice.
-        self.wheel.read(&figure);
-        // The paint system caches on this revision, and a rebuild replaces the
-        // entities it would otherwise skip.
-        self.revision += 1;
-    }
-
-    fn click(&mut self, point: Vec2) -> bool {
-        let Some(codon) = pick(&self.wheel, self.codon, point) else {
-            return false;
-        };
-        self.set_codon(codon);
-        true
-    }
-
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
     }
 }
 
 /// Every word and number this screen's sentences fill in, for one codon.
 ///
-/// One bag serves the card and the spoken line, so a number is spelled once.
-/// A stop codon has no residue, so the seven measurements arrive as the copy
-/// file's dash rather than as a shorter list: the panel keeps its twelve rows
-/// and only the values change.
-fn bag(codon: Codon, lang: Lang) -> Vars {
+/// One bag serves the card, the spoken line and the caption, so a number is
+/// spelled once. A stop codon has no residue, so the seven measurements arrive
+/// as the copy file's dash rather than as a shorter list: the panel keeps its
+/// twelve rows and only the values change.
+fn fill(vars: &mut Vars, codon: Codon, lang: Lang) {
     let acid = codon.amino();
-    let mut vars = Vars::new();
-    scene_figure::text(&mut vars, "codon", &codon.rna());
-    scene_figure::text(&mut vars, "triplet", acid.triplet());
+    scene_figure::text(vars, "codon", &codon.rna());
+    scene_figure::text(vars, "triplet", acid.triplet());
     scene_figure::text(
-        &mut vars,
+        vars,
         "name",
         match lang {
             Lang::Zh => acid.name_zh(),
@@ -272,17 +315,17 @@ fn bag(codon: Codon, lang: Lang) -> Vars {
         ("second", codon.second),
         ("third", codon.third),
     ] {
-        scene_figure::text(&mut vars, name, &base.letter().to_string());
+        scene_figure::text(vars, name, &base.letter().to_string());
     }
     // The class's name is the copy file's, looked up by the class's own key:
     // the card and the colour key read the same line, and neither keeps a copy
     // of the five words.
     scene_figure::text(
-        &mut vars,
+        vars,
         "family",
         copy::case(DIR, "family", acid.group().key(), lang),
     );
-    scene_figure::num(&mut vars, "count", codon_count(acid) as f64);
+    scene_figure::num(vars, "count", codon_count(acid) as f64);
 
     let dash = copy::lookup(DIR, "blank", lang).expect("the copy files carry a dash");
     // 五样测量值交数，印法（两位、去尾零、整数不带点）是句子洞的 `:plain`
@@ -291,18 +334,18 @@ fn bag(codon: Codon, lang: Lang) -> Vars {
     match acid.details() {
         Some(card) => {
             scene_figure::text(
-                &mut vars,
+                vars,
                 "side",
                 copy::case(DIR, "side", card.side_chain.key(), lang),
             );
-            scene_figure::text(&mut vars, "formula", card.formula);
-            scene_figure::num(&mut vars, "weight", f64::from(card.weight));
-            scene_figure::num(&mut vars, "pi", f64::from(card.isoelectric));
-            scene_figure::num(&mut vars, "polarity", f64::from(card.polarity));
-            scene_figure::num(&mut vars, "volume", f64::from(card.volume));
-            scene_figure::num(&mut vars, "composition", f64::from(card.composition));
+            scene_figure::text(vars, "formula", card.formula);
+            scene_figure::num(vars, "weight", f64::from(card.weight));
+            scene_figure::num(vars, "pi", f64::from(card.isoelectric));
+            scene_figure::num(vars, "polarity", f64::from(card.polarity));
+            scene_figure::num(vars, "volume", f64::from(card.volume));
+            scene_figure::num(vars, "composition", f64::from(card.composition));
             scene_figure::text(
-                &mut vars,
+                vars,
                 "essential",
                 copy::lookup(DIR, if card.essential { "yes" } else { "no" }, lang)
                     .expect("the copy files say yes and no"),
@@ -319,11 +362,10 @@ fn bag(codon: Codon, lang: Lang) -> Vars {
                 "composition",
                 "essential",
             ] {
-                scene_figure::text(&mut vars, name, dash);
+                scene_figure::text(vars, name, dash);
             }
         }
     }
-    vars
 }
 
 // ---------------------------------------------------------------------------
@@ -462,13 +504,17 @@ pub struct Hit {
 #[cfg(test)]
 /// One state at a frame, with the wheel measured for it — the picture the
 /// reader gets, without a window.
+///
+/// The same three steps the shell takes: lay the plan out for this window,
+/// compile one tick against its slots, and take the bands' edges back out of
+/// the page.
 fn state_at(size: Vec2) -> State {
-    let frame = Frame::of(size, PAGE);
     let mut state = State::new(&Options::default());
-    state.wheel = Wheel::compute(&frame);
-    state.frame = frame;
-    let figure = crate::scene_figure::compile(DIR, &vars(&state, Lang::Zh));
-    state.wheel.read(&figure);
+    state.window = size;
+    state.rebuild();
+    let figure =
+        crate::scene_figure::compile(DIR, &CodonWheel::vars(&state, 0, Lang::Zh));
+    state.plan.wheel.read(&figure);
     state
 }
 
@@ -481,7 +527,7 @@ fn state_at(size: Vec2) -> State {
 /// the colour key. `anchor=c valign=middle` writes the box's middle on the
 /// point, so the baseline the IR keeps is half a line below it.
 fn labels(state: &State, lang: Lang) -> Vec<(String, Vec2, f32, f32)> {
-    let figure = crate::scene_figure::compile(DIR, &vars(state, lang));
+    let figure = crate::scene_figure::compile(DIR, &CodonWheel::vars(state, 0, lang));
     figure
         .items
         .iter()
@@ -511,8 +557,9 @@ fn labels(state: &State, lang: Lang) -> Vec<(String, Vec2, f32, f32)> {
 /// separate statement in the file, so a block's own two radii are the only
 /// thing that ties it back to the ring it came from.
 fn ring_wedges(state: &State, ring: usize) -> Vec<(f32, f32)> {
-    let (inner, outer) = state.wheel.ring(ring);
-    let figure = crate::scene_figure::compile(DIR, &vars(state, Lang::Zh));
+    let (inner, outer) = state.plan.wheel.ring(ring);
+    let figure =
+        crate::scene_figure::compile(DIR, &CodonWheel::vars(state, 0, Lang::Zh));
     figure
         .items
         .iter()
@@ -538,7 +585,7 @@ mod wheel_tests {
     /// A wheel at the default window, its bands read from the page — the same
     /// two steps `build` takes.
     fn wheel() -> Wheel {
-        state_at(Vec2::new(1600.0, 900.0)).wheel
+        state_at(Vec2::new(1600.0, 900.0)).plan.wheel
     }
 
     /// The key's five rows are the core's five classes, and each row's word is
@@ -593,8 +640,11 @@ mod wheel_tests {
         ] {
             let state = state_at(size);
             let frame = Frame::of(size, PAGE);
-            let wheel = state.wheel;
-            let figure = crate::scene_figure::compile(DIR, &vars(&state, Lang::Zh));
+            let wheel = state.plan.wheel;
+            let figure = crate::scene_figure::compile(
+                DIR,
+                &CodonWheel::vars(&state, 0, Lang::Zh),
+            );
             let heading = figure
                 .items
                 .iter()
@@ -793,7 +843,7 @@ mod wheel_tests {
     #[test]
     fn a_run_reads_from_its_own_angle_not_from_its_first_slot() {
         let state = state_at(Vec2::new(1600.0, 900.0));
-        let wheel = state.wheel;
+        let wheel = state.plan.wheel;
         let step = TAU / Wheel::slots(3) as f32;
         // A four-slot run starting at the seventeenth slot: its label belongs on
         // the run's own middle, eighteen slots round — not on its first slot.
@@ -836,133 +886,6 @@ pub fn wedges() -> Vec<(usize, usize, usize)> {
     out
 }
 
-/// The depth the figure's one mesh sits at.
-///
-/// Below the labels (10 and up) and below the text pipeline's own plane (1),
-/// because a block is behind the letter printed on it.
-const DEPTHS: [f32; 1] = [0.0];
-
-/// The numbers `assets/scenes/codon/figure.hxs` is compiled against.
-///
-/// Two of them are positions the wheel owns: where its centre is, and how big
-/// it is. Everything the picture does with them — the radii, every slot's two
-/// angles, where a label sits on its wedge and how far it turns — is the file's
-/// arithmetic. What stays here is the data: a block's tint *is* which codon is
-/// on screen, and the letters on it are the core's names for bases and amino
-/// acids. The band's runs are the core's spans.
-fn vars(state: &State, lang: Lang) -> Vars {
-    let wheel = state.wheel;
-    let codon = state.codon;
-    let mut vars = Vars::new();
-    scene_figure::page(&state.frame, &mut vars);
-    scene_figure::num(&mut vars, "cx", f64::from(wheel.center.x));
-    scene_figure::num(&mut vars, "cy", f64::from(wheel.center.y));
-    scene_figure::num(&mut vars, "radius", f64::from(wheel.radius));
-
-    // How many slots each ring has. The number is one — `Wheel::slots` answers
-    // `hit` with it, so a point on the wheel lands in a slot that exists — and
-    // the file divides a turn by it instead of writing `360 / 4` beside it. A
-    // ring that grew a slot would otherwise keep its old angles and quietly put
-    // its labels between the blocks.
-    for ring in 0..RINGS {
-        scene_figure::num(&mut vars, &format!("slot{ring}"), Wheel::slots(ring) as f64);
-    }
-
-    // One colour column and one letter column per ring, because the file paints
-    // and letters each ring with its own statement. Both are measured again
-    // every time the codon moves: a lit wedge turns its own label dark, and the
-    // glyphs go dark with the fill.
-    let mut tints: [Vec<String>; RINGS] = Default::default();
-    let mut letters: [Vec<String>; RINGS] = Default::default();
-    let mut inks: [Vec<String>; RINGS] = Default::default();
-    let mut span_start = Vec::new();
-    let mut span_len = Vec::new();
-    for (ring, slot, len) in wedges() {
-        let lit = is_lit(ring, slot, len, codon);
-        tints[ring].push(ink::hex(fill(ring, slot, lit)));
-        letters[ring].push(label_text(ring, slot));
-        inks[ring].push(ink::hex(if lit { INK } else { theme::TEXT }));
-        if ring == RINGS - 1 {
-            span_start.push(slot as f32);
-            span_len.push(len as f32);
-        }
-    }
-    for ring in 0..RINGS {
-        vars.insert(format!("tint{ring}"), Var::Words(tints[ring].clone()));
-        vars.insert(format!("label{ring}"), Var::Texts(letters[ring].clone()));
-        vars.insert(format!("ink{ring}"), Var::Words(inks[ring].clone()));
-    }
-    vars.insert("span_start".to_owned(), Var::Nums(span_start));
-    vars.insert("span_len".to_owned(), Var::Nums(span_len));
-
-    // The key's five rows: a swatch reads as its class mixed down towards the
-    // background, lighter than an unread wedge so the two reds stay apart. The
-    // names and the letters are the copy file's (`family.<key>`, `mark.<key>`),
-    // and the key's own title is `$copy:family` in the figure.
-    let mut key_tints = Vec::new();
-    let mut marks = Vec::new();
-    let mut names = Vec::new();
-    for group in Group::ALL {
-        key_tints.push(ink::hex(theme::mix(
-            theme::group_color(group, 0),
-            theme::BG,
-            KEY_SHADE,
-        )));
-        // One ASCII letter per class, printed inside its swatch. Colour alone
-        // is not enough: under deuteranopia the gold, acidic and stop swatches
-        // collapse into one olive, the very pair the lighter `KEY_SHADE` was
-        // meant to separate, so the letter is the second channel.
-        marks.push(
-            copy::lookup(DIR, &format!("mark.{}", group.key()), lang)
-                .expect("every side-chain class has a mark")
-                .to_owned(),
-        );
-        names.push(copy::case(DIR, "family", group.key(), lang).to_owned());
-    }
-    vars.insert("key_tint".to_owned(), Var::Words(key_tints));
-    vars.insert("key_mark".to_owned(), Var::Texts(marks));
-    vars.insert("key_label".to_owned(), Var::Texts(names));
-
-    // The figure's own words, as every other figure reads them.
-    vars.insert("copy".to_owned(), Var::Record(copy::table(DIR, lang)));
-    vars
-}
-
-/// Repaints the wheel when the codon or the build changes.
-///
-/// The words come with the picture now, so this only touches meshes: a codon
-/// change bumps the revision and the screen is rebuilt, which is where the
-/// letters and their ink are compiled.
-pub fn sync(
-    demo: Res<Demo>,
-    loc: Res<crate::loc::Loc>,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut figures: Query<(&scene_figure::FigurePart, &mut Mesh2d)>,
-    mut painted: Local<Option<u64>>,
-) {
-    let Some(state) = demo.driver::<State>() else {
-        return;
-    };
-    let codon = state.codon;
-    let lang = loc.lang;
-
-    // `sync` runs sixty times a second; the codon does not. What the file is
-    // compiled against goes in here — the codon, the build, the wheel the window
-    // gave (its radius moves with the window, and the key follows it), the
-    // language of the key's words — because a number that reaches `vars` and not
-    // the fingerprint is a picture that never moves.
-    let stamp = scene_figure::fingerprint([
-        codon.index() as u64,
-        state.revision,
-        state.wheel.radius.to_bits() as u64,
-        lang as u64,
-    ]);
-    if *painted != Some(stamp) {
-        *painted = Some(stamp);
-        scene_figure::rebind(&mut meshes, &mut figures, "codon", &vars(state, lang));
-    }
-}
-
 /// Codon the wheel would read if the reader clicked at `point`.
 ///
 /// Clicking a base ring changes only that base, so the other two stay where the
@@ -996,8 +919,8 @@ fn is_lit(ring: usize, slot: usize, len: usize, codon: Codon) -> bool {
     }
 }
 
-/// Fill colour of a wedge, brightened when the reading step has reached it.
-fn fill(ring: usize, slot: usize, lit: bool) -> Color {
+/// Fill colour of a wedge, brightened when the reading has reached it.
+fn fill_of(ring: usize, slot: usize, lit: bool) -> Color {
     let own = own_color(ring, slot);
     if lit {
         theme::mix(own, Color::srgb(1.0, 1.0, 1.0), 0.14)
@@ -1035,7 +958,7 @@ mod draw_tests {
     /// A wheel at the default window, its bands read from the page — the same
     /// two steps `build` takes.
     fn wheel() -> Wheel {
-        state_at(Vec2::new(1600.0, 900.0)).wheel
+        state_at(Vec2::new(1600.0, 900.0)).plan.wheel
     }
 
     /// Blocks of the amino-acid band for one family, as `(first slot, len)`.
@@ -1227,7 +1150,7 @@ mod draw_tests {
             let text = label_text(ring, slot);
             assert!(!text.is_empty(), "ring {ring} slot {slot} has no label");
             for lit in [false, true] {
-                let alpha = fill(ring, slot, lit).to_srgba().alpha;
+                let alpha = fill_of(ring, slot, lit).to_srgba().alpha;
                 assert!(
                     alpha > 0.0,
                     "ring {ring} slot {slot} lit={lit} is invisible"
@@ -1257,6 +1180,7 @@ mod draw_tests {
 mod tests {
     use super::*;
     use crate::cli::Options;
+    use crate::scene::Demo;
 
     /// The file has to compile against what the screen measures, and it has to
     /// carry every block the wheel has — a missing run would draw a ring with a
@@ -1266,7 +1190,8 @@ mod tests {
         let demo = demo("AUG");
         let state = demo.driver::<State>().expect("codon is open");
         for lang in [Lang::Zh, Lang::En] {
-            let figure = crate::scene_figure::compile("codon", &vars(state, lang));
+            let figure =
+                crate::scene_figure::compile("codon", &CodonWheel::vars(state, 0, lang));
             // One layer: the wheel and its key share the glass.
             assert!(figure.splits.is_empty());
             let blocks = figure
@@ -1308,7 +1233,7 @@ mod tests {
         let tints = |codon: &str| {
             let demo = demo(codon);
             let state = demo.driver::<State>().expect("codon is open");
-            let vars = vars(state, Lang::Zh);
+            let vars = CodonWheel::vars(state, 0, Lang::Zh);
             (0..RINGS)
                 .flat_map(|ring| match vars.get(&format!("tint{ring}")) {
                     Some(Var::Words(tints)) => tints.clone(),
@@ -1371,6 +1296,66 @@ mod tests {
         let en = demo.narration(0, Lang::En);
         assert!(en.contains("inner ring A"), "{en}");
         assert!(en.contains("outer ring G"), "{en}");
+    }
+
+    /// The bar's one button flips the drawing, and its word is the drawing the
+    /// press would switch *to* — the button says what it will do.
+    #[test]
+    fn the_bar_button_flips_the_card_drawing() {
+        let mut demo = demo("AUG");
+        let before = demo.knobs(Lang::Zh);
+        assert_eq!(before.len(), 1);
+        assert!(before[0].live);
+        assert_eq!(before[0].value, "平面");
+        demo.turn(0);
+        let after = demo.knobs(Lang::Zh);
+        assert_eq!(after[0].value, "三维");
+        assert_eq!(
+            demo.driver::<State>().expect("codon is open").trace.style,
+            Style::Model
+        );
+        demo.turn(0);
+        assert_eq!(
+            demo.driver::<State>().expect("codon is open").trace.style,
+            Style::Skeletal
+        );
+    }
+
+    /// `--figure 3d` opens on the model; the flag and the button write the same
+    /// field.
+    #[test]
+    fn the_figure_flag_opens_on_the_model() {
+        let demo = Demo::new(&Options {
+            scene: Some("codon".to_owned()),
+            figure: Some("3d".to_owned()),
+            ..Default::default()
+        });
+        let state = demo.driver::<State>().expect("codon is open");
+        assert_eq!(state.trace.style, Style::Model);
+    }
+
+    /// A click on the band takes the whole triplet, and the caption steps with
+    /// it — the specimen index is not the wheel's business to keep in step on
+    /// its own, so `Model::click` moves both.
+    #[test]
+    fn a_click_takes_the_triplet_and_the_caption_with_it() {
+        let mut state = state_at(Vec2::new(1600.0, 900.0));
+        let wheel = state.plan.wheel;
+        let (inner, outer) = wheel.ring(RINGS - 1);
+        let bearing = 17.5 / Wheel::slots(RINGS - 1) as f32 * TAU;
+        let point = wheel.center
+            + Vec2::new(bearing.sin(), bearing.cos()) * (inner + outer) * 0.5;
+        assert!(CodonWheel::click(&mut state, point), "on the band");
+        assert_eq!(state.trace.codon, Codon::from_index(17));
+        assert_eq!(state.index, 17, "the caption counts the codon shown");
+        assert_eq!(
+            CodonWheel::example_name(&state, Lang::Zh),
+            "CUC 亮氨酸",
+            "the caption names the codon and its residue"
+        );
+        // A click in the hub is nobody's business.
+        assert!(!CodonWheel::click(&mut state, wheel.center));
+        assert_eq!(state.trace.codon, Codon::from_index(17));
     }
 
     #[test]

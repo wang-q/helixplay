@@ -76,6 +76,15 @@ no: no
 # all but the first four.
 blank: —
 
+# One phase: looking a triplet up has no order to show. The three stage names
+# are the three endings of the spoken line, all in that one phase.
+stage.phase: read.plain=read | read.start=read | read.stop=read
+
+# What each tick says. The panel is `stat.rows`; the line is one of three.
+say.read.plain: stat=stat.rows | nar=nar.plain
+say.read.start: stat=stat.rows | nar=nar.start
+say.read.stop: stat=stat.rows | nar=nar.stop
+
 stat.rows: stat.codon | stat.amino | stat.family | stat.side | stat.count | stat.formula | stat.weight | stat.pi | stat.polarity | stat.volume | stat.composition | stat.essential
 stat.codon: codon {codon}
 stat.amino: amino acid {triplet} · {name}

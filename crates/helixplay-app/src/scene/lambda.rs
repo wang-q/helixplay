@@ -213,7 +213,9 @@ fn fill(story: &Story<Lambda>, tick: usize, lang: Lang, vars: &mut Vars) {
             record([
                 ("col", Var::Num(column_of(cell) as f64)),
                 ("row", Var::Num(row_of(cell) as f64)),
-                ("score", Var::Text(format!("{:+}", example.score(cell)))),
+                // 分数是一个计数之差，不是算出来的小数：点数由 `format=tally`
+                // 说（整数、正号常在），场景只交数。
+                ("score", Var::Num(f64::from(example.score(cell)))),
                 ("fill", Var::Word(ink::hex(fill))),
                 ("ink", Var::Word(ink::hex(ink))),
             ])

@@ -687,9 +687,8 @@ crates/helixplay-app/src/
                 `say` 把一条带 `{name}` 洞的句子填成一句（洞从一袋 `Vars` 里取，
                 与图共用 `helixsvg::interpolate` 和 `spell`）
   scene_figure.rs 场景的画的外部来源：`assets/scenes/<场景>/figure.hxs` 的登记表、
-                按场景给的 `Vars` 编译、**一层一个 mesh** + 文字，并把 `figure.names`
-                交回场景；`rebind` 在数字变了时就地覆盖 mesh，`fingerprint` 是"该不该
-                重编"的判据（走胶片的屏不用这一套：每拍整张 `Still` 重画）
+                按场景给的 `Vars` 编译，整张 `Figure` 交给胶片（走胶片的屏不再逐拍重绘，
+                2026-12-07 起 `draw` / `rebind` / `fingerprint` 已删，见 `LESSONS.md` §192）
                 （场景的形状不在这里读：一格多宽、列距、行距都是一屏 `figure.hxs` 的
                 `let`，2026-12-06 起 `layout.txt` 与 `scene_layout.rs` 已撤，见 `LESSONS.md` §167）
   scene_reel.rs 一屏一条胶片：`Still`（一拍一张的画 = `helixsvg::Item` 的记 + `Label` 的句子）、
@@ -863,8 +862,9 @@ say.walk: card=card.at | strip=strip.walk | note=note.walk | nar=nar.walk | stat
 
 `|` 分列，`= text` / `= accent` 给这一行上色（不写就是次强调）；名字既是这一行的值也是标签
 的键（`card.<名字>`），所以加一行是在文件里加一个名字，Rust 不必知道有几行（`copy::rows`）。
-**面板本身是页面搭的**（`scene_figure::panel`）：按清单取行、按名字从袋子里取数、按行上色、
-连行数（`$card_rows`）一起交出去。场景只把这些数放进袋子——卡片六行是当前位点的数，账两行
+**面板本身是页面搭的**（`scene_figure::panel`）：按清单取行、按名字从袋子里取数、按行上色。
+**有几行是这张面板自己的事**：图里写 `count( $card )`，读的是它刚交进去的那一列的长度（§192），
+场景不再另交 `$card_rows`。场景只把这些数放进袋子——卡片六行是当前位点的数，账两行
 是跑完的累计——所以场景里既没有"名字→数"的表，也没有"标签→行"的循环；袋子里没有的名字就是
 空行，卡片没开始数时因此是空白而不是一排 0。**值以数进去，几位小数由印它的那一句说**
 （`$card:value decimals=2`）：那是读数的精度，不是排版的形状，也不是调用处的常数。
@@ -1012,7 +1012,7 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
   数字原样、不预格式化）。画出来的句子走图：`text (...) $strip size=…;`，语法在**替换这一拍**
   把文本值里的洞填掉（`helixsvg::interpolate`）；说出来的句子走 `copy::say(dir, key, lang, &vars)`，
   调的是同一个函数。数字的写法只有一处（`helixsvg::spell`：两位、去尾零、`0.0` 留一位；
-  2026-12-07 起还有 `printed` 的七种印法 `p`/`sci`/`si`/`bases`/`plain`/`num`/`signed`，洞写 `{p:p}`），
+  2026-12-07 起还有 `printed` 的九种印法 `p`/`sci`/`si`/`bases`/`plain`/`num`/`signed`/`tally`，洞写 `{p:p}`），
   所以**图和句子印的是同一串数字**。条件措辞不进文件，写成两条 key 由代码挑。
   **画上的标签也走这里**（2026-12-06）：`text` 槽收 `Var::Num`，语句说 `decimals=` /
   `pad=` / `prefix=` / `format=`，于是 `L01`、`+0.08`、`2e-5`、`3 Gb`、卡片的一行一个数
@@ -1020,28 +1020,32 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
   替换把数写成它自己而不是六位小数（`HELIXSVG.md` §2.9、`LESSONS.md` §158、§179）。
   `fst` 的旁白、统计面板四行、条带算式、图注、卡片标题、收尾句与四档评语都走这条，验收是
   "每个 tick × 两种语言"的输出逐字节相同 + 30 张静帧逐字节相同（`LESSONS.md` §143、§149）。
-- **图形的去处是同一个目录**（`assets/scenes/<场景>/figure.hxs`，2026-12-05 起搬了七屏：
-  `codon`、`edit`、`evalue`、`fdr`、`fst`、`phred`、`spectrum`）。文案能直接搬，是因为一张纸上的字是死的；一屏的画不是——它多数
+- **图形的去处是同一个目录**（`assets/scenes/<场景>/figure.hxs`，2026-12-05 起搬了七屏、
+  2026-12-07 收齐到十一屏：`codon`、`dnds`、`edit`、`evalue`、`fdr`、`fst`、`lambda`、`ld`、
+  `linkage`、`phred`、`spectrum`）。文案能直接搬，是因为一张纸上的字是死的；一屏的画不是——它多数
   是"按数据算出来的坐标"。所以给语言补了三件，缺一件都搬不动：
   1. **变量**（`$名字`，编译前替换成字面量，`HELIXSVG.md` §2.9）；
   2. **序列**（`Var::Nums`/`Points`/`Texts`/`Words`：一条语句按列复制，§2.10）——柱状图
      的"一个数据一根柱"因此是一条语句，不是 Rust 里的循环；
   3. **图层**（`layer n;`，§2.11）——文件说哪些笔画是一伙的，场景给每层一个深度。
 
-  2026-12-06 至 07 又补了四处，都是某一屏真在等：`text rotate=`（转过来的字，§178）、
+  2026-12-06 至 07 又补了五处，都是某一屏真在等：`text rotate=`（转过来的字，§178）、
   `for` 收一列（份数不必另交一个数，§178）、`ln` / `log10` / `exp`（对数轴的位置，§179、
   §180：`fdr` / `evalue` / `spectrum` 的轴位置由文件算）、
-  `format=` 的七种印法（§179、§181、§188、§189）。
+  `format=` 的九种印法（§179、§181、§188、§189、§192）、整列的问法 `count` / `item` / `sort`
+  （行数与次序进文件，§192）。
 
   于是判据从"每拍变的留在代码里"收紧成一句话：**图留在代码里的只有算数**。`evalue` 的
   柱子、两条压在柱上的虚线、骑在观测竖线上的标签都在文件里，**连版面也在**（§172：十个
   坐标原是 `Layout::compute` 算的，`sync` 每帧重绑一次网格；现在 `revision` 一变外壳就重建，
   `sync` 删了；字体不算"交上去"的东西——`$mono_half` 这些名字由 `helixsvg` 自己绑好，
   它带着 `metrics.tsv`，§173）；`phred` 更彻底一层——
-  一堆图里每一格的填色、格底那条短横、四条概率条**每拍都变**，它们照样在文件里，只是
-  `sync` 每拍重编一次。柱高变了，`sync` 重编一次、就地覆盖 mesh（`scene_figure::rebind`，
-  判据是 `fingerprint`——`sync` 每帧跑，一跑出来的数不是）。会变的**字**仍是场景的
-  `Text2d`：文字槽位不属于图。算出来的颜色（混色）以 `#rrggbbaa` 进来，代价是 8 位置化，
+  一堆图里每一格的填色、格底那条短横、四条概率条**每拍都变**，它们照样在文件里。变了怎么办？
+  **整条时间轴在 `build` 里一次算完**：`paint` 逐拍 `compile` 出一张 `Still`（`Item` 的记 +
+  一句一句话的 `Label`），`scene_reel::mount` 收下整条胶片，拨一步只换 mesh 资产与文字池
+  （§192，`scene_reel.rs` 的 `play`）。旧的"`sync` 每拍重编、`rebind` 就地
+  覆盖、`fingerprint` 判该不该重编"那条路已经删了——**一屏要么有胶片，要么没有**，没有
+  "半拍重绘"。算出来的颜色（混色）以 `#rrggbbaa` 进来，代价是 8 位置化，
   见 `HELIXSVG.md` §5.3.1 与 `LESSONS.md` §139。
   编译失败**panic**（带 `assets/scenes/<场景>/figure.hxs:行:列`），没有"屏上少一块"这种状态。
 - **形状写进图**（2026-12-06 收口）。`layout.rs` 决定**槽位**在哪：边距、标题基线、页脚三行、

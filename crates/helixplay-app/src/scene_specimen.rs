@@ -24,8 +24,8 @@
 //! the scenes appear in the gallery.
 
 use helixplay_core::{
-    align, blosum, change, digest, dnds, evalue, fdr, frames, fst, hwe, lambda, ld,
-    linkage, phred,
+    align, blosum, change, codon, digest, dnds, evalue, fdr, frames, fst, hwe, lambda,
+    ld, linkage, phred,
 };
 
 use crate::copy;
@@ -341,6 +341,43 @@ impl Specimen for &'static phred::Example {
     }
 }
 
+/// The codon wheel's specimens are its sixty-four triplets.
+///
+/// A triplet's `--example` id is the codon itself (`AUG`) — the same three
+/// letters the wheel reads — and [`Specimen::id`] answers a `&'static str`, so
+/// the names are written out once, in the wheel's own order (first base
+/// outermost, third fastest). A test below pins the table to `Codon::rna`, so a
+/// typo here cannot point at the wrong triplet.
+static CODON_NAMES: [&str; 64] = [
+    "UUU", "UUC", "UUA", "UUG", "UCU", "UCC", "UCA", "UCG", "UAU", "UAC", "UAA", "UAG",
+    "UGU", "UGC", "UGA", "UGG", "CUU", "CUC", "CUA", "CUG", "CCU", "CCC", "CCA", "CCG",
+    "CAU", "CAC", "CAA", "CAG", "CGU", "CGC", "CGA", "CGG", "AUU", "AUC", "AUA", "AUG",
+    "ACU", "ACC", "ACA", "ACG", "AAU", "AAC", "AAA", "AAG", "AGU", "AGC", "AGA", "AGG",
+    "GUU", "GUC", "GUA", "GUG", "GCU", "GCC", "GCA", "GCG", "GAU", "GAC", "GAA", "GAG",
+    "GGU", "GGC", "GGA", "GGG",
+];
+
+impl Specimen for codon::Codon {
+    fn all() -> &'static [Self] {
+        &codon::Codon::ALL
+    }
+
+    fn id(&self) -> &'static str {
+        CODON_NAMES[self.index()]
+    }
+
+    /// The wheel's specimens are named by the codon and nothing else, so the
+    /// two languages say the same word — the amino acid's name is the caption's
+    /// job (`example: {codon} {name}`).
+    fn zh(&self) -> &'static str {
+        CODON_NAMES[self.index()]
+    }
+
+    fn en(&self) -> &'static str {
+        CODON_NAMES[self.index()]
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -366,6 +403,28 @@ mod tests {
         }
     }
 
+    /// The codon table is the wheel's order and the codon's own spelling.
+    ///
+    /// A slip in the table would make `--example AUG` open some other triplet
+    /// and the caption would still read correctly — the failure would look like
+    /// "clicking the wrong slice", not like a typo.
+    #[test]
+    fn the_codon_ids_are_the_codons_they_name() {
+        assert_eq!(CODON_NAMES.len(), codon::Codon::ALL.len());
+        for entry in codon::Codon::ALL {
+            assert_eq!(
+                CODON_NAMES[entry.index()],
+                entry.rna(),
+                "index {} is named wrongly",
+                entry.index()
+            );
+        }
+        // The first and the thirty-sixth, in the wheel's order: U first, and
+        // AUG where the reading starts.
+        assert_eq!(CODON_NAMES[0], "UUU");
+        assert_eq!(CODON_NAMES[35], "AUG");
+    }
+
     #[test]
     fn every_screen_lists_specimens_that_name_themselves() {
         // Ids are `--example` arguments, so they are unique across the app, not
@@ -373,6 +432,7 @@ mod tests {
         let mut ids = Vec::new();
         every_specimen_names_itself::<&'static blosum::Example>(&mut ids);
         every_specimen_names_itself::<change::CoinExample>(&mut ids);
+        every_specimen_names_itself::<codon::Codon>(&mut ids);
         every_specimen_names_itself::<digest::DigestExample>(&mut ids);
         every_specimen_names_itself::<evalue::Example>(&mut ids);
         every_specimen_names_itself::<&'static fdr::Example>(&mut ids);

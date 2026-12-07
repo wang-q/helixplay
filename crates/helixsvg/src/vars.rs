@@ -331,6 +331,60 @@ fn bind(seg: &Seg, scope: &mut Vars) -> Result<(String, Var), Vec<Diag>> {
         None => (rhs, None),
     };
 
+    // A definition may also be about a run as a whole — its length, one entry
+    // of it, or the same run in another order. Those three never go through the
+    // expression: an expression is one number, and a run is not. The shapes are
+    // fixed (`count( $列 )`, `item( $列, n )`, `sort( $列, 字段 )`) because a
+    // definition is read by a person, not only by the compiler.
+    if let Some((call, args)) = call_head(expr) {
+        let run = match (call, args.as_slice()) {
+            ("count", [one]) => counted(one, scope).map(|len| Ok(Var::Num(len as f64))),
+            ("item", [list, index]) => item_of(list, index, scope),
+            ("sort", [list]) => sorted_run(list, None, scope),
+            ("sort", [list, field]) => sorted_run(list, Some(field), scope),
+            _ => None,
+        };
+        if let Some(run) = run {
+            if repeat.is_some() {
+                return fail(
+                    expr_at,
+                    format!("`{call}( … )` 已经是一列，不再写 ` for`"),
+                );
+            }
+            let value = match run {
+                Ok(value) => value,
+                Err(msg) => return fail(expr_at, msg),
+            };
+            scope.insert(name.to_string(), value.clone());
+            return Ok((name.to_string(), value));
+        }
+        if matches!(call, "count" | "item" | "sort") {
+            return fail(
+                expr_at,
+                format!(
+                    "`{call}` 的写法不对：`count( $列 )` / `item( $列, 0 )` / `sort( $列, 字段 )`"
+                ),
+            );
+        }
+    }
+    // `count( $列 ) + 1` 不走上面那条：括号不在末尾，读不成一次调用。说清楚
+    // 它为什么不行，比让作者在"一串值"里猜要好。
+    if let Some(call) = run_called(expr) {
+        return fail(
+            expr_at,
+            format!(
+                "`{call}` 只能占满右端：`{call}( $列{} )`；要加减，先定一个数再算",
+                if call == "item" {
+                    ", 0"
+                } else if call == "sort" {
+                    ", 字段"
+                } else {
+                    ""
+                }
+            ),
+        );
+    }
+
     let value = match repeat {
         None => Var::Num(f64::from(defined(expr, scope, None, place(seg, expr_at))?)),
         Some((count_src, count_at)) => {
@@ -354,6 +408,133 @@ fn bind(seg: &Seg, scope: &mut Vars) -> Result<(String, Var), Vec<Diag>> {
     };
     scope.insert(name.to_string(), value.clone());
     Ok((name.to_string(), value))
+}
+
+/// `名字( 参数, 参数 )` as a definition's whole right-hand side.
+///
+/// The three run-shaped definitions share this: a name, a bracket, and the
+/// arguments as written. They are not expressions — `calc` never sees them —
+/// because a run is not one number.
+fn call_head(src: &str) -> Option<(&str, Vec<&str>)> {
+    let src = src.trim();
+    let open = src.find('(')?;
+    let call = src[..open].trim();
+    if call.is_empty() || !call.chars().all(|c| c.is_ascii_alphabetic()) {
+        return None;
+    }
+    let inner = src[open + 1..].trim_end().strip_suffix(')')?;
+    let args = inner.split(',').map(str::trim).collect();
+    Some((call, args))
+}
+
+/// Whether the right-hand side *begins* with one of the run-shaped calls.
+///
+/// Used only to report a shape that is close to right: `count( $列 ) + 1` is a
+/// number the file could not write, and "是一串值" is not where the author
+/// went wrong.
+fn run_called(src: &str) -> Option<&'static str> {
+    ["count", "item", "sort"].into_iter().find(|word| {
+        src.trim_start()
+            .strip_prefix(word)
+            .is_some_and(|rest| rest.trim_start().starts_with('('))
+    })
+}
+
+/// A bare `$name` as the whole argument, or `None`.
+fn run_name(src: &str, scope: &Vars) -> Option<usize> {
+    let name = src.trim().strip_prefix('$')?;
+    if name.is_empty() || !name.chars().all(|c| c.is_alphanumeric() || c == '_') {
+        return None;
+    }
+    match scope.get(name) {
+        Some(value) => value.run_len(),
+        None => None,
+    }
+}
+
+/// `count( $列 )`: how many entries the column has.
+///
+/// The length is the column's, so a scene that hands a column over never hands
+/// its length over as well — two copies of one number drift, and a drawing that
+/// drifts draws past its own data (`LESSONS.md` §192).
+fn counted(one: &str, scope: &Vars) -> Option<usize> {
+    run_name(one, scope)
+}
+
+/// `item( $列, n )`: one entry of a run, counting from zero.
+///
+/// A record of a table is the case this exists for: a run of rows can be
+/// sorted by one field and then read back row by row, which is how a chain of
+/// labels that pushes rightward gets its three marks in the order it meets
+/// them.
+fn item_of(list: &str, index: &str, scope: &Vars) -> Option<Result<Var, String>> {
+    let name = list.trim().strip_prefix('$')?;
+    let value = scope.get(name)?;
+    let index: usize = index.trim().parse().ok()?;
+    Some(match value.item(index) {
+        Some(item) => Ok(item),
+        None => Err(format!("`${name}` 没有第 {} 项", index + 1)),
+    })
+}
+
+/// `sort( $列, 字段 )`: the same run, ordered by one field of each entry.
+///
+/// Ascending, and **stable**: two rows whose field ties keep the order the
+/// caller handed them in. A tie broken by nothing is a picture that swaps two
+/// labels between one frame and the next, and the reader sees a flicker rather
+/// than a rule. A run of numbers sorts by itself when the field is left out.
+fn sorted_run(
+    list: &str,
+    field: Option<&str>,
+    scope: &Vars,
+) -> Option<Result<Var, String>> {
+    let name = list.trim().strip_prefix('$')?;
+    let value = scope.get(name)?;
+    Some(match value {
+        Var::Records(rows) => {
+            let Some(field) = field else {
+                return Some(Err(
+                    "`sort( $列 )` 要写按哪一项排：`sort( $列, 字段 )`".to_string()
+                ));
+            };
+            let keys: Result<Vec<f64>, String> = rows
+                .iter()
+                .map(|row| match row.get(field) {
+                    Some(Var::Num(n)) => Ok(*n),
+                    Some(_) => Err(format!("`{field}` 不是数，排不了")),
+                    None => Err(format!("有一条没有 `{field}` 这一项")),
+                })
+                .collect();
+            let ordered = rows.clone();
+            match keys {
+                Ok(keys) => {
+                    // 稳定的：并列的按调用方给的次序，不按 id 或内存。
+                    let mut slots: Vec<usize> = (0..ordered.len()).collect();
+                    slots.sort_by(|a, b| keys[*a].total_cmp(&keys[*b]));
+                    Ok(Var::Records(
+                        slots.into_iter().map(|i| ordered[i].clone()).collect(),
+                    ))
+                }
+                Err(msg) => Err(msg),
+            }
+        }
+        Var::Nums(items) => {
+            let mut ordered = items.clone();
+            ordered.sort_by(f32::total_cmp);
+            Ok(Var::Nums(ordered))
+        }
+        Var::Texts(items) => {
+            let mut ordered = items.clone();
+            ordered.sort();
+            Ok(Var::Texts(ordered))
+        }
+        Var::Words(items) => {
+            let mut ordered = items.clone();
+            ordered.sort();
+            Ok(Var::Words(ordered))
+        }
+        _ => Err("`sort` 要的是一列，不是一个数".to_string()),
+    })
 }
 
 /// The length of the run a `for` names outright, if that is what it names.
@@ -1374,13 +1555,14 @@ pub fn spell(value: f64, digits: usize) -> String {
 
 /// 图上共有几种"印法"，报错时整串说出来。
 ///
-/// 五个名字各有它在等的屏：`p` 是 `fdr` 的二十个 p 值与三处截止线，`sci` 是
+/// 每个名字各有它在等的屏：`p` 是 `fdr` 的二十个 p 值与三处截止线，`sci` 是
 /// `evalue` 的期望次数，`si` 是 `spectrum` 的两个计数，`bases` 是 `evalue` 的
 /// 库大小（Mb / Gb / Tb），`plain` 是 `codon` 氨基酸卡的五项测量值。五种都曾
 /// 写在场景里（`fdr::show_p`、`evalue::scientific`、`spectrum::compact`、
 /// `evalue::size`、`codon::trimmed`）——它们不是内容，是"这个数印成什么样"的
-/// 规则，所以归语言（`docs/LESSONS.md` §179、§181）。
-pub const FORMATS: &str = "p/sci/si/bases/plain/num/signed";
+/// 规则，所以归语言（`docs/LESSONS.md` §179、§181）。`num`、`signed`、`tally`
+/// 是后来补的三种"差额"：量出来的小数、带符号的份额、带符号的计数。
+pub const FORMATS: &str = "p/sci/si/bases/plain/num/signed/tally";
 
 /// 一个数按 `format=` 说的印法写出来。
 ///
@@ -1402,6 +1584,9 @@ pub const FORMATS: &str = "p/sci/si/bases/plain/num/signed";
 /// - `signed`：三位，**符号常在**：`+0.250`、`-0.180`、`+0.000`。`ld` 的 D 与
 ///   它那个上下界用它：那个数"往哪边差"是它的一半意思，三位是份额的写法
 ///   （`decimals=3` 的正数没有加号，负号只在负的时候出现）。
+/// - `tally`：整数，**正号常在**：`+1`、`+0`、`-2`。`lambda` 格子里的分数用它：
+///   那个数是一个计数之差，"偏好哪一边"比差多少更要说，而它没有小数位可留
+///   （`signed` 会把它印成 `+1.000`）。零照 `{:+}` 的规矩印成 `+0`。
 pub fn printed(value: f64, form: &str) -> String {
     match form {
         "p" => {
@@ -1449,6 +1634,17 @@ pub fn printed(value: f64, form: &str) -> String {
             }
             let sign = if value < 0.0 { '-' } else { '+' };
             format!("{sign}{:.3}", value.abs())
+        }
+        "tally" => {
+            if !value.is_finite() {
+                return number(value);
+            }
+            let whole = value.round() as i64;
+            if whole < 0 {
+                format!("{whole}")
+            } else {
+                format!("+{whole}")
+            }
         }
         "sci" => {
             if !value.is_finite() || value <= 0.0 {

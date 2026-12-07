@@ -40,6 +40,7 @@ use crate::layout::{Frame, Steps, Template};
 use crate::loc::{Lang, Phrase};
 use crate::scene::{BuildCtx, Category, Driver, Knob, Meta, Phase, Scene, ViewMarker};
 use crate::scene_figure;
+use crate::scene_reel::{self, Still};
 use crate::scene_script;
 
 /// One picture with no table beside it: the bars own the whole canvas.
@@ -80,13 +81,6 @@ const STOPS: usize = 13;
 /// one definition and not two.
 const TOP_POWER: i32 = 10;
 const FLOOR_POWER: i32 = -12;
-
-/// Where each of the file's three layers sits, back to front: the frame under
-/// the bars, the bars, then the two rules and the marker's label over them.
-///
-/// A rule that judged the bars from behind them would not be a rule, which is
-/// why the drawing is three layers and not one — a mesh carries one depth.
-const DEPTHS: [f32; 3] = [0.2, 0.4, 0.6];
 
 /// Library size at `step` of the dial: 1 Mb, 3 Mb, 10 Mb … 1 Tb.
 fn library_at(step: usize) -> f64 {
@@ -284,13 +278,20 @@ impl Driver for State {
         true
     }
 
+    /// The whole picture, as one still.
+    ///
+    /// There is no replay here, so the reel is one frame long — but it is a reel
+    /// all the same, which is what lets `--stills` write this screen out and a
+    /// rebuild be a recompile rather than a `sync` walking entities. The three
+    /// layers the file names are flattened in source order by `Still::of`, the
+    /// same way `phred`'s two are: within one mesh the marks keep the order the
+    /// file wrote them in.
     fn build(&mut self, ctx: &mut BuildCtx) {
-        scene_figure::draw(
+        let vars = vars(&self.tail, ctx.window, ctx.lang);
+        scene_reel::mount(
             ctx,
-            DIR,
-            &vars(&self.tail, ctx.window, ctx.lang),
+            vec![Still::of(scene_figure::compile(DIR, &vars))],
             ViewMarker::Evalue,
-            &DEPTHS,
         );
     }
 

@@ -161,7 +161,7 @@ impl Model for Frames {
         format!("{}  {}", outcome(trace, index, lang), closing.get(lang))
     }
 
-    fn paint(ctx: &mut BuildCtx, story: &Story<Self>) {
+    fn paint(ctx: &mut BuildCtx, story: &mut Story<Self>) {
         render(ctx, &story.trace, story.plan);
     }
 }

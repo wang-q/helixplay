@@ -70,6 +70,15 @@ no: 否
 # 面板十二行，顺序就是 `stat.rows`；停密码子时除前四行外都印破折号。
 blank: —
 
+# 相位：这一屏只有一个——读表，没有先后。三个阶段名是旁白的三句，
+# 都落在同一个相位里（`stage.phase`）。
+stage.phase: read.plain=read | read.start=read | read.stop=read
+
+# 每一拍说哪句。面板十二行是 `stat.rows`，旁白三选一：普通、起始、终止。
+say.read.plain: stat=stat.rows | nar=nar.plain
+say.read.start: stat=stat.rows | nar=nar.start
+say.read.stop: stat=stat.rows | nar=nar.stop
+
 stat.rows: stat.codon | stat.amino | stat.family | stat.side | stat.count | stat.formula | stat.weight | stat.pi | stat.polarity | stat.volume | stat.composition | stat.essential
 stat.codon: 密码子 {codon}
 stat.amino: 氨基酸 {triplet} · {name}

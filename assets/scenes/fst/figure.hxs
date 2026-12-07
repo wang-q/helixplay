@@ -56,9 +56,12 @@ let row_y = $top_y - ( $i - 1 ) * $row_gap for $loci;
 // 那张账跟着卡片的行数走。读数卡的第一行因此落在玻璃面板下沿以下，数不会透上来。
 let card_head_y = $axis_y;
 let card_y = $( $card_head_y - 44 );
+// 一张面板有几行，是这张面板自己的事：`count( $card )`，不是场景另交的第二个数。
+let card_rows = count( $card );
 let card_bottom = $( $card_y - ( $card_rows - 1 ) * 30 );
 let ledger_y = $( $card_bottom - 22 );
 let ledger_row_y = $( $ledger_y - 34 );
+let ledger_rows = count( $ledger );
 let count_y = $( $ledger_row_y - ( $ledger_rows - 1 ) * 30 - 20 );
 
 // ═══ 图题与两列的名字。

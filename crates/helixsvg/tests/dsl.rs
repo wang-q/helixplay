@@ -394,6 +394,82 @@ fn the_number_of_copies_can_come_from_the_caller() {
     assert_eq!(fig.items.len(), 4);
 }
 
+/// 一列有几项，是这一列自己的事：`count( $列 )`。
+///
+/// 场景交了一列，就不该再交一次它的长度——两处说的同一个数，迟早有一处忘改，
+/// 而图的错误是"画到数据外面去"。
+#[test]
+fn a_count_is_the_length_of_the_run_it_names() {
+    let mut vars = Vars::new();
+    vars.insert("tops".to_string(), Var::Nums(vec![100.0, 70.0, 40.0]));
+    let fig = compile_with(
+        "let n = count( $tops );\nlet row = $( $n * 10 ) for $n;\nrect (0, $row) (10, $( $row + 1 )) fill=gap;",
+        &vars,
+    )
+    .expect("应该编译得过");
+    assert_eq!(fig.items.len(), 3, "三行，与那一列一样长");
+    // 第一个矩形画在 `$n * 10` 上——`count` 是 3，不是 30。
+    let tops: Vec<f32> = fig
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Rect { min, .. } => Some(min.y),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(tops.len(), 3);
+}
+
+/// 一列可以按其中一项重排，再一条条取回来——标签"由左到右"就是这件事。
+#[test]
+fn a_run_sorts_by_a_field_and_reads_back_row_by_row() {
+    let mut vars = Vars::new();
+    let row = |at: f64, name: &str| {
+        let mut record = helixsvg::Record::new();
+        record.insert("at".to_string(), Var::Num(at));
+        record.insert("name".to_string(), Var::Text(name.to_string()));
+        record
+    };
+    vars.insert(
+        "rows".to_string(),
+        Var::Records(vec![row(2.0, "c"), row(1.0, "a"), row(1.0, "b")]),
+    );
+    let fig = compile_with(
+        "let ordered = sort( $rows, at );\n\
+         let first = item( $ordered, 0 );\n\
+         let second = item( $ordered, 1 );\n\
+         let third = item( $ordered, 2 );\n\
+         text (0, 0) $first:name;\n\
+         text (0, 10) $second:name;\n\
+         text (0, 20) $third:name;",
+        &vars,
+    )
+    .expect("应该编译得过");
+    let names: Vec<&str> = fig
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Text { text, .. } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    // 并列的两条保持调用方给的次序（`a` 在 `b` 前）：排序是稳定的。
+    assert_eq!(names, vec!["a", "b", "c"]);
+}
+
+/// `count` 只认整条右端是一列的名字；算式不收，也不会悄悄吞掉别的写法。
+#[test]
+fn a_count_of_an_expression_is_refused() {
+    let mut vars = Vars::new();
+    vars.insert("tops".to_string(), Var::Nums(vec![100.0, 70.0, 40.0]));
+    let diags = compile_with("let n = count( $tops ) + 1;\ntext (0, 0) $n;", &vars)
+        .expect_err("`+ 1` 不是一列的长度");
+    assert!(
+        diags.iter().any(|d| d.to_string().contains("count")),
+        "诊断要点名 `count`：{diags:?}"
+    );
+}
+
 /// 份数也可以直接写成一摞值：一列有几个，就复制几份。
 ///
 /// 文件里已经有这一列时，再让场景另交一个「几项」是同一个数说两遍；`for` 收一摞
@@ -642,6 +718,27 @@ fn a_diff_keeps_its_sign() {
         })
         .collect();
     assert_eq!(printed, vec!["+0.250", "-0.180", "+0.000", "+0.643"]);
+}
+
+/// 一个计数之差：整数、正号常在，零也带号——`lambda` 格子里的分数。
+///
+/// 与 `signed` 分开是因为它们不是同一类数：份额要三位小数（`+0.250`），
+/// 计数没有小数位可留，`signed` 会把 `+1` 印成 `+1.000`。
+#[test]
+fn a_tally_keeps_its_sign_and_no_places() {
+    let fig = ok("text (0, 0) 1 format=tally;\n\
+         text (0, 10) -2 format=tally;\n\
+         text (0, 20) 0 format=tally;\n\
+         text (0, 30) 2.4 format=tally;");
+    let printed: Vec<&str> = fig
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Text { text, .. } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(printed, vec!["+1", "-2", "+0", "+2"]);
 }
 
 /// 表盘读数与数量读数要的是两件事：一个说"就印两位"，一个说"最多两位"。

@@ -55,17 +55,13 @@
 //! embedded font does not have is skipped silently when the text is drawn, so a
 //! label added here without rerunning that script shows up as gaps.
 
-use bevy::mesh::Mesh2d;
-use bevy::prelude::*;
-use bevy::sprite_render::{AlphaMode2d, ColorMaterial, MeshMaterial2d};
-use helixsvg::{Figure, Item, Record, Var, Vars};
+use bevy::prelude::Color;
+use helixsvg::{Figure, Record, Var, Vars};
 
 use crate::copy;
 use crate::ink;
 use crate::layout::Frame;
 use crate::loc::Lang;
-use crate::scene::{BuildCtx, ViewMarker};
-use crate::textgfx::Run;
 use crate::theme;
 
 /// The page's numbers, under the names a figure lays itself out with.
@@ -140,9 +136,8 @@ pub fn text(vars: &mut Vars, name: &str, value: &str) {
 /// to none without this function knowing either.
 pub fn panel(vars: &mut Vars, dir: &str, name: &str, lang: Lang) {
     let rows = copy::rows(dir, &format!("{name}.rows"));
-    // The file repeats a statement once per entry it is handed, so the count the
-    // drawing reads is the file's own list, never a number the scene keeps.
-    vars.insert(format!("{name}_rows"), Var::Num(rows.len() as f64));
+    // The row count is the list's, not a second name: the figure says
+    // `count( $card )` and reads the length off the column it was handed.
     let records: Vec<Record> = rows
         .iter()
         .map(|row| {
@@ -187,18 +182,6 @@ fn ink_of(ink: copy::Ink) -> Color {
         copy::Ink::Text => theme::TEXT,
         copy::Ink::Accent => theme::ACCENT,
     }
-}
-
-/// Which layer of which scene's figure an entity is.
-///
-/// Spawned with every mesh [`draw`] makes, so [`rebind`] can find them again
-/// without the scene holding on to handles.
-#[derive(Component, Clone, Copy, Debug)]
-pub struct FigurePart {
-    /// Directory under `assets/scenes/`.
-    pub dir: &'static str,
-    /// Layer number, as the file spells it.
-    pub layer: usize,
 }
 
 /// One scene whose figure lives under `assets/scenes/`.
@@ -293,149 +276,6 @@ pub fn compile(dir: &str, vars: &Vars) -> Figure {
     }
 }
 
-/// Draws the figure of `dir`, one mesh per layer, plus its text.
-///
-/// `depths` is read one entry per layer the file names; a file with no `layer`
-/// statement is one mesh at `depths[0]`. Too few depths is a mistake in the
-/// build, not a state the screen can show, and it panics the same way a figure
-/// that does not compile does.
-///
-/// Returns the compiled figure so the caller can line live marks up with it:
-/// `figure.names` holds every `point` the file named, which is how a scene puts
-/// a moving marker on a joint the drawing owns.
-///
-/// The text goes through [`Run`] rather than into the mesh — glyphs come from
-/// the text pipeline, and carrying a rasteriser into `ink` would be a much
-/// larger thing than a figure needs. Text sits at the depth `Run` always uses.
-pub fn draw(
-    ctx: &mut BuildCtx,
-    dir: &str,
-    vars: &Vars,
-    marker: ViewMarker,
-    depths: &[f32],
-) -> Figure {
-    let figure = compile(dir, vars);
-    // A figure's colours carry their own alpha — a grid hairline is a colour at
-    // 18%, not a darker colour — so the material has to blend. The default
-    // `from_color(WHITE)` is opaque and drops every alpha channel to one, which
-    // turned the plot's ladder into eight solid lines.
-    let material = ctx.materials.add(ColorMaterial {
-        color: Color::WHITE,
-        alpha_mode: AlphaMode2d::Blend,
-        ..default()
-    });
-    let layers = figure.layers();
-    for (layer, items) in layers.iter().enumerate() {
-        let Some(z) = depths.get(layer).copied() else {
-            panic!(
-                "{} 有 {} 层，但只给了 {} 个深度",
-                path(dir),
-                layers.len(),
-                depths.len()
-            );
-        };
-        let built = ink::mesh_of(items);
-        // A layer can hold nothing but words — a screen whose drawing is all
-        // labels. Spawning a mesh for it is an empty asset, which the renderer
-        // warns about on every load, so the layer keeps its depth but not a
-        // handle.
-        if built.count_vertices() == 0 {
-            continue;
-        }
-        let geometry = ctx.meshes.add(built);
-        ctx.commands.spawn((
-            Mesh2d(geometry),
-            MeshMaterial2d(material.clone()),
-            Transform::from_xyz(0.0, 0.0, z),
-            marker,
-            FigurePart {
-                dir: source_dir(dir),
-                layer,
-            },
-        ));
-    }
-    for item in texts(&figure) {
-        if let Item::Text {
-            pos,
-            anchor,
-            text,
-            size,
-            color,
-            face,
-            rotate,
-        } = item
-        {
-            Run::new(text, ink::face(*face), *size, ink::paint(*color))
-                .turned(*rotate)
-                .draw(ctx, Vec2::new(pos.x, pos.y), *anchor, marker);
-        }
-    }
-    figure
-}
-
-/// Every `text` item of `figure`, in the order it was compiled.
-fn texts(figure: &Figure) -> impl Iterator<Item = &Item> {
-    figure
-        .items
-        .iter()
-        .filter(|item| matches!(item, Item::Text { .. }))
-}
-
-/// Recompiles `dir` against `vars` and overwrites the meshes [`draw`] made.
-///
-/// Called from a scene's `sync` when the numbers behind the picture move. The
-/// words are [`reletter`]'s job: a file whose labels change is compiled once
-/// here and handed to both.
-pub fn rebind(
-    meshes: &mut Assets<Mesh>,
-    parts: &mut Query<(&FigurePart, &mut Mesh2d)>,
-    dir: &str,
-    vars: &Vars,
-) -> Figure {
-    let fresh = compile(dir, vars);
-    let layers = fresh.layers();
-    // Bevy does not promise query order, so each entity asks for its own layer
-    // by the number the file gave. A layer with no geometry has no entity at
-    // all (`draw` skipped it), which is why this is a lookup and not a zip.
-    for (part, mut mesh) in parts.iter_mut().filter(|(part, _)| part.dir == dir) {
-        let Some(items) = layers.get(part.layer) else {
-            continue;
-        };
-        let built = ink::mesh_of(items);
-        if built.count_vertices() == 0 {
-            continue;
-        }
-        ink::repaint_built(meshes, &mut mesh.0, built);
-    }
-    fresh
-}
-
-/// A number for "the run behind this drawing", for deciding when to rebuild it.
-///
-/// A scene hands over the few numbers it would otherwise compare one by one —
-/// the score, the bins, the layout — and gets back something it can keep in a
-/// `Local` between frames. Not a hash of the `Vars`: building those allocates
-/// once per mark. FNV-1a, because a collision here costs one stale frame.
-pub fn fingerprint(values: impl IntoIterator<Item = u64>) -> u64 {
-    let mut h = 0xcbf2_9ce4_8422_2325u64;
-    for value in values {
-        h = (h ^ value).wrapping_mul(0x0100_0000_01b3);
-    }
-    h
-}
-
-/// The registration of `dir`, which is also its directory name.
-///
-/// A `&'static str` for [`FigurePart`]: the table is static, so a scene's
-/// directory outlives every entity on screen.
-fn source_dir(dir: &str) -> &'static str {
-    SOURCES
-        .iter()
-        .find(|source| source.dir == dir)
-        .map(|source| source.dir)
-        .unwrap_or_else(|| panic!("没有 {} 这张图", path(dir)))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -445,13 +285,5 @@ mod tests {
         assert!(source("no-such-scene").is_none());
         assert!(source("evalue").is_some());
         assert!(source("spectrum").is_some());
-    }
-
-    #[test]
-    fn a_fingerprint_notices_one_changed_number() {
-        assert_eq!(fingerprint([1, 2, 3]), fingerprint([1, 2, 3]));
-        assert_ne!(fingerprint([1, 2, 3]), fingerprint([1, 2, 4]));
-        // Order counts: two runs of the same numbers are different pictures.
-        assert_ne!(fingerprint([1, 2]), fingerprint([2, 1]));
     }
 }

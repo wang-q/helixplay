@@ -63,7 +63,7 @@ text ($heading_x, $head) $copy:heading size=$( $text * 1.15 ) anchor=w valign=mi
 // 位置由格号推：`col` 决定往右多少，`row` 决定往下多少，两头的 2 是格与格之间
 // 的缝。
 rect ($( $grid_left + $cells:col * $cell_side + 2 ), $( $grid_top - ( $cells:row + 1 ) * $cell_side + 2 )) ($( $grid_left + ( $cells:col + 1 ) * $cell_side - 2 ), $( $grid_top - $cells:row * $cell_side - 2 )) fill=$cells:fill;
-text ($( $grid_left + ( $cells:col + 0.5 ) * $cell_side ), $( $grid_top - ( $cells:row + 0.5 ) * $cell_side )) $cells:score size=$( $text * 1.1 ) mono anchor=c valign=middle color=$cells:ink;
+text ($( $grid_left + ( $cells:col + 0.5 ) * $cell_side ), $( $grid_top - ( $cells:row + 0.5 ) * $cell_side )) $cells:score format=tally size=$( $text * 1.1 ) mono anchor=c valign=middle color=$cells:ink;
 
 // 四个字母：一列在网格上面，一列在网格左边。同一个字母两处，两处都等宽。
 let letter_x = $( $grid_left + ( $i - 0.5 ) * $cell_side ) for $letters;

@@ -362,7 +362,7 @@ impl Model for Blosum {
         }
     }
 
-    fn paint(ctx: &mut BuildCtx, story: &Story<Self>) {
+    fn paint(ctx: &mut BuildCtx, story: &mut Story<Self>) {
         draw(ctx, story);
     }
 }

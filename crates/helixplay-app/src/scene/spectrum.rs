@@ -23,7 +23,7 @@
 
 use bevy::prelude::*;
 use helixplay_core::spectrum::{EXAMPLES, Guess, HAPLOID, Spectrum};
-use helixsvg::{Var, Vars};
+use helixsvg::{Record, Var, Vars};
 
 use crate::cli::Options;
 use crate::copy;
@@ -31,6 +31,7 @@ use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Phrase};
 use crate::scene::{BuildCtx, Category, Driver, Knob, Meta, Phase, Scene, ViewMarker};
 use crate::scene_figure;
+use crate::scene_reel::{self, Still};
 
 /// A histogram that fills the canvas, with its closing sentence on the frame.
 const PAGE: Template = Template::Figure;
@@ -69,13 +70,6 @@ const ERROR_LABEL: Phrase = Phrase::asset(DIR, "error");
 
 /// Bar knob: the fraction of the genome in repeats.
 const REPEAT_LABEL: Phrase = Phrase::asset(DIR, "repeat");
-
-/// The two depths of the drawing: the frame under the bars, the bars over it.
-///
-/// A mesh carries one depth, which is why the file names two layers: a grid line
-/// that sat over a bar would be a line drawn on the reading instead of under it.
-const CHASSIS_Z: f32 = 0.2;
-const BAR_Z: f32 = 0.4;
 
 /// The three dials the reader can drag, as `(low, high)` pairs.
 ///
@@ -403,14 +397,16 @@ impl Driver for State {
     /// is spawned per frame either — a dial turn bumps `revision`, the shell
     /// rebuilds, and this runs again from scratch (the screen has no replay, so
     /// there is no `sync`: tick `t` cannot inherit anything from `t - 1`).
+    ///
+    /// The reel is one frame long, and that is the point: the same `mount` every
+    /// scripted screen uses means `--stills` can write this screen out, and a
+    /// test can look at the picture without a window.
     fn build(&mut self, ctx: &mut BuildCtx) {
-        // The frame and every word on it are `assets/scenes/spectrum/figure.hxs`.
-        scene_figure::draw(
+        let vars = vars(self, &Frame::of(ctx.window, PAGE), ctx.lang);
+        scene_reel::mount(
             ctx,
-            DIR,
-            &vars(self, &Frame::of(ctx.window, PAGE), ctx.lang),
+            vec![Still::of(scene_figure::compile(DIR, &vars))],
             ViewMarker::Spectrum,
-            &[CHASSIS_Z, BAR_Z],
         );
     }
 
@@ -434,14 +430,15 @@ fn plot_case(reading: Reading, repeats: bool) -> &'static str {
 
 /// The six flags over the plot: three depths, three estimates.
 ///
-/// Each is a count on the axis, the word that names it, and the ink it is drawn
-/// in — and `None` for the word means nothing stands at that count, which is the
-/// double-depth mark on a genome with no repeats. They are handed **sorted by
-/// count**, because the figure pushes a row rightward one label at a time (two
-/// neighbours can sit closer than a word is wide) and that chain only moves
-/// forward: the labels have to arrive in the order the reader meets them.
-/// Sorting is also what lets the tallest column and the peak change places as
-/// the dials turn.
+/// Each is a count on the axis, the word that names it, the ink it is drawn in,
+/// and whether it stands at all — `None` for the word means nothing marks that
+/// count, which is the double-depth flag on a genome with no repeats. They are
+/// handed as **two columns of records, in the order the table lists them**: the
+/// figure sorts them by the column each one falls in (`sort( $marks, col )`) and
+/// reads them back one at a time, because the labels push rightward and that
+/// chain only moves forward. Sorting in the file is what lets the tallest column
+/// and the peak change places as the dials turn — the figure sees the order, so
+/// the scene no longer has to decide it (`LESSONS.md` §192).
 fn flags(trace: &Spectrum, reading: Reading, lang: Lang, vars: &mut Vars) {
     let first = match reading {
         // Halving needs a second copy to halve against: one copy marks the
@@ -454,34 +451,40 @@ fn flags(trace: &Spectrum, reading: Reading, lang: Lang, vars: &mut Vars) {
     } else {
         None
     };
+    // A mark that is not on this picture keeps its place in the table and is
+    // drawn at no opacity: the language has no condition, so "not drawn" is a
+    // number the data sends (`alpha`).
+    let absent = if double.is_some() { 0.78 } else { 0.0 };
     let marks = [
-        first,
-        (trace.peak() as f32, Some("full"), "warm"),
-        (trace.double_depth() as f32, double, "accent"),
+        (first.0, first.1, first.2, 0.78),
+        (trace.peak() as f32, Some("full"), "warm", 0.78),
+        (trace.double_depth() as f32, double, "accent", absent),
     ];
     let guesses = [
-        (trace.mean() as f32, Some("mean"), "miss"),
-        (trace.tallest() as f32, Some("tallest"), "miss"),
-        (trace.peak() as f32, Some("peak"), "accent"),
+        (trace.mean() as f32, Some("mean"), "miss", 0.78),
+        (trace.tallest() as f32, Some("tallest"), "miss", 0.78),
+        (trace.peak() as f32, Some("peak"), "accent", 0.78),
     ];
-    for (family, list) in [("mark", marks), ("guess", guesses)] {
-        let mut list = list.to_vec();
-        // 按它落在第几列排，不是按那个小数：位置是 `round(count)` 算出来的，
-        // 四条 read 各说一个碱基时平均与峰位会落进同一列，那时保持表里的次序
-        // （平均在前），两条标签于是按原来的次序先左后右推。
-        list.sort_by(|a, b| a.0.round().total_cmp(&b.0.round()));
-        for (index, (count, key, ink)) in list.iter().enumerate() {
-            let slot = index + 1;
-            scene_figure::num(vars, &format!("{family}_{slot}"), f64::from(*count));
-            let label = match key {
-                Some(key) => copy::say(DIR, key, lang, vars),
-                // The word is left out and the mark is drawn at zero opacity,
-                // because the language has no "do not draw this one".
-                None => String::new(),
-            };
-            scene_figure::text(vars, &format!("{family}_{slot}_label"), &label);
-            vars.insert(format!("{family}_{slot}_ink"), Var::Word((*ink).to_owned()));
+    for (family, list) in [("marks", marks), ("guesses", guesses)] {
+        let mut records = Vec::new();
+        for (count, key, ink, alpha) in list {
+            let mut record = Record::new();
+            record.insert("at".to_owned(), Var::Num(f64::from(count)));
+            // 排的是它落在第几列，不是那个小数：位置本来就由 `round` 算出来，
+            // 并列的两条因此保持表里的次序（平均在前），与旧的排序一致。
+            record.insert("col".to_owned(), Var::Num(f64::from(count.round())));
+            record.insert(
+                "label".to_owned(),
+                Var::Text(match key {
+                    Some(key) => copy::say(DIR, key, lang, vars),
+                    None => String::new(),
+                }),
+            );
+            record.insert("ink".to_owned(), Var::Word(ink.to_owned()));
+            record.insert("alpha".to_owned(), Var::Num(alpha));
+            records.push(record);
         }
+        vars.insert(family.to_owned(), Var::Records(records));
     }
 }
 
@@ -517,7 +520,6 @@ fn facts(state: &State, lang: Lang, vars: &mut Vars) {
     scene_figure::num(vars, "tallest", tallest as f64);
     scene_figure::num(vars, "ticks", (columns / 10) as f64);
     flags(trace, state.reading, lang, vars);
-    scene_figure::num(vars, "mark_3_alpha", if repeats { 0.78 } else { 0.0 });
 
     // 一列一根柱：交这一列的计数就是全部，柱高是它的对数（图算），在不在
     // 钟里是 `$i` 与峰位两个倍数比一下（也是图算，§182）。
@@ -987,13 +989,13 @@ mod tests {
         assert!(!state.trace.has_double_depth());
         let quiet = bag(&state, Lang::Zh);
         assert_eq!(alpha(&quiet), 0.0);
-        assert!(label(&quiet, "mark_3_label").is_empty());
+        assert!(label(&quiet).is_empty());
         // Dialled in: the same third flag is drawn and named.
         state.slide(2, 1.0);
         assert!(state.trace.has_double_depth());
         let loud = bag(&state, Lang::Zh);
         assert!(alpha(&loud) > 0.5, "{}", alpha(&loud));
-        assert_eq!(label(&loud, "mark_3_label"), "双深");
+        assert_eq!(label(&loud), "双深");
     }
 
     /// `--param` is how a screenshot reproduces a dragged dial.
@@ -1007,19 +1009,39 @@ mod tests {
         assert!(!state.set_param("nonsense", 1.0));
     }
 
-    /// The third flag's opacity, as the file reads it.
-    fn alpha(vars: &Vars) -> f64 {
-        match vars.get("mark_3_alpha") {
-            Some(Var::Num(value)) => *value,
-            other => panic!("mark_3_alpha should be a number, got {other:?}"),
+    /// One field of the third mark, read the way the file reads it: the marks
+    /// sorted by the column each one falls on, then the third row of that run
+    /// (`sort( $marks, col )` and `item( …, 2 )`).
+    fn third_mark(vars: &Vars, field: &str) -> Var {
+        let mut rows = match vars.get("marks") {
+            Some(Var::Records(rows)) => rows.clone(),
+            other => panic!("marks should be a run of records, got {other:?}"),
+        };
+        // The sort is stable, so two marks on one column keep the bag's order.
+        rows.sort_by(|a, b| match (a.get("col"), b.get("col")) {
+            (Some(Var::Num(one)), Some(Var::Num(two))) => one.total_cmp(two),
+            _ => panic!("every mark names its column"),
+        });
+        let row = rows.get(2).expect("three marks");
+        match row.get(field) {
+            Some(value) => value.clone(),
+            None => panic!("a mark has no {field}"),
         }
     }
 
-    /// One label in the bag, as the file reads it.
-    fn label(vars: &Vars, name: &str) -> String {
-        match vars.get(name) {
-            Some(Var::Text(text)) => text.clone(),
-            other => panic!("{name} should be a line, got {other:?}"),
+    /// The third flag's opacity, as the file reads it.
+    fn alpha(vars: &Vars) -> f64 {
+        match third_mark(vars, "alpha") {
+            Var::Num(value) => value,
+            other => panic!("a mark's alpha should be a number, got {other:?}"),
+        }
+    }
+
+    /// The third flag's label, as the file reads it.
+    fn label(vars: &Vars) -> String {
+        match third_mark(vars, "label") {
+            Var::Text(text) => text,
+            other => panic!("a mark's label should be a line, got {other:?}"),
         }
     }
 }

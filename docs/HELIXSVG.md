@@ -189,9 +189,10 @@ text ($page_left, $row_y) $loci:name decimals=0 pad=2 prefix="L" size=$small mon
 | `prefix=` | 数前面那一截：`"+"`、行号的 `"L"` |
 | `format=` | **这个数属于哪一类量**：`p`（p 值）、`sci`（期望次数）、`si`（计数）、`bases`（碱基数）、`plain`（卡片上的测量值）。它自己定小数位，所以与 `decimals=` 同写是错 |
 
-`format=` 与前三者不同：它不收"几位"，收"什么量"。七种印法原来各写在场景里一遍
-（`fdr::show_p`、`evalue::scientific`、`spectrum::compact`、`evalue::size`、`codon::trimmed`），
-同一条规则在图与文案里各有一个出口就会漂，所以归语言（`LESSONS.md` §179、§181）：
+`format=` 与前三者不同：它不收"几位"，收"什么量"。九种印法原来各写在场景里一遍
+（`fdr::show_p`、`evalue::scientific`、`spectrum::compact`、`evalue::size`、`codon::trimmed`、
+`lambda` 格子的 `format!("{:+}")`），
+同一条规则在图与文案里各有一个出口就会漂，所以归语言（`LESSONS.md` §179、§181、§192）：
 
 | 印法 | 写法 | 例子 |
 | --- | --- | --- |
@@ -202,6 +203,7 @@ text ($page_left, $row_y) $loci:name decimals=0 pad=2 prefix="L" size=$small mon
 | `plain` | 两位去尾零，整数不带点 | `6`、`32.5`、`0.2` |
 | `num` | 四位去尾零，整数不带点 —— 量出来的小数（加权相加的和、期望分数） | `0.0625`、`-0.5`、`-1`、`0` |
 | `signed` | 三位，符号常在 —— 差额（D 与它的上下界） | `+0.250`、`-0.180`、`+0.000` |
+| `tally` | 整数，符号常在，零也带正号 —— 点数（记分表上一格得几分） | `+1`、`-2`、`+0` |
 
 **这三个键在值是字的时候也照样消费掉**，只是不起作用：同一行在这个样例里是数、在下个样例
 里是空串（那个位点还没数到），写这一句的人不该为两种情形写两条语句。字与数都写是错；
@@ -473,7 +475,8 @@ rect ($bar1_x, $row_y) ($( $bar1_x + $bar_w ), $row_y) fill=track;
 `from=` 里印出来的仍是短数。见 `docs/LESSONS.md` §175。
 
 函数只有这一张表。没有 `tan`、没有 `asin`/`acos`、没有 `hypot`：图里还没有一句话需要
-它们，多一个名字就是一份没人读的名单；真要用时先找到那句要说的话，再加。
+它们，多一个名字就是一份没人读的名单；真要用时先找到那句要说的话，再加。表里没有排序——
+`sort( $列, 字段 )` 不是函数，它问的是整列（§2.10.1）。
 
 **只有数，没有别的。** 比较也产出数（0 与 1，§2.9.3），所以这门语言至今没有布尔类型：
 一个式子在解析前折成一个字面量，IR 里只有这个数，SVG 里也只有它。没有"画不画"，没有
@@ -650,6 +653,39 @@ text ($gap_x, $axis_y) $copy:head_gap size=$small anchor=e ...;
 那几句仍以模板进槽（`$strip`、`$card_head`），但**挑哪一句也不必在 Rust 里**：文案文件的
 `say.<阶段>` 一行点名这一拍的五句话（`copy::fields`），场景按名字取、只负责判断这一拍是
 哪个阶段。
+
+### 2.10.1 一列自己的长度、第几项、次序
+
+一列交进图里，图常常要问它三件事：**有几项**、**第几项**、**按某一项排过之后第几项**。
+这三件都不是算式（它们问的是整列，不是某一个数），所以各有一个说法，写法就是名字加括号：
+
+```text
+// assets/scenes/fst/figure.hxs
+let card_rows = count( $card );          // 这张读数卡有几行
+let card_bottom = $( $card_y - ( $card_rows - 1 ) * 30 );
+```
+
+```text
+// assets/scenes/spectrum/figure.hxs
+let marks_by_col = sort( $marks, col );  // 按"落在第几列"排，并列的保持交进来的次序
+let mark_1 = item( $marks_by_col, 0 );   // 排出那一列的第 1 项，字段随取随用
+text ($mark_x1, $label_row) $mark_1:label size=12.5 color=$mark_1:ink;
+```
+
+- `count( $列 )` 交一个数：`Nums` / `Points` / `Texts` / `Words` / `Records` 都是它的项数。
+  参数只能是**一个名字**——"`$a + 1` 的长度"不是一句话能说清的规则，报错。
+- `item( $列, n )` 交那一项本身（数、文字、词、点、记录都可），`n` 从 `0` 起，越界报错。
+  取到记录后照旧 `$名字:字段`。
+- `sort( $列, 字段 )` 交**排好的同一列**：升序，**稳定**——并列的保持调用方给的次序，
+  不按 id、不按内存。两行在各帧之间无理由互换，读者看到的是闪，不是规则。数列可以省掉
+  字段（`sort( $depths )`），记录列必须写。
+- 三者都**占满右端**：`count( $card ) + 1` 报错（那不是"一列的说法"，是算式里混了个名字），
+  外面要加就自己再 `let` 一个数。
+- 它们**已经是一列/一个值**，所以不带 `for`：`count( $card ) for $rows` 报错。
+
+**这三件写进图里的理由，与 §2.10 记录的理由是同一条**：行数、次序是这一列数据的事，不是
+场景的第二份账。`fst` 原来由场景交 `$card_rows`，那是把"这张卡有几行"数在代码里；`spectrum`
+原来由场景排好三列再分别绑成 `mark_1..3`，那是把"按落点从左到右"这条规则写在 Rust 里。
 
 ### 2.11 图层：一份文件，几摞东西
 
@@ -879,18 +915,20 @@ assets/scenes/linkage/figure.hxs    // 整屏：染色体与三处位点、两�
 十一行都在各自的 `assets/scenes/<场景>/` 里；场景的代码在 `src/scene/<场景>.rs`，
 不搬位置（见 `ARCHITECTURE.md` §4 末"一屏的东西放哪儿"）。
 
-- 场景在 `build` 里调 `scene_figure::draw(ctx, "evalue", &vars, marker, &depths)`，拿回编译
-  好的 `Figure`：`figure.names` 里是文件用 `point name=` 定下的地标。
-- **一层一张 mesh**，`depths` 一层给一个：`evalue` 是 `[0.2, 0.4, 0.6]`（框在柱下、规则在
-  柱上），`spectrum` 是 `[0.2, 0.4]`，`phred` 是 `[0.2, 0.4]`（轨道与细线在格与条之下）。文件说"哪些笔画是一伙的"（§2.11），深度是场景的，
-  因为谁压在谁上面取决于这一屏还有什么。
+- 场景在 `build` 里把图交给胶片：`scene_reel::mount(ctx, vec![Still::of(scene_figure::compile(…))],
+  marker)`（`paint` 里逐拍一遍，见 `scene_story.rs`）。旧的 `scene_figure::draw` 会返
+  `Figure` 与 `figure.names` 里的地标，那套已随十一屏搬完删除（`LESSONS.md` §192）。
+- **一层一张 mesh**（只在还没有胶片的屏上）：`depths` 一层给一个——现在十一屏都走胶片，
+  `Still::of` 把整张图摊成一层，`layer n` 于是**退化为源序**：文件里写在前面的先画。
+  判据不再是"层号保住"，而是"绘制顺序保住"，所以搬一屏时要看一眼旧 `depths` 与文件源序
+  是否同向（`evalue` 的 `[0.2, 0.4, 0.6]`、`spectrum` 的 `[0.2, 0.4]` 都同向，§192）。
 - **数据走序列**（§2.10）：柱是 `rect … fill=$bars:fill;` 一条语句，场景给一列记录（每根
   柱的原始数与颜色；到多高是图里的 `log10`）。柱子跟着旋钮变，不是"因为会变所以写进 Rust"：
-  有逐拍状态的屏在 `sync` 里按指纹 `scene_figure::rebind`（`ink::repaint_of`），**没有逐拍
-  状态的屏连这一步都不需要**——`revision` 一变外壳就整个重建、`build` 把文件重编一遍
-  （`evalue`、`spectrum`）。
-- **整张图每拍重编也行**：`fst` 把 `0..timeline_len` 每拍编译一次交给 `scene_reel`（`Still::of`），
-  播放只是取第 t 张。没有实体要挪、没有槽位要记，第 t 拍因此不会继承第 t − 1 拍的任何东西。
+  旋钮一动 `revision` 加一、外壳重建、`build` 把整条胶片重算一遍（`evalue`、`spectrum`）；
+  **没有逐拍状态的屏连这一步都不需要**——它们连 `sync` 都没有。
+- **整张图每拍重编**：`fst` / `dnds` / `linkage` 把 `0..timeline_len` 每拍编译一次交给
+  `scene_reel`（`Still::of`），播放只是取第 t 张。没有实体要挪、没有槽位要记，第 t 拍因此
+  不会继承第 t − 1 拍的任何东西。
   代价是每拍的图元要一样多（`Still` 按顺序摆），所以会长的列表仍要换成"零项 = 这条语句
   不存在"的写法（§2.10）。
 - **版面也可以在图里**：`scene_figure::page` 把页的十二个数交给文件（§2.9.1），文件用
@@ -899,8 +937,9 @@ assets/scenes/linkage/figure.hxs    // 整屏：染色体与三处位点、两�
   文件说画在哪"（§2.9），两种都可以，区别是谁承担那几行算术。
 - **图算不了的不多了。** 算术里有 `ln` / `log10` / `exp`（§2.9.1），所以"这根柱到多高"、
   "这个 p 落在轴的哪儿"都是文件自己的 `log10`；场景只交原始数与轴的两端 `$log_min` /
-  `$log_span`（`LESSONS.md` §180）。**排序**仍留在场景：语言没有比较，而一屏的行序是数据
-  的事。**字体不在这张单子上**：`helixsvg` 就是带 `metrics.tsv` 的 crate，`$ui_ascent` /
+  `$log_span`（`LESSONS.md` §180）。**排序**也进了语言（`sort( $列, 字段 )`，§2.10.1）：
+  它要的不是比较，是"按这一项排"——并列的稳定次序由语言给，场景不必再自己排一遍再绑成
+  `mark_1..3`。**字体不在这张单子上**：`helixsvg` 就是带 `metrics.tsv` 的 crate，`$ui_ascent` /
   `$ui_half` / `$mono_half` / `$mono_advance` 在每份图里都绑好（§2.12），场景一个字体数
   都不用交。
 - 变量由场景从布局算（§2.9）。文件里读到的不是魔法常数，而是 `$base`、`$gy`、`$bar_a`

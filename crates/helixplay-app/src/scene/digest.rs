@@ -223,7 +223,7 @@ impl Model for Digest {
         }
     }
 
-    fn paint(ctx: &mut BuildCtx, story: &Story<Self>) {
+    fn paint(ctx: &mut BuildCtx, story: &mut Story<Self>) {
         render(ctx, &story.trace, story.plan);
     }
 }

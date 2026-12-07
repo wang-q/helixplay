@@ -40,7 +40,7 @@
 //! still just forwarding. What moved is the *shape* they all share.
 
 use bevy::prelude::*;
-use helixsvg::{Var, Vars};
+use helixsvg::{Figure, Var, Vars};
 
 use crate::cli::Options;
 use crate::copy;
@@ -49,7 +49,7 @@ use crate::loc::Lang;
 use crate::scene_figure;
 use crate::scene_reel::{self, Still};
 
-use crate::scene::{BuildCtx, Driver, Phase, Scene, ViewMarker};
+use crate::scene::{BuildCtx, Driver, Knob, Phase, Scene, ViewMarker};
 use crate::scene_specimen::Specimen;
 
 /// What one scene has to say for itself.
@@ -219,6 +219,64 @@ pub trait Model: Sized + 'static {
         copy::say(dir, key, lang, &vars)
     }
 
+    /// The specimen's name under the title, when it is a sentence rather than a
+    /// word.
+    ///
+    /// [`Model::name`] answers with a `&'static str`, which is what a field or a
+    /// copy line without holes can give. A screen whose caption has a hole in it
+    /// (`codon` prints `AUG Met`) fills it here, out of the same bag its figure
+    /// reads; the default is the word.
+    fn example_name(story: &Story<Self>, lang: Lang) -> String {
+        Self::name(story.example(), lang).to_owned()
+    }
+
+    /// Buttons this screen puts in the transport bar, in order.
+    ///
+    /// Read off the story rather than the plan because a bar is about what the
+    /// screen can *do*: `codon`'s one button says which drawing the card carries,
+    /// and that is state, not geometry. The defaults are the ones a screen with
+    /// nothing to adjust keeps, which is most of them.
+    fn knobs(_story: &Story<Self>, _lang: Lang) -> Vec<Knob> {
+        Vec::new()
+    }
+
+    /// Presses the knob at `index`.
+    fn turn(_story: &mut Story<Self>, _index: usize) {}
+
+    /// Drags the range dial at `index` to `amount` (0 left, 1 right).
+    fn slide(_story: &mut Story<Self>, _index: usize, _amount: f32) {}
+
+    /// Sets a named dial from the command line, e.g. `--param depth=45`.
+    fn set_param(_story: &mut Story<Self>, _name: &str, _value: f64) -> bool {
+        false
+    }
+
+    /// Handles a click at `point` (world units); true when the screen used it.
+    ///
+    /// The point is in the frame the story was last laid out for, and a screen
+    /// whose plan is a picture answers with the geometry that picture measured
+    /// ([`Model::absorb`]).
+    fn click(_story: &mut Story<Self>, _point: Vec2) -> bool {
+        false
+    }
+
+    /// Takes back the numbers the figure measured, once a tick is compiled.
+    ///
+    /// A plan is cut from the frame and the specimen; a few are also cut from
+    /// the picture — where a wheel's four bands ended up is the file's own
+    /// arithmetic (`let r0_in = $( 0.100 * $radius )`), and a click has to land
+    /// on the ring the reader sees. Those screens read the compiled page here,
+    /// before the still eats it, rather than measure the same thing a second
+    /// time (`LESSONS.md` §184).
+    fn absorb(_plan: &mut Self::Plan, _tick: usize, _figure: &Figure) {}
+
+    /// Reads the command line once, before the first build.
+    ///
+    /// `Story::new` hands the options down after the run exists and before
+    /// anything is drawn: a screen whose opening state is not its specimen
+    /// (`codon` opens with `--figure 3d` on the model) sets it here.
+    fn open(_story: &mut Story<Self>, _options: &Options) {}
+
     /// This tick's values, under the names the figure spells with `$`.
     ///
     /// One bag for the whole screen, and the same bag its sentences read. A
@@ -252,7 +310,11 @@ pub trait Model: Sized + 'static {
     /// The default is the renderer for a screen whose drawing is a file: every
     /// tick compiled once, the whole strip handed to the reel. Nothing is
     /// spawned per frame, and tick `t` cannot inherit anything from `t - 1`.
-    fn paint(ctx: &mut BuildCtx, story: &Story<Self>) {
+    ///
+    /// It takes the story mutably because a plan may be part of the picture:
+    /// [`Model::absorb`] lets a screen take a figure's measurements back into
+    /// its plan before the still consumes them.
+    fn paint(ctx: &mut BuildCtx, story: &mut Story<Self>) {
         let Some((dir, marker)) = Self::FIGURE else {
             panic!(
                 "{}: 既没有 figure.hxs，也没有自己的 paint",
@@ -260,11 +322,13 @@ pub trait Model: Sized + 'static {
             );
         };
         let lang = ctx.lang;
-        let stills: Vec<Still> = (0..Self::timeline_len(&story.trace))
-            .map(|tick| {
-                Still::of(scene_figure::compile(dir, &Self::vars(story, tick, lang)))
-            })
-            .collect();
+        let len = Self::timeline_len(&story.trace);
+        let mut stills = Vec::with_capacity(len);
+        for tick in 0..len {
+            let figure = scene_figure::compile(dir, &Self::vars(story, tick, lang));
+            Self::absorb(&mut story.plan, tick, &figure);
+            stills.push(Still::of(figure));
+        }
         scene_reel::mount(ctx, stills, marker);
     }
 }
@@ -289,19 +353,21 @@ pub struct Story<M: Model> {
 
 impl<M: Model> Story<M> {
     /// Opens on the first specimen.
-    pub fn new(_options: &Options) -> Self {
+    pub fn new(options: &Options) -> Self {
         let index = 0;
         let example = &M::examples()[index];
         let trace = M::trace(example);
         let window = Vec2::new(1600.0, 900.0);
         let plan = M::plan(&Frame::of(window, M::TEMPLATE), example, &trace);
-        Self {
+        let mut story = Self {
             index,
             trace,
             plan,
             window,
             revision: 0,
-        }
+        };
+        M::open(&mut story, options);
+        story
     }
 
     /// Current specimen.
@@ -344,7 +410,7 @@ impl<M: Model> Driver for Story<M> {
     }
 
     fn example_name(&self, lang: Lang) -> String {
-        M::name(self.example(), lang).to_owned()
+        M::example_name(self, lang)
     }
 
     fn example_count(&self) -> usize {
@@ -379,6 +445,39 @@ impl<M: Model> Driver for Story<M> {
         let example = &M::examples()[self.index];
         self.plan = M::plan(&Frame::of(ctx.window, M::TEMPLATE), example, &self.trace);
         M::paint(ctx, self);
+    }
+
+    fn knobs(&self, lang: Lang) -> Vec<Knob> {
+        M::knobs(self, lang)
+    }
+
+    /// A turn always rebuilds: the knob moved the screen, and the plan was cut
+    /// from the state it moved. A screen whose knob changes nothing visible is
+    /// a screen with a knob it should not have.
+    fn turn(&mut self, index: usize) {
+        M::turn(self, index);
+        self.revision += 1;
+    }
+
+    fn slide(&mut self, index: usize, amount: f32) {
+        M::slide(self, index, amount);
+        self.revision += 1;
+    }
+
+    fn set_param(&mut self, name: &str, value: f64) -> bool {
+        if !M::set_param(self, name, value) {
+            return false;
+        }
+        self.revision += 1;
+        true
+    }
+
+    fn click(&mut self, point: Vec2) -> bool {
+        if !M::click(self, point) {
+            return false;
+        }
+        self.revision += 1;
+        true
     }
 
     fn as_any(&self) -> &dyn std::any::Any {
@@ -447,7 +546,7 @@ mod tests {
             String::new()
         }
 
-        fn paint(_ctx: &mut BuildCtx, _story: &Story<Self>) {}
+        fn paint(_ctx: &mut BuildCtx, _story: &mut Story<Self>) {}
     }
 
     #[test]
