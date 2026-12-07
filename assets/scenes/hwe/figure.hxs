@@ -1,0 +1,87 @@
+// 哈迪–温伯格：左边一张三行的基因型表，右栏把最后一行拆成两个亚群，下面三行页脚。
+//
+// 全屏一张图，版面也在这里算：列宽、行距、右栏的段距、页脚三条基线都是 `let`。
+// 场景交上来的只有这一拍的事实——三行的名字、读到的计数、期望、少掉多少、正在读
+// 那一行的带子、拆开的两段，以及几句话。没有一个坐标。
+//
+// 会缺的那些字都交成**零项或空串**：还没读到的行不在 `$cells` 里，带子不在
+// `$cursor` 里，右栏没打开时 `$split` 是零项，没说的那行页脚是空串。图里没有
+// "画不画"这个判断。
+//
+// 这一屏没有只在某一拍才知道的颜色，只有"少掉的正不正"——那个由场景按 deficit
+// 交 `$gaps:ink` 上来，是数据，不是版面。
+
+// ═══ 尺寸：这一屏的形状。改这里就是改这张图。
+let text = 20;
+let small = 15;
+let title_size = 23;
+
+// 三列计数与那一列期望的位置：从页左量起，列的右边界是数字的右边界。
+let count_step = 90;
+let count_x0 = $( $page_left + 380 );
+let want_x = $( $page_left + 720 );
+
+// 标题下面一行列头，再下面一条空，才是第一行。行距把三行铺到表下那一行为止——
+// 三行挤在列头底下、下面空半个屏，是这张表以前的样子。
+let head_line = $( $head - 34 );
+let top_y = $( $head_line - 46 );
+let shared_line = $( $foot_strip + 70 );
+let row_gap = $( clamp( ( $top_y - $shared_line - 54 ) / max( $rows - 1, 1 ), 46, 76 ) );
+let band_height = 34;
+
+// ═══ 右栏：抬头在页首那一行，两段各占九十，段名下面三十才是三个计数。
+let split_gap = 90;
+let count_drop = 30;
+let split_top = $( $head - 46 );
+let split_note_y = $( $split_top - $split_gap * $parts - 20 );
+let part_cell_step = 62;
+
+// ═══ 逐项的坐标。每一列都由这一屏自己算：行号换成 y，第几列换成 x。
+let pop_y = $( $top_y - $pops:index * $row_gap ) for $pops;
+let cell_y = $( $top_y - $cells:row * $row_gap ) for $cells;
+let cell_x = $( $count_x0 + $cells:slot * $count_step ) for $cells;
+let want_y = $( $top_y - $wants:row * $row_gap ) for $wants;
+let gap_y = $( $top_y - $gaps:row * $row_gap ) for $gaps;
+let cursor_y = $( $top_y - $cursor:row * $row_gap ) for $cursor;
+let part_y = $( $split_top - ( $parts_open:part - 1 ) * $split_gap ) for $parts_open;
+let part_cell_y = $( $split_top - ( $part_cells:part - 1 ) * $split_gap - $count_drop ) for $part_cells;
+let part_cell_x = $( $rail_right - ( 2 - $part_cells:slot ) * $part_cell_step ) for $part_cells;
+
+// ═══ 正在读的那一行：整张表那么宽的一条带子，只在读的那一拍有。
+// 先画带子后画字，所以字压在它上面——带子是一层淡墨，不是一块遮罩。
+//
+// 0.27 不是随手写下的：旧屏每行各有一块光标，`sync` 把三块一起挪到正在读的那一行
+// 上，于是同一块淡墨叠了三层，`accent@0.1` 看着是 `1-(1-0.1)^3` 那么浓。现在只有
+// 这一块，浓淡就得写在它自己身上（`LESSONS.md` §196）。
+rect ($page_left, $( $cursor_y - $band_height / 2 )) ($page_right, $( $cursor_y + $band_height / 2 )) fill=accent@0.27;
+
+// ═══ 标题与六个列头。前四个左端对齐在各自的列上，最后一列的两项右端对齐。
+text ($page_left, $head) $copy:title size=$title_size color=text_dim;
+text ($page_left, $head_line) $copy:col_population size=$small color=text_dim;
+text ($count_x0, $head_line) $copy:col_first size=$small color=text_dim;
+text ($( $count_x0 + $count_step ), $head_line) $copy:col_hetero size=$small color=text_dim;
+text ($( $count_x0 + 2 * $count_step ), $head_line) $copy:col_second size=$small color=text_dim;
+text ($want_x, $head_line) $copy:col_want size=$small anchor=e color=text_dim;
+text ($page_right, $head_line) $copy:col_gap size=$small anchor=e color=text_dim;
+
+// ═══ 三行：群体名、三个计数、期望、少掉。名字按它自己的行心摆（正文脸），
+// 数字按等宽脸的行心摆；两者都落在这一行的中线上，所以一行读起来是一条。
+text ($page_left, $pop_y) $pops:name size=$text valign=middle color=text;
+text ($cell_x, $cell_y) $cells:value decimals=0 size=$text mono anchor=e valign=middle color=text_secondary;
+text ($want_x, $want_y) $wants:value decimals=0 size=$text mono anchor=e valign=middle color=text_dim;
+text ($page_right, $gap_y) $gaps:value fixed=3 size=$text mono anchor=e valign=middle color=$gaps:ink;
+
+// ═══ 表下那一行：三行同一个频率时说一句，各自不同频时另说一句。
+text ($page_left, $shared_line) $shared size=$small color=text_dim;
+
+// ═══ 右栏：抬头、两段的段名、段名下面三个计数、最后一句。没打开时 `$split`
+// 是零项、`$parts_open` 与 `$part_cells` 也是，这四条语句自己消失。
+text ($rail_left, $head) $split:title size=$small color=text_dim;
+text ($rail_left, $part_y) $parts_open:head size=$small color=text;
+text ($part_cell_x, $part_cell_y) $part_cells:value decimals=0 size=$text mono anchor=e color=text_secondary;
+text ($rail_left, $split_note_y) $split:note size=$small color=text_dim;
+
+// ═══ 页脚三行。没说的那一行是空串：零宽，左边界因此不动。
+text ($page_left, $foot_strip) $strip size=$text color=text;
+text ($page_left, $foot_note) $note size=$text color=text_secondary;
+text ($page_left, $foot_closing) $closing size=$text color=accent;

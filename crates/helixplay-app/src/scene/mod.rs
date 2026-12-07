@@ -1088,7 +1088,6 @@ impl Plugin for ViewPlugin {
                 quant::sync.run_if(in_quant),
                 dispersion::sync.run_if(in_dispersion),
                 permutation::sync.run_if(in_permutation),
-                hwe::sync.run_if(in_hwe),
                 phase::sync.run_if(in_phase),
             )
                 .in_set(Frame::Paint),
@@ -1273,10 +1272,6 @@ fn in_permutation(demo: Res<Demo>) -> bool {
 }
 
 /// True while the genotype table and its split panel are open.
-fn in_hwe(demo: Res<Demo>) -> bool {
-    demo.scene() == Scene::Hwe
-}
-
 /// True while the phasing screen is open.
 fn in_phase(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Phase

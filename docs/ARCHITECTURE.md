@@ -806,7 +806,10 @@ crates/helixplay-app/src/
                 （`estimate.*` / `convert.*` / `report.*`，§187）
     permutation.rs 上：两行十二个数与它们的和、差；中：一条条带，每次洗牌一个点、观察值
                 一条竖线；右：五行账（洗牌 / 追上 / k÷B / (k+1)÷(B+1) / 全部 924 种）；下三行
-    hwe.rs       上：三行基因型表（AA / Aa / aa / 期望 Aa / 少掉）与一行频率说明；右上：
+    hwe.rs       一拍一张静帧（`scene_reel`，`still = Still::of(compile(...))`）。资产在
+                `assets/scenes/hwe/`：`figure.hxs` 自己算列边、行距、右栏两段与三行页脚的
+                基线，`copy.*.txt` 带句子、阶段表与四张读数卡（按拍 × 有没有亚群交叉）。
+                上：三行基因型表（AA / Aa / aa / 期望 Aa / 少掉）与一行频率说明；右上：
                 拆开的两个亚群（各自频率与三格）；下三行（等式、判语、末句）
     ld.rs        全在文件里（`assets/scenes/ld/`）：左上 2×2 单倍型表（四格的计数与份额，
                 每格一行文案）与两个边缘；中：`D` 的算式；右上：`r²` 与上限读数、一条 M 形的
@@ -1024,8 +1027,8 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
   `fst` 的旁白、统计面板四行、条带算式、图注、卡片标题、收尾句与四档评语都走这条，验收是
   "每个 tick × 两种语言"的输出逐字节相同 + 30 张静帧逐字节相同（`LESSONS.md` §143、§149）。
 - **图形的去处是同一个目录**（`assets/scenes/<场景>/figure.hxs`，2026-12-05 起搬了七屏、
-  2026-12-07 收齐到十四屏：`blosum`、`codon`、`dnds`、`edit`、`evalue`、`fdr`、`frames`、`fst`、
-  `lambda`、`ld`、`linkage`、`magic`、`phred`、`spectrum`）。文案能直接搬，是因为一张纸上的字是死的；一屏的画不是——它多数
+  2026-12-07 收齐到十五屏：`blosum`、`codon`、`dnds`、`edit`、`evalue`、`fdr`、`frames`、`fst`、
+  `hwe`、`lambda`、`ld`、`linkage`、`magic`、`phred`、`spectrum`）。文案能直接搬，是因为一张纸上的字是死的；一屏的画不是——它多数
   是"按数据算出来的坐标"。所以给语言补了三件，缺一件都搬不动：
   1. **变量**（`$名字`，编译前替换成字面量，`HELIXSVG.md` §2.9）；
   2. **序列**（`Var::Nums`/`Points`/`Texts`/`Words`：一条语句按列复制，§2.10）——柱状图
@@ -1047,9 +1050,9 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
   **整条时间轴在 `build` 里一次算完**：`paint` 逐拍 `compile` 出一张 `Still`（`Item` 的记 +
   一句一句话的 `Label`），`scene_reel::mount` 收下整条胶片，拨一步只换 mesh 资产与文字池
   （§192，`scene_reel.rs` 的 `play`）。旧的"`sync` 每拍重编、`rebind` 就地
-  覆盖、`fingerprint` 判该不该重编"那条路已经删了。**但"半拍重绘"还没绝迹**：`digest` /
-  `hwe` 两屏仍是有 `Model`、`paint` 画一遍静态框、`sync` 再补每拍的那几笔——它们没有图、
-  没有胶片，是下一批要收的（`HANDOFF.md` §1.1 第 6 条）。
+  覆盖、`fingerprint` 判该不该重编"那条路已经删了。**但"半拍重绘"还没绝迹**：`digest` 一屏仍是有 `Model`、`paint`
+  画一遍静态框、`sync` 再补每拍的那几笔——它没有图、没有胶片，是最后一屏要收的
+  （`HANDOFF.md` §1.1 第 6 条）。它也是最后一屏还在用 `Gizmos` 的。
   算出来的颜色（混色）以 `#rrggbbaa` 进来，代价是 8 位置化，
   见 `HELIXSVG.md` §5.3.1 与 `LESSONS.md` §139。
   编译失败**panic**（带 `assets/scenes/<场景>/figure.hxs:行:列`），没有"屏上少一块"这种状态。

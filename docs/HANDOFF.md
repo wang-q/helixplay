@@ -3,12 +3,12 @@
 五十一屏、十类、每屏一张讲义卡；`fmt` / `clippy -D warnings` / `cargo test --workspace` 全绿。
 三条轴各有各的位置：**讲义走完了**（十九讲读完，四个教学点落地，`REFERENCE.md` §2.15）；
 **版式走完了**（五十一屏都在 `Template` 的四种版式上，场景只声明一种、只拿槽位，`LAYOUT.md` §2）；
-**场景资源在推进**——十四个资产目录（`blosum` / `codon` / `dnds` / `edit` / `evalue` / `fdr` /
-`frames` / `fst` / `lambda` / `ld` / `linkage` / `magic` / `phred` / `spectrum`），其余三十七屏一行没动。
+**场景资源在推进**——十五个资产目录（`blosum` / `codon` / `dnds` / `edit` / `evalue` / `fdr` /
+`frames` / `fst` / `hwe` / `lambda` / `ld` / `linkage` / `magic` / `phred` / `spectrum`），其余三十六屏一行没动。
 
-**这十四屏现在全是"图在文件里"**（§192–§195）：`codon` 从 `Driver` 收成 `Model`（两个新钩子——
+**这十五屏现在全是"图在文件里"**（§192–§196）：`codon` 从 `Driver` 收成 `Model`（两个新钩子——
 `absorb` 把环的几何从编译好的图读回计划、`open` 把首屏定在 `AUG` 并按 `--figure 3d` 开在立体），
-`evalue` / `spectrum` 挂上胶片，`frames` / `magic` / `blosum` 从"`paint` + `sync` 两段"收成一条
+`evalue` / `spectrum` 挂上胶片，`frames` / `magic` / `blosum` / `hwe` 从"`paint` + `sync` 两段"收成一条
 胶片，`build` 只剩一句 `scene_reel::mount`。逐拍重绘那条老路（`draw` / `rebind` / `fingerprint`）已删。
 
 **逐字节验收（改造前 vs 改造后，各拍同名图再 `cmp`）**：`evalue`、`spectrum`（含
@@ -16,7 +16,9 @@
 `--figure 3d`）、`fst` 十五张静帧、`lambda`——全部相同。`frames` 三张差 0.3%（暖色圈 gizmo
 1 px vs mesh 1.45），`magic` 的 tick 0/2 相同、tick 4/6 差 0.24% / 1.14%（残基词从"格心向右长"
 改成真居中，§194 四），`blosum` 九张（七拍 + `--lang en` + `--example blosum-copies`）`max ≤ 2`、
-`(d>16)` 全 0.00%（§195）。基线用 `git stash push` → 编基线 → 拍 → `pop`，不必另存。
+`(d>16)` 全 0.00%（§195），`hwe` 十五张（八拍 + `--example hwe-excess` 六张 + `--lang en`
+末拍）差 0.15%–0.19%，差异只在三行群体名（旧屏把它们摆在等宽基线上下沉 1.4 px，§196 五）。
+基线用 `git stash push` → 编基线 → 拍 → `pop`，不必另存。
 
 **语言这轮补三件"整列自己的说法" + 两种印法**：`count( $列 )`（`fst` 的面板行数不再由场景交，
 `scene_figure::panel` 也不再插 `{name}_rows`）、`sort( $列, 字段 )` + `item( $列, n )`
@@ -28,9 +30,9 @@
 §192、§195）、轴上的位置（§180）、真值就是一个数（§182）、混色（§183）、一页自己的数（§184）、
 整列的 `count` / `item` / `sort`（§192）都是这么进语言的。
 
-**还剩什么**：三十七屏仍走 `Driver` 那一代（`profile` / `sketch` / `dispersion` / `net` /
-`taxonomy` 都在里面）；`digest` / `hwe` 两屏已有 `Model`、`paint` + `sync` 两段还在手画，
-是下一批（§1.1 第 6 条）。环的槽数**不**改成 `count( $列 )`：它是 `Wheel::slots` 这个数据结构
+**还剩什么**：三十六屏仍走 `Driver` 那一代（`profile` / `sketch` / `dispersion` / `net` /
+`taxonomy` 都在里面）；`digest` 一屏已有 `Model`、`paint` + `sync` 两段还在手画，是最后一屏
+有 `Model` 却没收的（§1.1 第 6 条）；它也是最后一屏还用 `Gizmos` 的，`line dash=` 要先通。环的槽数**不**改成 `count( $列 )`：它是 `Wheel::slots` 这个数据结构
 （鼠标落点要按它算），交成 `$slot0..3` 而不是"数一数渲染列的长度"（§191 五、§192 四）。
 
 **语言已经能画一屏的一帧**（正式文本 `HELIXSVG.md`）：变量 `$名字`、标量与序列、按列复制
@@ -74,7 +76,7 @@
   `sort`（§2.10.1）。字段能进算式，记录不能整条进槽；拼错字段报在 `$` 上并列出这一行有哪些字段。
 - `scene_figure.rs`：`assets/scenes/<场景>/figure.hxs` 的登记表、按场景给的 `Vars` 编译、
   `panel`（按 `count( $面板 )` 搭板）、`page`（发版式槽位）、`num` / `word` / `text` 三个入口。
-  逐拍重绘那一套（`draw` / `rebind` / `fingerprint`）已随十四屏搬完删除（§192–§195）。
+  逐拍重绘那一套（`draw` / `rebind` / `fingerprint`）已随十五屏搬完删除（§192–§196）。
 - `ink.rs`：`Figure` → 一个顶点色 mesh（自己剖分，没引 lyon）。
 - `textgfx.rs`：上屏文字的唯一入口（`Run::draw` / `place` / `width`；字面的 hhea 与步进来自
   字体表，`ui` 查 `metrics.tsv`，等宽是 Bevy 的 Fira Mono：0.935 / 0.265 / 0.6 em）。
@@ -129,19 +131,19 @@
    （`LESSONS.md` §183）。**别在场景里先混好再转字符串交给图**——那会多走一次 8 位，才是
    §139 那种赔法。
 
-3. **会变的字已经能进文件，胶片铺满十四屏（2026-12-07）。** 胶片路径把字交给 `Still` 的
+3. **会变的字已经能进文件，胶片铺满十五屏（2026-12-07）。** 胶片路径把字交给 `Still` 的
    `Label` 池（按拍改写、多的置 `Hidden`）；**旧的 `draw` / `rebind` 路径已经删了**（§192），
-   所以剩下三十七屏是"要么搬上胶片，要么继续用自己的 `Text2d` + `sync`"。两条边界没变：
+   所以剩下三十六屏是"要么搬上胶片，要么继续用自己的 `Text2d` + `sync`"。两条边界没变：
    一条语句的**条数不能随拍变**（槽位是"第 n 条"），字符串**不带引号转义**（带 `"` 的句子
    进不了文件）。**没有逐拍状态的屏连 `sync` 都不用有**（`spectrum` / `evalue`：`revision` 一变
-   外壳重建，整条胶片重算）。还留着 `sync` 的是三十七屏，最费的一批是 `digest`、`dispersion`、`net`。
+   外壳重建，整条胶片重算）。还留着 `sync` 的是三十六屏，最费的一批是 `digest`、`dispersion`、`net`。
 
 4. **骨架铺到十五屏，再铺按需。** `Story<M>` 已在 `fst` / `hwe` / `blosum` / `lambda` / `ld` /
    `linkage` / `phred` / `change` / `frames` / `digest` / `fdr` / `edit` / `dnds` / `codon` / `magic`
    上成立，一次性投入已收回。其余同构的屏照搬每屏 −30～50，减的是"每屏抄一遍的答案"，不是屏的内容。
 
-5. **句子搬家还剩绝大多数屏（十四屏已做：`blosum` / `codon` / `dnds` / `edit` / `evalue` / `fdr` /
-   `frames` / `fst` / `lambda` / `ld` / `linkage` / `magic` / `phred` / `spectrum`）。** 形态已定型：`copy.*.txt` 写带
+5. **句子搬家还剩绝大多数屏（十五屏已做：`blosum` / `codon` / `dnds` / `edit` / `evalue` / `fdr` /
+   `frames` / `fst` / `hwe` / `lambda` / `ld` / `linkage` / `magic` / `phred` / `spectrum`）。** 形态已定型：`copy.*.txt` 写带
    `{name:2}` 洞的句子 → 场景每拍交一袋数（`fn facts(trace, tick, lang) -> Vars`，数字原样进去，
    不预先格式化成串）→ 打印它的那一处把洞填掉。**两条入口，别混**：图里的槽用 `copy::case`
    （返回模板，图编译这一拍填）、嘴上说的行用 `copy::say_case`（返回填好的串）——同一个"族 + 点 +
@@ -154,10 +156,10 @@
    位数由模板的 `{x:.2}` 说，不掉尾零（`0.30%` 不再变成 `0.3%`，见 §191）。
    判据：模板只替换（没有条件、没有循环）、同名必须同义（`phred` 的 `read_base` 对 `base`）、
    写法只有一处（`helixsvg::spell`，尾零照它的规矩掉）、验收靠 dump 与"每 tick × 两语都渲染过"
-   的测试，不靠截图。按句子占比排：`hwe`、`profile`、`digest`。顺手把
+   的测试，不靠截图。按句子占比排：`profile`、`digest`、`dispersion`。顺手把
    这一屏的标题、讲义、标签、样例的问句与名字一起搬（`SOURCES` 加一行、core 的 `Example` 减
    `zh`/`en`/`question`）。**按屏号排没有意义，按"这一屏有多少句"排。**
-   已做十四屏之后剩下句子最多的是 `hwe` / `profile` / `digest`。四条写法是最近三轮
+   已做十五屏之后剩下句子最多的是 `profile` / `digest` / `dispersion`。四条写法是最近三轮
    立住的：**阶段名带情形**（`stage` 交 `walk.syn` / `report.<verdict>` / `solve.high` /
    `ceiling.empty.one`，代码只交一个名字，挑哪句整段在 `say.<阶段>` 里，§187）；**同一段话按数据
    分几套**（`lambda` 的代数栏按三张表分 `algebra.<kind>.<行号>`，因为 `e^λ` 与 `e^2λ` 是两句
@@ -165,13 +167,13 @@
    两个空格是文案的，不是 `format!` 的，§189）；**"这一步还没到"是零项，不是空串行**（`linkage`
    的六行推导交记录列，`progress` 三就画三行——行数是数据的，`step_key` 因此留在场景，§190）。
 
-6. **胶片铺开（主线之一）。** 十四屏已在胶片上：`change`（手画 `Still`）与其余十二屏
+6. **胶片铺开（主线之一）。** 十五屏已在胶片上：`change`（手画 `Still`）与其余十二屏
    （`Still::of(compile(dir, &vars))`）。画在 Rust 里的屏写 `fn still(trace, plan, tick, lang)`；
    图在文件里的屏只写一行 `Still::of`，而 `Model` 缺省 `paint` 连这一行都不用写——它把整条
    时间轴逐拍编译、`mount` 一次（`codon` / `evalue` / `spectrum` 就是这么收的，§192）。
    然后删 `sync` 与 `Shape` / `Part`、在 `Frame::Paint` 里去掉那一行 `run_if`。**挑屏按
    `draw + sync + 枚举` 的行数排**，不按屏号：`profile`、
-   `sketch`、`dispersion`、`net`、`taxonomy`、`hwe`。一次只迁一屏，
+   `sketch`、`dispersion`、`net`、`taxonomy`、`digest`。一次只迁一屏，
    迁完拍两张（填表拍、回溯拍），再与改造前同一 tick 逐像素差；`--stills DIR` 顺手把整条时间轴
    写成 SVG，翻一遍比逐拍截图快。**图在文件里的屏还要多一步：量像素**——`fst` 的轨道曾被不透明
    材质抹成实心 accent，肉眼只觉得"有点亮"（§145）。

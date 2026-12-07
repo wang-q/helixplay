@@ -1,0 +1,91 @@
+# Hardy-Weinberg - scene copy (English)
+#
+# One key per line: `key: text`; `#` starts a comment and blank lines are ignored.
+# `handout.N` are the handout's paragraphs, shown in order. The keys must match
+# copy.zh.txt one for one (a `cargo test` compares them).
+# Rerun `py -3 tools/make_font_subset.py` after editing: the embedded font takes
+# its characters from these files.
+
+name: Hardy-Weinberg
+subtitle: inbreeding and pooling look alike
+tagline: F_IS says how much is missing, not why
+
+handout.1: Once allele frequencies are fixed the genotype proportions follow: random mating is one multiplication. A genotype table for one locus therefore has a single degree of freedom, whether heterozygotes are over- or under-represented.
+handout.2: Reading a heterozygote deficit as inbreeding is the commonest mistake. Some populations have no inbreeding at all: mixing two subpopulations with different allele frequencies reduces heterozygotes just the same, the Wahlund effect.
+handout.3: The shortfall equals F_ST between the subpopulations, the part that stratification explains. F_IS therefore reports how many heterozygotes are missing, and the reason has to be sought in population structure.
+
+# ═══ The figure's own words: heading, six column heads, the rail's two lines.
+title: three populations, one allele frequency
+col.population: population
+col.first: AA
+col.hetero: Aa
+col.second: aa
+col.want: expected Aa
+col.gap: short by
+split.title: open the last row up
+split.note: each subpopulation is in equilibrium
+
+# ═══ One subpopulation's heading: which one, and its own frequency.
+part.head: subpopulation {part:0} at {pfreq:.3}
+
+# ═══ The line under the table: one frequency for all three, or one each.
+shared.same: all three carry the first allele at {freq:.3}, so all three are measured against {w0:0} : {w1:0} : {w2:0}
+shared.each: the three frequencies are {f0:.3} / {f1:.3} / {f2:.3}, so each row has its own expectation
+
+# ═══ What each tick says. `nar` is the line said out loud, `stat` the panel's
+# table; the three footer lines exist only on the ticks that have them, and a
+# slot the stage leaves out is simply blank.
+#
+# Stage names carry the case: the three reading ticks say short / over / even,
+# which is the row's own property; the two split ticks are separate because only
+# the second one has the arithmetic line; the close is two, by whether there were
+# two subpopulations at all.
+say.ask: nar=nar.ask | stat=stat.early
+say.expect: nar=nar.expect | stat=stat.early
+say.deviate.short: nar=nar.deviate.short | stat=stat.rows
+say.deviate.over: nar=nar.deviate.over | stat=stat.rows
+say.deviate.even: nar=nar.deviate.even | stat=stat.rows
+say.split.first: nar=nar.split | stat=stat.rows
+say.split.second: nar=nar.split | strip=strip.split | stat=stat.rows
+say.report.merged: nar=report.merged | strip=strip.split | note=note.merged | closing=closing.merged | stat=stat.rows
+say.report.excess: nar=report.excess | note=note.excess | closing=closing.excess | stat=stat.rows
+
+stage.phase: ask=test | expect=count | deviate.short=ratio | deviate.over=ratio | deviate.even=ratio | split.first=classify | split.second=classify | report.merged=test | report.excess=test
+
+# ═══ The narration.
+nar.ask: {question}
+nar.expect: first, what it should be: at {freq:.3} the shares `p^2 : 2pq : q^2` times {people:0} people put {want_ref:0} heterozygotes on the table.
+nar.deviate.short: {pop}: {seen:0} heterozygotes against {want:0} expected, {pct:0}% short.
+nar.deviate.over: {pop}: {seen:0} heterozygotes against {want:0} expected, {pct:0}% over.
+nar.deviate.even: {pop}: {seen:0} heterozygotes against {want:0} expected, exactly on the line.
+nar.split: subpopulation {part:0}: AA {pa:0} / Aa {pb:0} / aa {pc:0} - on its own it is missing nothing at all.
+report.merged: a gap of {mgap:.3} reads one way in a genotype table: heterozygotes are missing. It has two histories, and this table cannot hold them apart.
+report.excess: F_IS is negative: this row is not short, it is over. One formula, both directions.
+
+# ═══ The three footer lines.
+strip.split: the merge is short by {mgap:.3} = the F_ST between them, {between:.3}
+note.merged: inbreeding alone could hand you the same table; only the subpopulations tell them apart
+note.excess: short is positive, surplus negative: F_IS reports a size, never a cause
+closing.merged: {pop0} is exactly on the line, {pop1} is {gap1:.3} short; the third row is short by an amount its two halves never are.
+closing.excess: {pop0} is exactly on the line, {pop1} runs {over1:.3} over; {pop2} goes further, holding {over2:0} more than expected.
+
+# ═══ The statistics panel. Its second row has no value until the first table
+# is read, so it has a word for "not yet"; the `*.plain` pair is the specimen
+# that never had two subpopulations to open, whose F_ST row has no number.
+stat.early: stat.rows.line | stat.want.line | stat.off.none | stat.between.line
+stat.rows: stat.rows.line | stat.want.line | stat.off.line | stat.between.line
+stat.early.plain: stat.rows.line | stat.want.line | stat.off.none | stat.between.none
+stat.rows.plain: stat.rows.line | stat.want.line | stat.off.line | stat.between.none
+
+stat.rows.line: populations {rows:0}
+stat.want.line: expected Aa {want_ref:0}
+stat.off.line: off by {off:.3}
+stat.off.none: off by -
+stat.between.line: F_ST {between:.3}
+stat.between.none: F_ST -
+
+# ═══ The specimens' questions, keyed by `--example` id. Their names are still
+# fields on the core type.
+
+question.hwe-merged: Heterozygotes are down by 38%: is this population inbred?
+question.hwe-excess: This row runs a quarter the other way: why?

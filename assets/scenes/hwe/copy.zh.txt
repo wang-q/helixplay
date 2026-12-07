@@ -1,0 +1,89 @@
+# 哈迪–温伯格 —— 场景文案（中文）
+#
+# 一行一个键：`键: 文本`；`#` 开头是注释，空行忽略。`handout.N` 是讲义的段落，
+# 按编号顺序显示。键必须与 copy.en.txt 一一对应（`cargo test` 会比对）。
+# 改完文案跑一次 `py -3 tools/make_font_subset.py`：内嵌字体是从这里取字的。
+#
+# 句子里的洞：`{name}`（数量）、`{name:0}`（整数）、`{name:.3}`（三位、留尾零：
+# 频率与 F_IS 都是千分数，`0.600` 不能写成 `0.6`）。表下那一行按"三行同不同频"
+# 分两句，页脚三行按拍有无，读法与 `linkage` 一样。
+
+name: 哈迪–温伯格
+subtitle: 哈迪–温伯格 · 杂合子偏少
+tagline: F_IS 说的是少了多少，不是为什么少
+
+handout.1: 等位基因频率确定后，三种基因型的比例随之确定：随机交配只是一次乘法。因此一个位点的基因型表只有一个自由度——杂合子偏多还是偏少。
+handout.2: 看到杂合子偏少就归因于近交，是最常见的误判。有一类群体并不存在近交：两个等位频率不同的亚群混合，杂合子同样会减少（Wahlund 效应）。
+handout.3: 减少的比例恰等于亚群间的 F_ST，即由分层解释的那一部分。因此 F_IS 只说明杂合子少了多少，原因需回到亚群结构去看。
+
+# ═══ 图里的字。标题、六个列头、右栏的两句都是静态的，图读 `$copy:`。
+title: 三种群体，同一个等位频率
+col.population: 群体
+col.first: AA
+col.hetero: Aa
+col.second: aa
+col.want: 期望 Aa
+col.gap: 少掉
+split.title: 把最后一行拆开
+split.note: 两个亚群各自都在平衡上
+
+# ═══ 右栏每一段的抬头：第几段，以及它自己的等位频率。
+part.head: 亚群{part:0} · 频率 {pfreq:.3}
+
+# ═══ 表下那一行：三行同频是一句，各自不同频是另一句——那是数据的性质。
+shared.same: 三行的等位频率都是 {freq:.3}，所以期望都是 {w0:0} : {w1:0} : {w2:0}
+shared.each: 三行的频率是 {f0:.3} / {f1:.3} / {f2:.3}，各按各的算期望
+
+# ═══ 每拍说的话。`nar` 是旁白，`stat` 是统计面板那张表；`strip` / `note` /
+# `closing` 三行页脚"这一拍有才有"，没写的槽位就是留白。
+#
+# 阶段名带情形：读数三拍按少 / 多 / 正好分三句（那是这一行的性质）；拆开的两拍
+# 分开，因为第二拍才轮到那句算式；收束按"有没有两个亚群"分两句。
+say.ask: nar=nar.ask | stat=stat.early
+say.expect: nar=nar.expect | stat=stat.early
+say.deviate.short: nar=nar.deviate.short | stat=stat.rows
+say.deviate.over: nar=nar.deviate.over | stat=stat.rows
+say.deviate.even: nar=nar.deviate.even | stat=stat.rows
+say.split.first: nar=nar.split | stat=stat.rows
+say.split.second: nar=nar.split | strip=strip.split | stat=stat.rows
+say.report.merged: nar=report.merged | strip=strip.split | note=note.merged | closing=closing.merged | stat=stat.rows
+say.report.excess: nar=report.excess | note=note.excess | closing=closing.excess | stat=stat.rows
+
+stage.phase: ask=test | expect=count | deviate.short=ratio | deviate.over=ratio | deviate.even=ratio | split.first=classify | split.second=classify | report.merged=test | report.excess=test
+
+# ═══ 旁白：每拍那一句。
+nar.ask: {question}
+nar.expect: 先算出该有多少：频率 {freq:.3}，`p² : 2pq : q²` 乘 {people:0} 人，杂合子应当是 {want_ref:0} 个。
+nar.deviate.short: {pop}：杂合子 {seen:0} 个，期望 {want:0} 个，少了 {pct:0}%。
+nar.deviate.over: {pop}：杂合子 {seen:0} 个，期望 {want:0} 个，多了 {pct:0}%。
+nar.deviate.even: {pop}：杂合子 {seen:0} 个，期望 {want:0} 个，一个不多一个不少。
+nar.split: 亚群{part:0}：AA {pa:0} / Aa {pb:0} / aa {pc:0}——它自己一个杂合子都不缺，合并之前是完美的平衡。
+report.merged: 差 {mgap:.3} 在基因型表上只有一种读法：杂合子少了。它有两种来历，而这张表两种都装得下。
+report.excess: F_IS 是负的：这一行不是少，是多。同一个公式，两个方向。
+
+# ═══ 页脚的三行。
+strip.split: 合并表的少掉 {mgap:.3} = 亚群之间的 F_ST {between:.3}
+note.merged: 同一张基因型表，近交也能给出这个数；分不开，除非知道亚群
+note.excess: 少掉是正的、多出是负的：F_IS 只报方向与大小，不报原因
+closing.merged: {pop0} 一个不缺，{pop1} 少了 {gap1:.3}；第三行少了同样的数，而它的两个亚群一个都没少。
+closing.excess: {pop0} 一个不缺，{pop1} 反倒多了 {over1:.3}；{pop2} 更彻底，比期望多出 {over2:0} 个。
+
+# ═══ 统计面板四行。读数卡的第二行（偏离）在开始的两拍还没有值，所以那一行
+# 有"未到"的说法；`*.plain` 是"这张表从来没有两个亚群可拆"的那一套，F_ST 那一行
+# 因此没有数。
+stat.early: stat.rows.line | stat.want.line | stat.off.none | stat.between.line
+stat.rows: stat.rows.line | stat.want.line | stat.off.line | stat.between.line
+stat.early.plain: stat.rows.line | stat.want.line | stat.off.none | stat.between.none
+stat.rows.plain: stat.rows.line | stat.want.line | stat.off.line | stat.between.none
+
+stat.rows.line: 群体 {rows:0}
+stat.want.line: 期望 Aa {want_ref:0}
+stat.off.line: 偏离 {off:.3}
+stat.off.none: 偏离 -
+stat.between.line: F_ST {between:.3}
+stat.between.none: F_ST -
+
+# ═══ 样例的问句。键是 `--example` 的 id（样例的名字还在 core 的字段里）。
+
+question.hwe-merged: 杂合子少了四成——是这群人在近交吗？
+question.hwe-excess: 这一行反过来多出两成半，又是为什么？

@@ -34,6 +34,20 @@ pub fn part(dir: &str, stage: &str, name: &str) -> &'static str {
     copy::field(dir, &format!("say.{stage}"), name)
 }
 
+/// The key of a named part, when the stage's line has one.
+///
+/// [`part`] answers a screen that always prints a slot; this answers one that
+/// prints it every tick but whose stage only sometimes fills it (`hwe`'s three
+/// footer lines). `None` means this tick has no such line, and the screen is
+/// free to draw nothing there rather than invent a sentence — an empty string
+/// is zero wide, which is exactly what a blank line is.
+pub fn optional(dir: &str, stage: &str, name: &str) -> Option<&'static str> {
+    copy::fields(dir, &format!("say.{stage}"))
+        .into_iter()
+        .find(|(part, _)| *part == name)
+        .map(|(_, key)| key)
+}
+
 /// The panels a screen carries, in the order it draws them.
 ///
 /// `panels: card | ledger` is the whole declaration: the shell lays each one out
