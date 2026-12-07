@@ -59,10 +59,6 @@ impl Model for Digest {
     const SCENE: Scene = Scene::Digest;
     const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Digest));
     const ASSETS: Option<&'static str> = Some(DIR);
-    /// The chip row is a fixed row with the missing slot one past its end, so it
-    /// has to be measured with that slot in it: a pixel of rounding, no more.
-    const SLACK: f32 = 1.0;
-
     fn trace(example: &'static Self::Example) -> DigestTrace {
         example.trace()
     }

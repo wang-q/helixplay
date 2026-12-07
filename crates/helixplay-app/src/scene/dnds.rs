@@ -84,10 +84,6 @@ impl Model for Dnds {
     /// Every word — the card's headings, the ledger's labels, the footer's three
     /// lines and the stage table — is the copy files'.
     const ASSETS: Option<&'static str> = Some(DIR);
-    /// The cursor band is the two codons' rows plus a padding (`+22` in
-    /// `figure.hxs`), and the topmost pair's band ends one unit above the text
-    /// area rather than inside it.
-    const SLACK: f32 = 1.0;
     /// One codon a tick and three ticks to read the account: double rate.
     const SPEED: f32 = 2.0;
 

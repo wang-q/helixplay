@@ -64,9 +64,6 @@ impl Model for Profile {
     const SCENE: Scene = Scene::Profile;
     const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Profile));
     const ASSETS: Option<&'static str> = Some(DIR);
-    /// The block is measured from the left edge and the card from the right one;
-    /// both stop at the slots, a pixel of rounding apart.
-    const SLACK: f32 = 1.0;
     /// Two states a second: a column at a time reads faster than a walk.
     const SPEED: f32 = 2.0;
 

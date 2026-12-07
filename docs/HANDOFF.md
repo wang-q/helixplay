@@ -15,7 +15,8 @@
 **一屏欠外壳的断言只写一遍**（§200）：`audit::<X>()` 查样例 id 与名字、三句标题是文案文件的
 键且两语都解析得出、每一拍的阶段名、`say.<阶段>` 每段都念得出字、旁白非空、"声明了面板就得
 有行"、整条时间轴编译，**并且逐 specimen 查记号不出页**（§205：默认窗口 + `Model::template()`，
-越界量是 `Model::SLACK` 的一条声明——没墨的图元不算，`lambda` 的 `opacity` 0 就是那一类）；
+越界量是 `Model::SLACK` 的一条声明——只有 `fst` 26，游标带出血；没墨的图元不算，`lambda` 的
+`opacity` 0 就是那一类。`dnds` 那条 1.0 已收回：垫从 `+22` 改成 `+20`，带子上沿正好落在文区顶线上）；
 九个探针（`vars_at` / `rows_of` / `number_of` / `word_of` / `text_of` / `first_text` /
 `stills_of` / `rects_of` / `labels_of`）。十九屏各一条 `the_shell_holds`，屏自己的测试只留
 独有的算数（面板几行、末拍说哪句、条长）。
