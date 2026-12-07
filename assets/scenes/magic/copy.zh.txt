@@ -1,0 +1,52 @@
+# 密码的由来 —— 场景文案（中文）
+#
+# 一行一个键：`键: 文本`；`#` 开头是注释，空行忽略。`handout.N` 是讲义的段落，
+# 按编号顺序显示。键必须与 copy.en.txt 一一对应（`cargo test` 会比对）。
+# 改完文案跑一次 `py -3 tools/make_font_subset.py`：内嵌字体是从这里取字的。
+#
+# 这一屏没有样例：七步论证是固定的，`--example` 无话可说。读数卡五行各自在
+# 不同的拍到达，所以每行两个写法——`early` 是还没数到它（画破折号），`late`
+# 是数到了。挑哪一个由 `magic.rs` 的 `stats` 说，句子本身在下面。
+
+name: 密码的由来
+subtitle: 密码史 · 三次推导一次实验
+tagline: 64 个三联体对应 20 个氨基酸：1953 至 1961 年的理论推导
+
+handout.1: 1953 年只确定了两端：DNA 有 4 种碱基，蛋白质有 20 种氨基酸，中间的对应关系是空白。一个碱基 4 种、两个 16 种，都不足以编码 20 种；三个 64 种才够。
+handout.2: DNA 上没有标点，三联体一个挨一个。要让读法唯一，任意两个码字相连时，跨界那三个不能又是码字。AAA、CCC、GGG、UUU 自连即失效；余下 60 个每三个互为移位，分 20 组各取一个。
+handout.3: 三次独立的理论构造都得到 20，看似巧合。但 poly-U 只测出苯丙氨酸，而理论恰好把 UUU 排除掉了。真实密码表几乎用满 64 格：几个码字对应同一氨基酸，错一个碱基常常还是它。
+
+# 网格下方那一句：四个自指三联体为什么单独一排。
+note: 周期 1：移位还是它自己，读不出边界
+
+# 读数卡：候选、剔除、移位组、上限、实际。各自在不同的拍到达。
+stat.candidates.early: 候选 —
+stat.candidates.late: 候选 {candidates:0}
+stat.dropped.early: 剔除 —
+stat.dropped.late: 剔除 {dropped:0}
+stat.groups.early: 移位组 —
+stat.groups.late: 移位组 {classes:0}
+stat.bound.early: 上限 —
+stat.bound.late: 上限 {bound:0}
+stat.real.early: 实际 —
+stat.real.late: 实际 {sense:0} + {stop:0}
+stat.rows: stat.candidates | stat.dropped | stat.groups | stat.bound | stat.real
+
+# 七个阶段：计数五步，实验两步。相位说的是"还在数"还是"已经在测"。
+stage.phase: count.0=count | count.1=count | count.2=count | count.3=count | count.4=count | test.polyu=test | test.settled=test
+
+say.count.0: nar=nar.opening
+say.count.1: nar=nar.three
+say.count.2: nar=nar.self
+say.count.3: nar=nar.shifts
+say.count.4: nar=nar.one
+say.test.polyu: nar=nar.polyu
+say.test.settled: nar=nar.settled
+
+nar.opening: 1953：DNA 四个字母，蛋白二十个，中间怎么映射？
+nar.three: 至少三个碱基：两个只有 16 种，三个有 64 种。
+nar.self: AAA、CCC、GGG、UUU 自己拼自己，读不出边界，先扔掉。
+nar.shifts: 剩下 60 个，每三个互为移位，同一次读法里只能用一个。
+nar.one: 20 组各留一个，上限就是 20 —— Golomb 证明能取满。
+nar.polyu: poly-U 测出苯丙氨酸，而 UUU 刚被理论排除：理论出局
+nar.settled: 真实密码几乎用满 64 格，用同义密码子换取容错

@@ -1,0 +1,83 @@
+// 密码的由来：64 个三联体拼成一张网格，二十类各占一列，三个移位各占一行。
+//
+// 一屏一张图，连版面也是这张图算的：`let` 把页槽位化成列宽、行距、字号，
+// `$( … )` 把式子折成数。场景交上来的只有每一格这一拍的事实——字、残基、
+// 填色、墨色——没有一个坐标。
+//
+// 六十格与四个自指的格是同一套形状的两个实例：差别只有"从哪一行往下数"
+// （自指那一排只有一行、四格居中），所以是两套语句，不是六十条。
+//
+// `$braces` 在第三步之前是零项：那一圈类别框自己消失，图里没有一句"画不画"。
+// 残基那一行同理——还没settled 时场景交空串，零宽，字位不动。
+
+layer 0;
+
+// ═══ 尺寸：这一屏的形状。改这里就是改这张图。
+let side = 80;
+let col_max = 70;
+let row_step = 100;
+let gap = 7;
+let caption_gap = 30;
+let loner_gap = 36;
+let note_size = 14;
+let brace_w = 1.45;
+
+// ═══ 版面：网格是一整块，量出来再居中，而不是挂在某一条栏上。
+let mid_x = $( ( $page_left + $page_right ) / 2 );
+let mid_y = $( ( $page_top + $page_bottom ) / 2 );
+let room = $( max( $page_right - $page_left - 2 * $side, 400 ) );
+let col = $( min( $room / $classes, $col_max ) );
+let cell_w = $( $col - $gap );
+let cell_h = $( $row_step - 12 );
+let block = $( $shifts * $row_step + $loner_gap + $cell_h + $caption_gap );
+let top = $( $mid_y + $block / 2 );
+let origin_x = $( $mid_x - $classes * $col / 2 + $col / 2 );
+let origin_y = $( $top - $cell_h / 2 );
+let loner_x = $( $mid_x - 1.5 * $col );
+let loner_y = $( $top - $shifts * $row_step - $loner_gap - $cell_h / 2 );
+let note_y = $( $loner_y - $cell_h / 2 - 18 );
+
+// 字号按格宽定，不按窗口：换一个窄窗，格小了字也跟着小。
+let word = $( clamp( $cell_w * 0.29, 13, 20 ) );
+let residue = $( clamp( $cell_w * 0.21, 9, 14 ) );
+
+// ═══ 六十格：二十列、三行。一格的四个角由它的类与移位说。
+rect ( $( $origin_x + $cells:class * $col - $cell_w / 2 ),
+       $( $origin_y - $cells:shift * $row_step - $cell_h / 2 ) )
+     ( $( $origin_x + $cells:class * $col + $cell_w / 2 ),
+       $( $origin_y - $cells:shift * $row_step + $cell_h / 2 ) )
+     fill=$cells:fill;
+
+// 密码子：单独一格时居中，残基那一行出现后这一对上移 —— `settled` 是这一拍的数。
+text ( $( $origin_x + $cells:class * $col ),
+       $( $origin_y - $cells:shift * $row_step + $cells:settled * $cell_h * 0.14 ) )
+     $cells:word mono anchor=c valign=middle size=$word color=$cells:ink;
+
+text ( $( $origin_x + $cells:class * $col ),
+       $( $origin_y - $cells:shift * $row_step - $cell_h * 0.20 ) )
+     $cells:residue mono anchor=c valign=middle size=$residue color=$cells:ink;
+
+// ═══ 四个自指的：一行，居中在网格下面。
+rect ( $( $loner_x + $loners:slot * $col - $cell_w / 2 ),
+       $( $loner_y - $cell_h / 2 ) )
+     ( $( $loner_x + $loners:slot * $col + $cell_w / 2 ),
+       $( $loner_y + $cell_h / 2 ) )
+     fill=$loners:fill;
+
+text ( $( $loner_x + $loners:slot * $col ),
+       $( $loner_y + $loners:settled * $cell_h * 0.14 ) )
+     $loners:word mono anchor=c valign=middle size=$word color=$loners:ink;
+
+text ( $( $loner_x + $loners:slot * $col ),
+       $( $loner_y - $cell_h * 0.20 ) )
+     $loners:residue mono anchor=c valign=middle size=$residue color=$loners:ink;
+
+// ═══ 二十个类别框：第三步起出现，一圈围住这一类的三格。
+rect ( $( $origin_x + $braces:class * $col - $cell_w / 2 - 3 ),
+       $( $origin_y - ( $shifts - 1 ) * $row_step - $cell_h / 2 - 3 ) )
+     ( $( $origin_x + $braces:class * $col + $cell_w / 2 + 3 ),
+       $( $origin_y + $cell_h / 2 + 3 ) )
+     stroke=$brace_ink width=$brace_w;
+
+// ═══ 网格下面那一句：说的正是自指那一排为什么单独放着。
+text ( $( $loner_x + 1.5 * $col ), $note_y ) $note anchor=c valign=middle size=$note_size color=text_dim;

@@ -63,6 +63,35 @@ pub trait Specimen: Sized + 'static {
     }
 }
 
+/// A screen with one specimen and nothing to switch.
+///
+/// `magic` walks a fixed seven-step argument: the content is the argument, not a
+/// chosen sample, so there is nothing for `--example` to name. The shell still
+/// asks every screen for a specimen — it is what the title line under the
+/// heading is built from — and an empty one is the honest answer: the caption
+/// then shows the scene's own name, which is what this screen wants.
+pub struct One;
+
+static ONE: [One; 1] = [One];
+
+impl Specimen for One {
+    fn all() -> &'static [Self] {
+        &ONE
+    }
+
+    fn id(&self) -> &'static str {
+        "magic"
+    }
+
+    fn zh(&self) -> &'static str {
+        ""
+    }
+
+    fn en(&self) -> &'static str {
+        ""
+    }
+}
+
 impl Specimen for &'static blosum::Example {
     fn all() -> &'static [Self] {
         &blosum::EXAMPLES

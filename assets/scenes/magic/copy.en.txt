@@ -1,0 +1,54 @@
+# Origin of the code — screen copy (English)
+#
+# One key per line: `key: text`. `#` starts a comment; blank lines are ignored.
+# Keys must match copy.zh.txt one for one (`cargo test` compares them).
+# After editing, run `py -3 tools/make_font_subset.py`: the embedded font is
+# subset from these files.
+#
+# This screen has no specimen: the seven-step argument is fixed, so `--example`
+# has nothing to name. The five card rows arrive at different ticks, so each has
+# two spellings — `early` is before the count reached it (a dash), `late` is
+# after. Which one is said is the scene's `stats`; the sentences are here.
+
+name: Origin of the code
+subtitle: Three twenties, one test
+tagline: Sixty-four triplets for twenty acids: the theory of 1953 to 1961
+
+handout.1: In 1953 only the two ends were known: four bases in DNA, twenty amino acids in protein, nothing in between. One base gives 4 combinations and two give 16, neither enough for 20; three give 64, which is.
+handout.2: DNA carries no punctuation; triplets sit side by side. For reading to be unique, no two codewords may be joined so that a triplet across the seam is itself a codeword. AAA, CCC, GGG and UUU fail on themselves; the remaining 60 fall into 20 shift classes, one codeword each.
+handout.3: Three independent constructions landed on 20, which looks like no coincidence. But poly-U reads as phenylalanine, and the theory had just excluded UUU. The real table uses nearly all 64: several codons per amino acid, so one wrong base often still gives it.
+
+# The line under the grid: why the four self-looping triplets stand alone.
+note: Period one: every shift is itself, so no boundary
+
+# The card: candidates, dropped, classes, bound, real. Each arrives on its own tick.
+stat.candidates.early: codons —
+stat.candidates.late: codons {candidates:0}
+stat.dropped.early: dropped —
+stat.dropped.late: dropped {dropped:0}
+stat.groups.early: classes —
+stat.groups.late: classes {classes:0}
+stat.bound.early: bound —
+stat.bound.late: bound {bound:0}
+stat.real.early: real —
+stat.real.late: real {sense:0} + {stop:0}
+stat.rows: stat.candidates | stat.dropped | stat.groups | stat.bound | stat.real
+
+# Seven stages: five of counting, two of testing.
+stage.phase: count.0=count | count.1=count | count.2=count | count.3=count | count.4=count | test.polyu=test | test.settled=test
+
+say.count.0: nar=nar.opening
+say.count.1: nar=nar.three
+say.count.2: nar=nar.self
+say.count.3: nar=nar.shifts
+say.count.4: nar=nar.one
+say.test.polyu: nar=nar.polyu
+say.test.settled: nar=nar.settled
+
+nar.opening: 1953: four letters in DNA, twenty amino acids in protein, and what maps one to the other?
+nar.three: Three bases at least: two give 16, three give 64.
+nar.self: AAA, CCC, GGG and UUU repeat themselves, so they go first.
+nar.shifts: The other 60 pair into classes of three shifts; one per class.
+nar.one: One per class, so 20 at most - and Golomb showed 20 is reached.
+nar.polyu: poly-U translated to phenylalanine, and the theory had just ruled out UUU: the theory was out
+nar.settled: The real code uses nearly all 64 triplets, buying error tolerance with synonymous codons
