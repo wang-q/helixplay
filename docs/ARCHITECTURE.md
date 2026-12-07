@@ -696,7 +696,10 @@ crates/helixplay-app/src/
                 （整条时间轴一次算完，一个 mesh + 一池文字实体）、`play`（按 tick 取一张，覆盖
                 mesh 资产、改写文字槽位）、`dump`（`--stills DIR` 把整条时间轴写成 SVG）。
                 场景只写 `fn still(...) -> Still`，不再有 `sync`、`Part` / `Shape` 命名表
-                （样例 `change` 手画、`fst` 从文件来；判据见 `LESSONS.md` §144、§145）
+                （样例 `change` 手画、`fst` 从文件来；判据见 `LESSONS.md` §144、§145）。
+                `Still::of` 是唯一入口：`rect` / `ring` / `line` / `arrow` / `text` 五个手画方法
+                2026-12-07 删了（§199）——十九屏的图都在 `figure.hxs` 里，留着手画就是留一条
+                "同一张图两种写法"的路
   scene_story.rs "走一遍"这一条：`Model` 声明这一屏的样例、run、版面、每拍句子与画法，
                 `Story<M>` 拿着 index / trace / plan / window / revision 实现 `Driver`。
                 同构的屏不必再手写一遍那十二个答案（样例 `fst`、`hwe`、`blosum`、
@@ -1033,8 +1036,9 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
   `fst` 的旁白、统计面板四行、条带算式、图注、卡片标题、收尾句与四档评语都走这条，验收是
   "每个 tick × 两种语言"的输出逐字节相同 + 30 张静帧逐字节相同（`LESSONS.md` §143、§149）。
 - **图形的去处是同一个目录**（`assets/scenes/<场景>/figure.hxs`，2026-12-05 起搬了七屏、
-  2026-12-07 收齐到十七屏：`blosum`、`codon`、`digest`、`dnds`、`edit`、`evalue`、`fdr`、`frames`、
-  `fst`、`hwe`、`lambda`、`ld`、`linkage`、`magic`、`phred`、`profile`、`spectrum`）。文案能直接搬，是因为一张纸上的字是死的；一屏的画不是——它多数
+  2026-12-07 收齐到十八屏：`blosum`、`change`、`codon`、`digest`、`dnds`、`edit`、`evalue`、`fdr`、
+  `frames`、`fst`、`hwe`、`lambda`、`ld`、`linkage`、`magic`、`phred`、`profile`、`spectrum`；
+  `microbe` 共用 `spectrum` 那张图，自己只有 `copy.*.txt`）。文案能直接搬，是因为一张纸上的字是死的；一屏的画不是——它多数
   是"按数据算出来的坐标"。所以给语言补了三件，缺一件都搬不动：
   1. **变量**（`$名字`，编译前替换成字面量，`HELIXSVG.md` §2.9）；
   2. **序列**（`Var::Nums`/`Points`/`Texts`/`Words`：一条语句按列复制，§2.10）——柱状图

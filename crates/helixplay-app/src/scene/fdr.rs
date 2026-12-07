@@ -28,12 +28,12 @@
 
 use bevy::prelude::*;
 use helixplay_core::fdr::{self, ALPHA, Rule, Stage};
-use helixsvg::{Record, Var, Vars};
+use helixsvg::{Record, Var, Vars, record};
 
 use crate::copy;
 use crate::ink;
 use crate::layout::{Frame, Template};
-use crate::loc::{Lang, Phrase};
+use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
 use crate::scene_story::{Model, Story};
@@ -51,14 +51,12 @@ const LOG_MIN: f64 = -4.0;
 const LOG_MAX: f64 = 0.0;
 
 /// What the gallery and the subtitle call this scene.
-pub static META: Meta = Meta {
-    scene: Scene::Fdr,
-    name: Phrase::asset(DIR, "name"),
-    subtitle: Phrase::asset(DIR, "subtitle"),
-    tagline: Phrase::asset(DIR, "tagline"),
-    template: PAGE,
-    category: Category::Probability,
-    aliases: &[
+pub static META: Meta = Meta::of(
+    DIR,
+    Scene::Fdr,
+    Category::Probability,
+    PAGE,
+    &[
         "fdr",
         "bh",
         "benjamini",
@@ -67,8 +65,7 @@ pub static META: Meta = Meta {
         "pvalue",
         "p-values",
     ],
-    handout: &[],
-};
+);
 
 /// What this screen offers and how it says it.
 ///
@@ -199,11 +196,6 @@ fn fill(story: &Story<Fdr>, tick: usize, lang: Lang, vars: &mut Vars) {
     scene_figure::text(vars, "last_id", last.id);
     scene_figure::num(vars, "last_p", last.p);
 
-    // The specimen's own question, keyed by its id and quoted whole by
-    // `nar.ask` — a sentence quoting a sentence.
-    let question = copy::case(DIR, "question", example.id, lang);
-    scene_figure::text(vars, "question", question);
-
     // 图的数据：二十行、每一行的四个字与三样颜色、轴上的点、斜线的两端、
     // 两块底。图放在哪里由它自己算，这里只说它们是什么。
     let rows: Vec<Record> = (1..=count)
@@ -217,15 +209,12 @@ fn fill(story: &Story<Fdr>, tick: usize, lang: Lang, vars: &mut Vars) {
     // cutoffs; where they fall on the axis is the figure's logarithm.
     let risers: Vec<Record> = (1..count)
         .map(|rank| {
-            [
+            record([
                 ("r1", Var::Num(rank as f64)),
                 ("c1", Var::Num(trace.cutoff_at(rank))),
                 ("r2", Var::Num((rank + 1) as f64)),
                 ("c2", Var::Num(trace.cutoff_at(rank + 1))),
-            ]
-            .into_iter()
-            .map(|(name, value)| (name.to_owned(), value))
-            .collect()
+            ])
         })
         .collect();
     vars.insert("risers".to_owned(), Var::Records(risers));
@@ -315,7 +304,7 @@ fn row(
     } else {
         theme::MISS
     };
-    [
+    record([
         ("rank", Var::Num(rank as f64)),
         ("id", Var::Text(test.id.to_owned())),
         ("p", Var::Num(test.p)),
@@ -325,10 +314,7 @@ fn row(
         ("dot_ink", word(dot_ink)),
         ("truth", Var::Text(truth.to_owned())),
         ("truth_ink", word(truth_ink)),
-    ]
-    .into_iter()
-    .map(|(name, value)| (name.to_owned(), value))
-    .collect()
+    ])
 }
 
 #[cfg(test)]
@@ -349,11 +335,6 @@ mod tests {
         let mut state = State::new(&Options::default());
         assert!(state.select_example(id), "{id}");
         state
-    }
-
-    /// One tick's whole picture, exactly as the viewer's default paint makes it.
-    fn still(state: &State, tick: usize, lang: Lang) -> Still {
-        Still::of(scene_figure::compile(DIR, &Fdr::vars(state, tick, lang)))
     }
 
     /// Every word on a still, in drawing order.
@@ -485,13 +466,13 @@ mod tests {
         let state = state_for("fdr-panel");
         let last = state.timeline_len() - 1;
         for tick in 0..last {
-            let words = words(&still(&state, tick, Lang::Zh));
+            let words = words(&Fdr::still(&state, tick, Lang::Zh));
             assert!(
                 !words.iter().any(|word| word.contains("斜线收下")),
                 "tick {tick} prints the verdict early"
             );
         }
-        let words = words(&still(&state, last, Lang::Zh));
+        let words = words(&Fdr::still(&state, last, Lang::Zh));
         assert!(
             words.iter().any(|word| word.contains("斜线收下")),
             "{words:?}"
@@ -525,7 +506,7 @@ mod tests {
                     // the check that they are there, with their holes filled: one
                     // word per column heading, ruler mark, row cell and foot line,
                     // and nothing blank in the band under the list.
-                    let still = still(&state, tick, lang);
+                    let still = Fdr::still(&state, tick, lang);
                     let words = words(&still);
                     assert_eq!(
                         words.len(),
@@ -668,12 +649,12 @@ mod tests {
         let state = state_for("fdr-panel");
         let end = state.timeline_len() - 1;
         assert_ne!(
-            words(&still(&state, 0, Lang::Zh)),
-            words(&still(&state, end, Lang::Zh))
+            words(&Fdr::still(&state, 0, Lang::Zh)),
+            words(&Fdr::still(&state, end, Lang::Zh))
         );
         assert_eq!(
-            words(&still(&state, 0, Lang::Zh)),
-            words(&still(&state, 0, Lang::Zh))
+            words(&Fdr::still(&state, 0, Lang::Zh)),
+            words(&Fdr::still(&state, 0, Lang::Zh))
         );
     }
 

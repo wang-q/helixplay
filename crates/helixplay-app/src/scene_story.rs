@@ -197,8 +197,10 @@ pub trait Model: Sized + 'static {
         else {
             return Vec::new();
         };
-        let mut vars = Vars::new();
-        Self::facts(story, tick, lang, &mut vars);
+        // The same bag the figure reads: a statistics row may quote the
+        // specimen's question, and a sentence that is one place must not be
+        // folded twice (`phred`).
+        let vars = Self::vars(story, tick, lang);
         crate::scene_script::stat_rows(
             dir,
             crate::scene_script::part(dir, stage, "stat"),
@@ -213,8 +215,7 @@ pub trait Model: Sized + 'static {
         else {
             return String::new();
         };
-        let mut vars = Vars::new();
-        Self::facts(story, tick, lang, &mut vars);
+        let vars = Self::vars(story, tick, lang);
         let key = crate::scene_script::part(dir, stage, "nar");
         copy::say(dir, key, lang, &vars)
     }
@@ -281,8 +282,9 @@ pub trait Model: Sized + 'static {
     ///
     /// One bag for the whole screen, and the same bag its sentences read. A
     /// screen of files only writes [`Model::facts`]: the page's slots, the
-    /// panels its copy file names, the copy table (`$copy:…`) and the stage's
-    /// line (`$say:…`) are the shell's, and identical on every such screen. A
+    /// panels its copy file names, the copy table (`$copy:…`), the stage's
+    /// line (`$say:…`) and the specimen's own question (`$question`, from
+    /// `question.<id>`) are the shell's, and identical on every such screen. A
     /// screen that draws entities of its own ignores this.
     fn vars(story: &Story<Self>, tick: usize, lang: Lang) -> Vars {
         let mut vars = Vars::new();
@@ -296,6 +298,15 @@ pub trait Model: Sized + 'static {
             for panel in crate::scene_script::panels(dir) {
                 scene_figure::panel(&mut vars, dir, panel, lang);
             }
+            // The specimen's own question: `question.<id>` in the copy file,
+            // drawn as `$question`. Every scripted screen asks it the same way,
+            // so the shell reads it — a screen whose copy has one question for
+            // all its specimens (`change`) has no `question.<id>` here and keeps
+            // its own line.
+            let key = format!("question.{}", Self::id(story.example()));
+            if let Some(line) = copy::lookup(dir, &key, lang) {
+                scene_figure::text(&mut vars, "question", line);
+            }
             vars.insert("copy".to_owned(), Var::Record(copy::table(dir, lang)));
             if let Some(stage) = Self::stage(&story.trace, tick) {
                 let row = crate::scene_script::say_row(dir, stage, lang);
@@ -305,8 +316,26 @@ pub trait Model: Sized + 'static {
         vars
     }
 
-    /// Builds the picture for the current window.
+    /// This screen's own numbers for one tick, without the page or the words.
     ///
+    /// What [`Model::facts`] puts in the bag — the arithmetic a test is usually
+    /// about. The page's slots, the panels and the sentences are the shell's, and
+    /// a test that wants those asks for [`Model::vars`].
+    #[cfg(test)]
+    fn bag(story: &Story<Self>, tick: usize, lang: Lang) -> Vars {
+        let mut vars = Vars::new();
+        Self::facts(story, tick, lang, &mut vars);
+        vars
+    }
+
+    /// One tick's whole picture, exactly as [`Model::paint`] compiles it.
+    #[cfg(test)]
+    fn still(story: &Story<Self>, tick: usize, lang: Lang) -> Still {
+        let (dir, _) = Self::FIGURE.expect("this screen has no figure to compile");
+        Still::of(scene_figure::compile(dir, &Self::vars(story, tick, lang)))
+    }
+
+    /// Builds the picture for the current window.
     /// The default is the renderer for a screen whose drawing is a file: every
     /// tick compiled once, the whole strip handed to the reel. Nothing is
     /// spawned per frame, and tick `t` cannot inherit anything from `t - 1`.
@@ -373,6 +402,20 @@ impl<M: Model> Story<M> {
     /// Current specimen.
     pub fn example(&self) -> &'static M::Example {
         &M::examples()[self.index]
+    }
+
+    /// Opens on specimen `index`, with its run and plan already cut.
+    ///
+    /// The same state `next_example` reaches, without cycling through the ones
+    /// in front of it: tests open the specimen they are about, and a screen
+    /// whose opening state is not the first is a mistake the player cannot make
+    /// (it only ever moves by one).
+    #[cfg(test)]
+    pub fn at(index: usize) -> Self {
+        let mut story = Self::new(&Options::default());
+        story.index = index;
+        story.rebuild();
+        story
     }
 
     /// Rebuilds the run after the specimen changed.

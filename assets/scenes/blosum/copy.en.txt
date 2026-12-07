@@ -35,7 +35,10 @@ note.score: {ra}–{rb} counted {rseen:0} scores {rscore:score}, {fa}–{fb} cou
 note.report: two equal letters are expected half as often, so the diagonal need not top the table
 
 # The closing line: the first says why a cell here is -inf, the second what a
-# score says.
+# score says. `{missed}` is a list of pairs glued into one line (`missed.first`
+# / `missed.next` are the two templates, and the comma lives in the second).
+missed.first: {pair}
+missed.next: , {pair}
 closing.missed: {missed} is never counted (-inf): the same rows twice overswell the diagonal. The real table clusters rows above 62% first.
 closing.filled: {ra}–{rb} counted {rseen:0} scores {rscore:score}, {fa}–{fb} counted {fseen:0} scores {fscore:score}: a score is how far past chance, not how often.
 

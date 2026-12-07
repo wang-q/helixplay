@@ -39,7 +39,7 @@ note.report: the score depends on position: that is a profile, not a table
 
 # ═══ What one query takes from one column: the letter, its votes, its price.
 takes.first: {tag} takes {letter}, {votes:0} votes {score:bits}
-takes.rest: ; {tag} takes {letter}, {votes:0} votes {score:bits}
+takes.next: ; {tag} takes {letter}, {votes:0} votes {score:bits}
 
 # ═══ The last tick: where each query pays, and why counting cannot separate them.
 # Paying and not paying are two sentences, not one sentence holding a zero. The

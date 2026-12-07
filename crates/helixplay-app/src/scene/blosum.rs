@@ -26,7 +26,7 @@ use helixsvg::{Record, Var, Vars};
 use crate::copy;
 use crate::ink;
 use crate::layout::{Frame, Template};
-use crate::loc::{Lang, Phrase};
+use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
 use crate::scene_story::{Model, Story};
@@ -40,17 +40,13 @@ const PAGE: Template = Template::FigureCaption;
 const DIR: &str = "blosum";
 
 /// What the gallery and the subtitle call this scene.
-pub static META: Meta = Meta {
-    scene: Scene::Blosum,
-    name: Phrase::asset(DIR, "name"),
-    subtitle: Phrase::asset(DIR, "subtitle"),
-    tagline: Phrase::asset(DIR, "tagline"),
-    template: PAGE,
-    category: Category::Pairwise,
-    aliases: &["blosum", "log-odds", "logodds", "blosum62", "scoring"],
-    // Empty: `handout.1`.. in the copy file, read by `Scene::handout`.
-    handout: &[],
-};
+pub static META: Meta = Meta::of(
+    DIR,
+    Scene::Blosum,
+    Category::Pairwise,
+    PAGE,
+    &["blosum", "log-odds", "logodds", "blosum62", "scoring"],
+);
 
 /// What this screen offers and how it says it.
 ///
@@ -122,13 +118,11 @@ impl Model for Blosum {
         scene_figure::num(vars, "rows", ROWS as f64);
         scene_figure::num(vars, "side", SIDE as f64);
 
-        // The word a cell shows when its pair was never counted.
-        let absent = copy::lookup(DIR, "cell.missing", lang).unwrap_or("-inf");
+        // The word a cell shows when its pair was never counted. A word and not
+        // a number, so it is the copy's; a file without the line is a typo, not
+        // a screen that prints `-inf` from here.
+        let absent = copy::sentence(DIR, "cell.missing", lang);
         scene_figure::text(vars, "absent", absent);
-
-        // The specimen's own question, keyed by its id.
-        let question = copy::case(DIR, "question", example.id, lang);
-        scene_figure::text(vars, "question", question);
 
         // The block: six rows of every column. A counted column's letters are
         // lit; the ones still to come stay dim so the walk reads left to right.
@@ -538,7 +532,11 @@ fn closing_line(
         }
     }
     if !missed.is_empty() {
-        scene_figure::text(vars, "missed", &missed.join("、"));
+        // The list is glued from the file's two templates — the separator is a
+        // `、` in one language and `, ` in the other, and that is the copy's.
+        let pairs = missed.iter().map(|pair| Var::Text(pair.clone()));
+        let listed = copy::chain_of(DIR, "missed", "pair", lang, pairs, vars);
+        scene_figure::text(vars, "missed", &listed);
         return copy::say(DIR, "closing.missed", lang, &*vars);
     }
     copy::say(DIR, "closing.filled", lang, &*vars)
@@ -551,15 +549,7 @@ mod tests {
     use bevy::prelude::Vec2;
     use helixplay_core::blosum::EXAMPLES;
 
-    use crate::cli::Options;
     use crate::scene::{Driver, Phase};
-
-    fn state(index: usize) -> State {
-        let mut state = State::new(&Options::default());
-        state.index = index;
-        state.rebuild();
-        state
-    }
 
     fn vars_at(state: &State, tick: usize) -> Vars {
         Blosum::vars(state, tick, Lang::Zh)
@@ -584,7 +574,7 @@ mod tests {
     /// hidden.
     #[test]
     fn the_grid_holds_counts_then_shares_then_scores() {
-        let state = state(0);
+        let state = State::at(0);
         let columns = state.example().columns();
 
         let counting = vars_at(&state, 1);
@@ -609,7 +599,7 @@ mod tests {
     /// "meets chance", which is the one thing the off-diagonal absences are not.
     #[test]
     fn a_pair_nobody_counted_shows_a_word_not_a_zero() {
-        let state = state(1);
+        let state = State::at(1);
         let last = vars_at(&state, state.trace.timeline_len() - 1);
         let missing = records(&last, "values_missing");
         assert!(!missing.is_empty(), "the copies block never counts I-E");
@@ -626,7 +616,7 @@ mod tests {
     /// same bag the figure draws with.
     #[test]
     fn the_strip_works_the_focal_pair_out_loud() {
-        let state = state(0);
+        let state = State::at(0);
         let last = vars_at(&state, state.trace.timeline_len() - 1);
         let zh = copy::say(DIR, "strip.score", Lang::Zh, &last);
         assert!(zh.contains("L–E"), "{zh}");
@@ -638,7 +628,7 @@ mod tests {
     #[test]
     fn every_tick_has_a_line_and_the_last_one_names_the_pairs() {
         for (index, _example) in EXAMPLES.iter().enumerate() {
-            let state = state(index);
+            let state = State::at(index);
             for tick in 0..state.trace.timeline_len() {
                 for lang in [Lang::Zh, Lang::En] {
                     let line = state.narration(tick, lang);
@@ -648,7 +638,7 @@ mod tests {
         }
         // The clustered block has no missing pair to report, so its closing
         // line is the one that has to name both pairs it compares.
-        let clustered = state(0);
+        let clustered = State::at(0);
         let mut vars = vars_at(&clustered, clustered.trace.timeline_len() - 1);
         let closing = closing_line(&clustered.trace, EXAMPLES[0], Lang::Zh, &mut vars);
         assert!(
@@ -661,19 +651,28 @@ mod tests {
 
     #[test]
     fn the_closing_line_changes_with_the_block() {
-        let first = state(0);
-        let second = state(1);
+        let first = State::at(0);
+        let second = State::at(1);
         let mut a = vars_at(&first, first.trace.timeline_len() - 1);
         let mut b = vars_at(&second, second.trace.timeline_len() - 1);
         let one = closing_line(&first.trace, EXAMPLES[0], Lang::Zh, &mut a);
         let two = closing_line(&second.trace, EXAMPLES[1], Lang::Zh, &mut b);
         assert_ne!(one, two);
         assert!(two.contains("-inf"), "{two}");
+
+        // The pairs nobody counted are a list, so its separator is the copy's:
+        // a `、` in one language and `, ` in the other (the join itself is
+        // `copy::chain`'s, tested there). A single missing pair is a list of
+        // one, which is why this block names the pair rather than a comma.
+        assert!(two.starts_with("I–E"), "{two}");
+        let mut c = vars_at(&second, second.trace.timeline_len() - 1);
+        let english = closing_line(&second.trace, EXAMPLES[1], Lang::En, &mut c);
+        assert!(english.starts_with("I–E"), "{english}");
     }
 
     #[test]
     fn the_phases_follow_the_stages() {
-        let state = state(0);
+        let state = State::at(0);
         let columns = EXAMPLES[0].columns();
         assert_eq!(state.phase(0), Phase::Tally);
         assert_eq!(state.phase(columns), Phase::Tally);
@@ -686,7 +685,7 @@ mod tests {
     #[test]
     fn the_two_panels_are_centred_and_the_lines_are_on_the_footer() {
         let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
-        let figure = scene_figure::compile(DIR, &vars_at(&state(0), 0));
+        let figure = scene_figure::compile(DIR, &vars_at(&State::at(0), 0));
 
         let mut lefts = Vec::new();
         let mut rights = Vec::new();
@@ -720,7 +719,7 @@ mod tests {
 
     #[test]
     fn the_statistics_name_the_extremes() {
-        let state = state(0);
+        let state = State::at(0);
         let rows = state.stats(state.trace.timeline_len() - 1, Lang::Zh);
         assert_eq!(rows.len(), 4);
         assert!(rows[0].contains("10/10"), "{}", rows[0]);

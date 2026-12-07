@@ -41,18 +41,13 @@ const PAGE: Template = Template::Figure;
 const DIR: &str = "codon";
 
 /// What the gallery and the subtitle call this scene.
-pub static META: Meta = Meta {
-    scene: Scene::Codon,
-    name: Phrase::asset(DIR, "name"),
-    subtitle: Phrase::asset(DIR, "subtitle"),
-    tagline: Phrase::asset(DIR, "tagline"),
-    template: PAGE,
-    category: crate::scene::Category::GeneticCode,
-    aliases: &["codon", "genetic-code", "code"],
-    // Empty: the paragraphs are `handout.1`.. in the copy file, and
-    // `Scene::handout` reads them from there.
-    handout: &[],
-};
+pub static META: Meta = Meta::of(
+    DIR,
+    Scene::Codon,
+    crate::scene::Category::GeneticCode,
+    PAGE,
+    &["codon", "genetic-code", "code"],
+);
 
 /// Bar knob: which structure drawing the card carries.
 const FIGURE: Phrase = Phrase::asset(DIR, "figure");

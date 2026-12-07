@@ -9,7 +9,7 @@
 # 印三位反而在装精确。
 #
 # 两处是"一列数拼成一行"：`{takes}` 是两条 query 从这一列各取走什么
-# （`takes.first` / `takes.rest` 两副模板，分号在"其余"那一副里），末句的
+# （`takes.first` / `takes.next` 两副模板，分号在"其余"那一副里），末句的
 # `{bill0}` / `{bill1}` 是同一件事按"罚不罚"分成两句话（`bill.paid` / `bill.free`）。
 
 name: 位置特异性矩阵
@@ -42,7 +42,7 @@ note.report: 分数依赖位置——这就是 profile 与通用表的区别
 
 # ═══ 一条 query 从一列取走什么：字母、票数、价目。首项不带分隔，其余带一个分号。
 takes.first: {tag} 取 {letter}，{votes:0} 票 {score:bits}
-takes.rest: ；{tag} 取 {letter}，{votes:0} 票 {score:bits}
+takes.next: ；{tag} 取 {letter}，{votes:0} 票 {score:bits}
 
 # ═══ 末拍的收尾：两条总账各自罚在哪一列，以及"数相同字母"为什么分不开。
 # 罚与不罚是两句话，不是一句话里带个零。这一句里的列号是 `bill_n`，与卡片

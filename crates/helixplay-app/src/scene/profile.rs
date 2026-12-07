@@ -25,7 +25,7 @@ use helixsvg::{Record, Var, Vars};
 use crate::copy;
 use crate::ink;
 use crate::layout::{Frame, Template};
-use crate::loc::{Lang, Phrase};
+use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
 use crate::scene_story::{Model, Story};
@@ -38,17 +38,13 @@ const PAGE: Template = Template::FigureCaption;
 const DIR: &str = "profile";
 
 /// What the gallery and the subtitle call this scene.
-pub static META: Meta = Meta {
-    scene: Scene::Profile,
-    name: Phrase::asset(DIR, "name"),
-    subtitle: Phrase::asset(DIR, "subtitle"),
-    tagline: Phrase::asset(DIR, "tagline"),
-    template: PAGE,
-    category: Category::Pairwise,
-    aliases: &["profile", "profile-hmm", "pssm", "phmm"],
-    // Empty: `handout.1`.. in the copy file, read by `Scene::handout`.
-    handout: &[],
-};
+pub static META: Meta = Meta::of(
+    DIR,
+    Scene::Profile,
+    Category::Pairwise,
+    PAGE,
+    &["profile", "profile-hmm", "pssm", "phmm"],
+);
 
 /// What this screen offers and how it says it.
 ///
@@ -121,10 +117,6 @@ impl Model for Profile {
         let ceiling =
             f64::from(profile::price(profile::MAX_VOTES)) * columns as f64 / 100.0;
         scene_figure::num(vars, "ceiling", ceiling);
-
-        // The specimen's own question, keyed by its id.
-        let question = copy::case(DIR, "question", example.id, lang);
-        scene_figure::text(vars, "question", question);
 
         // The card's title: which column it is, or that there is nothing to read
         // yet. `n` is the screen's own numbering, one-based.
@@ -342,31 +334,37 @@ impl Model for Profile {
 
         // What each query takes from the column on show, as one line: the copy
         // file has the two templates (leading item, every item after it) and
-        // this walks them, so the separator is the file's business. Both marks
-        // and both totals are written here whether or not this stage's sentence
-        // reads them: one sentence, two lines below, prints them.
-        let mut takes = String::new();
-        for query in 0..QUERIES {
-            let letter = card.map_or(' ', |column| example.query_letter(query, column));
-            let votes = card.map_or(0, |column| example.votes(column, letter));
-            let score = card.map_or(0, |column| example.column_score(query, column));
-            scene_figure::text(vars, "tag", example.queries[query].tag);
-            scene_figure::text(vars, &format!("tag{query}"), example.queries[query].tag);
-            scene_figure::text(vars, "letter", &letter.to_string());
-            scene_figure::num(vars, "votes", votes as f64);
-            scene_figure::num(vars, "score", f64::from(score) / 100.0);
-            scene_figure::num(
-                vars,
-                &format!("total{query}"),
-                f64::from(step.totals[query]) / 100.0,
-            );
-            let key = if query == 0 {
-                "takes.first"
-            } else {
-                "takes.rest"
-            };
-            takes.push_str(&copy::say(DIR, key, lang, &*vars));
-        }
+        // `copy::chain` walks them, so the separator is the file's business.
+        // Both marks and both totals are written here whether or not this
+        // stage's sentence reads them: one sentence, two lines below, prints
+        // them.
+        let takes = copy::chain(
+            DIR,
+            "takes",
+            lang,
+            QUERIES,
+            |query, vars| {
+                let letter =
+                    card.map_or(' ', |column| example.query_letter(query, column));
+                let votes = card.map_or(0, |column| example.votes(column, letter));
+                let score = card.map_or(0, |column| example.column_score(query, column));
+                scene_figure::text(vars, "tag", example.queries[query].tag);
+                scene_figure::text(
+                    vars,
+                    &format!("tag{query}"),
+                    example.queries[query].tag,
+                );
+                scene_figure::text(vars, "letter", &letter.to_string());
+                scene_figure::num(vars, "votes", votes as f64);
+                scene_figure::num(vars, "score", f64::from(score) / 100.0);
+                scene_figure::num(
+                    vars,
+                    &format!("total{query}"),
+                    f64::from(step.totals[query]) / 100.0,
+                );
+            },
+            vars,
+        );
         scene_figure::text(vars, "takes", &takes);
 
         // How far apart the two totals are, in bits: the number the closing line
@@ -475,17 +473,9 @@ mod tests {
     use bevy::prelude::Vec2;
     use helixplay_core::profile::EXAMPLES;
 
-    use crate::cli::Options;
     use crate::figure_check;
     use crate::scene::Driver;
     use crate::scene_reel::Still;
-
-    fn state(index: usize) -> State {
-        let mut state = State::new(&Options::default());
-        state.index = index;
-        state.rebuild();
-        state
-    }
 
     fn vars_at(state: &State, tick: usize) -> Vars {
         Profile::vars(state, tick, Lang::Zh)
@@ -539,7 +529,7 @@ mod tests {
     #[test]
     fn every_tick_has_a_line_in_both_languages() {
         for index in 0..EXAMPLES.len() {
-            let state = state(index);
+            let state = State::at(index);
             for tick in 0..state.trace.timeline_len() {
                 for lang in [Lang::Zh, Lang::En] {
                     let line = state.narration(tick, lang);
@@ -555,7 +545,7 @@ mod tests {
     #[test]
     fn the_closing_line_puts_both_bills_side_by_side() {
         for (index, pays) in [(0, "罚 2.32"), (1, "罚 2.32")] {
-            let state = state(index);
+            let state = State::at(index);
             let last = state.trace.timeline_len() - 1;
             let vars = vars_at(&state, last);
             let closing = match vars.get("closing") {
@@ -576,7 +566,7 @@ mod tests {
     /// the card adds for exactly that letter.
     #[test]
     fn the_marks_sit_on_the_rows_the_queries_land_on() {
-        let state = state(0);
+        let state = State::at(0);
         let rows = |column: usize| EXAMPLES[0].card_rows(column);
         assert_eq!(row_of(&rows(12), 'P'), Some(0));
         assert_eq!(row_of(&rows(12), 'A'), Some(1));
@@ -605,7 +595,7 @@ mod tests {
     /// other price is ordinary text.
     #[test]
     fn the_letter_that_pays_is_the_one_the_column_never_held() {
-        let state = state(0);
+        let state = State::at(0);
         // Column 13 (`PPPP`) never saw `A`, and both queries ask for it.
         let vars = vars_at(&state, 13);
         let card = records(&vars, "card");
@@ -626,7 +616,7 @@ mod tests {
     /// question or at the report.
     #[test]
     fn the_band_rides_the_column_being_read() {
-        let state = state(0);
+        let state = State::at(0);
         assert!(records(&vars_at(&state, 0), "cursor").is_empty());
         let vars = vars_at(&state, 5);
         let cursor = records(&vars, "cursor");
@@ -640,7 +630,7 @@ mod tests {
     /// The statistics panel: how far the walk got, and where each query stands.
     #[test]
     fn the_statistics_carry_the_column_and_both_totals() {
-        let state = state(0);
+        let state = State::at(0);
         let rows = state.stats(state.trace.timeline_len() - 1, Lang::Zh);
         assert_eq!(rows.len(), 4);
         assert!(rows[0].contains("18/18"), "{}", rows[0]);
@@ -672,7 +662,7 @@ mod tests {
     fn every_mark_of_every_tick_stays_on_the_page() {
         let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
         for index in 0..EXAMPLES.len() {
-            let state = state(index);
+            let state = State::at(index);
             figure_check::marks_on_the_page(&stills(&state), &frame, 1.0);
         }
     }
@@ -682,7 +672,7 @@ mod tests {
     #[test]
     fn the_three_footers_take_the_page_s_lines() {
         let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
-        let state = state(0);
+        let state = State::at(0);
         let figure = scene_figure::compile(DIR, &vars_at(&state, 1));
         let mut lines = Vec::new();
         for item in &figure.items {
@@ -710,7 +700,7 @@ mod tests {
     fn every_tick_of_every_specimen_compiles() {
         let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
         for index in 0..EXAMPLES.len() {
-            let state = state(index);
+            let state = State::at(index);
             for tick in 0..state.trace.timeline_len() {
                 for lang in [Lang::Zh, Lang::En] {
                     let vars = Profile::vars(&state, tick, lang);

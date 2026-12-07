@@ -29,11 +29,11 @@
 
 use bevy::prelude::*;
 use helixplay_core::dnds::{self, Stage, Verdict};
-use helixsvg::{Record, Var, Vars};
+use helixsvg::{Record, Var, Vars, record};
 
 use crate::copy;
 use crate::layout::{Frame, Template};
-use crate::loc::{Lang, Phrase};
+use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
 use crate::scene_story::{Model, Story};
@@ -46,14 +46,12 @@ const DIR: &str = "dnds";
 const PAGE: Template = Template::TableSidebar;
 
 /// What the gallery and the subtitle call this scene.
-pub static META: Meta = Meta {
-    scene: Scene::Dnds,
-    name: Phrase::asset(DIR, "name"),
-    subtitle: Phrase::asset(DIR, "subtitle"),
-    tagline: Phrase::asset(DIR, "tagline"),
-    template: PAGE,
-    category: Category::Population,
-    aliases: &[
+pub static META: Meta = Meta::of(
+    DIR,
+    Scene::Dnds,
+    Category::Population,
+    PAGE,
+    &[
         "dnds",
         "dn-ds",
         "kaks",
@@ -62,9 +60,7 @@ pub static META: Meta = Meta {
         "selection",
         "nei",
     ],
-    // Empty: `handout.1`.. in the copy file, read by `Scene::handout`.
-    handout: &[],
-};
+);
 
 /// What this screen offers and how it says it.
 ///
@@ -175,7 +171,7 @@ impl Model for Dnds {
             .map(|index| {
                 let first = example.reference[index / 3].as_bytes()[index % 3] as char;
                 let second = example.variant[index / 3].as_bytes()[index % 3] as char;
-                row([
+                record([
                     ("ref", Var::Text(first.to_string())),
                     ("var", Var::Text(second.to_string())),
                     ("diff", flag(first != second)),
@@ -198,7 +194,7 @@ impl Model for Dnds {
                 } else {
                     String::new()
                 };
-                row([
+                record([
                     ("acid", Var::Text(reference.amino().code().to_string())),
                     ("changed", flag(reference.amino() != variant.amino())),
                     ("walked", flag(codon < step.walked)),
@@ -210,7 +206,7 @@ impl Model for Dnds {
         // The dark band sits on the codon being read, and exists on no other
         // tick: an empty run is the statement's absence.
         let cursor: Vec<Record> = if stage == Stage::Walk {
-            vec![row([("codon", Var::Num(step.walked as f64))])]
+            vec![record([("codon", Var::Num(step.walked as f64))])]
         } else {
             Vec::new()
         };
@@ -346,10 +342,6 @@ impl Model for Dnds {
         vars.insert("cursor".to_owned(), Var::Records(cursor));
         vars.insert("paths".to_owned(), Var::Records(paths));
 
-        // The specimen's own question, said on the first tick.
-        let question = copy::case(DIR, "question", story.example().id, lang);
-        scene_figure::text(vars, "question", question);
-
         // What the narration says about the codon being read: the two triplets
         // and what it contributed. Only the walk says this, but the names are
         // cheap and the sentence reads them by name.
@@ -473,19 +465,16 @@ fn path_lines(codon: &dnds::CodonPair, lang: Lang, vars: &mut Vars) -> Vec<Recor
     // The codon chain, glued from two templates: `route.first` for the codon the
     // path starts on, `route.next` for every one after it, which is where the
     // arrow and the spaces around it live. A list that becomes one line is
-    // assembled here; what it looks like is the copy's (LESSONS §181).
+    // assembled by `copy::chain`; what it looks like is the copy's (LESSONS §181).
     let route = |path: &dnds::Path, vars: &mut Vars| {
-        let mut chain = String::new();
-        for (index, one) in path.codons.iter().enumerate() {
-            scene_figure::text(vars, "codon", &one.rna());
-            let key = if index == 0 {
-                "route.first"
-            } else {
-                "route.next"
-            };
-            chain.push_str(&copy::say(DIR, key, lang, vars));
-        }
-        chain
+        copy::chain(
+            DIR,
+            "route",
+            lang,
+            path.codons.len(),
+            |index, vars| scene_figure::text(vars, "codon", &path.codons[index].rna()),
+            vars,
+        )
     };
     let line = |path: &dnds::Path, vars: &mut Vars| {
         let chain = route(path, vars);
@@ -495,7 +484,7 @@ fn path_lines(codon: &dnds::CodonPair, lang: Lang, vars: &mut Vars) -> Vec<Recor
         let key = if path.valid { "path.line" } else { "path.stop" };
         copy::say(DIR, key, lang, vars)
     };
-    let some = |text: String| vec![row([("line", Var::Text(text))])];
+    let some = |text: String| vec![record([("line", Var::Text(text))])];
 
     match (codon.paths.first(), codon.paths.get(1)) {
         (None, _) => some(
@@ -511,8 +500,8 @@ fn path_lines(codon: &dnds::CodonPair, lang: Lang, vars: &mut Vars) -> Vec<Recor
                 second_text = copy::say(DIR, "path.tally", lang, vars);
             }
             vec![
-                row([("line", Var::Text(line(first, vars)))]),
-                row([("line", Var::Text(second_text))]),
+                record([("line", Var::Text(line(first, vars)))]),
+                record([("line", Var::Text(second_text))]),
             ]
         }
     }
@@ -523,13 +512,6 @@ fn path_lines(codon: &dnds::CodonPair, lang: Lang, vars: &mut Vars) -> Vec<Recor
 /// The file says `$cells:ref`, so a field added here is a field every statement
 /// can ask for, and a misspelt one is reported at the `$` rather than printing a
 /// neighbour's value.
-fn row<const N: usize>(pairs: [(&str, Var); N]) -> Record {
-    pairs
-        .into_iter()
-        .map(|(name, value)| (name.to_owned(), value))
-        .collect()
-}
-
 /// A number that is true or false: the language has no boolean, so a flag is
 /// the number 0 or 1 and `pick` compares it.
 fn flag(holds: bool) -> Var {
@@ -541,25 +523,8 @@ mod tests {
     use super::*;
     use helixplay_core::dnds::EXAMPLES;
 
-    use crate::cli::Options;
     use crate::scene::{Driver, Phase};
-    use crate::scene_reel::Still;
     use crate::scene_script;
-
-    fn state(index: usize) -> State {
-        let mut state = State::new(&Options::default());
-        state.index = index;
-        state.rebuild();
-        state
-    }
-
-    /// One tick's numbers, without the page, the panels or the words: what
-    /// `dnds` itself puts in the bag.
-    fn bag(state: &State, tick: usize, lang: Lang) -> Vars {
-        let mut vars = Vars::new();
-        Dnds::facts(state, tick, lang, &mut vars);
-        vars
-    }
 
     /// The one entry of a run of texts — or the empty string when the run is empty.
     fn first_text(vars: &Vars, name: &str) -> String {
@@ -577,29 +542,24 @@ mod tests {
         }
     }
 
-    /// A still of one tick, exactly as the viewer's default paint makes it.
-    fn still(state: &State, tick: usize, lang: Lang) -> Still {
-        Still::of(scene_figure::compile(DIR, &Dnds::vars(state, tick, lang)))
-    }
-
     #[test]
     fn the_card_holds_the_codon_the_tick_is_reading() {
-        let state = state(0);
+        let state = State::at(0);
         let last = EXAMPLES[0].codons();
-        let vars = bag(&state, last, Lang::Zh);
+        let vars = Dnds::bag(&state, last, Lang::Zh);
         assert_eq!(first_text(&vars, "card_ref"), "CCU");
         assert_eq!(first_text(&vars, "card_var"), "CAA");
         // And on the question tick the card holds nothing rather than the last
         // codon it saw.
-        let vars = bag(&state, 0, Lang::Zh);
+        let vars = Dnds::bag(&state, 0, Lang::Zh);
         assert!(first_text(&vars, "card_ref").is_empty());
         assert!(first_text(&vars, "card_first").is_empty());
     }
 
     #[test]
     fn the_card_names_both_orders_when_a_codon_has_two_differences() {
-        let state = state(0);
-        let vars = bag(&state, EXAMPLES[0].codons(), Lang::Zh);
+        let state = State::at(0);
+        let vars = Dnds::bag(&state, EXAMPLES[0].codons(), Lang::Zh);
         let Some(Var::Records(paths)) = vars.get("paths") else {
             panic!("no paths in the bag");
         };
@@ -614,7 +574,7 @@ mod tests {
         assert!(lines[0].contains("CCU -> CAU -> CAA"), "{}", lines[0]);
         assert!(lines[1].contains("CCU -> CCA -> CAA"), "{}", lines[1]);
         // A codon with one difference has one order and no second line.
-        let vars = bag(&state, 2, Lang::Zh);
+        let vars = Dnds::bag(&state, 2, Lang::Zh);
         let Some(Var::Records(paths)) = vars.get("paths") else {
             panic!("no paths in the bag");
         };
@@ -623,15 +583,15 @@ mod tests {
 
     #[test]
     fn the_ratio_only_appears_at_the_report() {
-        let state = state(0);
+        let state = State::at(0);
         let last = state.trace.timeline_len() - 1;
         for tick in 0..last {
-            let vars = bag(&state, tick, Lang::Zh);
+            let vars = Dnds::bag(&state, tick, Lang::Zh);
             assert_eq!(text(&vars, "omega"), "", "tick {tick}");
             assert_eq!(text(&vars, "naive_line"), "", "tick {tick}");
             assert_eq!(text(&vars, "closing"), "", "tick {tick}");
         }
-        let vars = bag(&state, last, Lang::Zh);
+        let vars = Dnds::bag(&state, last, Lang::Zh);
         assert!(
             text(&vars, "omega").starts_with("dN/dS 0."),
             "{:?}",
@@ -643,7 +603,7 @@ mod tests {
     #[test]
     fn every_tick_has_a_line_and_a_note() {
         for index in 0..EXAMPLES.len() {
-            let state = state(index);
+            let state = State::at(index);
             for tick in 0..state.trace.timeline_len() {
                 for lang in [Lang::Zh, Lang::En] {
                     assert!(
@@ -667,25 +627,25 @@ mod tests {
 
     #[test]
     fn the_closing_line_waits_for_the_report() {
-        let state = state(0);
+        let state = State::at(0);
         let last = state.trace.timeline_len() - 1;
-        let closing = text(&bag(&state, last, Lang::Zh), "closing");
+        let closing = text(&Dnds::bag(&state, last, Lang::Zh), "closing");
         assert!(closing.contains("按位点算"), "{closing}");
     }
 
     #[test]
     fn the_two_pairs_say_different_things_at_the_end() {
         let one = {
-            let state = state(0);
+            let state = State::at(0);
             text(
-                &bag(&state, state.trace.timeline_len() - 1, Lang::Zh),
+                &Dnds::bag(&state, state.trace.timeline_len() - 1, Lang::Zh),
                 "closing",
             )
         };
         let two = {
-            let state = state(1);
+            let state = State::at(1);
             text(
-                &bag(&state, state.trace.timeline_len() - 1, Lang::Zh),
+                &Dnds::bag(&state, state.trace.timeline_len() - 1, Lang::Zh),
                 "closing",
             )
         };
@@ -695,7 +655,7 @@ mod tests {
 
     #[test]
     fn the_phases_follow_the_stages() {
-        let state = state(0);
+        let state = State::at(0);
         let codons = EXAMPLES[0].codons();
         assert_eq!(state.phase(0), Phase::Test);
         assert_eq!(state.phase(1), Phase::Classify);
@@ -707,7 +667,7 @@ mod tests {
 
     #[test]
     fn the_statistics_count_the_codons_and_the_ratio() {
-        let state = state(0);
+        let state = State::at(0);
         let rows = state.stats(0, Lang::Zh);
         assert_eq!(rows.len(), 4);
         assert_eq!(rows[0], "密码子 0/15");
@@ -723,10 +683,10 @@ mod tests {
     /// one entry while the walk runs and none before or after it.
     #[test]
     fn the_band_exists_only_while_the_walk_runs() {
-        let state = state(0);
+        let state = State::at(0);
         let codons = EXAMPLES[0].codons();
         for tick in 0..state.trace.timeline_len() {
-            let vars = bag(&state, tick, Lang::Zh);
+            let vars = Dnds::bag(&state, tick, Lang::Zh);
             let count = match vars.get("cursor") {
                 Some(Var::Records(rows)) => rows.len(),
                 other => panic!("`cursor` is {other:?}"),
@@ -743,8 +703,8 @@ mod tests {
     /// the band prints: the first codon and every fifth after it.
     #[test]
     fn every_base_and_every_codon_is_one_record() {
-        let state = state(0);
-        let vars = bag(&state, 0, Lang::Zh);
+        let state = State::at(0);
+        let vars = Dnds::bag(&state, 0, Lang::Zh);
         let Some(Var::Records(cells)) = vars.get("cells") else {
             panic!("no cells");
         };
@@ -785,9 +745,9 @@ mod tests {
     fn the_ledger_head_clears_the_two_column_heads() {
         use helixsvg::Anchor;
         for lang in [Lang::Zh, Lang::En] {
-            let state = state(0);
+            let state = State::at(0);
             let last = state.trace.timeline_len() - 1;
-            let still = still(&state, last, lang);
+            let still = Dnds::still(&state, last, lang);
             // 那一行：右栏里最靠上的居中字（两个列头），与同高、靠左起头的
             // 那句抬头。图例也带中点，所以认位置而不是认字。y 朝上，所以最靠
             // 上的一行是最大的那一个。
@@ -840,8 +800,8 @@ mod tests {
     /// bands, the card's heading and the ledger. Nothing is spawned by hand.
     #[test]
     fn the_picture_is_one_file() {
-        let state = state(0);
-        let still = still(&state, 0, Lang::Zh);
+        let state = State::at(0);
+        let still = Dnds::still(&state, 0, Lang::Zh);
         let texts = still.labels.len();
         // Forty-five bases twice, fifteen amino acids, the ordinals, the legend,
         // the two headings and the ledger's own labels.

@@ -30,34 +30,29 @@
 
 use bevy::prelude::*;
 use helixplay_core::ld::{self, HAPLOTYPES, Stage};
-use helixsvg::{Record, Var, Vars};
+use helixsvg::{Var, Vars, record};
 
 use crate::copy;
 use crate::ink;
 use crate::layout::{Frame, Template};
-use crate::loc::{Lang, Phrase};
+use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
 use crate::scene_story::{Model, Story};
 
 /// What the gallery and the subtitle call this scene.
-pub static META: Meta = Meta {
-    scene: Scene::Ld,
-    name: Phrase::asset(DIR, "name"),
-    subtitle: Phrase::asset(DIR, "subtitle"),
-    tagline: Phrase::asset(DIR, "tagline"),
-    template: PAGE,
-    category: Category::Population,
-    aliases: &[
+pub static META: Meta = Meta::of(
+    DIR,
+    Scene::Ld,
+    Category::Population,
+    PAGE,
+    &[
         "ld",
         "linkage-disequilibrium",
         "disequilibrium",
         "haplotype",
     ],
-    // Empty: the paragraphs are `handout.1`.. in the copy file, and
-    // `Scene::handout` reads them from there.
-    handout: &[],
-};
+);
 
 /// This screen's copy and figure directory, `assets/scenes/ld/`.
 const DIR: &str = "ld";
@@ -209,10 +204,6 @@ fn fill(story: &Story<Ld>, tick: usize, lang: Lang, vars: &mut Vars) {
     scene_figure::num(vars, "empty", empty_cells(example) as f64);
     scene_figure::num(vars, "square", example.residual() * example.residual());
     scene_figure::num(vars, "product", product(example));
-
-    // The specimen's own question: a line of the copy file keyed by its id.
-    let question = copy::say_case(DIR, "question", example.id, lang, vars);
-    scene_figure::text(vars, "question", &question);
 
     // The labels that never move. The two with spaces in them are shipped as
     // lines rather than as `$copy:` words: the figure splits a word on spaces.
@@ -370,36 +361,13 @@ fn part(story: &Story<Ld>, tick: usize, name: &str, lang: Lang, vars: &Vars) -> 
 }
 
 /// One record: a row of values that belong to the same thing.
-fn record<const N: usize>(pairs: [(&str, Var); N]) -> Record {
-    pairs
-        .into_iter()
-        .map(|(name, value)| (name.to_owned(), value))
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use helixplay_core::ld::EXAMPLES;
 
-    use crate::cli::Options;
     use crate::scene::Driver;
     use crate::scene_reel::Still;
-
-    fn state(index: usize) -> State {
-        let mut state = State::new(&Options::default());
-        state.index = index;
-        state.rebuild();
-        state
-    }
-
-    /// One tick's numbers, without the page, the panels or the words: what `ld`
-    /// itself puts in the bag.
-    fn bag(state: &State, tick: usize, lang: Lang) -> Vars {
-        let mut vars = Vars::new();
-        Ld::facts(state, tick, lang, &mut vars);
-        vars
-    }
 
     /// A line the bag holds, as the figure would print it.
     fn text(vars: &Vars, name: &str) -> String {
@@ -425,51 +393,54 @@ mod tests {
 
     #[test]
     fn the_cells_wait_for_the_table() {
-        let state = state(0);
+        let state = State::at(0);
         assert!(
-            cell_lines(&bag(&state, 0, Lang::Zh))
+            cell_lines(&Ld::bag(&state, 0, Lang::Zh))
                 .iter()
                 .all(|line| line.is_empty())
         );
-        let rows = cell_lines(&bag(&state, 1, Lang::Zh));
+        let rows = cell_lines(&Ld::bag(&state, 1, Lang::Zh));
         assert_eq!(rows[0], "50   0.500");
         assert_eq!(rows[2], "0   0.000");
     }
 
     #[test]
     fn the_edges_wait_for_their_own_act() {
-        let state = state(2);
-        assert_eq!(text(&bag(&state, 1, Lang::Zh), "edge_a"), "");
-        assert_eq!(text(&bag(&state, 2, Lang::Zh), "edge_a"), "p_A 0.600");
-        assert_eq!(text(&bag(&state, 2, Lang::Zh), "edge_b"), "p_B 0.300");
+        let state = State::at(2);
+        assert_eq!(text(&Ld::bag(&state, 1, Lang::Zh), "edge_a"), "");
+        assert_eq!(text(&Ld::bag(&state, 2, Lang::Zh), "edge_a"), "p_A 0.600");
+        assert_eq!(text(&Ld::bag(&state, 2, Lang::Zh), "edge_b"), "p_B 0.300");
     }
 
     #[test]
     fn the_residual_waits_for_the_subtraction() {
-        let state = state(2);
-        assert_eq!(text(&bag(&state, 2, Lang::Zh), "worked"), "");
-        assert_eq!(text(&bag(&state, 2, Lang::Zh), "residual_text"), "");
-        assert_eq!(text(&bag(&state, 3, Lang::Zh), "worked"), "= 0.000 - 0.180");
+        let state = State::at(2);
+        assert_eq!(text(&Ld::bag(&state, 2, Lang::Zh), "worked"), "");
+        assert_eq!(text(&Ld::bag(&state, 2, Lang::Zh), "residual_text"), "");
         assert_eq!(
-            text(&bag(&state, 3, Lang::Zh), "residual_text"),
+            text(&Ld::bag(&state, 3, Lang::Zh), "worked"),
+            "= 0.000 - 0.180"
+        );
+        assert_eq!(
+            text(&Ld::bag(&state, 3, Lang::Zh), "residual_text"),
             "D = -0.180"
         );
     }
 
     #[test]
     fn the_ratio_waits_for_the_division() {
-        let state = state(2);
-        assert_eq!(text(&bag(&state, 3, Lang::Zh), "ratio_text"), "");
-        assert_eq!(text(&bag(&state, 4, Lang::Zh), "ratio_text"), "0.643");
+        let state = State::at(2);
+        assert_eq!(text(&Ld::bag(&state, 3, Lang::Zh), "ratio_text"), "");
+        assert_eq!(text(&Ld::bag(&state, 4, Lang::Zh), "ratio_text"), "0.643");
     }
 
     /// §51/§52: nothing computed later may be on screen earlier.
     #[test]
     fn no_share_is_shown_before_its_act() {
         for index in 0..EXAMPLES.len() {
-            let state = state(index);
+            let state = State::at(index);
             for tick in 0..state.trace.timeline_len() {
-                let vars = bag(&state, tick, Lang::Zh);
+                let vars = Ld::bag(&state, tick, Lang::Zh);
                 if !state.trace.ratio_shown(tick) {
                     assert_eq!(
                         text(&vars, "ratio_text"),
@@ -492,8 +463,8 @@ mod tests {
 
     #[test]
     fn the_third_table_says_it_is_full_not_average() {
-        let state = state(2);
-        let note = text(&bag(&state, 5, Lang::Zh), "note");
+        let state = State::at(2);
+        let note = text(&Ld::bag(&state, 5, Lang::Zh), "note");
         assert!(note.contains("满格"), "{note}");
         let last = state.trace.timeline_len() - 1;
         let report = state.narration(last, Lang::Zh);
@@ -503,9 +474,9 @@ mod tests {
     /// The empty-cell count is part of the claim, so it has to match the table.
     #[test]
     fn the_note_counts_the_empty_cells_it_has() {
-        let block = text(&bag(&state(0), 5, Lang::Zh), "note");
+        let block = text(&Ld::bag(&State::at(0), 5, Lang::Zh), "note");
         assert!(block.contains("2 格是空的"), "{block}");
-        let capped = text(&bag(&state(2), 5, Lang::Zh), "note");
+        let capped = text(&Ld::bag(&State::at(2), 5, Lang::Zh), "note");
         assert!(capped.contains("AB 一格是空的"), "{capped}");
         for example in EXAMPLES {
             if example.at_ceiling() {
@@ -520,25 +491,25 @@ mod tests {
 
     #[test]
     fn the_block_lands_on_the_ceiling_too() {
-        let state = state(0);
-        assert_eq!(text(&bag(&state, 4, Lang::Zh), "ratio_text"), "1.000");
-        assert_eq!(text(&bag(&state, 5, Lang::Zh), "ceiling_text"), "1.000");
+        let state = State::at(0);
+        assert_eq!(text(&Ld::bag(&state, 4, Lang::Zh), "ratio_text"), "1.000");
+        assert_eq!(text(&Ld::bag(&state, 5, Lang::Zh), "ceiling_text"), "1.000");
         assert!(state.example().at_ceiling());
     }
 
     #[test]
     fn the_independent_table_is_not_at_its_ceiling() {
-        let state = state(1);
-        assert_eq!(text(&bag(&state, 4, Lang::Zh), "ratio_text"), "0.000");
-        assert_eq!(text(&bag(&state, 5, Lang::Zh), "ceiling_text"), "1.000");
+        let state = State::at(1);
+        assert_eq!(text(&Ld::bag(&state, 4, Lang::Zh), "ratio_text"), "0.000");
+        assert_eq!(text(&Ld::bag(&state, 5, Lang::Zh), "ceiling_text"), "1.000");
         assert!(!state.example().at_ceiling());
     }
 
     #[test]
     fn the_arithmetic_line_reproduces_the_ratio() {
         for index in 0..EXAMPLES.len() {
-            let state = state(index);
-            let vars = bag(&state, 4, Lang::Zh);
+            let state = State::at(index);
+            let vars = Ld::bag(&state, 4, Lang::Zh);
             let line = text(&vars, "strip");
             assert!(
                 line.ends_with(&text(&vars, "ratio_text")),
@@ -549,12 +520,12 @@ mod tests {
 
     #[test]
     fn every_line_is_empty_until_its_stage() {
-        let state = state(0);
-        assert_eq!(text(&bag(&state, 0, Lang::Zh), "note"), "");
-        assert_eq!(text(&bag(&state, 0, Lang::Zh), "closing"), "");
+        let state = State::at(0);
+        assert_eq!(text(&Ld::bag(&state, 0, Lang::Zh), "note"), "");
+        assert_eq!(text(&Ld::bag(&state, 0, Lang::Zh), "closing"), "");
         let last = state.trace.timeline_len() - 1;
-        assert_eq!(text(&bag(&state, last - 1, Lang::Zh), "closing"), "");
-        assert!(!text(&bag(&state, last, Lang::Zh), "closing").is_empty());
+        assert_eq!(text(&Ld::bag(&state, last - 1, Lang::Zh), "closing"), "");
+        assert!(!text(&Ld::bag(&state, last, Lang::Zh), "closing").is_empty());
     }
 
     /// Every tick says something and has four rows in the panel. The ending's
@@ -562,7 +533,7 @@ mod tests {
     #[test]
     fn every_tick_has_a_narration_and_a_panel_row() {
         for (index, example) in EXAMPLES.iter().enumerate() {
-            let state = state(index);
+            let state = State::at(index);
             for tick in 0..state.trace.timeline_len() {
                 for lang in [Lang::Zh, Lang::En] {
                     assert!(
@@ -601,7 +572,7 @@ mod tests {
     /// the curve in a hundred and twenty pieces and the three footer lines.
     #[test]
     fn the_picture_is_one_file() {
-        let state = state(2);
+        let state = State::at(2);
         let last = state.trace.timeline_len() - 1;
         let still = Still::of(scene_figure::compile(
             DIR,
@@ -624,7 +595,7 @@ mod tests {
     fn the_longest_line_stays_inside_the_page() {
         let page_right = 770.0;
         for (index, example) in EXAMPLES.iter().enumerate() {
-            let state = state(index);
+            let state = State::at(index);
             let last = state.trace.timeline_len() - 1;
             for lang in [Lang::Zh, Lang::En] {
                 let still =
@@ -653,15 +624,15 @@ mod tests {
     #[test]
     fn every_stage_name_is_a_row_of_the_script() {
         for index in 0..EXAMPLES.len() {
-            let state = state(index);
+            let state = State::at(index);
             for tick in 0..state.trace.timeline_len() {
                 let stage = Ld::stage(&state.trace, tick).expect("a stage");
                 copy::fields(DIR, &format!("say.{stage}"));
                 assert!(matches!(Ld::phase(&state.trace, tick), _));
             }
         }
-        assert_eq!(Ld::stage(&state(2).trace, 5), Some("ceiling.empty.one"));
-        assert_eq!(Ld::stage(&state(1).trace, 5), Some("ceiling.below"));
-        assert_eq!(Ld::stage(&state(2).trace, 6), Some("report.at.one"));
+        assert_eq!(Ld::stage(&State::at(2).trace, 5), Some("ceiling.empty.one"));
+        assert_eq!(Ld::stage(&State::at(1).trace, 5), Some("ceiling.below"));
+        assert_eq!(Ld::stage(&State::at(2).trace, 6), Some("report.at.one"));
     }
 }

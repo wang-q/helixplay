@@ -33,30 +33,25 @@
 
 use bevy::prelude::*;
 use helixplay_core::lambda::{self, CELLS, LETTERS, START, Stage, column_of, row_of};
-use helixsvg::{Record, Var, Vars};
+use helixsvg::{Record, Var, Vars, record};
 
 use crate::copy;
 use crate::ink;
 use crate::layout::{Frame, Template};
-use crate::loc::{Lang, Phrase};
+use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
 use crate::scene_story::{Model, Story};
 use crate::theme;
 
 /// What the gallery and the subtitle call this scene.
-pub static META: Meta = Meta {
-    scene: Scene::Lambda,
-    name: Phrase::asset(DIR, "name"),
-    subtitle: Phrase::asset(DIR, "subtitle"),
-    tagline: Phrase::asset(DIR, "tagline"),
-    template: PAGE,
-    category: Category::Probability,
-    aliases: &["lambda", "karlin", "scoring-system", "nats"],
-    // Empty: the paragraphs are `handout.1`.. in the copy file, and
-    // `Scene::handout` reads them from there.
-    handout: &[],
-};
+pub static META: Meta = Meta::of(
+    DIR,
+    Scene::Lambda,
+    Category::Probability,
+    PAGE,
+    &["lambda", "karlin", "scoring-system", "nats"],
+);
 
 /// This screen's copy and figure directory, `assets/scenes/lambda/`.
 const DIR: &str = "lambda";
@@ -182,10 +177,6 @@ fn fill(story: &Story<Lambda>, tick: usize, lang: Lang, vars: &mut Vars) {
     // tick: `step` is the table's own number, and the sentences say `{step:0}`.
     scene_figure::num(vars, "step", f64::from(example.step()));
     scene_figure::num(vars, "exact", trace.exact().unwrap_or(0.0));
-
-    // The specimen's own question: a line of the copy file keyed by its id.
-    let question = copy::say_case(DIR, "question", example.id, lang, vars);
-    scene_figure::text(vars, "question", &question);
 
     // One record per cell: where it sits, what it says, and the two inks this
     // tick gives it. The three tints and the three inks are the run's - the
@@ -357,37 +348,13 @@ fn part(
 }
 
 /// One record: a row of values that belong to the same thing.
-fn record<const N: usize>(pairs: [(&str, Var); N]) -> Record {
-    pairs
-        .into_iter()
-        .map(|(name, value)| (name.to_owned(), value))
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    use crate::cli::Options;
     use crate::scene::Driver;
     use crate::scene_phase::Phase;
-    use crate::scene_reel::Still;
     use helixplay_core::lambda::EXAMPLES;
-
-    fn state(index: usize) -> State {
-        let mut state = State::new(&Options::default());
-        state.index = index;
-        state.rebuild();
-        state
-    }
-
-    /// One tick's numbers, without the page, the panels or the words: what
-    /// `lambda` itself puts in the bag.
-    fn bag(state: &State, tick: usize, lang: Lang) -> Vars {
-        let mut vars = Vars::new();
-        Lambda::facts(state, tick, lang, &mut vars);
-        vars
-    }
 
     /// The one entry of a run of texts, or the empty string when it is empty.
     fn first_text(vars: &Vars, name: &str) -> String {
@@ -405,14 +372,9 @@ mod tests {
         }
     }
 
-    /// A still of one tick, exactly as the viewer's default paint makes it.
-    fn still(state: &State, tick: usize, lang: Lang) -> Still {
-        Still::of(scene_figure::compile(DIR, &Lambda::vars(state, tick, lang)))
-    }
-
     #[test]
     fn the_grid_fills_one_cell_at_a_time() {
-        let state = state(0);
+        let state = State::at(0);
         assert_eq!(state.trace.step(0).cell, None);
         assert_eq!(state.trace.step(1).cell, Some(0));
         assert_eq!(state.trace.step(16).cell, Some(15));
@@ -426,7 +388,7 @@ mod tests {
     #[test]
     fn every_tick_has_a_line_a_note_and_a_narration() {
         for (index, example) in EXAMPLES.iter().enumerate() {
-            let state = state(index);
+            let state = State::at(index);
             for tick in 0..state.trace.timeline_len() {
                 for lang in [Lang::Zh, Lang::En] {
                     let vars = Lambda::vars(&state, tick, lang);
@@ -462,21 +424,21 @@ mod tests {
 
     #[test]
     fn the_algebra_arrives_with_the_report() {
-        let state = state(0);
+        let state = State::at(0);
         // The equation itself is on screen from the first tick.
         assert_eq!(
-            first_text(&bag(&state, 0, Lang::Zh), "algebra"),
+            first_text(&Lambda::bag(&state, 0, Lang::Zh), "algebra"),
             "f(λ) = 0.25e^λ + 0.75e^-λ"
         );
         // The second line waits for the report.
-        let lines = match bag(&state, 20, Lang::Zh).get("algebra") {
+        let lines = match Lambda::bag(&state, 20, Lang::Zh).get("algebra") {
             Some(Var::Texts(lines)) => lines.clone(),
             other => panic!("no algebra: {other:?}"),
         };
         assert_eq!(lines.len(), 4);
         assert_eq!(lines[1], "");
         let last = state.trace.timeline_len() - 1;
-        let lines = match bag(&state, last, Lang::Zh).get("algebra") {
+        let lines = match Lambda::bag(&state, last, Lang::Zh).get("algebra") {
             Some(Var::Texts(lines)) => lines.clone(),
             other => panic!("no algebra: {other:?}"),
         };
@@ -486,19 +448,19 @@ mod tests {
 
     #[test]
     fn the_closing_line_names_the_root() {
-        let plain = state(0);
+        let plain = State::at(0);
         let last = plain.timeline_len() - 1;
-        let closing = text(&bag(&plain, last, Lang::Zh), "closing");
+        let closing = text(&Lambda::bag(&plain, last, Lang::Zh), "closing");
         assert!(closing.contains("ln 3 / 1 = 1.0986"), "{closing}");
-        let doubled = state(1);
+        let doubled = State::at(1);
         let last = doubled.timeline_len() - 1;
-        let closing = text(&bag(&doubled, last, Lang::Zh), "closing");
+        let closing = text(&Lambda::bag(&doubled, last, Lang::Zh), "closing");
         assert!(closing.contains("ln 3 / 2 = 0.5493"), "{closing}");
     }
 
     #[test]
     fn the_shifted_table_says_there_is_no_root() {
-        let state = state(2);
+        let state = State::at(2);
         let last = state.timeline_len() - 1;
         let vars = Lambda::vars(&state, last, Lang::Zh);
         let closing = text(&vars, "closing");
@@ -519,7 +481,7 @@ mod tests {
 
     #[test]
     fn the_phases_follow_the_acts() {
-        let state = state(0);
+        let state = State::at(0);
         assert_eq!(state.phase(0), Phase::Test);
         assert_eq!(state.phase(1), Phase::Score);
         assert_eq!(state.phase(16), Phase::Score);
@@ -531,7 +493,7 @@ mod tests {
     /// the sentence.
     #[test]
     fn the_search_names_which_way_its_probe_came_out() {
-        let state = state(0);
+        let state = State::at(0);
         let mut high = 0;
         let mut low = 0;
         for tick in 0..state.timeline_len() {
@@ -549,7 +511,7 @@ mod tests {
 
     #[test]
     fn the_statistics_carry_the_sum_the_root_and_the_width() {
-        let state = state(0);
+        let state = State::at(0);
         let rows = state.stats(0, Lang::Zh);
         assert_eq!(rows.len(), 4);
         assert_eq!(rows[0], "格 0/16");
@@ -571,8 +533,9 @@ mod tests {
     /// stay, because the report is about the crossing.
     #[test]
     fn the_curve_arrives_with_the_search_and_stays() {
-        let state = state(0);
-        let count = |tick: usize| match bag(&state, tick, Lang::Zh).get("curve") {
+        let state = State::at(0);
+        let count = |tick: usize| match Lambda::bag(&state, tick, Lang::Zh).get("curve")
+        {
             Some(Var::Records(segments)) => segments.len(),
             other => panic!("no curve: {other:?}"),
         };
@@ -586,8 +549,8 @@ mod tests {
     /// a gap between two pieces would draw as a break in the curve.
     #[test]
     fn the_curve_is_one_run_of_segments() {
-        let state = state(0);
-        let segments = match bag(&state, 17, Lang::Zh).get("curve") {
+        let state = State::at(0);
+        let segments = match Lambda::bag(&state, 17, Lang::Zh).get("curve") {
             Some(Var::Records(segments)) => segments.clone(),
             other => panic!("no curve: {other:?}"),
         };
@@ -613,7 +576,7 @@ mod tests {
     /// that is why the figure fades the ones that do rather than clipping them.
     #[test]
     fn the_plain_curve_leaves_the_top_and_comes_back() {
-        let state = state(0);
+        let state = State::at(0);
         let example = state.example();
         let high = example.curve(START);
         assert!(high > 1.9, "{high}");
@@ -632,7 +595,7 @@ mod tests {
 
     #[test]
     fn the_grid_reads_matches_along_the_diagonal() {
-        let state = state(0);
+        let state = State::at(0);
         let example = state.example();
         for cell in 0..CELLS {
             assert_eq!(example.score(cell) > 0, is_match(cell), "cell {cell}");
@@ -643,8 +606,8 @@ mod tests {
     /// this module, and the words are on it.
     #[test]
     fn the_picture_is_one_file() {
-        let state = state(0);
-        let still = still(&state, 0, Lang::Zh);
+        let state = State::at(0);
+        let still = Lambda::still(&state, 0, Lang::Zh);
         assert!(!still.labels.is_empty(), "nothing to print");
         let words: Vec<&str> = still
             .labels

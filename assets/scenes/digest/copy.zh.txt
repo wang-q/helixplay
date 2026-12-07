@@ -5,7 +5,7 @@
 # 改完文案跑一次 `py -3 tools/make_font_subset.py`：内嵌字体是从这里取字的。
 #
 # 句子里的洞：`{name}`（数量）、`{name:0}`（整数）。这一屏的洞比别处多两个：
-# `{taken}` 与 `{points}` 是一列数拼成的一行（`taken.first` / `taken.rest` 两副
+# `{taken}` 与 `{points}` 是一列数拼成的一行（`taken.first` / `taken.next` 两副
 # 模板，逗号在"其余"那一副里），`{tail}` 是末拍多出来的那一句——不是末拍时交空串，
 # 空串零宽，句尾因此不留一个多余的空格。
 
@@ -31,9 +31,9 @@ caption.empty: 还剩 0 · 集合已空
 
 # ═══ 一列数拼成一行：首项不带分隔，其余每项带一个逗号。
 taken.first: {item:0}
-taken.rest: , {item:0}
+taken.next: , {item:0}
 points.first: {item:0}
-points.rest: , {item:0}
+points.next: , {item:0}
 
 # ═══ 读数卡：五行的名字在这里，数在场景里。
 stat.rows: stat.width.line | stat.sites.line | stat.left.line | stat.pruned.line | stat.found.line
@@ -59,4 +59,4 @@ nar.place: 放上这个位点：它欠的每个长度都还在集合里，量过
 nar.prune: 剪掉这一支：它要的长度不在集合里，继续放也不可能成立   {at:0}→{point:0} = {missing:0}{tail}
 nar.accept: 集合空了：这一组位点正好量出全部片段，记下来再退回去   {points}{tail}
 nar.undo: 撤掉这个位点，它量过的长度还回集合，换另一个候选   {at:0}{tail}
-nar.done: 所有分支走完；镜像也算一组，所以至少两组
+nar.done:    所有分支走完；镜像也算一组，所以至少两组

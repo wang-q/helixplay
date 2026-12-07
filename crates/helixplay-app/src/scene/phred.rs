@@ -30,7 +30,7 @@
 
 use bevy::prelude::*;
 use helixplay_core::phred::{self, BASES, Example, Trace};
-use helixsvg::{Record, Var, Vars};
+use helixsvg::{Record, Var, Vars, record};
 
 use crate::copy;
 use crate::ink;
@@ -47,16 +47,13 @@ use crate::theme::{BASE_COLORS, TEXT_SECONDARY};
 const PAGE: Template = Template::FigureSidebar;
 
 /// What the gallery and the subtitle call this scene.
-pub static META: Meta = Meta {
-    scene: Scene::Phred,
-    name: Phrase::asset(DIR, "name"),
-    subtitle: Phrase::asset(DIR, "subtitle"),
-    tagline: Phrase::asset(DIR, "tagline"),
-    template: PAGE,
-    category: Category::Variation,
-    aliases: &["phred", "quality", "consensus", "pileup", "baseq"],
-    handout: &[],
-};
+pub static META: Meta = Meta::of(
+    DIR,
+    Scene::Phred,
+    Category::Variation,
+    PAGE,
+    &["phred", "quality", "consensus", "pileup", "baseq"],
+);
 
 /// This screen's copy and figure directory, `assets/scenes/phred/`.
 const DIR: &str = "phred";
@@ -207,29 +204,31 @@ fn fill(story: &Story<Phred>, tick: usize, lang: Lang, vars: &mut Vars) {
     // What counting alone would answer, and the votes it counted. Each vote is
     // one line of the copy file — `{base} {count:0}`, and `· {base} {count:0}`
     // for every one after the first — so the separator's spaces live in the
-    // file too, and this loop only concatenates what it is handed.
+    // file too. The list fills a bag of its own: `{base}` is also the base the
+    // walk called, and a vote's own base must not stand in for it afterwards.
     let vote = step
         .vote()
         .map_or_else(|| TIE.get(lang).to_owned(), |base| base.to_string());
     scene_figure::text(vars, "vote", &vote);
-    let mut entries = Vec::new();
-    for (index, (base, count)) in BASES
+    let pairs: Vec<(char, u32)> = BASES
         .iter()
         .zip(step.votes)
         .filter(|(_, count)| *count > 0)
-        .enumerate()
-    {
-        let mut one = Vars::new();
-        scene_figure::text(&mut one, "base", &base.to_string());
-        scene_figure::num(&mut one, "count", count as f64);
-        let key = if index == 0 {
-            "vote.first"
-        } else {
-            "vote.next"
-        };
-        entries.push(copy::say(DIR, key, lang, &one));
-    }
-    scene_figure::text(vars, "counts", &entries.concat());
+        .map(|(base, count)| (*base, count))
+        .collect();
+    let mut one = Vars::new();
+    let counts = copy::chain(
+        DIR,
+        "vote",
+        lang,
+        pairs.len(),
+        |index, vars| {
+            scene_figure::text(vars, "base", &pairs[index].0.to_string());
+            scene_figure::num(vars, "count", f64::from(pairs[index].1));
+        },
+        &mut one,
+    );
+    scene_figure::text(vars, "counts", &counts);
 
     // How far the walk has come: reads folded in, depth at the disputed site.
     scene_figure::num(vars, "taken", tick.min(example.reads.len()) as f64);
@@ -248,12 +247,6 @@ fn fill(story: &Story<Phred>, tick: usize, lang: Lang, vars: &mut Vars) {
     let read_base = call.map_or('—', |call| call.base);
     scene_figure::text(vars, "read_base", &read_base.to_string());
     scene_figure::num(vars, "read_q", f64::from(call.map_or(0, |call| call.q)));
-
-    // The specimen's own question: a line of the copy file, keyed by its id,
-    // filled from this same bag — a question that quotes the site's position
-    // prints the number, rather than passing its braces on to `nar.ask`.
-    let question = copy::say_case(DIR, "question", example.id, lang, vars);
-    scene_figure::text(vars, "question", &question);
 
     // 图的数据：行数、列数、每一格、变异标记、四条概率条。
     //
@@ -315,15 +308,12 @@ fn fill(story: &Story<Phred>, tick: usize, lang: Lang, vars: &mut Vars) {
         .iter()
         .enumerate()
         .map(|(index, label)| {
-            [
+            record([
                 ("label", Var::Text(label.to_string())),
                 // 这一条自己的色相；那条道上的浅色是它调进底色，量在图里。
                 ("tint", Var::Word(base_key(*label).to_owned())),
                 ("share", Var::Num(step.posterior[index])),
-            ]
-            .into_iter()
-            .map(|(name, value)| (name.to_owned(), value))
-            .collect()
+            ])
         })
         .collect();
     vars.insert("bars".to_owned(), Var::Records(bars));
@@ -366,17 +356,14 @@ fn cell(example: &Example, read: usize, site: usize, folded: bool) -> Record {
     let call = example
         .call(read, site)
         .expect("a cell exists only where its read reaches");
-    [
+    record([
         ("site", Var::Num((site + 1) as f64)),
         ("read", Var::Num((read + 1) as f64)),
         ("tint", Var::Word(base_key(call.base).to_owned())),
         ("folded", Var::Num(if folded { 1.0 } else { 0.0 })),
         ("letter", Var::Text(call.base.to_string())),
         ("q", Var::Num(f64::from(call.q))),
-    ]
-    .into_iter()
-    .map(|(name, value)| (name.to_owned(), value))
-    .collect()
+    ])
 }
 
 /// Which closing line this run gets.
@@ -435,11 +422,6 @@ mod tests {
         state
     }
 
-    /// One tick's whole picture, exactly as the viewer's default paint makes it.
-    fn still(state: &State, tick: usize, lang: Lang) -> Still {
-        Still::of(scene_figure::compile(DIR, &Phred::vars(state, tick, lang)))
-    }
-
     /// Every rectangle in a still, as `(left, bottom, right, top)`.
     fn rects(still: &Still) -> Vec<(f32, f32, f32, f32)> {
         still
@@ -485,7 +467,7 @@ mod tests {
         for example in phred::EXAMPLES {
             let state = state_for(example.id);
             for tick in [0, state.timeline_len() - 1] {
-                let still = still(&state, tick, Lang::Zh);
+                let still = Phred::still(&state, tick, Lang::Zh);
                 let lowest = cells(&still)
                     .iter()
                     .map(|r| r.1)
@@ -522,8 +504,8 @@ mod tests {
     /// whole page. The six-read example is the one that does reach the bottom.
     #[test]
     fn a_short_example_keeps_its_rows_a_stack() {
-        let short = row_centres(&still(&state_for("phred-single"), 0, Lang::Zh));
-        let long = row_centres(&still(&state_for("phred-poll"), 0, Lang::Zh));
+        let short = row_centres(&Phred::still(&state_for("phred-single"), 0, Lang::Zh));
+        let long = row_centres(&Phred::still(&state_for("phred-poll"), 0, Lang::Zh));
         assert_eq!(short.len(), 3);
         assert_eq!(long.len(), 6);
         let pitch = |centres: &[f32]| centres[0] - centres[1];
@@ -548,7 +530,7 @@ mod tests {
         let state = state_for(example.id);
         let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
         let rail = frame.rail.expect("the belief panel has its own column");
-        let still = still(&state, 0, Lang::Zh);
+        let still = Phred::still(&state, 0, Lang::Zh);
 
         // `0.00` is the widest reading, printed just past the track.
         let values_end = still
@@ -927,7 +909,7 @@ mod tests {
         let state = State::new(&Options::default());
         let end = state.timeline_len() - 1;
         let words = |tick: usize| -> Vec<String> {
-            still(&state, tick, Lang::Zh)
+            Phred::still(&state, tick, Lang::Zh)
                 .labels
                 .into_iter()
                 .map(|label| label.text)

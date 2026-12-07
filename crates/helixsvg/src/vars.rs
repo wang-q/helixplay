@@ -161,6 +161,18 @@ pub enum Var {
 /// The values a figure is compiled against, by name.
 pub type Vars = BTreeMap<String, Var>;
 
+/// A record built from `(field, value)` pairs.
+///
+/// The pairs are written at the call site, so a row reads as the list of fields
+/// a statement will ask for (`("p1", …), ("p2", …)`) rather than as a sequence
+/// of inserts whose order is the only thing tying a field to its name.
+pub fn record<const N: usize>(pairs: [(&str, Var); N]) -> Record {
+    pairs
+        .into_iter()
+        .map(|(name, value)| (name.to_owned(), value))
+        .collect()
+}
+
 /// The font's own numbers, bound in every figure whether the caller says so or
 /// not.
 ///
@@ -1032,7 +1044,18 @@ fn choose(
     }
     let value = computed(&cond, vars, row, (line, col))?;
     let chosen = if value != 0.0 { &arms[1] } else { &arms[2] };
-    render(&text_of(chosen), line, col + chosen.0 as u32, vars, row)
+    // The arm arrives with the blanks around it — `pick( 0, warm, accent )@0.45`
+    // hands over `accent ` — and a name with a trailing space is not a name: the
+    // parser only glues `@` to a word when the digit follows it immediately. So
+    // the arm is trimmed before it is rendered, the way a bare `$name` arm would
+    // read.
+    render(
+        text_of(chosen).trim(),
+        line,
+        col + chosen.0 as u32,
+        vars,
+        row,
+    )
 }
 
 /// `mix( 甲, 乙, 量 )`：两个颜色按量调成一个，量夹在 0..1。

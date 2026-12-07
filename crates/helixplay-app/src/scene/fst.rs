@@ -17,11 +17,11 @@
 
 use bevy::prelude::*;
 use helixplay_core::fst::{self, Stage};
-use helixsvg::{Record, Var, Vars};
+use helixsvg::{Record, Var, Vars, record};
 
 use crate::copy;
 use crate::layout::{Frame, Template};
-use crate::loc::{Lang, Phrase};
+use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
 use crate::scene_story::{Model, Story};
@@ -37,17 +37,13 @@ const DIR: &str = "fst";
 const PAGE: Template = Template::FigureSidebar;
 
 /// What the gallery and the subtitle call this scene.
-pub static META: Meta = Meta {
-    scene: Scene::Fst,
-    name: Phrase::asset(DIR, "name"),
-    subtitle: Phrase::asset(DIR, "subtitle"),
-    tagline: Phrase::asset(DIR, "tagline"),
-    template: PAGE,
-    category: Category::Population,
-    aliases: &["fst", "gst", "differentiation", "population"],
-    // Empty: `handout.1`.. in the copy file, read by `Scene::handout`.
-    handout: &[],
-};
+pub static META: Meta = Meta::of(
+    DIR,
+    Scene::Fst,
+    Category::Population,
+    PAGE,
+    &["fst", "gst", "differentiation", "population"],
+);
 
 /// What this screen offers and how it says it.
 ///
@@ -164,13 +160,11 @@ impl Model for Fst {
         vars.insert("loci".to_owned(), Var::Records(loci));
 
         // Sentences the data picks rather than the stage: which band the share
-        // fell in, what the specimen asked, and, at the report, which of the
-        // closing line's two readings this run gets. The closing line is blank
-        // until then, because the figure prints that slot on every tick.
+        // fell in and, at the report, which of the closing line's two readings
+        // this run gets. The closing line is blank until then, because the
+        // figure prints that slot on every tick.
         let verdict = summary.verdict().key();
         scene_figure::text(vars, "verdict", copy::case(DIR, "verdict", verdict, lang));
-        let question = copy::case(DIR, "question", story.example().id, lang);
-        scene_figure::text(vars, "question", question);
         let closing = match step.stage {
             Stage::Report => copy::case(DIR, "closing", closing_case(trace), lang),
             _ => "",
@@ -228,7 +222,7 @@ fn locus_row(locus: fst::Locus, row: usize, walked: bool, ink: &'static str) -> 
     } else {
         Var::Text(String::new())
     };
-    let mut record: Record = [
+    let mut fields: Record = record([
         ("p1", Var::Num(locus.p1())),
         ("p2", Var::Num(locus.p2())),
         ("freq_gap", Var::Num(locus.gap())),
@@ -236,14 +230,11 @@ fn locus_row(locus: fst::Locus, row: usize, walked: bool, ink: &'static str) -> 
         ("ht", Var::Num(locus.pooled())),
         ("between", between),
         ("name", Var::Num(row as f64)),
-    ]
-    .into_iter()
-    .map(|(name, value)| (name.to_owned(), value))
-    .collect();
+    ]);
     for (field, colour) in copy::fields(DIR, ink) {
-        record.insert(field.to_owned(), Var::Word(colour.to_owned()));
+        fields.insert(field.to_owned(), Var::Word(colour.to_owned()));
     }
-    record
+    fields
 }
 
 #[cfg(test)]
@@ -251,40 +242,19 @@ mod tests {
     use super::*;
     use helixplay_core::fst::EXAMPLES;
 
-    use crate::cli::Options;
     use crate::scene::{Driver, Phase};
     use crate::scene_reel::Still;
     use crate::scene_script;
-
-    /// One tick's whole picture, exactly as the viewer's default paint makes it.
-    fn still(story: &State, tick: usize, lang: Lang) -> Still {
-        Still::of(scene_figure::compile("fst", &Fst::vars(story, tick, lang)))
-    }
-
-    fn state(index: usize) -> State {
-        let mut state = State::new(&Options::default());
-        state.index = index;
-        state.rebuild();
-        state
-    }
 
     /// One part of a stage's line, the way the shell reads it.
     fn part(stage: Stage, name: &str) -> &'static str {
         scene_script::part(DIR, stage.key(), name)
     }
 
-    /// One tick's numbers, without the page, the panels or the words: what
-    /// `fst` itself puts in the bag.
-    fn bag(state: &State, tick: usize, lang: Lang) -> Vars {
-        let mut vars = Vars::new();
-        Fst::facts(state, tick, lang, &mut vars);
-        vars
-    }
-
     /// A line of the page, printed: the sentence for `key` with the holes a
     /// tick's bag fills — the same pass the figure runs.
     fn painted(key: &str, state: &State, tick: usize, lang: Lang) -> String {
-        copy::say(DIR, key, lang, &bag(state, tick, lang))
+        copy::say(DIR, key, lang, &Fst::bag(state, tick, lang))
     }
 
     /// The closing line as the screen prints it: its case, then its sentence.
@@ -354,10 +324,10 @@ mod tests {
     #[test]
     fn every_mark_stays_on_the_page() {
         for index in 0..EXAMPLES.len() {
-            let state = state(index);
+            let state = State::at(index);
             let stills: Vec<Still> = (0..state.trace.timeline_len())
                 .flat_map(|tick| {
-                    [Lang::Zh, Lang::En].map(|lang| still(&state, tick, lang))
+                    [Lang::Zh, Lang::En].map(|lang| Fst::still(&state, tick, lang))
                 })
                 .collect();
             // The cursor band runs a little past the stage on both sides; a
@@ -371,8 +341,8 @@ mod tests {
     /// to the four corners.
     #[test]
     fn the_rows_are_evenly_spaced() {
-        let state = state(0);
-        let still = still(&state, 3, Lang::Zh);
+        let state = State::at(0);
+        let still = Fst::still(&state, 3, Lang::Zh);
         let centres = row_centres(&still);
         assert_eq!(centres.len(), 12);
         let pitches: Vec<f32> = centres.windows(2).map(|w| w[0] - w[1]).collect();
@@ -397,8 +367,8 @@ mod tests {
     #[test]
     fn the_stack_sits_in_the_middle_of_the_page() {
         for index in 0..EXAMPLES.len() {
-            let state = state(index);
-            let still = still(&state, 3, Lang::Zh);
+            let state = State::at(index);
+            let still = Fst::still(&state, 3, Lang::Zh);
             // The column headers stand 34 px above the first row, and the
             // lowest word on the page is the closing sentence.
             let top = row_centres(&still)[0] + 34.0;
@@ -421,8 +391,8 @@ mod tests {
     /// hole in the column.
     #[test]
     fn a_bar_ends_where_its_frequency_says() {
-        let state = state(0);
-        let still = still(&state, state.trace.timeline_len() - 1, Lang::Zh);
+        let state = State::at(0);
+        let still = Fst::still(&state, state.trace.timeline_len() - 1, Lang::Zh);
         let width = bar_width(&still);
         let tracks = tracks(&still);
         let lefts: Vec<f32> = {
@@ -461,17 +431,17 @@ mod tests {
     /// walk starts.
     #[test]
     fn the_band_sits_on_the_row_under_the_cursor() {
-        let state = state(0);
+        let state = State::at(0);
         let page = state.plan.main;
         let band = |tick: usize| {
-            let still = still(&state, tick, Lang::Zh);
+            let still = Fst::still(&state, tick, Lang::Zh);
             let width = page.width() + 26.0;
             rects(&still)
                 .into_iter()
                 .find(|r| (r.2 - r.0 - width).abs() < 1e-2)
         };
         assert_eq!(band(0), None);
-        let centres = row_centres(&still(&state, 3, Lang::Zh));
+        let centres = row_centres(&Fst::still(&state, 3, Lang::Zh));
         let (_, bottom, _, top) = band(3).expect("a band over the third locus");
         let centre = (bottom + top) / 2.0;
         assert!(
@@ -486,7 +456,7 @@ mod tests {
     /// its left one: the rail is the column, and the file reads it as one.
     #[test]
     fn the_card_and_the_ledger_end_at_the_rail() {
-        let state = state(0);
+        let state = State::at(0);
         let rail = state.plan.rail.expect("this screen has a rail");
         let figure = scene_figure::compile("fst", &Fst::vars(&state, 3, Lang::Zh));
         let mut values = 0;
@@ -517,7 +487,7 @@ mod tests {
 
     #[test]
     fn the_card_follows_the_cursor_and_keeps_the_last_locus() {
-        let state = state(0);
+        let state = State::at(0);
         let trace = &state.trace;
         assert_eq!(card_row(trace, 0), None);
         assert_eq!(card_row(trace, 3), Some(2));
@@ -532,7 +502,7 @@ mod tests {
         // blank line rather than a zero. The rows are the copy file's, in its
         // order — p1, p2, freq_gap, hs, ht, between.
         let card_at = |tick| -> Vec<Option<f64>> {
-            let mut vars = bag(&state, tick, Lang::Zh);
+            let mut vars = Fst::bag(&state, tick, Lang::Zh);
             scene_figure::panel(&mut vars, DIR, "card", Lang::Zh);
             let Some(Var::Records(rows)) = vars.get("card") else {
                 panic!("卡片没有进袋子");
@@ -559,7 +529,7 @@ mod tests {
     /// that the script points at the right one.
     #[test]
     fn the_card_heading_says_where_the_walk_is() {
-        let state = state(0);
+        let state = State::at(0);
         assert_eq!(part(Stage::Ask, "card"), "card.none");
         assert_eq!(part(Stage::Walk, "card"), "card.at");
         assert_eq!(part(Stage::Sum, "card"), "card.all");
@@ -581,7 +551,7 @@ mod tests {
     #[test]
     fn every_tick_has_a_line_and_a_note() {
         for (index, example) in EXAMPLES.iter().enumerate() {
-            let state = state(index);
+            let state = State::at(index);
             for tick in 0..state.trace.timeline_len() {
                 for lang in [Lang::Zh, Lang::En] {
                     assert!(
@@ -608,7 +578,7 @@ mod tests {
 
     #[test]
     fn the_closing_line_waits_for_the_report() {
-        let state = state(0);
+        let state = State::at(0);
         let last = state.trace.timeline_len() - 1;
         for tick in 0..last {
             let stage = state.trace.stage(tick);
@@ -622,8 +592,8 @@ mod tests {
 
     #[test]
     fn the_two_datasets_end_differently() {
-        let first_state = state(0);
-        let second_state = state(1);
+        let first_state = State::at(0);
+        let second_state = State::at(1);
         let first = closing(&first_state, Lang::Zh);
         let second = closing(&second_state, Lang::Zh);
         assert_ne!(first, second);
@@ -640,7 +610,7 @@ mod tests {
     #[test]
     fn every_sentence_renders_on_every_tick() {
         for (index, example) in EXAMPLES.iter().enumerate() {
-            let state = state(index);
+            let state = State::at(index);
             for tick in 0..state.trace.timeline_len() {
                 for lang in [Lang::Zh, Lang::En] {
                     assert!(!state.narration(tick, lang).trim().is_empty());
@@ -754,7 +724,7 @@ mod tests {
 
     #[test]
     fn the_phases_follow_the_stages() {
-        let state = state(0);
+        let state = State::at(0);
         assert_eq!(state.phase(0), Phase::Test);
         assert_eq!(state.phase(1), Phase::Tally);
         assert_eq!(state.phase(12), Phase::Tally);
@@ -764,7 +734,7 @@ mod tests {
 
     #[test]
     fn the_statistics_count_loci_and_the_ratio() {
-        let state = state(0);
+        let state = State::at(0);
         let rows = state.stats(0, Lang::Zh);
         assert_eq!(rows.len(), 4);
         assert_eq!(rows[0], "位点 12");
@@ -783,10 +753,10 @@ mod tests {
         // it, silently, onto the wrong words. Like the page check above, this
         // is the template's rule, so `figure_check` owns it.
         for index in 0..EXAMPLES.len() {
-            let state = state(index);
+            let state = State::at(index);
             let stills: Vec<Still> = (0..state.trace.timeline_len())
                 .flat_map(|tick| {
-                    [Lang::Zh, Lang::En].map(|lang| still(&state, tick, lang))
+                    [Lang::Zh, Lang::En].map(|lang| Fst::still(&state, tick, lang))
                 })
                 .collect();
             assert_eq!(
@@ -799,7 +769,7 @@ mod tests {
 
     #[test]
     fn the_file_prints_the_numbers_the_scene_computes() {
-        let state = state(0);
+        let state = State::at(0);
         let figure = scene_figure::compile("fst", &Fst::vars(&state, 3, Lang::Zh));
         let words: Vec<&str> = figure
             .items
@@ -836,10 +806,10 @@ mod tests {
     #[test]
     fn every_still_draws_both_columns_of_bars() {
         for (index, example) in EXAMPLES.iter().enumerate() {
-            let state = state(index);
+            let state = State::at(index);
             let count = state.trace.count();
             for tick in 0..state.trace.timeline_len() {
-                let still = still(&state, tick, Lang::Zh);
+                let still = Fst::still(&state, tick, Lang::Zh);
                 let rects = still
                     .items
                     .iter()

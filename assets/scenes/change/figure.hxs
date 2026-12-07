@@ -1,0 +1,112 @@
+// 找零问题：一行金额格、一只硬币盘、一条回溯的梯子。
+//
+// The file owns the whole picture. `let` turns the page's slots into a cell
+// size, a row pitch and the tray's place; per cell the scene hands over only
+// what the walk knows — is the amount decided, how warm is its box, which
+// number it prints, which coin it used — and no coordinate at all (§167).
+//
+// Order is the picture's: the legend above the line, then the boxes with their
+// three marks, then the tray, then the arrows below the line. A still is drawn
+// in source order, so nothing needs a depth.
+//
+// The language has no conditional statement, and this screen needs two "print
+// nothing" cases: an amount the fill has not reached, and an amount that cannot
+// be formed at all. Both are the same statement printing a string of zero
+// width (§190), which is why one cell's `value` may be a number or a word.
+
+// ═══ 版面：页的槽位化成格宽、行距、盘的位置。
+let gap = 10;
+let min_w = 56;
+let max_w = 118;
+let coin_radius = 20;
+let coin_spacing = 52;
+let tray_gap = 64;
+let ladder = 2.5;
+let avail_w = max( $page_right - $page_left, 120 );
+let fit = floor( ( $avail_w + $gap ) / ( $min_w + $gap ) );
+let rows = ceil( $cells_n / max( $fit, 1 ) );
+let per_row = max( ceil( $cells_n / max( $rows, 1 ) ), 1 );
+let cell_w = clamp( ( $avail_w - $gap * ( $per_row - 1 ) ) / $per_row, $min_w, $max_w );
+let cell_h = clamp( ( $page_top - $page_bottom ) * 0.15, 64, 88 );
+let total_w = $( $per_row * $cell_w + ( $per_row - 1 ) * $gap );
+let center = $( $page_left + ( $page_right - $page_left ) * 0.5 );
+let origin_x = $( $center - $total_w * 0.5 + $cell_w * 0.5 );
+
+// 一格的高度含十八像素的行距；盘比线低六十四像素、占两倍半径；整块（金额行、
+// 盘、图例的余地）在页里居中，所以高一点的窗口不会把金额行顶到页顶。
+let line_h = $( $rows * ( $cell_h + 18 ) );
+let block_h = $( $line_h + $tray_gap + 2 * $coin_radius );
+let mid = $( $page_bottom + ( $page_top - $page_bottom - 40 ) * 0.5 );
+let block_top = $( $mid + $block_h * 0.5 );
+let origin_y = $( $block_top - $cell_h * 0.5 );
+let tray_y = $( $block_top - $line_h - $tray_gap - $coin_radius );
+let line_base = $( $origin_y - $cell_h * 0.5 );
+
+// 三种字号的来历：一格的小数、中间那个 f(n)、硬币上的一位数。
+let amount_size = clamp( $cell_h * 0.16, 9, 11 );
+let best_size = clamp( $cell_h * 0.36, 16, 24 );
+let badge_size = clamp( $cell_h * 0.17, 9, 12 );
+let caption_size = 11.5;
+
+// 三处标记不按盒子居中，按各自那一条的字心摆：金额在上沿，f(n) 在中线偏上
+// 两像素，硬币在右下角。
+text ($center, $( $origin_y + $cell_h * 0.5 + 26 )) $copy:caption anchor=c size=$caption_size valign=middle color=text_secondary;
+
+// ═══ 一格：金额在上、f(n) 在中、右下是那枚硬币。
+let cell_cx = $( $origin_x + ( $cells:amount - floor( $cells:amount / $per_row ) * $per_row ) * ( $cell_w + $gap ) ) for $cells;
+let cell_cy = $( $origin_y - floor( $cells:amount / $per_row ) * ( $cell_h + 18 ) ) for $cells;
+let box_l = $( $cell_cx - $cell_w * 0.92 * 0.5 ) for $cells;
+let box_r = $( $cell_cx + $cell_w * 0.92 * 0.5 ) for $cells;
+let box_b = $( $cell_cy - $cell_h * 0.92 * 0.5 ) for $cells;
+let box_t = $( $cell_cy + $cell_h * 0.92 * 0.5 ) for $cells;
+
+// 底色：算出来的那格由 f(n) 朝"少"那头调（硬币越少越青），还没算的是一块
+// 固定底色。上面那层暖色说的是"正在算这一格"或"回溯停在这一格"，量由场景
+// 交：0 就是不暖，两种情形的量也只在这里。
+let heat = $( ( $span - $cells:fewest ) / max( $span, 1 ) ) for $cells;
+
+rect ($box_l, $box_b) ($box_r, $box_t)
+     fill=pick( $cells:known > 0,
+                mix( mix( neutral, positive, $heat ), warm, $cells:wash ),
+                $empty );
+
+text ($cell_cx, $( $cell_cy + $cell_h * 0.34 )) $cells:amount anchor=c mono size=$amount_size
+     valign=middle color=pick( $cells:known > 0, text_secondary, text_dim ) decimals=0;
+text ($cell_cx, $( $cell_cy - 2 )) $cells:value anchor=c mono size=$best_size
+     valign=middle color=pick( $cells:heavy > 0, warm, pick( $cells:known > 0, text, text_dim ) ) decimals=0;
+
+// 那一枚硬币写在右下角：算的时候是"再加一枚"，回溯的时候是"最后用掉的是它"，
+// 所以同一条语句写两次，一次带加号，另一次的那份是零宽的空串。
+let badge_x = $( $cell_cx + $cell_w * 0.30 ) for $cells;
+let badge_y = $( $cell_cy - $cell_h * 0.30 ) for $cells;
+text ($badge_x, $badge_y) $cells:plus anchor=c mono size=$badge_size valign=middle color=warm prefix="+" decimals=0;
+text ($badge_x, $badge_y) $cells:badge anchor=c mono size=$badge_size valign=middle color=warm decimals=0;
+
+// ═══ 盘：回溯露出的每一枚是一圈，值写在圈里。整盘按中间对称摊开。
+let tray_w = $( ( $path_n - 1 ) * $coin_spacing );
+let tray_x = $( $center - $tray_w * 0.5 + ( $i - 1 ) * $coin_spacing ) for $tray;
+
+circle ($tray_x, $tray_y) r=$coin_radius stroke=pick( $tray:warm > 0, warm, accent ) width=$ladder;
+text ($tray_x, $tray_y) $tray:coin anchor=c mono size=$badge_size valign=middle
+     color=pick( $tray:warm > 0, warm, text ) decimals=0;
+
+// ═══ 梯子：线之下的一级是"这个金额由一个小一些的金额凑出来"。
+// 一格一根竖线落到梯级上；梯级从金额出发，指向它借的那一格。算的时候列出
+// 每一个候选（选中那支实心带箭头，落选的淡），回溯的时候走真实的路径。
+// 梯级的高度：算的时候一十四像素一级，回溯的时候一十六——两处都写在这里。
+let rung_step = $( 14 + 2 * ( $tick >= $fill_n ) );
+let arrow_y = $( $line_base - 16 - $arrows:rung * $rung_step ) for $arrows;
+let arrow_from = $( $origin_x + ( $arrows:from - floor( $arrows:from / $per_row ) * $per_row ) * ( $cell_w + $gap ) ) for $arrows;
+let arrow_to = $( $origin_x + ( $arrows:to - floor( $arrows:to / $per_row ) * $per_row ) * ( $cell_w + $gap ) ) for $arrows;
+
+line ($arrow_from, $line_base) ($arrow_from, $arrow_y) stroke=pick( $arrows:warm > 0, warm, accent ) opacity=$arrows:stem width=$ladder;
+line ($arrow_to, $line_base) ($arrow_to, $arrow_y) stroke=pick( $arrows:warm > 0, warm, accent ) opacity=$arrows:stem width=$ladder;
+line ($arrow_from, $arrow_y) ($arrow_to, $arrow_y) stroke=pick( $arrows:warm > 0, warm, accent ) width=$ladder arrow=end;
+
+let plain_y = $( $line_base - 16 - $plains:rung * $rung_step ) for $plains;
+let plain_from = $( $origin_x + ( $plains:from - floor( $plains:from / $per_row ) * $per_row ) * ( $cell_w + $gap ) ) for $plains;
+let plain_to = $( $origin_x + ( $plains:to - floor( $plains:to / $per_row ) * $per_row ) * ( $cell_w + $gap ) ) for $plains;
+
+line ($plain_from, $line_base) ($plain_from, $plain_y) stroke=track@0.10 width=$ladder;
+line ($plain_to, $line_base) ($plain_to, $plain_y) stroke=track@0.10 width=$ladder;
+line ($plain_from, $plain_y) ($plain_to, $plain_y) stroke=track width=$ladder;

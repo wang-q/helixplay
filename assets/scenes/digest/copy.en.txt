@@ -8,7 +8,7 @@
 #
 # Holes: `{name}` (a quantity), `{name:0}` (a whole number). Two of them are
 # assembled here rather than in the scene: `{taken}` and `{points}` are a list of
-# lengths joined into one line (`taken.first` / `taken.rest` are the two
+# lengths joined into one line (`taken.first` / `taken.next` are the two
 # templates, and the comma lives in the second), and `{tail}` is the clause the
 # last tick adds — empty otherwise, so the line ends without a trailing space.
 
@@ -37,9 +37,9 @@ caption.empty: left 0 · multiset empty
 # ═══ A list of lengths joined into one line: the first item carries no
 # separator, every one after it carries a comma.
 taken.first: {item:0}
-taken.rest: , {item:0}
+taken.next: , {item:0}
 points.first: {item:0}
-points.rest: , {item:0}
+points.next: , {item:0}
 
 # ═══ The readings card: the five names are here, the numbers are the scene's.
 stat.rows: stat.width.line | stat.sites.line | stat.left.line | stat.pruned.line | stat.found.line
@@ -66,4 +66,4 @@ nar.place: the site goes in: every distance it owes is still in the multiset   {
 nar.prune: Prune this branch: a length it needs is missing, so no continuation can work   {at:0}→{point:0} = {missing:0}{tail}
 nar.accept: the multiset is empty: this set reproduces every fragment, so record it and back out   {points}{tail}
 nar.undo: take the site back out, return its distances, and try the other candidate   {at:0}{tail}
-nar.done: every branch is done; a mirror image counts too, so expect at least two
+nar.done:    every branch is done; a mirror image counts too, so expect at least two

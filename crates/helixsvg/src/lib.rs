@@ -27,4 +27,4 @@ pub use ir::{
     Anchor, Arrow, Bounds, Cap, Figure, Item, MathBox, MathStyle, P, Rgba, Style,
 };
 pub use parse::{Diag, STATEMENTS};
-pub use vars::{Record, Var, Vars, interpolate, printed, spell};
+pub use vars::{Record, Var, Vars, interpolate, printed, record, spell};

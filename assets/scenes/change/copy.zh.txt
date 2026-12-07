@@ -1,0 +1,51 @@
+# 找零问题 —— 场景文案（中文）
+#
+# 一行一个键：`键: 文本`；`#` 开头是注释，空行忽略。`handout.N` 是讲义的段落，
+# 按编号顺序显示。键必须与 copy.en.txt 一一对应（`cargo test` 会比对）。
+# 改完文案跑一次 `py -3 tools/make_font_subset.py`：内嵌字体是从这里取字的。
+
+name: 找零问题
+subtitle: 找零问题 · 逐金额递推
+tagline: 每个金额只算一次：一维动态规划
+
+handout.1: 面额 1、3、5 不限量，凑出 10 最少几枚？f(n) 是凑出 n 的最少硬币数，方框是金额 0 到 10，f(n) = min{ f(n-c) + 1 }。
+handout.2: 格内是 f(n)，右下 +c 是最后用的那枚。面额 1、3、5 时贪心也只要 2 枚；1/3/4 凑 6 的样例中，贪心取 4+1+1 共 3 枚，最优解 3+3 为 2 枚。
+handout.3: 若直接递归、不保存中间结果，同一个金额会在不同分支中被反复求解；存入表中，每个金额只算一次，时间由指数降为线性。
+handout.4: 这是动态规划最小的一维例子：状态只有一个（金额），转移只有加法。后面几节的比对表把状态换成一对前缀、代价换成得分，方法不变。
+
+caption: 每格左上角是金额 n，中间是 f(n)，右下 +c 是最后用掉的那枚硬币
+question: 每个金额的最少硬币数怎么求？从 0 开始逐格求 f(n)
+done: 回溯到 0，这条路径即用硬币最少的方案
+none: —
+
+# 两处列表拼成一行：`{coins}` 是面额，`{options}` 是一个金额的几个候选。
+# `first` 写第一项，`next` 写在它之后的每一项——分隔符（空格、斜杠、中点）
+# 就在 `next` 那一副里，Rust 只负责把数交进来。
+coins.first: {coin:0}
+coins.next:  / {coin:0}
+options.first: {coin:0}: {rest:0}+1
+options.next:  · {coin:0}: {rest:0}+1
+
+# 这一拍说的那一句。`fill` 是逐格计算，`trace` 是回溯：同一拍里"说哪句"由
+# 阶段名挑，Rust 只判断这一拍在哪个阶段。
+nar.fill: 金额 {amount:0}  min({options}) = {best:0}（用 {chosen:0}）
+nar.none: 金额 {amount:0}  —
+nar.step: 回溯  金额 {total:0}  ← 用 {taken:0}，待凑 {left:0}
+
+# 统计面板：两种阶段各一张表，行的次序就是这里的次序。
+stat.coins.line: 面额 {coins}
+stat.amount.line: 金额 {amount:0}
+stat.remaining.line: 待凑 {remaining:0}
+stat.best.line: 最优 {best:0}
+stat.greedy.line: 贪心 {greedy:0}
+stat.computed.line: 已填 {filled:0}/{fill_n:0}
+stat.rows.fill: stat.coins.line | stat.amount.line | stat.best.line | stat.greedy.line | stat.computed.line
+stat.rows.trace: stat.coins.line | stat.remaining.line | stat.best.line | stat.greedy.line | stat.computed.line
+
+say.fill.open: nar=question | stat=stat.rows.fill
+say.fill.step: nar=nar.fill | stat=stat.rows.fill
+say.fill.none: nar=nar.none | stat=stat.rows.fill
+say.trace.step: nar=nar.step | stat=stat.rows.trace
+say.trace.done: nar=done | stat=stat.rows.trace
+
+stage.phase: fill.open=fill | fill.step=fill | fill.none=fill | trace.step=trace | trace.done=trace

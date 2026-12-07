@@ -261,6 +261,32 @@ pub struct Meta {
 }
 
 impl Meta {
+    /// The metadata of a scene whose words are files.
+    ///
+    /// Name, subtitle and tagline are the copy file's `name`, `subtitle` and
+    /// `tagline`, and the handout is `handout.1`.. there — read by
+    /// [`Scene::handout`]. A scene that has moved its copy out therefore declares
+    /// one line instead of writing the same four fields every time, and the
+    /// three keys become a condition the build can see.
+    pub const fn of(
+        dir: &'static str,
+        scene: Scene,
+        category: Category,
+        template: crate::layout::Template,
+        aliases: &'static [&'static str],
+    ) -> Self {
+        Self {
+            scene,
+            name: Phrase::asset(dir, "name"),
+            subtitle: Phrase::asset(dir, "subtitle"),
+            tagline: Phrase::asset(dir, "tagline"),
+            category,
+            template,
+            aliases,
+            handout: &[],
+        }
+    }
+
     /// True when `value` names this scene on the command line.
     pub fn matches(&self, value: &str) -> bool {
         self.aliases.contains(&value)

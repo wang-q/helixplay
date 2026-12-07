@@ -21,7 +21,7 @@ use helixsvg::{Record, Var, Vars};
 use crate::copy;
 use crate::ink;
 use crate::layout::{Frame, Template};
-use crate::loc::{Lang, Phrase};
+use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
 use crate::scene_script;
@@ -35,17 +35,13 @@ const PAGE: Template = Template::TableSidebar;
 const DIR: &str = "hwe";
 
 /// What the gallery and the subtitle call this scene.
-pub static META: Meta = Meta {
-    scene: Scene::Hwe,
-    name: Phrase::asset(DIR, "name"),
-    subtitle: Phrase::asset(DIR, "subtitle"),
-    tagline: Phrase::asset(DIR, "tagline"),
-    template: PAGE,
-    category: Category::Variation,
-    aliases: &["hwe", "hardy-weinberg", "wahlund", "inbreeding"],
-    // Empty: `handout.1`.. in the copy file, read by `Scene::handout`.
-    handout: &[],
-};
+pub static META: Meta = Meta::of(
+    DIR,
+    Scene::Hwe,
+    Category::Variation,
+    PAGE,
+    &["hwe", "hardy-weinberg", "wahlund", "inbreeding"],
+);
 
 /// What this screen offers and how it says it.
 ///
@@ -222,15 +218,11 @@ impl Model for Hwe {
                 let mut record = Record::new();
                 record.insert(
                     "title".to_owned(),
-                    Var::Text(
-                        scene_script::sentence(DIR, "split.title", lang).to_owned(),
-                    ),
+                    Var::Text(copy::sentence(DIR, "split.title", lang).to_owned()),
                 );
                 record.insert(
                     "note".to_owned(),
-                    Var::Text(
-                        scene_script::sentence(DIR, "split.note", lang).to_owned(),
-                    ),
+                    Var::Text(copy::sentence(DIR, "split.note", lang).to_owned()),
                 );
                 vec![record]
             }
@@ -354,10 +346,6 @@ impl Model for Hwe {
             scene_figure::num(vars, "off", thousandths(rows[read - 1].deficit()));
         }
 
-        // The specimen's own question, keyed by its id.
-        let question = copy::case(DIR, "question", example.id, lang);
-        scene_figure::text(vars, "question", question);
-
         // The three footer lines exist only on the ticks their stage names. A
         // stage that names none leaves the slot blank — an empty string is zero
         // wide, so the left edge does not move.
@@ -372,13 +360,13 @@ impl Model for Hwe {
 
     /// The statistics panel, with the one row that is the specimen's rather
     /// than the tick's: a dataset that never had two subpopulations has no
-    /// between-part share to print, at any tick, so its panel says so in words.
+    /// between-part share to print, at any tick, so its panel says so in words
+    /// — the same panel under another list (`stat.rows.plain`).
     fn stats(story: &Story<Self>, tick: usize, lang: Lang) -> Vec<String> {
         let Some(stage) = Self::stage(&story.trace, tick) else {
             return Vec::new();
         };
-        let mut vars = Vars::new();
-        Self::facts(story, tick, lang, &mut vars);
+        let vars = Self::vars(story, tick, lang);
         let key = scene_script::part(DIR, stage, "stat");
         let key = match story.trace.merged() {
             Some(_) => key.to_owned(),
@@ -415,15 +403,7 @@ mod tests {
 
     use helixplay_core::hwe::EXAMPLES;
 
-    use crate::cli::Options;
     use crate::scene::{Driver, Phase};
-
-    fn state(index: usize) -> State {
-        let mut state = State::new(&Options::default());
-        state.index = index;
-        state.rebuild();
-        state
-    }
 
     fn vars_at(state: &State, tick: usize) -> Vars {
         Hwe::vars(state, tick, Lang::Zh)
@@ -459,7 +439,7 @@ mod tests {
 
     #[test]
     fn the_counts_wait_for_their_row() {
-        let state = state(0);
+        let state = State::at(0);
         let before = vars_at(&state, 1);
         assert!(records(&before, "cells").is_empty());
 
@@ -478,7 +458,7 @@ mod tests {
 
     #[test]
     fn the_expectation_arrives_once_and_serves_every_row() {
-        let state = state(0);
+        let state = State::at(0);
         assert!(records(&vars_at(&state, 0), "wants").is_empty());
         let wants = records(&vars_at(&state, 1), "wants");
         assert_eq!(wants.len(), 3);
@@ -489,7 +469,7 @@ mod tests {
 
     #[test]
     fn the_deficits_arrive_one_row_at_a_time() {
-        let state = state(0);
+        let state = State::at(0);
         let first = vars_at(&state, 2);
         let gaps = records(&first, "gaps");
         assert_eq!(gaps.len(), 1);
@@ -508,7 +488,7 @@ mod tests {
 
     #[test]
     fn the_split_panel_opens_one_part_at_a_time() {
-        let state = state(0);
+        let state = State::at(0);
         assert!(records(&vars_at(&state, 4), "parts_open").is_empty());
         let one = records(&vars_at(&state, 5), "parts_open");
         assert_eq!(one.len(), 1);
@@ -525,11 +505,11 @@ mod tests {
 
     #[test]
     fn the_rail_is_there_from_the_first_tick_of_a_dataset_that_has_one() {
-        let merged = state(0);
+        let merged = State::at(0);
         for tick in [0, 2, 7] {
             assert_eq!(records(&vars_at(&merged, tick), "split").len(), 1);
         }
-        assert!(records(&vars_at(&state(1), 0), "split").is_empty());
+        assert!(records(&vars_at(&State::at(1), 0), "split").is_empty());
     }
 
     #[test]
@@ -537,7 +517,7 @@ mod tests {
         // The first split tick names no strip at all; the second one does.
         assert!(scene_script::optional(DIR, "split.first", "strip").is_none());
         assert!(scene_script::optional(DIR, "split.second", "strip").is_some());
-        let state = state(0);
+        let state = State::at(0);
         let first = vars_at(&state, 5);
         assert_eq!(text_of(&first, "strip"), "");
         let second = vars_at(&state, 6);
@@ -547,14 +527,14 @@ mod tests {
 
     #[test]
     fn the_shared_line_follows_the_frequencies_it_has() {
-        let merged = state(0);
+        let merged = State::at(0);
         assert_eq!(text_of(&vars_at(&merged, 0), "shared"), "");
         let shared = text_of(&vars_at(&merged, 1), "shared");
         assert!(shared.contains("0.600"), "{shared}");
         assert!(shared.contains("72 : 96 : 32"), "{shared}");
         // Everyone heterozygous drags p to 0.500, so the three rows no longer
         // share one expectation and the line has to say so.
-        let excess = state(1);
+        let excess = State::at(1);
         let shared = text_of(&vars_at(&excess, 1), "shared");
         assert!(shared.contains("0.500"), "{shared}");
         assert!(!shared.contains("72 : 96 : 32"), "{shared}");
@@ -562,7 +542,7 @@ mod tests {
 
     #[test]
     fn a_row_with_its_own_frequency_gets_its_own_expectation() {
-        let excess = state(1);
+        let excess = State::at(1);
         let wants = records(&vars_at(&excess, 1), "wants");
         assert_eq!(number(&wants[0], "value"), 96.0);
         // Everyone heterozygous puts p at 0.5, so this row expects 100 - and its
@@ -574,7 +554,7 @@ mod tests {
 
     #[test]
     fn the_second_example_has_no_split_panel() {
-        let excess = state(1);
+        let excess = State::at(1);
         let last = excess.timeline_len() - 1;
         let vars = vars_at(&excess, last);
         assert!(records(&vars, "split").is_empty());
@@ -585,31 +565,31 @@ mod tests {
 
     #[test]
     fn the_panel_reports_one_row_signed_not_a_count() {
-        let merged = state(0);
+        let merged = State::at(0);
         assert!(merged.stats(0, Lang::Zh)[2].ends_with('-'));
         assert_eq!(merged.stats(2, Lang::Zh)[2], "偏离 0.000");
         assert_eq!(merged.stats(4, Lang::Zh)[2], "偏离 0.375");
         // A surplus reads negative instead of being clamped away.
-        assert_eq!(state(1).stats(3, Lang::Zh)[2], "偏离 -0.250");
+        assert_eq!(State::at(1).stats(3, Lang::Zh)[2], "偏离 -0.250");
     }
 
     #[test]
     fn the_panel_says_so_when_there_are_no_subpopulations() {
-        let excess = state(1);
+        let excess = State::at(1);
         let rows = excess.stats(3, Lang::Zh);
         assert_eq!(rows.len(), 4);
         assert!(rows[3].ends_with('-'), "{}", rows[3]);
         // A dataset with a merge prints the share instead of a dash.
-        assert!(state(0).stats(3, Lang::Zh)[3].contains("0.375"));
+        assert!(State::at(0).stats(3, Lang::Zh)[3].contains("0.375"));
     }
 
     #[test]
     fn the_closing_line_follows_the_story_the_data_has() {
-        let merged = state(0);
+        let merged = State::at(0);
         let last = merged.timeline_len() - 1;
         let line = text_of(&vars_at(&merged, last), "closing");
         assert!(line.contains("亚群"), "{line}");
-        let excess = state(1);
+        let excess = State::at(1);
         let last = excess.timeline_len() - 1;
         let line = text_of(&vars_at(&excess, last), "closing");
         assert!(line.contains("多出"), "{line}");
@@ -618,7 +598,7 @@ mod tests {
 
     #[test]
     fn the_report_tick_has_the_three_lines() {
-        let state = state(0);
+        let state = State::at(0);
         let last = state.timeline_len() - 1;
         assert_eq!(text_of(&vars_at(&state, last - 1), "closing"), "");
         assert_eq!(text_of(&vars_at(&state, last - 1), "note"), "");
@@ -628,7 +608,7 @@ mod tests {
 
     #[test]
     fn the_report_does_not_repeat_the_closing_line() {
-        let state = state(0);
+        let state = State::at(0);
         let last = state.timeline_len() - 1;
         let said = Hwe::narration(&state, last, Lang::Zh);
         assert_ne!(said, text_of(&vars_at(&state, last), "closing"));
@@ -636,7 +616,7 @@ mod tests {
 
     #[test]
     fn the_phases_follow_the_acts() {
-        let state = state(0);
+        let state = State::at(0);
         assert_eq!(state.phase(0), Phase::Test);
         assert_eq!(state.phase(1), Phase::Count);
         assert_eq!(state.phase(2), Phase::Ratio);
@@ -650,7 +630,7 @@ mod tests {
     #[test]
     fn every_tick_of_both_specimens_compiles() {
         for (index, _) in EXAMPLES.iter().enumerate() {
-            let state = state(index);
+            let state = State::at(index);
             for tick in 0..state.timeline_len() {
                 for lang in [Lang::Zh, Lang::En] {
                     let vars = Hwe::vars(&state, tick, lang);

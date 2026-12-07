@@ -22,7 +22,7 @@ use helixsvg::{Record, Var, Vars};
 use crate::copy;
 use crate::ink;
 use crate::layout::{Frame, Template};
-use crate::loc::{Lang, Phrase};
+use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_specimen::One;
 use crate::scene_story::{Model, Story};
@@ -36,17 +36,13 @@ const PAGE: Template = Template::Figure;
 const DIR: &str = "magic";
 
 /// What the gallery and the subtitle call this scene.
-pub static META: Meta = Meta {
-    scene: Scene::Magic,
-    name: Phrase::asset(DIR, "name"),
-    subtitle: Phrase::asset(DIR, "subtitle"),
-    tagline: Phrase::asset(DIR, "tagline"),
-    template: PAGE,
-    category: Category::GeneticCode,
-    aliases: &["magic", "twenty", "history"],
-    // Empty: `handout.1`.. in the copy file, read by `Scene::handout`.
-    handout: &[],
-};
+pub static META: Meta = Meta::of(
+    DIR,
+    Scene::Magic,
+    Category::GeneticCode,
+    PAGE,
+    &["magic", "twenty", "history"],
+);
 
 /// Steps of the argument, in playback order.
 pub const STEPS: usize = 7;

@@ -20,7 +20,7 @@ use helixsvg::{Record, Var, Vars};
 use crate::copy;
 use crate::ink;
 use crate::layout::{Frame, Template};
-use crate::loc::{Lang, Phrase};
+use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
 use crate::scene_story::{Model, Story};
@@ -33,17 +33,13 @@ const PAGE: Template = Template::FigureCaption;
 const DIR: &str = "digest";
 
 /// What the gallery and the subtitle call this scene.
-pub static META: Meta = Meta {
-    scene: Scene::Digest,
-    name: Phrase::asset(DIR, "name"),
-    subtitle: Phrase::asset(DIR, "subtitle"),
-    tagline: Phrase::asset(DIR, "tagline"),
-    template: PAGE,
-    category: Category::Mapping,
-    aliases: &["digest", "partial", "mapping", "restriction"],
-    // Empty: `handout.1`.. in the copy file, read by `Scene::handout`.
-    handout: &[],
-};
+pub static META: Meta = Meta::of(
+    DIR,
+    Scene::Digest,
+    Category::Mapping,
+    PAGE,
+    &["digest", "partial", "mapping", "restriction"],
+);
 
 /// What this screen offers and how it says it.
 ///
@@ -152,28 +148,23 @@ impl Model for Digest {
         scene_figure::text(vars, "points", &listed);
 
         // The clause the last tick adds. Empty on every other tick: a zero-wide
-        // run, so the line ends where it ended before.
+        // run, so the line ends where it ended before. The gap between it and
+        // the sentence before it is the copy's — the line carries its own
+        // leading spaces.
         let tail = if tick == last {
-            format!("   {}", copy::say(DIR, "nar.done", lang, &*vars))
+            copy::say(DIR, "nar.done", lang, &*vars)
         } else {
             String::new()
         };
         scene_figure::text(vars, "tail", &tail);
 
-        // The verdict under the picture, then the state of the pool.
-        let caption = match step {
-            None => String::new(),
-            Some(step) => copy::say(
-                DIR,
-                match step.kind {
-                    StepKind::Place => "caption.place",
-                    StepKind::Prune => "caption.prune",
-                    StepKind::Accept => "caption.accept",
-                    StepKind::Undo => "caption.undo",
-                },
-                lang,
-                &*vars,
-            ),
+        // The verdict under the picture, then the state of the pool. The verdict
+        // is keyed by the stage's own name — the file writes `caption.place`
+        // beside `say.place` — so a new stage is a line in the copy and a word
+        // in `stage`, never a second table here.
+        let caption = match Self::stage(&story.trace, tick) {
+            None | Some("open") => String::new(),
+            Some(stage) => copy::say(DIR, &format!("caption.{stage}"), lang, &*vars),
         };
         scene_figure::text(vars, "caption0", &caption);
         let pool = if remaining.is_empty() {
@@ -351,23 +342,10 @@ fn clamp(trace: &DigestTrace, tick: usize) -> usize {
     tick.min(trace.timeline_len().saturating_sub(1))
 }
 
-/// A list of lengths as one line of prose, out of two templates in the file.
-///
-/// `first` writes the leading item, `rest` writes every item after it — comma,
-/// space and all. An empty list is an empty line, which is what a tick with
-/// nothing to say about its distances gets.
+/// A list of lengths as one line of prose, out of the file's two templates.
 fn joined(lang: Lang, stem: &str, values: &[u32], vars: &mut Vars) -> String {
-    let mut line = String::new();
-    for (index, value) in values.iter().enumerate() {
-        scene_figure::num(vars, "item", f64::from(*value));
-        let key = if index == 0 {
-            format!("{stem}.first")
-        } else {
-            format!("{stem}.rest")
-        };
-        line.push_str(&copy::say(DIR, &key, lang, &*vars));
-    }
-    line
+    let items = values.iter().map(|value| Var::Num(f64::from(*value)));
+    copy::chain_of(DIR, stem, "item", lang, items, vars)
 }
 
 #[cfg(test)]
@@ -381,13 +359,6 @@ mod tests {
     use crate::figure_check;
     use crate::scene::Demo;
     use crate::scene_reel::Still;
-
-    fn state(index: usize) -> State {
-        let mut state = State::new(&Options::default());
-        state.index = index;
-        state.rebuild();
-        state
-    }
 
     fn demo() -> Demo {
         Demo::new(&Options {
@@ -435,7 +406,7 @@ mod tests {
     fn every_slot_of_the_chip_row_stays_on_the_page() {
         let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
         for index in 0..digest::EXAMPLES.len() {
-            let state = state(index);
+            let state = State::at(index);
             figure_check::marks_on_the_page(&stills(&state), &frame, 1.0);
         }
     }
@@ -445,7 +416,7 @@ mod tests {
     #[test]
     fn the_verdict_and_the_pool_are_the_page_s_footer() {
         let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
-        let state = state(0);
+        let state = State::at(0);
         let figure = scene_figure::compile(DIR, &vars_at(&state, 1));
         let mut lines = Vec::new();
         for item in &figure.items {
@@ -470,7 +441,7 @@ mod tests {
     /// were never reached. That is three tables' worth of ink in one tick.
     #[test]
     fn a_prune_splits_the_brackets_into_paid_dashed_and_unreached() {
-        let state = state(1);
+        let state = State::at(1);
         let mut cuts = 0;
         for tick in 1..state.trace.timeline_len() {
             let Some(step) = state.trace.step_at(tick) else {
@@ -508,7 +479,7 @@ mod tests {
     /// pool lost that length.
     #[test]
     fn a_repeated_length_keeps_one_box_per_remaining_copy() {
-        let state = state(1);
+        let state = State::at(1);
         let vars = vars_at(&state, 0);
         let fragments = state.trace.fragments.clone();
         let remaining = state.trace.remaining_at(0).to_vec();
@@ -528,7 +499,7 @@ mod tests {
     /// walks the multiset, so it consumes one match per copy.
     #[test]
     fn a_claim_lights_one_chip_per_copy() {
-        let state = state(1);
+        let state = State::at(1);
         let mut checked = 0;
         for tick in 1..state.trace.timeline_len() {
             let Some(step) = state.trace.step_at(tick) else {
@@ -613,7 +584,7 @@ mod tests {
 
     #[test]
     fn the_search_opens_on_the_two_ends() {
-        let state = state(0);
+        let state = State::at(0);
         let points = state.trace.points_at(0);
         assert_eq!(points.len(), 2, "tick 0 should be the strand's two ends");
         assert_eq!(points[0], 0);
@@ -630,7 +601,7 @@ mod tests {
     #[test]
     fn every_tick_of_every_specimen_compiles() {
         for index in 0..digest::EXAMPLES.len() {
-            let state = state(index);
+            let state = State::at(index);
             for tick in 0..state.trace.timeline_len() {
                 for lang in [Lang::Zh, Lang::En] {
                     let vars = Digest::vars(&state, tick, lang);

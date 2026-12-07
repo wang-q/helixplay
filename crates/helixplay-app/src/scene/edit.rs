@@ -17,7 +17,7 @@ use helixsvg::{Record, Var, Vars};
 use crate::copy;
 use crate::ink;
 use crate::layout::{Frame, Template};
-use crate::loc::{Lang, Phrase};
+use crate::loc::Lang;
 use crate::scene::table;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
@@ -34,18 +34,13 @@ const PAGE: Template = Template::Figure;
 /// The words are in `assets/scenes/edit/copy.*.txt`, not here: the title, the
 /// line under it, the panel's rows and the handout are what an author changes
 /// most, and none of them should need a Rust edit.
-pub static META: Meta = Meta {
-    scene: Scene::Edit,
-    name: Phrase::asset(DIR, "name"),
-    subtitle: Phrase::asset(DIR, "subtitle"),
-    tagline: Phrase::asset(DIR, "tagline"),
-    template: PAGE,
-    category: Category::Pairwise,
-    aliases: &["edit", "edit-distance", "levenshtein"],
-    // Empty: the paragraphs are `handout.1`.. in the copy file, and
-    // `Scene::handout` reads them from there.
-    handout: &[],
-};
+pub static META: Meta = Meta::of(
+    DIR,
+    Scene::Edit,
+    Category::Pairwise,
+    PAGE,
+    &["edit", "edit-distance", "levenshtein"],
+);
 
 /// What this screen offers and how it says it.
 pub struct Edit;
@@ -446,11 +441,6 @@ mod tests {
         State::new(&Options::default())
     }
 
-    /// One tick's whole picture, exactly as the viewer's default paint makes it.
-    fn still(state: &State, tick: usize, lang: Lang) -> Still {
-        Still::of(scene_figure::compile(DIR, &Edit::vars(state, tick, lang)))
-    }
-
     #[test]
     fn the_panel_reports_the_cost_and_the_operations() {
         let state = state();
@@ -503,7 +493,9 @@ mod tests {
     fn every_tick_compiles_to_the_same_run_of_words() {
         let state = state();
         let stills: Vec<Still> = (0..state.timeline_len())
-            .flat_map(|tick| [Lang::Zh, Lang::En].map(|lang| still(&state, tick, lang)))
+            .flat_map(|tick| {
+                [Lang::Zh, Lang::En].map(|lang| Edit::still(&state, tick, lang))
+            })
             .collect();
         crate::figure_check::slot_count(&stills);
     }
@@ -513,7 +505,7 @@ mod tests {
     #[test]
     fn the_grid_has_a_cell_per_position() {
         let state = state();
-        let still = still(&state, 0, Lang::Zh);
+        let still = Edit::still(&state, 0, Lang::Zh);
         let rects = still
             .items
             .iter()

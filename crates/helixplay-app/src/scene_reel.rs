@@ -29,7 +29,7 @@
 use bevy::app::AppExit;
 use bevy::prelude::*;
 use bevy::sprite_render::{AlphaMode2d, MeshMaterial2d};
-use helixsvg::{Anchor, Arrow, Item, P, svg};
+use helixsvg::{Anchor, Item, P, svg};
 
 use crate::cli::Options;
 use crate::ink;
@@ -120,46 +120,6 @@ impl Still {
         still
     }
 
-    /// A filled box centred on `center`.
-    pub fn rect(&mut self, center: Vec2, size: Vec2, radius: f32, color: Color) {
-        let half = size * 0.5;
-        self.items.push(Item::Rect {
-            min: P::new(center.x - half.x, center.y - half.y),
-            max: P::new(center.x + half.x, center.y + half.y),
-            radius,
-            style: ink::fill(color),
-        });
-    }
-
-    /// A stroked circle — a ring, since nothing fills it.
-    pub fn ring(&mut self, center: Vec2, r: f32, width: f32, color: Color) {
-        self.items.push(Item::Circle {
-            center: P::new(center.x, center.y),
-            r,
-            style: ink::stroke(color, width),
-        });
-    }
-
-    /// A straight stroke from `from` to `to`.
-    pub fn line(&mut self, from: Vec2, to: Vec2, width: f32, color: Color) {
-        self.items.push(Item::Line {
-            pts: vec![P::new(from.x, from.y), P::new(to.x, to.y)],
-            closed: false,
-            style: ink::stroke(color, width),
-        });
-    }
-
-    /// The same, with a head at `to`.
-    pub fn arrow(&mut self, from: Vec2, to: Vec2, width: f32, color: Color) {
-        let mut style = ink::stroke(color, width);
-        style.arrow = Arrow::End;
-        self.items.push(Item::Line {
-            pts: vec![P::new(from.x, from.y), P::new(to.x, to.y)],
-            closed: false,
-            style,
-        });
-    }
-
     /// The still as one figure: marks and words in a single list, which is how
     /// the SVG writer reads a drawing.
     ///
@@ -180,27 +140,6 @@ impl Still {
             });
         }
         helixsvg::figure_of(items)
-    }
-
-    /// A run of text with its baseline at `at`.
-    pub fn text(
-        &mut self,
-        text: impl Into<String>,
-        face: Face,
-        size: f32,
-        color: Color,
-        at: Vec2,
-        anchor: Anchor,
-    ) {
-        self.labels.push(Label {
-            text: text.into(),
-            face,
-            size,
-            color,
-            at,
-            anchor,
-            rotate: 0.0,
-        });
     }
 }
 
@@ -415,57 +354,31 @@ pub fn dump(
 mod tests {
     use super::*;
 
-    /// The box a still drew, as `(min.x, min.y, max.x, max.y)`.
-    fn boxed(still: &Still) -> (f32, f32, f32, f32) {
-        match &still.items[0] {
-            Item::Rect { min, max, .. } => (min.x, min.y, max.x, max.y),
-            other => panic!("expected a box, got {other:?}"),
-        }
-    }
-
     #[test]
-    fn a_box_is_centred_on_the_point_it_was_given() {
-        let mut still = Still::default();
-        still.rect(
-            Vec2::new(100.0, 50.0),
-            Vec2::new(40.0, 20.0),
-            0.0,
-            Color::WHITE,
-        );
-        assert_eq!(boxed(&still), (80.0, 40.0, 120.0, 60.0));
-    }
-
-    #[test]
-    fn a_plain_line_has_no_head_and_an_arrow_has_one_at_the_end() {
-        let mut still = Still::default();
-        still.line(Vec2::ZERO, Vec2::new(10.0, 0.0), 2.0, Color::WHITE);
-        still.arrow(Vec2::ZERO, Vec2::new(10.0, 0.0), 2.0, Color::WHITE);
-        let heads: Vec<Arrow> = still
-            .items
-            .iter()
-            .map(|item| match item {
-                Item::Line { style, .. } => style.arrow,
-                other => panic!("expected a line, got {other:?}"),
-            })
-            .collect();
-        assert_eq!(heads, vec![Arrow::No, Arrow::End]);
-    }
-
-    #[test]
-    fn a_run_remembers_its_own_point_and_anchor() {
-        let mut still = Still::default();
-        still.text(
-            "12",
-            Face::Mono,
-            16.0,
-            Color::WHITE,
-            Vec2::new(3.0, 4.0),
-            Anchor::East,
-        );
-        assert!(still.items.is_empty(), "text is not a mark");
+    fn a_still_is_its_marks_then_its_words() {
+        let figure = helixsvg::figure_of(vec![
+            Item::Rect {
+                min: P::new(0.0, 0.0),
+                max: P::new(10.0, 4.0),
+                radius: 0.0,
+                style: ink::fill(Color::WHITE),
+            },
+            Item::Text {
+                pos: P::new(3.0, 4.0),
+                anchor: Anchor::East,
+                text: "12".to_owned(),
+                size: 16.0,
+                color: ink::tone(Color::WHITE),
+                face: ink::ir_face(Face::Mono),
+                rotate: 0.0,
+            },
+        ]);
+        let still = Still::of(figure);
+        assert_eq!(still.items.len(), 1, "text is not a mark");
         let label = &still.labels[0];
         assert_eq!(label.text, "12");
         assert_eq!(label.at, Vec2::new(3.0, 4.0));
         assert_eq!(label.anchor, Anchor::East);
+        assert_eq!(label.size, 16.0);
     }
 }

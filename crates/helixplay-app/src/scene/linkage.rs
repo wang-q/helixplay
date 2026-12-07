@@ -33,30 +33,25 @@
 
 use bevy::prelude::*;
 use helixplay_core::linkage::{self, BOTH, FIRST_ONLY, SECOND_ONLY, Stage};
-use helixsvg::{Record, Var, Vars};
+use helixsvg::{Var, Vars, record};
 
 use crate::copy;
 use crate::ink;
 use crate::layout::{Frame, Template};
-use crate::loc::{Lang, Phrase};
+use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
 use crate::scene_story::{Model, Story};
 use crate::theme;
 
 /// What the gallery and the subtitle call this scene.
-pub static META: Meta = Meta {
-    scene: Scene::Linkage,
-    name: Phrase::asset(DIR, "name"),
-    subtitle: Phrase::asset(DIR, "subtitle"),
-    tagline: Phrase::asset(DIR, "tagline"),
-    template: PAGE,
-    category: Category::Population,
-    aliases: &["linkage", "recombination", "haldane", "lod", "chiasma"],
-    // Empty: the paragraphs are `handout.1`.. in the copy file, and
-    // `Scene::handout` reads them from there.
-    handout: &[],
-};
+pub static META: Meta = Meta::of(
+    DIR,
+    Scene::Linkage,
+    Category::Population,
+    PAGE,
+    &["linkage", "recombination", "haldane", "lod", "chiasma"],
+);
 
 /// This screen's copy and figure directory, `assets/scenes/linkage/`.
 const DIR: &str = "linkage";
@@ -202,13 +197,6 @@ fn part(
 }
 
 /// One record: a row of values that belong to the same thing.
-fn record<const N: usize>(pairs: [(&str, Var); N]) -> Record {
-    pairs
-        .into_iter()
-        .map(|(name, value)| (name.to_owned(), value))
-        .collect()
-}
-
 /// Every value this screen spells, in one bag.
 ///
 /// Read by the sentences the shell says and by the figure, which is compiled
@@ -255,10 +243,8 @@ fn fill(story: &Story<Linkage>, tick: usize, lang: Lang, vars: &mut Vars) {
         f64::from(class.map_or(example.classes[0], |index| example.classes[index])),
     );
 
-    // The specimen's own question, and the class under the cursor: lines of the
-    // copy file keyed by an id, read through the same bag.
-    let question = copy::say_case(DIR, "question", example.id, lang, vars);
-    scene_figure::text(vars, "question", &question);
+    // The class under the cursor: a line of the copy file keyed by an id, read
+    // through the same bag.
     let class_name =
         class.map_or_else(String::new, |index| word(DIR, CLASS_KEYS[index], lang));
     scene_figure::text(vars, "class_name", &class_name);
@@ -429,24 +415,8 @@ mod tests {
     use super::*;
     use helixplay_core::linkage::EXAMPLES;
 
-    use crate::cli::Options;
     use crate::scene::Driver;
     use crate::scene_reel::Still;
-
-    fn state(index: usize) -> State {
-        let mut state = State::new(&Options::default());
-        state.index = index;
-        state.rebuild();
-        state
-    }
-
-    /// One tick's numbers, without the page, the panels or the words: what
-    /// `linkage` itself puts in the bag.
-    fn bag(state: &State, tick: usize, lang: Lang) -> Vars {
-        let mut vars = Vars::new();
-        Linkage::facts(state, tick, lang, &mut vars);
-        vars
-    }
 
     /// A line the bag holds, as the figure would print it.
     fn text(vars: &Vars, name: &str) -> String {
@@ -478,24 +448,24 @@ mod tests {
 
     #[test]
     fn the_derivation_arrives_one_line_at_a_time() {
-        let state = state(0);
-        assert!(steps(&bag(&state, 0, Lang::Zh)).is_empty());
-        assert!(steps(&bag(&state, 4, Lang::Zh)).is_empty());
-        assert_eq!(steps(&bag(&state, 5, Lang::Zh)).len(), 1);
-        assert!(steps(&bag(&state, 5, Lang::Zh))[0].contains("0.300"));
+        let state = State::at(0);
+        assert!(steps(&Linkage::bag(&state, 0, Lang::Zh)).is_empty());
+        assert!(steps(&Linkage::bag(&state, 4, Lang::Zh)).is_empty());
+        assert_eq!(steps(&Linkage::bag(&state, 5, Lang::Zh)).len(), 1);
+        assert!(steps(&Linkage::bag(&state, 5, Lang::Zh))[0].contains("0.300"));
         // The second line and the impossible sum arrive together.
-        let two = steps(&bag(&state, 6, Lang::Zh));
+        let two = steps(&Linkage::bag(&state, 6, Lang::Zh));
         assert_eq!(two.len(), 2);
         assert!(two[1].contains("0.300"));
-        let three = steps(&bag(&state, 7, Lang::Zh));
+        let three = steps(&Linkage::bag(&state, 7, Lang::Zh));
         assert_eq!(three.len(), 3);
         assert!(three[2].contains("0.600"));
-        let four = steps(&bag(&state, 8, Lang::Zh));
+        let four = steps(&Linkage::bag(&state, 8, Lang::Zh));
         assert_eq!(four.len(), 4);
         assert!(four[3].contains("0.420"));
-        let five = steps(&bag(&state, 9, Lang::Zh));
+        let five = steps(&Linkage::bag(&state, 9, Lang::Zh));
         assert!(five[4].contains("0.916"));
-        let six = steps(&bag(&state, 10, Lang::Zh));
+        let six = steps(&Linkage::bag(&state, 10, Lang::Zh));
         assert_eq!(six.len(), 6);
         assert!(six[5].contains("3.57"));
     }
@@ -503,7 +473,7 @@ mod tests {
     #[test]
     fn every_tick_has_a_line_a_note_and_a_narration() {
         for (index, example) in EXAMPLES.iter().enumerate() {
-            let state = state(index);
+            let state = State::at(index);
             for tick in 0..state.trace.timeline_len() {
                 for lang in [Lang::Zh, Lang::En] {
                     assert!(
@@ -511,7 +481,7 @@ mod tests {
                         "{}: narration {tick} in {lang:?}",
                         example.id
                     );
-                    let vars = bag(&state, tick, lang);
+                    let vars = Linkage::bag(&state, tick, lang);
                     assert!(
                         !text(&vars, "strip").trim().is_empty(),
                         "{}: strip {tick} in {lang:?}",
@@ -529,9 +499,9 @@ mod tests {
 
     #[test]
     fn the_closing_line_carries_both_answers() {
-        let state = state(0);
+        let state = State::at(0);
         let last = state.trace.timeline_len() - 1;
-        let closing = text(&bag(&state, last, Lang::Zh), "closing");
+        let closing = text(&Linkage::bag(&state, last, Lang::Zh), "closing");
         assert!(closing.contains("0.600"), "{closing}");
         assert!(closing.contains("0.420"), "{closing}");
         assert!(closing.contains("3.57"), "{closing}");
@@ -539,7 +509,7 @@ mod tests {
 
     #[test]
     fn the_cursor_walks_the_four_classes_then_leaves_the_rows() {
-        let state = state(0);
+        let state = State::at(0);
         let trace = &state.trace;
         assert_eq!(trace.step(1).class, Some(0));
         assert_eq!(trace.step(4).class, Some(3));
@@ -548,7 +518,7 @@ mod tests {
 
     #[test]
     fn the_phases_follow_the_acts() {
-        let state = state(0);
+        let state = State::at(0);
         assert_eq!(state.phase(0), crate::scene::Phase::Test);
         assert_eq!(state.phase(1), crate::scene::Phase::Count);
         assert_eq!(state.phase(5), crate::scene::Phase::Ratio);
@@ -558,7 +528,7 @@ mod tests {
 
     #[test]
     fn the_statistics_carry_both_fractions_and_the_lod() {
-        let state = state(0);
+        let state = State::at(0);
         let rows = state.stats(0, Lang::Zh);
         assert_eq!(rows.len(), 4);
         assert_eq!(rows[0], "配子 100");
@@ -579,12 +549,12 @@ mod tests {
     fn the_close_case_never_calls_the_sum_impossible() {
         // 0.200 is a perfectly good probability, so the wording that works for
         // 0.600 would be a lie here - the sum is wrong, not impossible.
-        let state = state(1);
+        let state = State::at(1);
         let last = state.trace.timeline_len() - 1;
-        let closing = text(&bag(&state, last, Lang::Zh), "closing");
+        let closing = text(&Linkage::bag(&state, last, Lang::Zh), "closing");
         assert!(!closing.contains("不可能"), "{closing}");
         assert!(closing.contains("0.180"), "{closing}");
-        let line = &steps(&bag(&state, 7, Lang::Zh))[2];
+        let line = &steps(&Linkage::bag(&state, 7, Lang::Zh))[2];
         assert!(!line.contains("越过 1/2"), "{line}");
         assert!(line.contains("0.200"), "{line}");
     }
@@ -595,7 +565,7 @@ mod tests {
     /// come back from the figure, so there is no second copy to drift.
     #[test]
     fn the_bar_covers_exactly_the_two_segments_of_a_glyph() {
-        let state = state(0);
+        let state = State::at(0);
         let figure = figure(&state, 0, Lang::Zh);
         let left = figure.number("glyph_left").expect("glyph_left");
         let right = figure.number("glyph_right").expect("glyph_right");
@@ -612,18 +582,18 @@ mod tests {
     #[test]
     fn the_derivation_fits_inside_the_stage() {
         for index in 0..EXAMPLES.len() {
-            let state = state(index);
+            let state = State::at(index);
             let last = state.trace.timeline_len() - 1;
             let figure = figure(&state, last, Lang::Zh);
             let step_x = figure.number("step_x").expect("step_x") as f32;
             let widest = [Lang::Zh, Lang::En]
                 .into_iter()
                 .flat_map(|lang| {
-                    steps(&bag(&state, last, lang))
-                        .into_iter()
-                        .map(move |line| {
+                    steps(&Linkage::bag(&state, last, lang)).into_iter().map(
+                        move |line| {
                             crate::textgfx::width(&line, crate::textgfx::Face::Ui, 20.0)
-                        })
+                        },
+                    )
                 })
                 .fold(0.0_f32, f32::max);
             assert!(
@@ -641,7 +611,7 @@ mod tests {
     /// puts it at, and the assertion on `page_left` pins that distinction.
     #[test]
     fn the_classes_clear_the_glyphs() {
-        let state = state(0);
+        let state = State::at(0);
         let figure = figure(&state, 0, Lang::Zh);
         let left = figure.number("glyph_left").expect("glyph_left") as f32;
         let widest = CLASS_KEYS
@@ -660,7 +630,7 @@ mod tests {
     /// the diamonds and six lines of derivation.
     #[test]
     fn the_picture_is_one_file() {
-        let state = state(0);
+        let state = State::at(0);
         let last = state.trace.timeline_len() - 1;
         let still = Still::of(scene_figure::compile(
             DIR,
@@ -690,7 +660,7 @@ mod tests {
     fn the_longest_line_stays_inside_the_page() {
         let page_right = 770.0;
         for (index, example) in EXAMPLES.iter().enumerate() {
-            let state = state(index);
+            let state = State::at(index);
             for tick in 0..state.trace.timeline_len() {
                 for lang in [Lang::Zh, Lang::En] {
                     let still = Still::of(scene_figure::compile(
@@ -722,16 +692,25 @@ mod tests {
     #[test]
     fn every_stage_name_is_a_row_of_the_script() {
         for index in 0..EXAMPLES.len() {
-            let state = state(index);
+            let state = State::at(index);
             for tick in 0..state.trace.timeline_len() {
                 let stage = Linkage::stage(&state.trace, tick).expect("a stage");
                 copy::fields(DIR, &format!("say.{stage}"));
                 assert!(matches!(Linkage::phase(&state.trace, tick), _));
             }
         }
-        assert_eq!(Linkage::stage(&state(0).trace, 5), Some("estimate.first"));
-        assert_eq!(Linkage::stage(&state(0).trace, 7), Some("estimate.pair"));
-        assert_eq!(Linkage::stage(&state(0).trace, 10), Some("report.over"));
-        assert_eq!(Linkage::stage(&state(1).trace, 10), Some("report.under"));
+        assert_eq!(
+            Linkage::stage(&State::at(0).trace, 5),
+            Some("estimate.first")
+        );
+        assert_eq!(
+            Linkage::stage(&State::at(0).trace, 7),
+            Some("estimate.pair")
+        );
+        assert_eq!(Linkage::stage(&State::at(0).trace, 10), Some("report.over"));
+        assert_eq!(
+            Linkage::stage(&State::at(1).trace, 10),
+            Some("report.under")
+        );
     }
 }

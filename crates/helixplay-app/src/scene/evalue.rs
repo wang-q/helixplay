@@ -32,7 +32,7 @@ use bevy::prelude::*;
 use helixplay_core::evalue::{
     BIN, EXAMPLES, FIRST_SCORE, Params, SIGNIFICANT, Tail, example as lookup,
 };
-use helixsvg::{Record, Var, Vars};
+use helixsvg::{Record, Var, Vars, record};
 
 use crate::cli::Options;
 use crate::copy;
@@ -50,16 +50,13 @@ const PAGE: Template = Template::Figure;
 const DIR: &str = "evalue";
 
 /// What the gallery and the subtitle call this scene.
-pub static META: Meta = Meta {
-    scene: Scene::Evalue,
-    name: Phrase::asset(DIR, "name"),
-    subtitle: Phrase::asset(DIR, "subtitle"),
-    tagline: Phrase::asset(DIR, "tagline"),
-    template: PAGE,
-    category: Category::Probability,
-    aliases: &["evalue", "e-value", "significance", "blast", "karlin"],
-    handout: &[],
-};
+pub static META: Meta = Meta::of(
+    DIR,
+    Scene::Evalue,
+    Category::Probability,
+    PAGE,
+    &["evalue", "e-value", "significance", "blast", "karlin"],
+);
 
 /// The dial.
 const LIBRARY_DIAL: Phrase = Phrase::asset(DIR, "library");
@@ -357,10 +354,7 @@ fn vars(tail: &Tail, window: Vec2, lang: Lang) -> Vars {
     let bars: Vec<Record> = (0..tail.columns())
         .map(|column| {
             let hits = tail.hits().get(column).copied().unwrap_or(0.0);
-            [("hits", Var::Num(hits))]
-                .into_iter()
-                .map(|(name, value)| (name.to_owned(), value))
-                .collect()
+            record([("hits", Var::Num(hits))])
         })
         .collect();
     vars.insert("bars".to_owned(), Var::Records(bars));
@@ -372,22 +366,22 @@ fn vars(tail: &Tail, window: Vec2, lang: Lang) -> Vars {
     scene_figure::text(
         &mut vars,
         "axis_x_name",
-        scene_script::sentence(DIR, "axis_x", lang),
+        copy::sentence(DIR, "axis_x", lang),
     );
     scene_figure::text(
         &mut vars,
         "axis_y_name",
-        scene_script::sentence(DIR, "axis_y", lang),
+        copy::sentence(DIR, "axis_y", lang),
     );
     scene_figure::text(
         &mut vars,
         "cut_label",
-        scene_script::sentence(DIR, "cut.label", lang),
+        copy::sentence(DIR, "cut.label", lang),
     );
     scene_figure::text(
         &mut vars,
         "observed_label",
-        scene_script::sentence(DIR, "observed.line", lang),
+        copy::sentence(DIR, "observed.line", lang),
     );
     vars
 }
@@ -835,7 +829,7 @@ mod tests {
     }
 
     fn axis_name(lang: Lang) -> String {
-        scene_script::sentence(DIR, "axis_x", lang).to_owned()
+        copy::sentence(DIR, "axis_x", lang).to_owned()
     }
 
     /// Every word this screen prints is a key in `assets/scenes/evalue/copy.*.txt`.

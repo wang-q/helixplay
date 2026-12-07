@@ -13,17 +13,6 @@ use helixsvg::{Record, Var, Vars};
 use crate::copy;
 use crate::loc::Lang;
 
-/// A sentence from `assets/scenes/<dir>/copy.*.txt`, holes and all.
-///
-/// The holes are filled when the figure is compiled, from the same bag the
-/// drawing reads; this only fetches the line. Panics with the file and the key
-/// when it is missing — a screen with a typo in one key should stop at the line,
-/// not print a neighbour's sentence.
-pub fn sentence(dir: &str, key: &str, lang: Lang) -> &'static str {
-    copy::lookup(dir, key, lang)
-        .unwrap_or_else(|| panic!("assets/scenes/{dir}/copy.zh.txt: no `{key}`"))
-}
-
 /// One named part of a stage's line — `stat`, `nar`, `card`, `strip`, `note`.
 ///
 /// A screen's parts are its own vocabulary, so the file hands out the pairs
@@ -78,7 +67,7 @@ pub fn say_row(dir: &str, stage: &str, lang: Lang) -> Record {
         .map(|(part, key)| {
             (
                 part.to_owned(),
-                Var::Text(sentence(dir, key, lang).to_owned()),
+                Var::Text(copy::sentence(dir, key, lang).to_owned()),
             )
         })
         .collect()

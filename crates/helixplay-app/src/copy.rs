@@ -161,7 +161,7 @@ struct Source {
 /// Every scene that has moved out of its Rust file. Adding a row is the whole
 /// cost of moving the next one; the scene then asks for
 /// `Phrase::asset(dir, "name")` instead of writing the words.
-static SOURCES: [Source; 17] = [
+static SOURCES: [Source; 19] = [
     Source {
         scene: Scene::Codon,
         dir: "codon",
@@ -263,6 +263,18 @@ static SOURCES: [Source; 17] = [
         dir: "spectrum",
         zh: include_str!("../../../assets/scenes/spectrum/copy.zh.txt"),
         en: include_str!("../../../assets/scenes/spectrum/copy.en.txt"),
+    },
+    Source {
+        scene: Scene::Microbe,
+        dir: "microbe",
+        zh: include_str!("../../../assets/scenes/microbe/copy.zh.txt"),
+        en: include_str!("../../../assets/scenes/microbe/copy.en.txt"),
+    },
+    Source {
+        scene: Scene::Change,
+        dir: "change",
+        zh: include_str!("../../../assets/scenes/change/copy.zh.txt"),
+        en: include_str!("../../../assets/scenes/change/copy.en.txt"),
     },
 ];
 
@@ -367,6 +379,16 @@ pub fn lookup(dir: &str, key: &str, lang: Lang) -> Option<&'static str> {
     entries.get(key).map(|entry| entry.text)
 }
 
+/// A sentence from `dir`, by its whole key, holes and all.
+///
+/// [`lookup`] answers `None` for a key that is not there, which is the right
+/// answer for a line a screen may or may not carry (`cell.missing`); this is the
+/// other case, where the line is part of the screen and its absence is a typo.
+/// Panics naming the file and the key the screen asked for.
+pub fn sentence(dir: &str, key: &str, lang: Lang) -> &'static str {
+    lookup(dir, key, lang).unwrap_or_else(|| panic!("{}: no `{key}`", path(dir, lang)))
+}
+
 /// The sentence `family.<case>` in `dir`, in `lang`, holes and all.
 ///
 /// A sentence with one reading per case the run can fall in — `verdict.open`,
@@ -379,7 +401,7 @@ pub fn lookup(dir: &str, key: &str, lang: Lang) -> Option<&'static str> {
 /// cover the data is a missing line, not a blank one.
 pub fn case(dir: &str, family: &str, case: &str, lang: Lang) -> &'static str {
     let key = format!("{family}.{case}");
-    lookup(dir, &key, lang).unwrap_or_else(|| panic!("{}: no `{key}`", path(dir, lang)))
+    sentence(dir, &key, lang)
 }
 
 /// The sentence `family.<case>` in `dir`, in `lang`, holes filled.
@@ -391,6 +413,66 @@ pub fn case(dir: &str, family: &str, case: &str, lang: Lang) -> &'static str {
 pub fn say_case(dir: &str, family: &str, case: &str, lang: Lang, vars: &Vars) -> String {
     let key = format!("{family}.{case}");
     say(dir, &key, lang, vars)
+}
+
+/// A list of things printed as one line, from two templates.
+///
+/// A sentence has holes for numbers, not for a run of them: "1 / 3 / 5" or
+/// "3: 1+1 · 5: 0+1" is a list, and what separates its items — an arrow, a
+/// middle dot, three spaces — is punctuation, which belongs to the copy and not
+/// to the screen that happens to walk the list. So the file ships two lines per
+/// list, `<stem>.first` for the first item and `<stem>.next` for every item
+/// after it (the separator lives at the head of the second template), and this
+/// walks them.
+///
+/// `fill` puts one item's values into the bag — `vars` is the caller's, because
+/// which bag a list is filled in is a decision the screen has already made: a
+/// list read by the figure fills the tick's own bag ([`crate::scene_figure`]),
+/// and one whose hole names would shadow a number the rest of the screen prints
+/// (`phred`'s `{base}`) gets a bag of its own.
+pub fn chain(
+    dir: &str,
+    stem: &str,
+    lang: Lang,
+    count: usize,
+    mut fill: impl FnMut(usize, &mut Vars),
+    vars: &mut Vars,
+) -> String {
+    let mut line = String::new();
+    for index in 0..count {
+        fill(index, vars);
+        let key = format!("{stem}.{}", if index == 0 { "first" } else { "next" });
+        line.push_str(&say(dir, &key, lang, vars));
+    }
+    line
+}
+
+/// [`chain`] for the common case: one value per item, under one name.
+///
+/// A list of lengths, of denominations, of pair names — most lists on these
+/// screens differ from their neighbours in one number or one word, and the
+/// templates read it under one hole (`{item:0}`, `{pair}`). Naming that hole
+/// and handing the values over is the whole call; a list whose items are two
+/// numbers (`{coin:0}: {rest:0}+1`) uses [`chain`] and fills the bag itself.
+pub fn chain_of(
+    dir: &str,
+    stem: &str,
+    hole: &str,
+    lang: Lang,
+    items: impl IntoIterator<Item = Var>,
+    vars: &mut Vars,
+) -> String {
+    let items: Vec<Var> = items.into_iter().collect();
+    chain(
+        dir,
+        stem,
+        lang,
+        items.len(),
+        |index, vars| {
+            vars.insert(hole.to_owned(), items[index].clone());
+        },
+        vars,
+    )
 }
 
 /// How a panel row is inked, as the copy file spells it.
@@ -703,7 +785,30 @@ mod tests {
         assert_eq!(table.get("name").map(|entry| entry.text), Some("名字"));
     }
 
-    /// One space after the colon is the separator; a second one is content.
+    /// A list is one line: the first item's template, then every item after it
+    /// — so the separator is written once, in the file, and never in Rust.
+    #[test]
+    fn a_list_is_glued_from_the_files_two_templates() {
+        let mut vars = Vars::new();
+        let line = chain(
+            "digest",
+            "taken",
+            Lang::Zh,
+            3,
+            |index, vars| {
+                vars.insert("item".to_owned(), Var::Num(index as f64));
+            },
+            &mut vars,
+        );
+        // `taken.first: {item:0}` and `taken.next: , {item:0}`.
+        assert_eq!(line, "0, 1, 2");
+        assert_eq!(
+            chain("digest", "taken", Lang::Zh, 0, |_, _| {}, &mut vars),
+            "",
+            "an empty list is an empty line, not a stray separator"
+        );
+    }
+
     ///
     /// The rule exists for the templates that are glued together: `vote.next`
     /// has to begin with the space in front of its `·`, and a parser that trims

@@ -44,14 +44,12 @@ const PAGE: Template = Template::Figure;
 const DIR: &str = "spectrum";
 
 /// What the gallery and the subtitle call this scene.
-pub static META: Meta = Meta {
-    scene: Scene::Spectrum,
-    name: Phrase::asset(DIR, "name"),
-    subtitle: Phrase::asset(DIR, "subtitle"),
-    tagline: Phrase::asset(DIR, "tagline"),
-    template: PAGE,
-    category: Category::Survey,
-    aliases: &[
+pub static META: Meta = Meta::of(
+    DIR,
+    Scene::Spectrum,
+    Category::Survey,
+    PAGE,
+    &[
         "spectrum",
         "hist",
         "histogram",
@@ -59,8 +57,7 @@ pub static META: Meta = Meta {
         "coverage",
         "depth",
     ],
-    handout: &[],
-};
+);
 
 /// Bar knob: the sequencing depth.
 const DEPTH_LABEL: Phrase = Phrase::asset(DIR, "depth");

@@ -34,6 +34,10 @@ note.score: {ra}–{rb} 数了 {rseen:0} 对是 {rscore:score}，{fa}–{fb} 数
 note.report: 同样两个字母只该有一半的次数，所以对角不一定是最高分
 
 # 收尾句：第一句说这一块为什么有格子是 -inf，第二句才是分数要说的话。
+# `{missed}` 是一列对子拼成的一行（`missed.first` / `missed.next` 两副模板，
+# 顿号在"其余"那一副里）。
+missed.first: {pair}
+missed.next: 、{pair}
 closing.missed: {missed} 一次也没数到（-inf）：同样的行进了两遍，对角被灌满。真实的表先按 62% 聚成簇再数。
 closing.filled: {ra}–{rb} 数了 {rseen:0} 对是 {rscore:score}，{fa}–{fb} 数了 {fseen:0} 对是 {fscore:score}——分数看的是比随机多多少。
 

@@ -17,10 +17,10 @@
 use bevy::prelude::*;
 use helixplay_core::codon::{Base, Codon};
 use helixplay_core::frames::{self, FRAMES, FramesTrace};
-use helixsvg::{Record, Var, Vars};
+use helixsvg::{Record, Var, Vars, record};
 
 use crate::layout::{Frame as PageFrame, Template};
-use crate::loc::{Lang, Phrase};
+use crate::loc::Lang;
 use crate::scene::{Meta, Scene, ViewMarker};
 use crate::scene_figure;
 use crate::scene_story::{Model, Story};
@@ -32,17 +32,13 @@ const DIR: &str = "frames";
 const PAGE: Template = Template::Figure;
 
 /// What the gallery and the subtitle call this scene.
-pub static META: Meta = Meta {
-    scene: Scene::Frames,
-    name: Phrase::asset(DIR, "name"),
-    subtitle: Phrase::asset(DIR, "subtitle"),
-    tagline: Phrase::asset(DIR, "tagline"),
-    template: PAGE,
-    category: crate::scene::Category::GeneticCode,
-    aliases: &["frames", "frame", "orf", "reading"],
-    // Empty: `handout.1`.. in the copy file, read by `Scene::handout`.
-    handout: &[],
-};
+pub static META: Meta = Meta::of(
+    DIR,
+    Scene::Frames,
+    crate::scene::Category::GeneticCode,
+    PAGE,
+    &["frames", "frame", "orf", "reading"],
+);
 
 /// What this screen offers and how it says it.
 ///
@@ -151,7 +147,7 @@ impl Model for Frames {
                         && slot >= frame.offset + 3 * orf.first
                         && slot < frame.offset + 3 * (orf.last + 1)
                 });
-                table.letters.push(row([
+                table.letters.push(record([
                     ("row", Var::Num(line as f64)),
                     ("slot", Var::Num(slot as f64)),
                     (
@@ -169,7 +165,7 @@ impl Model for Frames {
                 let in_best = best.is_some_and(|(slot, orf)| {
                     slot == index && codon >= orf.first && codon <= orf.last
                 });
-                table.acids.push(row([
+                table.acids.push(record([
                     ("row", Var::Num(line as f64)),
                     ("codon", Var::Num(codon as f64)),
                     ("acid", Var::Text(acid.code().to_string())),
@@ -186,7 +182,7 @@ impl Model for Frames {
                 ]));
                 // The winning row's boxes are warm, the rest are the glass edge:
                 // one colour per row, decided by this run's answer.
-                table.boxes.push(row([
+                table.boxes.push(record([
                     ("row", Var::Num(line as f64)),
                     ("codon", Var::Num(codon as f64)),
                     ("ink", word(if winning { "warm" } else { "border" })),
@@ -194,7 +190,7 @@ impl Model for Frames {
                 // A tick lives on the box's own edges — top for a start, bottom
                 // for a stop — so `z` is which way it leans, not a coordinate.
                 if let Some(mark) = mark_of(entry) {
-                    table.marks.push(row([
+                    table.marks.push(record([
                         ("row", Var::Num(line as f64)),
                         ("codon", Var::Num(codon as f64)),
                         ("z", Var::Num(if mark == Mark::Start { 1.0 } else { -1.0 })),
@@ -213,7 +209,7 @@ impl Model for Frames {
             // a screen with nothing reading through draws no band, and zero
             // entries is how the file says that.
             if let (true, Some((_, orf))) = (winning, best) {
-                table.bands.push(row([
+                table.bands.push(record([
                     ("row", Var::Num(line as f64)),
                     ("first", Var::Num(orf.first as f64)),
                     ("last", Var::Num(orf.last as f64)),
@@ -223,7 +219,7 @@ impl Model for Frames {
             // A row's name, in the mono face: `−1` becomes `-1`, because the
             // font has no typographic minus. Which glyph a font has is not a
             // sentence, so it is decided here.
-            table.labels.push(row([
+            table.labels.push(record([
                 ("row", Var::Num(line as f64)),
                 ("label", Var::Text(frame.label().replace('−', "-"))),
                 ("ink", word(if winning { "warm" } else { "text_secondary" })),
@@ -263,13 +259,6 @@ struct Table {
 }
 
 /// One record out of named fields.
-fn row<const N: usize>(pairs: [(&str, Var); N]) -> Record {
-    pairs
-        .into_iter()
-        .map(|(name, value)| (name.to_owned(), value))
-        .collect()
-}
-
 /// A colour a figure names for itself (`text`, `warm`, `miss`, `border`).
 fn word(name: &str) -> Var {
     Var::Word(name.to_owned())

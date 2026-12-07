@@ -935,6 +935,21 @@ fn a_pick_says_how_many_things_it_needs() {
     assert_eq!(text, "pick( 1, accent )");
 }
 
+/// `pick` 取出的那个名字不带两边的空白——`… )@0.45` 紧跟着写的透明度还算数。
+///
+/// 名字后面写 `@` 是"这个名字淡一点"，而解析器只在数字紧跟词尾时把 `@` 粘上去；
+/// 取一的某一臂一旦把 `)` 前的空格一起交出来，`accent @0.45` 就成了两个记号，
+/// 报的是"不认识字符 @"。两臂都是名字，所以交出去之前先掐掉空白。
+#[test]
+fn a_picked_name_carries_no_blanks() {
+    let figure = ok("rect (0, 0) (10, 10) fill=pick( 0, warm, accent )@0.45;");
+    let Item::Rect { style, .. } = &figure.items[0] else {
+        panic!("第一个图元应该是矩形");
+    };
+    let fill = style.fill.expect("a colour");
+    assert!((fill.a - 0.45).abs() < 0.01, "{fill:?}");
+}
+
 /// 两个颜色按量调成一个：`mix( 甲, 乙, 量 )`。
 ///
 /// 与场景里 `theme::mix` 同一个式子（sRGB 四通道线性插值，量夹在 0..1），

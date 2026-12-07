@@ -1,0 +1,16 @@
+# bacterial spectrum -- scene copy (English)
+#
+# One key per line: `key: text`; `#` starts a comment and blank lines are
+# ignored. `handout.N` are the handout's paragraphs, shown in numeric order.
+# The keys must match copy.zh.txt one for one (a test compares them).
+# After editing, run `py -3 tools/make_font_subset.py`: the embedded font is
+# cut down to the characters used here.
+
+name: bacterial spectrum
+subtitle: one copy · two stretches
+tagline: One copy gives one bell: drop the error pile and divide by where it sits
+
+handout.1: Estimating the size of an unassembled bacterial chromosome takes days by assembly and one pass by k-mer counting: count each 21-mer, plot counts on the x axis and the number of distinct k-mers with that count on the y.
+handout.2: Dividing the total k-mer count by the mean coverage goes wrong. Error k-mers mostly occur once, dragging the mean from 30 down to 17, which inflates the genome by about 80%.
+handout.3: The curve has two parts: an error heap on the left, a bell on the right. The trough sits at 9, everything left of it is discarded, and the total divided by the peak at 29 gives 4.7 Mb. A bacterial genome is single-copy, so no half-depth shoulder appears.
+handout.4: The three sliders are depth, error rate and repeat fraction. Depth from 25 to 45 moves the peak right and raises the error heap with it, while the estimate moves by a few percent.

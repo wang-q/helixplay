@@ -151,14 +151,19 @@
   读还是从文案文件读（`LESSONS.md` §165）。**两条入口别混**：图里的槽用 `copy::case`（模板，
   图编译时填洞），嘴上说的行（旁白、统计、右栏）用 `copy::say_case`（填好的串）；一句话要嵌
   一段话，那一段也是文件的一行、由场景挑 case 再作为洞交进去——**句子引用句子，不嵌套**
-  （`phred` 的 `belief.*` / `result.*`，§166）。
+  （`phred` 的 `belief.*` / `result.*`，§166）。**一句话里的一串东西**（`1 / 3 / 5`、
+  `3: 1+1 · 5: 0+1`、`AA、AC`）用 `copy::chain` / `chain_of` 走 `<stem>.first` /
+  `<stem>.next` 两副模板，分隔符在 `next` 的行首——`join("、")` 会让英文句子也印顿号
+  （§199）。**样例的问句**由外壳读（`question.<样例 id>` → `$question`），屏里不再各写三行。
 - **新做的屏，或要重做的屏，优先写成一条胶片**（`app/src/scene_reel.rs`，样例 `change`、
   `fst`）：场景写 `fn still(trace, plan, tick, lang) -> Still`，`paint` 里把整条时间轴算完交给
   `scene_reel::mount`，`sync` 与 `Part` / `Shape` 命名表都不要了。判据一句话：**每拍都要
   重新决定的东西就整张重画**；`Gizmos` 不进胶片（线变 `Item::Line`，箭头用
-  `style.arrow = Arrow::End`），文字进 `Still::text`（播放时写进 `Text2d` 池）。**图已经在
-  `figure.hxs` 里的屏只要一行** `Still::of(scene_figure::compile(dir, &vars(tick)))`，连条与
-  斜线都该写进文件（序列端点 + 算好的 `#rrggbbaa`）。建 `ColorMaterial` 一律带
+  `style.arrow = Arrow::End`）。**图已经在 `figure.hxs` 里的屏只要一行**
+  `Still::of(scene_figure::compile(dir, &vars(tick)))`，连条与斜线都该写进文件（序列端点 +
+  算好的 `#rrggbbaa`）——`Still` 因此只剩这一个入口，`rect` / `ring` / `line` / `arrow` /
+  `text` 那五个手画方法 2026-12-07 已删（§199）：十九屏的图都在文件里，留着手画等于留一条
+  "同一张图两种写法"的路。建 `ColorMaterial` 一律带
   `alpha_mode: AlphaMode2d::Blend`（默认不透明，会把 alpha 抹成 1）。老的屏照旧，迁一屏算一屏，
   判据与账见 `LESSONS.md` §144、§145。`--stills DIR` 把整条时间轴写成 SVG。
 - `scene/mod.rs` 只有注册表与共享件：`Scene` 枚举、`Driver` 契约、`Demo` 资源、重建系统、
@@ -172,7 +177,9 @@
   `Model::ASSETS`（`Some("fst")`）之后，分页槽位、`panels: card | ledger` 那几块面板、整张文案表
   （`$copy:…`）、这一拍的台词（`$say:…`）、四句统计与 `stage.phase` 都由外壳读
   （`src/scene_script.rs`），场景只剩下 `trace` / `plan` / `timeline_len` / `stage` 四个一行实现
-  与 `fn facts`（每拍的数、由数据挑的句子、行记录）。**它们和 `scene_figure`
+  与 `fn facts`（每拍的数、由数据挑的句子、行记录）。**旁白与统计行读的是同一袋数**
+  （`Model::vars`，不只 `facts`），所以一句话引用另一句（`nar.ask` 里的 `{question}`）不会缺洞；
+  缺键一律报在文件名上（`copy::sentence`），不写 `unwrap_or("—")` 那样的兜底（§199）。**它们和 `scene_figure`
   一样是共享件，不是一屏，所以不进 `scene/`**。新增场景 = 两个新文件 +
   三处注册（`Scene` 变体、
   `META` 数组、`Demo::new` 的列表）+ 样例类型的一条 `impl Specimen`，再加 `ViewMarker` 变体与
