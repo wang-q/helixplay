@@ -559,13 +559,13 @@ spectrum 画多少列 = min(120, 2 × 峰位 + 10)
 精灵之前，会被高柱吃掉——而是 `z = 0.6` 的一串细长 `Sprite`（柱在 0.4、文字在 1.0）。见
 `LESSONS.md` §39。
 
-`spectrum` 仍是唯一**两个 Scene 共用一个驱动**的地方：`Scene::Microbe` 与 `Scene::Spectrum` 拿到
-同一个 `spectrum::State`，只差 `Reading`，两个 id 共用一个 `build`（2026-12-06 之后这里没有
-`sync`：整张图一次编译，拨一下滑块就是重建一次）。差别只在四处：第一处标注取谷还是半深、
-图例里有没有"杂合"那一段、双深标注在没东西站着时是否显形（不亮度为 0 的那一条，语言没有
-条件）、以及 `E` 在细菌屏无事可做。**`Reading` 跟格子走，不跟启动参数走**：`Demo::new` 逐格调
-一次 `Driver::enter(scene)`，`set_scene` 每次再调一次，`State::new` 看不到自己是哪一格，所以
-别让它去猜 `--scene`。
+`spectrum` 与 `microbe` 两屏**共用一张图、一份文案，不共用状态**：图与句子都在
+`assets/scenes/spectrum/`，引擎 `Plot<R>` 在 `scene_spectrum.rs`，两屏各自在场景文件里实现
+`Reading`（`Diploid` / `Haploid`）——场景 id、样例、深度下限、第一处标注、图例用哪一句都由它给。
+差别只在四处：第一处标注取谷还是半深、图例里有没有"杂合"那一段、双深标注在没东西站着时是否
+显形（不透明度为 0 的那一条，语言没有条件）、以及 `E` 在细菌屏无事可做。每屏一个 `State`，
+建的时候就知道自己读几份拷贝，所以没有运行时的模式切换，`Driver::enter` 也随之删掉
+（2026-12-07；此前是唯一一处两个 Scene 共用一个驱动）。
 
 ## 4. 目录与模块
 
@@ -700,6 +700,10 @@ crates/helixplay-app/src/
                 `Still::of` 是唯一入口：`rect` / `ring` / `line` / `arrow` / `text` 五个手画方法
                 2026-12-07 删了（§199）——十九屏的图都在 `figure.hxs` 里，留着手画就是留一条
                 "同一张图两种写法"的路
+  scene_spectrum.rs 两个 k-mer 频谱屏共用的算术：`Plot<R>`（run、三个滑块、一袋数、
+                `figure.hxs` 的编译）与 `Reading`（场景 id、样例表、深度下限、第一处标注、
+                图例用哪一句）。`microbe` 与 `spectrum` 各自实现读法、各持一个 `Plot<R>`；
+                图与句子仍只有一份，在 `assets/scenes/spectrum/`
   scene_story.rs "走一遍"这一条：`Model` 声明这一屏的样例、run、版面、每拍句子与画法，
                 `Story<M>` 拿着 index / trace / plan / window / revision 实现 `Driver`。
                 同构的屏不必再手写一遍那十二个答案（样例 `fst`、`hwe`、`blosum`、
@@ -757,11 +761,12 @@ crates/helixplay-app/src/
     taxonomy.rs 左→右的树（横轴 = 屏上深度）、叉点名与等级小字、叶名左对齐、
                 横切的圈与刻度尺、收链时那条暖色边
     poa.rs      表 + 表上方按列对齐的节点链（分叉加一圈）、写入后铺满的图与边权、共识线挂在节点下方
-    microbe.rs  只有 META 与讲义：单倍体那一屏的名字、别名、四段正文，
-                画面与状态全在 spectrum.rs，一个 `Reading::Haploid` 就换过去
-    spectrum.rs 唯一的算数：负二项混合的直方图、六条标注的次序（柱高与顶到哪一级
-                是图里的 log10，§180），三个滑块各带一条已走比例的轨道；
-                柱、网格、编号、六条标注与底下一句都在 assets/scenes/spectrum/figure.hxs
+    microbe.rs  单倍体那一屏：名字与四段正文（`assets/scenes/microbe/`）、`Haploid` 读法
+                （场景 id、固定基因组、深度下限 25、谷当第一处标注）；状态是 `Plot<Haploid>`，
+                图与句子来自 `assets/scenes/spectrum/`
+    spectrum.rs 二倍体那一屏：名字、讲义、五个样例、`Diploid` 读法（半深当第一处标注）；
+                直方图的算数与三个滑块在 scene_spectrum.rs（`Plot<R>`），柱、网格、编号、
+                六条标注与底下一句都在 assets/scenes/spectrum/figure.hxs
     hmm.rs      上排字母、两行分数格、每格一条来源箭头、末拍从右往左走出的判定带
     evalue.rs   整张图在 assets/scenes/evalue/figure.hxs：二十根对数柱（灰 = 偶然够得着、
                 蓝 = 够不着）、《观测》标签骑在观测分数的竖线上、压在柱上的两根虚线
@@ -1317,7 +1322,7 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
   一个参数都不拟合，所以**不给杂合度数值**——那个数要 GenomeScope 那套 LM 拟合才靠谱
   （pgr 里有，见 `REFERENCE.md` §9）。两个次要位置（半深 / 双深）在 h=1% 时只是一个肩、
   不是尖峰，这是负二项的峰宽决定的，屏上没作假；纵轴取对数才看得见。
-- 单倍体与二倍体两屏**共用一个 `State`**，所以 `E` 在细菌那屏没有东西可换（只有一个基因组），
+- 单倍体那一屏只有一个基因组（`Haploid::example_count` 是 1），所以 `E` 在那里没有东西可换，
   这是有意的：让它切到带杂合的样例，就等于把下一屏的答案提前给了。
 - 鼠标只在两处生效：密码子轮点碱基、控制条滑块拖动。时间轴不能拖，格子不能点。
 - 浏览器版不解析 URL 参数（`?scene=tree` 之类），默认从找零问题开始。

@@ -544,15 +544,6 @@ pub trait Driver: Send + Sync {
     /// Which scene this is.
     fn scene(&self) -> Scene;
 
-    /// Points this state at the screen it is about to be drawn for.
-    ///
-    /// Called when the drawer opens a scene, and once per box at startup. Most
-    /// scenes are one state in one box and need nothing; the two spectra are
-    /// one type in two boxes and differ in which copy count they read, so the
-    /// state has to hear which screen it is behind rather than infer it from
-    /// the flag the app was started with.
-    fn enter(&mut self, _scene: Scene) {}
-
     /// Number of replayable states.
     ///
     /// One state means a still picture: a chart the reader studies and adjusts
@@ -721,7 +712,7 @@ impl Demo {
                 Box::new(poa::State::new(options)),
                 Box::new(rna::State::new(options)),
                 Box::new(cover::State::new(options)),
-                Box::new(spectrum::State::new(options)),
+                Box::new(microbe::State::new(options)),
                 Box::new(spectrum::State::new(options)),
                 Box::new(hmm::State::new(options)),
                 Box::new(evalue::State::new(options)),
@@ -742,12 +733,6 @@ impl Demo {
             unknown_example: None,
             unknown_param: None,
         };
-        // Each box is told which screen it sits at. Two of them share a type,
-        // so the constructor cannot tell them apart on its own.
-        for index in 0..demo.drivers.len() {
-            let scene = Scene::ALL[index];
-            demo.drivers[index].enter(scene);
-        }
         if let Some(id) = options.example.as_deref() {
             match demo
                 .drivers
@@ -796,16 +781,8 @@ impl Demo {
 
     /// The open scene's driver, or any scene's, asked for by type.
     ///
-    /// The open scene is tried first, and that is not an optimisation: two
-    /// screens can share one state type (the two spectra are two boxes of
-    /// `spectrum::State`), and a scan from the top would hand the view the
-    /// *other* box — the plot would then freeze at the opening run while the
-    /// statistics panel reported the dragged one. Everything else still works,
-    /// because a type that appears once is found either way.
+    /// Each screen owns its own state type, so a type names at most one box.
     pub fn driver<T: 'static>(&self) -> Option<&T> {
-        if let Some(found) = self.current().as_any().downcast_ref::<T>() {
-            return Some(found);
-        }
         self.drivers
             .iter()
             .find_map(|driver| driver.as_any().downcast_ref::<T>())
@@ -814,7 +791,6 @@ impl Demo {
     /// Switches scene, keeping every trace as it is.
     pub fn set_scene(&mut self, scene: Scene) {
         self.scene = scene;
-        self.drivers[scene.index()].enter(scene);
     }
 
     /// Number of replayable states in the open scene.
@@ -1316,9 +1292,6 @@ fn in_poa(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Poa
 }
 
-/// True while either k-mer spectrum is open. The two readings share one
-/// drawing: bars, axis and labels are built once and repainted by the same
-/// system, so a scene is either reading or the other.
 /// True while the shared-motif search is open.
 fn in_motif(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Motif
@@ -1834,29 +1807,27 @@ mod tests {
 mod registry_tests {
     use super::*;
 
-    /// The view asks for `spectrum::State` by type, and this is the one place a
-    /// type is not unique: the two spectrum screens are two boxes of it. Both
-    /// are built from the same command line, so a dial set through the bar has
-    /// to reach the box the view is handed — otherwise the plot freezes at the
-    /// opening run while the panel reports the new one.
+    /// A dial set through the bar must reach the state the view reads: the
+    /// panel and the plot have to report the same run, not one at the opening
+    /// depth and one at the dragged one. Each spectrum screen owns its own
+    /// state type, so a type names exactly one box.
     #[test]
     fn the_view_finds_the_state_the_bar_edits() {
-        for scene in [Scene::Microbe, Scene::Spectrum] {
+        fn check<T: Driver + 'static>(scene: Scene) {
             let demo = Demo::new(&Options {
                 scene: Some(format!("{scene:?}").to_ascii_lowercase()),
                 param: vec![("depth".to_owned(), 45.0)],
                 ..Default::default()
             });
             let seen = demo
-                .driver::<spectrum::State>()
-                .expect("the spectrum driver is in the registry")
+                .driver::<T>()
+                .expect("the scene's driver is in the registry")
                 .stats(0, Lang::Zh);
-            // The panel reads the open scene; the view reads by type. Both
-            // numbers have to be the 45-fold run, or the plot is frozen at the
-            // opening depth while the panel reports the new one.
             assert_eq!(seen, demo.current().stats(0, Lang::Zh), "{scene:?}");
             assert!(seen[3].ends_with("44"), "{scene:?}: {seen:?}");
         }
+        check::<microbe::State>(Scene::Microbe);
+        check::<spectrum::State>(Scene::Spectrum);
     }
 }
 

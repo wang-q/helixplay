@@ -26,9 +26,10 @@
 `Still` 删掉五个手画方法；判据在 `LESSONS.md` §190–§199。
 
 **还剩什么**：三十二屏仍走 `Driver` 那一代（`sketch` / `dispersion` / `net` / `taxonomy` 都在
-里面）。`evalue` / `spectrum` 留在 `Driver` 是有意的：`Model::SCENE` 是常量，而 `spectrum` 一个
-`State` 服两屏，`Story` 里也没有"这一屏自己的状态"（旋钮、读数）的槽位——为两屏开一个钩子，
-第三次出现再说。环的槽数**不**改成 `count( $列 )`：它是 `Wheel::slots` 这个数据结构（鼠标落点
+里面）。`evalue` / `spectrum` 留在 `Driver` 是有意的：`Story` 里没有"这一屏自己的状态"（旋钮、
+读数）的槽位——为两屏开一个钩子，第三次出现再说。`spectrum` 与 `microbe` 各持自己的
+`Plot<R>`（共用的算术在 `scene_spectrum.rs`），两屏共用同一张 `figure.hxs` 与同一份文案，没有
+共享状态。环的槽数**不**改成 `count( $列 )`：它是 `Wheel::slots` 这个数据结构（鼠标落点
 要按它算），交成 `$slot0..3` 而不是"数一数渲染列的长度"（§191 五、§192 四）。
 
 **每条轴现在到哪**（细节在专篇）：版式四种 `Figure` / `FigureCaption` / `TableSidebar` /
@@ -372,9 +373,8 @@ de Bruijn 已经用掉了（`sbh` 的第三格旋钮「画法」）。**`jc69` �
    （`--screenshot` 与 `--stills` 的窗口 `visible: false` + `focused: false`），渲染照常、出图
    逐像素不变，所以批量重拍不会盖住桌面、也不抢焦点——别改回可见。
    **看一整条时间轴用 `--scene <名> --stills DIR`**：每拍写一张 SVG，`diff -r` 比两份目录就是
-   逐字节验收（搬展示类改动时这是最快的判据，`fst` 一直这么做）。**只对挂了胶片的屏有效**——
-   `evalue` / `codon` / `spectrum` 这一代 `Driver` 自己画板子、没有 reel，`--stills` 会报一句
-   `mounts no reel` 后以非零码退出（§191），别当成卡住，也别用 `--stills` 验收这几屏。
+   逐字节验收（搬展示类改动时这是最快的判据，`fst` 一直这么做）。   **只对挂了胶片的屏有效**——还没搬的屏（`align` 那一代）自己画板子、没有 reel，`--stills`
+   会报一句 `mounts no reel` 后以非零码退出（§191），别当成卡住；十九个资产屏都能写。
    构图先用 `py -3 tools/shot_stats.py ink|bands|sides <png>` 看数字（外框、边距、分带墨迹），
    `diff a.png b.png` 比两张图；数字说不清才读图，一次一张。`--help-card` 与 `--no-hud` 别同时用，
    后者会把帮助卡一起藏掉。`docs/img/codon-wheel.png` 由脚本从 codon 场景原样复制 PNG，
@@ -662,15 +662,9 @@ de Bruijn 已经用掉了（`sbh` 的第三格旋钮「画法」）。**`jc69` �
   标出来的"谷"就指着空气。放开下限前先跑
   `trace spectrum --example bacterium --coverage 20 --steps`，看 `c=1` 与谷的比值；不到两个
   数量级就别放开。
-- **两屏共用一个 `State`**：`State::new` 用 `Scene::from_option(options.scene)` 定 `Reading`，
-  `scene()` 反过来由 `Reading` 给 Scene。加第三个读法要同时改这两处，否则 `Scene::ALL` 的
-  顺序与 `drivers` 的下标会错位——`drivers` 里 `microbe` 与 `spectrum` 是两个
-  `Box::new(spectrum::State::new(options))`，同类型、不同入参。
-- **按类型取驱动必须先看当前场景**：`Demo::driver::<T>()` 原先从 `drivers[0]` 往下找第一个
-  `T`，于是打开 `spectrum` 时视图拿到的是 `microbe` 那一格——两边初值相同，一拖滑块就分家：
-  画面停在开场的 30 倍，统计面板却报 45 倍（第一版 45 倍截图里那座"双峰"就是这么来的）。
-  现在先试 `current()` 再全表找，`the_view_finds_the_state_the_bar_edits` 钉住它。凡是"同一
-  类型出现两次"的注册表，都要用这条路径取。
+- **两屏共用一张图，不共用状态**：`microbe` 与 `spectrum` 各自 `impl Reading`（场景 id、样例
+  表、深度下限、第一处标注），`Plot<R>` 只做算术；`drivers` 里是两个不同类型，`driver::<T>()`
+  因此一型一箱。加第三种读法 = 新 `impl Reading` + 一行注册，不碰下标。
 - **画廊在 900 高度下要滚动**：五十一屏加十个分类标题已经超过抽屉的列表高度（`content_height`
   > `drawer.list`），`Drawer::fit` 于是贴着可用带封顶，列表靠滚轮与"打开时滚到当前行"来够
   最后一屏。`gallery` 的测试现在允许这两种情形（内容装得下就贴着内容长，装不下就封顶），
