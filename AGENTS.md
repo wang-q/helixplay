@@ -122,7 +122,9 @@
     都解析得出）、每一拍有阶段名、`say.<阶段>` 的每一段都念得出字、旁白非空、面板声明与行数
     不打架、整条时间轴编译得出来、文字池按 `Model::POOL` 的声明查；
   - `figure_check::marks_on_the_page(&stills, &frame, slack)`（记号不出页；`slack` 只给
-    故意越界的游标带）；
+    故意越界的游标带）。**`audit` 已逐 specimen 跑它**（2026-12-08，§205）：越界量是
+    `Model::SLACK` 的一条声明（`fst` 26、`dnds` / `digest` / `profile` 1.0），屏不再各写一条测试；
+    全透明的图元不算记号，所以"把出框的段用 `opacity` 收掉"的屏（`lambda`）不必声明松弛；
   - **文字池是屏的一条声明，不是一条测试**（`Model::POOL`，2026-12-07 夜）：`Grows`（列表随走
     出来，§190，什么都不断言）/ `Same`（同一 specimen 的每一拍同一张清单）/ `Pinned(n)`
     （还钉住条数）。`audit` 按声明跑 `same_pool` / `pinned_pool`，屏不再各写一条测试。

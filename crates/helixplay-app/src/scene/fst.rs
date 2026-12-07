@@ -70,6 +70,9 @@ impl Model for Fst {
     /// Sixty-nine text runs, the same on every tick: the ledger, the four rows
     /// of each locus, and the three lines the figure says itself.
     const POOL: Pool = Pool::Pinned(69);
+    /// The cursor band runs a little past the stage on both sides; a mark that
+    /// reached the footer would be a hundred pixels out.
+    const SLACK: f32 = 26.0;
     /// Twelve short rows and a two-sentence footer read better at double rate.
     const SPEED: f32 = 2.0;
 
@@ -304,28 +307,6 @@ mod tests {
             .collect();
         centres.sort_by(|a, b| b.partial_cmp(a).expect("a page has a top"));
         centres
-    }
-
-    /// Every mark this screen draws is inside the page it was given. Twelve
-    /// rows of bars, a card and a ledger placed by the file's own arithmetic;
-    /// one wrong `let` and something lands on the footer line.
-    ///
-    /// The check itself belongs to the template, not to this screen
-    /// (`figure_check`): every figure owes its page the same thing, and a scene
-    /// that converts inherits it rather than copying the forty lines.
-    #[test]
-    fn every_mark_stays_on_the_page() {
-        for index in 0..EXAMPLES.len() {
-            let state = State::at(index);
-            let stills: Vec<Still> = (0..state.trace.timeline_len())
-                .flat_map(|tick| {
-                    [Lang::Zh, Lang::En].map(|lang| Fst::still(&state, tick, lang))
-                })
-                .collect();
-            // The cursor band runs a little past the stage on both sides; a
-            // mark that reached the footer would be a hundred pixels out.
-            crate::figure_check::marks_on_the_page(&stills, &state.plan, 26.0);
-        }
     }
 
     /// The rows fill what the stage has left, evenly, inside the pitch limits
@@ -598,28 +579,6 @@ mod tests {
             for lang in [Lang::Zh, Lang::En] {
                 let question = copy::case(DIR, "question", example.id, lang);
                 assert!(!question.trim().is_empty(), "{} in {lang:?}", example.id);
-            }
-        }
-    }
-
-    /// ...and is named by the same file, under the same rule.
-    ///
-    /// The name under the title is prose too, so it left the core type with the
-    /// question: `example.<id>` is the one line that says it, and the specimen
-    /// itself is now data and nothing else. So each name is the line the file
-    /// holds for that id — a renamed specimen with no line would be silent.
-    #[test]
-    fn every_specimen_is_named_by_the_copy_file() {
-        for example in EXAMPLES {
-            for lang in [Lang::Zh, Lang::En] {
-                let name = Fst::name(&example, lang);
-                assert!(!name.trim().is_empty(), "{} in {lang:?}", example.id);
-                assert_eq!(
-                    name,
-                    copy::case(DIR, "example", example.id, lang),
-                    "{} in {lang:?}",
-                    example.id
-                );
             }
         }
     }

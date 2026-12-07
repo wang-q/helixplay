@@ -558,16 +558,16 @@ mod tests {
         assert_eq!(state.phase(state.timeline_len() - 1), Phase::Test);
     }
 
-    /// A specimen's name and question are the copy file's, keyed by its id.
+    /// Each specimen has its own question, and it is the file's line —
+    /// `copy::case` panics on a key the file does not hold, so a renamed batch
+    /// with no line would fail here rather than print a blank.
+    ///
+    /// The name under the title is the same file's, and `audit` asks for it:
+    /// the two are one rule for every specimen of every screen.
     #[test]
-    fn every_specimen_is_named_and_asked_by_the_copy_file() {
+    fn every_specimen_asks_its_own_question() {
         for example in fdr::EXAMPLES {
             for lang in [Lang::Zh, Lang::En] {
-                assert!(
-                    !Fdr::name(example, lang).trim().is_empty(),
-                    "{}",
-                    example.id
-                );
                 assert!(
                     !copy::case(DIR, "question", example.id, lang)
                         .trim()

@@ -1659,3 +1659,18 @@ text ($page_left, $row_y) $loci:name size=15 mono color=$loci:name_ink;
   报错；改成 `Model::template()` 读 `SCENE.meta().template`，版式只剩 `META` 一处。
 - **验收**：282 张 `--stills` 与改动前逐字节相同，三闸全绿；`plan_is_the_page!` 的位置就是它替掉的
   `type Plan` 那一行，读者仍能在 `impl` 开头看见这一屏的版面是什么。
+
+## §205 第八轮：越界检查也是外壳的（2026-12-08）
+
+- **只写在五屏的检查，等于没写**：`marks_on_the_page` 原来由五屏各调一次（`fst` 26、`digest` /
+  `profile` 1.0、`change` / `evalue` 换着窗口宽度），其余十四屏一次没跑过。改成 `Model::SLACK`
+  一条声明、`audit` 用默认窗口（1600×900 + `Model::template()`）逐 specimen 跑，**当场上红两屏**：
+  `dnds` 的光标带（两行加 `+22` 垫）在顶层那一对上越过文区 1 个单位；`lambda` 的曲线有一段顶点
+  在 `$f_high` 之上、由 `opacity` 收成 0。前者写 `SLACK = 1.0`，后者说明"收掉的是墨，不是图元"——
+  全透明的图元不算图元（和 `Item::Text` 不算记号同一条道理）。
+- **恒真断言是抄样板抄出来的**：`assert!(matches!(X::phase(...), _))` 查的是"函数返回了个值"，
+  `every_stage_name_is_a_row_of_the_script` 的循环里就躺着一句。删掉循环、只留三个 stage 钉子之后，
+  **测试名也得跟着改**——名字说的事必须还是它查的事（`the_ceiling_case_is_the_one_the_numbers_fall_in`）。
+- **已经是同一句话的测试要删，不是留**：`named_by_the_copy!` 让 `Specimen::zh` 就是
+  `copy::case(...)`，于是 `assert_eq!(M::name(..), copy::case(..))` 变成 `f() == f()`；名字与问句那三屏
+  合并成 `every_specimen_asks_its_own_question`（问句仍是屏的，名字已是 `audit` 的）。

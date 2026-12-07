@@ -974,9 +974,10 @@ votes=… | note=… | belief=… | result=…`），**没写的槽位就是这�
   `assets/scenes/<目录>/figure.hxs`"，默认 `paint` 逐拍编译、整条挂上胶片（`fst` 是第一个，
   实现段因此没有一行绘制代码）。同一件事还有一整套**检查**归外壳（`app/src/figure_check.rs`，
   只在测试里编译）：`audit` 查样例名、标题三句、阶段名、剧本行、旁白、统计与整条时间轴的
-  编译，`marks_on_the_page` 查记号不出页，文字池按屏的 `Model::POOL` 声明查（`Grows` /
+  编译，**并且逐 specimen 查记号不出页**（`marks_on_the_page`，越界量是 `Model::SLACK` 的
+  一条声明），文字池按屏的 `Model::POOL` 声明查（`Grows` /
   `Same` / `Pinned(n)`）——因为这些都是"图"的规矩，每屏都欠它一遍，抄到场景测试里只会各抄
-  一遍、各写得略有出入（`LESSONS.md` §151、§200、§201）。探针（`vars_at` / `rows_of` /
+  一遍、各写得略有出入（`LESSONS.md` §151、§200、§201、§205）。探针（`vars_at` / `rows_of` /
   `number_of` / `text_of` / `rects_of` …）同处。
   搬的时候**别把 `Gizmos` 带进去**：及时模式每帧重画，正是"一拍一张"的反面，零散线要变成
   `Item::Line`，箭头用 `style.arrow = Arrow::End`。

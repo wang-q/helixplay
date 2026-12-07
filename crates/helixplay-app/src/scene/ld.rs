@@ -561,26 +561,17 @@ mod tests {
         assert!(!text_of(&Ld::bag(&state, last, Lang::Zh), "closing").is_empty());
     }
 
-    /// Every tick says something and has four rows in the panel. The ending's
-    /// `-` rows are a value of the panel, not a missing line.
+    /// The panel says four things — the two cells and the two shares — on every
+    /// tick. That none of them is blank is the shell's question
+    /// (`figure_check::audit`), and so is the narration line.
     #[test]
-    fn every_tick_has_a_narration_and_a_panel_row() {
-        for (index, example) in EXAMPLES.iter().enumerate() {
+    fn the_panel_has_four_rows() {
+        for index in 0..EXAMPLES.len() {
             let state = State::at(index);
             for tick in 0..state.trace.timeline_len() {
                 for lang in [Lang::Zh, Lang::En] {
-                    assert!(
-                        !state.narration(tick, lang).trim().is_empty(),
-                        "{}: narration {tick} in {lang:?}",
-                        example.id
-                    );
                     let rows = state.stats(tick, lang);
-                    assert_eq!(rows.len(), 4, "{}: panel {tick}", example.id);
-                    assert!(
-                        rows.iter().all(|row| !row.trim().is_empty()),
-                        "{}: panel {tick} has a blank row",
-                        example.id
-                    );
+                    assert_eq!(rows.len(), 4, "{}: panel {tick}", state.example().id);
                 }
             }
         }
@@ -652,18 +643,14 @@ mod tests {
         }
     }
 
-    /// The stage names carry the case, and every one of them is a row the file
-    /// writes: a name with no `say.` line would panic at the second tick.
+    /// The ceiling is the case the data falls in, not a counter: the same tick
+    /// is `ceiling.below` for one table and `ceiling.empty.one` for another, and
+    /// the run reports at the next one.
+    ///
+    /// That every stage a tick lands in is a row of the script is `audit`'s
+    /// question, asked for every screen of files; this is which stage it is.
     #[test]
-    fn every_stage_name_is_a_row_of_the_script() {
-        for index in 0..EXAMPLES.len() {
-            let state = State::at(index);
-            for tick in 0..state.trace.timeline_len() {
-                let stage = Ld::stage(&state.trace, tick).expect("a stage");
-                copy::fields(DIR, &format!("say.{stage}"));
-                assert!(matches!(Ld::phase(&state.trace, tick), _));
-            }
-        }
+    fn the_ceiling_case_is_the_one_the_numbers_fall_in() {
         assert_eq!(Ld::stage(&State::at(2).trace, 5), Some("ceiling.empty.one"));
         assert_eq!(Ld::stage(&State::at(1).trace, 5), Some("ceiling.below"));
         assert_eq!(Ld::stage(&State::at(2).trace, 6), Some("report.at.one"));

@@ -64,6 +64,9 @@ impl Model for Profile {
     const SCENE: Scene = Scene::Profile;
     const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Profile));
     const ASSETS: Option<&'static str> = Some(DIR);
+    /// The block is measured from the left edge and the card from the right one;
+    /// both stop at the slots, a pixel of rounding apart.
+    const SLACK: f32 = 1.0;
     /// Two states a second: a column at a time reads faster than a walk.
     const SPEED: f32 = 2.0;
 
@@ -467,7 +470,6 @@ mod tests {
     use bevy::prelude::Vec2;
     use helixplay_core::profile::EXAMPLES;
 
-    use crate::figure_check;
     use crate::scene::Driver;
 
     /// The shell's claims: every tick lands in a stage the file has a line
@@ -491,21 +493,6 @@ mod tests {
         assert_eq!(card(19), Some(0));
         assert_eq!(card(36), Some(17));
         assert_eq!(card(37), Some(12));
-    }
-
-    /// Every tick says a line in both languages: the four stages each have one,
-    /// and the opening line is the specimen's own question.
-    #[test]
-    fn every_tick_has_a_line_in_both_languages() {
-        for index in 0..EXAMPLES.len() {
-            let state = State::at(index);
-            for tick in 0..state.trace.timeline_len() {
-                for lang in [Lang::Zh, Lang::En] {
-                    let line = state.narration(tick, lang);
-                    assert!(!line.trim().is_empty(), "{index} tick {tick} in {lang:?}");
-                }
-            }
-        }
     }
 
     /// The closing line puts both bills side by side: the two columns cost
@@ -621,22 +608,6 @@ mod tests {
                 );
                 assert!(line.contains(&step), "{line} does not carry {step}");
             }
-        }
-    }
-
-    /// Every mark of every tick stays on the page: the block is measured from
-    /// the left edge, the card from the right one, and neither may run into the
-    /// footer band.
-    #[test]
-    fn every_mark_of_every_tick_stays_on_the_page() {
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
-        for index in 0..EXAMPLES.len() {
-            let state = State::at(index);
-            figure_check::marks_on_the_page(
-                &crate::figure_check::stills_of(&state),
-                &frame,
-                1.0,
-            );
         }
     }
 

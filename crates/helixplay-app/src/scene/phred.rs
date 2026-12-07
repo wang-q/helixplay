@@ -813,16 +813,15 @@ mod tests {
         assert_eq!(demo().stats(0, Lang::Zh)[0], "read 0/6");
     }
 
-    /// A specimen's name and question are the copy file's, keyed by its id.
+    /// Each specimen has its own question, and it is the file's line —
+    /// `copy::case` panics on a key the file does not hold, so a renamed pileup
+    /// with no line would fail here rather than print a blank.
+    ///
+    /// The name under the title is the same file's, and `audit` asks for it.
     #[test]
-    fn every_specimen_is_named_and_asked_by_the_copy_file() {
+    fn every_specimen_asks_its_own_question() {
         for example in phred::EXAMPLES {
             for lang in [Lang::Zh, Lang::En] {
-                assert!(
-                    !Phred::name(example, lang).trim().is_empty(),
-                    "{} in {lang:?}",
-                    example.id
-                );
                 assert!(
                     !copy::case(DIR, "question", example.id, lang)
                         .trim()

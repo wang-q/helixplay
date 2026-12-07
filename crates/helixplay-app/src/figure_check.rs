@@ -65,6 +65,10 @@ pub fn audit<M: Model>() {
     }
 
     let dir = M::ASSETS.expect("a screen of files names its directory");
+    // The window every screen opens at, laid out on the screen's own template:
+    // the same frame the story cuts its plan from, so the marks checked here are
+    // the marks the reader sees.
+    let frame = Frame::of(Vec2::new(1600.0, 900.0), M::template());
     // The three phrases under the title are the file's too. A key the file
     // forgot is a panic on the first frame rather than a compile error, so the
     // screen that moved its words out has them looked up here.
@@ -153,6 +157,11 @@ pub fn audit<M: Model>() {
                 );
             }
         }
+        // Every mark of every tick sits on the page it was handed. One wrong
+        // `let` puts a row on the footer line, and that is the same mistake in
+        // every screen, so the shell asks it rather than each screen's test
+        // module — the overhang a picture means to have is `Model::SLACK`.
+        marks_on_the_page(&stills_of(&story), &frame, M::SLACK);
     }
 
     // The pool, in the form the screen said it has. A screen whose list arrives
@@ -170,10 +179,17 @@ pub fn audit<M: Model>() {
 /// the stage on both sides, a heading that starts four pixels left of the text
 /// column — not for a relaxed check: a mark that lands on the footer line is a
 /// hundred pixels out, and no slack worth the name would hide it.
+///
+/// A mark with no ink is not a mark ([`inked`]): a figure may keep the geometry
+/// it means to hide, and `lambda` does — the segments of its curve that leave
+/// the box are drawn with `opacity` 0 rather than left out.
 pub fn marks_on_the_page(stills: &[Still], frame: &Frame, slack: f32) {
     let (min, max) = (frame.safe.min, frame.safe.max);
     for (tick, still) in stills.iter().enumerate() {
         for item in &still.items {
+            if !inked(item) {
+                continue;
+            }
             match item {
                 Item::Rect {
                     min: left,
@@ -208,6 +224,31 @@ pub fn marks_on_the_page(stills: &[Still], frame: &Frame, slack: f32) {
             }
         }
     }
+}
+
+/// Whether an item puts any ink on the page.
+///
+/// A figure may keep the geometry it means to hide: `lambda` draws the segments
+/// of its curve that leave the box with `opacity` 0 rather than skipping the
+/// tick (`assets/scenes/lambda/figure.hxs`), so its walk does not stop at the
+/// frame. A fully transparent mark is not one the page has to hold — the same
+/// reason [`Item::Text`] is not a mark here.
+fn inked(item: &Item) -> bool {
+    let style = match item {
+        Item::Line { style, .. }
+        | Item::Curve { style, .. }
+        | Item::Arc { style, .. }
+        | Item::Wedge { style, .. }
+        | Item::Rect { style, .. }
+        | Item::Circle { style, .. }
+        | Item::Point { style, .. } => style,
+        // A formula is drawn as it stands: its `MathStyle` carries no opacity,
+        // and `Still` keeps it as a mark.
+        Item::Math { .. } => return true,
+        Item::Text { .. } => return false,
+    };
+    style.stroke.is_some_and(|ink| ink.a > 0.0)
+        || style.fill.is_some_and(|ink| ink.a > 0.0)
 }
 
 /// A point has to be inside the page, grown by `slack`.

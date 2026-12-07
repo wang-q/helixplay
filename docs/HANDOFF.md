@@ -14,9 +14,11 @@
 
 **一屏欠外壳的断言只写一遍**（§200）：`audit::<X>()` 查样例 id 与名字、三句标题是文案文件的
 键且两语都解析得出、每一拍的阶段名、`say.<阶段>` 每段都念得出字、旁白非空、"声明了面板就得
-有行"、整条时间轴编译；`marks_on_the_page` 查记号出页；九个探针（`vars_at` / `rows_of` /
-`number_of` / `word_of` / `text_of` / `first_text` / `stills_of` / `rects_of` / `labels_of`）。
-十九屏各一条 `the_shell_holds`，屏自己的测试只留独有的算数（面板几行、末拍说哪句、条长）。
+有行"、整条时间轴编译，**并且逐 specimen 查记号不出页**（§205：默认窗口 + `Model::template()`，
+越界量是 `Model::SLACK` 的一条声明——没墨的图元不算，`lambda` 的 `opacity` 0 就是那一类）；
+九个探针（`vars_at` / `rows_of` / `number_of` / `word_of` / `text_of` / `first_text` /
+`stills_of` / `rects_of` / `labels_of`）。十九屏各一条 `the_shell_holds`，屏自己的测试只留
+独有的算数（面板几行、末拍说哪句、条长）。
 文字池因此是屏的一条**声明**（`Model::POOL` 的 `Grows` / `Same` / `Pinned(n)`）而不是一条测试：
 列表随走出来是零项（§190），能钉的只有同一 specimen 与屏自己知道的确切条数（`fst` 钉 69）。
 面板可以自建表（`magic`），所以"声明了 `say.<阶段>`"只要求"声明了就有行"，不要求反向。

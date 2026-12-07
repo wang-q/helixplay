@@ -59,6 +59,9 @@ impl Model for Digest {
     const SCENE: Scene = Scene::Digest;
     const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Digest));
     const ASSETS: Option<&'static str> = Some(DIR);
+    /// The chip row is a fixed row with the missing slot one past its end, so it
+    /// has to be measured with that slot in it: a pixel of rounding, no more.
+    const SLACK: f32 = 1.0;
 
     fn trace(example: &'static Self::Example) -> DigestTrace {
         example.trace()
@@ -350,7 +353,6 @@ mod tests {
     use helixsvg::Item;
 
     use crate::cli::Options;
-    use crate::figure_check;
     use crate::scene::Demo;
 
     /// The shell's claims: every tick lands in a stage the file has a line
@@ -365,22 +367,6 @@ mod tests {
             scene: Some("digest".to_owned()),
             ..Default::default()
         })
-    }
-
-    /// The chips are a fixed row, and the missing slot is one past the end: the
-    /// row therefore has to be measured with that slot in it rather than found
-    /// to overflow on the tick that shows it.
-    #[test]
-    fn every_slot_of_the_chip_row_stays_on_the_page() {
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
-        for index in 0..digest::EXAMPLES.len() {
-            let state = State::at(index);
-            figure_check::marks_on_the_page(
-                &crate::figure_check::stills_of(&state),
-                &frame,
-                1.0,
-            );
-        }
     }
 
     /// The two lines under the picture are the page's own footer baselines, not

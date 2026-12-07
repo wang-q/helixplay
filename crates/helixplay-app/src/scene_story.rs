@@ -178,6 +178,17 @@ pub trait Model: Sized + 'static {
     #[allow(dead_code)]
     const POOL: Pool = Pool::Grows;
 
+    /// How far a mark may hang past the page's safe area.
+    ///
+    /// Zero for a picture that stays inside, which is every screen but a few:
+    /// the shell asks [`crate::figure_check::marks_on_the_page`] for the number
+    /// declared here, so a screen that overhangs on purpose (`fst`'s cursor band
+    /// runs a little past the stage on both sides) says by how much. It is not a
+    /// relaxation — a mark on the footer line is a hundred pixels out, and no
+    /// slack worth the name would hide it.
+    #[allow(dead_code)]
+    const SLACK: f32 = 0.0;
+
     /// Which phase `tick` belongs to.
     ///
     /// A screen of files says it in its copy (`stage.phase: ask=test | …`), so

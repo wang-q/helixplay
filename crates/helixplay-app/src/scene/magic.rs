@@ -433,8 +433,6 @@ mod tests {
         for tick in 0..STEPS {
             let phase = Magic::phase(&state.trace, tick);
             assert_eq!(phase == Phase::Test, tick >= FIRST_TEST);
-            assert!(!state.narration(tick, Lang::Zh).is_empty());
-            assert!(!state.narration(tick, Lang::En).is_empty());
             assert_eq!(state.stats(tick, Lang::Zh).len(), 5);
         }
     }

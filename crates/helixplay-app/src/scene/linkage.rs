@@ -668,18 +668,13 @@ mod tests {
         }
     }
 
-    /// The stage names carry the case, and every one of them is a row the file
-    /// writes: a name with no `say.` line would panic at the second tick.
+    /// The derivation has two estimates and a report, and the report says whether
+    /// the sum it found is over or under: the stage names are the cases, and
+    /// which one a tick lands in is the data's.
+    ///
+    /// That every stage is a row of the script is `audit`'s question.
     #[test]
-    fn every_stage_name_is_a_row_of_the_script() {
-        for index in 0..EXAMPLES.len() {
-            let state = State::at(index);
-            for tick in 0..state.trace.timeline_len() {
-                let stage = Linkage::stage(&state.trace, tick).expect("a stage");
-                copy::fields(DIR, &format!("say.{stage}"));
-                assert!(matches!(Linkage::phase(&state.trace, tick), _));
-            }
-        }
+    fn the_estimates_and_the_report_have_their_own_stages() {
         assert_eq!(
             Linkage::stage(&State::at(0).trace, 5),
             Some("estimate.first")

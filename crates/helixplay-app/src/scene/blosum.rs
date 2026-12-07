@@ -609,17 +609,11 @@ mod tests {
         assert!(en.contains("2·log2"), "{en}");
     }
 
+    /// The line has a word on every tick — that is `audit`'s question — and the
+    /// closing line has more to say: which two pairs it compared, and how far
+    /// apart the block's extremes scored.
     #[test]
-    fn every_tick_has_a_line_and_the_last_one_names_the_pairs() {
-        for (index, _example) in EXAMPLES.iter().enumerate() {
-            let state = State::at(index);
-            for tick in 0..state.trace.timeline_len() {
-                for lang in [Lang::Zh, Lang::En] {
-                    let line = state.narration(tick, lang);
-                    assert!(!line.trim().is_empty(), "{tick} in {lang:?} is empty");
-                }
-            }
-        }
+    fn the_closing_line_names_the_pairs_and_their_extremes() {
         // The clustered block has no missing pair to report, so its closing
         // line is the one that has to name both pairs it compares.
         let clustered = State::at(0);
