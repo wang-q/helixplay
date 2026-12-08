@@ -9,6 +9,7 @@
 # `copy` 那条测试在查的。词一律小写、用连字符——`from_option` 先把输入折小写
 # 再比。
 
+align: alignment | nw | sw
 blosum: log-odds | logodds | blosum62 | scoring
 change: coins | coin-change
 codon: genetic-code | code

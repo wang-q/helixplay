@@ -179,10 +179,10 @@ named_by_the_copy!(&'static fst::Example, &fst::EXAMPLES, "fst");
 
 // One specimen type, three screens: `dp`, `edit` and scoring alignment all walk
 // `PairExample`, so the list here is `edit`'s and a screen with a different
-// list says so in `Model::examples` (`edit` does). The two names are `edit`'s
-// copy file's, keyed by the specimen's id like `fst`'s — `dp` and `align` still
-// answer their own `Driver` and read the core fields, so this moves them
-// nothing.
+// list says so in `Model::examples` (all three do). The two names are `edit`'s
+// copy file's, keyed by the specimen's id like `fst`'s. This is `edit`'s
+// answer and the other two screens' fallback: `dp` and `align` keep their words
+// in their own copy files, so each of those two overrides `Model::name`.
 named_by_the_copy!(align::PairExample, helixplay_core::edit::EXAMPLES, "edit");
 
 // A spectrum specimen is a genome and the dial positions it opens on; what it

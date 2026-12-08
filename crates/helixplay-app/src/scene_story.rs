@@ -136,6 +136,19 @@ pub trait Model: Sized + 'static {
     /// outlives the tick that built it).
     fn trace(example: &'static Self::Example) -> Self::Trace;
 
+    /// The run for `example`, given the run the screen already had.
+    ///
+    /// `rebuild` recomputes the run from the specimen whenever the reader steps
+    /// to the next one (`E`, `--example`), which is right for a screen whose
+    /// knobs are part of the specimen — `spectrum`'s dials start where each
+    /// genome says. A knob that is a *reading* rather than a sample is not in the
+    /// specimen, and a plain recompute would silently drop it: `align`'s
+    /// recurrence and gap prices survive the step here, because the mode the
+    /// reader chose is still the mode the next specimen is read in.
+    fn retrace(example: &'static Self::Example, _previous: &Self::Trace) -> Self::Trace {
+        Self::trace(example)
+    }
+
     /// Places the pieces for `frame`, given the specimen and its run.
     ///
     /// Both are parameters because a screen's geometry usually depends on its
@@ -567,7 +580,8 @@ impl<M: Model> Story<M> {
     /// Rebuilds the run after the specimen changed.
     pub fn rebuild(&mut self) {
         let example = self.example();
-        self.trace = M::trace(example);
+        let trace = M::retrace(example, &self.trace);
+        self.trace = trace;
         self.plan =
             M::plan(&Frame::of(self.window, M::template()), example, &self.trace);
         self.revision += 1;

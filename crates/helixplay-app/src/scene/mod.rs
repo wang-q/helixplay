@@ -676,11 +676,6 @@ pub trait Driver: Send + Sync {
         false
     }
 
-    /// The table this scene draws, for the shared table renderer.
-    fn table(&self) -> Option<&table::Table> {
-        None
-    }
-
     /// Downcast hook for the systems that own a scene's private widgets.
     fn as_any(&self) -> &dyn Any;
 }
@@ -921,11 +916,6 @@ impl Demo {
         self.current_mut().set_param(name, value)
     }
 
-    /// The open table, if the scene draws one.
-    pub fn table(&self) -> Option<&table::Table> {
-        self.current().table()
-    }
-
     /// Lets the open scene handle a click.
     pub fn click(&mut self, point: Vec2) -> bool {
         self.current_mut().click(point)
@@ -1073,7 +1063,6 @@ impl Plugin for ViewPlugin {
         .add_systems(
             Update,
             (
-                table::sync.run_if(in_table),
                 tree::sync.run_if(in_tree),
                 crate::scene_reel::play,
                 tour::sync.run_if(in_tour),
@@ -1130,11 +1119,6 @@ impl Plugin for ViewPlugin {
                 .in_set(Frame::Paint),
         );
     }
-}
-
-/// True while one of the table scenes is open.
-fn in_table(demo: Res<Demo>) -> bool {
-    demo.table().is_some()
 }
 
 /// Draws the current scene's frame over it, when `--outline` asked for one.

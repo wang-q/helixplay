@@ -6,505 +6,552 @@
 //! anywhere and whose answer is the best cell anywhere in the table. The bar's
 //! second button walks the price lists: per column, a steep opening, then a
 //! cheaper one, which is where two short gaps start to beat one long gap again.
+//!
+//! The picture is `edit`'s and the grid's numbers are [`crate::scene_grid`]'s.
+//! What is here is what the two readings add: the panel's five rows (which
+//! reading, the score, identity, the three kinds, the runs), the two openings,
+//! and — under affine prices — which of the M/X/Y tables won a cell.
+//!
+//! Two knobs, and neither is part of the specimen: the mode and the price list
+//! outlive `E`, which is what [`Model::retrace`] is for.
 
-use bevy::prelude::*;
-use helixplay_core::align::{AlignMode, AlignTrace, EXAMPLES, GapCost, StepFrom};
+use helixplay_core::align::{
+    AlignMode, AlignTrace, EXAMPLES, GapCost, PairExample, StepFrom,
+};
 use helixplay_core::score::Scoring;
+use helixsvg::Vars;
 
 use crate::cli::Options;
+use crate::copy;
+use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Phrase};
-use crate::scene::table::{self, Table};
-use crate::scene::{BuildCtx, Driver, Knob, Meta, Phase, Scene};
+use crate::scene::edit::DIR as FIGURE;
+use crate::scene::{Category, Knob, Meta, Scene, ViewMarker};
+use crate::scene_figure;
+use crate::scene_grid;
+use crate::scene_story::{Model, Pool, Story, plan_is_the_page, runs};
+
+/// This screen's copy directory, `assets/scenes/align/`.
+const DIR: &str = "align";
+
+/// A full-width grid with a footer band under it.
+const PAGE: Template = Template::Figure;
 
 /// What the gallery and the subtitle call this scene.
-pub static META: Meta = Meta {
-    scene: Scene::Align,
-    name: Phrase::new("序列比对", "Sequence alignment"),
-    subtitle: Phrase::new("序列比对 · 逐格回放", "Sequence alignment · cell by cell"),
-    tagline: Phrase::new(
-        "匹配加正分，错配与空位扣分，总分最高的排法即最优比对",
-        "Matches earn and mismatches or gaps pay; the highest total is the best alignment",
-    ),
-    template: crate::layout::Template::Figure,
-    category: crate::scene::Category::Pairwise,
-    aliases: &["align", "alignment", "nw", "sw"],
-    handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3, HANDOUT_4],
-};
+pub static META: Meta = Meta::of(DIR, Scene::Align, Category::Pairwise, PAGE);
 
-/// Global alignment. The textbook names (Needleman-Wunsch, Smith-Waterman)
-/// live in the handout; the panel says what the mode does, not who invented it.
-const GLOBAL: Phrase = Phrase::new("全局比对", "global");
-/// Prefix alignment: the middle step between global and local.
-const PREFIX: Phrase = Phrase::new("前缀比对", "prefix");
-/// Local alignment.
-const LOCAL: Phrase = Phrase::new("局部比对", "local");
 /// Bar knob: how much of the two ends the alignment has to use.
-const MODE_LABEL: Phrase = Phrase::new("模式", "mode");
+const MODE_LABEL: Phrase = Phrase::asset(DIR, "knob.mode");
 /// Bar knob: what one gap costs.
-const GAPS_LABEL: Phrase = Phrase::new("空位价目", "gap prices");
-/// Every gap column priced on its own.
-const PER_COLUMN: Phrase = Phrase::new("逐格", "per column");
-/// Suffix on the mode line when runs are priced instead of columns.
-const AFFINE: Phrase = Phrase::new("仿射", "affine");
-/// Unit after the run count.
-const RUNS: Phrase = Phrase::new("段", "runs");
-/// Price of opening a gap run.
-const OPEN: Phrase = Phrase::new("开", "open");
-/// Price of extending a gap run.
-const EXTEND: Phrase = Phrase::new("续", "extend");
-/// Best score so far during the fill.
-const RUNNING_BEST: Phrase = Phrase::new("当前最高", "best so far");
-/// Nothing to align.
-const NO_ALIGNMENT: Phrase =
-    Phrase::new("没有可比的相似片段", "no similar segment found");
-/// The question the screen answers, said before any cell is filled. It does not
-/// lean on the edit-distance screen: the gallery can open this one first.
-const OPENING: Phrase = Phrase::new(
-    "同一张网格，读法换成打分：相同 +1，错配与空位 −1，总分最高的排法是什么？",
-    "The same grid read as a score, +1 for a match and -1 for a mismatch or gap: which arrangement scores highest?",
-);
-/// The same question once runs are priced instead of columns. The price itself
-/// is deliberately not in the sentence: the bar walks three price lists and
-/// the panel's last row carries the numbers.
-const OPENING_AFFINE: Phrase = Phrase::new(
-    "仿射罚分：开一段空位付一笔，每延长一格再付一笔；两段各一格，还是并成一段？",
-    "Affine gaps, one payment to open and another per extension: two gaps of one, or one gap of two?",
-);
-/// Winning-table phrases for the fill phase.
-const PICK_M: Phrase = Phrase::new("取 M，配对", "M wins: residues pair up");
-const PICK_X_OPEN: Phrase =
-    Phrase::new("取 X，空位从这里开", "X wins: the run opens here");
-const PICK_X_EXTEND: Phrase =
-    Phrase::new("取 X，空位再延一格", "X wins: the run extends");
-const PICK_Y_OPEN: Phrase =
-    Phrase::new("取 Y，空位从这里开", "Y wins: the run opens here");
-const PICK_Y_EXTEND: Phrase =
-    Phrase::new("取 Y，空位再延一格", "Y wins: the run extends");
-/// Traceback phrases: which way the path came and what that move cost.
-const BACK_M: Phrase = Phrase::new("← 对角（配对）", "← diagonal (paired)");
-const BACK_X_OPEN: Phrase = Phrase::new(
-    "← 上（这一段空位的第一格，付开启）",
-    "← up (first column of the run: pays the open)",
-);
-const BACK_X_EXTEND: Phrase = Phrase::new("← 上（只付延伸）", "← up (extend only)");
-const BACK_Y_OPEN: Phrase = Phrase::new(
-    "← 左（这一段空位的第一格，付开启）",
-    "← left (first column of the run: pays the open)",
-);
-const BACK_Y_EXTEND: Phrase = Phrase::new("← 左（只付延伸）", "← left (extend only)");
-/// Closing sentence under the affine model.
-const AFFINE_DONE: Phrase = Phrase::new(
-    "回到起点：这条路径就是仿射模型下的最优比对",
-    "back at the origin: this path is the best alignment under the affine model",
-);
+const GAPS_LABEL: Phrase = Phrase::asset(DIR, "knob.gaps");
 
-const HANDOUT_1: Phrase = Phrase::new(
-    "序列比对为两条序列的每种排法打分：相同记 +1，错配与空位各记 −1，取总分最高的排法。问题由改几次变为怎么排，替换分数取自打分矩阵，空位的罚分规则见空位罚分一节。",
-    "Alignment scores every arrangement of two sequences: +1 for a match, -1 for a mismatch or a gap, and the arrangement with the highest total wins. The question changes from how many edits to how to line them up; substitution scores come from the scoring matrix, gap costs from the gap model.",
-);
-const HANDOUT_2: Phrase = Phrase::new(
-    "S[i][j] = max(上 −1, 左 −1, 对角 +1 或 −1)，与网格最长路是同一张表：对角步把两个字母配成一对，横竖步引入一个空位，只是求和改成了取最大。",
-    "S[i][j] = max(above - 1, left - 1, diagonal +1 or -1): the same grid as the tourist problem, with a diagonal step pairing two letters, a horizontal or vertical step introducing a gap, and maximum in place of sum.",
-);
-const HANDOUT_3: Phrase = Phrase::new(
-    "边界决定比对类型：全局两端空位都计罚；半全局只罚一端，用于短片段贴长参考；局部首行首列置零，最高分可在任意位置，只报一段保守区。回溯给出一条最优路径；格子青绿为正分，暗红为负分。",
-    "The boundaries define the variant: global charges gaps at both ends, semi-global at one end only, which places a short read on a long reference, and local zeroes the first row and column. Traceback returns one optimal path; cyan cells score positive, dark red negative.",
-);
-const HANDOUT_4: Phrase = Phrase::new(
-    "空位罚分取仿射形式 G(l) = open + (l-1)*extend：开启付 open，延长付 extend。三档为线性、open 3/1、open 2/1；两处缺失在前者并成一段，后者拆成两段。",
-    "Gaps are charged affine: G(l) = open + (l-1)*extend, one payment to open a run and a smaller one per base. The dial offers a linear cost, open 3 / extend 1 and open 2 / extend 1; two deletions merge in the first and split in the last.",
-);
+/// What this screen offers and how it says it.
+pub struct Align;
 
-/// Alignment state: which example, its table, and the two parameters.
-pub struct State {
-    index: usize,
-    table: Table,
-    mode: AlignMode,
-    scoring: Scoring,
-    gaps: GapCost,
-    revision: u64,
-}
+/// The open specimen and its run.
+pub type State = Story<Align>;
 
-impl State {
-    /// Builds the first example with the mode and gap model from the command
-    /// line.
-    pub fn new(options: &Options) -> Self {
-        let mode = match options
-            .mode
-            .as_deref()
-            .map(str::to_ascii_lowercase)
-            .as_deref()
-        {
-            Some("local") | Some("sw") => AlignMode::Local,
-            Some("prefix") | Some("semi") | Some("glocal") => AlignMode::Prefix,
-            _ => AlignMode::Global,
-        };
-        let scoring = Scoring::default();
-        // The price list starts at per-column and the bar's second button walks
-        // it; `--affine` used to seed this, now `--turn 1` presses that button.
-        let gaps = GapCost::Linear;
-        Self {
-            index: 0,
-            table: Table::new(EXAMPLES[0].trace_with(mode, scoring, gaps)),
-            mode,
-            scoring,
-            gaps,
-            revision: 0,
-        }
+impl Model for Align {
+    type Trace = AlignTrace;
+    type Example = PairExample;
+    plan_is_the_page!(Frame);
+
+    const SCENE: Scene = Scene::Align;
+    /// `edit`'s drawing: the same grid, read as a score instead of a count.
+    const FIGURE: Option<(&'static str, ViewMarker)> = Some((FIGURE, ViewMarker::Table));
+
+    /// Its own words, though: two readings' worth of sentences and a five-row
+    /// panel, in `assets/scenes/align/copy.*.txt`.
+    const ASSETS: Option<&'static str> = Some(DIR);
+
+    /// A label is indexed by position, so the list may not change length.
+    const POOL: Pool = Pool::Same;
+
+    /// Same grid as `edit`, same tempo: the reader is watching the recurrence
+    /// sweep the table, not reading one cell.
+    const SPEED: f32 = 2.0;
+
+    /// The alignment screen has five specimens of its own, so the list is this
+    /// screen's rather than the type's.
+    fn examples() -> &'static [Self::Example] {
+        EXAMPLES
     }
 
-    /// Current example.
-    fn example(&self) -> &'static helixplay_core::align::PairExample {
-        &EXAMPLES[self.index]
+    /// The line under the title, from this screen's file.
+    ///
+    /// `PairExample` is three screens' specimen, and its own `Specimen` impl
+    /// reads `edit`'s file — the one that moved first. A screen whose words are
+    /// its own reads its own `example.<id>` keys instead.
+    fn name(example: &Self::Example, lang: Lang) -> &'static str {
+        copy::case(DIR, "example", Self::id(example), lang)
     }
 
-    /// Rebuilds the table after the example, the mode or the gap model changed.
-    fn rebuild(&mut self) {
-        self.table.reset(
-            self.example()
-                .trace_with(self.mode, self.scoring, self.gaps),
-        );
-        self.revision += 1;
-    }
-}
+    // The opening reading: global, per column, unit scores — the screen the
+    // handout argues from. `--mode` and the bar's first button move it.
+    runs!(
+        |example| example.trace_with(
+            AlignMode::Global,
+            Scoring::default(),
+            GapCost::Linear
+        ),
+        |trace| trace.timeline_len()
+    );
 
-impl Driver for State {
-    fn scene(&self) -> Scene {
-        Scene::Align
-    }
-
-    fn speed(&self) -> f32 {
-        // Same grid as `edit`, same tempo: the reader is watching the
-        // recurrence sweep the table, not reading one cell.
-        2.0
+    /// The mode and the price list are readings, not samples: a reader who chose
+    /// "local" keeps reading locally when `E` brings the next pair up.
+    fn retrace(example: &'static Self::Example, previous: &Self::Trace) -> Self::Trace {
+        example.trace_with(previous.mode, previous.scoring, previous.gaps)
     }
 
-    fn timeline_len(&self) -> usize {
-        self.table.timeline_len()
+    /// `--mode` names the recurrence to open with. It runs before the command
+    /// line's `--example`, and [`Model::retrace`] carries it across that.
+    fn open(story: &mut Story<Self>, options: &Options) {
+        let mode = mode_of(options.mode.as_deref());
+        let scoring = story.trace.scoring;
+        let gaps = story.trace.gaps;
+        let example = story.example();
+        story.trace = example.trace_with(mode, scoring, gaps);
     }
 
-    fn phase(&self, tick: usize) -> Phase {
-        if tick < self.table.trace.fill_steps() {
-            Phase::Fill
-        } else {
-            Phase::Trace
-        }
-    }
-
-    fn stats(&self, tick: usize, lang: Lang) -> Vec<String> {
-        let trace = &self.table.trace;
+    /// Which sentence this tick says.
+    ///
+    /// Three things pick it, and the copy file is the only place that says what
+    /// each one means: the phase (a cell being filled, a cell being walked back,
+    /// the closing line), the price list (per column names the three candidates,
+    /// affine names the table that won), and — for the panel — whether the table
+    /// is full yet. The first traceback tick is its own case because the panel's
+    /// second row still reads "best so far" until one cell of the path is drawn.
+    fn stage(trace: &AlignTrace, tick: usize) -> Option<&'static str> {
         let fill = trace.fill_steps();
-        let revealed = trace.revealed_path(tick).len();
-        let done = revealed > 1 || (tick + 1 >= self.timeline_len());
-        let mode = match self.mode {
-            AlignMode::Global => GLOBAL.get(lang),
-            AlignMode::Prefix => PREFIX.get(lang),
-            AlignMode::Local => LOCAL.get(lang),
-        };
-        let mode = if self.gaps.is_affine() {
-            format!("{mode} · {}", AFFINE.get(lang))
-        } else {
-            mode.to_owned()
-        };
-        let (label, score) = if tick < fill {
-            (RUNNING_BEST.get(lang), trace.running_best(tick))
-        } else {
-            (table::SCORE.get(lang), trace.best_score)
-        };
-        let identity = if done {
-            format!(
-                "{} {:.0}%",
-                table::IDENTITY.get(lang),
-                trace.stats.identity() * 100.0
-            )
-        } else {
-            format!("{} —", table::IDENTITY.get(lang))
-        };
-        let tally = if trace.columns.is_empty() {
-            NO_ALIGNMENT.get(lang).to_owned()
-        } else if done {
-            format!(
-                "{} {} · {} {} · {} {}",
-                table::MATCHES.get(lang),
-                trace.stats.matches,
-                table::MISMATCHES.get(lang),
-                trace.stats.mismatches,
-                table::GAPS.get(lang),
-                trace.stats.gaps
-            )
-        } else {
-            format!("{} {}", table::COLUMNS.get(lang), trace.stats.columns)
-        };
-        let mut lines = vec![mode, format!("{label} {score}"), identity, tally];
-        if let GapCost::Affine { open, extend } = self.gaps {
-            lines.push(format!(
-                "{} {} {} · {} {} {} {}",
-                table::GAPS.get(lang),
-                trace.stats.gap_runs,
-                RUNS.get(lang),
-                OPEN.get(lang),
-                -open,
-                EXTEND.get(lang),
-                -extend
-            ));
-        }
-        lines
-    }
+        let last = trace.timeline_len().saturating_sub(1);
+        let affine = trace.gaps.is_affine();
 
-    fn narration(&self, tick: usize, lang: Lang) -> String {
         if tick == 0 {
-            let opening = if self.gaps.is_affine() {
-                OPENING_AFFINE
+            return Some(if affine { "ask.affine" } else { "ask" });
+        }
+        if tick >= last {
+            let empty = trace.columns.is_empty();
+            return Some(match (affine, empty) {
+                (false, false) => "done",
+                (false, true) => "done.empty",
+                (true, false) => "done.affine",
+                (true, true) => "done.affine.empty",
+            });
+        }
+        if tick < fill {
+            // A border cell computes nothing, and which field says so depends on
+            // the price list: per column writes the three candidates, affine
+            // writes the three tables. Under affine every step's `candidates` is
+            // empty, so asking the wrong field would make the whole table read
+            // as border.
+            let border = trace.steps.get(tick).is_none_or(|step| {
+                if affine {
+                    step.affine.is_none()
+                } else {
+                    step.candidates.is_none()
+                }
+            });
+            return Some(match (affine, border) {
+                (false, true) => "fill.border",
+                (false, false) => "fill.cell",
+                (true, true) => "fill.border.affine",
+                (true, false) => "fill.cell.affine",
+            });
+        }
+        // Walking the path back. The first such tick is the one the panel has
+        // not switched yet; under affine prices every step is one stage because
+        // which table won is a word the bag carries, not a sentence shape.
+        let first = tick == fill;
+        if affine {
+            return Some(if first {
+                "back.first.affine"
             } else {
-                OPENING
-            };
-            return opening.get(lang).to_owned();
+                "back.affine"
+            });
         }
-        if self.gaps.is_affine() {
-            affine_line(&self.table.trace, tick, lang)
+        let from = trace
+            .path
+            .get(tick - fill)
+            .map(|&(row, col)| trace.from_of(row, col));
+        Some(match (first, from) {
+            (true, Some(StepFrom::Border)) => "back.first.border",
+            (true, Some(StepFrom::Zero)) => "back.first.zero",
+            (true, _) => "back.first.walk",
+            (false, Some(StepFrom::Border)) => "back.border",
+            (false, Some(StepFrom::Zero)) => "back.zero",
+            (false, _) => "back.walk",
+        })
+    }
+
+    /// The panel's numbers, on top of the grid's, plus the two words the affine
+    /// sentences quote.
+    fn facts(story: &Story<Self>, tick: usize, lang: Lang, vars: &mut Vars) {
+        let trace = &story.trace;
+        scene_grid::facts(trace, tick, lang, DIR, vars);
+
+        let fill = trace.fill_steps();
+        scene_figure::text(
+            vars,
+            "mode",
+            copy::case(DIR, "mode", mode_key(trace.mode), lang),
+        );
+        scene_grid::word(vars, DIR, lang, "score_word", "score");
+
+        // The second row: the best score so far while the table fills, then the
+        // score of the alignment that was found.
+        let best = if tick < fill {
+            trace.running_best(tick)
         } else {
-            table::line(&self.table, tick, lang)
-        }
-    }
-
-    fn example_name(&self, lang: Lang) -> String {
-        match lang {
-            Lang::Zh => self.example().zh.to_owned(),
-            Lang::En => self.example().en.to_owned(),
-        }
-    }
-
-    fn revision(&self) -> u64 {
-        self.revision
-    }
-
-    fn example_count(&self) -> usize {
-        EXAMPLES.len()
-    }
-
-    fn example_index(&self) -> usize {
-        self.index
-    }
-
-    fn next_example(&mut self) {
-        self.index = (self.index + 1) % EXAMPLES.len();
-        self.rebuild();
-    }
-
-    fn knobs(&self, lang: Lang) -> Vec<Knob> {
-        let mode = match self.mode {
-            AlignMode::Global => GLOBAL.get(lang),
-            AlignMode::Prefix => PREFIX.get(lang),
-            AlignMode::Local => LOCAL.get(lang),
+            trace.best_score
         };
-        let gaps = match self.gaps {
-            GapCost::Linear => PER_COLUMN.get(lang).to_owned(),
-            GapCost::Affine { open, extend } => format!(
-                "{} {} {} {}",
-                OPEN.get(lang),
-                -open,
-                EXTEND.get(lang),
-                -extend
-            ),
+        scene_figure::num(vars, "best", f64::from(best));
+        scene_figure::num(vars, "score", f64::from(trace.best_score));
+        scene_figure::num(vars, "identity", f64::from(trace.stats.identity()) * 100.0);
+        scene_figure::num(vars, "columns", trace.stats.columns as f64);
+        scene_figure::num(vars, "matches", trace.stats.matches as f64);
+        scene_figure::num(vars, "mismatches", trace.stats.mismatches as f64);
+        scene_figure::num(vars, "gaps", trace.stats.gaps as f64);
+        scene_figure::num(vars, "runs", trace.stats.gap_runs as f64);
+        if let GapCost::Affine { open, extend } = trace.gaps {
+            scene_figure::num(vars, "open", f64::from(-open));
+            scene_figure::num(vars, "extend", f64::from(-extend));
+        }
+
+        // Under affine prices the sentences quote the table that won and whether
+        // the cell opened a run — two sentences chosen by the run, written in the
+        // file. Nothing else on this screen needs them.
+        if !trace.gaps.is_affine() {
+            return;
+        }
+        if tick < fill {
+            let step = trace.steps.get(tick);
+            if let Some(numbers) = step.and_then(|step| step.affine) {
+                scene_figure::num(vars, "m", f64::from(numbers.m));
+                scene_figure::num(vars, "x", f64::from(numbers.x));
+                scene_figure::num(vars, "y", f64::from(numbers.y));
+                if let Some(step) = step {
+                    scene_figure::text(
+                        vars,
+                        "pick",
+                        copy::case(DIR, "pick", picked(step.from, numbers.opened), lang),
+                    );
+                }
+            }
+        } else if let Some(&(row, col)) = trace.revealed_path(tick).last() {
+            let step = &trace.steps[trace.step_of(row, col)];
+            let phrase = match step.affine {
+                // A border cell is a gap all the way in: it names the border
+                // rather than a table, the same word the fill line uses.
+                None => copy::case(DIR, "word", "border", lang),
+                Some(numbers) => {
+                    copy::case(DIR, "phrase", picked(step.from, numbers.opened), lang)
+                }
+            };
+            scene_figure::text(vars, "phrase", phrase);
+        }
+    }
+
+    /// The two buttons: the recurrence, and the price list.
+    fn knobs(story: &Story<Self>, lang: Lang) -> Vec<Knob> {
+        let trace = &story.trace;
+        let mode = copy::case(DIR, "mode", mode_key(trace.mode), lang);
+        let gaps = match trace.gaps {
+            GapCost::Linear => copy::case(DIR, "knob.gaps", "linear", lang).to_owned(),
+            GapCost::Affine { open, extend } => {
+                let mut one = Vars::new();
+                scene_figure::num(&mut one, "open", f64::from(-open));
+                scene_figure::num(&mut one, "extend", f64::from(-extend));
+                copy::say(DIR, "knob.gaps.affine", lang, &one)
+            }
         };
         vec![Knob::new(MODE_LABEL, mode), Knob::new(GAPS_LABEL, gaps)]
     }
 
-    /// Loosen the requirement one step at a time — global, then prefix (the
-    /// ends may go unused), then local (the starts may go unused too) — or walk
-    /// the three price lists.
-    fn turn(&mut self, index: usize) {
-        match index {
-            0 => {
-                self.mode = match self.mode {
-                    AlignMode::Global => AlignMode::Prefix,
-                    AlignMode::Prefix => AlignMode::Local,
-                    AlignMode::Local => AlignMode::Global,
-                };
-            }
-            1 => self.gaps = self.gaps.next(),
+    /// Loosen the requirement one step at a time — global, then prefix (the ends
+    /// may go unused), then local (the starts may go unused too) — or walk the
+    /// three price lists.
+    fn turn(story: &mut Story<Self>, index: usize) {
+        let mode = story.trace.mode;
+        let gaps = story.trace.gaps;
+        let scoring = story.trace.scoring;
+        let (mode, gaps) = match index {
+            0 => (looser(mode), gaps),
+            1 => (mode, gaps.next()),
             _ => return,
-        }
-        self.rebuild();
-    }
-
-    fn select_example(&mut self, id: &str) -> bool {
-        let Some(index) = EXAMPLES.iter().position(|entry| entry.id == id) else {
-            return false;
         };
-        self.index = index;
-        self.rebuild();
-        true
-    }
-
-    fn build(&mut self, ctx: &mut BuildCtx) {
-        self.table.resize(ctx.window);
-        table::render(ctx, &self.table);
-    }
-
-    fn table(&self) -> Option<&Table> {
-        Some(&self.table)
-    }
-
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
+        let example = story.example();
+        story.trace = example.trace_with(mode, scoring, gaps);
     }
 }
 
-/// One line of commentary under the table when runs are priced.
+/// The recurrence the command line asked for; global when it asked nothing this
+/// screen answers to.
+fn mode_of(value: Option<&str>) -> AlignMode {
+    match value.map(str::to_ascii_lowercase).as_deref() {
+        Some("local") | Some("sw") => AlignMode::Local,
+        Some("prefix") | Some("semi") | Some("glocal") => AlignMode::Prefix,
+        _ => AlignMode::Global,
+    }
+}
+
+/// One step looser: the ends may go unused, then the starts too.
+fn looser(mode: AlignMode) -> AlignMode {
+    match mode {
+        AlignMode::Global => AlignMode::Prefix,
+        AlignMode::Prefix => AlignMode::Local,
+        AlignMode::Local => AlignMode::Global,
+    }
+}
+
+/// The copy file's word for a recurrence.
+fn mode_key(mode: AlignMode) -> &'static str {
+    match mode {
+        AlignMode::Global => "global",
+        AlignMode::Prefix => "prefix",
+        AlignMode::Local => "local",
+    }
+}
+
+/// Which table won a cell, as the copy file's case name.
 ///
-/// The fill phase names all three tables and the winner; the traceback says
-/// whether the gap cell under the cursor opened its run or merely lengthened
-/// it, which is the whole difference from the linear model.
-fn affine_line(trace: &AlignTrace, tick: usize, lang: Lang) -> String {
-    let fill = trace.fill_steps();
-    if trace.timeline_len() == 0 {
-        return String::new();
-    }
-    if tick + 1 >= trace.timeline_len() {
-        return AFFINE_DONE.get(lang).to_owned();
-    }
-    if tick < fill {
-        let step = &trace.steps[tick];
-        let cell = format!("D[{}][{}]", step.row, step.col);
-        let Some(numbers) = step.affine else {
-            return format!(
-                "{cell} {} {} {}",
-                table::BORDER.get(lang),
-                table::SCORE.get(lang),
-                step.value
-            );
-        };
-        return format!(
-            "{cell} M={} · X={} · Y={} → {}",
-            numbers.m,
-            numbers.x,
-            numbers.y,
-            pick_phrase(step.from, numbers.opened).get(lang)
-        );
-    }
-    let Some(&(row, col)) = trace.revealed_path(tick).last() else {
-        return String::new();
-    };
-    let cell = format!("D[{row}][{col}]");
-    let back = table::BACK.get(lang);
-    let step = &trace.steps[trace.step_of(row, col)];
-    let Some(numbers) = step.affine else {
-        return format!("{back} {cell} {}", table::BORDER.get(lang));
-    };
-    let phrase = match step.from {
-        StepFrom::Up if numbers.opened => BACK_X_OPEN,
-        StepFrom::Up => BACK_X_EXTEND,
-        StepFrom::Left if numbers.opened => BACK_Y_OPEN,
-        StepFrom::Left => BACK_Y_EXTEND,
-        StepFrom::Diag | StepFrom::Zero | StepFrom::Border => BACK_M,
-    };
-    format!("{back} {cell} {}", phrase.get(lang))
-}
-
-/// Which table won and what that means in words.
-fn pick_phrase(from: StepFrom, opened: bool) -> Phrase {
+/// A cell being filled and a cell being walked back ask the same five cases:
+/// the three tables, and for the two gap tables whether this column opened the
+/// run or merely lengthened it. The two sentences differ only in what they say
+/// about that (`取 X，空位从这里开` against `← 上（这一段空位的第一格，付开启）`),
+/// so the choice is one function and the wording is the file's.
+fn picked(from: StepFrom, opened: bool) -> &'static str {
     match (from, opened) {
-        (StepFrom::Up, true) => PICK_X_OPEN,
-        (StepFrom::Up, false) => PICK_X_EXTEND,
-        (StepFrom::Left, true) => PICK_Y_OPEN,
-        (StepFrom::Left, false) => PICK_Y_EXTEND,
-        _ => PICK_M,
+        (StepFrom::Up, true) => "x.open",
+        (StepFrom::Up, false) => "x.extend",
+        (StepFrom::Left, true) => "y.open",
+        (StepFrom::Left, false) => "y.extend",
+        _ => "m",
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cli::Options;
-    use crate::scene::Demo;
 
-    fn demo() -> Demo {
-        Demo::new(&Options {
-            scene: Some("align".to_owned()),
-            ..Default::default()
-        })
+    use crate::figure_check::number_of;
+    use crate::scene::Driver;
+
+    /// The shell's claims: every tick lands in a stage the file has a line for,
+    /// and the drawing compiles.
+    #[test]
+    fn the_shell_holds() {
+        crate::figure_check::audit::<Align>();
     }
 
+    fn state() -> State {
+        State::new(&Options::default())
+    }
+
+    /// Four rows: which reading, the score, identity, and what it counted. The
+    /// identity is a dash until the path has been walked, and the last row
+    /// counts the three kinds apart only then.
     #[test]
     fn the_panel_starts_neutral_and_ends_complete() {
-        let demo = demo();
-        let first = demo.stats(0, Lang::Zh);
+        let state = state();
+        let first = state.stats(0, Lang::Zh);
+        assert_eq!(first.len(), 4);
         assert_eq!(first[0], "全局比对");
-        assert!(first[2].contains('—'));
-        let last = demo.stats(demo.timeline_len() - 1, Lang::Zh);
-        assert!(last[2].contains('%'));
-        assert!(last[3].contains('·'));
+        assert!(first[2].contains('—'), "{first:?}");
+        let vars = Align::vars(&state, 0, Lang::Zh);
+        assert_eq!(
+            number_of(&vars, "best"),
+            f64::from(state.trace.running_best(0))
+        );
+        let last = state.timeline_len() - 1;
+        let rows = state.stats(last, Lang::Zh);
+        assert_eq!(rows.len(), 4);
+        assert!(rows[2].contains('%'), "{rows:?}");
+        assert!(rows[3].contains('·'), "{rows:?}");
     }
 
+    /// The second row says "best so far" while the table fills and "score" once
+    /// the path starts; that is one tick's difference, so it is a stage of its
+    /// own rather than a row that changes mid-sentence.
+    #[test]
+    fn the_first_traceback_tick_still_reads_best_so_far() {
+        let state = state();
+        let fill = state.trace.fill_steps();
+        assert!(
+            Align::stage(&state.trace, fill)
+                .unwrap()
+                .starts_with("back.first.")
+        );
+        assert!(
+            Align::stage(&state.trace, fill + 1)
+                .unwrap()
+                .starts_with("back.")
+        );
+        assert!(
+            !Align::stage(&state.trace, fill + 1)
+                .unwrap()
+                .contains("first")
+        );
+        assert!(state.stats(fill, Lang::Zh)[2].contains('—'));
+        assert!(state.stats(fill + 1, Lang::Zh)[2].contains('%'));
+    }
+
+    /// The line names the cell by its two indices and the score under it.
     #[test]
     fn the_narration_reads_the_cell_as_a_score() {
-        let demo = demo();
-        let line = demo.narration(2, Lang::Zh);
+        let state = state();
+        let line = state.narration(2, Lang::Zh);
         assert!(line.contains("D[0][2]"), "{line}");
         assert!(line.contains("得分 -2"), "{line}");
     }
 
     #[test]
     fn the_mode_button_walks_from_global_to_local() {
-        let mut demo = demo();
-        demo.turn(0);
-        assert!(demo.stats(0, Lang::Zh)[0].contains("前缀"));
-        demo.turn(0);
-        assert!(demo.stats(0, Lang::Zh)[0].contains("局部"));
-        demo.turn(0);
-        assert!(demo.stats(0, Lang::Zh)[0].contains("全局"));
+        let mut state = state();
+        state.turn(0);
+        assert!(state.stats(0, Lang::Zh)[0].contains("前缀"));
+        state.turn(0);
+        assert!(state.stats(0, Lang::Zh)[0].contains("局部"));
+        state.turn(0);
+        assert!(state.stats(0, Lang::Zh)[0].contains("全局"));
     }
 
     #[test]
     fn the_gap_button_walks_the_three_price_lists() {
-        let mut demo = demo();
-        let linear = demo.stats(demo.timeline_len() - 1, Lang::Zh);
+        let mut state = state();
+        let last = state.timeline_len() - 1;
+        let linear = state.stats(last, Lang::Zh);
         assert_eq!(linear.len(), 4);
         assert!(!linear[0].contains("仿射"));
-        demo.turn(1);
-        let steep = demo.stats(demo.timeline_len() - 1, Lang::Zh);
+        state.turn(1);
+        let steep = state.stats(last, Lang::Zh);
         assert!(steep[0].contains("仿射"), "{steep:?}");
         assert_eq!(steep.len(), 5);
         assert!(steep[4].contains('段'), "{steep:?}");
         assert!(steep[4].contains("开 3 续 1"), "{steep:?}");
-        demo.turn(1);
-        let cheap = demo.stats(demo.timeline_len() - 1, Lang::Zh);
+        state.turn(1);
+        let cheap = state.stats(last, Lang::Zh);
         assert!(cheap[0].contains("仿射"), "{cheap:?}");
         assert!(cheap[4].contains("开 2 续 1"), "{cheap:?}");
-        demo.turn(1);
-        assert!(!demo.stats(0, Lang::Zh)[0].contains("仿射"));
+        state.turn(1);
+        assert!(!state.stats(0, Lang::Zh)[0].contains("仿射"));
     }
 
     #[test]
     fn the_affine_narration_names_the_three_tables() {
-        let mut demo = demo();
-        demo.turn(1);
+        let mut state = state();
+        state.turn(1);
         // Step 9 is the first interior cell of the default example: the border
         // steps carry no table values.
-        let line = demo.narration(9, Lang::Zh);
+        let line = state.narration(9, Lang::Zh);
         assert!(line.contains("M="), "{line}");
         assert!(line.contains("X="), "{line}");
         assert!(line.contains("Y="), "{line}");
     }
 
+    /// The merge is the price's doing, not the pair's: `dna-indel` has two
+    /// deletions, which one steep opening pays for as one run.
     #[test]
     fn the_affine_example_merges_the_two_deletions_then_splits_them_again() {
-        let mut demo = Demo::new(&Options {
-            scene: Some("align".to_owned()),
-            example: Some("dna-indel".to_owned()),
-            ..Default::default()
-        });
-        assert_eq!(demo.table().unwrap().trace.stats.gap_runs, 2);
-        demo.turn(1);
-        let last = demo.timeline_len() - 1;
-        assert_eq!(demo.table().unwrap().trace.stats.gap_runs, 1);
-        assert!(demo.stats(last, Lang::Zh)[4].contains("空位 1"));
+        let mut state = State::at(2);
+        assert_eq!(Align::id(state.example()), "dna-indel");
+        assert_eq!(state.trace.stats.gap_runs, 2);
+        state.turn(1);
+        let last = state.timeline_len() - 1;
+        assert_eq!(state.trace.stats.gap_runs, 1);
+        assert!(state.stats(last, Lang::Zh)[4].contains("空位 1"));
         // The cheaper opening makes the same pair split again: the merge was
         // the price's doing.
-        demo.turn(1);
-        let last = demo.timeline_len() - 1;
-        assert_eq!(demo.table().unwrap().trace.stats.gap_runs, 2);
-        assert!(demo.stats(last, Lang::Zh)[4].contains("空位 2"));
+        state.turn(1);
+        let last = state.timeline_len() - 1;
+        assert_eq!(state.trace.stats.gap_runs, 2);
+        assert!(state.stats(last, Lang::Zh)[4].contains("空位 2"));
+    }
+
+    /// Two knobs, neither of them part of the specimen: stepping to the next
+    /// pair keeps the reading the reader chose.
+    #[test]
+    fn the_reading_survives_the_next_specimen() {
+        let mut state = state();
+        state.turn(0);
+        state.turn(0);
+        state.turn(1);
+        assert_eq!(state.trace.mode, AlignMode::Local);
+        assert!(state.trace.gaps.is_affine());
+        state.next_example();
+        assert_eq!(state.trace.mode, AlignMode::Local);
+        assert!(state.trace.gaps.is_affine());
+        // The mode is the trace's, so the panel and the button agree with it.
+        assert!(state.stats(0, Lang::Zh)[0].contains("局部"));
+        assert!(state.knobs(Lang::Zh)[1].value.contains("开 3 续 1"));
+    }
+
+    /// `--mode` names the recurrence to open with, and the command line applies
+    /// `--example` after it: the reading has to survive that door too.
+    #[test]
+    fn the_command_line_opens_in_the_mode_it_was_given() {
+        let mut state = State::new(&Options {
+            mode: Some("local".to_owned()),
+            ..Default::default()
+        });
+        assert_eq!(state.trace.mode, AlignMode::Local);
+        // The order the player applies them in: the mode at startup, then the
+        // specimen the command line named.
+        assert!(state.select_example("dna-local"));
+        assert_eq!(state.trace.mode, AlignMode::Local);
+        assert!(state.stats(0, Lang::Zh)[0].contains("局部"));
+    }
+
+    /// Every sentence this screen says is in its file, in both languages.
+    #[test]
+    fn every_string_this_scene_asks_for_is_in_its_files() {
+        let words = ["up", "left", "diag", "back", "border", "restart", "score"];
+        let reasons = ["same", "sub", "del", "ins", "restart", "border"];
+        let modes = ["global", "prefix", "local"];
+        let picks = ["m", "x.open", "x.extend", "y.open", "y.extend"];
+        for lang in [Lang::Zh, Lang::En] {
+            for key in words {
+                assert!(
+                    !copy::case(DIR, "word", key, lang).trim().is_empty(),
+                    "{key}"
+                );
+            }
+            for key in reasons {
+                assert!(
+                    !copy::case(DIR, "reason", key, lang).trim().is_empty(),
+                    "{key}"
+                );
+            }
+            for key in modes {
+                assert!(
+                    !copy::case(DIR, "mode", key, lang).trim().is_empty(),
+                    "{key}"
+                );
+            }
+            for key in picks {
+                assert!(
+                    !copy::case(DIR, "pick", key, lang).trim().is_empty(),
+                    "{key}"
+                );
+                assert!(
+                    !copy::case(DIR, "phrase", key, lang).trim().is_empty(),
+                    "{key}"
+                );
+            }
+            assert!(
+                !copy::case(DIR, "knob.gaps", "linear", lang)
+                    .trim()
+                    .is_empty()
+            );
+        }
+        assert_eq!(META.scene.handout().len(), 4);
+        assert_eq!(Align::examples().len(), 5);
+        // The five specimens are the type's list, so their names are this
+        // screen's keys — one per id.
+        for example in Align::examples() {
+            assert!(!Align::id(example).is_empty());
+            for lang in [Lang::Zh, Lang::En] {
+                assert!(!Align::name(example, lang).trim().is_empty());
+            }
+        }
     }
 }

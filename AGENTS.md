@@ -96,7 +96,7 @@
   （`fill=pick( $chunks:lit > 0, mix( $chunks:own, #ffffff, 0.14 ), mix( $chunks:own, bg, 0.70 ) )`），
   场景只交每块**自己的色相**与**哪一档**；**"第几档"也交数**：一族三档明度是
   `mix( mix( $own3, lift, $( $step3 * 0.12 ) ), bg, 0.70 )`——色相是名字、档数是数、近白
-  （`lift`）与档距是画法。**二十屏现在没有一个色从 Rust 出门**：`ink::hex` 已删
+  （`lift`）与档距是画法。**已进资产的屏没有一个色从 Rust 出门**：`ink::hex` 已删
   （2026-12-08），`palette` 27 个颜色名 + `none` 就是全部——族色交 `group_name` + `group_step`，
   面板行交文案里写的那三个名字，空格子交 `unfilled`（常数色的唯一主人是 `theme::UNFILLED`）。
   一个色要交八位只有一个理由：**调色板叫不出它的名字**；那就在调色板里加名字，不要在 Rust 里

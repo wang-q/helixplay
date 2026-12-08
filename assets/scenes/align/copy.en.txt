@@ -1,0 +1,152 @@
+# Sequence alignment -- scene copy (English)
+#
+# One key per line: `key: text`; `#` starts a comment and blank lines are
+# ignored. `handout.N` are the handout's paragraphs, shown in numeric order.
+# The keys must match copy.zh.txt one for one (a test compares them).
+# After editing, run `py -3 tools/make_font_subset.py`: the embedded font is
+# cut down to the characters used here.
+#
+# Every sentence this screen says is in this table. The drawing is the same one
+# `edit` reads (`assets/scenes/edit/figure.hxs`: one grid, three readings), so
+# what is here is this screen's own words: two readings (per-column gap prices,
+# and affine ones), each with its own sentences, and the panel's five numbers.
+#
+# The two readings do not say a cell the same way, so each has its own group of
+# stages: per column names the three candidates, affine names which of the M/X/Y
+# tables won and whether the cell opened a run or extended one. The `stat=` part
+# of a stage line also carries the panel's two turns: once the table is full the
+# second row stops saying "best so far" and says "score", and the fourth row
+# stops counting columns and starts counting the three kinds -- three different
+# panel lists (`stat.fill` / `stat.first` / `stat.done`).
+
+name: Sequence alignment
+subtitle: Sequence alignment · cell by cell
+tagline: Matches earn and mismatches or gaps pay; the highest total is the best alignment
+
+# The one mark the figure names: the rule under a column that matched.
+bar: |
+
+# How a sentence names a cell: `D` for distance, the row and the column bracketed.
+cell: D[{row:0}][{col:0}]
+
+# Two openings: one grid, two readings. The price list the dial carries picks
+# which one is said.
+opening: The same grid read as a score, +1 for a match and -1 for a mismatch or gap: which arrangement scores highest?
+opening.affine: Affine gaps, one payment to open and another per extension: two gaps of one, or one gap of two?
+
+# The panel's first row is which reading this is: three modes, with a suffix when
+# the price list is affine.
+mode.global: global
+mode.prefix: prefix
+mode.local: local
+
+# The two dials.
+knob.mode: mode
+knob.gaps: gap prices
+knob.gaps.linear: per column
+knob.gaps.affine: open {open:0} extend {extend:0}
+
+# ---- Per-column prices ---------------------------------------------------
+
+say.ask: nar=opening | stat=stat.fill
+say.fill.border: nar=nar.fill.border | stat=stat.fill
+say.fill.cell: nar=nar.fill.cell | stat=stat.fill
+say.back.first.border: nar=nar.back.border | stat=stat.first
+say.back.first.zero: nar=nar.back.zero | stat=stat.first
+say.back.first.walk: nar=nar.back.walk | stat=stat.first
+say.back.border: nar=nar.back.border | stat=stat.done
+say.back.zero: nar=nar.back.zero | stat=stat.done
+say.back.walk: nar=nar.back.walk | stat=stat.done
+say.done: nar=nar.done | stat=stat.done
+say.done.empty: nar=nar.done | stat=stat.done.empty
+
+stage.phase: ask=fill | fill.border=fill | fill.cell=fill | back.first.border=trace | back.first.zero=trace | back.first.walk=trace | back.border=trace | back.zero=trace | back.walk=trace | done=trace | done.empty=trace | ask.affine=fill | fill.border.affine=fill | fill.cell.affine=fill | back.first.affine=trace | back.affine=trace | done.affine=trace | done.affine.empty=trace
+
+nar.fill.border: {cell}  {border} {score_word} {value:0}
+nar.fill.cell: {cell}  {up} {u:0} · {left} {l:0} · {diag} {d:0}  →  {direction} {value:0}（{reason}）
+nar.back.border: {back} {cell}  {border} {score_word} {value:0}
+nar.back.zero: {back} {cell}  {restart}
+nar.back.walk: {back} {cell}  ← {direction}（{reason}）
+nar.done: back at the origin: this path is the best alignment
+
+# ---- Affine prices -------------------------------------------------------
+
+say.ask.affine: nar=opening.affine | stat=stat.fill.affine
+say.fill.border.affine: nar=nar.fill.border.affine | stat=stat.fill.affine
+say.fill.cell.affine: nar=nar.fill.cell.affine | stat=stat.fill.affine
+say.back.first.affine: nar=nar.back.affine | stat=stat.first.affine
+say.back.affine: nar=nar.back.affine | stat=stat.done.affine
+say.done.affine: nar=nar.done.affine | stat=stat.done.affine
+say.done.affine.empty: nar=nar.done.affine | stat=stat.done.affine.empty
+
+nar.fill.border.affine: {cell} {border} {score_word} {value:0}
+nar.fill.cell.affine: {cell} M={m:0} · X={x:0} · Y={y:0} → {pick}
+nar.back.affine: {back} {cell} {phrase}
+nar.done.affine: back at the origin: this path is the best alignment under the affine model
+
+# Filling a cell under affine prices: which table won, and whether this cell
+# opened a run or extended one.
+pick.m: M wins: residues pair up
+pick.x.open: X wins: the run opens here
+pick.x.extend: X wins: the run extends
+pick.y.open: Y wins: the run opens here
+pick.y.extend: Y wins: the run extends
+
+# Walking a cell back: reaching the border, which table it came from, opened or
+# extended.
+phrase.m: ← diagonal (paired)
+phrase.x.open: ← up (first column of the run: pays the open)
+phrase.x.extend: ← up (extend only)
+phrase.y.open: ← left (first column of the run: pays the open)
+phrase.y.extend: ← left (extend only)
+
+# ---- Words both readings use --------------------------------------------
+
+word.up: up
+word.left: left
+word.diag: diag
+word.back: backtrack
+word.border: border: gaps all the way
+word.restart: restart
+word.score: score
+
+reason.same: same
+reason.sub: replace
+reason.del: delete
+reason.ins: insert
+reason.restart: restart
+reason.border: border: gaps all the way
+
+# The panel: which reading, the score under the cursor, identity, then (once the
+# table is full) the three kinds counted apart, and under affine a fifth row with
+# the runs and the open/extend prices.
+stat.mode: {mode}
+stat.mode.affine: {mode} · affine
+stat.best: best so far {best:0}
+stat.score: score {score:0}
+stat.identity.none: identity —
+stat.identity.some: identity {identity:0}%
+stat.columns: columns {columns:0}
+stat.tally: matches {matches:0} · mismatches {mismatches:0} · gaps {gaps:0}
+stat.none: no similar segment found
+stat.runs: gaps {runs:0} runs · open {open:0} extend {extend:0}
+stat.fill: stat.mode | stat.best | stat.identity.none | stat.columns
+stat.first: stat.mode | stat.score | stat.identity.none | stat.columns
+stat.done: stat.mode | stat.score | stat.identity.some | stat.tally
+stat.done.empty: stat.mode | stat.score | stat.identity.some | stat.none
+stat.fill.affine: stat.mode.affine | stat.best | stat.identity.none | stat.columns | stat.runs
+stat.first.affine: stat.mode.affine | stat.score | stat.identity.none | stat.columns | stat.runs
+stat.done.affine: stat.mode.affine | stat.score | stat.identity.some | stat.tally | stat.runs
+stat.done.affine.empty: stat.mode.affine | stat.score | stat.identity.some | stat.none | stat.runs
+
+# The specimens' names under the title, keyed by their `--example` ids.
+example.dna-global: DNA · short pair
+example.dna-local: DNA · shared core
+example.dna-indel: DNA · two deletions
+example.protein: Protein · unequal pair
+example.dna-long: DNA · longer pair
+
+handout.1: Alignment scores every arrangement of two sequences: +1 for a match, -1 for a mismatch or a gap, and the arrangement with the highest total wins. The question changes from how many edits to how to line them up; substitution scores come from the scoring matrix, gap costs from the gap model.
+handout.2: S[i][j] = max(above - 1, left - 1, diagonal +1 or -1): the same grid as the tourist problem, with a diagonal step pairing two letters, a horizontal or vertical step introducing a gap, and maximum in place of sum.
+handout.3: The boundaries define the variant: global charges gaps at both ends, semi-global at one end only, which places a short read on a long reference, and local zeroes the first row and column. Traceback returns one optimal path; cyan cells score positive, dark red negative.
+handout.4: Gaps are charged affine: G(l) = open + (l-1)*extend, one payment to open a run and a smaller one per base. The dial offers a linear cost, open 3 / extend 1 and open 2 / extend 1; two deletions merge in the first and split in the last.

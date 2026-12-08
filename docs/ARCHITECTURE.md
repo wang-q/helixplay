@@ -987,13 +987,12 @@ votes=… | note=… | belief=… | result=…`），**没写的槽位就是这�
   （序列端点 + 算好的 `#rrggbbaa`），所以它连 `draw` 都不剩。建材质一律
   `alpha_mode: AlphaMode2d::Blend`：默认的 `from_color(WHITE)` 不透明，会把 alpha 抹成 1。
 - 每个 `sync` 用 `run_if` 绑定到自己的场景。没有门控的系统会拿默认几何去画别人的场景
-  ——开发中真的发生过：比对场景上出现了一整棵树的枝条。两个表格场景（dp / align）共用
-  `table::sync`，门控是"当前场景有表"（`demo.table().is_some()`），不要为它们各写一份。
-  `edit` 画的是同一张表，但已经从 `assets/scenes/edit/figure.hxs` 来（2026-12-06），颜色全部
-  在文件里：空格子写调色板名 `unfilled`（`theme::UNFILLED` 是那个数的唯一主人），格底由图的
-  `pick` + `mix` 挑（§211、§212）。`splice` 是
-  用 `AlignLayout` 的第三屏，但它自己那份 `draw` / `sync` 还没并进来（跳步、cDNA 条各有各的
-  画法），所以它只借几何、不借绘制。
+  ——开发中真的发生过：比对场景上出现了一整棵树的枝条。三张表格屏（`edit` / `dp` / `align`）
+  共用的那张表已经不是 Rust 画的了：它是 `assets/scenes/edit/figure.hxs`，三屏只交一袋数
+  （`scene_grid`），所以 `table::sync` 与 `Driver::table` 一起删了。空格子写调色板名
+  `unfilled`（`theme::UNFILLED` 是那个数的唯一主人），格底由图的 `pick` + `mix` 挑
+  （§211、§212）。`splice` 是唯一还在 Rust 里逐格摆放的表屏，它只借 `table.rs` 的几何
+  （`frame_of` + `AlignLayout`），绘制是自己的（跳步、cDNA 条各有各的画法）。
 - 单元格数值颜色按**正负分别归一化**，否则全局比对（大量负分）会糊成一片红。
 - 覆盖层（帮助卡、画廊）必须带半透明遮罩，否则背后的亮字会透上来；画廊还要
   `GlobalZIndex`，否则会被后建的 HUD 节点压住。

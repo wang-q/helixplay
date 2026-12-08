@@ -1504,6 +1504,8 @@ text ($page_left, $row_y) $loci:name size=15 mono color=$loci:name_ink;
 ## §192 三屏收进胶片，三件语言欠账（2026-12-07）
 
 - 一屏收成 `Model`，缺的不是算法，是两个钩子：`absorb` 把图的 `let` 读回计划、`open` 读 `Options`。
+- `E` 换的是标本，不是读法：模式、价目这类"读者选的"跨标本保留，靠第三个钩子 `retrace`
+  （`Story::rebuild` 用它换这一跑，不再直接 `trace`，`align`）。
 - 挂胶片后 `layer` 退化为源序，判据是"绘制顺序保住"，不是"层数保住"。
 - `count` / `item` / `sort` 是整列的问法，不是算式；`count( $列 )` 不替代 `$slot0..3`（那是数据结构）。
 - 每收一屏都问一句：还有没有人走那条老路。

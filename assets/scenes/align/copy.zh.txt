@@ -1,0 +1,142 @@
+# 序列比对 —— 场景文案（中文）
+#
+# 一行一个键：`键: 文本`；`#` 开头是注释，空行忽略。`handout.N` 是讲义的段落，
+# 按编号顺序显示。键必须与 copy.en.txt 一一对应（`cargo test` 会比对）。
+# 改完文案跑一次 `py -3 tools/make_font_subset.py`：内嵌字体是从这里取字的。
+#
+# 这一屏的每一句都在这张表里。图与 `edit` 是同一张（`assets/scenes/edit/figure.hxs`：
+# 一张网格三种读法），这里只有这一屏自己的话：两种读法（逐格价目 / 仿射价目）各一套
+# 句子，以及面板上的五个数。
+#
+# 两种读法的旁白句形不同，所以各有一组阶段：逐格说"上/左/对角"三选一，仿射说
+# "M/X/Y 哪张表赢了、这一格是开还是延"。`say.<阶段>` 的 `stat=` 还被面板的两处
+# 转折用着：填满那一拍之后，第二行的标签从"当前最高"换成"得分"、第四行从列数换成
+# 三样分开数——那是三个不同的面板清单（`stat.fill` / `stat.first` / `stat.done`）。
+
+name: 序列比对
+subtitle: 序列比对 · 逐格回放
+tagline: 匹配加正分，错配与空位扣分，总分最高的排法即最优比对
+
+# 图里的一个记号：一列对上时格下的那道竖线。
+bar: |
+
+# 一句话怎么称呼一个格子：`D` 是"距离"的首字母，方括号里是行与列。
+cell: D[{row:0}][{col:0}]
+
+# 两句话的开头：同一张网格，两种读法。价目表用哪一个由旋钮说，句子跟着它。
+opening: 同一张网格，读法换成打分：相同 +1，错配与空位 −1，总分最高的排法是什么？
+opening.affine: 仿射罚分：开一段空位付一笔，每延长一格再付一笔；两段各一格，还是并成一段？
+
+# 面板第一行是"哪一种读法"：三种模式，仿射价目再挂一个后缀。
+mode.global: 全局比对
+mode.prefix: 前缀比对
+mode.local: 局部比对
+
+# 旋钮上那两行。
+knob.mode: 模式
+knob.gaps: 空位价目
+knob.gaps.linear: 逐格
+knob.gaps.affine: 开 {open:0} 续 {extend:0}
+
+# ---- 逐格价目 -------------------------------------------------------------
+
+say.ask: nar=opening | stat=stat.fill
+say.fill.border: nar=nar.fill.border | stat=stat.fill
+say.fill.cell: nar=nar.fill.cell | stat=stat.fill
+say.back.first.border: nar=nar.back.border | stat=stat.first
+say.back.first.zero: nar=nar.back.zero | stat=stat.first
+say.back.first.walk: nar=nar.back.walk | stat=stat.first
+say.back.border: nar=nar.back.border | stat=stat.done
+say.back.zero: nar=nar.back.zero | stat=stat.done
+say.back.walk: nar=nar.back.walk | stat=stat.done
+say.done: nar=nar.done | stat=stat.done
+say.done.empty: nar=nar.done | stat=stat.done.empty
+
+stage.phase: ask=fill | fill.border=fill | fill.cell=fill | back.first.border=trace | back.first.zero=trace | back.first.walk=trace | back.border=trace | back.zero=trace | back.walk=trace | done=trace | done.empty=trace | ask.affine=fill | fill.border.affine=fill | fill.cell.affine=fill | back.first.affine=trace | back.affine=trace | done.affine=trace | done.affine.empty=trace
+
+nar.fill.border: {cell}  {border} {score_word} {value:0}
+nar.fill.cell: {cell}  {up} {u:0} · {left} {l:0} · {diag} {d:0}  →  {direction} {value:0}（{reason}）
+nar.back.border: {back} {cell}  {border} {score_word} {value:0}
+nar.back.zero: {back} {cell}  {restart}
+nar.back.walk: {back} {cell}  ← {direction}（{reason}）
+nar.done: 回到起点：这条路径就是最优比对
+
+# ---- 仿射价目 -------------------------------------------------------------
+
+say.ask.affine: nar=opening.affine | stat=stat.fill.affine
+say.fill.border.affine: nar=nar.fill.border.affine | stat=stat.fill.affine
+say.fill.cell.affine: nar=nar.fill.cell.affine | stat=stat.fill.affine
+say.back.first.affine: nar=nar.back.affine | stat=stat.first.affine
+say.back.affine: nar=nar.back.affine | stat=stat.done.affine
+say.done.affine: nar=nar.done.affine | stat=stat.done.affine
+say.done.affine.empty: nar=nar.done.affine | stat=stat.done.affine.empty
+
+
+nar.fill.border.affine: {cell} {border} {score_word} {value:0}
+nar.fill.cell.affine: {cell} M={m:0} · X={x:0} · Y={y:0} → {pick}
+nar.back.affine: {back} {cell} {phrase}
+nar.done.affine: 回到起点：这条路径就是仿射模型下的最优比对
+
+# 仿射罚分下填空一格：哪张表赢了，以及这一格是开启一段还是延长一段。
+pick.m: 取 M，配对
+pick.x.open: 取 X，空位从这里开
+pick.x.extend: 取 X，空位再延一格
+pick.y.open: 取 Y，空位从这里开
+pick.y.extend: 取 Y，空位再延一格
+
+# 回溯一格：走到边界、从哪张表来，开启还是延长。
+phrase.m: ← 对角（配对）
+phrase.x.open: ← 上（这一段空位的第一格，付开启）
+phrase.x.extend: ← 上（只付延伸）
+phrase.y.open: ← 左（这一段空位的第一格，付开启）
+phrase.y.extend: ← 左（只付延伸）
+
+# ---- 两种读法共用的词 -----------------------------------------------------
+
+word.up: 上
+word.left: 左
+word.diag: 对角
+word.back: 回溯
+word.border: 边界：一路空位
+word.restart: 重启
+word.score: 得分
+
+reason.same: 相同
+reason.sub: 替换
+reason.del: 删除
+reason.ins: 插入
+reason.restart: 重启
+reason.border: 边界：一路空位
+
+# 面板：第一行哪一种读法、第二行走到哪一格的分、第三行一致度、第四行（填完后）
+# 三样分开数、第五行（只在仿射下有）空位几段与开续的价目。
+stat.mode: {mode}
+stat.mode.affine: {mode} · 仿射
+stat.best: 当前最高 {best:0}
+stat.score: 得分 {score:0}
+stat.identity.none: 一致度 —
+stat.identity.some: 一致度 {identity:0}%
+stat.columns: 列数 {columns:0}
+stat.tally: 匹配 {matches:0} · 错配 {mismatches:0} · 空位 {gaps:0}
+stat.none: 没有可比的相似片段
+stat.runs: 空位 {runs:0} 段 · 开 {open:0} 续 {extend:0}
+stat.fill: stat.mode | stat.best | stat.identity.none | stat.columns
+stat.first: stat.mode | stat.score | stat.identity.none | stat.columns
+stat.done: stat.mode | stat.score | stat.identity.some | stat.tally
+stat.done.empty: stat.mode | stat.score | stat.identity.some | stat.none
+stat.fill.affine: stat.mode.affine | stat.best | stat.identity.none | stat.columns | stat.runs
+stat.first.affine: stat.mode.affine | stat.score | stat.identity.none | stat.columns | stat.runs
+stat.done.affine: stat.mode.affine | stat.score | stat.identity.some | stat.tally | stat.runs
+stat.done.affine.empty: stat.mode.affine | stat.score | stat.identity.some | stat.none | stat.runs
+
+# 标本的名字（标题下面那一行），按 `--example` 的 id 取。
+example.dna-global: DNA · 短对
+example.dna-local: DNA · 含共用片段
+example.dna-indel: DNA · 两处缺失
+example.protein: 蛋白 · 不等长
+example.dna-long: DNA · 较长序列
+
+handout.1: 序列比对为两条序列的每种排法打分：相同记 +1，错配与空位各记 −1，取总分最高的排法。问题由改几次变为怎么排，替换分数取自打分矩阵，空位的罚分规则见空位罚分一节。
+handout.2: S[i][j] = max(上 −1, 左 −1, 对角 +1 或 −1)，与网格最长路是同一张表：对角步把两个字母配成一对，横竖步引入一个空位，只是求和改成了取最大。
+handout.3: 边界决定比对类型：全局两端空位都计罚；半全局只罚一端，用于短片段贴长参考；局部首行首列置零，最高分可在任意位置，只报一段保守区。回溯给出一条最优路径；格子青绿为正分，暗红为负分。
+handout.4: 空位罚分取仿射形式 G(l) = open + (l-1)*extend：开启付 open，延长付 extend。三档为线性、open 3/1、open 2/1；两处缺失在前者并成一段，后者拆成两段。
