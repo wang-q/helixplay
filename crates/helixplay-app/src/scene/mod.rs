@@ -1067,7 +1067,6 @@ impl Plugin for ViewPlugin {
                 crate::scene_reel::play,
                 tour::sync.run_if(in_tour),
                 kmer::sync.run_if(in_kmer),
-                dotplot::sync.run_if(in_dotplot),
                 matrix::sync.run_if(in_matrix),
                 nj::sync.run_if(in_nj),
                 fitch::sync.run_if(in_fitch),
@@ -1223,11 +1222,6 @@ fn in_cluster(demo: Res<Demo>) -> bool {
 /// True while the k-mer strips are open.
 fn in_kmer(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Kmer
-}
-
-/// True while the dot matrix is open.
-fn in_dotplot(demo: Res<Demo>) -> bool {
-    demo.scene() == Scene::DotPlot
 }
 
 /// True while the chain-of-hits screen is open.

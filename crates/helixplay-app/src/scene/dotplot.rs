@@ -5,156 +5,46 @@
 //! a diagonal are one similar stretch; the diagonals long enough to bother with
 //! are extended past a couple of mismatches, and that is the answer a full
 //! alignment would have taken far longer to reach.
+//!
+//! The drawing is `assets/scenes/dotplot/figure.hxs`: the grid's pitch, the two
+//! axes, the line under the matrix, and the six inks a cell can take. What is
+//! here is what a tick knows — which of the six each cell is, the bases on the
+//! axes, and which of the five stages the tick falls in. The seed length is a
+//! reading rather than a sample, so it survives `E` ([`Model::retrace`]).
 
-use bevy::prelude::*;
-use helixsvg::Anchor;
+use helixplay_core::dotplot::{DotTrace, EXAMPLES, Example, MIN_SPAN, Params, Stage};
+use helixsvg::{Var, Vars};
 
-use helixplay_core::dotplot::{EXAMPLES, Example, MIN_SPAN, Params};
-
-use crate::cli::Options;
+use crate::copy;
 use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Phrase};
-use crate::playback::Playback;
-use crate::scene::{BuildCtx, Demo, Driver, Knob, Meta, Phase, Scene, ViewMarker};
-use crate::textgfx::{self, Face, Run};
-use crate::theme;
+use crate::scene::{Category, Knob, Meta, Scene, ViewMarker};
+use crate::scene_figure;
+use crate::scene_story::{Model, Pool, Story, plan_is_the_page, runs};
+
+/// This screen's copy directory, `assets/scenes/dotplot/`.
+const DIR: &str = "dotplot";
 
 /// One matrix with its two axes, and one line under it: a stage.
 const PAGE: Template = Template::Figure;
 
 /// What the gallery and the subtitle call this scene.
-pub static META: Meta = Meta {
-    scene: Scene::DotPlot,
-    name: Phrase::new("点阵与种子", "Dot matrix and seeds"),
-    subtitle: Phrase::new(
-        "种子延伸 · 对角线即相似段",
-        "Seed and extend · diagonals first",
-    ),
-    tagline: Phrase::new(
-        "两条序列当坐标轴，点连成线的地方才值得比",
-        "Two sequences as axes: the dots that line up are worth aligning",
-    ),
-    template: PAGE,
-    category: crate::scene::Category::Pairwise,
-    aliases: &["dotplot", "dot", "seed", "seeds", "blast"],
-    handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3, HANDOUT_4],
-};
-
-const HANDOUT_1: Phrase = Phrase::new(
-    "全表 320 格，而库中有数十亿碱基，不可能把每条序列都排满。把两条序列作为两个坐标轴，短串相同处打点；点连成的对角线才是相似的区域。",
-    "The full table has 320 cells, a library has billions of bases, and no one aligns every pair. Put the two sequences on the axes and dot each matching short word: the diagonals that form are where the similarity is.",
-);
-const HANDOUT_2: Phrase = Phrase::new(
-    "最直接的做法只认完全一致的长串，错一个字母即中断，一条对角线因此断成数截。每截足够长才保留，再向两侧延伸并允许少量错配，数截即可接回一段。",
-    "The direct version keeps only exactly matching runs, so one wrong letter breaks a diagonal into pieces. Pieces long enough survive, are extended outwards allowing a few mismatches, and several pieces rejoin into one segment.",
-);
-const HANDOUT_3: Phrase = Phrase::new(
-    "种子可以有多长？允许 k 个错配时，把长 n 的串切成 k+1 段，k 个错配最多破坏 k 段，故至少一段完全正确：l <= n/(k+1)。",
-    "How long can a seed be? With k mismatches allowed, cut a window of length n into k+1 pieces; k mismatches spoil at most k of them, so one is exact: l <= n/(k+1).",
-);
-const HANDOUT_4: Phrase = Phrase::new(
-    "把种子长度由 1 增到 3，点数由八十降到十几个，结论不变。BLAST 默认 11 个字母；这里用 1 才看得见点。长种子减少查找次数，也漏掉较短的相似段。",
-    "Raising the seed from one letter to three cuts the dots from eighty to a dozen and leaves the answer alone. BLAST uses eleven by default; one is used here so that dots are visible. Long seeds search faster and miss shorter similarities.",
-);
+pub static META: Meta = Meta::of(DIR, Scene::DotPlot, Category::Pairwise, PAGE);
 
 /// Bar knob: the seed length.
-const SEED_LABEL: Phrase = Phrase::new("种子", "seed");
+const SEED_LABEL: Phrase = Phrase::asset(DIR, "knob.seed");
 
-const OPENING: Phrase = Phrase::new(
-    "二十乘十六的表可以排满，几十亿条怎么排？点阵把两条序列当轴，一致处打点",
-    "A 20 by 16 table can be filled; billions of pairs cannot. The dot plot puts the sequences on the axes and dots the matches, so how is a real search done?",
-);
-const SCAN_ROW: Phrase = Phrase::new("行", "row");
-const SCAN_HITS: Phrase = Phrase::new("点", "dots");
-const FILTER: Phrase = Phrase::new("段", "runs");
-const PAIR: Phrase = Phrase::new("成对", "pair");
-const CELLS: Phrase = Phrase::new("格", "cells");
-const SCORE: Phrase = Phrase::new("分", "score");
-const BEST: Phrase = Phrase::new("最好的一段", "the best stretch");
+/// What this screen offers and how it says it.
+pub struct DotPlot;
 
-/// Space between two cells, so a dot reads as a dot.
-const GAP: f32 = 3.0;
-/// Room above the matrix for the target's letters.
-const AXIS_BAND: f32 = 30.0;
-/// Space left of the matrix for the query's letters.
-const GUTTER: f32 = 60.0;
-/// Band under the matrix for the caption. The matrix reaches the bottom of the
-/// canvas, so this line stays inside the picture rather than on a footer the
-/// picture would have to leave room for.
-const CAPTION_BAND: f32 = 48.0;
+/// The open specimen and its run.
+pub type State = Story<DotPlot>;
 
-/// Where everything sits for the current example.
-#[derive(Clone, Copy, Debug)]
-pub struct Layout {
-    /// Size of one cell.
-    pub cell: Vec2,
-    /// Cell plus the gap between cells.
-    pub step: f32,
-    /// Centre of the cell at row 0, column 0.
-    pub first: Vec2,
-    /// Font size of a residue.
-    pub letter: f32,
-    /// Baseline of the caption line, at the page's left edge.
-    pub caption: Vec2,
-}
-
-impl Default for Layout {
-    fn default() -> Self {
-        Self::compute(&Frame::of(Vec2::new(1600.0, 900.0), PAGE), 20, 16)
-    }
-}
-
-impl Layout {
-    /// Fits `rows` query bases against `columns` target bases.
-    ///
-    /// The matrix is a picture whose height the rows set, so it takes the
-    /// canvas: the stage proper would leave it a third of the page too short
-    /// for the twenty rows the examples have.
-    pub fn compute(frame: &Frame, rows: usize, columns: usize) -> Self {
-        let canvas = frame.main;
-        let rows = rows.max(1) as f32;
-        let columns = columns.max(1) as f32;
-        let vertical = (canvas.height() - AXIS_BAND - CAPTION_BAND) / rows;
-        let horizontal = (canvas.width() - GUTTER) / columns;
-        let step = vertical.min(horizontal).clamp(9.0, 32.0);
-        let cell = Vec2::splat(step - GAP);
-        let width = columns * step - GAP;
-        let height = rows * step - GAP;
-        let first = Vec2::new(
-            canvas.center().x - width * 0.5 + cell.x * 0.5,
-            canvas.min.y + CAPTION_BAND + height - cell.y * 0.5,
-        );
-        Self {
-            cell,
-            step,
-            first,
-            letter: (cell.x * 0.62).clamp(9.0, 20.0),
-            caption: Vec2::new(
-                first.x - cell.x * 0.5,
-                canvas.min.y + CAPTION_BAND * 0.5,
-            ),
-        }
-    }
-
-    /// Centre of the cell at `row`, `column`.
-    pub fn cell_at(&self, row: usize, column: usize) -> Vec2 {
-        self.first + Vec2::new(column as f32 * self.step, -(row as f32) * self.step)
-    }
-
-    /// Where the query letter of `row` sits, left of the matrix.
-    pub fn query_label(&self, row: usize) -> Vec2 {
-        let at = self.cell_at(row, 0);
-        Vec2::new(at.x - self.cell.x * 0.5 - 14.0, at.y)
-    }
-
-    /// Where the target letter of `column` sits, above the matrix.
-    pub fn target_label(&self, column: usize) -> Vec2 {
-        let at = self.cell_at(0, column);
-        Vec2::new(at.x, at.y + self.cell.y * 0.5 + 15.0)
-    }
-}
-
-/// What a cell is showing right now.
+/// What one cell is showing at one tick.
+///
+/// Six cases, and they are not a lattice: a dot that survived the filter and a
+/// dot that did not are the same seed two stages apart, while the pair colours
+/// are about agreement rather than length. The figure gets the cases as flags.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Look {
     /// Nothing has landed here.
@@ -169,575 +59,343 @@ enum Look {
     Pair { agree: bool, best: bool },
 }
 
-/// One cell of the matrix.
-#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Cell {
-    /// Query row.
-    pub row: usize,
-    /// Target column.
-    pub column: usize,
-}
+impl Model for DotPlot {
+    type Trace = DotTrace;
+    type Example = Example;
+    plan_is_the_page!(Frame);
 
-/// A text line belonging to the matrix.
-#[derive(Component)]
-pub enum Part {
-    /// The query letter of a row.
-    Query(usize),
-    /// The target letter of a column.
-    Target(usize),
-    /// The line under the matrix.
-    Caption,
-}
+    const SCENE: Scene = Scene::DotPlot;
+    /// This screen's own picture: a matrix, not a table with headers.
+    const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::DotPlot));
 
-/// One example at one seed length.
-pub struct State {
-    trace: helixplay_core::dotplot::DotTrace,
-    example: Example,
-    params: Params,
-    layout: Layout,
-    revision: u64,
-}
+    /// A label is indexed by position, so the list may not change length: every
+    /// tick carries one cell record per cell of the matrix.
+    const POOL: Pool = Pool::Same;
 
-impl State {
-    /// Opens the example and seed length asked for, else the first of both.
-    pub fn new(options: &Options) -> Self {
-        let example = options
-            .example
-            .as_deref()
-            .and_then(|id| EXAMPLES.iter().find(|entry| entry.id == id).copied())
-            .unwrap_or(EXAMPLES[0]);
-        let params = Params::default();
-        Self {
-            trace: example.trace(params),
-            example,
-            params,
-            layout: Layout::default(),
-            revision: 0,
-        }
+    /// One stage is one diagonal being swept: half a second each is a scan.
+    const SPEED: f32 = 2.0;
+
+    /// The dot plot has two specimens of its own.
+    fn examples() -> &'static [Self::Example] {
+        &EXAMPLES
     }
 
-    /// Clamps a tick to the trace.
-    fn clamp(&self, tick: usize) -> usize {
-        tick.min(self.trace.timeline_len() - 1)
+    runs!(|example| example.trace(Params::default()), |trace| trace
+        .timeline_len());
+
+    /// The seed length is a reading, not a sample: a reader who raised it keeps
+    /// it when `E` brings the next pair up.
+    fn retrace(example: &'static Self::Example, previous: &Self::Trace) -> Self::Trace {
+        example.trace(Params { k: previous.k() })
     }
 
-    /// How `(row, column)` should be painted at `tick`.
-    fn look(&self, row: usize, column: usize, tick: usize) -> Look {
-        let trace = &self.trace;
-        let shown = trace.hsps_shown(tick);
-        let mut hit: Option<(bool, bool)> = None;
-        for (index, hsp) in trace.hsps().iter().enumerate().take(shown) {
-            let Some((at, agree)) = trace.hsp_cell(hsp, row) else {
-                continue;
-            };
-            if at != column {
-                continue;
-            }
-            // Pairs can overlap, so the answer has to win the cell outright
-            // rather than lose it to whichever pair was drawn first.
-            let best = trace.is_final(tick) && index == trace.best();
-            if best {
-                hit = Some((agree, true));
-                break;
-            }
-            if hit.is_none() {
-                hit = Some((agree, false));
-            }
-        }
-        if let Some((agree, best)) = hit {
-            return Look::Pair { agree, best };
-        }
-        if row >= trace.rows_shown(tick) || !trace.is_seed(row, column) {
-            return Look::Empty;
-        }
-        if !trace.runs_shown(tick) {
-            return Look::Dot;
-        }
-        let kept = trace.kept().iter().any(|index| {
-            let run = trace.runs()[*index];
-            run.rows(trace.k()).contains(&row) && run.column(row) == column as isize
-        });
-        if kept { Look::Kept } else { Look::Dropped }
-    }
-}
-
-impl Driver for State {
-    fn scene(&self) -> Scene {
-        Scene::DotPlot
+    /// Which of the five steps this tick is in. The script's own words, so the
+    /// file says what each one prints.
+    fn stage(trace: &DotTrace, tick: usize) -> Option<&'static str> {
+        Some(match trace.stage_at(tick) {
+            Stage::Ask => "ask",
+            Stage::Scan(_) => "scan",
+            Stage::Filter => "filter",
+            Stage::Extend(_) => "extend",
+            Stage::Verdict => "verdict",
+        })
     }
 
-    fn speed(&self) -> f32 {
-        // One state is one diagonal being swept: half a second each is a scan.
-        2.0
-    }
+    /// The panel's five rows and the one cell matrix, plus the words the scan
+    /// sentence quotes.
+    fn facts(story: &Story<Self>, tick: usize, lang: Lang, vars: &mut Vars) {
+        let trace = &story.trace;
+        let last = DotPlot::timeline_len(trace).saturating_sub(1);
+        let tick = tick.min(last);
 
-    fn timeline_len(&self) -> usize {
-        self.trace.timeline_len()
-    }
+        let rows = trace.query().len();
+        let cols = trace.target().len();
+        // Rows that can start a seed: the last `k - 1` cannot.
+        let scan_rows = rows.saturating_sub(trace.k()) + 1;
 
-    fn phase(&self, tick: usize) -> Phase {
-        match self.trace.stage_at(self.clamp(tick)) {
-            helixplay_core::dotplot::Stage::Scan(_) => Phase::Scan,
-            _ => Phase::Search,
-        }
-    }
+        scene_figure::num(vars, "rows", rows as f64);
+        scene_figure::num(vars, "cols", cols as f64);
+        scene_figure::num(vars, "cells", trace.cells() as f64);
+        scene_figure::num(vars, "k", trace.k() as f64);
+        scene_figure::num(vars, "seeds", trace.seeds().len() as f64);
+        scene_figure::num(vars, "runs", trace.runs().len() as f64);
+        scene_figure::num(vars, "kept", trace.kept().len() as f64);
+        scene_figure::num(
+            vars,
+            "dropped",
+            (trace.runs().len() - trace.kept().len()) as f64,
+        );
+        scene_figure::num(vars, "pairs", trace.hsps().len() as f64);
+        scene_figure::num(vars, "shown_pairs", trace.hsps_shown(tick) as f64);
+        scene_figure::num(vars, "best_score", f64::from(trace.best_score()));
+        scene_figure::num(vars, "rows_shown", trace.rows_shown(tick) as f64);
+        scene_figure::num(vars, "scan_rows", scan_rows as f64);
+        scene_figure::num(vars, "min_span", MIN_SPAN as f64);
+        scene_figure::num(vars, "final", trace.is_final(tick) as u8 as f64);
 
-    fn stats(&self, tick: usize, lang: Lang) -> Vec<String> {
-        let trace = &self.trace;
-        let tick = self.clamp(tick);
-        let rows = trace.query().len().saturating_sub(trace.k()) + 1;
-        vec![
-            format!(
-                "{} {} × {}",
-                AXES.get(lang),
-                trace.query().len(),
-                trace.target().len()
-            ),
-            format!(
-                "{} k{} · {} {}",
-                SEED.get(lang),
-                trace.k(),
-                SCAN_HITS.get(lang),
-                trace.seeds().len()
-            ),
-            format!(
-                "{} {} · {} {}",
-                trace.runs().len(),
-                FILTER.get(lang),
-                LONG_ENOUGH.get(lang),
-                trace.kept().len()
-            ),
-            format!(
-                "{} {}/{} · {} {}",
-                PAIR.get(lang),
-                trace.hsps_shown(tick),
-                trace.hsps().len(),
-                SCORE.get(lang),
-                trace.best_score()
-            ),
-            format!("{} {}/{}", SCAN_ROW.get(lang), trace.rows_shown(tick), rows),
-        ]
-    }
-
-    fn narration(&self, tick: usize, lang: Lang) -> String {
-        let trace = &self.trace;
-        let tick = self.clamp(tick);
-        match trace.stage_at(tick) {
-            helixplay_core::dotplot::Stage::Ask => format!(
-                "{}\n{} {} {}",
-                OPENING.get(lang),
-                trace.cells(),
-                CELLS.get(lang),
-                FULL.get(lang)
-            ),
-            helixplay_core::dotplot::Stage::Scan(row) => {
-                let hits = trace.seeds_in(row).len();
-                let columns: Vec<String> = trace
-                    .seeds_in(row)
-                    .iter()
-                    .take(5)
-                    .map(|column| (column + 1).to_string())
-                    .collect();
-                let tail = if columns.is_empty() {
-                    String::new()
-                } else {
-                    format!(" · {} {}", COLUMN.get(lang), columns.join(" "))
+        // The matrix: one record per cell, in reading order, each with the six
+        // flags the figure's `pick` chain reads.
+        let mut cells = Vec::with_capacity(rows * cols);
+        for row in 0..rows {
+            for column in 0..cols {
+                let look = look(trace, row, column, tick);
+                let (pair, agree, best) = match look {
+                    Look::Pair { agree, best } => (1, u8::from(agree), u8::from(best)),
+                    _ => (0, 0, 0),
                 };
-                format!(
-                    "{} {} · {} {hits}{tail}",
-                    SCAN_ROW.get(lang),
-                    row + 1,
-                    SCAN_HITS.get(lang)
-                )
+                // The seed flag is the run's, not the look's: a cell a pair
+                // covers is still a seed, so the count says 80 rather than 80
+                // minus the bases under the pairs. A row not swept yet shows
+                // nothing, which is why the tick is asked too.
+                let seeded =
+                    u8::from(row < trace.rows_shown(tick) && trace.is_seed(row, column));
+                let kept = u8::from(look == Look::Kept);
+                let dropped = u8::from(look == Look::Dropped);
+                cells.push(helixsvg::record([
+                    ("row", Var::Num(row as f64)),
+                    ("col", Var::Num(column as f64)),
+                    ("seeded", Var::Num(f64::from(seeded))),
+                    ("kept", Var::Num(f64::from(kept))),
+                    ("dropped", Var::Num(f64::from(dropped))),
+                    ("pair", Var::Num(f64::from(pair))),
+                    ("agree", Var::Num(f64::from(agree))),
+                    ("best", Var::Num(f64::from(best))),
+                ]));
             }
-            helixplay_core::dotplot::Stage::Filter => format!(
-                "{} {} · {} {} · {} {MIN_SPAN}",
-                trace.runs().len(),
-                FILTER.get(lang),
-                DROPPED.get(lang),
-                trace.runs().len() - trace.kept().len(),
-                FLOOR.get(lang)
-            ),
-            helixplay_core::dotplot::Stage::Extend(index) => {
-                match trace.hsps().get(index) {
-                    Some(hsp) => format!(
-                        "{} {} · {} {} · {} {} · {}",
-                        PAIR.get(lang),
-                        trace.hsps_shown(tick),
-                        hsp.len(),
-                        SPLICED.get(lang),
-                        hsp.mismatches,
-                        MISMATCHES.get(lang),
-                        scored(hsp.score(), lang)
-                    ),
-                    None => OPENING.get(lang).to_owned(),
-                }
-            }
-            helixplay_core::dotplot::Stage::Verdict => {
-                match trace.hsps().get(trace.best()) {
-                    Some(hsp) => {
-                        format!("{} · {}", BEST.get(lang), scored(hsp.score(), lang))
-                    }
-                    None => OPENING.get(lang).to_owned(),
-                }
-            }
+        }
+        vars.insert("matrix".to_owned(), Var::Records(cells));
+
+        // The two axes: the specimen's own bases, data rather than words.
+        let query: Vec<helixsvg::Record> = trace
+            .query()
+            .iter()
+            .enumerate()
+            .map(|(row, base)| {
+                helixsvg::record([
+                    ("row", Var::Num(row as f64)),
+                    ("letter", Var::Text(char::from(*base).to_string())),
+                ])
+            })
+            .collect();
+        vars.insert("query_letters".to_owned(), Var::Records(query));
+        let target: Vec<helixsvg::Record> = trace
+            .target()
+            .iter()
+            .enumerate()
+            .map(|(column, base)| {
+                helixsvg::record([
+                    ("col", Var::Num(column as f64)),
+                    ("letter", Var::Text(char::from(*base).to_string())),
+                ])
+            })
+            .collect();
+        vars.insert("target_letters".to_owned(), Var::Records(target));
+
+        // The scan stage quotes the row it just swept and the columns it landed
+        // in; a long row reports the first five (the old screen's number).
+        if let Stage::Scan(row) = trace.stage_at(tick) {
+            scene_figure::num(vars, "row_no", (row + 1) as f64);
+            scene_figure::num(vars, "hits", trace.seeds_in(row).len() as f64);
+            let items: Vec<Var> = trace
+                .seeds_in(row)
+                .iter()
+                .take(5)
+                .map(|column| Var::Num((column + 1) as f64))
+                .collect();
+            let listed = copy::chain_of(DIR, "chain.column", "item", lang, items, vars);
+            scene_figure::text(vars, "columns", &listed);
+        }
+
+        // The extension stage quotes the pair it just built; the verdict quotes
+        // the one that won. Two names for the two lengths, because the numbers
+        // belong to different pairs.
+        if let Stage::Extend(index) = trace.stage_at(tick)
+            && let Some(hsp) = trace.hsps().get(index)
+        {
+            scene_figure::num(vars, "hsp_no", (index + 1) as f64);
+            scene_figure::num(vars, "matches", hsp.matches as f64);
+            scene_figure::num(vars, "hsp_len", hsp.len() as f64);
+            scene_figure::num(vars, "mismatches", hsp.mismatches as f64);
+            scene_figure::num(vars, "hsp_score", f64::from(hsp.score()));
+        }
+        if let Some(hsp) = trace.hsps().get(trace.best()) {
+            scene_figure::num(vars, "best_matches", hsp.matches as f64);
+            scene_figure::num(vars, "best_len", hsp.len() as f64);
         }
     }
 
-    fn example_name(&self, lang: Lang) -> String {
-        match lang {
-            Lang::Zh => self.example.zh.to_owned(),
-            Lang::En => self.example.en.to_owned(),
-        }
-    }
-
-    fn revision(&self) -> u64 {
-        self.revision
-    }
-
-    fn example_count(&self) -> usize {
-        EXAMPLES.len()
-    }
-
-    fn example_index(&self) -> usize {
-        EXAMPLES
-            .iter()
-            .position(|entry| entry.id == self.example.id)
-            .unwrap_or(0)
-    }
-
-    fn next_example(&mut self) {
-        let index = EXAMPLES
-            .iter()
-            .position(|entry| entry.id == self.example.id)
-            .unwrap_or(0);
-        self.set_example(EXAMPLES[(index + 1) % EXAMPLES.len()]);
-    }
-
-    fn knobs(&self, _lang: Lang) -> Vec<Knob> {
-        vec![Knob::new(SEED_LABEL, self.params.k.to_string())]
+    /// One button, and it walks the seed length 1 → 2 → 3 → 1.
+    fn knobs(story: &Story<Self>, lang: Lang) -> Vec<Knob> {
+        let mut one = Vars::new();
+        scene_figure::num(&mut one, "k", story.trace.k() as f64);
+        vec![Knob::new(
+            SEED_LABEL,
+            copy::say(DIR, "knob.seed.value", lang, &one),
+        )]
     }
 
     /// Longer seeds: fewer dots, and only the long diagonals survive.
-    fn turn(&mut self, index: usize) {
+    fn turn(story: &mut Story<Self>, index: usize) {
         if index != 0 {
             return;
         }
-        self.params = self.params.next();
-        self.trace = self.example.trace(self.params);
-        self.revision += 1;
+        let params = Params { k: story.trace.k() }.next();
+        story.trace = story.example().trace(params);
     }
+}
 
-    fn select_example(&mut self, id: &str) -> bool {
-        let Some(example) = EXAMPLES.iter().find(|entry| entry.id == id).copied() else {
-            return false;
+/// How `(row, column)` should be painted at `tick`.
+///
+/// Read off the trace rather than kept as state: the last `hsps_shown` pairs own
+/// their bases, the rows already swept own their seeds, and a seed survives the
+/// filter only if a kept run covers it. Pairs can overlap, so the answer has to
+/// win the cell outright rather than lose it to whichever pair was drawn first.
+fn look(trace: &DotTrace, row: usize, column: usize, tick: usize) -> Look {
+    let shown = trace.hsps_shown(tick);
+    let mut hit: Option<(bool, bool)> = None;
+    for (index, hsp) in trace.hsps().iter().enumerate().take(shown) {
+        let Some((at, agree)) = trace.hsp_cell(hsp, row) else {
+            continue;
         };
-        self.set_example(example);
-        true
-    }
-
-    fn build(&mut self, ctx: &mut BuildCtx) {
-        self.layout = Layout::compute(
-            &Frame::of(ctx.window, PAGE),
-            self.trace.query().len(),
-            self.trace.target().len(),
-        );
-        render(ctx, self.layout, &self.trace);
-        self.revision += 1;
-    }
-
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-}
-
-impl State {
-    /// Switches examples, keeping the seed length.
-    fn set_example(&mut self, example: Example) {
-        if example.id == self.example.id {
-            return;
+        if at != column {
+            continue;
         }
-        self.example = example;
-        self.trace = example.trace(self.params);
-        self.revision += 1;
-    }
-}
-
-/// Stats and narration words kept next to the code that prints them.
-const AXES: Phrase = Phrase::new("轴", "axes");
-const SEED: Phrase = Phrase::new("种子", "seed");
-
-const LONG_ENOUGH: Phrase = Phrase::new("够长", "long enough");
-const FULL: Phrase = Phrase::new("格要全算", "cells to fill");
-const DROPPED: Phrase = Phrase::new("丢", "drop");
-const FLOOR: Phrase = Phrase::new("门槛", "floor");
-const SPLICED: Phrase = Phrase::new("格", "bases");
-const COLUMN: Phrase = Phrase::new("列", "col");
-const KEPT: Phrase = Phrase::new("够长", "kept");
-const MISMATCHES: Phrase = Phrase::new("错配", "mismatches");
-
-/// A score in the order its language writes it: `9 分` but `score 9`.
-fn scored(score: i32, lang: Lang) -> String {
-    match lang {
-        Lang::Zh => format!("{score} {}", SCORE.get(lang)),
-        Lang::En => format!("{} {score}", SCORE.get(lang)),
-    }
-}
-
-/// Font size of the caption line under the matrix.
-const CAPTION_TEXT: f32 = 16.0;
-
-/// The baseline of a letter whose ink is centred on `at`.
-fn letter_line(at: Vec2, size: f32) -> Vec2 {
-    Vec2::new(at.x, textgfx::baseline_of_middle(at.y, Face::Mono, size))
-}
-
-/// Spawns the matrix, its two axes and the caption.
-fn render(
-    ctx: &mut BuildCtx,
-    layout: Layout,
-    trace: &helixplay_core::dotplot::DotTrace,
-) {
-    for row in 0..trace.query().len() {
-        let at = layout.query_label(row);
-        Run::new(
-            &String::from(trace.query()[row] as char),
-            Face::Mono,
-            layout.letter,
-            theme::TEXT_DIM,
-        )
-        .draw(
-            ctx,
-            letter_line(at, layout.letter),
-            Anchor::East,
-            (Part::Query(row), ViewMarker::DotPlot),
-        );
-        for column in 0..trace.target().len() {
-            let at = layout.cell_at(row, column);
-            ctx.commands.spawn((
-                Sprite::from_color(theme::NEUTRAL, layout.cell),
-                Transform::from_xyz(at.x, at.y, 0.0),
-                Cell { row, column },
-                ViewMarker::DotPlot,
-            ));
+        let best = trace.is_final(tick) && index == trace.best();
+        if best {
+            hit = Some((agree, true));
+            break;
+        }
+        if hit.is_none() {
+            hit = Some((agree, false));
         }
     }
-    for column in 0..trace.target().len() {
-        let at = layout.target_label(column);
-        Run::new(
-            &String::from(trace.target()[column] as char),
-            Face::Mono,
-            layout.letter,
-            theme::TEXT_DIM,
-        )
-        .draw(
-            ctx,
-            letter_line(at, layout.letter),
-            Anchor::Center,
-            (Part::Target(column), ViewMarker::DotPlot),
-        );
+    if let Some((agree, best)) = hit {
+        return Look::Pair { agree, best };
     }
-    Run::new("", Face::Ui, CAPTION_TEXT, theme::TEXT_SECONDARY).draw(
-        ctx,
-        layout.caption,
-        Anchor::West,
-        (Part::Caption, ViewMarker::DotPlot),
-    );
+    if row >= trace.rows_shown(tick) || !trace.is_seed(row, column) {
+        return Look::Empty;
+    }
+    if !trace.runs_shown(tick) {
+        return Look::Dot;
+    }
+    let kept = trace.kept().iter().any(|index| {
+        let run = trace.runs()[*index];
+        run.rows(trace.k()).contains(&row) && run.column(row) == column as isize
+    });
+    if kept { Look::Kept } else { Look::Dropped }
 }
 
-/// Repaints the dots, the pair bands and the caption.
-pub fn sync(
-    demo: Res<Demo>,
-    playback: Res<Playback>,
-    loc: Res<crate::loc::Loc>,
-    mut cells: Query<(&Cell, &mut Sprite)>,
-    mut parts: Query<(&Part, &mut Text2d, &mut TextColor, &mut Transform)>,
-    mut frame: Local<Option<(usize, u64, Lang)>>,
-) {
-    let Some(state) = demo.driver::<State>() else {
-        return;
-    };
-    let tick = state.clamp(playback.tick());
-    let key = (tick, state.revision, loc.lang);
-    if *frame == Some(key) {
-        return;
-    }
-    *frame = Some(key);
-
-    for (cell, mut sprite) in &mut cells {
-        sprite.color = paint(state.look(cell.row, cell.column, tick));
-    }
-
-    let caption = caption(state, tick, loc.lang);
-    let layout = state.layout;
-    for (part, mut text, mut color, mut transform) in &mut parts {
-        match part {
-            Part::Query(row) => {
-                let at = layout.query_label(*row);
-                textgfx::place(
-                    &mut transform,
-                    &text.0,
-                    Face::Mono,
-                    letter_line(at, layout.letter),
-                    Anchor::East,
-                    layout.letter,
-                );
-            }
-            Part::Target(column) => {
-                let at = layout.target_label(*column);
-                textgfx::place(
-                    &mut transform,
-                    &text.0,
-                    Face::Mono,
-                    letter_line(at, layout.letter),
-                    Anchor::Center,
-                    layout.letter,
-                );
-            }
-            Part::Caption => {
-                if text.0 != caption {
-                    text.0 = caption.clone();
-                }
-                *color = TextColor(if state.trace.is_final(tick) {
-                    theme::MATCH
-                } else {
-                    theme::TEXT_SECONDARY
-                });
-            }
-        }
-    }
-}
-
-/// Colour of one cell in one look.
-fn paint(look: Look) -> Color {
-    match look {
-        Look::Empty => theme::mix(theme::BG, theme::NEUTRAL, 0.38),
-        Look::Dot => theme::mix(theme::BG, theme::ACCENT, 0.60),
-        Look::Dropped => theme::mix(theme::BG, theme::ACCENT, 0.20),
-        Look::Kept => theme::mix(theme::BG, theme::WARM, 0.55),
-        Look::Pair {
-            agree: true,
-            best: false,
-        } => theme::mix(theme::BG, theme::MATCH, 0.55),
-        Look::Pair {
-            agree: true,
-            best: true,
-        } => theme::mix(theme::BG, theme::MATCH, 0.85),
-        Look::Pair { agree: false, .. } => theme::mix(theme::BG, theme::MISS, 0.62),
-    }
-}
-
-/// The line under the matrix: what the tick just did, in numbers.
-fn caption(state: &State, tick: usize, lang: Lang) -> String {
-    use helixplay_core::dotplot::Stage;
-    let trace = &state.trace;
-    match trace.stage_at(tick) {
-        Stage::Ask => format!("{} {}", trace.cells(), CELLS.get(lang)),
-        Stage::Scan(row) => format!(
-            "{} {} · {} {}",
-            SCAN_ROW.get(lang),
-            row + 1,
-            SCAN_HITS.get(lang),
-            trace.seeds_in(row).len()
-        ),
-        Stage::Filter => format!(
-            "{} {} · {} {}",
-            trace.runs().len(),
-            FILTER.get(lang),
-            KEPT.get(lang),
-            trace.kept().len()
-        ),
-        Stage::Extend(index) => match trace.hsps().get(index) {
-            Some(hsp) => format!(
-                "HSP {} · {}/{} · {}",
-                index + 1,
-                hsp.matches,
-                hsp.len(),
-                scored(hsp.score(), lang)
-            ),
-            None => String::new(),
-        },
-        Stage::Verdict => match trace.hsps().get(trace.best()) {
-            Some(hsp) => format!(
-                "{} · {}/{} · {}",
-                BEST.get(lang),
-                hsp.matches,
-                hsp.len(),
-                scored(hsp.score(), lang)
-            ),
-            None => String::new(),
-        },
-    }
+/// The screen the number in the bar is read off, for a test that wants the run
+/// without building a frame.
+#[cfg(test)]
+fn trace_of(example: &'static Example, k: usize) -> DotTrace {
+    example.trace(Params { k })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn layout() -> Layout {
-        Layout::compute(&Frame::of(Vec2::new(1600.0, 900.0), PAGE), 20, 16)
+    use crate::cli::Options;
+    use crate::figure_check::{number_of, rows_of, word_of};
+    use crate::scene::Driver;
+
+    /// The shell's claims: every tick lands in a stage the file has a line for,
+    /// the drawing compiles, and the pool keeps its length.
+    #[test]
+    fn the_shell_holds() {
+        crate::figure_check::audit::<DotPlot>();
     }
 
-    #[test]
-    fn cells_do_not_overlap_and_read_top_down() {
-        let layout = layout();
-        let mut seen = Vec::new();
-        for row in 0..20 {
-            for column in 0..16 {
-                seen.push(layout.cell_at(row, column));
-            }
-        }
-        assert_eq!(seen.len(), 320);
-        for (index, point) in seen.iter().enumerate() {
-            assert!(!seen[index + 1..].contains(point), "{point:?} twice");
-        }
-        assert!(layout.cell_at(1, 0).y < layout.cell_at(0, 0).y);
-        assert!(layout.cell_at(0, 1).x > layout.cell_at(0, 0).x);
+    fn state() -> State {
+        State::new(&Options::default())
     }
 
+    /// Five rows, all five stages, and every row reads in both languages.
     #[test]
-    fn the_matrix_stays_clear_of_the_panels() {
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
-        let layout = Layout::compute(&frame, 20, 16);
-        let left = layout.cell_at(0, 0).x - layout.cell.x * 0.5;
-        let right = layout.cell_at(0, 15).x + layout.cell.x * 0.5;
-        let top = layout.cell_at(0, 0).y + layout.cell.y * 0.5;
-        let bottom = layout.cell_at(19, 0).y - layout.cell.y * 0.5;
-        assert!(right < 520.0, "matrix runs under the statistics panel");
-        assert!(left > frame.left());
-        assert!(top + AXIS_BAND <= frame.main.max.y + 1.0);
-        assert!(bottom >= frame.main.min.y);
-        assert!(layout.caption.y < bottom);
-    }
-
-    #[test]
-    fn the_axes_sit_outside_the_matrix() {
-        let layout = layout();
-        assert!(layout.query_label(0).x < layout.cell_at(0, 0).x - layout.cell.x * 0.5);
-        assert!(layout.target_label(0).y > layout.cell_at(0, 0).y + layout.cell.y * 0.5);
-    }
-
-    #[test]
-    fn every_tick_says_something_in_both_languages() {
-        let state = State::new(&Options::default());
+    fn five_rows_of_panel_on_every_tick() {
+        let state = state();
         for tick in 0..state.timeline_len() {
-            assert!(!state.narration(tick, Lang::Zh).is_empty(), "{tick}");
-            assert!(!state.narration(tick, Lang::En).is_empty(), "{tick}");
-            assert_eq!(state.stats(tick, Lang::Zh).len(), 5);
+            let zh = state.stats(tick, Lang::Zh);
+            assert_eq!(zh.len(), 5, "tick {tick}: {zh:?}");
+            assert!(zh.iter().all(|row| !row.trim().is_empty()), "tick {tick}");
+            assert!(!state.narration(tick, Lang::Zh).is_empty(), "tick {tick}");
+            assert!(!state.narration(tick, Lang::En).is_empty(), "tick {tick}");
         }
     }
 
+    /// The stages are the core's five, in the core's order: the question, one
+    /// row per sweep, the filter, one extension per pair, the verdict.
     #[test]
-    fn the_opening_asks_and_the_last_tick_answers() {
-        let state = State::new(&Options::default());
-        assert!(state.narration(0, Lang::Zh).contains('？'));
-        assert!(state.narration(0, Lang::En).contains('?'));
-        assert!(state.trace.is_final(state.timeline_len() - 1));
+    fn the_timeline_walks_ask_scan_filter_extend_verdict() {
+        let state = state();
+        let trace = &state.trace;
+        let rows = trace.query().len() - trace.k() + 1;
+        assert_eq!(DotPlot::timeline_len(trace), rows + trace.hsps().len() + 3);
+        assert_eq!(DotPlot::stage(trace, 0), Some("ask"));
+        assert_eq!(DotPlot::stage(trace, 1), Some("scan"));
+        assert_eq!(DotPlot::stage(trace, rows), Some("scan"));
+        assert_eq!(DotPlot::stage(trace, rows + 1), Some("filter"));
+        assert_eq!(DotPlot::stage(trace, rows + 2), Some("extend"));
+        assert_eq!(
+            DotPlot::stage(trace, DotPlot::timeline_len(trace) - 1),
+            Some("verdict")
+        );
+        // The empty stretches between pairs are stages too, in order.
+        let stages: Vec<&str> = (0..DotPlot::timeline_len(trace))
+            .map(|tick| DotPlot::stage(trace, tick).unwrap())
+            .collect();
+        assert_eq!(stages.first(), Some(&"ask"));
+        assert_eq!(stages.last(), Some(&"verdict"));
     }
 
+    /// The matrix is one record per cell at every tick, and the seeds it marks
+    /// are exactly the run's seeds.
     #[test]
-    fn m_walks_the_seed_length_and_keeps_the_answer() {
-        let mut state = State::new(&Options::default());
+    fn the_matrix_carries_every_cell_and_its_seeds() {
+        let state = state();
+        let trace = &state.trace;
+        let vars = DotPlot::bag(&state, state.timeline_len() - 1, Lang::Zh);
+        let cells = rows_of(&vars, "matrix");
+        assert_eq!(
+            cells.len(),
+            trace.query().len() * trace.target().len(),
+            "one record per cell"
+        );
+        // Seeds are visible from the tick their row was swept, so the verdict
+        // shows all of them.
+        let seeded = cells
+            .iter()
+            .filter(|cell| number_of(cell, "seeded") > 0.0)
+            .count();
+        assert_eq!(seeded, trace.seeds().len());
+        assert_eq!(number_of(&vars, "seeds"), trace.seeds().len() as f64);
+    }
+
+    /// The two axes are the specimen's own strings, in order.
+    #[test]
+    fn the_axes_are_the_two_sequences() {
+        let state = state();
+        let vars = DotPlot::bag(&state, 0, Lang::Zh);
+        let query = rows_of(&vars, "query_letters");
+        let target = rows_of(&vars, "target_letters");
+        assert_eq!(query.len(), state.trace.query().len());
+        assert_eq!(target.len(), state.trace.target().len());
+        let letters: String = query.iter().map(|row| word_of(row, "letter")).collect();
+        let expected: String = state
+            .trace
+            .query()
+            .iter()
+            .map(|base| char::from(*base))
+            .collect();
+        assert_eq!(letters, expected);
+    }
+
+    /// The seed button walks 1 → 2 → 3 → 1, and the answer does not move: a
+    /// longer seed searches less and finds the same stretch.
+    #[test]
+    fn the_seed_button_walks_three_lengths() {
+        let mut state = state();
         assert_eq!(state.trace.k(), 1);
         assert_eq!(state.trace.seeds().len(), 80);
         state.turn(0);
@@ -745,50 +403,98 @@ mod tests {
         assert_eq!(state.trace.best_score(), 9);
         state.turn(0);
         assert_eq!(state.trace.k(), 3);
+        // The number in the bar is the trace's, and the panel agrees with it.
+        assert_eq!(state.knobs(Lang::Zh)[0].value, "3");
+        assert!(state.stats(0, Lang::Zh)[1].contains("k3"));
         state.turn(0);
         assert_eq!(state.trace.k(), 1);
-        assert!(state.timeline_len() > 1);
     }
 
+    /// One reading, two specimens: the seed length is not part of the pair, so
+    /// it survives `E` — and the next specimen is read at that length.
     #[test]
-    fn both_examples_are_selectable() {
-        let mut state = State::new(&Options::default());
-        assert_eq!(state.example.id, "seed-hsp");
+    fn the_reading_survives_the_next_specimen() {
+        let mut state = state();
+        state.turn(0);
+        state.turn(0);
+        assert_eq!(state.trace.k(), 3);
+        state.next_example();
+        assert_eq!(state.example().id, "seed-repeat");
+        assert_eq!(state.trace.k(), 3);
+        assert_eq!(state.trace.query().len(), 18);
+        assert_eq!(state.knobs(Lang::Zh)[0].value, "3");
+    }
+
+    /// A scan tick says which row and which columns; the caption under the
+    /// matrix is the file's own line for that stage.
+    #[test]
+    fn the_scan_names_the_row_and_the_columns_it_hit() {
+        let state = state();
+        let trace = &state.trace;
+        let row = (0..trace.query().len() - trace.k() + 1)
+            .find(|row| !trace.seeds_in(*row).is_empty())
+            .expect("the first specimen has a seeded row");
+        let tick = row + 1;
+        let line = state.narration(tick, Lang::Zh);
+        assert!(line.contains(&format!("行 {}", row + 1)), "{line}");
+        assert!(
+            line.contains(&format!("点 {}", trace.seeds_in(row).len())),
+            "{line}"
+        );
+        assert!(line.contains("列"), "{line}");
+        // The caption is a hole-filled line of the same file: the figure reads
+        // `$says[$stage]:cap`, and the stage is the scene's judgement.
+        let cap = crate::copy::lookup(DIR, "cap.scan", Lang::Zh)
+            .expect("cap.scan in the file");
+        assert!(
+            cap.contains("{row_no:0}") && cap.contains("{hits:0}"),
+            "{cap}"
+        );
+        assert!(crate::copy::lookup(DIR, "cap.verdict", Lang::Zh).is_some());
+    }
+
+    /// The verdict's line is the one that stays lit: the best pair's cell.
+    #[test]
+    fn the_best_pair_is_the_one_that_stays_lit() {
+        let state = state();
+        let trace = &state.trace;
+        let last = state.timeline_len() - 1;
+        let best = &trace.hsps()[trace.best()];
+        let (column, agree) = trace.hsp_cell(best, best.from).unwrap();
+        assert_eq!(
+            look(trace, best.from, column, last),
+            Look::Pair { agree, best: true }
+        );
+        let line = state.narration(last, Lang::Zh);
+        assert!(line.contains(&format!("{} 分", best.score())), "{line}");
+        // The two counts are in the caption under the matrix, not in the
+        // sentence: one place per fact.
+        let cap =
+            crate::copy::lookup(DIR, "cap.verdict", Lang::Zh).expect("cap.verdict");
+        assert!(cap.contains("{best_matches:0}/{best_len:0}"), "{cap}");
+    }
+
+    /// Both specimens answer to `--example`, and a stranger is refused.
+    #[test]
+    fn both_specimens_are_selectable() {
+        let mut state = state();
+        assert_eq!(state.example().id, "seed-hsp");
         assert!(state.select_example("seed-repeat"));
         assert_eq!(state.trace.hsps().len(), 4);
         assert!(!state.select_example("nope"));
         state.next_example();
-        assert_eq!(state.example.id, "seed-hsp");
+        assert_eq!(state.example().id, "seed-hsp");
     }
 
+    /// The seed length reaches the run, not just the button: the trace for one
+    /// specimen at two lengths differs in how many seeds it found.
     #[test]
-    fn a_cell_only_shows_a_dot_after_its_row_is_scanned() {
-        let state = State::new(&Options::default());
-        let tick = 1;
-        for row in 0..state.trace.query().len() {
-            for column in 0..state.trace.target().len() {
-                if !state.trace.is_seed(row, column) {
-                    continue;
-                }
-                let look = state.look(row, column, tick);
-                if row < state.trace.rows_shown(tick) {
-                    assert_eq!(look, Look::Dot, "row {row} col {column}");
-                } else {
-                    assert_eq!(look, Look::Empty, "row {row} col {column}");
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn the_best_pair_is_the_one_that_stays_lit() {
-        let state = State::new(&Options::default());
-        let last = state.timeline_len() - 1;
-        let best = &state.trace.hsps()[state.trace.best()];
-        let (column, agree) = state.trace.hsp_cell(best, best.from).unwrap();
-        assert_eq!(
-            state.look(best.from, column, last),
-            Look::Pair { agree, best: true }
-        );
+    fn a_longer_seed_finds_fewer_seeds() {
+        let example = &EXAMPLES[0];
+        let one = trace_of(example, 1);
+        let three = trace_of(example, 3);
+        assert!(three.seeds().len() < one.seeds().len());
+        assert_eq!(three.best_score(), one.best_score());
+        assert_eq!(MIN_SPAN, 4);
     }
 }

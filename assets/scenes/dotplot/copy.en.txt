@@ -1,0 +1,72 @@
+# Dot matrix and seeds — scene copy (English)
+#
+# One key per line: `key: text`; `#` starts a comment, blank lines are ignored.
+# `handout.N` is a paragraph of the handout card, shown in numeric order. Keys
+# must match copy.zh.txt one for one (`cargo test` compares them).
+# After editing, run `py -3 tools/make_font_subset.py`: the embedded font is
+# subset from these files.
+#
+# Every word on this screen is in this table. The only text in the figure is the
+# bases on the two axes (data, not copy) and the line under the matrix, which
+# reads `cap.<stage>`; the rest is narration and the panel.
+#
+# Five stages: the question, one row of seeds at a time, the length filter, one
+# pair extended at a time, and the verdict. The scan stage quotes the columns a
+# row landed in, so its sentence has a hole; a long row reports the first five,
+# joined by `chain.column.*`.
+
+name: Dot matrix and seeds
+subtitle: Seed and extend · diagonals first
+tagline: Two sequences as axes: the dots that line up are worth aligning
+
+# Dial: seed length. A shorter seed dots more; a longer one searches faster and
+# misses more.
+knob.seed: seed
+knob.seed.value: {k:0}
+
+# ---- the five stages ------------------------------------------------------
+
+say.ask: cap=cap.ask | nar=nar.ask | stat=stat.panel
+say.scan: cap=cap.scan | nar=nar.scan | stat=stat.panel
+say.filter: cap=cap.filter | nar=nar.filter | stat=stat.panel
+say.extend: cap=cap.extend | nar=nar.extend | stat=stat.panel
+say.verdict: cap=cap.verdict | nar=nar.verdict | stat=stat.panel
+
+# Scanning a row is the sweep; the other four stages are the search.
+stage.phase: ask=search | scan=scan | filter=search | extend=search | verdict=search
+
+nar.ask: a {rows:0} by {cols:0} table can be filled; a library of billions of bases cannot. Put the two sequences on the axes and dot each exact match, so how is a real search done?
+nar.scan: row {row_no:0} · dots {hits:0}{columns}
+nar.filter: {runs:0} runs · drop {dropped:0} · floor {min_span:0}
+nar.extend: pair {shown_pairs:0} · {hsp_len:0} bases · {mismatches:0} mismatches · score {hsp_score:0}
+nar.verdict: the best stretch · score {best_score:0}
+
+# The line under the matrix: the same news, compact, in another ink on the
+# verdict.
+cap.ask: {cells:0} cells
+cap.scan: row {row_no:0} · dots {hits:0}
+cap.filter: {runs:0} runs · kept {kept:0}
+cap.extend: HSP {hsp_no:0} · {matches:0}/{hsp_len:0} · score {hsp_score:0}
+cap.verdict: the best stretch · {best_matches:0}/{best_len:0} · score {best_score:0}
+
+# The columns one row landed in: the word once, then the numbers.
+chain.column.first:  · col {item:0}
+chain.column.next:  {item:0}
+
+# ---- panel: five rows, one list for all five stages ------------------------
+
+stat.axes: axes {rows:0} × {cols:0}
+stat.seed: seed k{k:0} · dots {seeds:0}
+stat.runs: {runs:0} runs · long enough {kept:0}
+stat.pairs: pair {shown_pairs:0}/{pairs:0} · score {best_score:0}
+stat.scan: row {rows_shown:0}/{scan_rows:0}
+stat.panel: stat.axes | stat.seed | stat.runs | stat.pairs | stat.scan
+
+# Specimen names (the line under the title), keyed by the `--example` id.
+example.seed-hsp: One similar stretch
+example.seed-repeat: The target repeats itself
+
+handout.1: The full table has 320 cells, a library has billions of bases, and no one aligns every pair. Put the two sequences on the axes and dot each matching short word: the diagonals that form are where the similarity is.
+handout.2: The direct version keeps only exactly matching runs, so one wrong letter breaks a diagonal into pieces. Pieces long enough survive, are extended outwards allowing a few mismatches, and several pieces rejoin into one segment.
+handout.3: How long can a seed be? With k mismatches allowed, cut a window of length n into k+1 pieces; k mismatches spoil at most k of them, so one is exact: l <= n/(k+1).
+handout.4: Raising the seed from one letter to three cuts the dots from eighty to a dozen and leaves the answer alone. BLAST uses eleven by default; one is used here so that dots are visible. Long seeds search faster and miss shorter similarities.

@@ -1,0 +1,66 @@
+# 点阵与种子 —— 场景文案（中文）
+#
+# 一行一个键：`键: 文本`；`#` 开头是注释，空行忽略。`handout.N` 是讲义的段落，
+# 按编号顺序显示。键必须与 copy.en.txt 一一对应（`cargo test` 会比对）。
+# 改完文案跑一次 `py -3 tools/make_font_subset.py`：内嵌字体是从这里取字的。
+#
+# 这一屏的每一句都在这张表里。图里的字只有两类：两条轴上的碱基（数据，不是文案）
+# 与格下那条短句（按阶段读 `cap.<阶段>`）；其余全是旁白与面板。
+#
+# 五拍：开场问、逐行扫种子、按长度筛段、逐个延伸成对、末拍给结论。扫行那一拍要引用
+# 这一行落在哪几列，所以是带洞的句子，洞由场景填（`copy::say`）；列一多就只报前五个，
+# 由 `chain.column.*` 拼出来。
+
+name: 点阵与种子
+subtitle: 种子延伸 · 对角线即相似段
+tagline: 两条序列当坐标轴，点连成线的地方才值得比
+
+# 旋钮：种子长度。k 越小点越多，越长越快也越容易漏。
+knob.seed: 种子
+knob.seed.value: {k:0}
+
+# ---- 五拍 ---------------------------------------------------------------
+
+say.ask: cap=cap.ask | nar=nar.ask | stat=stat.panel
+say.scan: cap=cap.scan | nar=nar.scan | stat=stat.panel
+say.filter: cap=cap.filter | nar=nar.filter | stat=stat.panel
+say.extend: cap=cap.extend | nar=nar.extend | stat=stat.panel
+say.verdict: cap=cap.verdict | nar=nar.verdict | stat=stat.panel
+
+# 扫行是"扫"，其余四拍都是"找"（旧屏的两种相位）。
+stage.phase: ask=search | scan=scan | filter=search | extend=search | verdict=search
+
+nar.ask: 一条 {rows:0} × {cols:0} 的表可以排满，几十亿条怎么排？把两条序列当轴，一致处打点
+nar.scan: 行 {row_no:0} · 点 {hits:0}{columns}
+nar.filter: {runs:0} 段 · 丢 {dropped:0} · 门槛 {min_span:0}
+nar.extend: 成对 {shown_pairs:0} · {hsp_len:0} 格 · {mismatches:0} 错配 · {hsp_score:0} 分
+nar.verdict: 最好的一段 · {best_score:0} 分
+
+# 格下那条短句：与旁白说同一件事的紧凑版，末拍换一种墨。
+cap.ask: {cells:0} 格
+cap.scan: 行 {row_no:0} · 点 {hits:0}
+cap.filter: {runs:0} 段 · 够长 {kept:0}
+cap.extend: HSP {hsp_no:0} · {matches:0}/{hsp_len:0} · {hsp_score:0} 分
+cap.verdict: 最好的一段 · {best_matches:0}/{best_len:0} · {best_score:0} 分
+
+# 一行落在哪几列：只报前五个，词印一次，数挨着排。
+chain.column.first:  · 列 {item:0}
+chain.column.next:  {item:0}
+
+# ---- 面板：五行，五拍同一张清单（只有数在变） ---------------------------
+
+stat.axes: 轴 {rows:0} × {cols:0}
+stat.seed: 种子 k{k:0} · 点 {seeds:0}
+stat.runs: {runs:0} 段 · 够长 {kept:0}
+stat.pairs: 成对 {shown_pairs:0}/{pairs:0} · 分 {best_score:0}
+stat.scan: 行 {rows_shown:0}/{scan_rows:0}
+stat.panel: stat.axes | stat.seed | stat.runs | stat.pairs | stat.scan
+
+# 标本的名字（标题下面那一行），按 `--example` 的 id 取。
+example.seed-hsp: 一段像，两头不像
+example.seed-repeat: 目标里有两份同一段
+
+handout.1: 全表 320 格，而库中有数十亿碱基，不可能把每条序列都排满。把两条序列作为两个坐标轴，短串相同处打点；点连成的对角线才是相似的区域。
+handout.2: 最直接的做法只认完全一致的长串，错一个字母即中断，一条对角线因此断成数截。每截足够长才保留，再向两侧延伸并允许少量错配，数截即可接回一段。
+handout.3: 种子可以有多长？允许 k 个错配时，把长 n 的串切成 k+1 段，k 个错配最多破坏 k 段，故至少一段完全正确：l <= n/(k+1)。
+handout.4: 把种子长度由 1 增到 3，点数由八十降到十几个，结论不变。BLAST 默认 11 个字母；这里用 1 才看得见点。长种子减少查找次数，也漏掉较短的相似段。

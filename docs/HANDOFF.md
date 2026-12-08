@@ -2,15 +2,15 @@
 
 五十一屏、十类、每屏一张讲义卡；`fmt` / `clippy -D warnings` / `cargo test --workspace` 全绿。
 三条轴各在各的位置：**讲义走完**（`REFERENCE.md` §2.15）；**版式走完**（五十一屏各在 `META` 里
-声明一种 `Template`，场景只拿槽位，`LAYOUT.md` §2）；**场景资产 23 / 51**。
+声明一种 `Template`，场景只拿槽位，`LAYOUT.md` §2）；**场景资产 24 / 51**。
 
-**已进资产的二十三屏**：`align` `blosum` `change` `codon` `digest` `dnds` `dp` `edit` `evalue`
-`fdr` `frames` `fst` `hwe` `lambda` `ld` `linkage` `magic` `microbe` `msa` `net` `phred`
-`profile` `spectrum`。它们各有 `assets/scenes/<名>/`（`figure.hxs` + `copy.{zh,en}.txt`；`microbe` 借
+**已进资产的二十四屏**：`align` `blosum` `change` `codon` `digest` `dnds` `dotplot` `dp` `edit`
+`evalue` `fdr` `frames` `fst` `hwe` `lambda` `ld` `linkage` `magic` `microbe` `msa` `net`
+`phred` `profile` `spectrum`。它们各有 `assets/scenes/<名>/`（`figure.hxs` + `copy.{zh,en}.txt`；`microbe` 借
 `spectrum` 的图与文案，`spectrum` 与 `microbe` 共用一个引擎、各一个 `impl Model`；`dp` 与
 `align` 借 `edit` 的图，各写自己的文案与袋子——三个屏一台表，见 `scene_grid.rs`）。
-二十三屏全是 `Model` + 胶片，`paint` 一行不写，屏自己的状态就是它的那一跑（`Params` +
-`trace`，旋钮一动重建）。`--scene` 的拼法在 `assets/scenes/aliases.txt`，这二十三屏的 `.rs`
+二十四屏全是 `Model` + 胶片，`paint` 一行不写，屏自己的状态就是它的那一跑（`Params` +
+`trace`，旋钮一动重建）。`--scene` 的拼法在 `assets/scenes/aliases.txt`，这二十四屏的 `.rs`
 里没有散文。
 
 **已封的五条口**（要改先读括号里的节）：
@@ -25,7 +25,7 @@
   （§200、§202、§205）。
 - **一数一名**；"还没有这个数"是一张少一行的表，不是空串（§159、§210）。
 
-**没动的**：其余二十八屏仍是 `Driver` 那一代（`draw` + `sync` + 枚举），没有 `Model`、没有资产
+**没动的**：其余二十七屏仍是 `Driver` 那一代（`draw` + `sync` + 枚举），没有 `Model`、没有资产
 目录。用户暂不开新屏，也不让顺手动它们。
 
 **离屏运行一律静默**：`--screenshot` / `--stills` 隐藏窗口、不抢焦点，判据收在
@@ -40,15 +40,16 @@
 
 1. **把剩下的屏从 `Driver` 迁到 `Model` + 胶片**（主线）。**排法按"同族里已有样板"，不按文件
    行数**：行数最大的 `sketch` / `dispersion` / `taxonomy` 恰好没有可抄的样板，一动手就要现造
-   一套；便宜的是已经有一屏铺好路的那一类。三张表格屏（`edit` → `dp` → `align`）与"几行字母
-   排成一块"的那一族（`profile` → `msa`）都已经走完，剩下的 `splice` 借 `AlignLayout` 的几何，
-   但跳步与 cDNA 条各有画法，等于再开一张图。一次只迁一屏，步骤见 §2 第 6 条。
+   一套；便宜的是已经有一屏铺好路的那一类。三张表格屏（`edit` → `dp` → `align`）、"几行字母
+   排成一块"的那一族（`profile` → `msa`）与"两条序列当轴、一格一个记号"的那一屏（`dotplot`）
+   都已经走完，剩下的 `splice` 借 `AlignLayout` 的几何，但跳步与 cDNA 条各有画法，等于再开
+   一张图。一次只迁一屏，步骤见 §2 第 6 条。
 2. **编一次网页包交出去**：`tools/build_wasm.ps1 -Release`，只在用户说"编网页"或这一批要
    交付时跑；`dist-web/` 落后几屏是常态。
 3. **继续补 DSL**：下一个对象是"袋子自建"的屏。`evalue` 已并成 `Model::vars` 一条；
    同类还有 `wave` 的 `numbers(state, …)`，迁它时一起并掉。
 
-**明确的空白**：二十八屏的文案、图、拼法都还没搬。同族成对的已经搬空（表格三屏、
+**明确的空白**：二十七屏的文案、图、拼法都还没搬。同族成对的已经搬空（表格三屏、
 `spectrum`/`microbe`、`profile`/`msa`），下一批要么挑一对**共用一个核心类型**的屏（`tree`/`nj`、
 `bwt`/`automaton` 这种：一张图两条读法），要么先接受第一屏要现造样板。网页包与 `docs/img`
 都不每轮更新。

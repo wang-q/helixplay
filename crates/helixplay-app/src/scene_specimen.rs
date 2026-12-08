@@ -30,8 +30,8 @@
 //! the scenes appear in the gallery.
 
 use helixplay_core::{
-    align, blosum, change, codon, digest, dnds, evalue, fdr, frames, fst, hwe, lambda,
-    ld, linkage, msa, net, phred, profile, spectrum,
+    align, blosum, change, codon, digest, dnds, dotplot, evalue, fdr, frames, fst, hwe,
+    lambda, ld, linkage, msa, net, phred, profile, spectrum,
 };
 
 use crate::copy;
@@ -248,6 +248,10 @@ named_by_the_copy!(&'static phred::Example, phred::EXAMPLES, "phred");
 // A multiple alignment's specimens are sets of sequences, and what one is called
 // under the title is a short label of its own — like `frames`' specimens.
 named_by_the_data!(msa::MsaExample, msa::EXAMPLES);
+
+// A specimen here is two sequences and nothing else; what it is called under
+// the title is prose, and it moved to this screen's own file.
+named_by_the_copy!(dotplot::Example, &dotplot::EXAMPLES, "dotplot");
 
 /// The codon wheel's specimens are its sixty-four triplets.
 ///

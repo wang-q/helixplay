@@ -1,0 +1,61 @@
+// 点阵与种子：两条序列当轴，一格一个记号，格下一条说这一拍在做什么。
+//
+// 场景交上来的只有这一拍的事实：每一格是六种记号里的哪一种、两条轴上各是哪个字母、
+// 这一拍属于哪个阶段。版面全在这里算：格距（页高按行数分、页宽按列数分，取小的那个）、
+// 两条轴占掉的空、格下那条基线，以及"这一拍是不是最后一拍"（末拍的短句换一种墨）。
+//
+// 一格的墨按记号挑：还没走到、点、够长的段、被丢掉的段、成对（同或不同、最好的一段）。
+// 六种情形是四次 `pick`，没有条件语句。
+
+// ═══ 尺寸：旧屏 `Layout::compute` 的三个空。
+let axis_band = 30;          // 格子上方留给目标序列那一行字母
+let gutter = 60;             // 格子左侧留给查询序列那一列字母
+let caption_band = 48;       // 格下那条短句的地板
+let gap = 3;                 // 两格之间的空，一个点才读得出是点
+
+// ═══ 版面：格距取"高够用"与"宽够用"里小的那个，旧屏夹在 9 到 32 之间。
+let block_rows = $( max( $rows, 1 ) );
+let block_cols = $( max( $cols, 1 ) );
+let avail_h = $( max( $page_top - $page_bottom - $axis_band - $caption_band, 60 ) );
+let avail_w = $( max( $page_right - $page_left - $gutter, 60 ) );
+let step = $( clamp( min( $avail_h / $block_rows, $avail_w / $block_cols ), 9, 32 ) );
+let side = $( $step - $gap );
+let block_w = $( $block_cols * $step - $gap );
+let block_h = $( $block_rows * $step - $gap );
+let first_x = $( ( $page_left + $page_right ) / 2 - $block_w / 2 + $side / 2 );
+let first_y = $( $page_bottom + $caption_band + $block_h - $side / 2 );
+let half = $( $side / 2 );
+let letter = $( clamp( $side * 0.62, 9, 20 ) );
+let caption_size = 16;
+
+// ═══ 格子：一格一块底。六种记号各一支墨，深的浅的都是 `mix` 的第二个数。
+let cell_x = $( $first_x + $matrix:col * $step ) for $matrix;
+let cell_y = $( $first_y - $matrix:row * $step ) for $matrix;
+rect ($( $cell_x - $half ), $( $cell_y - $half ))
+     ($( $cell_x + $half ), $( $cell_y + $half ))
+     fill=pick( $matrix:pair > 0,
+                pick( $matrix:agree > 0,
+                      pick( $matrix:best > 0, mix( bg, match, 0.85 ), mix( bg, match, 0.55 ) ),
+                      mix( bg, miss, 0.62 ) ),
+                pick( $matrix:seeded > 0,
+                      pick( $matrix:kept > 0, mix( bg, warm, 0.55 ),
+                            pick( $matrix:dropped > 0, mix( bg, accent, 0.20 ),
+                                  mix( bg, accent, 0.60 ) ) ),
+                      mix( bg, neutral, 0.38 ) ) );
+
+// ═══ 两条轴：查询序列竖在左，目标序列横在上，墨都是一档暗。
+let query_x = $( $first_x - $half - 14 ) for $query_letters;
+let query_y = $( $first_y - $query_letters:row * $step ) for $query_letters;
+text ($query_x, $query_y) $query_letters:letter anchor=e valign=middle size=$letter mono color=text_dim;
+
+let target_x = $( $first_x + $target_letters:col * $step ) for $target_letters;
+let target_y = $( $first_y + $half + 15 ) for $target_letters;
+text ($target_x, $target_y) $target_letters:letter anchor=c valign=middle size=$letter mono color=text_dim;
+
+// ═══ 格下那条：这一拍做了什么。末拍换成"最好的一段"的墨（旧屏最后一拍是 `MATCH`）。
+// 句子按阶段名自己取——`$says[$stage]:cap`，行有几条、每条说什么，是文案文件的。
+// 基线落在带子中间（旧屏 `Run::draw` 收的就是基线，不是中线）：这一条比别的低 6 点。
+let cap_x = $( $first_x - $half );
+let cap_y = $( $page_bottom + $caption_band / 2 );
+text ($cap_x, $cap_y) $says[$stage]:cap anchor=w size=$caption_size
+     color=pick( $final > 0, match, text_secondary );

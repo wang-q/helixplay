@@ -16,8 +16,9 @@ codon: genetic-code | code
 digest: partial | mapping | restriction
 dp: dynamic | dynamic-programming
 dnds: dn-ds | kaks | ka-ks | omega | selection | nei
+dotplot: dot | seed | seeds | blast
 edit: edit-distance | levenshtein
-evalue: e-value | significance | blast | karlin
+evalue: e-value | significance | karlin
 fdr: bh | benjamini | false-discovery | multiplicity | pvalue | p-values
 frames: frame | orf | reading
 fst: gst | differentiation | population
@@ -36,3 +37,6 @@ spectrum: hist | histogram | genomescope | coverage | depth
 # `karlin` 只归 `evalue`。两屏都想要这个词（Karlin–Altschul 的 E 值与 λ 是一篇
 # 文章里的两个数），而 `--scene karlin` 一直落在 `evalue` 上——`META` 里它在前。
 # 搬进表里的时候按既有的答案写，不顺手改一个谁在用的拼法。
+#
+# `blast` 反过来了：两张表都写过它，而 `--scene blast` 一直落在 `dotplot` 上
+# （`META` 里 `dotplot` 在 `evalue` 前，先问先答）。这一行按那个答案写。
