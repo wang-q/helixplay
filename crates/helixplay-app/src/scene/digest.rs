@@ -31,13 +31,7 @@ const PAGE: Template = Template::FigureCaption;
 const DIR: &str = "digest";
 
 /// What the gallery and the subtitle call this scene.
-pub static META: Meta = Meta::of(
-    DIR,
-    Scene::Digest,
-    Category::Mapping,
-    PAGE,
-    &["digest", "partial", "mapping", "restriction"],
-);
+pub static META: Meta = Meta::of(DIR, Scene::Digest, Category::Mapping, PAGE);
 
 /// What this screen offers and how it says it.
 ///

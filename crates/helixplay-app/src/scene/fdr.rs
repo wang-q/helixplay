@@ -49,21 +49,7 @@ const LOG_MIN: f64 = -4.0;
 const LOG_MAX: f64 = 0.0;
 
 /// What the gallery and the subtitle call this scene.
-pub static META: Meta = Meta::of(
-    DIR,
-    Scene::Fdr,
-    Category::Probability,
-    PAGE,
-    &[
-        "fdr",
-        "bh",
-        "benjamini",
-        "false-discovery",
-        "multiplicity",
-        "pvalue",
-        "p-values",
-    ],
-);
+pub static META: Meta = Meta::of(DIR, Scene::Fdr, Category::Probability, PAGE);
 
 /// What this screen offers and how it says it.
 ///
@@ -200,8 +186,9 @@ fn fill(story: &Story<Fdr>, tick: usize, lang: Lang, vars: &mut Vars) {
     vars.insert("risers".to_owned(), Var::Records(risers));
 
     // The two bands: the block over the rows the list keeps, and the band over
-    // the rank being tried. Which of them is drawn is a judgement, so it is an
-    // opacity here: zero is "not on this tick" (see `$kept` in the figure).
+    // the rank being tried. Whether the band is on this tick at all is a
+    // judgement, so it travels as a flag; how faint it is drawn from there is
+    // the figure's (`$walk`, `LESSONS.md` §213).
     scene_figure::num(
         vars,
         "cursor",
@@ -211,11 +198,7 @@ fn fill(story: &Story<Fdr>, tick: usize, lang: Lang, vars: &mut Vars) {
             0.0
         },
     );
-    scene_figure::num(
-        vars,
-        "cursor_alpha",
-        if stage == Stage::Walk { 0.9 } else { 0.0 },
-    );
+    vars.insert("walk".to_owned(), scene_figure::flag(stage == Stage::Walk));
 
     // The closing line: the accounting's verdict, and only then.
     let case = if example.real() == 0 { "none" } else { "some" };

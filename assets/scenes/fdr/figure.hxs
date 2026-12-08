@@ -69,13 +69,14 @@ let decade_no = $( $log_min + $i ) for 4;
 
 // ═══ 背后两块：收下的那一批、正在试的那一行。
 // 名单为空时高是零、不透明度是 0，"不画"就是这样写的。收下的这一块有没
-// 有可收的，是一个比较：`0.07 * ( $kept > 0 )` 就是"有才给底色"（§182）。
+// 有可收的、正在试的这一块在不在这一拍，都是判据交给图乘一个量
+// （`0.07 * ( $kept > 0 )` 与 `0.9 * $walk`，§182、§213）。
 rect ($( $band_x - $band_w / 2 ), $( $kept_y - $kept_h / 2 ))
      ($( $band_x + $band_w / 2 ), $( $kept_y + $kept_h / 2 ))
      fill=accent opacity=$( 0.07 * ( $kept > 0 ) );
 rect ($( $band_x - $band_w / 2 ), $( $cursor_y - $row_gap / 2 ))
      ($( $band_x + $band_w / 2 ), $( $cursor_y + $row_gap / 2 ))
-     fill=neutral opacity=$cursor_alpha;
+     fill=neutral opacity=$( 0.9 * $walk );
 
 // ═══ 两条现成门槛：横轴上那个数，竖着穿过每一行。
 // 左竖线是 0.05 除以检验数，右竖线是 0.05；它们的名字写在上面的门槛行。

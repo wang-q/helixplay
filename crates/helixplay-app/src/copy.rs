@@ -137,6 +137,22 @@
 //! stays in Rust is the one judgement the file cannot make: which stage this
 //! tick is — and a stage may name the case the data fell in (`phred`: `ask`,
 //! `miss`, `turn`, `call`, `close.vote`) rather than a step of the walk.
+//!
+//! # Names
+//!
+//! The one file in `assets/scenes/` that is not inside a directory: the
+//! `--scene` spellings of every screen whose words are files, one line each,
+//! `<dir>: word | word`. The directory's own name is implicit, and it is the
+//! word a still's file name is built from ([`Meta::slug`](crate::scene::Meta)) —
+//! so a screen that has moved here is named entirely by its directory, and a
+//! screen still in Rust keeps `Meta.aliases` next to its own `Meta`.
+//!
+//! ```text
+//! change: coins | coin-change
+//! ```
+//!
+//! One spelling, one screen: two rows claiming the same word would make
+//! `--scene` a choice, so the test reads the whole table at once.
 
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
@@ -685,6 +701,66 @@ pub fn say(dir: &str, key: &str, lang: Lang, vars: &Vars) -> String {
         .unwrap_or_else(|why| panic!("{file}:{line}: `{key}` {why}", line = entry.line))
 }
 
+/// The `--scene` spellings of every screen of files, embedded.
+///
+/// `assets/scenes/aliases.txt` holds one line per directory,
+/// `<dir>: word | word | …`, the directory's own name being implicit. A screen
+/// whose words are files names itself there rather than in its `.rs` — its
+/// [`Meta::aliases`](crate::scene::Meta) stays empty, the same way its
+/// `handout` does — so adding a spelling is a line in the directory, not a
+/// Rust edit. A screen still written in Rust keeps its spellings next to its
+/// `Meta`, and the two never mix: a line in the table is a screen that has
+/// nothing left to say in code.
+static ALIASES: &str = include_str!("../../../assets/scenes/aliases.txt");
+
+/// The word list of `dir` in that table, with the colon and comments gone.
+fn alias_line(dir: &str) -> Option<&'static str> {
+    ALIASES.lines().find_map(|line| {
+        let line = line.split('#').next().unwrap_or_default().trim();
+        let (name, words) = line.split_once(':')?;
+        (name.trim() == dir).then_some(words)
+    })
+}
+
+/// True when the screen in `dir` answers to the spelling `value`.
+///
+/// The directory name is always one of its spellings — `--scene change` needs
+/// no line in the table — and the rest are the author's synonyms.
+pub fn answers_to(dir: &str, value: &str) -> bool {
+    dir == value
+        || alias_line(dir)
+            .is_some_and(|words| words.split('|').any(|word| word.trim() == value))
+}
+
+/// Every line of the table as `(dir, spellings)`, the directory name first.
+///
+/// Test-facing: the check that no spelling belongs to two screens needs the
+/// whole table at once, and that is the shape it needs it in.
+#[cfg(test)]
+pub fn alias_rows() -> Vec<(&'static str, Vec<&'static str>)> {
+    ALIASES
+        .lines()
+        .filter_map(|line| {
+            let line = line.split('#').next().unwrap_or_default().trim();
+            if line.is_empty() {
+                return None;
+            }
+            let (name, words) = line
+                .split_once(':')
+                .unwrap_or_else(|| panic!("`{line}`: a line is `dir: word | word`"));
+            let dir = name.trim();
+            let mut all = vec![dir];
+            all.extend(
+                words
+                    .split('|')
+                    .map(str::trim)
+                    .filter(|word| !word.is_empty()),
+            );
+            Some((dir, all))
+        })
+        .collect()
+}
+
 /// The handout of `scene`, when its copy lives in assets.
 ///
 /// Paragraphs are the `handout.N` keys in numeric order, so an author adds,
@@ -778,6 +854,48 @@ mod tests {
     #[test]
     fn every_registered_pair_carries_the_same_keys() {
         assert_eq!(problems(), Vec::<String>::new());
+    }
+
+    /// The alias table is the `--scene` side of "the directory owns the
+    /// screen": a line per directory, its own name implicit. Three things can
+    /// go wrong with a table this small, and all three are silent on screen.
+    #[test]
+    fn every_screen_of_files_names_itself_in_the_alias_table() {
+        for source in &SOURCES {
+            assert!(
+                alias_line(source.dir).is_some(),
+                "{} 在 aliases.txt 里没有一行",
+                source.dir
+            );
+            assert!(
+                answers_to(source.dir, source.dir),
+                "{} 答不了自己的目录名",
+                source.dir
+            );
+        }
+        let rows = alias_rows();
+        for (dir, _) in &rows {
+            assert!(
+                SOURCES.iter().any(|source| source.dir == *dir),
+                "aliases.txt 的 `{dir}` 不是 assets/scenes/ 里的一个目录"
+            );
+        }
+        // One spelling, one screen: `--scene coins` must not be a choice.
+        for (dir, words) in &rows {
+            for word in words {
+                let owners: Vec<&str> = rows
+                    .iter()
+                    .filter(|(_, theirs)| theirs.contains(word))
+                    .map(|(name, _)| *name)
+                    .collect();
+                assert_eq!(owners, vec![*dir], "`{word}` 同时在 {owners:?} 里");
+                assert_eq!(
+                    *word,
+                    word.to_ascii_lowercase(),
+                    "`{word}` 要大写才能命中：`from_option` 先把输入折小写"
+                );
+            }
+        }
     }
 
     #[test]

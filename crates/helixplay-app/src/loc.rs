@@ -121,6 +121,18 @@ impl Phrase {
     pub fn is_asset(&self) -> bool {
         matches!(self.source, Source::Asset { .. })
     }
+
+    /// The directory this phrase reads from, when it is a file's phrase.
+    ///
+    /// The screen's own name is the phrase every screen has, so its directory
+    /// is the directory: that is how `--scene`'s spellings are looked up
+    /// (`copy::answers_to`) without a `Meta` field repeating the path.
+    pub const fn asset_dir(&self) -> Option<&'static str> {
+        match self.source {
+            Source::Asset { dir, .. } => Some(dir),
+            Source::Inline { .. } => None,
+        }
+    }
 }
 
 /// Current language, shared by every text system.

@@ -48,13 +48,7 @@ const PAGE: Template = Template::Figure;
 const DIR: &str = "evalue";
 
 /// What the gallery and the subtitle call this scene.
-pub static META: Meta = Meta::of(
-    DIR,
-    Scene::Evalue,
-    Category::Probability,
-    PAGE,
-    &["evalue", "e-value", "significance", "blast", "karlin"],
-);
+pub static META: Meta = Meta::of(DIR, Scene::Evalue, Category::Probability, PAGE);
 
 /// The dial.
 const LIBRARY_DIAL: Phrase = Phrase::asset(DIR, "library");

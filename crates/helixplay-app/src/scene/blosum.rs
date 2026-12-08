@@ -37,13 +37,7 @@ const PAGE: Template = Template::FigureCaption;
 const DIR: &str = "blosum";
 
 /// What the gallery and the subtitle call this scene.
-pub static META: Meta = Meta::of(
-    DIR,
-    Scene::Blosum,
-    Category::Pairwise,
-    PAGE,
-    &["blosum", "log-odds", "logodds", "blosum62", "scoring"],
-);
+pub static META: Meta = Meta::of(DIR, Scene::Blosum, Category::Pairwise, PAGE);
 
 /// What this screen offers and how it says it.
 ///

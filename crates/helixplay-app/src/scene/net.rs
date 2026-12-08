@@ -38,13 +38,7 @@ const DIR: &str = "net";
 const PAGE: Template = Template::Figure;
 
 /// What the gallery and the subtitle call this scene.
-pub static META: Meta = Meta::of(
-    DIR,
-    Scene::Net,
-    Category::Pairwise,
-    PAGE,
-    &["net", "chainnet", "ucsc", "hierarchy", "intron"],
-);
+pub static META: Meta = Meta::of(DIR, Scene::Net, Category::Pairwise, PAGE);
 
 /// Narrowest a placed chain needs to be before its name is printed: a shorter
 /// bar would push its own label into its neighbour's.

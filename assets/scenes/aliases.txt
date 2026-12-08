@@ -1,0 +1,35 @@
+# `--scene` 的拼法：一行一屏，`<目录>: 词 | 词 | …`。目录名自己也算一个拼法，
+# 不必写在行里。
+#
+# 这张表只收**文案已经搬进目录**的屏（`copy.rs` 的 `SOURCES`）：还在 `.rs` 里写
+# 字的屏，拼法也还在 `.rs` 里（`Meta.aliases`）。所以一行进这里，等于那一屏的
+# 最后一句话也交了。
+#
+# 一行里的词只属于这一行：两个屏答同一个拼法，`--scene` 就有两个答案了，那是
+# `copy` 那条测试在查的。词一律小写、用连字符——`from_option` 先把输入折小写
+# 再比。
+
+blosum: log-odds | logodds | blosum62 | scoring
+change: coins | coin-change
+codon: genetic-code | code
+digest: partial | mapping | restriction
+dnds: dn-ds | kaks | ka-ks | omega | selection | nei
+edit: edit-distance | levenshtein
+evalue: e-value | significance | blast | karlin
+fdr: bh | benjamini | false-discovery | multiplicity | pvalue | p-values
+frames: frame | orf | reading
+fst: gst | differentiation | population
+hwe: hardy-weinberg | wahlund | inbreeding
+lambda: scoring-system | nats
+ld: linkage-disequilibrium | disequilibrium | haplotype
+linkage: recombination | haldane | lod | chiasma
+magic: twenty | history
+microbe: bacteria | bacterium | haploid | coli
+net: chainnet | ucsc | hierarchy | intron
+phred: quality | consensus | pileup | baseq
+profile: profile-hmm | pssm | phmm
+spectrum: hist | histogram | genomescope | coverage | depth
+
+# `karlin` 只归 `evalue`。两屏都想要这个词（Karlin–Altschul 的 E 值与 λ 是一篇
+# 文章里的两个数），而 `--scene karlin` 一直落在 `evalue` 上——`META` 里它在前。
+# 搬进表里的时候按既有的答案写，不顺手改一个谁在用的拼法。

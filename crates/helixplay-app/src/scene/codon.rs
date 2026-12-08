@@ -39,13 +39,8 @@ const PAGE: Template = Template::Figure;
 const DIR: &str = "codon";
 
 /// What the gallery and the subtitle call this scene.
-pub static META: Meta = Meta::of(
-    DIR,
-    Scene::Codon,
-    crate::scene::Category::GeneticCode,
-    PAGE,
-    &["codon", "genetic-code", "code"],
-);
+pub static META: Meta =
+    Meta::of(DIR, Scene::Codon, crate::scene::Category::GeneticCode, PAGE);
 
 /// Bar knob: which structure drawing the card carries.
 const FIGURE: Phrase = Phrase::asset(DIR, "figure");

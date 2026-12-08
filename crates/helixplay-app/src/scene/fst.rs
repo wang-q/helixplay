@@ -37,13 +37,7 @@ const DIR: &str = "fst";
 const PAGE: Template = Template::FigureSidebar;
 
 /// What the gallery and the subtitle call this scene.
-pub static META: Meta = Meta::of(
-    DIR,
-    Scene::Fst,
-    Category::Population,
-    PAGE,
-    &["fst", "gst", "differentiation", "population"],
-);
+pub static META: Meta = Meta::of(DIR, Scene::Fst, Category::Population, PAGE);
 
 /// What this screen offers and how it says it.
 ///

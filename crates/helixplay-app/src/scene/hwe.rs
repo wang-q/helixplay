@@ -33,13 +33,7 @@ const PAGE: Template = Template::TableSidebar;
 const DIR: &str = "hwe";
 
 /// What the gallery and the subtitle call this scene.
-pub static META: Meta = Meta::of(
-    DIR,
-    Scene::Hwe,
-    Category::Variation,
-    PAGE,
-    &["hwe", "hardy-weinberg", "wahlund", "inbreeding"],
-);
+pub static META: Meta = Meta::of(DIR, Scene::Hwe, Category::Variation, PAGE);
 
 /// What this screen offers and how it says it.
 ///

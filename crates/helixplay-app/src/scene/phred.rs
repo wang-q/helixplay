@@ -45,13 +45,7 @@ use crate::scene_story::{Model, Pool, Story, plan_is_the_page, runs};
 const PAGE: Template = Template::FigureSidebar;
 
 /// What the gallery and the subtitle call this scene.
-pub static META: Meta = Meta::of(
-    DIR,
-    Scene::Phred,
-    Category::Variation,
-    PAGE,
-    &["phred", "quality", "consensus", "pileup", "baseq"],
-);
+pub static META: Meta = Meta::of(DIR, Scene::Phred, Category::Variation, PAGE);
 
 /// This screen's copy and figure directory, `assets/scenes/phred/`.
 const DIR: &str = "phred";

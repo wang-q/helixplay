@@ -37,7 +37,6 @@ pub static META: Meta = Meta::of(
     Scene::Frames,
     crate::scene::Category::GeneticCode,
     PAGE,
-    &["frames", "frame", "orf", "reading"],
 );
 
 /// What this screen offers and how it says it.

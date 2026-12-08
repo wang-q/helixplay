@@ -35,20 +35,7 @@ use crate::scene_spectrum::{self, DIR, PAGE, Reading};
 use crate::scene_story::{Model, Story, plan_is_the_page, runs};
 
 /// What the gallery and the subtitle call this scene.
-pub static META: Meta = Meta::of(
-    DIR,
-    Scene::Spectrum,
-    Category::Survey,
-    PAGE,
-    &[
-        "spectrum",
-        "hist",
-        "histogram",
-        "genomescope",
-        "coverage",
-        "depth",
-    ],
-);
+pub static META: Meta = Meta::of(DIR, Scene::Spectrum, Category::Survey, PAGE);
 
 /// Two copies: the mark half the coverage is the heterozygote's shoulder.
 pub struct Diploid;

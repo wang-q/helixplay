@@ -35,13 +35,7 @@ const PAGE: Template = Template::Figure;
 const DIR: &str = "magic";
 
 /// What the gallery and the subtitle call this scene.
-pub static META: Meta = Meta::of(
-    DIR,
-    Scene::Magic,
-    Category::GeneticCode,
-    PAGE,
-    &["magic", "twenty", "history"],
-);
+pub static META: Meta = Meta::of(DIR, Scene::Magic, Category::GeneticCode, PAGE);
 
 /// Steps of the argument, in playback order.
 pub const STEPS: usize = 7;

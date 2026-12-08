@@ -43,13 +43,7 @@ use crate::scene_figure;
 use crate::scene_story::{Model, Story, plan_is_the_page, runs};
 
 /// What the gallery and the subtitle call this scene.
-pub static META: Meta = Meta::of(
-    DIR,
-    Scene::Linkage,
-    Category::Population,
-    PAGE,
-    &["linkage", "recombination", "haldane", "lod", "chiasma"],
-);
+pub static META: Meta = Meta::of(DIR, Scene::Linkage, Category::Population, PAGE);
 
 /// This screen's copy and figure directory, `assets/scenes/linkage/`.
 const DIR: &str = "linkage";

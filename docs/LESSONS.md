@@ -1856,3 +1856,16 @@ text ($page_left, $row_y) $loci:name size=15 mono color=$loci:name_ink;
 - **`matrix` 判了不迁**：二十三行格子要整页高，带宽的第二版会把格子压到十五像素、字号掉到 6；
   它的三行本来就在画面的读数列里，按带的高度摆只是"与每一屏的最后一行齐"。所以它仍读 `foot.*`，
   `Figure` 不欠它一圈带，欠的是这一句理由（测试里 `!has_foot()` 钉住）。
+
+## §214 别名也是屏的字：表进资产，`slug` 另立，撞词要按既有答案收（2026-12-08 夜）
+
+- **`--scene` 的拼法搬进了 `assets/scenes/aliases.txt`**（一行一屏，`<目录>: 词 | 词`，目录名
+  不必写进行里）：`Meta::of` 因此少了第五个参数，`Meta.aliases` 对这二十屏是空切片——和
+  `Meta.handout` 同一个约定，"有文件的屏不在代码里写字"。查法是 `Meta::matches` →
+  `Phrase::asset_dir()` → `copy::answers_to()`，代码屏照旧只看字段，一个屏只有一个来源。
+- **搬走 `aliases[0]` 会断一条暗线**：`--stills` 的文件名用的是"首个拼法"，空切片就 `index out
+  of bounds`（真发生了一次）。这个名字现在叫 `Meta::slug()`（目录名，或首个拼法），要用它、
+  不要再索引字段——`unwrap_or( aliases[0] )` 也是坑：`unwrap_or` 会先把参数算出来。
+- **两张屏抢过一个词**：`karlin` 同时写在 `evalue` 与 `lambda` 的别名里，五十一屏按 `META` 顺序
+  先到先得，所以 `--scene karlin` 一直落在 `evalue`。表里的新测试（一词一屏）把这个撞词照出来，
+  按**既有的答案**收：`lambda` 那行去掉，注释写在表尾——搬家的那一批不改谁在用的拼法。

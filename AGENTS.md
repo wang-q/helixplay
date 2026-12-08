@@ -395,6 +395,11 @@
   `Phrase`，`Phrase::new` 在编译期就拒绝空的一半。已经搬到 `assets/scenes/<scene>/` 的场景
   改 `copy.zh.txt` / `copy.en.txt`（`key: text` 一行一条），代码那边只用 `Phrase::asset`。
   三种都有测试兜底（含两份文件键集合相等的 `copy::problems`）。
+- **搬过的屏连 `--scene` 的拼法也不在 Rust 里**：`assets/scenes/aliases.txt` 一行一屏
+  （`<目录>: 词 | 词`，目录名不必写进行里），`Meta::of` 只收目录、屏、类别、版式；查法是
+  `Meta::matches` → `copy::answers_to`。"这个词是谁的"只有一处答案，所以一个拼法只能出现在
+  一行里（`copy` 的 `every_screen_of_files_names_itself_in_the_alias_table` 查这个，也查大小写）；
+  文件名与告警用的那个词写 `Meta::slug()`，不要拿"首个别名"索引空切片（`LESSONS.md` §214）。
 - 字体内嵌 Noto Sans SC 子集，由 `python tools/make_font_subset.py` 从**源码 + `.hxs` +
   `assets/scenes/**/*.{txt,hxs}`** 的字符集生成，同一次还会写出 `assets/fonts/metrics.tsv`（字宽与升降部）。
   **改了文案或图里的字（新增汉字/符号）后要重新生成**，否则缺字，而且 `helixsvg` 会退回

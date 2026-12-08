@@ -62,13 +62,14 @@ let box_t = $( $cell_cy + $cell_h * 0.92 * 0.5 ) for $cells;
 
 // 底色：算出来的那格由 f(n) 朝"少"那头调（硬币越少越青），还没算的写它自己的
 // 名字 `unfilled`（一块常数底，不是判据，所以不是 pick 算出来的）。上面那层暖色
-// 说的是"正在算这一格"或"回溯停在这一格"，量由场景交：0 就是不暖，两种情形的
-// 量也只在这里。
+// 说的是"正在算这一格"（0.55）或"回溯停在这一格"（0.35）：两个判据由场景交
+// （一格只可能在其中一边），量在这里。
 let heat = $( ( $span - $cells:fewest ) / max( $span, 1 ) ) for $cells;
+let wash = $( $cells:cursor * 0.55 + $cells:heavy * 0.35 ) for $cells;
 
 rect ($box_l, $box_b) ($box_r, $box_t)
      fill=pick( $cells:known > 0,
-                mix( mix( neutral, positive, $heat ), warm, $cells:wash ),
+                mix( mix( neutral, positive, $heat ), warm, $wash ),
                 unfilled );
 
 text ($cell_cx, $( $cell_cy + $cell_h * 0.34 )) $cells:amount anchor=c mono size=$amount_size
@@ -96,12 +97,14 @@ text ($tray_x, $tray_y) $tray:coin anchor=c mono size=$badge_size valign=middle
 // 每一个候选（选中那支实心带箭头，落选的淡），回溯的时候走真实的路径。
 // 梯级的高度：算的时候一十四像素一级，回溯的时候一十六——两处都写在这里。
 let rung_step = $( 14 + 2 * ( $tick >= $fill_n ) );
+// 杆的深浅：算的时候实一些，回溯的时候淡一些——也是这一拍在哪一段决定的。
+let stem = $( 0.55 - 0.10 * ( $tick >= $fill_n ) );
 let arrow_y = $( $line_base - 16 - $arrows:rung * $rung_step ) for $arrows;
 let arrow_from = $( $origin_x + ( $arrows:from - floor( $arrows:from / $per_row ) * $per_row ) * ( $cell_w + $gap ) ) for $arrows;
 let arrow_to = $( $origin_x + ( $arrows:to - floor( $arrows:to / $per_row ) * $per_row ) * ( $cell_w + $gap ) ) for $arrows;
 
-line ($arrow_from, $line_base) ($arrow_from, $arrow_y) stroke=pick( $arrows:warm > 0, warm, accent ) opacity=$arrows:stem width=$ladder;
-line ($arrow_to, $line_base) ($arrow_to, $arrow_y) stroke=pick( $arrows:warm > 0, warm, accent ) opacity=$arrows:stem width=$ladder;
+line ($arrow_from, $line_base) ($arrow_from, $arrow_y) stroke=pick( $arrows:warm > 0, warm, accent ) opacity=$stem width=$ladder;
+line ($arrow_to, $line_base) ($arrow_to, $arrow_y) stroke=pick( $arrows:warm > 0, warm, accent ) opacity=$stem width=$ladder;
 line ($arrow_from, $arrow_y) ($arrow_to, $arrow_y) stroke=pick( $arrows:warm > 0, warm, accent ) width=$ladder arrow=end;
 
 let plain_y = $( $line_base - 16 - $plains:rung * $rung_step ) for $plains;

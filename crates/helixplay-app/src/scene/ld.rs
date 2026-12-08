@@ -40,18 +40,7 @@ use crate::scene_figure;
 use crate::scene_story::{Model, Pool, Story, plan_is_the_page, runs};
 
 /// What the gallery and the subtitle call this scene.
-pub static META: Meta = Meta::of(
-    DIR,
-    Scene::Ld,
-    Category::Population,
-    PAGE,
-    &[
-        "ld",
-        "linkage-disequilibrium",
-        "disequilibrium",
-        "haplotype",
-    ],
-);
+pub static META: Meta = Meta::of(DIR, Scene::Ld, Category::Population, PAGE);
 
 /// This screen's copy and figure directory, `assets/scenes/ld/`.
 const DIR: &str = "ld";

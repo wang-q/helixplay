@@ -25,13 +25,7 @@ const PAGE: Template = Template::Figure;
 const DIR: &str = "change";
 
 /// What the gallery and the subtitle call this scene.
-pub static META: Meta = Meta::of(
-    DIR,
-    Scene::Change,
-    Category::Basics,
-    PAGE,
-    &["change", "coins", "coin-change"],
-);
+pub static META: Meta = Meta::of(DIR, Scene::Change, Category::Basics, PAGE);
 
 /// What this screen offers and how it says it.
 ///
@@ -101,22 +95,19 @@ impl Model for Change {
         let cells: Vec<Record> = (0..=target)
             .map(|amount| {
                 let known = amount <= current;
+                // Two judgements, no shade: the cell the fill is working on, and
+                // the one the traceback stopped at. How warm either of them is
+                // drawn is the figure's (§213).
+                let cursor = tick < fill && amount == current;
                 let heavy = tick >= fill && amount == remaining && revealed > 0;
-                let wash = if tick < fill && amount == current {
-                    0.55
-                } else if heavy {
-                    0.35
-                } else {
-                    0.0
-                };
                 let fewest = trace.best_of(amount);
                 let coin = trace.choice.get(amount as usize).copied().unwrap_or(0);
                 let corner = known && coin > 0;
                 record([
                     ("amount", Var::Num(f64::from(amount))),
                     ("known", flag(known)),
+                    ("cursor", flag(cursor)),
                     ("heavy", flag(heavy)),
-                    ("wash", Var::Num(wash)),
                     // A count the axis cannot use still has to be a number: the
                     // widest one leaves the colour at the neutral end.
                     ("fewest", Var::Num(f64::from(fewest.unwrap_or(span)))),
@@ -167,8 +158,8 @@ impl Model for Change {
 
         // Two runs of ladder: the rung with an arrowhead (the candidate that won
         // while filling, every step of the traceback) and the faint ones that
-        // lost. `stem` is the shaft's opacity, which is the only difference
-        // between the arrow a fill draws and the one a traceback draws.
+        // lost. The shaft is paler on the traceback than it is on the fill, and
+        // how much paler is the figure's (§213).
         let mut arrows: Vec<Record> = Vec::new();
         let mut plains: Vec<Record> = Vec::new();
         if tick < fill {
@@ -185,7 +176,6 @@ impl Model for Change {
                     if coin == step.coin {
                         let mut row = row;
                         row.insert("warm".to_owned(), flag(false));
-                        row.insert("stem".to_owned(), Var::Num(0.55));
                         arrows.push(row);
                     } else {
                         plains.push(row);
@@ -200,7 +190,6 @@ impl Model for Change {
                     ("to", Var::Num(f64::from(left.saturating_sub(coin)))),
                     ("rung", Var::Num(rung as f64)),
                     ("warm", flag(rung + 1 == revealed)),
-                    ("stem", Var::Num(0.45)),
                 ]));
                 left = left.saturating_sub(coin);
             }

@@ -35,13 +35,7 @@ const PAGE: Template = Template::FigureCaption;
 const DIR: &str = "profile";
 
 /// What the gallery and the subtitle call this scene.
-pub static META: Meta = Meta::of(
-    DIR,
-    Scene::Profile,
-    Category::Pairwise,
-    PAGE,
-    &["profile", "profile-hmm", "pssm", "phmm"],
-);
+pub static META: Meta = Meta::of(DIR, Scene::Profile, Category::Pairwise, PAGE);
 
 /// What this screen offers and how it says it.
 ///

@@ -29,13 +29,7 @@ use crate::scene_story::{Model, Story, plan_is_the_page, runs};
 const DIR: &str = "microbe";
 
 /// What the gallery and the subtitle call this scene.
-pub static META: Meta = Meta::of(
-    DIR,
-    Scene::Microbe,
-    Category::Survey,
-    PAGE,
-    &["microbe", "bacteria", "bacterium", "haploid", "coli"],
-);
+pub static META: Meta = Meta::of(DIR, Scene::Microbe, Category::Survey, PAGE);
 
 /// One copy: no shoulder to halve against, so the mark nearest the pile is the
 /// trough — the cut the reader has to make.

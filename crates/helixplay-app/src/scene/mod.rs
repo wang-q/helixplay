@@ -251,6 +251,10 @@ pub struct Meta {
     /// changes this one line — it does not re-cut the split itself.
     pub template: crate::layout::Template,
     /// `--scene` spellings, lowercase.
+    ///
+    /// Empty when the scene's words are files: then the spellings are the line
+    /// this screen keeps in `assets/scenes/aliases.txt`, and [`Meta::matches`]
+    /// reads them there. A screen of files has nothing left to spell in Rust.
     pub aliases: &'static [&'static str],
     /// Handout paragraphs in reading order.
     ///
@@ -268,12 +272,15 @@ impl Meta {
     /// [`Scene::handout`]. A scene that has moved its copy out therefore declares
     /// one line instead of writing the same four fields every time, and the
     /// three keys become a condition the build can see.
+    ///
+    /// The `--scene` spellings are the directory's line in
+    /// `assets/scenes/aliases.txt`, so they are not a field here either: a
+    /// screen of files keeps no words at all.
     pub const fn of(
         dir: &'static str,
         scene: Scene,
         category: Category,
         template: crate::layout::Template,
-        aliases: &'static [&'static str],
     ) -> Self {
         Self {
             scene,
@@ -282,14 +289,34 @@ impl Meta {
             tagline: Phrase::asset(dir, "tagline"),
             category,
             template,
-            aliases,
+            aliases: &[],
             handout: &[],
         }
     }
 
     /// True when `value` names this scene on the command line.
+    ///
+    /// Two places to look, and exactly one of them answers for a given scene:
+    /// the field, for a screen still written in Rust; the alias table, for a
+    /// screen whose directory names it. Both are lowercase, and
+    /// `from_option` folds the value before asking.
     pub fn matches(&self, value: &str) -> bool {
         self.aliases.contains(&value)
+            || self
+                .name
+                .asset_dir()
+                .is_some_and(|dir| crate::copy::answers_to(dir, value))
+    }
+
+    /// The scene's one-word name: its directory, or its first `--scene`
+    /// spelling.
+    ///
+    /// This is the word a file name is built from (`change-03.svg`) and a
+    /// warning names the screen with. The two sources are the same word by
+    /// construction — a screen of files always answers to its own directory,
+    /// which is why the alias table leaves that word implicit.
+    pub fn slug(&self) -> &'static str {
+        self.name.asset_dir().unwrap_or_else(|| self.aliases[0])
     }
 }
 
@@ -1438,7 +1465,7 @@ mod tests {
             assert!(
                 crate::playback::SPEEDS.contains(&speed),
                 "{} opens at {speed}, which is not a notch",
-                scene.meta().aliases[0]
+                scene.meta().slug()
             );
         }
     }
@@ -1504,7 +1531,10 @@ mod tests {
             assert!(!meta.name.en().is_empty());
             assert!(!meta.tagline.zh().is_empty());
             assert!(!meta.tagline.en().is_empty());
-            assert!(!meta.aliases.is_empty());
+            // A screen of code spells its `--scene` names next to its `Meta`; a
+            // screen of files spells them in `assets/scenes/aliases.txt`, which
+            // `copy` checks line by line. One of the two, never neither.
+            assert!(!meta.aliases.is_empty() || meta.handout.is_empty());
             // From `Scene`, not `Meta`: a scene whose copy lives in
             // `assets/scenes/` keeps `Meta.handout` empty on purpose.
             assert!(!meta.scene.handout().is_empty());

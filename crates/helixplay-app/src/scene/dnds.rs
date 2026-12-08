@@ -47,21 +47,7 @@ const DIR: &str = "dnds";
 const PAGE: Template = Template::TableSidebar;
 
 /// What the gallery and the subtitle call this scene.
-pub static META: Meta = Meta::of(
-    DIR,
-    Scene::Dnds,
-    Category::Population,
-    PAGE,
-    &[
-        "dnds",
-        "dn-ds",
-        "kaks",
-        "ka-ks",
-        "omega",
-        "selection",
-        "nei",
-    ],
-);
+pub static META: Meta = Meta::of(DIR, Scene::Dnds, Category::Population, PAGE);
 
 /// What this screen offers and how it says it.
 ///

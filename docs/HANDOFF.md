@@ -55,6 +55,16 @@
 `first_mark`）、文件自己的取法（`copy::case` / `lookup`）；二十屏的整句中文字面量清零，panic
 消息也不带中文（它不上屏，还会给字体子集多留字）。改一句文案不必再动 Rust。
 
+**拼法也进了资产，二十屏的 `.rs` 里一个字也没有了**（§214，2026-12-08 夜）：
+`assets/scenes/aliases.txt` 一行一屏（`<目录>: 词 | 词`，目录名不必写进行里），`Meta::of` 因此
+只剩四个参数，`Meta.aliases` 对这二十屏是空切片——与 `Meta.handout` 同一条约定。查法是
+`Meta::matches` → `Phrase::asset_dir()` → `copy::answers_to()`，还在代码里的三十一屏照旧只看
+字段。搬的过程照出两条暗线：`--stills` 的文件名原来拿"首个拼法"，现在叫 `Meta::slug()`
+（目录名或首个拼法，三条调用点已换）；`karlin` 同时属于 `evalue` 与 `lambda`，`--scene karlin`
+一直落在前者，表里的"一词一屏"测试把它照出来，按既有答案收（`lambda` 那行去掉，注释写在表尾）。
+静帧：290 张逐字节相同；九个拼法（`coins` / `karlin` / `nats` / `logodds` / `hardy-weinberg` /
+`chainnet` / `p-values` / `genomescope` / `levenshtein`）逐个开屏核对落在原来那一屏。
+
 **还剩什么**：三十一屏仍走 `Driver` 那一代（`sketch` / `dispersion` / `taxonomy` 都在
 里面）。`spectrum` 与 `microbe` 各是一个 `Model`，共用的算术（三只旋钮、那一袋数）在
 `scene_spectrum.rs` 的一组自由函数里，两屏共用同一张 `figure.hxs` 与同一份文案。环的槽数**不**

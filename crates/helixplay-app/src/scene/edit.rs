@@ -33,13 +33,7 @@ const PAGE: Template = Template::Figure;
 /// The words are in `assets/scenes/edit/copy.*.txt`, not here: the title, the
 /// line under it, the panel's rows and the handout are what an author changes
 /// most, and none of them should need a Rust edit.
-pub static META: Meta = Meta::of(
-    DIR,
-    Scene::Edit,
-    Category::Pairwise,
-    PAGE,
-    &["edit", "edit-distance", "levenshtein"],
-);
+pub static META: Meta = Meta::of(DIR, Scene::Edit, Category::Pairwise, PAGE);
 
 /// What this screen offers and how it says it.
 pub struct Edit;
