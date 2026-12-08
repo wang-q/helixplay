@@ -1978,6 +1978,26 @@ text ($page_left, $row_y) $loci:name size=15 mono color=$loci:name_ink;
   `numbers()` 建（测试与画布编的是同一个），不走外壳的 `Model::vars`，`copy` 那张表是外壳绑的；
   图里写 `$copy:axis_x` 直接报"没有给 `copy` 定值"。要让它读，得先把两条建袋路并成一条——那是另一件事，
   理由写在 `numbers` 的注释里（比图里少写两行字更重要的是别造第二份袋子）。
+  **这一条已由 §221 结清**：并路之后两个轴名归图，带洞的两句仍留在场景。
 - 验收：290 张静帧 273 张逐字节相同；`lambda` 17 张各少 1 条空 `<text>`（有二分块的 12 张不动），
   `linkage` 中文 11 张逐字节相同、英文 11 张都印出了带空格的标题。三闸全绿
   （app 676 / core 574 / helixsvg 48 / dsl 68）；字体子集多 1 字（新注释里的字）。
+
+## §221 `evalue` 的两条建袋路并成一条：`Model::vars` 是唯一的一条（2026-12-08 夜）
+
+- 屏自己的测试助手里有一句 `let mut vars = Vars::new(); numbers(…, &mut vars);` —— 那是第二套袋子。
+  画布走的从来是 `Model::vars`：先 `facts`（对 `evalue` 就是 `numbers`），再插页的槽、`copy`、
+  `says`、`lines`、`stage`。所以"测试与画布编同一个袋子"这句话本来就是错的，错的那条是测试那条。
+- 并法：测试也走 `Model::vars`，`still(state, lang)` 只剩一行 `compile(DIR, &Evalue::vars(…))`。
+  `numbers` 因此只留算数——页的槽由外壳按 `story.plan` 插，`$text` 那个字号留在原处，因为它不是槽
+  而是一个数（`Steps::of(window.y).readout`）。
+- 换窗口要两样一起换：`Model::vars` 认 `story.window`（字号）和 `story.plan`（页的槽），所以测试里
+  `at(state, height)` 同时改这两样，与外壳 resize 时做的是同一件事。只改 window 不改 plan，图会按新
+  窗口的字号画在旧窗口的页上——静帧看上去仍然"对"，因为差得小。
+- 归图：`$copy:axis_x` / `$copy:axis_y`（无洞）。`cut.label` / `observed.line` 仍由场景
+  `copy::sentence` 交：表里是**未填的模板**（`{cut:sci}`、`{score:0}`），洞在读取时填，图拿到的是模板。
+  这就是 §218 那条判据的另一半——**没有洞的句子图能自己读，带洞的只能场景读了交过去**。
+- 一般化的判据：**测试不该有自己的袋子**。`Model` 已经给了 `bag`（只有算数）与 `still`（整条路）两个
+  `#[cfg(test)]` 助手；屏里再写一个 `still`，先问"它和 `paint` 是同一个函数吗"。
+- 验收：290 张静帧逐字节全同（`evalue` 那张也不动；英文版另存了一份看字，`score` /
+  `chance hits (log)` 都在）；三闸全绿（app 676 / core 574 / helixsvg 48 / dsl 68）；字体子集无变化。

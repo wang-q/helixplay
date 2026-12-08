@@ -223,12 +223,12 @@ fn points(count: i64, lang: Lang) -> String {
 /// figure (`$ui_ascent`, `$mono_half`, `$mono_advance`), because the crate that
 /// compiles the file is the crate that ships the table.
 ///
-/// The page's slots are filled here as well as by `Model::vars`: a test compiles
-/// the file without a story, and the file asks for the slots either way.
+/// The page's slots are not filled here: `Model::vars` lays them out from the
+/// story's plan before this runs, and the tests go through the same `Model::vars`
+/// rather than building a bag of their own — one bag, whether the reader or a
+/// test is asking (`LESSONS.md` §221).
 fn numbers(tail: &Tail, window: Vec2, lang: Lang, vars: &mut Vars) {
-    let frame = Frame::of(window, PAGE);
     let text = Steps::of(window.y).readout;
-    scene_figure::page(&frame, vars);
 
     // The sentences first: the panel and the spoken line read this bag.
     reading(tail, lang, vars);
@@ -262,17 +262,13 @@ fn numbers(tail: &Tail, window: Vec2, lang: Lang, vars: &mut Vars) {
         .collect();
     vars.insert("bars".to_owned(), Var::Records(bars));
 
-    // The words, as sentences with holes: the figure fills them from this same
-    // bag, so the label on the marker and the row on the panel spell the score
-    // once. `{cut:sci}` is `0.001`, printed by the sentence's own hole.
-    //
-    // These four stay prose rather than `$copy:` fields: this screen builds its
-    // bag in `numbers` (the tests and the canvas compile the same one), not
-    // through the shell's `Model::vars`, and `copy` is a table the shell binds.
-    // Reading it here would take a second binding, not a different spelling.
+    // The axis's two names are `$copy:axis_x` / `$copy:axis_y` in the figure:
+    // they are whole sentences with no hole in them, so the drawing reads the
+    // copy file itself. The two that stay here have holes (`{cut:sci}`,
+    // `{score:0}`) — a hole is filled when the copy file is read, and the table
+    // the drawing receives is the unfilled text, so a label that quotes a number
+    // is still assembled on this side (`LESSONS.md` §218).
     scene_figure::num(vars, "cut", SIGNIFICANT);
-    scene_figure::text(vars, "axis_x_name", copy::sentence(DIR, "axis_x", lang));
-    scene_figure::text(vars, "axis_y_name", copy::sentence(DIR, "axis_y", lang));
     scene_figure::text(vars, "cut_label", copy::sentence(DIR, "cut.label", lang));
     scene_figure::text(
         vars,
@@ -296,17 +292,24 @@ mod tests {
         Story::new(&Options::default())
     }
 
-    /// The picture the viewer draws, compiled: `assets/scenes/evalue/figure.hxs`
-    /// against one reading's bag.
-    fn still(tail: &Tail, height: f32, lang: Lang) -> helixsvg::Figure {
-        let mut vars = Vars::new();
-        numbers(
-            tail,
-            Vec2::new(height * 16.0 / 9.0, height),
-            lang,
-            &mut vars,
-        );
-        scene_figure::compile(DIR, &vars)
+    /// One state laid out for a window of this height.
+    ///
+    /// `Model::vars` reads the window off the story and the page's slots off the
+    /// story's plan, so the two move together here exactly as they do when the
+    /// window is resized. Building the state is cheap: one tail of nineteen
+    /// numbers.
+    fn at(mut state: State, height: f32) -> State {
+        let window = Vec2::new(height * 16.0 / 9.0, height);
+        let plan = Evalue::plan(&Frame::of(window, PAGE), state.example(), &state.trace);
+        state.window = window;
+        state.plan = plan;
+        state
+    }
+
+    /// The picture the viewer draws, compiled by the same path the canvas uses:
+    /// `Model::vars` and no bag of the test's own.
+    fn still(state: &State, lang: Lang) -> helixsvg::Figure {
+        scene_figure::compile(DIR, &Evalue::vars(state, 0, lang))
     }
 
     /// One state, and nothing to play: the bar keeps its dial and drops the
@@ -476,7 +479,7 @@ mod tests {
                     assert!(!said.is_empty() && !said.contains('{'), "{said}");
                     // The figure compiles against the same bag, so a name the
                     // file asks for and the bag does not carry fails here.
-                    let figure = still(&state.trace, 900.0, lang);
+                    let figure = still(&state, lang);
                     assert!(!figure.items.is_empty());
                 }
             }
@@ -521,11 +524,10 @@ mod tests {
     /// Nothing is drawn outside the page, at either window height.
     #[test]
     fn the_plot_fits_inside_the_page() {
-        let state = state();
         for height in [900.0, 1080.0] {
             let frame = Frame::of(Vec2::new(height * 16.0 / 9.0, height), PAGE);
-            let drawn =
-                crate::scene_reel::Still::of(still(&state.trace, height, Lang::Zh));
+            let laid = at(state(), height);
+            let drawn = crate::scene_reel::Still::of(still(&laid, Lang::Zh));
             figure_check::marks_on_the_page(&[drawn], &frame, 0.0);
         }
     }
@@ -542,10 +544,10 @@ mod tests {
     /// vertical axis, which is written at the block's own left edge.
     #[test]
     fn the_figure_is_centred_on_the_page() {
-        let state = state();
         for height in [900.0, 1080.0] {
             let frame = Frame::of(Vec2::new(height * 16.0 / 9.0, height), PAGE);
-            let figure = still(&state.trace, height, Lang::Zh);
+            let laid = at(state(), height);
+            let figure = still(&laid, Lang::Zh);
             let axis = figure
                 .items
                 .iter()
@@ -587,10 +589,10 @@ mod tests {
     /// for the label on the marker.
     #[test]
     fn the_words_take_the_readout_rung() {
-        let state = state();
         for height in [900.0, 1080.0] {
             let size = Steps::of(height).readout;
-            for item in still(&state.trace, height, Lang::Zh).items {
+            let laid = at(state(), height);
+            for item in still(&laid, Lang::Zh).items {
                 if let Item::Text {
                     size: printed,
                     text,
@@ -611,11 +613,11 @@ mod tests {
     /// of the vertical axis.
     #[test]
     fn the_labels_fit_the_gutter_they_were_measured_for() {
-        let state = state();
         for height in [900.0, 1080.0] {
             let frame = Frame::of(Vec2::new(height * 16.0 / 9.0, height), PAGE);
             let text = Steps::of(height).readout;
-            let figure = still(&state.trace, height, Lang::Zh);
+            let laid = at(state(), height);
+            let figure = still(&laid, Lang::Zh);
             let axis = figure
                 .items
                 .iter()
@@ -682,7 +684,7 @@ mod tests {
     #[test]
     fn the_bars_span_the_axis() {
         let state = state();
-        let figure = still(&state.trace, 900.0, Lang::Zh);
+        let figure = still(&state, Lang::Zh);
         let heights: Vec<f32> = figure
             .items
             .iter()
@@ -709,7 +711,7 @@ mod tests {
         let state = state();
         let columns = state.trace.columns();
         for lang in [Lang::Zh, Lang::En] {
-            let figure = still(&state.trace, 900.0, lang);
+            let figure = still(&state, lang);
             let said = texts_in(&figure);
             // The ladder's two ends, one rung between them, and the score row.
             assert!(said.contains(&"1e-12"), "{said:?}");

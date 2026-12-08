@@ -92,11 +92,11 @@ let x_32 = $( $left + $column * ( 32 - $first ) / $bin );
 text ($x_32, $tick_line) "32" mono anchor=c size=$text color=text_secondary;
 let x_40 = $( $left + $column * ( 40 - $first ) / $bin );
 text ($x_40, $tick_line) "40" mono anchor=c size=$text color=text_secondary;
-text ($right, $tick_line) $axis_x_name anchor=e size=$text color=text_dim;
+text ($right, $tick_line) $copy:axis_x anchor=e size=$text color=text_dim;
 
 // There is no rotated type in this app, so the vertical axis is named over the
 // plot the way a figure's caption is.
-text ($axis_name_x, $caption_line) $axis_y_name anchor=w size=$text color=text_dim;
+text ($axis_name_x, $caption_line) $copy:axis_y anchor=w size=$text color=text_dim;
 
 // The cut's label, at the quiet end of its rule: the right side is stubs at the
 // floor, so a label there sits on nothing.

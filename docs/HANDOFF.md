@@ -103,8 +103,15 @@ shell 不再替它挑（`vars["say"]` 已删，`say_row` 降成私有）。六�
 **静态的列头也归图**（§220，2026-12-08 夜）：`lambda` 的二分标题、`linkage` 的两个列头改成
 `$copy:bracket_head`（字号乘 `$bracket_has`）、`$copy:head` / `$copy:step_head`——场景不再查这两句，
 `lambda` 也不再为"没有那一块"拼空串。`linkage` 旧址那句"标题带空格只能当行"的经验过期了：`copy::table`
-交的是文字，整句带引号进去。**`evalue` 判不搬**：它的袋子由 `numbers()` 自建，不走 `Model::vars`，
-`copy` 那张表绑不进去——要读得先并掉两条建袋路。
+交的是文字，整句带引号进去。
+
+**`evalue` 的两条建袋路并成了一条**（§221，2026-12-08 夜）：它的测试助手原来自己
+`Vars::new()` + `numbers()`，而画布走的是 `Model::vars`——于是"测试与画布编同一个袋子"这句
+话里错的是测试那条。现在测试也走 `Model::vars`（`at(state, height)` 同时换 window 与 plan，
+与外壳 resize 做的是同一件事），`numbers` 只留算数，页的槽由外壳按 `story.plan` 插。
+两个无洞的轴名因此归图：`$copy:axis_x` / `$copy:axis_y`；`cut.label` / `observed.line` 带洞
+（`{cut:sci}`、`{score:0}`），表里是未填的模板，仍由场景 `copy::sentence` 交了再进袋——
+**没有洞的句子图能自己读，带洞的只能场景读**（§218 那条判据的另一半）。290 张静帧逐字节全同。
 
 **还剩什么**：三十一屏仍走 `Driver` 那一代（`sketch` / `dispersion` / `taxonomy` 都在
 里面）。`spectrum` 与 `microbe` 各是一个 `Model`，共用的算术（三只旋钮、那一袋数）在
