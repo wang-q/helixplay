@@ -158,46 +158,45 @@ impl Model for CodonWheel {
         }
 
         // One colour column and one letter column per ring, because the file
-        // paints and letters each ring with its own statement. Both are
-        // measured again every time the codon moves: a lit wedge turns its own
-        // label dark, and the glyphs go dark with the fill.
-        let mut tints: [Vec<String>; RINGS] = Default::default();
+        // paints and letters each ring with its own statement. A block travels
+        // as its own hue and as whether the reading has reached it: how far a
+        // lit block is lifted towards white and an unread one sunk towards the
+        // background is the drawing's business (`figure.hxs`'s two `mix`es),
+        // not a colour this file picks.
+        let mut owns: [Vec<String>; RINGS] = Default::default();
         let mut letters: [Vec<String>; RINGS] = Default::default();
-        let mut inks: [Vec<String>; RINGS] = Default::default();
+        let mut lits: [Vec<f32>; RINGS] = Default::default();
         let mut span_start = Vec::new();
         let mut span_len = Vec::new();
         for (ring, slot, len) in wedges() {
             let lit = is_lit(ring, slot, len, codon);
-            tints[ring].push(ink::hex(fill_of(ring, slot, lit)));
+            owns[ring].push(own_tone(ring, slot));
             letters[ring].push(label_text(ring, slot));
-            inks[ring].push(ink::hex(if lit { INK } else { theme::TEXT }));
+            lits[ring].push(if lit { 1.0 } else { 0.0 });
             if ring == RINGS - 1 {
                 span_start.push(slot as f32);
                 span_len.push(len as f32);
             }
         }
         for ring in 0..RINGS {
-            vars.insert(format!("tint{ring}"), Var::Words(tints[ring].clone()));
+            vars.insert(format!("own{ring}"), Var::Words(owns[ring].clone()));
             vars.insert(format!("label{ring}"), Var::Texts(letters[ring].clone()));
-            vars.insert(format!("ink{ring}"), Var::Words(inks[ring].clone()));
+            vars.insert(format!("lit{ring}"), Var::Nums(lits[ring].clone()));
         }
         vars.insert("span_start".to_owned(), Var::Nums(span_start));
         vars.insert("span_len".to_owned(), Var::Nums(span_len));
 
         // The key's five rows: a swatch reads as its class mixed down towards
         // the background, lighter than an unread wedge so the two reds stay
-        // apart. The names and the letters are the copy file's
-        // (`family.<key>`, `mark.<key>`), and the key's own title is
-        // `$copy:family` in the figure.
-        let mut key_tints = Vec::new();
+        // apart — the shading is the figure's (`mix( $key_own, bg, 0.35 )`), so
+        // what travels is the class's own hue. The names and the letters are
+        // the copy file's (`family.<key>`, `mark.<key>`), and the key's own
+        // title is `$copy:family` in the figure.
+        let mut key_owns = Vec::new();
         let mut marks = Vec::new();
         let mut names = Vec::new();
         for group in Group::ALL {
-            key_tints.push(ink::hex(theme::mix(
-                theme::group_color(group, 0),
-                theme::BG,
-                KEY_SHADE,
-            )));
+            key_owns.push(ink::hex(theme::group_color(group, 0)));
             // One ASCII letter per class, printed inside its swatch. Colour
             // alone is not enough: under deuteranopia the gold, acidic and stop
             // swatches collapse into one olive, the very pair the lighter
@@ -210,7 +209,7 @@ impl Model for CodonWheel {
             );
             names.push(copy::case(DIR, "family", group.key(), lang).to_owned());
         }
-        vars.insert("key_tint".to_owned(), Var::Words(key_tints));
+        vars.insert("key_own".to_owned(), Var::Words(key_owns));
         vars.insert("key_mark".to_owned(), Var::Texts(marks));
         vars.insert("key_label".to_owned(), Var::Texts(names));
 
@@ -379,13 +378,11 @@ pub const THIRD_SLOTS: usize = 64;
 // the same `family.<key>` line the card reads. There is no legend table here:
 // the classes are the core's list, the words are the copy file's.
 
-/// How far a swatch is mixed towards the background.
-///
-/// Lighter than [`UNLIT`]: acidic and stop differ only in lightness, so shading
-/// a swatch as far down as an unread wedge would make the two reds one red. The
-/// key has to stay readable as a key; the wheel keeps its darker fill. The key's
-/// corner, its row spacing and its width are `assets/scenes/codon/figure.hxs`.
-const KEY_SHADE: f32 = 0.35;
+// How far a swatch, a lit wedge and an unread one are mixed towards the
+// background is `assets/scenes/codon/figure.hxs`: three `mix`es beside the
+// shapes they shade. The key is shaded lighter than an unread wedge (0.35
+// against 0.70) because acidic and stop differ only in lightness, and shading
+// a swatch as far down as an unread wedge would make the two reds one red.
 
 /// Geometry of the wheel for the current window.
 #[derive(Clone, Copy, Debug)]
@@ -862,11 +859,6 @@ mod wheel_tests {
 /// Ring count: first base, second base, third base, amino acid.
 pub const RINGS: usize = 4;
 
-/// Text on a lit wedge: the fills are bright, so the glyphs go dark.
-const INK: Color = Color::srgb(0.03, 0.04, 0.06);
-/// How far an unlit wedge is pulled towards the background.
-const UNLIT: f32 = 0.70;
-
 /// Every wedge the wheel draws, as `(ring, first slot, slot count)`.
 ///
 /// The three base rings get one wedge per slot; the amino-acid band gets one
@@ -917,17 +909,25 @@ fn is_lit(ring: usize, slot: usize, len: usize, codon: Codon) -> bool {
     }
 }
 
-/// Fill colour of a wedge, brightened when the reading has reached it.
-fn fill_of(ring: usize, slot: usize, lit: bool) -> Color {
-    let own = own_color(ring, slot);
-    if lit {
-        theme::mix(own, Color::srgb(1.0, 1.0, 1.0), 0.14)
-    } else {
-        theme::mix(own, theme::BG, UNLIT)
+/// A wedge's own hue, as the figure names it.
+///
+/// The four bases have palette names, in `BASE_COLORS` order (U, C, A, G), so a
+/// base ring travels as a name and comes back exactly. A family hue is one of
+/// three steps of `group_color` and has no name, so it travels as eight bits a
+/// channel — the one place this figure loses a shade.
+fn own_tone(ring: usize, slot: usize) -> String {
+    const BASE_TONES: [&str; 4] = ["base_u", "base_c", "base_a", "base_g"];
+    match ring {
+        0..=2 => BASE_TONES[slot % 4].to_owned(),
+        _ => ink::hex(own_color(ring, slot)),
     }
 }
 
 /// The unpainted colour of a wedge: base hues on the rings, family hues outside.
+///
+/// This is the one colour the file cannot work out: which base or which family
+/// a slot holds is the data's mapping, and a family carries three steps of its
+/// own hue. The figure takes this hue and shades it (`mix` in `figure.hxs`).
 fn own_color(ring: usize, slot: usize) -> Color {
     match ring {
         0 => theme::BASE_COLORS[slot % 4],
@@ -1147,13 +1147,8 @@ mod draw_tests {
         for (ring, slot, len) in wedges() {
             let text = label_text(ring, slot);
             assert!(!text.is_empty(), "ring {ring} slot {slot} has no label");
-            for lit in [false, true] {
-                let alpha = fill_of(ring, slot, lit).to_srgba().alpha;
-                assert!(
-                    alpha > 0.0,
-                    "ring {ring} slot {slot} lit={lit} is invisible"
-                );
-            }
+            let alpha = own_color(ring, slot).to_srgba().alpha;
+            assert!(alpha > 0.0, "ring {ring} slot {slot} has no hue");
             if ring == RINGS - 1 {
                 let acid = Codon::from_index(slot).amino();
                 assert_eq!(text, acid.triplet(), "block {slot} names the wrong family");
@@ -1230,28 +1225,28 @@ mod tests {
         }
     }
 
-    /// The picture follows the codon: the tint of a block is the run on screen.
+    /// The picture follows the codon: which blocks are lit is the run on screen.
     /// A fingerprint that missed the codon would leave the first triplet's
     /// highlight on the wheel for ever, and a still shot would look right.
     #[test]
-    fn another_codon_paints_another_wheel() {
-        // One colour column per ring, so the wheel's colours are the four
-        // columns read in order.
-        let tints = |codon: &str| {
+    fn another_codon_lights_another_wheel() {
+        // One lit column per ring, so the wheel's highlight is the four columns
+        // read in order.
+        let lit = |codon: &str| {
             let demo = demo(codon);
             let state = demo.driver::<State>().expect("codon is open");
             let vars = CodonWheel::vars(state, 0, Lang::Zh);
             (0..RINGS)
-                .flat_map(|ring| match vars.get(&format!("tint{ring}")) {
-                    Some(Var::Words(tints)) => tints.clone(),
-                    other => panic!("`tint{ring}` is not a run of colours: {other:?}"),
+                .flat_map(|ring| match vars.get(&format!("lit{ring}")) {
+                    Some(Var::Nums(lits)) => lits.clone(),
+                    other => panic!("`lit{ring}` is not a run of numbers: {other:?}"),
                 })
                 .collect::<Vec<_>>()
         };
-        assert_eq!(tints("AUG").len(), wedges().len());
-        assert_ne!(tints("AUG"), tints("UUU"));
+        assert_eq!(lit("AUG").len(), wedges().len());
+        assert_ne!(lit("AUG"), lit("UUU"));
         // The key does not depend on the codon; the wheel does.
-        assert_eq!(tints("AUG").len(), tints("UAA").len());
+        assert_eq!(lit("AUG").len(), lit("UAA").len());
     }
 
     fn demo(example: &str) -> Demo {

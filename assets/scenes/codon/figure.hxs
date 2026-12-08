@@ -2,11 +2,14 @@
 //
 // Eighty-four blocks are laid out here: the three base rings put one block per
 // slot, the amino-acid band one per family, so a family of four codons lights
-// and reads as one. What the scene hands over is each block's colour — which
-// slot is lit is a judgement — and the letters printed on it, because a lit
-// wedge turns its own label dark. The radii, the two angles of every slot, the
-// place and turn of every label, the key's corner and every row of it are this
-// page's arithmetic.
+// and reads as one. What the scene hands over is, per block, its own hue and
+// whether the reading has reached it — which slot is lit is a judgement — and
+// the letters printed on it, because a lit wedge turns its own label dark. How
+// far a block is lifted towards white or sunk towards the background is this
+// page's two `mix`es: the brightness a lifted or an unread block should read at
+// is part of the drawing. The radii, the two angles of every slot, the place
+// and turn of every label, the key's corner and every row of it are this page's
+// arithmetic too.
 
 // Angles here are degrees, the unit `wedge from=` takes and the unit `sin` and
 // `cos` read: one turn is 360, a quarter of it 90. Nothing is cut in radians.
@@ -47,10 +50,10 @@ let a1_to = $( 90 - ( ( $i - 1 ) * $s1 + $g1 ) ) for $slot1;
 let a2_from = $( 90 - ( $i * $s2 - $g2 ) ) for $slot2;
 let a2_to = $( 90 - ( ( $i - 1 ) * $s2 + $g2 ) ) for $slot2;
 
-wedge center=($cx, $cy) inner=$r0_in outer=$r0_out from=$a0_from to=$a0_to fill=$tint0;
-wedge center=($cx, $cy) inner=$r1_in outer=$r1_out from=$a1_from to=$a1_to fill=$tint1;
-wedge center=($cx, $cy) inner=$r2_in outer=$r2_out from=$a2_from to=$a2_to fill=$tint2;
-wedge center=($cx, $cy) inner=$r3_in outer=$r3_out from=$( 90 - ( ( $span_start + $span_len ) * $s3 - $g3 ) ) to=$( 90 - ( $span_start * $s3 + $g3 ) ) fill=$tint3;
+wedge center=($cx, $cy) inner=$r0_in outer=$r0_out from=$a0_from to=$a0_to fill=pick( $lit0 > 0, mix( $own0, #ffffff, 0.14 ), mix( $own0, bg, 0.70 ) );
+wedge center=($cx, $cy) inner=$r1_in outer=$r1_out from=$a1_from to=$a1_to fill=pick( $lit1 > 0, mix( $own1, #ffffff, 0.14 ), mix( $own1, bg, 0.70 ) );
+wedge center=($cx, $cy) inner=$r2_in outer=$r2_out from=$a2_from to=$a2_to fill=pick( $lit2 > 0, mix( $own2, #ffffff, 0.14 ), mix( $own2, bg, 0.70 ) );
+wedge center=($cx, $cy) inner=$r3_in outer=$r3_out from=$( 90 - ( ( $span_start + $span_len ) * $s3 - $g3 ) ) to=$( 90 - ( $span_start * $s3 + $g3 ) ) fill=pick( $lit3 > 0, mix( $own3, #ffffff, 0.14 ), mix( $own3, bg, 0.70 ) );
 
 // ═══ 每一圈的字母：一圈一条语句，中线、字号、转向都由这一页算。
 //
@@ -86,13 +89,13 @@ let t2 = $( 90 - $b2 + 180 * floor( $b2 / 180 ) ) for $b2;
 let t3 = $( 90 - $b3 + 180 * floor( $b3 / 180 ) ) for $b3;
 
 text ($( $cx + sin( $b0 ) * $l0 ), $( $cy + cos( $b0 ) * $l0 ))
-     $label0 mono anchor=c valign=middle size=$z0 color=$ink0;
+     $label0 mono anchor=c valign=middle size=$z0 color=pick( $lit0 > 0, #080a0f, text );
 text ($( $cx + sin( $b1 ) * $l1 ), $( $cy + cos( $b1 ) * $l1 ))
-     $label1 mono anchor=c valign=middle size=$z1 color=$ink1 rotate=$t1;
+     $label1 mono anchor=c valign=middle size=$z1 color=pick( $lit1 > 0, #080a0f, text ) rotate=$t1;
 text ($( $cx + sin( $b2 ) * $l2 ), $( $cy + cos( $b2 ) * $l2 ))
-     $label2 mono anchor=c valign=middle size=$z2 color=$ink2 rotate=$t2;
+     $label2 mono anchor=c valign=middle size=$z2 color=pick( $lit2 > 0, #080a0f, text ) rotate=$t2;
 text ($( $cx + sin( $b3 ) * $l3 ), $( $cy + cos( $b3 ) * $l3 ))
-     $label3 mono anchor=c valign=middle size=$z3 color=$ink3 rotate=$t3;
+     $label3 mono anchor=c valign=middle size=$z3 color=pick( $lit3 > 0, #080a0f, text ) rotate=$t3;
 
 // The key: one heading, then five rows of swatch, class letter and family name.
 // The sizes are the key's own — 13 for the heading, 10 for the letter that has
@@ -121,6 +124,6 @@ let key_top = $( $cy + $key_row * $key_rows * 0.5 );
 let key_at = $( $key_top - $key_row * $i ) for 5;
 
 text ($key_left, $( $key_top - $ui_half * $key_title_size )) $copy:family anchor=w size=$key_title_size color=text_dim;
-rect ($key_left, $( $key_at - $key_swatch / 2 )) ($( $key_left + $key_swatch ), $( $key_at + $key_swatch / 2 )) fill=$key_tint;
+rect ($key_left, $( $key_at - $key_swatch / 2 )) ($( $key_left + $key_swatch ), $( $key_at + $key_swatch / 2 )) fill=mix( $key_own, bg, 0.35 );
 text ($( $key_left + $key_swatch / 2 ), $( $key_at - $ui_half * $key_mark_size )) $key_mark anchor=c size=$key_mark_size color=bg;
 text ($( $key_left + $key_swatch + $key_gap ), $( $key_at - $ui_half * $key_label_size )) $key_label anchor=w size=$key_label_size color=text_secondary;

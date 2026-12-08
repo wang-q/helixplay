@@ -104,10 +104,11 @@ pub fn tone(color: Color) -> Rgba {
 
 /// The IR's colour token, from a theme colour: `#rrggbbaa`.
 ///
-/// A colour the scene *computes* — a base hue mixed into the background — cannot
-/// be a palette name, and the language does no colour arithmetic, so it enters
-/// the file as eight bits a channel and comes back quantised. That is the one
-/// place a moved drawing loses a little precision (`LESSONS.md` §139).
+/// For a hue the palette has no name for — a family's third step, a scored
+/// cell's own colour — and which the figure then shades with `mix`. Eight bits a
+/// channel is the language's only literal colour, so a hue that crosses here and
+/// is mixed on the other side goes through one more rounding than a name does
+/// (`LESSONS.md` §139、§210).
 pub fn hex(color: Color) -> String {
     tone(color).hex()
 }

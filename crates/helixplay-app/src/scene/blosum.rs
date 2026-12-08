@@ -135,7 +135,7 @@ impl Model for Blosum {
             .collect();
         vars.insert("heads".to_owned(), Var::Records(heads));
 
-        // The sixteen cells: one table of fills, three of numbers.
+        // The sixteen cells: one table of hues plus three tables of numbers.
         let mut fills = Vec::with_capacity(SIDE * SIDE);
         let mut counted = Vec::new();
         let mut shares = Vec::new();
@@ -144,14 +144,15 @@ impl Model for Blosum {
         for x in 0..SIDE {
             for y in 0..SIDE {
                 let score = counts.score(x, y);
+                let fill = cell_fill(&counts, &step, x, y, (fx, fy));
 
                 fills.push(record([
                     ("x", Var::Num(x as f64)),
                     ("y", Var::Num(y as f64)),
-                    (
-                        "fill",
-                        Var::Word(ink::hex(cell_fill(&counts, &step, x, y, (fx, fy)))),
-                    ),
+                    ("base", Var::Word(fill.base)),
+                    ("added", scene_figure::flag(fill.added)),
+                    ("focal", scene_figure::flag(fill.focal)),
+                    ("unread", scene_figure::flag(fill.unread)),
                 ]));
 
                 let mut record = Record::new();
@@ -362,43 +363,56 @@ fn pair_speech(x: usize, y: usize) -> String {
     format!("{}–{}", LETTERS[x], LETTERS[y])
 }
 
-/// The colour behind one cell at this stage.
+/// One cell's fill at this stage: the hue it starts from, and which of the
+/// three lifts the stage gives it.
 ///
-/// Mixed here rather than in the figure: the mix is sRGB arithmetic and the
-/// figure's mesh blends in linear space, so the same numbers would not give the
-/// same pixel (`LESSONS.md` §193).
+/// The lift itself — how far a cell is pulled towards the accent or towards the
+/// miss colour — is `figure.hxs`'s three `mix`es: the arithmetic is the
+/// drawing's, this file only says which cell this stage is about.
+struct Fill {
+    /// A colour name: `neutral`, or a scored cell's own hue.
+    base: String,
+    /// The pair the column being counted just added.
+    added: bool,
+    /// The pair the division is about.
+    focal: bool,
+    /// A pair no column ever counted: not "meets chance", but "never seen".
+    unread: bool,
+}
+
+/// The colour behind one cell at this stage.
 fn cell_fill(
     counts: &Counts,
     step: &blosum::Step,
     x: usize,
     y: usize,
     focal: (usize, usize),
-) -> bevy::prelude::Color {
+) -> Fill {
+    let mut fill = Fill {
+        base: "neutral".to_owned(),
+        added: false,
+        focal: false,
+        unread: false,
+    };
     match step.stage {
         // Plain while counting, and the pair this column added lit, so a reader
         // can see where the column went.
         Stage::Ask | Stage::Count => {
-            if step.added.is_some_and(|added| added.cells[x][y] > 0) {
-                theme::mix(theme::NEUTRAL, theme::ACCENT, 0.22)
-            } else {
-                theme::NEUTRAL
-            }
+            fill.added = step.added.is_some_and(|added| added.cells[x][y] > 0);
         }
         // The division lights the pair the arithmetic is about.
-        Stage::Share => {
-            if (x, y) == focal {
-                theme::mix(theme::NEUTRAL, theme::ACCENT, 0.14)
-            } else {
-                theme::NEUTRAL
-            }
-        }
+        Stage::Share => fill.focal = (x, y) == focal,
         // Green for better than chance, red for worse, and a distinct fill for
         // a pair never counted at all.
         Stage::Log | Stage::Report => match counts.score(x, y) {
-            Some(score) => theme::score_color((score * 10.0).round() as i32, 50),
-            None => theme::mix(theme::NEUTRAL, theme::MISS, 0.22),
+            Some(score) => {
+                fill.base =
+                    ink::hex(theme::score_color((score * 10.0).round() as i32, 50));
+            }
+            None => fill.unread = true,
         },
     }
+    fill
 }
 
 /// The pair a column added the most of, for the narration.

@@ -33,13 +33,11 @@ use helixplay_core::phred::{self, BASES, Example, Trace};
 use helixsvg::{Record, Var, Vars, record};
 
 use crate::copy;
-use crate::ink;
 use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Phrase};
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
 use crate::scene_story::{Model, Pool, Story, plan_is_the_page, runs};
-use crate::theme::{BASE_COLORS, TEXT_SECONDARY};
 
 /// The pileup in the wide slot, the belief panel in the narrow one: the reads
 /// are the evidence, the panel is what the evidence is worth. No footer band,
@@ -127,17 +125,6 @@ impl Model for Phred {
     /// spellings for two readers.
     fn facts(story: &Story<Self>, tick: usize, lang: Lang, vars: &mut Vars) {
         fill(story, tick, lang, vars);
-    }
-}
-
-/// The colour a base is drawn in, the same four the rest of the app uses.
-fn base_color(base: char) -> Color {
-    match base {
-        'A' => BASE_COLORS[2],
-        'C' => BASE_COLORS[1],
-        'G' => BASE_COLORS[3],
-        'T' | 'U' => BASE_COLORS[0],
-        _ => TEXT_SECONDARY,
     }
 }
 
@@ -258,7 +245,7 @@ fn fill(story: &Story<Phred>, tick: usize, lang: Lang, vars: &mut Vars) {
         .iter()
         .enumerate()
         .map(|(site, _)| match step.picks[site] {
-            Some(pick) => (pick.to_string(), ink::hex(base_color(pick))),
+            Some(pick) => (pick.to_string(), base_key(pick).to_owned()),
             None => ("?".to_owned(), "text_dim".to_owned()),
         })
         .unzip();

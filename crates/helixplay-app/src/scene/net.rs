@@ -24,13 +24,11 @@ use helixplay_core::net::{self, Block, Chain, NetTrace, Space, Step};
 use helixsvg::{Record, Var, Vars, record};
 
 use crate::copy;
-use crate::ink;
 use crate::layout::{Frame, Template};
 use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
 use crate::scene_story::{Model, Pool, Story, plan_is_the_page, runs};
-use crate::theme;
 
 /// This screen's copy and figure directory, `assets/scenes/net/`.
 const DIR: &str = "net";
@@ -51,9 +49,6 @@ pub static META: Meta = Meta::of(
 /// Narrowest a placed chain needs to be before its name is printed: a shorter
 /// bar would push its own label into its neighbour's.
 const LABEL_MIN_WIDTH: f32 = 54.0;
-
-/// Fill of a chip nobody has tried yet.
-const CHIP_IDLE: Color = Color::srgba(0.12, 0.15, 0.21, 1.0);
 
 /// What this screen offers and how it says it.
 ///
@@ -225,34 +220,23 @@ impl Model for Net {
         }
         vars.insert("rejects".to_owned(), Var::Records(rejects));
 
-        // The queue: one chip per chain, its colour saying where it stands —
-        // being tried, turned away, placed, or still waiting.
+        // The queue: one chip per chain, and three numbers saying where it
+        // stands — being tried, turned away, placed. Which way each of those
+        // lights the chip is the figure's (`pick` and `mix` in `figure.hxs`),
+        // so a chip travels as its own group's hue and its state, not as a
+        // colour this file mixed.
         let mut chips = Vec::with_capacity(trace.chains().len());
         for (index, spec) in trace.chains().iter().enumerate() {
             let current = chip_is_next(trace, tick, index);
             let rejected = shown_reject(trace, tick, index);
             let placed = fills_at.iter().any(|fill| fill.chain == index);
-            let tone = if current {
-                theme::mix(theme::BG, theme::ACCENT, 0.62)
-            } else if rejected {
-                theme::mix(theme::BG, theme::MISS, 0.32)
-            } else if placed {
-                theme::mix(theme::BG, group_colour(spec.group), 0.34)
-            } else {
-                CHIP_IDLE
-            };
-            let text_tone = if current {
-                theme::TEXT
-            } else if rejected {
-                theme::MISS
-            } else {
-                theme::TEXT_SECONDARY
-            };
             chips.push(record([
                 ("index", Var::Num(index as f64)),
                 ("label", Var::Text(bar_label(spec, lang))),
-                ("ink", Var::Word(ink::hex(tone))),
-                ("text_ink", Var::Word(ink::hex(text_tone))),
+                ("current", scene_figure::flag(current)),
+                ("rejected", scene_figure::flag(rejected)),
+                ("placed", scene_figure::flag(placed)),
+                ("group", Var::Word(group_name(spec.group).to_owned())),
             ]));
         }
         vars.insert("chips".to_owned(), Var::Records(chips));
@@ -351,16 +335,8 @@ fn unit_of(frame: &Frame) -> f32 {
     (frame.main.max.x - left).max(320.0) / net::REF as f32
 }
 
-/// The colour a chain from `group` is drawn in.
-fn group_colour(group: char) -> Color {
-    match group {
-        'A' => theme::GROUP_NONPOLAR,
-        'B' => theme::GROUP_POLAR,
-        _ => theme::GROUP_BASIC,
-    }
-}
-
-/// The same colour, as the figure language names it.
+/// The colour a chain from `group` is drawn in, as the figure language names
+/// it: `palette.rs` carries the same three hues for the drawing to mix.
 fn group_name(group: char) -> &'static str {
     match group {
         'A' => "group_nonpolar",

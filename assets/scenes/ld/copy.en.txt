@@ -51,27 +51,20 @@ report.below: a small r2 is not a missing association: ask how high those freque
 closing.at: so do not compare it with a pair at other frequencies: convert to each one's ceiling first.
 closing.below: the number answers half the question; the other half is what that spot could reach.
 
-# What each tick says. `nar` and `stat` are on every tick; `strip` / `note` /
-# `closing` are the three footer lines that only some ticks have - the scene
-# hands an empty string when a slot is missing (zero wide, so the left edge
-# stays put) and the figure prints `$strip` / `$note` / `$closing`.
-#
-# The stage name carries the case: the ceiling's note is four sentences (empty
-# cells, and whether this table is at the top), and the report and the closing
-# split in two. `stage.phase` folds all thirteen back into four phases.
+# What each tick says.
 say.ask: nar=nar.ask | stat=stat.rows.bare
-say.table: nar=nar.table | stat=stat.rows.bare
-say.edges: nar=nar.edges | stat=stat.rows.bare
-say.residual: nar=nar.residual | stat=stat.rows.throughResidual
-say.ratio: nar=nar.ratio | strip=strip.line | stat=stat.rows.throughRatio
-say.ceiling.empty.none: nar=nar.ceiling | strip=strip.line | note=note.at.none | stat=stat.rows
-say.ceiling.empty.one: nar=nar.ceiling | strip=strip.line | note=note.at.one | stat=stat.rows
-say.ceiling.empty.many: nar=nar.ceiling | strip=strip.line | note=note.at.many | stat=stat.rows
-say.ceiling.below: nar=nar.ceiling | strip=strip.line | note=note.below | stat=stat.rows
-say.report.at.none: nar=report.at | strip=strip.line | note=note.at.none | closing=closing.at | stat=stat.rows
-say.report.at.one: nar=report.at | strip=strip.line | note=note.at.one | closing=closing.at | stat=stat.rows
-say.report.at.many: nar=report.at | strip=strip.line | note=note.at.many | closing=closing.at | stat=stat.rows
-say.report.below: nar=report.below | strip=strip.line | note=note.below | closing=closing.below | stat=stat.rows
+say.table: nar=nar.table | cells=cell.line | stat=stat.rows.bare
+say.edges: nar=nar.edges | cells=cell.line | edge_a=edge_a.line | edge_b=edge_b.line | stat=stat.rows.bare
+say.residual: nar=nar.residual | cells=cell.line | edge_a=edge_a.line | edge_b=edge_b.line | worked=worked.line | residual=residual.line | stat=stat.rows.throughResidual
+say.ratio: nar=nar.ratio | cells=cell.line | edge_a=edge_a.line | edge_b=edge_b.line | worked=worked.line | residual=residual.line | ratio=ratio.value | strip=strip.line | stat=stat.rows.throughRatio
+say.ceiling.empty.none: nar=nar.ceiling | cells=cell.line | edge_a=edge_a.line | edge_b=edge_b.line | worked=worked.line | residual=residual.line | ratio=ratio.value | strip=strip.line | ceiling=ceiling.value | note=note.at.none | stat=stat.rows
+say.ceiling.empty.one: nar=nar.ceiling | cells=cell.line | edge_a=edge_a.line | edge_b=edge_b.line | worked=worked.line | residual=residual.line | ratio=ratio.value | strip=strip.line | ceiling=ceiling.value | note=note.at.one | stat=stat.rows
+say.ceiling.empty.many: nar=nar.ceiling | cells=cell.line | edge_a=edge_a.line | edge_b=edge_b.line | worked=worked.line | residual=residual.line | ratio=ratio.value | strip=strip.line | ceiling=ceiling.value | note=note.at.many | stat=stat.rows
+say.ceiling.below: nar=nar.ceiling | cells=cell.line | edge_a=edge_a.line | edge_b=edge_b.line | worked=worked.line | residual=residual.line | ratio=ratio.value | strip=strip.line | ceiling=ceiling.value | note=note.below | stat=stat.rows
+say.report.at.none: nar=report.at | cells=cell.line | edge_a=edge_a.line | edge_b=edge_b.line | worked=worked.line | residual=residual.line | ratio=ratio.value | strip=strip.line | ceiling=ceiling.value | note=note.at.none | closing=closing.at | stat=stat.rows
+say.report.at.one: nar=report.at | cells=cell.line | edge_a=edge_a.line | edge_b=edge_b.line | worked=worked.line | residual=residual.line | ratio=ratio.value | strip=strip.line | ceiling=ceiling.value | note=note.at.one | closing=closing.at | stat=stat.rows
+say.report.at.many: nar=report.at | cells=cell.line | edge_a=edge_a.line | edge_b=edge_b.line | worked=worked.line | residual=residual.line | ratio=ratio.value | strip=strip.line | ceiling=ceiling.value | note=note.at.many | closing=closing.at | stat=stat.rows
+say.report.below: nar=report.below | cells=cell.line | edge_a=edge_a.line | edge_b=edge_b.line | worked=worked.line | residual=residual.line | ratio=ratio.value | strip=strip.line | ceiling=ceiling.value | note=note.below | closing=closing.below | stat=stat.rows
 
 stage.phase: ask=test | table=count | edges=ratio | residual=ratio | ratio=classify | ceiling.empty.none=classify | ceiling.empty.one=classify | ceiling.empty.many=classify | ceiling.below=classify | report.at.none=test | report.at.one=test | report.at.many=test | report.below=test
 

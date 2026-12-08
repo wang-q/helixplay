@@ -252,26 +252,31 @@ fn fill(story: &Story<Linkage>, tick: usize, lang: Lang, vars: &mut Vars) {
         ]),
     );
 
-    // One record per class: its name, its count (blank until counted), and the
-    // two inks - the row under the cursor is the bright one.
+    // One record per class: its name and the two judgements. The count is a
+    // table of its own, and it only holds the classes the walk has reached —
+    // a table with no row for a class is a number that is not printed, which
+    // is how "not counted yet" stays blank. The digits are the figure's
+    // (`decimals=0`), not `to_string` here.
     let mut classes = Vec::with_capacity(4);
+    let mut counts = Vec::new();
     for (index, key) in CLASS_KEYS.iter().enumerate() {
         let counted = step.counted > index;
+        let cursor = class == Some(index);
         classes.push(record([
             ("name", Var::Text(word(DIR, key, lang))),
-            (
-                "count",
-                Var::Text(if counted {
-                    example.classes[index].to_string()
-                } else {
-                    String::new()
-                }),
-            ),
-            ("cursor", scene_figure::flag(class == Some(index))),
+            ("cursor", scene_figure::flag(cursor)),
             ("counted", scene_figure::flag(counted)),
         ]));
+        if counted {
+            counts.push(record([
+                ("class", Var::Num(index as f64)),
+                ("count", Var::Num(f64::from(example.classes[index]))),
+                ("cursor", scene_figure::flag(cursor)),
+            ]));
+        }
     }
     vars.insert("classes".to_owned(), Var::Records(classes));
+    vars.insert("counts".to_owned(), Var::Records(counts));
 
     // One record per segment of a gamete glyph: which class, which interval,
     // which ink. A class not yet counted is barely there; a counted one is warm

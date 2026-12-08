@@ -53,25 +53,20 @@ report.below: r² 小不代表没关系：先看这个频率组合能到多高�
 closing.at: 所以别拿它跟别的频率组合直接比：先换算到各自的上限。
 closing.below: 这个小数只回答一半问题，另一半是：那个位置的上限是多少。
 
-# ═══ 每拍说的话。`nar` 是旁白，`stat` 是统计面板的那张表，两者每拍都有；
-# `strip` / `note` / `closing` 三行页脚是"这一拍有才有"，缺的槽位由场景补空串
-# （空串零宽，左边界不动），图里直接印 `$strip` / `$note` / `$closing`。
-#
-# 阶段名带情形：上限那一幕的注按空格数与"是否到顶"分四句，报告与收束各两句。
-# `stage.phase` 再把十一个情形折回四个相位。
+# ═══ 每拍说的话。
 say.ask: nar=nar.ask | stat=stat.rows.bare
-say.table: nar=nar.table | stat=stat.rows.bare
-say.edges: nar=nar.edges | stat=stat.rows.bare
-say.residual: nar=nar.residual | stat=stat.rows.throughResidual
-say.ratio: nar=nar.ratio | strip=strip.line | stat=stat.rows.throughRatio
-say.ceiling.empty.none: nar=nar.ceiling | strip=strip.line | note=note.at.none | stat=stat.rows
-say.ceiling.empty.one: nar=nar.ceiling | strip=strip.line | note=note.at.one | stat=stat.rows
-say.ceiling.empty.many: nar=nar.ceiling | strip=strip.line | note=note.at.many | stat=stat.rows
-say.ceiling.below: nar=nar.ceiling | strip=strip.line | note=note.below | stat=stat.rows
-say.report.at.none: nar=report.at | strip=strip.line | note=note.at.none | closing=closing.at | stat=stat.rows
-say.report.at.one: nar=report.at | strip=strip.line | note=note.at.one | closing=closing.at | stat=stat.rows
-say.report.at.many: nar=report.at | strip=strip.line | note=note.at.many | closing=closing.at | stat=stat.rows
-say.report.below: nar=report.below | strip=strip.line | note=note.below | closing=closing.below | stat=stat.rows
+say.table: nar=nar.table | cells=cell.line | stat=stat.rows.bare
+say.edges: nar=nar.edges | cells=cell.line | edge_a=edge_a.line | edge_b=edge_b.line | stat=stat.rows.bare
+say.residual: nar=nar.residual | cells=cell.line | edge_a=edge_a.line | edge_b=edge_b.line | worked=worked.line | residual=residual.line | stat=stat.rows.throughResidual
+say.ratio: nar=nar.ratio | cells=cell.line | edge_a=edge_a.line | edge_b=edge_b.line | worked=worked.line | residual=residual.line | ratio=ratio.value | strip=strip.line | stat=stat.rows.throughRatio
+say.ceiling.empty.none: nar=nar.ceiling | cells=cell.line | edge_a=edge_a.line | edge_b=edge_b.line | worked=worked.line | residual=residual.line | ratio=ratio.value | strip=strip.line | ceiling=ceiling.value | note=note.at.none | stat=stat.rows
+say.ceiling.empty.one: nar=nar.ceiling | cells=cell.line | edge_a=edge_a.line | edge_b=edge_b.line | worked=worked.line | residual=residual.line | ratio=ratio.value | strip=strip.line | ceiling=ceiling.value | note=note.at.one | stat=stat.rows
+say.ceiling.empty.many: nar=nar.ceiling | cells=cell.line | edge_a=edge_a.line | edge_b=edge_b.line | worked=worked.line | residual=residual.line | ratio=ratio.value | strip=strip.line | ceiling=ceiling.value | note=note.at.many | stat=stat.rows
+say.ceiling.below: nar=nar.ceiling | cells=cell.line | edge_a=edge_a.line | edge_b=edge_b.line | worked=worked.line | residual=residual.line | ratio=ratio.value | strip=strip.line | ceiling=ceiling.value | note=note.below | stat=stat.rows
+say.report.at.none: nar=report.at | cells=cell.line | edge_a=edge_a.line | edge_b=edge_b.line | worked=worked.line | residual=residual.line | ratio=ratio.value | strip=strip.line | ceiling=ceiling.value | note=note.at.none | closing=closing.at | stat=stat.rows
+say.report.at.one: nar=report.at | cells=cell.line | edge_a=edge_a.line | edge_b=edge_b.line | worked=worked.line | residual=residual.line | ratio=ratio.value | strip=strip.line | ceiling=ceiling.value | note=note.at.one | closing=closing.at | stat=stat.rows
+say.report.at.many: nar=report.at | cells=cell.line | edge_a=edge_a.line | edge_b=edge_b.line | worked=worked.line | residual=residual.line | ratio=ratio.value | strip=strip.line | ceiling=ceiling.value | note=note.at.many | closing=closing.at | stat=stat.rows
+say.report.below: nar=report.below | cells=cell.line | edge_a=edge_a.line | edge_b=edge_b.line | worked=worked.line | residual=residual.line | ratio=ratio.value | strip=strip.line | ceiling=ceiling.value | note=note.below | closing=closing.below | stat=stat.rows
 
 stage.phase: ask=test | table=count | edges=ratio | residual=ratio | ratio=classify | ceiling.empty.none=classify | ceiling.empty.one=classify | ceiling.empty.many=classify | ceiling.below=classify | report.at.none=test | report.at.one=test | report.at.many=test | report.below=test
 

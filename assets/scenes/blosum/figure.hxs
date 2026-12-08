@@ -1,8 +1,10 @@
 // 对数几率：左边一块比对（六行 × 十列），右边十六格的分数表。
 //
 // 一屏一张图，连版面也是这张图算的：`let` 把页的槽位化成列宽、行距、两块的
-// 左端与三条基线。场景交上来的只有这一拍的事实——每格的字与填色、每个字母的
-// 墨、光标落在哪一列、三行页脚的话——没有一个坐标。
+// 左端与三条基线。场景交上来的只有这一拍的事实——每格的字与自己的色相、三个
+// "这一格算不算数"的 0/1、每个字母的墨、光标落在哪一列、三行页脚的话——没有
+// 一个坐标。格的底色是三种抬升之一（加进来的、正在除的、一次也没数到的），
+// 抬多高、抬向哪一色，都是这一格 `fill=` 里的三层 `pick` 与 `mix`。
 //
 // 十六格的数字分三张表：数的时候是计数、除完是三位小数、取过对数是分数。
 // 每拍只有一张有项，另两张是零项，那两句自然不画（没有"画不画"的条件）。
@@ -85,7 +87,10 @@ text ($block_x, $block_y) $block:letter anchor=c valign=middle size=$letter_size
 // ═══ 十六格：底、数。数有三张表，同一处落笔，每拍只有一张有项。
 rect ($( $cell_cx - $cell_w / 2 ), $( $cell_cy - $cell_h / 2 ))
      ($( $cell_cx + $cell_w / 2 ), $( $cell_cy + $cell_h / 2 ))
-     fill=$cells:fill;
+     fill=pick( $cells:added > 0, mix( neutral, accent, 0.22 ),
+          pick( $cells:focal > 0, mix( neutral, accent, 0.14 ),
+          pick( $cells:unread > 0, mix( neutral, miss, 0.22 ),
+                                $cells:base ) ) );
 text ($count_cx, $count_cy) $values_count:value decimals=0 anchor=c valign=middle size=$number_size mono color=text;
 text ($share_cx, $share_cy) $values_share:value fixed=3 anchor=c valign=middle size=$number_size mono color=text_secondary;
 text ($score_cx, $score_cy) $values_score:value format=score anchor=c valign=middle size=$number_size mono color=pick( $values_score:focus > 0, accent, text );

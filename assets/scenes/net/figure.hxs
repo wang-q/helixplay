@@ -69,8 +69,12 @@ text ($( $left + width( $copy:spaces, $small ) + $word_gap ), $spaces_y) $spaces
 
 // ═══ 队尾：一条参考语下一块芯片，颜色说的是它现在的处境。
 text ($left, $( $queue_y + 25 )) $copy:queue size=$level_size anchor=w color=text_dim;
-rect ($( $left + $chips:index * $chip_pitch ), $( $queue_y - $chip_h / 2 )) ($( $left + $chips:index * $chip_pitch + $chip_w ), $( $queue_y + $chip_h / 2 )) fill=$chips:ink;
-text ($( $left + $chips:index * $chip_pitch + $chip_w / 2 ), $queue_y) $chips:label size=$chip_size mono anchor=c valign=middle color=$chips:text_ink;
+rect ($( $left + $chips:index * $chip_pitch ), $( $queue_y - $chip_h / 2 )) ($( $left + $chips:index * $chip_pitch + $chip_w ), $( $queue_y + $chip_h / 2 )) fill=pick( $chips:current > 0, mix( bg, accent, 0.62 ),
+     pick( $chips:rejected > 0, mix( bg, miss, 0.32 ),
+     pick( $chips:placed > 0, mix( bg, $chips:group, 0.34 ),
+                               #1f2636 ) ) );
+text ($( $left + $chips:index * $chip_pitch + $chip_w / 2 ), $queue_y) $chips:label size=$chip_size mono anchor=c valign=middle color=pick( $chips:current > 0, text,
+     pick( $chips:rejected > 0, miss, text_secondary ) );
 
 // ═══ 一行说明，页左，压在队列上面。
 text ($left, $caption_y) $copy:caption size=$small anchor=w color=text_dim;

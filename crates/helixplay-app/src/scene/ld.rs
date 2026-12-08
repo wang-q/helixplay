@@ -210,15 +210,17 @@ fn fill(story: &Story<Ld>, tick: usize, lang: Lang, vars: &mut Vars) {
     // One record per cell: where it sits and the line it prints. The line is the
     // copy file's - two spaces between the count and the share - and it is blank
     // before the table is read, which is zero wide, so the cell keeps its centre.
+    // Whether this tick has it is the script's `cells` slot, not a condition
+    // here: a stage that prints the cells says so in `copy.*.txt`.
+    let cells_key = slot_key(story, tick, "cells");
     let mut cells = Vec::with_capacity(HAPLOTYPES);
     for cell in 0..HAPLOTYPES {
         scene_figure::num(vars, "count", f64::from(example.counts[cell]));
         scene_figure::num(vars, "share", example.frequency(cell));
-        let line = if trace.cells_shown(tick) {
-            copy::say(DIR, "cell.line", lang, vars)
-        } else {
-            String::new()
-        };
+        let line = cells_key
+            .as_deref()
+            .map(|key| copy::say(DIR, key, lang, vars))
+            .unwrap_or_default();
         cells.push(record([
             ("col", Var::Num((cell % 2) as f64)),
             ("row", Var::Num((cell / 2) as f64)),
@@ -229,52 +231,24 @@ fn fill(story: &Story<Ld>, tick: usize, lang: Lang, vars: &mut Vars) {
 
     // The two edges, and the subtraction: `= 0.500 - 0.250`, then `D = +0.250`.
     scene_figure::num(vars, "value", example.first());
-    scene_figure::text(
-        vars,
-        "edge_a",
-        &if trace.edges_shown(tick) {
-            copy::say(DIR, "edge_a.line", lang, vars)
-        } else {
-            String::new()
-        },
-    );
+    scene_figure::text(vars, "edge_a", &part(story, tick, "edge_a", lang, vars));
     scene_figure::num(vars, "value", example.second());
+    scene_figure::text(vars, "edge_b", &part(story, tick, "edge_b", lang, vars));
+    scene_figure::text(vars, "worked", &part(story, tick, "worked", lang, vars));
     scene_figure::text(
         vars,
-        "edge_b",
-        &if trace.edges_shown(tick) {
-            copy::say(DIR, "edge_b.line", lang, vars)
-        } else {
-            String::new()
-        },
+        "residual_text",
+        &part(story, tick, "residual", lang, vars),
     );
-    let worked = if trace.residual_shown(tick) {
-        copy::say(DIR, "worked.line", lang, vars)
-    } else {
-        String::new()
-    };
-    scene_figure::text(vars, "worked", &worked);
-    let residual = if trace.residual_shown(tick) {
-        copy::say(DIR, "residual.line", lang, vars)
-    } else {
-        String::new()
-    };
-    scene_figure::text(vars, "residual_text", &residual);
 
     // The two readings on the right. The ceiling is warm when this table has run
     // out of room, secondary otherwise.
-    let ratio = if trace.ratio_shown(tick) {
-        copy::say(DIR, "ratio.value", lang, vars)
-    } else {
-        String::new()
-    };
-    scene_figure::text(vars, "ratio_text", &ratio);
-    let ceiling = if trace.ceiling_shown(tick) {
-        copy::say(DIR, "ceiling.value", lang, vars)
-    } else {
-        String::new()
-    };
-    scene_figure::text(vars, "ceiling_text", &ceiling);
+    scene_figure::text(vars, "ratio_text", &part(story, tick, "ratio", lang, vars));
+    scene_figure::text(
+        vars,
+        "ceiling_text",
+        &part(story, tick, "ceiling", lang, vars),
+    );
     // The reading turns warm once the table has run out of room — the one
     // judgement in this line, and it travels as the number the figure reads.
     vars.insert(
@@ -326,14 +300,22 @@ fn fill(story: &Story<Ld>, tick: usize, lang: Lang, vars: &mut Vars) {
 /// One named part of this tick's line, or the empty string when the tick's slot
 /// leaves it out.
 fn part(story: &Story<Ld>, tick: usize, name: &str, lang: Lang, vars: &Vars) -> String {
-    let Some(stage) = Ld::stage(&story.trace, tick) else {
-        return String::new();
-    };
+    slot_key(story, tick, name)
+        .map(|key| copy::say(DIR, &key, lang, vars))
+        .unwrap_or_default()
+}
+
+/// The key this tick's line names for `slot`, or nothing when that stage's row
+/// leaves the slot out.
+///
+/// The cells need the key rather than the sentence: their line is filled in once
+/// per cell, and the four cells share one key.
+fn slot_key(story: &Story<Ld>, tick: usize, name: &str) -> Option<String> {
+    let stage = Ld::stage(&story.trace, tick)?;
     copy::fields(DIR, &format!("say.{stage}"))
         .into_iter()
         .find(|(slot, _)| *slot == name)
-        .map(|(_, key)| copy::say(DIR, key, lang, vars))
-        .unwrap_or_default()
+        .map(|(_, key)| key.to_owned())
 }
 
 /// One record: a row of values that belong to the same thing.

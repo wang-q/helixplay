@@ -65,7 +65,7 @@ line ($( $glyph_left + $bar_span * $marks:at * 0.5 ), $( $chrome_y + 25.78 )) ($
 rect ($( $glyph_left + $glyph_width * ( $segments:interval + 0.5 ) - $glyph_width * 0.5 + 3 ), $( $row_top - $segments:class * $row_pitch - 4.5 )) ($( $glyph_left + $glyph_width * ( $segments:interval + 1 ) - 3 ), $( $row_top - $segments:class * $row_pitch + 4.5 )) fill=pick( $segments:counted < 1, gap@0.18, pick( $segments:lit > 0, warm, gap@0.55 ) );
 
 text ($page_left, $( $row_top - ( $i - 1 ) * $row_pitch )) $classes:name size=$small anchor=w valign=middle color=pick( $classes:cursor > 0, text, pick( $classes:counted > 0, text_secondary, text_dim ) );
-text ($count_x, $( $row_top - ( $i - 1 ) * $row_pitch )) $classes:count size=$text mono anchor=e valign=middle color=pick( $classes:cursor > 0, text, text_secondary );
+text ($count_x, $( $row_top - $counts:class * $row_pitch )) $counts:count decimals=0 size=$text mono anchor=e valign=middle color=pick( $counts:cursor > 0, text, text_secondary );
 
 // ═══ 推导六行：一行一步，还没走到的那一步是零项，整条语句就不在。
 text ($step_x, $( $step_top - ( $i - 1 ) * $step_pitch )) $steps:text size=$text anchor=w color=pick( $steps:current > 0, text, pick( $steps:haldane > 0, accent, text_secondary ) );
