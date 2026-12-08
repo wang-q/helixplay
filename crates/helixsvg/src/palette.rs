@@ -32,6 +32,10 @@ pub fn get(name: &str) -> Option<Rgba> {
         "base_c" => Rgba::rgb(0.35, 0.62, 0.95),
         "base_a" => Rgba::rgb(0.95, 0.60, 0.30),
         "base_g" => Rgba::rgb(0.35, 0.80, 0.52),
+        // 一条链来自哪一组，说的就是这一支色（`net` 的三种来源）。
+        "group_nonpolar" => Rgba::rgb(0.90, 0.74, 0.36),
+        "group_polar" => Rgba::rgb(0.38, 0.76, 0.80),
+        "group_basic" => Rgba::rgb(0.56, 0.56, 0.96),
         "none" => return None,
         _ => return None,
     };
@@ -39,7 +43,7 @@ pub fn get(name: &str) -> Option<Rgba> {
 }
 
 /// Every name `get` accepts, in the order `docs/HELIXSVG.md` lists them.
-pub const NAMES: [&str; 22] = [
+pub const NAMES: [&str; 25] = [
     "bg",
     "accent",
     "warm",
@@ -61,6 +65,9 @@ pub const NAMES: [&str; 22] = [
     "base_c",
     "base_a",
     "base_g",
+    "group_nonpolar",
+    "group_polar",
+    "group_basic",
     "none",
 ];
 

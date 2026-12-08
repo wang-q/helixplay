@@ -23,7 +23,7 @@ use crate::loc::Lang;
 use crate::scene::{Category, Knob, Meta, Scene, ViewMarker};
 use crate::scene_specimen::Bacterium;
 use crate::scene_spectrum::{self, PAGE, Reading};
-use crate::scene_story::{Model, Story, plan_is_the_page};
+use crate::scene_story::{Model, Story, plan_is_the_page, runs};
 
 /// This screen's copy directory, `assets/scenes/microbe/`.
 const DIR: &str = "microbe";
@@ -84,14 +84,7 @@ impl Model for Haploid {
     /// this screen's own.
     const ASSETS: Option<&'static str> = Some(scene_spectrum::DIR);
 
-    fn trace(_example: &'static Bacterium) -> Spectrum {
-        Spectrum::build(HAPLOID)
-    }
-
-    /// One state, and it is the whole picture: a histogram is read, not walked.
-    fn timeline_len(_trace: &Spectrum) -> usize {
-        1
-    }
+    runs!(|_example| Spectrum::build(HAPLOID), |_trace| 1);
 
     /// One stage, whatever the dials say: this reading has no heterozygote to
     /// lose, so `say.haploid` is the only line it says.

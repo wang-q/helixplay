@@ -23,7 +23,7 @@ use crate::layout::{Frame as PageFrame, Template};
 use crate::loc::Lang;
 use crate::scene::{Meta, Scene, ViewMarker};
 use crate::scene_figure;
-use crate::scene_story::{Model, Pool, Story, plan_is_the_page};
+use crate::scene_story::{Model, Pool, Story, plan_is_the_page, runs};
 
 /// This screen's copy and figure directory, `assets/scenes/frames/`.
 const DIR: &str = "frames";
@@ -58,20 +58,10 @@ impl Model for Frames {
     const SCENE: Scene = Scene::Frames;
     /// Every letter, box and tick on this screen is `assets/scenes/frames/figure.hxs`.
     const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Frames));
-    /// Every word — the two strand headers, the panel's three rows, the narration
-    /// and the handout — is the copy files'.
-    const ASSETS: Option<&'static str> = Some(DIR);
     /// One list of words for the whole timeline: the pool is read by position.
     const POOL: Pool = Pool::Same;
 
-    fn trace(example: &'static Self::Example) -> FramesTrace {
-        example.trace()
-    }
-
-    /// The whole answer is on screen at once; there is nothing to replay.
-    fn timeline_len(_trace: &FramesTrace) -> usize {
-        1
-    }
+    runs!(|example| example.trace(), |_trace| 1);
 
     /// Which case this run fell in. All six rows are drawn on every tick, so the
     /// stage is not a counter: it is what the winning frame's stretch came to

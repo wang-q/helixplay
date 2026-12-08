@@ -17,7 +17,7 @@ use helixplay_core::codon::Codon;
 use helixplay_core::magic::{
     TRIPLETS, comma_free, cyclic_classes, self_looping, sense_codons, upper_bound, words,
 };
-use helixsvg::{Record, Var, Vars};
+use helixsvg::{Record, Var, Vars, record};
 
 use crate::copy;
 use crate::ink;
@@ -25,7 +25,7 @@ use crate::layout::{Frame, Template};
 use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_specimen::One;
-use crate::scene_story::{Model, Story, plan_is_the_page};
+use crate::scene_story::{Model, Story, plan_is_the_page, runs};
 use crate::theme;
 
 /// Three bands of the argument on one grid, nothing in a rail: one picture
@@ -100,23 +100,18 @@ impl Model for Magic {
 
     const SCENE: Scene = Scene::Magic;
     const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Magic));
-    const ASSETS: Option<&'static str> = Some(DIR);
     /// One state is one more letter in a sentence, not one more cell: two
     /// seconds each, because the line arrives at the same time as the count.
     const SPEED: f32 = 0.5;
 
-    fn trace(_example: &'static One) -> Grid {
-        Grid {
+    runs!(
+        |_example| Grid {
             classes: cyclic_classes(),
             loners: self_looping(),
             chosen: comma_free(),
-        }
-    }
-
-    fn timeline_len(_trace: &Grid) -> usize {
-        STEPS
-    }
-
+        },
+        |_| STEPS
+    );
     fn stage(_trace: &Grid, tick: usize) -> Option<&'static str> {
         Some(match tick {
             0 => "count.0",
@@ -178,11 +173,7 @@ impl Model for Magic {
         // third step this is a list of zero — the statements vanish.
         let braces: Vec<Record> = if tick >= 3 {
             (0..CLASSES)
-                .map(|class| {
-                    let mut record = Record::new();
-                    record.insert("class".to_owned(), Var::Num(class as f64));
-                    record
-                })
+                .map(|class| record([("class", Var::Num(class as f64))]))
                 .collect()
         } else {
             Vec::new()
@@ -239,32 +230,32 @@ fn cell(
     place: &str,
 ) -> Record {
     let chosen = grid.chosen(codon);
-    let mut record = Record::new();
     // The first row's cells are addressed by `class`, the loner row by `slot`:
     // the two rows are the same shape with different names for their column.
-    record.insert(place.to_owned(), Var::Num(slot as f64));
-    record.insert("shift".to_owned(), Var::Num(shift as f64));
-    record.insert("word".to_owned(), Var::Text(codon.rna()));
-    record.insert(
-        "residue".to_owned(),
-        Var::Text(match tick >= FIRST_TABLE {
-            true => codon.amino().triplet().to_owned(),
-            false => String::new(),
-        }),
-    );
-    record.insert(
-        "settled".to_owned(),
-        Var::Num(if tick >= FIRST_TABLE { 1.0 } else { 0.0 }),
-    );
-    record.insert(
-        "fill".to_owned(),
-        Var::Word(ink::hex(fill(codon, kind, slot, chosen, tick))),
-    );
-    record.insert(
-        "ink".to_owned(),
-        Var::Word(ink_name(kind, slot, chosen, tick).to_owned()),
-    );
-    record
+    record([
+        (place, Var::Num(slot as f64)),
+        ("shift", Var::Num(shift as f64)),
+        ("word", Var::Text(codon.rna())),
+        (
+            "residue",
+            Var::Text(match tick >= FIRST_TABLE {
+                true => codon.amino().triplet().to_owned(),
+                false => String::new(),
+            }),
+        ),
+        (
+            "settled",
+            Var::Num(if tick >= FIRST_TABLE { 1.0 } else { 0.0 }),
+        ),
+        (
+            "fill",
+            Var::Word(ink::hex(fill(codon, kind, slot, chosen, tick))),
+        ),
+        (
+            "ink",
+            Var::Word(ink_name(kind, slot, chosen, tick).to_owned()),
+        ),
+    ])
 }
 
 /// The colour behind a cell at `tick`.

@@ -698,7 +698,7 @@ crates/helixplay-app/src/
                 场景只写 `fn still(...) -> Still`，不再有 `sync`、`Part` / `Shape` 命名表
                 （样例 `change` 手画、`fst` 从文件来；判据见 `LESSONS.md` §144、§145）。
                 `Still::of` 是唯一入口：`rect` / `ring` / `line` / `arrow` / `text` 五个手画方法
-                2026-12-07 删了（§199）——十九屏的图都在 `figure.hxs` 里，留着手画就是留一条
+                2026-12-07 删了（§199）——二十屏的图都在 `figure.hxs` 里，留着手画就是留一条
                 "同一张图两种写法"的路
   scene_spectrum.rs 两个 k-mer 频谱屏共用的算术：`Plot<R>`（run、三个滑块、一袋数、
                 `figure.hxs` 的编译）与 `Reading`（场景 id、样例表、深度下限、第一处标注、

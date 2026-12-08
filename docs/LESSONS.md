@@ -1683,3 +1683,44 @@ text ($page_left, $row_y) $loci:name size=15 mono color=$loci:name_ink;
 - **已经是同一句话的测试要删，不是留**：`named_by_the_copy!` 让 `Specimen::zh` 就是
   `copy::case(...)`，于是 `assert_eq!(M::name(..), copy::case(..))` 变成 `f() == f()`；名字与问句那三屏
   合并成 `every_specimen_asks_its_own_question`（问句仍是屏的，名字已是 `audit` 的）。
+
+## §206 第九轮：第四个同义的名字，和两条转发（2026-12-08）
+
+- **`ASSETS` 是目录的第四个名字**：`DIR`、`META` 的第一个参数、`FIGURE` 的元组、`ASSETS`，四处
+  说同一件事"这一屏的资产在 `assets/scenes/<dir>/`"。改成 `Model::ASSETS` 的默认实现从
+  `FIGURE` 读，十九行全删。**默认实现把例外照出来了**：`microbe` 的文案借 `spectrum` 的目录，
+  `ASSETS` 与 `FIGURE` 本来就不同——它仍自己写一行，这也正是"同一条事实只留一个名字"该有的
+  样子：不是把例外抹平，是让它只剩一处。
+- **`trace` / `timeline_len` 一字不差，但抽成表是负数**：19 屏都是 6 行转发，可每条 `trace` 的
+  构造函数都不同（`f(example)`、`example.trace()`、`Tail::build(..)`、`Reading { .. }`）。宏才是
+  对的工具：`runs!(跑法, 长度)` 一个调用给出两个方法，仍是编译期检查（同 `plan_is_the_page!`）。
+- **宏里的闭包要落成函数指针**：`($run)(example)` 推不出闭包参数的类型（`Self::Example` 是关联
+  类型投影），写成 `let run: fn(&'static Self::Example) -> Self::Trace = $run;` 就钉住了签名，顺手
+  也钉住一条约束——这两个表达式不许捕获环境。
+- **`record([...])` 只收"整条都是字段"的行**：字段随拍变的（`blosum` 的那一格按 `Stage` 换
+  `value` / `ink`）留着 `insert`，否则一行表格会有两种写法。两条转换时的坑：① 半条 run 被收进
+  字面量、剩下的 `insert` 落在不可变绑定上——编译能抓到，但脚本别只按"第一条"匹配；②
+  `let record = record([...])` 会遮蔽函数名，同块里后一个 `record(...)` 就报 `expected function`；
+  能直接进 `push(...)` 就别留绑定。
+- **验收**：净 −167 行（19 屏 12566 → 12359，`scene_story.rs` +40 是宏与默认实现）；三闸全绿，
+  282 张 `--stills` 与 `eda6729` 逐字节相同（还原到 HEAD 编一版、换回来再编一版对照）。
+
+## §207 一句话有多宽只有字体知道（2026-12-08）
+
+- **"后一句从前一句的右边起"是一个字体数，不是版面数**：`net` 的空位一行是"空位"加一串空位，
+  旧代码在 Rust 里 `textgfx::width(标签, Ui, small) + 18`；搬进图之后没有哪个 `let` 说得清它，
+  于是给算式加了唯一收一句话的函数 `width( $一句话, 字号 )`（§2.9.1、§2.12），图里写成
+  `$( $left + width( $copy:spaces, $small ) + $word_gap )`。
+- **"字数乘字号"是猜，而且两种语言猜得不一样**：同一句 13.5，`空位` 是两个汉字（各 1 em，共 27），
+  `free` 是四个拉丁字母（22.57）——差 4.4 px，写死一个缩进就必然错一种语言。
+- **验收**：`net` 的静帧里"空位"与列表的缝、列表的等宽 14.25 与旧版一致；`cargo test -p helixsvg`
+  固定 `width` 的两个数（27 与 22.572）。
+
+## §208 逐字节比的是 SVG，不是 PNG（2026-12-08）
+
+- **`--stills` 出的是 SVG**，与编译 profile 无关，搬屏的"逐字节相同"只能拿它比；`--screenshot`
+  的 PNG 经 GPU 与文字抗锯齿，换一个 profile 就有亚像素级的抖动（同一屏同一拍，成片差异像素约
+  3 万，幅度多在 40/255 以下）。
+- **因此静帧一律用 debug 编**：`cargo run -p helixplay-app -- --scene <名> --stills <目录>` 就够，
+  `--release` 一次几分钟，只有编网页包、量体积或这一批要交出去时才值（`AGENTS.md`"常用命令"）。
+- **PNG 仍有用，但只用来读形状**：`shot_stats.py` 的数字与肉眼看版面，不比字节。

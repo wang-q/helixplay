@@ -615,35 +615,24 @@ fn defined(
 ) -> Result<f32, Vec<Diag>> {
     let mut lookup = |name: &str, _pos: usize| -> Result<f32, String> {
         // A field of a row is a number like any other: `$loci:p1`.
-        let (base, field) = split_field(name);
-        if base == COPY {
+        if split_field(name).0 == COPY {
             return match index {
                 Some(i) => Ok((i + 1) as f32),
                 None => Err("`let` 不在任何一份里，不能用 `$i`".to_string()),
             };
         }
-        let Some(value) = scope.get(base) else {
-            return Err(format!("没有给 `$` 变量 `{base}` 定值"));
-        };
-        let picked = match index {
-            Some(i) => value.item(i),
-            None => Some(value.clone()),
-        };
-        let picked = match picked {
-            Some(value) => field_of(value, field)?,
-            None => {
-                return Err(format!(
-                    "变量 `{base}` 没有第 {} 项",
-                    index.unwrap_or(0) + 1
-                ));
-            }
-        };
-        match picked {
+        match named(scope, index, name)? {
             Var::Num(n) => Ok(n as f32),
             _ => Err("是一串值，算式里只能出现一个数".to_string()),
         }
     };
-    crate::calc::eval(src, &mut lookup).map_err(|fail| {
+    let mut words = |name: &str, _pos: usize| -> Result<String, String> {
+        match named(scope, index, name)? {
+            Var::Text(line) | Var::Word(line) => Ok(line),
+            _ => Err(format!("`{name}` 不是一句话")),
+        }
+    };
+    crate::calc::eval(src, &mut lookup, &mut words).map_err(|fail| {
         vec![Diag {
             line: at.0,
             col: at.1 + fail.at as u32,
@@ -663,33 +652,41 @@ fn computed(
         if name == COPY {
             return Ok(row.map(|i| i as f32 + 1.0).unwrap_or(1.0));
         }
-        // `$loci:p1` names a field, not a bag entry; `loci` is the entry.
-        let (base, field) = split_field(name);
-        let Some(value) = vars.get(base) else {
-            return Err(format!("没有给 `$` 变量 `{base}` 定值"));
-        };
-        let picked = match row {
-            Some(i) => value.item(i),
-            None => Some(value.clone()),
-        };
-        let picked = match picked {
-            Some(value) => field_of(value, field)?,
-            None => {
-                return Err(format!("变量 `{base}` 没有第 {} 项", row.unwrap_or(0) + 1));
-            }
-        };
-        match picked {
+        match named(vars, row, name)? {
             Var::Num(n) => Ok(n as f32),
             _ => Err("是一串值，算式里只能出现一个数".to_string()),
         }
     };
-    crate::calc::eval(src, &mut lookup).map_err(|fail| {
+    let mut words = |name: &str, _pos: usize| -> Result<String, String> {
+        match named(vars, row, name)? {
+            Var::Text(line) | Var::Word(line) => Ok(line),
+            _ => Err(format!("`{name}` 不是一句话")),
+        }
+    };
+    crate::calc::eval(src, &mut lookup, &mut words).map_err(|fail| {
         vec![Diag {
             line: at.0,
             col: at.1 + fail.at as u32,
             msg: fail.msg,
         }]
     })
+}
+
+/// The value one `$名字` names, already picked out of the copy being built and
+/// with its `:field` applied: both closures above start from here.
+fn named(scope: &Vars, row: Option<usize>, name: &str) -> Result<Var, String> {
+    // `$loci:p1` names a field, not a bag entry; `loci` is the entry.
+    let (base, field) = split_field(name);
+    let Some(value) = scope.get(base) else {
+        return Err(format!("没有给 `$` 变量 `{base}` 定值"));
+    };
+    let picked = match row {
+        Some(i) => value
+            .item(i)
+            .ok_or_else(|| format!("变量 `{base}` 没有第 {} 项", i + 1))?,
+        None => value.clone(),
+    };
+    field_of(picked, field)
 }
 
 /// One statement of the source, with where it starts.

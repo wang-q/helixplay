@@ -1,0 +1,71 @@
+# net 层级 —— 场景文案（中文）
+#
+# 一行一个键：`键: 文本`；`#` 开头是注释，空行忽略。`handout.N` 是讲义的段落，
+# 按编号顺序显示。键必须与 copy.en.txt 一一对应（`cargo test` 会比对）。
+# 改完文案跑一次 `py -3 tools/make_font_subset.py`：内嵌字体是从这里取字的。
+#
+# 句子里的洞是 `{name}`（两位小数）、`{name:0}`（整数），由 net.rs 每拍交上来的
+# 那一袋数填。一段要嵌进别句的话也是这里的一行（`span.*`、`space.*`）。
+
+name: net 层级
+subtitle: 空位里再放空位 · 比对成一棵树
+tagline: 先铺最好的，剩下的空位分给下一个
+
+handout.1: 共线性链只给一条答案：一组有序的命中块。但一对基因组有数千条链，互相重叠，重复序列、基因家族、假基因都在抢同一段参考。于是问题变了：这一段该由谁解释。
+handout.2: 做法是按分数从高到低逐条放置。最高分的链占住它覆盖的整段；它两侧、以及链内两块之间没盖住的地方，成了更小的空位。后来的链只能落进空位，层级因此比造出它的那条链深一层。
+handout.3: 所以覆盖不是「对上／没对上」的开关，而是层数：同一段参考可由三层不同来源解释。只读第 1 层，剩下的就是最可信的一份；装不下的链被丢掉，这是 net 的正常输出，不是算错了。
+
+# ── 画面上的静态词 ──────────────────────────────────────────────────────────
+reference: 参考序列
+not_in_net: 没进 net
+caption: 每一层只铺进上一层的空位里 · 落不进去的链不进 net
+queue: 按分数排队
+# 空位那一行：前面一个词，后面一串空位。列表从词的右边起，图用 `width` 量词宽。
+spaces: 空位
+spaces.none: 一段都没有了
+# 一条已放置的链：名字与分数。图上那行与队尾的芯片共用这一句。
+bar.label: {id} {score:0}
+# 一段起止，两种分隔：顿号连同一句里的几段，两空格连一串空位。
+span.first: {from:0}..{to:0}
+span.next: 、{from:0}..{to:0}
+space.first: {from:0}..{to:0}
+space.next:   {from:0}..{to:0}
+
+# ── 统计面板：四行 ───────────────────────────────────────────────────────────
+stat.reference.line: 参考序列 {ref:0}
+stat.covered.line: 覆盖 {covered:0} / {ref:0}
+stat.depth.line: 最深 {levels:0} 层
+stat.tally.line: 进了 {placed:0} · 拒 {turned:0}
+stat.rows: stat.reference.line | stat.covered.line | stat.depth.line | stat.tally.line
+
+# ── 每拍说哪一句：一个阶段一行。阶段名带情形——落进去了没有、空位是谁留的、
+# 自己中间还留没留、被拒时还有没有空位——「是哪一种」由场景判，说哪句话在这里。
+stage.phase: ask=nest | place.open.inner=nest | place.open.sides=nest | place.open.full=nest | place.own.inner=nest | place.own.sides=nest | place.own.full=nest | reject.room=nest | reject.none=nest | close=nest
+
+say.ask: nar=nar.ask | stat=stat.rows
+say.place.open.inner: nar=nar.place.open.inner | stat=stat.rows
+say.place.open.sides: nar=nar.place.open.sides | stat=stat.rows
+say.place.open.full: nar=nar.place.open.full | stat=stat.rows
+say.place.own.inner: nar=nar.place.own.inner | stat=stat.rows
+say.place.own.sides: nar=nar.place.own.sides | stat=stat.rows
+say.place.own.full: nar=nar.place.own.full | stat=stat.rows
+say.reject.room: nar=nar.reject.room | stat=stat.rows
+say.reject.none: nar=nar.reject.none | stat=stat.rows
+say.close: nar=nar.close | stat=stat.rows
+
+nar.ask: {question}
+nar.place.open.inner: 第 {tick:0} 条 {id}（{group} 组，{score:0} 分）：落进第 {level:0} 层 {span}，那是第 {opener:0} 条留下的空位。它自己中间还空出 {gaps}，第 {next:0} 层。
+nar.place.open.sides: 第 {tick:0} 条 {id}（{group} 组，{score:0} 分）：落进第 {level:0} 层 {span}，那是第 {opener:0} 条留下的空位。它两边剩下的还是上一层，等同样落不进更高层的链来填。
+nar.place.open.full: 第 {tick:0} 条 {id}（{group} 组，{score:0} 分）：落进第 {level:0} 层 {span}，那是第 {opener:0} 条留下的空位。这一段到此再没有空位了。
+nar.place.own.inner: 第 {tick:0} 条 {id}（{group} 组，{score:0} 分）：落进第 {level:0} 层 {span}。它自己中间还空出 {gaps}，第 {next:0} 层。
+nar.place.own.sides: 第 {tick:0} 条 {id}（{group} 组，{score:0} 分）：落进第 {level:0} 层 {span}。它两边剩下的还是上一层，等同样落不进更高层的链来填。
+nar.place.own.full: 第 {tick:0} 条 {id}（{group} 组，{score:0} 分）：落进第 {level:0} 层 {span}。这一段到此再没有空位了。
+nar.reject.room: 第 {tick:0} 条 {id}（{group} 组，{score:0} 分）：它要 {need}，可最长的一段空位只剩 {width:0} 个位置，装不下——不进 net。
+nar.reject.none: 第 {tick:0} 条 {id}（{group} 组，{score:0} 分）：它要 {need}，这一段已经全被别的链占住——不进 net。
+nar.close: {placed:0} 条进了 net，占 {levels:0} 层，覆盖 {covered:0} / {ref:0}；{turned:0} 条没位置。被拒不是出错，是 net 的正常输出。
+
+# ── 样例：问句与名字，键是样例的 id（`--example` 用同一个）────────────────────
+question.net-three-levels: 同一段参考上有六条互相重叠的链，哪几条能留下来？
+question.net-one-level: 如果第一条链就把整段参考占满，后面那些还有位置吗？
+example.net-three-levels: 三层与一条挤不进来的
+example.net-one-level: 一层就满了

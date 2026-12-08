@@ -168,7 +168,17 @@ pub trait Model: Sized + 'static {
     /// the page's slots, the panels the file names, the stage's line, the
     /// statistics panel — and the screen is left with its arithmetic
     /// ([`Model::facts`]) and its lists.
-    const ASSETS: Option<&'static str> = None;
+    ///
+    /// It is the figure's directory as well: a screen has one, and the file
+    /// that holds its words sits beside the file that holds its drawing. So a
+    /// screen whose whole picture is a figure names the directory once, in
+    /// [`Model::FIGURE`], and this reads it back. A screen whose words live in
+    /// another scene's directory (`microbe` reads `spectrum`'s copy files) still
+    /// writes its own.
+    const ASSETS: Option<&'static str> = match Self::FIGURE {
+        Some((dir, _)) => Some(dir),
+        None => None,
+    };
 
     /// What this screen's text pool does from tick to tick; see [`Pool`].
     ///
@@ -439,6 +449,36 @@ macro_rules! plan_is_the_page {
 }
 
 pub(crate) use plan_is_the_page;
+
+/// A screen whose run is one expression, and whose length is another.
+///
+/// Expands to the two methods every screen writes: [`Model::trace`] — the
+/// algorithm this specimen goes through — and [`Model::timeline_len`], how many
+/// ticks that run has. Both are one expression here because that is what they
+/// are in the screen: which function the specimen is handed to, and how the run
+/// counts its own ticks (`trace.timeline_len()`, `1` for a screen that settles
+/// in a single frame, a constant for one whose walk is the same every time).
+/// A screen whose run needs more than an expression (`plan`, or a specimen the
+/// list is not the type's) still writes these by hand.
+///
+/// Each expression is taken as a function pointer, which is what pins the two
+/// signatures: a closure that captured something would not coerce, and none of
+/// these do — they name a function, not a value.
+macro_rules! runs {
+    ($run:expr, $len:expr) => {
+        fn trace(example: &'static Self::Example) -> Self::Trace {
+            let run: fn(&'static Self::Example) -> Self::Trace = $run;
+            run(example)
+        }
+
+        fn timeline_len(trace: &Self::Trace) -> usize {
+            let len: fn(&Self::Trace) -> usize = $len;
+            len(trace)
+        }
+    };
+}
+
+pub(crate) use runs;
 
 /// One example, its run, and where the pieces sit.
 ///

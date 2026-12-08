@@ -181,6 +181,10 @@ mod tests {
             "base_c" => BASE_COLORS[1],
             "base_a" => BASE_COLORS[2],
             "base_g" => BASE_COLORS[3],
+            // Which source a chain came from (`net`).
+            "group_nonpolar" => GROUP_NONPOLAR,
+            "group_polar" => GROUP_POLAR,
+            "group_basic" => GROUP_BASIC,
             _ => return None,
         })
     }

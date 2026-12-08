@@ -41,7 +41,7 @@ use crate::layout::{Frame, Template};
 use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
-use crate::scene_story::{Model, Pool, Story, plan_is_the_page};
+use crate::scene_story::{Model, Pool, Story, plan_is_the_page, runs};
 use crate::theme;
 
 /// What the gallery and the subtitle call this scene.
@@ -89,19 +89,11 @@ impl Model for Lambda {
     /// The whole screen is `assets/scenes/lambda/figure.hxs`, so nothing is
     /// painted here.
     const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Lambda));
-    /// The words are files too: the script, the algebra column per table shape,
-    /// the statistics panel's four rows, the specimen's own question.
-    const ASSETS: Option<&'static str> = Some(DIR);
     /// One list of words for the whole timeline: the pool is read by position.
     const POOL: Pool = Pool::Same;
 
-    fn trace(example: &'static Self::Example) -> lambda::Trace {
-        lambda::trace(example)
-    }
-
-    fn timeline_len(trace: &lambda::Trace) -> usize {
-        trace.timeline_len()
-    }
+    runs!(|example| lambda::trace(example), |trace| trace
+        .timeline_len());
 
     const SPEED: f32 = 2.0;
 

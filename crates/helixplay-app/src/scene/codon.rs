@@ -23,7 +23,7 @@ use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Phrase};
 use crate::scene::{Knob, Meta, Scene, ViewMarker};
 use crate::scene_figure;
-use crate::scene_story::{Model, Pool, Story};
+use crate::scene_story::{Model, Pool, Story, runs};
 use crate::theme;
 
 /// A wheel and the key beside it, sized against the frame's canvas.
@@ -104,28 +104,24 @@ impl Model for CodonWheel {
 
     const SCENE: Scene = Scene::Codon;
     const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Codon));
-    const ASSETS: Option<&'static str> = Some(DIR);
     /// One list of words for the whole timeline: the pool is read by position.
     const POOL: Pool = Pool::Same;
 
-    fn trace(example: &'static Codon) -> Reading {
-        Reading {
+    runs!(
+        |example| Reading {
             codon: *example,
             style: Style::Skeletal,
-        }
-    }
+        },
+        |_trace| 1
+    );
 
+    /// The wheel, measured from the page: the one plan on these nineteen
+    /// screens that is not the page itself.
     fn plan(frame: &Frame, _example: &Codon, _trace: &Reading) -> Plan {
         Plan {
             frame: *frame,
             wheel: Wheel::compute(frame),
         }
-    }
-
-    /// One state, and it is the whole picture: nothing about the wheel is held
-    /// back for a later tick.
-    fn timeline_len(_trace: &Reading) -> usize {
-        1
     }
 
     /// Which of the three sentences the spoken line is.

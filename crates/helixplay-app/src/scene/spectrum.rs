@@ -32,7 +32,7 @@ use crate::layout::Frame;
 use crate::loc::Lang;
 use crate::scene::{Category, Knob, Meta, Scene, ViewMarker};
 use crate::scene_spectrum::{self, DIR, PAGE, Reading};
-use crate::scene_story::{Model, Story, plan_is_the_page};
+use crate::scene_story::{Model, Story, plan_is_the_page, runs};
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta::of(
@@ -83,24 +83,7 @@ impl Model for Diploid {
     /// `assets/scenes/spectrum/figure.hxs` — the file `microbe` compiles too.
     const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Spectrum));
 
-    /// And every word: the panel, the two lines and the legend's cases are keys
-    /// in the same directory's `copy.*.txt`.
-    const ASSETS: Option<&'static str> = Some(DIR);
-
-    fn trace(example: &'static SpectrumExample) -> Spectrum {
-        scene_spectrum::run::<Self>(example)
-    }
-
-    /// One state, and it is the whole picture.
-    ///
-    /// The other screens are processes: a table fills, a tree merges, and the
-    /// replay is what shows the order. A histogram has no order to show — the
-    /// bars are simultaneous, and a cursor walking them would be a reveal the
-    /// plot does not have. Reporting a single state is how this screen tells the
-    /// transport bar to drop its counter, its progress and its speed.
-    fn timeline_len(_trace: &Spectrum) -> usize {
-        1
-    }
+    runs!(|example| scene_spectrum::run::<Self>(example), |_trace| 1);
 
     /// The shape the dials left the curve in: which sentence names the
     /// stretches, and therefore which `say.*` line carries the panel, the line

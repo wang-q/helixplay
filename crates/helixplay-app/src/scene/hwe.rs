@@ -16,7 +16,7 @@
 //! read, the subpopulations opened so far, and the numbers the sentences read.
 
 use helixplay_core::hwe::{self, Example, GENOTYPES, HETERO, Stage};
-use helixsvg::{Record, Var, Vars};
+use helixsvg::{Record, Var, Vars, record};
 
 use crate::copy;
 use crate::ink;
@@ -25,7 +25,7 @@ use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
 use crate::scene_script;
-use crate::scene_story::{Model, Story, plan_is_the_page};
+use crate::scene_story::{Model, Story, plan_is_the_page, runs};
 use crate::theme;
 
 /// The table on the left, the row it opens up in the right column.
@@ -60,18 +60,10 @@ impl Model for Hwe {
 
     const SCENE: Scene = Scene::Hwe;
     const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Hwe));
-    const ASSETS: Option<&'static str> = Some(DIR);
     /// Two states a second: a row at a time reads faster than a walk.
     const SPEED: f32 = 2.0;
 
-    fn trace(example: &'static Self::Example) -> hwe::Trace {
-        hwe::trace(example)
-    }
-
-    fn timeline_len(trace: &hwe::Trace) -> usize {
-        trace.timeline_len()
-    }
-
+    runs!(|example| hwe::trace(example), |trace| trace.timeline_len());
     /// Five acts, and the cases inside them that the words turn on: a deficit
     /// is short, over or exactly zero, and a run either has two subpopulations
     /// to open or it does not.
@@ -126,13 +118,10 @@ impl Model for Hwe {
             .iter()
             .enumerate()
             .map(|(index, population)| {
-                let mut record = Record::new();
-                record.insert("index".to_owned(), Var::Num(index as f64));
-                record.insert(
-                    "name".to_owned(),
-                    Var::Text(name_of(population, lang).to_owned()),
-                );
-                record
+                record([
+                    ("index", Var::Num(index as f64)),
+                    ("name", Var::Text(name_of(population, lang).to_owned())),
+                ])
             })
             .collect();
         vars.insert("pops".to_owned(), Var::Records(pops));
@@ -150,41 +139,32 @@ impl Model for Hwe {
         for (index, population) in rows.iter().enumerate() {
             if index < read {
                 for slot in 0..GENOTYPES {
-                    let mut record = Record::new();
-                    record.insert("row".to_owned(), Var::Num(index as f64));
-                    record.insert("slot".to_owned(), Var::Num(slot as f64));
-                    record.insert(
-                        "value".to_owned(),
-                        Var::Num(f64::from(population.counts[slot])),
-                    );
-                    cells.push(record);
+                    cells.push(record([
+                        ("row", Var::Num(index as f64)),
+                        ("slot", Var::Num(slot as f64)),
+                        ("value", Var::Num(f64::from(population.counts[slot]))),
+                    ]));
                 }
-                let mut record = Record::new();
-                record.insert("row".to_owned(), Var::Num(index as f64));
-                record.insert(
-                    "value".to_owned(),
-                    Var::Num(thousandths(population.deficit())),
-                );
                 // A row exactly on the line is not a finding: it keeps the
                 // table's ink, and only a real gap turns warm.
-                record.insert(
-                    "ink".to_owned(),
-                    Var::Word(ink::hex(if population.deficit() == 0 {
-                        theme::TEXT
-                    } else {
-                        theme::WARM
-                    })),
-                );
-                gaps.push(record);
+                gaps.push(record([
+                    ("row", Var::Num(index as f64)),
+                    ("value", Var::Num(thousandths(population.deficit()))),
+                    (
+                        "ink",
+                        Var::Word(ink::hex(if population.deficit() == 0 {
+                            theme::TEXT
+                        } else {
+                            theme::WARM
+                        })),
+                    ),
+                ]));
             }
             if trace.has_expectation(tick) {
-                let mut record = Record::new();
-                record.insert("row".to_owned(), Var::Num(index as f64));
-                record.insert(
-                    "value".to_owned(),
-                    Var::Num(population.expected_hetero() as f64),
-                );
-                wants.push(record);
+                wants.push(record([
+                    ("row", Var::Num(index as f64)),
+                    ("value", Var::Num(population.expected_hetero() as f64)),
+                ]));
             }
         }
         vars.insert("cells".to_owned(), Var::Records(cells));
@@ -194,9 +174,7 @@ impl Model for Hwe {
         // The band under the row being read: one row, or none.
         let cursor: Vec<Record> = match (step.stage, step.row) {
             (Stage::Deviate, Some(row)) => {
-                let mut record = Record::new();
-                record.insert("row".to_owned(), Var::Num(row as f64));
-                vec![record]
+                vec![record([("row", Var::Num(row as f64))])]
             }
             _ => Vec::new(),
         };
@@ -208,16 +186,16 @@ impl Model for Hwe {
         // table empty and both lines vanish with it.
         let split: Vec<Record> = match merged {
             Some(_) => {
-                let mut record = Record::new();
-                record.insert(
-                    "title".to_owned(),
-                    Var::Text(copy::sentence(DIR, "split.title", lang).to_owned()),
-                );
-                record.insert(
-                    "note".to_owned(),
-                    Var::Text(copy::sentence(DIR, "split.note", lang).to_owned()),
-                );
-                vec![record]
+                vec![record([
+                    (
+                        "title",
+                        Var::Text(copy::sentence(DIR, "split.title", lang).to_owned()),
+                    ),
+                    (
+                        "note",
+                        Var::Text(copy::sentence(DIR, "split.note", lang).to_owned()),
+                    ),
+                ])]
             }
             None => Vec::new(),
         };
@@ -244,19 +222,16 @@ impl Model for Hwe {
             // segment's numbers while its line is filled.
             scene_figure::num(vars, "part", part as f64);
             scene_figure::num(vars, "pfreq", thousandths(owner.frequency() as i32));
-            let mut record = Record::new();
-            record.insert("part".to_owned(), Var::Num(part as f64));
-            record.insert(
-                "head".to_owned(),
-                Var::Text(copy::say(DIR, "part.head", lang, vars)),
-            );
-            heads.push(record);
+            heads.push(record([
+                ("part", Var::Num(part as f64)),
+                ("head", Var::Text(copy::say(DIR, "part.head", lang, vars))),
+            ]));
             for (slot, value) in counts.iter().enumerate() {
-                let mut record = Record::new();
-                record.insert("part".to_owned(), Var::Num(part as f64));
-                record.insert("slot".to_owned(), Var::Num(slot as f64));
-                record.insert("value".to_owned(), Var::Num(f64::from(*value)));
-                part_cells.push(record);
+                part_cells.push(record([
+                    ("part", Var::Num(part as f64)),
+                    ("slot", Var::Num(slot as f64)),
+                    ("value", Var::Num(f64::from(*value))),
+                ]));
             }
         }
         vars.insert("parts_open".to_owned(), Var::Records(heads));

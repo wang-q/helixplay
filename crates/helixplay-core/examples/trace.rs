@@ -1141,10 +1141,8 @@ fn examples() {
     for entry in NET_EXAMPLES {
         let trace = net_trace(&entry);
         println!(
-            "  {:<16} {} / {:<22} {} chains, {} placed, {} levels",
+            "  {:<16} {} chains, {} placed, {} levels",
             entry.id,
-            entry.zh,
-            entry.en,
             trace.chains().len(),
             trace.placed_at(trace.steps().len()),
             trace.levels_at(trace.steps().len())
@@ -3343,8 +3341,7 @@ fn print_bwt(entry: &'static helixplay_core::bwt::Example, steps: bool) {
 /// The queue, every attempt, then the bars that made it, level by level.
 fn print_net(entry: &'static helixplay_core::net::Example, steps: bool) {
     let trace = net_trace(entry);
-    println!("example   {}  {}", entry.id, entry.en);
-    println!("question  {}", entry.question);
+    println!("example   {}", entry.id);
     println!("reference {} bases", helixplay_core::net::REF);
     println!();
     println!("queue");

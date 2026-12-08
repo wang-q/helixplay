@@ -15,7 +15,7 @@
 //! still owes, and which chips have been struck off.
 
 use helixplay_core::digest::{self, DigestTrace, StepKind};
-use helixsvg::{Record, Var, Vars};
+use helixsvg::{Record, Var, Vars, record};
 
 use crate::copy;
 use crate::ink;
@@ -23,7 +23,7 @@ use crate::layout::{Frame, Template};
 use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
-use crate::scene_story::{Model, Story, plan_is_the_page};
+use crate::scene_story::{Model, Story, plan_is_the_page, runs};
 use crate::theme;
 
 /// The strand in the wide slot, the verdicts under it.
@@ -58,15 +58,7 @@ impl Model for Digest {
 
     const SCENE: Scene = Scene::Digest;
     const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Digest));
-    const ASSETS: Option<&'static str> = Some(DIR);
-    fn trace(example: &'static Self::Example) -> DigestTrace {
-        example.trace()
-    }
-
-    fn timeline_len(trace: &DigestTrace) -> usize {
-        trace.timeline_len()
-    }
-
+    runs!(|example| example.trace(), |trace| trace.timeline_len());
     /// Four moves, four stages: the walk is one act, but what it says depends on
     /// which move it just made.
     fn stage(trace: &DigestTrace, tick: usize) -> Option<&'static str> {
@@ -195,14 +187,15 @@ impl Model for Digest {
                     (StepKind::Undo, _) => (theme::GAP, true),
                     _ => (theme::ACCENT, false),
                 };
-                let mut bar = Record::new();
-                bar.insert("from".to_owned(), Var::Num(f64::from(at)));
-                bar.insert("to".to_owned(), Var::Num(f64::from(*site)));
-                // The stack is compacted: a bracket that was not drawn at all
-                // (a site at the candidate's own position) takes no rung.
-                bar.insert("row".to_owned(), Var::Num(bars.len() as f64));
-                bar.insert("value".to_owned(), Var::Num(f64::from(distance)));
-                bar.insert("ink".to_owned(), Var::Word(ink::hex(colour)));
+                let bar = record([
+                    ("from", Var::Num(f64::from(at))),
+                    ("to", Var::Num(f64::from(*site))),
+                    // The stack is compacted: a bracket that was not drawn at all
+                    // (a site at the candidate's own position) takes no rung.
+                    ("row", Var::Num(bars.len() as f64)),
+                    ("value", Var::Num(f64::from(distance))),
+                    ("ink", Var::Word(ink::hex(colour))),
+                ]);
                 if is_dashed {
                     dashed.push(bar.clone());
                 } else {
@@ -221,25 +214,29 @@ impl Model for Digest {
         for site in points {
             let newest = step.map(|step| step.kind) == Some(StepKind::Place)
                 && step.and_then(|step| step.at) == Some(*site);
-            let mut record = Record::new();
-            record.insert("at".to_owned(), Var::Num(f64::from(*site)));
-            record.insert("value".to_owned(), Var::Num(f64::from(*site)));
             // Two inks: the mark is the settled colour, the number above it is
             // prose and sits one shade back until this move is the one that put
             // the site there.
-            record.insert(
-                "ink".to_owned(),
-                Var::Word(ink::hex(if newest { theme::ACCENT } else { theme::MATCH })),
-            );
-            record.insert(
-                "label_ink".to_owned(),
-                Var::Word(ink::hex(if newest {
-                    theme::ACCENT
-                } else {
-                    theme::TEXT_SECONDARY
-                })),
-            );
-            ticks.push(record);
+            ticks.push(record([
+                ("at", Var::Num(f64::from(*site))),
+                ("value", Var::Num(f64::from(*site))),
+                (
+                    "ink",
+                    Var::Word(ink::hex(if newest {
+                        theme::ACCENT
+                    } else {
+                        theme::MATCH
+                    })),
+                ),
+                (
+                    "label_ink",
+                    Var::Word(ink::hex(if newest {
+                        theme::ACCENT
+                    } else {
+                        theme::TEXT_SECONDARY
+                    })),
+                ),
+            ]));
         }
         vars.insert("ticks".to_owned(), Var::Records(ticks));
 
@@ -254,11 +251,11 @@ impl Model for Digest {
                 Some(StepKind::Prune) => theme::MISS,
                 _ => theme::GAP,
             };
-            let mut record = Record::new();
-            record.insert("at".to_owned(), Var::Num(f64::from(at)));
-            record.insert("value".to_owned(), Var::Num(f64::from(at)));
-            record.insert("ink".to_owned(), Var::Word(ink::hex(colour)));
-            cand.push(record);
+            cand.push(record([
+                ("at", Var::Num(f64::from(at))),
+                ("value", Var::Num(f64::from(at))),
+                ("ink", Var::Word(ink::hex(colour))),
+            ]));
         }
         vars.insert("cand".to_owned(), Var::Records(cand));
 
@@ -297,15 +294,13 @@ impl Model for Digest {
             } else {
                 theme::TEXT_SECONDARY
             };
-            let mut record = Record::new();
-            record.insert("index".to_owned(), Var::Num(index as f64));
-            record.insert("value".to_owned(), Var::Num(f64::from(*value)));
-            record.insert("ink".to_owned(), Var::Word(ink::hex(colour)));
-            chips.push(record);
+            chips.push(record([
+                ("index", Var::Num(index as f64)),
+                ("value", Var::Num(f64::from(*value))),
+                ("ink", Var::Word(ink::hex(colour))),
+            ]));
             if !spent[index] {
-                let mut slot = Record::new();
-                slot.insert("index".to_owned(), Var::Num(index as f64));
-                boxes.push(slot);
+                boxes.push(record([("index", Var::Num(index as f64))]));
             }
         }
         vars.insert("chips".to_owned(), Var::Records(chips));
@@ -315,13 +310,10 @@ impl Model for Digest {
         // chip: the slot is the shape, the sentence above it is the word.
         let mut miss = Vec::new();
         if unpaid.is_some() {
-            let mut record = Record::new();
-            record.insert("index".to_owned(), Var::Num(trace.fragments.len() as f64));
-            record.insert(
-                "text".to_owned(),
-                Var::Text(copy::say(DIR, "gap", lang, &*vars)),
-            );
-            miss.push(record);
+            miss.push(record([
+                ("index", Var::Num(trace.fragments.len() as f64)),
+                ("text", Var::Text(copy::say(DIR, "gap", lang, &*vars))),
+            ]));
         }
         vars.insert("miss".to_owned(), Var::Records(miss));
     }

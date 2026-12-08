@@ -38,7 +38,7 @@ use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Phrase};
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
-use crate::scene_story::{Model, Pool, Story, plan_is_the_page};
+use crate::scene_story::{Model, Pool, Story, plan_is_the_page, runs};
 use crate::theme::{BASE_COLORS, TEXT_SECONDARY};
 
 /// The pileup in the wide slot, the belief panel in the narrow one: the reads
@@ -84,21 +84,11 @@ impl Model for Phred {
     /// The whole screen is `assets/scenes/phred/figure.hxs`, so nothing is
     /// painted here.
     const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Phred));
-    /// The words are files too: the script (which sentence a stage prints), the
-    /// statistics list, the four readings of the right column (`answer.<state>`),
-    /// the specimen's own question. The shell reads them, so this impl is left
-    /// with the run's arithmetic and the two cases it falls in.
-    const ASSETS: Option<&'static str> = Some(DIR);
     /// One list of words for the whole timeline: the pool is read by position.
     const POOL: Pool = Pool::Same;
 
-    fn trace(example: &'static Self::Example) -> Trace {
-        phred::trace(example)
-    }
-
-    fn timeline_len(trace: &Trace) -> usize {
-        trace.timeline_len()
-    }
+    runs!(|example| phred::trace(example), |trace| trace
+        .timeline_len());
 
     /// What this tick's line is about, as the script's own `say.<stage>` key.
     ///

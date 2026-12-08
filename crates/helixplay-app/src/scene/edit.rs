@@ -21,7 +21,7 @@ use crate::loc::Lang;
 use crate::scene::table;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
-use crate::scene_story::{Model, Pool, Story, plan_is_the_page};
+use crate::scene_story::{Model, Pool, Story, plan_is_the_page, runs};
 
 /// This screen's copy and figure directory, `assets/scenes/edit/`.
 const DIR: &str = "edit";
@@ -56,8 +56,6 @@ impl Model for Edit {
     const SCENE: Scene = Scene::Edit;
     /// Every mark is `assets/scenes/edit/figure.hxs`.
     const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Table));
-    /// Every word, the panel's rows and the stage table are the copy files'.
-    const ASSETS: Option<&'static str> = Some(DIR);
     /// A label is indexed by position, so the list may not change length; the
     /// two specimens draw different lengths, so it is not pinned to one number.
     const POOL: Pool = Pool::Same;
@@ -71,13 +69,7 @@ impl Model for Edit {
         EXAMPLES
     }
 
-    fn trace(example: &'static Self::Example) -> AlignTrace {
-        trace(example)
-    }
-
-    fn timeline_len(trace: &AlignTrace) -> usize {
-        trace.timeline_len()
-    }
+    runs!(|example| trace(example), |trace| trace.timeline_len());
 
     /// Which sentence this tick says: the opening question, a cell the fill is
     /// writing (a border cell or a computed one), a cell the traceback is

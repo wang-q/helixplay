@@ -39,7 +39,7 @@ use crate::layout::{Frame, Steps, Template};
 use crate::loc::{Lang, Phrase};
 use crate::scene::{Category, Knob, Meta, Scene, ViewMarker};
 use crate::scene_figure;
-use crate::scene_story::{Model, Story, plan_is_the_page};
+use crate::scene_story::{Model, Story, plan_is_the_page, runs};
 
 /// One picture with no table beside it: the bars own the whole canvas.
 const PAGE: Template = Template::Figure;
@@ -151,18 +151,7 @@ impl Model for Evalue {
     /// The whole picture, layout included, is the file.
     const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Evalue));
 
-    /// And every word: the panel's four rows and the spoken line are keys in
-    /// `copy.*.txt` as well.
-    const ASSETS: Option<&'static str> = Some(DIR);
-
-    fn trace(example: &'static Search) -> Tail {
-        Tail::build(example.params)
-    }
-
-    /// One state, and it is the whole figure: nothing here happens in order.
-    fn timeline_len(_trace: &Tail) -> usize {
-        1
-    }
+    runs!(|example| Tail::build(example.params), |_trace| 1);
 
     /// The one stage this screen has: `say.dial` names the panel's rows and the
     /// spoken line, and `stage.phase` files it under `scan`.

@@ -36,7 +36,7 @@ use crate::layout::{Frame, Template};
 use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
-use crate::scene_story::{Model, Story, plan_is_the_page};
+use crate::scene_story::{Model, Story, plan_is_the_page, runs};
 
 /// This screen's copy and figure directory, `assets/scenes/dnds/`.
 const DIR: &str = "dnds";
@@ -81,19 +81,10 @@ impl Model for Dnds {
     const SCENE: Scene = Scene::Dnds;
     /// Every mark on this screen is `assets/scenes/dnds/figure.hxs`.
     const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Dnds));
-    /// Every word — the card's headings, the ledger's labels, the footer's three
-    /// lines and the stage table — is the copy files'.
-    const ASSETS: Option<&'static str> = Some(DIR);
     /// One codon a tick and three ticks to read the account: double rate.
     const SPEED: f32 = 2.0;
 
-    fn trace(example: &'static Self::Example) -> dnds::Trace {
-        dnds::trace(example)
-    }
-
-    fn timeline_len(trace: &dnds::Trace) -> usize {
-        trace.timeline_len()
-    }
+    runs!(|example| dnds::trace(example), |trace| trace.timeline_len());
 
     /// The stage's name is the case the tick fell in, not just the counter's
     /// step: a codon that did not change says a different sentence from one that

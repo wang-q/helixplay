@@ -31,7 +31,7 @@
 
 use helixplay_core::{
     align, blosum, change, codon, digest, dnds, evalue, fdr, frames, fst, hwe, lambda,
-    ld, linkage, phred, profile, spectrum,
+    ld, linkage, net, phred, profile, spectrum,
 };
 
 use crate::copy;
@@ -233,6 +233,10 @@ named_by_the_copy!(&'static ld::Example, &ld::EXAMPLES, "ld");
 // A specimen here is four counts; what it is called is prose.
 named_by_the_copy!(&'static linkage::Example, &linkage::EXAMPLES, "linkage");
 
+// A specimen here is a reference and the chains offered for it; what it is
+// called under the title is prose.
+named_by_the_copy!(net::Example, &net::EXAMPLES, "net");
+
 // A specimen of this screen is a scoring table, and what it is called under the
 // title is prose.
 named_by_the_copy!(&'static lambda::Example, &lambda::EXAMPLES, "lambda");
@@ -343,6 +347,7 @@ mod tests {
         every_specimen_names_itself::<&'static lambda::Example>(&mut ids);
         every_specimen_names_itself::<&'static linkage::Example>(&mut ids);
         every_specimen_names_itself::<&'static ld::Example>(&mut ids);
+        every_specimen_names_itself::<net::Example>(&mut ids);
         every_specimen_names_itself::<&'static phred::Example>(&mut ids);
         every_specimen_names_itself::<spectrum::SpectrumExample>(&mut ids);
         every_specimen_names_itself::<Bacterium>(&mut ids);

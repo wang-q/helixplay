@@ -20,7 +20,7 @@
 
 use bevy::color::Alpha;
 use helixplay_core::profile::{self, Example, QUERIES, ROWS, Stage, Step, Trace};
-use helixsvg::{Record, Var, Vars};
+use helixsvg::{Record, Var, Vars, record};
 
 use crate::copy;
 use crate::ink;
@@ -28,7 +28,7 @@ use crate::layout::{Frame, Template};
 use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
-use crate::scene_story::{Model, Story, plan_is_the_page};
+use crate::scene_story::{Model, Story, plan_is_the_page, runs};
 use crate::theme;
 
 /// The block and the card share one wide column; neither is a side panel.
@@ -63,18 +63,11 @@ impl Model for Profile {
 
     const SCENE: Scene = Scene::Profile;
     const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Profile));
-    const ASSETS: Option<&'static str> = Some(DIR);
     /// Two states a second: a column at a time reads faster than a walk.
     const SPEED: f32 = 2.0;
 
-    fn trace(example: &'static Self::Example) -> Trace {
-        profile::trace(example)
-    }
-
-    fn timeline_len(trace: &Trace) -> usize {
-        trace.timeline_len()
-    }
-
+    runs!(|example| profile::trace(example), |trace| trace
+        .timeline_len());
     /// Four parts of the story, one name each: the block is counted column by
     /// column, then the queries are scored against it.
     fn stage(trace: &Trace, tick: usize) -> Option<&'static str> {
@@ -144,15 +137,12 @@ impl Model for Profile {
                 theme::TEXT_DIM.with_alpha(0.55)
             };
             for row in 0..ROWS {
-                let mut record = Record::new();
-                record.insert("column".to_owned(), Var::Num(column as f64));
-                record.insert("row".to_owned(), Var::Num(row as f64));
-                record.insert(
-                    "letter".to_owned(),
-                    Var::Text(example.letter(row, column).to_string()),
-                );
-                record.insert("ink".to_owned(), Var::Word(ink::hex(letter_ink)));
-                block.push(record);
+                block.push(record([
+                    ("column", Var::Num(column as f64)),
+                    ("row", Var::Num(row as f64)),
+                    ("letter", Var::Text(example.letter(row, column).to_string())),
+                    ("ink", Var::Word(ink::hex(letter_ink))),
+                ]));
             }
         }
         vars.insert("block".to_owned(), Var::Records(block));
@@ -160,10 +150,10 @@ impl Model for Profile {
         // The block's column numbers, one per column, above the letters.
         let heads: Vec<Record> = (0..columns)
             .map(|column| {
-                let mut record = Record::new();
-                record.insert("column".to_owned(), Var::Num(column as f64));
-                record.insert("num".to_owned(), Var::Num((column + 1) as f64));
-                record
+                record([
+                    ("column", Var::Num(column as f64)),
+                    ("num", Var::Num((column + 1) as f64)),
+                ])
             })
             .collect();
         vars.insert("heads".to_owned(), Var::Records(heads));
@@ -174,10 +164,10 @@ impl Model for Profile {
             .iter()
             .enumerate()
             .map(|(row, name)| {
-                let mut record = Record::new();
-                record.insert("row".to_owned(), Var::Num(row as f64));
-                record.insert("name".to_owned(), Var::Text((*name).to_owned()));
-                record
+                record([
+                    ("row", Var::Num(row as f64)),
+                    ("name", Var::Text((*name).to_owned())),
+                ])
             })
             .collect();
         vars.insert("names".to_owned(), Var::Records(names));
@@ -186,9 +176,7 @@ impl Model for Profile {
         // being counted or scored, nothing at the question and at the report.
         let cursor: Vec<Record> = match step.stage {
             Stage::Build | Stage::Score => {
-                let mut record = Record::new();
-                record.insert("column".to_owned(), Var::Num((n - 1) as f64));
-                vec![record]
+                vec![record([("column", Var::Num((n - 1) as f64))])]
             }
             Stage::Ask | Stage::Report => Vec::new(),
         };
@@ -207,34 +195,31 @@ impl Model for Profile {
                     row_of(&rows, example.query_letter(*query, column)) == Some(row)
                 })
             });
-            let mut record = Record::new();
-            record.insert("row".to_owned(), Var::Num(row as f64));
-            record.insert("letter".to_owned(), Var::Text(letter.to_string()));
-            record.insert("votes".to_owned(), Var::Num(*votes as f64));
-            record.insert(
-                "price".to_owned(),
-                Var::Num(f64::from(profile::price(*votes)) / 100.0),
-            );
-            record.insert(
-                "ink".to_owned(),
-                Var::Word(ink::hex(match marker {
-                    Some(0) => theme::ACCENT,
-                    Some(_) => theme::WARM,
-                    None => theme::TEXT,
-                })),
-            );
-            // A letter the column never held is the one that pays: it is the
-            // only negative price on the card, so it gets the alert colour
-            // rather than the ordinary text colour.
-            record.insert(
-                "price_ink".to_owned(),
-                Var::Word(ink::hex(if *votes == 0 {
-                    theme::MISS
-                } else {
-                    theme::TEXT
-                })),
-            );
-            card_rows.push(record);
+            card_rows.push(record([
+                ("row", Var::Num(row as f64)),
+                ("letter", Var::Text(letter.to_string())),
+                ("votes", Var::Num(*votes as f64)),
+                ("price", Var::Num(f64::from(profile::price(*votes)) / 100.0)),
+                (
+                    "ink",
+                    Var::Word(ink::hex(match marker {
+                        Some(0) => theme::ACCENT,
+                        Some(_) => theme::WARM,
+                        None => theme::TEXT,
+                    })),
+                ),
+                // A letter the column never held is the one that pays: it is the
+                // only negative price on the card, so it gets the alert colour
+                // rather than the ordinary text colour.
+                (
+                    "price_ink",
+                    Var::Word(ink::hex(if *votes == 0 {
+                        theme::MISS
+                    } else {
+                        theme::TEXT
+                    })),
+                ),
+            ]));
         }
         vars.insert("card".to_owned(), Var::Records(card_rows));
 
@@ -246,22 +231,19 @@ impl Model for Profile {
                 else {
                     continue;
                 };
-                let mut record = Record::new();
-                record.insert("query".to_owned(), Var::Num(query as f64));
-                record.insert("row".to_owned(), Var::Num(row as f64));
-                record.insert(
-                    "tag".to_owned(),
-                    Var::Text(example.queries[query].tag.to_owned()),
-                );
-                record.insert(
-                    "ink".to_owned(),
-                    Var::Word(ink::hex(if query == 0 {
-                        theme::ACCENT
-                    } else {
-                        theme::WARM
-                    })),
-                );
-                marks.push(record);
+                marks.push(record([
+                    ("query", Var::Num(query as f64)),
+                    ("row", Var::Num(row as f64)),
+                    ("tag", Var::Text(example.queries[query].tag.to_owned())),
+                    (
+                        "ink",
+                        Var::Word(ink::hex(if query == 0 {
+                            theme::ACCENT
+                        } else {
+                            theme::WARM
+                        })),
+                    ),
+                ]));
             }
         }
         vars.insert("marks".to_owned(), Var::Records(marks));
@@ -271,22 +253,19 @@ impl Model for Profile {
         // lengths stay comparable from the first frame to the last.
         let mut queries = Vec::with_capacity(QUERIES);
         for (query, total) in step.totals.iter().enumerate() {
-            let mut record = Record::new();
-            record.insert("row".to_owned(), Var::Num(query as f64));
-            record.insert(
-                "tag".to_owned(),
-                Var::Text(example.queries[query].tag.to_owned()),
-            );
-            record.insert("total".to_owned(), Var::Num(f64::from(*total) / 100.0));
-            record.insert(
-                "ink".to_owned(),
-                Var::Word(ink::hex(if query == 0 {
-                    theme::ACCENT
-                } else {
-                    theme::WARM
-                })),
-            );
-            queries.push(record);
+            queries.push(record([
+                ("row", Var::Num(query as f64)),
+                ("tag", Var::Text(example.queries[query].tag.to_owned())),
+                ("total", Var::Num(f64::from(*total) / 100.0)),
+                (
+                    "ink",
+                    Var::Word(ink::hex(if query == 0 {
+                        theme::ACCENT
+                    } else {
+                        theme::WARM
+                    })),
+                ),
+            ]));
         }
         vars.insert("queries".to_owned(), Var::Records(queries));
 
@@ -311,15 +290,15 @@ impl Model for Profile {
                     }
                     (true, false) => theme::TEXT_SECONDARY,
                 };
-                let mut record = Record::new();
-                record.insert("query".to_owned(), Var::Num(query as f64));
-                record.insert("column".to_owned(), Var::Num(column as f64));
-                record.insert(
-                    "letter".to_owned(),
-                    Var::Text(example.query_letter(query, column).to_string()),
-                );
-                record.insert("ink".to_owned(), Var::Word(ink::hex(letter_ink)));
-                query_letters.push(record);
+                query_letters.push(record([
+                    ("query", Var::Num(query as f64)),
+                    ("column", Var::Num(column as f64)),
+                    (
+                        "letter",
+                        Var::Text(example.query_letter(query, column).to_string()),
+                    ),
+                    ("ink", Var::Word(ink::hex(letter_ink))),
+                ]));
             }
         }
         vars.insert("query_letters".to_owned(), Var::Records(query_letters));

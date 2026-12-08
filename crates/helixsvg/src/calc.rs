@@ -41,15 +41,18 @@ impl fmt::Display for Fail {
 }
 
 /// 把 `src` 折成一个数。`lookup` 收 `$名字` 与位置，它决定这个名字是几，或者为什么
-/// 不是数——一个算式自己不知道 `$bar_width` 是多少，也不该知道。
+/// 不是数——一个算式自己不知道 `$bar_width` 是多少，也不该知道。`words` 是同一件事
+/// 对一句话那一侧的答法：`width( $copy:label, $size )` 要的是那句话本身，不是它的值。
 pub fn eval(
     src: &str,
     lookup: &mut dyn FnMut(&str, usize) -> Result<f32, String>,
+    words: &mut dyn FnMut(&str, usize) -> Result<String, String>,
 ) -> Result<f32, Fail> {
     let mut parser = Parser {
         chars: src.chars().collect(),
         pos: 0,
         lookup,
+        words,
     };
     let value = parser.value()?;
     parser.space();
@@ -72,10 +75,11 @@ pub fn eval(
 /// `abs` 是长度那一类。`ln`/`log10`/`exp` 是对数轴那一类：一条 p 值轴、一条期望
 /// 次数轴、一条测序深度轴都是"按十进位等距"的，位置是 `log10` 之后才成比例，而
 /// 图上没有第二条式子能替代它（`fdr`、`evalue`、`spectrum` 三屏都在等，见
-/// `docs/LESSONS.md` §179）。没有 `tan`、没有 `asin`：图里还没有一句话需要它们，
-/// 加了就是一份没人读的名单（§175）。
+/// `docs/LESSONS.md` §179）。`width` 是唯一收**一句话**的函数：一行字接着另一行字
+/// 画时，起点等于前一句的宽（`net` 的"空位"与它后面那串空位，§207）。没有 `tan`、
+/// 没有 `asin`：图里还没有一句话需要它们，加了就是一份没人读的名单（§175）。
 const FUNCTIONS: &str =
-    "min/max/clamp/abs/round/floor/ceil/sin/cos/atan2/sqrt/ln/log10/exp";
+    "min/max/clamp/abs/round/floor/ceil/sin/cos/atan2/sqrt/ln/log10/exp/width";
 
 /// 递归下降：`value` 管或，`and` 管与，`cmp` 管比较，`sum` 管加减，`term` 管乘除，
 /// `unary` 管负号，`primary` 管数与括号。
@@ -86,6 +90,7 @@ struct Parser<'a> {
     chars: Vec<char>,
     pos: usize,
     lookup: &'a mut dyn FnMut(&str, usize) -> Result<f32, String>,
+    words: &'a mut dyn FnMut(&str, usize) -> Result<String, String>,
 }
 
 impl Parser<'_> {
@@ -240,6 +245,40 @@ impl Parser<'_> {
         }
     }
 
+    /// `width( $一句话, 字号 )`：这一行的宽，按字体表算，不是估的。
+    ///
+    /// 第一个参数是一句话，不是数，所以它不走 `value()`：这里只认 `$名字`
+    /// （`$copy:label` 这种带冒号的也是一个名字），由 `words` 取出那句话。
+    /// 一句话接着另一句话画时，后一句的起点就是前一句的宽加上一个缝——
+    /// 那是版面里唯一一个"只有字体知道"的数。
+    fn width_of_a_line(&mut self, at: usize) -> Result<f32, Fail> {
+        let opening = self.pos;
+        if self.peek() != Some('$') {
+            return Err(Fail::new(
+                opening,
+                "`width` 的第一个参数要一句话，写成 `$名字`（比如 `$copy:label`）",
+            ));
+        }
+        self.pos += 1;
+        let name_at = self.pos;
+        let name = self.name();
+        if name.is_empty() {
+            return Err(Fail::new(name_at, "`$` 后面要一个名字"));
+        }
+        let text =
+            (self.words)(&name, name_at).map_err(|msg| Fail::new(name_at, msg))?;
+        if self.peek() != Some(',') {
+            return Err(Fail::new(at, "`width` 要两个参数：一句话与它的字号"));
+        }
+        self.pos += 1;
+        let size = self.value()?;
+        if self.peek() != Some(')') {
+            return Err(Fail::new(at, "`width` 只收一句话与一个字号"));
+        }
+        self.pos += 1;
+        Ok(crate::font::Face::Ui.width(&text, size))
+    }
+
     fn name(&mut self) -> String {
         let mut name = String::new();
         while self.pos < self.chars.len()
@@ -294,6 +333,9 @@ impl Parser<'_> {
             ));
         }
         self.pos += 1;
+        if name == "width" {
+            return self.width_of_a_line(at);
+        }
         let mut args = Vec::new();
         loop {
             args.push(self.value()?);
@@ -404,9 +446,13 @@ mod tests {
 
     /// 不算变量的算式：运算符优先级、括号、负号、函数。
     fn plain(src: &str) -> Result<f32, Fail> {
-        eval(src, &mut |name, _| {
-            Err(format!("没有给 `$` 变量 `{name}` 定值"))
-        })
+        let mut no_number = |name: &str, _: usize| {
+            Err::<f32, String>(format!("没有给 `$` 变量 `{name}` 定值"))
+        };
+        let mut no_text = |name: &str, _: usize| {
+            Err::<String, String>(format!("没有给 `$` 变量 `{name}` 定值"))
+        };
+        eval(src, &mut no_number, &mut no_text)
     }
 
     /// 比较产出 1 与 0，逻辑收的也是同一个真值：图里没有布尔，只有一个数。
@@ -469,11 +515,17 @@ mod tests {
         let mut vars = std::collections::BTreeMap::new();
         vars.insert("left", 100.0f32);
         vars.insert("width", 24.0f32);
-        let value = eval("($left - 4) / $width", &mut |name, _| {
-            vars.get(name)
-                .copied()
-                .ok_or_else(|| format!("没有给 `$` 变量 `{name}` 定值"))
-        })
+        let mut no_text =
+            |name: &str, _: usize| Err::<String, String>(format!("没有一句话 `{name}`"));
+        let value = eval(
+            "($left - 4) / $width",
+            &mut |name, _| {
+                vars.get(name)
+                    .copied()
+                    .ok_or_else(|| format!("没有给 `$` 变量 `{name}` 定值"))
+            },
+            &mut no_text,
+        )
         .unwrap();
         assert_eq!(value, 4.0);
     }
@@ -500,6 +552,55 @@ mod tests {
         assert!(plain("2 # 3").unwrap_err().msg.contains("后面还有"));
     }
 
+    /// 一句话的宽出自字体表：一个汉字一格，因此两个字在 13.5 上正好 27；
+    /// 拉丁字母按各自的宽，所以同一句话不能用"字数乘字号"去估。
+    #[test]
+    fn a_line_is_as_wide_as_its_face_says() {
+        let mut words = |name: &str, _: usize| -> Result<String, String> {
+            match name {
+                "copy:label" => Ok("空位".to_string()),
+                "copy:word" => Ok("free".to_string()),
+                other => Err(format!("没有一句话 `{other}`")),
+            }
+        };
+        let mut no_number = |name: &str, _: usize| {
+            Err::<f32, String>(format!("没有给 `$` 变量 `{name}` 定值"))
+        };
+        let mut width = |src: &str| eval(src, &mut no_number, &mut words);
+
+        assert_eq!(width("width( $copy:label, 13.5 )").unwrap(), 27.0);
+        let free = width("width( $copy:word, 13.5 )").unwrap();
+        assert!((free - 22.572).abs() < 0.01, "{free}");
+        // 它是个数，能和别的数一起用：后一句从前一句的右边起。
+        let after = width("width( $copy:label, 13.5 ) + 18").unwrap();
+        assert_eq!(after, 45.0);
+        // 第一个参数必须是一句话，第二个必须是字号。
+        assert!(
+            width("width( 13.5, 13.5 )")
+                .unwrap_err()
+                .msg
+                .contains("要一句话")
+        );
+        assert!(
+            width("width( $copy:label )")
+                .unwrap_err()
+                .msg
+                .contains("两个参数")
+        );
+        assert!(
+            width("width( $copy:label, 13.5, 2 )")
+                .unwrap_err()
+                .msg
+                .contains("只收一句话")
+        );
+        assert!(
+            width("width( $copy:missing, 13.5 )")
+                .unwrap_err()
+                .msg
+                .contains("没有一句话")
+        );
+    }
+
     /// 角度是度：一个圆的切分写在图里时，作者数的是 90、45、5.625，不是 1.5708。
     #[test]
     fn the_angles_are_degrees_and_the_whole_ones_come_back_whole() {
@@ -518,11 +619,17 @@ mod tests {
         // 一个圆的半径与角度一起用：`$radius` 乘上它就该落在圆周上。
         let mut vars = std::collections::BTreeMap::new();
         vars.insert("r", 100.0f32);
-        let x = eval("$r * sin(90)", &mut |name, _| {
-            vars.get(name)
-                .copied()
-                .ok_or_else(|| format!("没有给 `$` 变量 `{name}` 定值"))
-        })
+        let mut no_text =
+            |name: &str, _: usize| Err::<String, String>(format!("没有一句话 `{name}`"));
+        let x = eval(
+            "$r * sin(90)",
+            &mut |name, _| {
+                vars.get(name)
+                    .copied()
+                    .ok_or_else(|| format!("没有给 `$` 变量 `{name}` 定值"))
+            },
+            &mut no_text,
+        )
         .unwrap();
         assert_eq!(x, 100.0);
     }

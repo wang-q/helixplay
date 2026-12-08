@@ -161,7 +161,7 @@ struct Source {
 /// Every scene that has moved out of its Rust file. Adding a row is the whole
 /// cost of moving the next one; the scene then asks for
 /// `Phrase::asset(dir, "name")` instead of writing the words.
-static SOURCES: [Source; 19] = [
+static SOURCES: [Source; 20] = [
     Source {
         scene: Scene::Codon,
         dir: "codon",
@@ -275,6 +275,12 @@ static SOURCES: [Source; 19] = [
         dir: "change",
         zh: include_str!("../../../assets/scenes/change/copy.zh.txt"),
         en: include_str!("../../../assets/scenes/change/copy.en.txt"),
+    },
+    Source {
+        scene: Scene::Net,
+        dir: "net",
+        zh: include_str!("../../../assets/scenes/net/copy.zh.txt"),
+        en: include_str!("../../../assets/scenes/net/copy.en.txt"),
     },
 ];
 

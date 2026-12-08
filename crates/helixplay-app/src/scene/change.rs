@@ -16,7 +16,7 @@ use crate::layout::{Frame, Template};
 use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
-use crate::scene_story::{Model, Story, plan_is_the_page};
+use crate::scene_story::{Model, Story, plan_is_the_page, runs};
 
 /// The amount line and the tray fill the width; the caption rides above them.
 const PAGE: Template = Template::Figure;
@@ -57,15 +57,8 @@ impl Model for Change {
 
     const SCENE: Scene = Scene::Change;
     const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Change));
-    const ASSETS: Option<&'static str> = Some(DIR);
 
-    fn trace(example: &'static Self::Example) -> CoinTrace {
-        example.trace()
-    }
-
-    fn timeline_len(trace: &CoinTrace) -> usize {
-        trace.timeline_len()
-    }
+    runs!(|example| example.trace(), |trace| trace.timeline_len());
 
     /// Which sentence this tick says: the question before any box is filled, a
     /// box being solved (or one that has no candidate at all), then the

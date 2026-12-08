@@ -1084,7 +1084,6 @@ impl Plugin for ViewPlugin {
                 splice::sync.run_if(in_splice),
                 bwt::sync.run_if(in_bwt),
                 automaton::sync.run_if(in_automaton),
-                net::sync.run_if(in_net),
                 hmm::sync.run_if(in_hmm),
                 quant::sync.run_if(in_quant),
                 dispersion::sync.run_if(in_dispersion),
@@ -1224,11 +1223,6 @@ fn in_dotplot(demo: Res<Demo>) -> bool {
 /// True while the chain-of-hits screen is open.
 fn in_chain(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Chain
-}
-
-/// True while the net of fills is open.
-fn in_net(demo: Res<Demo>) -> bool {
-    demo.scene() == Scene::Net
 }
 
 /// True while the wavefront screen is open.

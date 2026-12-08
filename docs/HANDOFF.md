@@ -3,12 +3,12 @@
 五十一屏、十类、每屏一张讲义卡；`fmt` / `clippy -D warnings` / `cargo test --workspace` 全绿。
 三条轴各有各的位置：**讲义走完了**（十九讲读完，四个教学点落地，`REFERENCE.md` §2.15）；
 **版式走完了**（五十一屏都在 `Template` 的四种版式上，场景只声明一种、只拿槽位，`LAYOUT.md` §2）；
-**场景资源在推进**——十九个资产目录（`blosum` / `change` / `codon` / `digest` / `dnds` / `edit` /
+**场景资源在推进**——二十个资产目录（`blosum` / `change` / `codon` / `digest` / `dnds` / `edit` /
 `evalue` / `fdr` / `frames` / `fst` / `hwe` / `lambda` / `ld` / `linkage` / `magic` / `microbe` /
-`phred` / `profile` / `spectrum`），其余三十二屏一行没动。
+`net` / `phred` / `profile` / `spectrum`），其余三十一屏一行没动。
 
-**十九屏的图与文案都在文件里**：十八张 `figure.hxs`（`microbe` 与 `spectrum` 共用一张）、
-十九份 `copy.{zh,en}.txt`，十九屏全是 `Model` + 胶片，`Driver` 那一代的例外清零（§203）。
+**二十屏的图与文案都在文件里**：十九张 `figure.hxs`（`microbe` 与 `spectrum` 共用一张）、
+二十份 `copy.{zh,en}.txt`，二十屏全是 `Model` + 胶片，`Driver` 那一代的例外清零（§203）。
 一屏的 `paint` 一行不用写。**屏自己的状态就是它的跑**：`evalue` 的库大小、两条频谱的三只旋钮
 都住在 `Params` 里，`story.trace` 即状态——旋钮一动重建这一跑，`Story` 不必多一个槽位。
 
@@ -18,17 +18,17 @@
 越界量是 `Model::SLACK` 的一条声明——只有 `fst` 26，游标带出血；没墨的图元不算，`lambda` 的
 `opacity` 0 就是那一类。`dnds` 那条 1.0 已收回：垫从 `+22` 改成 `+20`，带子上沿正好落在文区顶线上）；
 九个探针（`vars_at` / `rows_of` / `number_of` / `word_of` / `text_of` / `first_text` /
-`stills_of` / `rects_of` / `labels_of`）。十九屏各一条 `the_shell_holds`，屏自己的测试只留
+`stills_of` / `rects_of` / `labels_of`）。二十屏各一条 `the_shell_holds`，屏自己的测试只留
 独有的算数（面板几行、末拍说哪句、条长）。
 文字池因此是屏的一条**声明**（`Model::POOL` 的 `Grows` / `Same` / `Pinned(n)`）而不是一条测试：
 列表随走出来是零项（§190），能钉的只有同一 specimen 与屏自己知道的确切条数（`fst` 钉 69）。
 面板可以自建表（`magic`），所以"声明了 `say.<阶段>`"只要求"声明了就有行"，不要求反向。
 
 **测试不抄文案**（§202）：断的是数（`number_of`）、数据选出来的键（`stage` / `plot_case` /
-`first_mark`）、文件自己的取法（`copy::case` / `lookup`）；十九屏的整句中文字面量清零，panic
+`first_mark`）、文件自己的取法（`copy::case` / `lookup`）；二十屏的整句中文字面量清零，panic
 消息也不带中文（它不上屏，还会给字体子集多留字）。改一句文案不必再动 Rust。
 
-**还剩什么**：三十二屏仍走 `Driver` 那一代（`sketch` / `dispersion` / `net` / `taxonomy` 都在
+**还剩什么**：三十一屏仍走 `Driver` 那一代（`sketch` / `dispersion` / `taxonomy` 都在
 里面）。`spectrum` 与 `microbe` 各是一个 `Model`，共用的算术（三只旋钮、那一袋数）在
 `scene_spectrum.rs` 的一组自由函数里，两屏共用同一张 `figure.hxs` 与同一份文案。环的槽数**不**
 改成 `count( $列 )`：它是 `Wheel::slots` 这个数据结构（鼠标落点要按它算），交成 `$slot0..3` 而
@@ -36,7 +36,7 @@
 
 **每条轴现在到哪**（细节在专篇）：版式四种 `Figure` / `FigureCaption` / `TableSidebar` /
 `FigureSidebar`，`scene_figure::page` 只发真有的槽位（`LAYOUT.md` §2）；字号 T1–T5、标定物
-`ch-6.slides.pdf`（§1）；骨架 `Story<M>` 在十九屏上成立；HUD 四块一块面板、场景设置只有旋钮
+`ch-6.slides.pdf`（§1）；骨架 `Story<M>` 在二十屏上成立；HUD 四块一块面板、场景设置只有旋钮
 一处（`--turn` / `--param` 复现）。
 **网页包与配图都不每轮动**：`dist-web/` 只在说"编网页"或这一批要交出去时跑
 `tools/build_wasm.ps1 -Release`；`docs/img` 只说"补"时整批重拍（`shoot.ps1 -Set docs`）。
@@ -49,8 +49,8 @@
 
 **接手先读四份**：`AGENTS.md`（硬性要求与文档维护）→ 本文 §0（现在是什么样）→
 `docs/LESSONS.md` §160 与 §190–§203（这一批立的判据）→ `docs/ARCHITECTURE.md` §3.7
-（时间轴的形状）。搬一屏的顺序在 §2 第 6 条，验收在 §2 第 1–3 条。**十九屏这一批已经做完**；
-再动任何一屏（不管是剩下的三十二屏，还是回改这十九屏）先问用户。三条候选都在 §1.1 的第 6、
+（时间轴的形状）。搬一屏的顺序在 §2 第 6 条，验收在 §2 第 1–3 条。**二十屏这一批已经做完**；
+再动任何一屏（不管是剩下的三十一屏，还是回改这二十屏）先问用户。三条候选都在 §1.1 的第 6、
 7 条与 §1.2 里，不在这里另起一份。
 
 ### 1.0 图形基础设施：`helixsvg`（已接上，规格在 `HELIXSVG.md`）
@@ -124,22 +124,22 @@
    （`LESSONS.md` §183）。**别在场景里先混好再转字符串交给图**——那会多走一次 8 位，才是
    §139 那种赔法。
 
-3. **会变的字已经能进文件，胶片铺满十九屏（2026-12-08）。** 胶片路径把字交给 `Still` 的
+3. **会变的字已经能进文件，胶片铺满二十屏（2026-12-08）。** 胶片路径把字交给 `Still` 的
    `Label` 池（按拍改写、多的置 `Hidden`）；**旧的 `draw` / `rebind` 路径已经删了**（§192），
-   所以剩下三十二屏是"要么搬上胶片，要么继续用自己的 `Text2d` + `sync`"。两条边界没变：
+   所以剩下三十一屏是"要么搬上胶片，要么继续用自己的 `Text2d` + `sync`"。两条边界没变：
    一条语句的**条数不能随拍变**（槽位是"第 n 条"），字符串**不带引号转义**（带 `"` 的句子
    进不了文件）。**没有逐拍状态的屏连 `sync` 都不用有**（`spectrum` / `evalue`：`revision` 一变
-   外壳重建，整条胶片重算）。还留着 `sync` 的是三十二屏，最费的一批是 `dispersion`、`net`、`sketch`。
+   外壳重建，整条胶片重算）。还留着 `sync` 的是三十一屏，最费的一批是 `dispersion`、`sketch`。
 
-4. **骨架铺到十九屏，再铺按需。** `Story<M>` 已在 `fst` / `hwe` / `blosum` / `lambda` / `ld` /
+4. **骨架铺到二十屏，再铺按需。** `Story<M>` 已在 `fst` / `hwe` / `blosum` / `lambda` / `ld` /
    `linkage` / `phred` / `change` / `frames` / `digest` / `profile` / `fdr` / `edit` / `dnds` /
-   `codon` / `magic` / `evalue` / `microbe` / `spectrum` 上成立，一次性投入已收回。共用引擎的
+   `codon` / `magic` / `evalue` / `microbe` / `spectrum` / `net` 上成立，一次性投入已收回。共用引擎的
    两屏各自仍是一个 `impl Model`——`SCENE` 是关联常量，泛型决定不了（§203）。其余同构的屏照搬
    每屏 −30～50，减的是"每屏抄一遍的答案"，不是屏的内容。
 
-5. **句子搬家还剩绝大多数屏（十九屏已做：`blosum` / `change` / `codon` / `digest` / `dnds` / `edit` /
+5. **句子搬家还剩绝大多数屏（二十屏已做：`blosum` / `change` / `codon` / `digest` / `dnds` / `edit` /
    `evalue` / `fdr` / `frames` / `fst` / `hwe` / `lambda` / `ld` / `linkage` / `magic` / `microbe` /
-   `phred` / `profile` / `spectrum`）。** 形态已定型：`copy.*.txt` 写带
+   `net` / `phred` / `profile` / `spectrum`）。** 形态已定型：`copy.*.txt` 写带
    `{name:2}` 洞的句子 → 场景每拍交一袋数（`fn facts(trace, tick, lang) -> Vars`，数字原样进去，
    不预先格式化成串）→ 打印它的那一处把洞填掉。**两条入口，别混**：图里的槽用 `copy::case`
    （返回模板，图编译这一拍填）、嘴上说的行用 `copy::say_case`（返回填好的串）——同一个"族 + 点 +
@@ -155,7 +155,7 @@
    的测试，不靠截图。按句子占比排：`dispersion`、`sketch`。顺手把
    这一屏的标题、讲义、标签、样例的问句与名字一起搬（`SOURCES` 加一行、core 的 `Example` 减
    `zh`/`en`/`question`）。**按屏号排没有意义，按"这一屏有多少句"排。**
-   已做十九屏之后剩下句子最多的是 `dispersion` / `sketch`。四条写法是最近三轮
+   已做二十屏之后剩下句子最多的是 `dispersion` / `sketch`。四条写法是最近三轮
    立住的：**阶段名带情形**（`stage` 交 `walk.syn` / `report.<verdict>` / `solve.high` /
    `ceiling.empty.one`，代码只交一个名字，挑哪句整段在 `say.<阶段>` 里，§187）；**同一段话按数据
    分几套**（`lambda` 的代数栏按三张表分 `algebra.<kind>.<行号>`，因为 `e^λ` 与 `e^2λ` 是两句
@@ -163,10 +163,10 @@
    两个空格是文案的，不是 `format!` 的，§189）；**"这一步还没到"是零项，不是空串行**（`linkage`
    的六行推导交记录列，`progress` 三就画三行——行数是数据的，`step_key` 因此留在场景，§190）。
 
-6. **胶片铺开（主线之一）。** 十九屏都在胶片上，全部走 `Model` 的缺省 `paint`：
+6. **胶片铺开（主线之一）。** 二十屏都在胶片上，全部走 `Model` 的缺省 `paint`：
    `Still::of(compile(dir, &vars))` 逐拍编译、`mount` 一次。`evalue` 的库大小与两条频谱的三只
    旋钮不是样例的一部分，但它们住在 `Params` 里，`trace` 就是状态，`slide` 重建这一跑（§203）。
-   一屏的 `paint` 现在连一行都不用写，剩下的三十二屏还没有
+   一屏的 `paint` 现在连一行都不用写，剩下的三十一屏还没有
    `Model`，收一屏 = 先给它一份 `figure.hxs` 与两份 `copy`、写一个 `impl Model`，再删
    `sync` / `Shape` / `Part` 与 `Frame::Paint` 里那一行 `run_if`。**挑屏按
    `draw + sync + 枚举` 的行数排**，不按屏号：`sketch`、`dispersion`、`net`、`taxonomy`。一次只迁一屏，
@@ -196,7 +196,7 @@
    判据还是那一句：**这一屏的画能不能只用 `Item` 的语句说出来**，以及"每拍变的能不能写成
    `vars`"；不能写的留在场景，但要量清楚它是算数，不是版面（§170）。对数、十一种印法
    与轴上的位置 2026-12-07 已进语言（§179–§181、§192），不再算"不能写"；七屏的那句"场景交 0..1"
-   也全部删掉了——现在场景交的是原始数与轴的两端。**十九屏这一批已经做完，下一屏挑谁要用户点头。**
+   也全部删掉了——现在场景交的是原始数与轴的两端。**二十屏这一批已经做完，下一屏挑谁要用户点头。**
    `dnds` 2026-12-07 也搬完了（§185–§187）：它是这批里句子最多的一屏，也是**第一屏用带情形的
    阶段名**的——`stage` 交 `walk.identical` / `walk.syn` / `walk.two` / `walk.non` /
    `correct.ok` / `report.<verdict.key()>`，`stage.phase` 再把十一个情形折回四个相位。
@@ -211,11 +211,15 @@
    `stage`，实现在 `scene_script.rs`），以及这一轮的：读数卡的六个值（改读位点行的记录，名字取
    `card.rows`）、六支墨收件人（`ink.<状态>` 写成 `字段 = 颜色`）、样例的问句（`question.<id>`，
    从 `core::fst::Example` 里删掉两个字段）。现在一屏要声明的只有
-   `SCENE` / `FIGURE` / `ASSETS` / `SPEED`，`trace` / `timeline_len` / `stage` 各一行，和
+   `SCENE` / `FIGURE` / `SPEED`，`runs!` 一行（`trace` 与 `timeline_len`）、`stage` 一行，和
    `fn facts`。
+   **目录也不再说第二遍**（2026-12-08 第三轮）：`ASSETS` 有了默认实现，从 `FIGURE` 的目录读
+   （一屏一个目录，文案就住在图的旁边），二十屏那行 `Some(DIR)` 全删了；例外只有 `microbe`——
+   它的文案借 `spectrum` 的，所以它仍然自己写一行。同一天还收了两个转发方法：`runs!(跑法, 长度)`
+   一个调用给出 `trace` 与 `timeline_len`（`plan_is_the_page!` 的写法，表达式落成函数指针钉住签名）。
    **版式不再在 `Model` 里再说一遍**（2026-12-08）：`TEMPLATE` 那条删了，`Model::template()`
    从 `SCENE.meta().template` 读——一屏的构成只在 `META` 里写一次（`Meta::of` 的第四个参数）。
-   原先"两处声明同一个 `PAGE`"是十九屏各抄一行，改版式时两处都得动，且没有谁会报错。
+   原先"两处声明同一个 `PAGE`"是二十屏各抄一行，改版式时两处都得动，且没有谁会报错。
    剩下的两样：
    - **`stage`**（`Some(trace.stage(tick).key())`）：时间轴是 `Trace` 的算数，文件里没有"第几拍"。
      一句话换回 `phase`、`stats`、`narration` 三个默认实现。
@@ -225,8 +229,8 @@
    `plan` 仍是 `*frame`（整页交给图），但这一行由 `plan_is_the_page!(Frame)` 写（2026-12-08）：
    **默认实现做不到**——要写 `Self::Plan: From<Frame>`，而别的屏的 `Board` / `Layout` 不是从
    `Frame` 变的，Rust 又没有 specialization；十八屏的写法一字不差，所以是"一次声明"，不是默认。
-   `codon` 的 `Plan` 自己写（轮盘是从 `Frame` 量出来的）。`trace` / `timeline_len`
-   各一行，是"这一屏的算法是哪个函数"，不是样板。
+   `codon` 的 `Plan` 自己写（轮盘是从 `Frame` 量出来的）。`trace` / `timeline_len` 的那一行由
+   `runs!` 写，是"这一屏的算法是哪个函数、它自己数到第几拍"，不是样板。
    墨表不在这里：三种行态各自六条 `字段 = 颜色` 写在 `copy.*.txt`（`LESSONS.md` §161、§164）。
    样例的**名字**这一轮也搬走了（`example.<id>`，`LESSONS.md` §165）：`fst::Example` 只剩
    `id` 与 `loci`，`Specimen::zh` / `en` 由各自的 impl 决定从 core 字段读还是从文案文件读——

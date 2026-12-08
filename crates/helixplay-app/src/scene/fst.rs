@@ -24,7 +24,7 @@ use crate::layout::{Frame, Template};
 use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
-use crate::scene_story::{Model, Pool, Story, plan_is_the_page};
+use crate::scene_story::{Model, Pool, Story, plan_is_the_page, runs};
 
 /// This screen's copy and figure directory, `assets/scenes/fst/`.
 const DIR: &str = "fst";
@@ -64,9 +64,6 @@ impl Model for Fst {
     /// The whole screen is `assets/scenes/fst/figure.hxs`, so nothing is painted
     /// here.
     const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Fst));
-    /// Every word, the panels' rows and the stage table are the copy files' —
-    /// including which stage each tick is in (`stage.phase`).
-    const ASSETS: Option<&'static str> = Some(DIR);
     /// Sixty-nine text runs, the same on every tick: the ledger, the four rows
     /// of each locus, and the three lines the figure says itself.
     const POOL: Pool = Pool::Pinned(69);
@@ -76,13 +73,7 @@ impl Model for Fst {
     /// Twelve short rows and a two-sentence footer read better at double rate.
     const SPEED: f32 = 2.0;
 
-    fn trace(example: &'static Self::Example) -> fst::Trace {
-        fst::trace(example)
-    }
-
-    fn timeline_len(trace: &fst::Trace) -> usize {
-        trace.timeline_len()
-    }
+    runs!(|example| fst::trace(example), |trace| trace.timeline_len());
 
     /// The stage the script is in — `say.ask`, `say.walk`, `say.sum`,
     /// `say.report` — and with it the phase the counter shows and the sentences

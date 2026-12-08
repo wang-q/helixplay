@@ -62,7 +62,7 @@
   参数开关和绘制（布局 + `render` + `sync`）。中英文案作为 `Phrase` 常量写在用它的函数旁边。
   **例外是已经搬出来的场景**：文案与讲义在两份 `copy.*.txt` 里，
   场景只用 `Phrase::asset(dir, key)` 点名字（样例：`codon`、`dnds`、`edit`、`evalue`、`fdr`、
-  `fst`、`lambda`、`ld`、`linkage`、`phred`、`spectrum`，都在 `assets/scenes/<scene>/`）；**句子也在这两份文件里**——文本带
+  `fst`、`lambda`、`ld`、`linkage`、`net`、`phred`、`spectrum`，都在 `assets/scenes/<scene>/`）；**句子也在这两份文件里**——文本带
   `{name}` / `{name:2}` / `{name:0}` 洞，场景每拍交**一袋数**（`Var::Num`，`f64`，不预先格式
   化成串），**句子以模板进 `Vars`、由图在编译这一拍填洞**（样例：`fst` 的条带算式、图注、
   收尾句）；说出来的行（旁白、统计面板）走 `copy::say(dir, key, lang, &vars)`，与图共用同一个
@@ -76,6 +76,8 @@
   `let`，场景只交行数、列数、每行每列的数据与**对数轴的两端**，不交一个坐标（样例：
   `fst`、`phred`、`evalue`、`edit` 的网格与光标、`codon` 的半径与每格两角）。字体的数也不交：`$ui_ascent` / `$mono_half` / `$mono_advance`
   由 `helixsvg` 在每份图里绑好（它带着 `metrics.tsv`，HELIXSVG §2.12），`let` 不许重新定义；
+  一行字接在另一句话后面画时，起点写 `$( $left + width( $copy:word, $small ) + 18 )`，不要回
+  Rust 量一段文字再交一个坐标上来（`LESSONS.md` §207）；
   搬不搬是一个场景一次的决定，不是"顺手"：搬了就有五条要守——两份文案的键必须一一对应，改完必须重跑字体子集，
   **图里只留算数之外的东西**（数字走 `Vars`/序列，深度走 `layer`，判据见 `LESSONS.md` §137–§140），
   **（`draw` 路径）一条 `text` 语句的条数不能随拍变**（按"第 n 条"找实体；会长的列表
@@ -191,8 +193,10 @@
   都有默认实现，只有"顺序不同"才重写。**"一屏的展示全在文件里"这一档也由它们收**：声明
   `Model::ASSETS`（`Some("fst")`）之后，分页槽位、`panels: card | ledger` 那几块面板、整张文案表
   （`$copy:…`）、这一拍的台词（`$say:…`）、四句统计与 `stage.phase` 都由外壳读
-  （`src/scene_script.rs`），场景只剩下 `trace` / `plan` / `timeline_len` / `stage` 四个一行实现
-  与 `fn facts`（每拍的数、由数据挑的句子、行记录）。**旁白与统计行读的是同一袋数**
+  （`src/scene_script.rs`），场景只剩下 `plan` / `stage` 各一行（`runs!` 那两个也各一行）、
+  与 `fn facts`（每拍的数、由数据挑的句子、行记录）。`ASSETS` 自己也有默认实现，从 `FIGURE`
+  的目录读——一屏的文案住在图的旁边，**目录只在 `FIGURE` 里写一次**（`microbe` 借 `spectrum`
+  的文案，是唯一的例外，它仍自己写一行）。**旁白与统计行读的是同一袋数**
   （`Model::vars`，不只 `facts`），所以一句话引用另一句（`nar.ask` 里的 `{question}`）不会缺洞；
   缺键一律报在文件名上（`copy::sentence`），不写 `unwrap_or("—")` 那样的兜底（§199）。**它们和 `scene_figure`
   一样是共享件，不是一屏，所以不进 `scene/`**。新增场景 = 两个新文件 +
@@ -398,6 +402,11 @@
 - `cargo test --workspace` 全绿才算完成。
 
 ## 常用命令
+
+**静帧、截图、日常验证一律用 debug**（`cargo build` / `cargo run -p helixplay-app`）：`--release`
+一次几分钟，只有编网页包（`build_wasm.ps1 -Release`）、量体积、或这一批要交出去时才值。
+`--stills` 出的是 SVG，与 profile 无关；`--screenshot` 的 PNG 换一个 profile 就有亚像素抖动，
+所以逐字节比的是前者（`docs/LESSONS.md` §208）。
 
 ```bash
 cargo run -p helixplay-app                                  # 打开查看器

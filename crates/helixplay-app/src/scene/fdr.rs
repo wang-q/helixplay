@@ -36,7 +36,7 @@ use crate::layout::{Frame, Template};
 use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
-use crate::scene_story::{Model, Pool, Story, plan_is_the_page};
+use crate::scene_story::{Model, Pool, Story, plan_is_the_page, runs};
 use crate::theme::{self, TEXT, TEXT_DIM, TEXT_SECONDARY};
 
 /// The list, its axis and the answer column are one picture, so one template.
@@ -85,21 +85,12 @@ impl Model for Fdr {
     const SCENE: Scene = Scene::Fdr;
     /// The whole screen is `assets/scenes/fdr/figure.hxs`.
     const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Fdr));
-    /// The words are files too: the script, the statistics list, the specimen's
-    /// own name and question. The shell reads them.
-    const ASSETS: Option<&'static str> = Some(DIR);
     /// One list of words for the whole timeline: the pool is read by position.
     const POOL: Pool = Pool::Same;
     /// Two ranks a second: the walk is twenty ticks of one comparison.
     const SPEED: f32 = 2.0;
 
-    fn trace(example: &'static Self::Example) -> fdr::Trace {
-        fdr::trace(example)
-    }
-
-    fn timeline_len(trace: &fdr::Trace) -> usize {
-        trace.timeline_len()
-    }
+    runs!(|example| fdr::trace(example), |trace| trace.timeline_len());
 
     /// What this tick's line is about, as the script's own `say.<stage>` key.
     ///

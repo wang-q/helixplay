@@ -83,16 +83,14 @@ impl Chain {
 }
 
 /// One worked example.
+///
+/// The specimen carries no prose: the name under the title and the question the
+/// first tick asks are lines in the screen's copy file, both keyed by
+/// [`Example::id`]. What is left is the chains, which an assertion can read.
 #[derive(Clone, Copy)]
 pub struct Example {
     /// Id for `--example`.
     pub id: &'static str,
-    /// Name in the subtitle.
-    pub zh: &'static str,
-    /// Name in the subtitle, English.
-    pub en: &'static str,
-    /// The question the opening frame asks.
-    pub question: &'static str,
     /// Chains in any order; the trace sorts them by score.
     pub chains: &'static [Chain],
 }
@@ -101,9 +99,6 @@ pub struct Example {
 pub static EXAMPLES: [Example; 2] = [
     Example {
         id: "net-three-levels",
-        zh: "三层与一条挤不进来的",
-        en: "three levels, one turned away",
-        question: "同一段参考上有六条互相重叠的链，哪几条能留下来？",
         chains: &[
             Chain {
                 id: "A1",
@@ -157,9 +152,6 @@ pub static EXAMPLES: [Example; 2] = [
     },
     Example {
         id: "net-one-level",
-        zh: "一层就满了",
-        en: "one level is enough",
-        question: "如果第一条链就把整段参考占满，后面那些还有位置吗？",
         chains: &[
             Chain {
                 id: "A1",

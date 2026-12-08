@@ -1,0 +1,73 @@
+# net levels — the screen's copy (English)
+#
+# One `key: text` per line, `#` for comments. The keys must match copy.zh.txt
+# one for one (`cargo test` compares the sets), and a sentence's `{name}` holes
+# are filled from the bag net.rs hands over each tick.
+
+name: Net levels
+subtitle: Gaps inside gaps
+tagline: Best chain first; the leftovers go to the next
+
+handout.1: One colinear chain answers once: an ordered set of blocks. But a genome pair holds thousands of chains that overlap, and repeats, gene families and pseudogenes all compete for the same stretch. The question becomes which chain explains this piece.
+handout.2: Chains go in from the highest score down. The best takes the whole span it covers; its flanks, plus the stretches between its blocks that it leaves uncovered, become smaller holes. Later chains may only fall into holes, so each sits one level below the chain that made the hole.
+handout.3: So coverage is a depth, not a yes-or-no: one stretch can be explained by three sources at once. Reading only level 1 leaves the most trusted piece; chains that do not fit are dropped, which is normal output, not a mistake.
+
+# ── the words the picture itself prints ──────────────────────────────────────
+reference: reference
+not_in_net: turned away
+caption: each level only lands in a space the level above left free
+queue: queue, best first
+# The free runs: one word, then the list. The figure starts the list where the
+# word ends, measured from the font table.
+spaces: free
+spaces.none: none left
+# One placed chain: its name and score. The bar's line and the queue's chip
+# print the same sentence.
+bar.label: {id} {score:0}
+# A stretch's ends, joined two ways: a comma inside a sentence, two spaces
+# between the free runs of the list.
+span.first: {from:0}..{to:0}
+span.next: , {from:0}..{to:0}
+space.first: {from:0}..{to:0}
+space.next:   {from:0}..{to:0}
+
+# ── the statistics panel: four rows ─────────────────────────────────────────
+stat.reference.line: reference {ref:0}
+stat.covered.line: covered {covered:0} / {ref:0}
+stat.depth.line: deepest {levels:0}
+stat.tally.line: placed {placed:0} · turned away {turned:0}
+stat.rows: stat.reference.line | stat.covered.line | stat.depth.line | stat.tally.line
+
+# ── which line each tick says: one row per stage. The stage name carries the
+# case — placed or not, whose space it was, whether it left a gap of its own,
+# and how much room was left when it was turned away. Which case a tick is in
+# is the scene's judgement; which line that case says is here.
+stage.phase: ask=nest | place.open.inner=nest | place.open.sides=nest | place.open.full=nest | place.own.inner=nest | place.own.sides=nest | place.own.full=nest | reject.room=nest | reject.none=nest | close=nest
+
+say.ask: nar=nar.ask | stat=stat.rows
+say.place.open.inner: nar=nar.place.open.inner | stat=stat.rows
+say.place.open.sides: nar=nar.place.open.sides | stat=stat.rows
+say.place.open.full: nar=nar.place.open.full | stat=stat.rows
+say.place.own.inner: nar=nar.place.own.inner | stat=stat.rows
+say.place.own.sides: nar=nar.place.own.sides | stat=stat.rows
+say.place.own.full: nar=nar.place.own.full | stat=stat.rows
+say.reject.room: nar=nar.reject.room | stat=stat.rows
+say.reject.none: nar=nar.reject.none | stat=stat.rows
+say.close: nar=nar.close | stat=stat.rows
+
+nar.ask: {question}
+nar.place.open.inner: chain {tick:0} {id} ({group} group, {score:0} points): lands on level {level:0} at {span}, the space chain {opener:0} opened. Between its own blocks it leaves {gaps}, level {next:0}.
+nar.place.open.sides: chain {tick:0} {id} ({group} group, {score:0} points): lands on level {level:0} at {span}, the space chain {opener:0} opened. What is left on either side stays on the level above.
+nar.place.open.full: chain {tick:0} {id} ({group} group, {score:0} points): lands on level {level:0} at {span}, the space chain {opener:0} opened. Nothing is left free here.
+nar.place.own.inner: chain {tick:0} {id} ({group} group, {score:0} points): lands on level {level:0} at {span}. Between its own blocks it leaves {gaps}, level {next:0}.
+nar.place.own.sides: chain {tick:0} {id} ({group} group, {score:0} points): lands on level {level:0} at {span}. What is left on either side stays on the level above.
+nar.place.own.full: chain {tick:0} {id} ({group} group, {score:0} points): lands on level {level:0} at {span}. Nothing is left free here.
+nar.reject.room: chain {tick:0} {id} ({group} group, {score:0} points): it wants {need}, but the longest free run is only {width:0} bases - turned away.
+nar.reject.none: chain {tick:0} {id} ({group} group, {score:0} points): it wants {need}, and every base of that is already taken - turned away.
+nar.close: {placed:0} chains are in the net, {levels:0} levels deep, covering {covered:0} of {ref:0}; {turned:0} found no space. Being turned away is the net's normal output, not an error.
+
+# ── the specimens: question and name, keyed by the id `--example` takes ──────
+question.net-three-levels: Six chains overlap on one stretch of reference: which chain explains which part?
+question.net-one-level: If the first chain takes the whole stretch, do the rest still have a place?
+example.net-three-levels: three levels, one turned away
+example.net-one-level: one level is enough

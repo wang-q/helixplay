@@ -38,7 +38,7 @@ use crate::layout::{Frame, Template};
 use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
-use crate::scene_story::{Model, Pool, Story, plan_is_the_page};
+use crate::scene_story::{Model, Pool, Story, plan_is_the_page, runs};
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta::of(
@@ -82,19 +82,10 @@ impl Model for Ld {
     /// The whole screen is `assets/scenes/ld/figure.hxs`, so nothing is painted
     /// here.
     const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Ld));
-    /// The words are files too: the script, the readings, the statistics panel's
-    /// four rows, the specimens' own questions.
-    const ASSETS: Option<&'static str> = Some(DIR);
     /// One list of words for the whole timeline: the pool is read by position.
     const POOL: Pool = Pool::Same;
 
-    fn trace(example: &'static Self::Example) -> ld::Trace {
-        ld::trace(example)
-    }
-
-    fn timeline_len(trace: &ld::Trace) -> usize {
-        trace.timeline_len()
-    }
+    runs!(|example| ld::trace(example), |trace| trace.timeline_len());
 
     const SPEED: f32 = 2.0;
 

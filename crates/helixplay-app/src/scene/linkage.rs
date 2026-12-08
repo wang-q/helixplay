@@ -41,7 +41,7 @@ use crate::layout::{Frame, Template};
 use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
-use crate::scene_story::{Model, Story, plan_is_the_page};
+use crate::scene_story::{Model, Story, plan_is_the_page, runs};
 use crate::theme;
 
 /// What the gallery and the subtitle call this scene.
@@ -84,17 +84,9 @@ impl Model for Linkage {
     /// The whole screen is `assets/scenes/linkage/figure.hxs`, so nothing is
     /// painted here.
     const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Linkage));
-    /// The words are files too: the stage's line, the six steps, the statistics
-    /// panel's four rows, the specimens' own questions.
-    const ASSETS: Option<&'static str> = Some(DIR);
 
-    fn trace(example: &'static Self::Example) -> linkage::Trace {
-        linkage::trace(example)
-    }
-
-    fn timeline_len(trace: &linkage::Trace) -> usize {
-        trace.timeline_len()
-    }
+    runs!(|example| linkage::trace(example), |trace| trace
+        .timeline_len());
 
     const SPEED: f32 = 2.0;
 

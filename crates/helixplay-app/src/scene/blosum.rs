@@ -21,7 +21,7 @@
 
 use bevy::color::Alpha;
 use helixplay_core::blosum::{self, Counts, Example, LETTERS, ROWS, SIDE, Stage, Trace};
-use helixsvg::{Record, Var, Vars};
+use helixsvg::{Record, Var, Vars, record};
 
 use crate::copy;
 use crate::ink;
@@ -29,7 +29,7 @@ use crate::layout::{Frame, Template};
 use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
-use crate::scene_story::{Model, Story, plan_is_the_page};
+use crate::scene_story::{Model, Story, plan_is_the_page, runs};
 use crate::theme;
 
 /// The block and the table it feeds are one picture in two panels, side by
@@ -65,18 +65,11 @@ impl Model for Blosum {
 
     const SCENE: Scene = Scene::Blosum;
     const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Blosum));
-    const ASSETS: Option<&'static str> = Some(DIR);
     /// Two states a second: a column at a time reads faster than a walk.
     const SPEED: f32 = 2.0;
 
-    fn trace(example: &'static Self::Example) -> Trace {
-        blosum::trace(example)
-    }
-
-    fn timeline_len(trace: &Trace) -> usize {
-        trace.timeline_len()
-    }
-
+    runs!(|example| blosum::trace(example), |trace| trace
+        .timeline_len());
     /// Five parts of the story, one name each. The stage is the walk's
     /// vocabulary rather than a counter: the copy file says which sentences
     /// each one says.
@@ -127,15 +120,12 @@ impl Model for Blosum {
                 theme::TEXT_DIM.with_alpha(0.55)
             };
             for row in 0..ROWS {
-                let mut record = Record::new();
-                record.insert("column".to_owned(), Var::Num(column as f64));
-                record.insert("row".to_owned(), Var::Num(row as f64));
-                record.insert(
-                    "letter".to_owned(),
-                    Var::Text(example.letter(row, column).to_string()),
-                );
-                record.insert("ink".to_owned(), Var::Word(ink::hex(letter_ink)));
-                block.push(record);
+                block.push(record([
+                    ("column", Var::Num(column as f64)),
+                    ("row", Var::Num(row as f64)),
+                    ("letter", Var::Text(example.letter(row, column).to_string())),
+                    ("ink", Var::Word(ink::hex(letter_ink))),
+                ]));
             }
         }
         vars.insert("block".to_owned(), Var::Records(block));
@@ -143,10 +133,10 @@ impl Model for Blosum {
         // The block's column numbers: one per column, above the letters.
         let heads: Vec<Record> = (0..columns)
             .map(|column| {
-                let mut record = Record::new();
-                record.insert("column".to_owned(), Var::Num(column as f64));
-                record.insert("num".to_owned(), Var::Num((column + 1) as f64));
-                record
+                record([
+                    ("column", Var::Num(column as f64)),
+                    ("num", Var::Num((column + 1) as f64)),
+                ])
             })
             .collect();
         vars.insert("heads".to_owned(), Var::Records(heads));
@@ -161,14 +151,14 @@ impl Model for Blosum {
             for y in 0..SIDE {
                 let score = counts.score(x, y);
 
-                let mut cell = Record::new();
-                cell.insert("x".to_owned(), Var::Num(x as f64));
-                cell.insert("y".to_owned(), Var::Num(y as f64));
-                cell.insert(
-                    "fill".to_owned(),
-                    Var::Word(ink::hex(cell_fill(&counts, &step, x, y, (fx, fy)))),
-                );
-                fills.push(cell);
+                fills.push(record([
+                    ("x", Var::Num(x as f64)),
+                    ("y", Var::Num(y as f64)),
+                    (
+                        "fill",
+                        Var::Word(ink::hex(cell_fill(&counts, &step, x, y, (fx, fy)))),
+                    ),
+                ]));
 
                 let mut record = Record::new();
                 record.insert("x".to_owned(), Var::Num(x as f64));
@@ -231,10 +221,10 @@ impl Model for Blosum {
                 .iter()
                 .enumerate()
                 .map(|(x, letter)| {
-                    let mut record = Record::new();
-                    record.insert("x".to_owned(), Var::Num(x as f64));
-                    record.insert("letter".to_owned(), Var::Text(letter.to_string()));
-                    record
+                    record([
+                        ("x", Var::Num(x as f64)),
+                        ("letter", Var::Text(letter.to_string())),
+                    ])
                 })
                 .collect()
         };
@@ -255,12 +245,7 @@ impl Model for Blosum {
         let freqs: Vec<Record> = match step.stage {
             Stage::Ask | Stage::Count => Vec::new(),
             _ => (0..SIDE)
-                .map(|x| {
-                    let mut record = Record::new();
-                    record.insert("x".to_owned(), Var::Num(x as f64));
-                    record.insert("q".to_owned(), Var::Num(q[x]));
-                    record
-                })
+                .map(|x| record([("x", Var::Num(x as f64)), ("q", Var::Num(q[x]))]))
                 .collect(),
         };
         vars.insert("col_freq".to_owned(), Var::Records(freqs));
@@ -270,10 +255,10 @@ impl Model for Blosum {
             .iter()
             .enumerate()
             .map(|(y, letter)| {
-                let mut record = Record::new();
-                record.insert("y".to_owned(), Var::Num(y as f64));
-                record.insert("letter".to_owned(), Var::Text(letter.to_string()));
-                record
+                record([
+                    ("y", Var::Num(y as f64)),
+                    ("letter", Var::Text(letter.to_string())),
+                ])
             })
             .collect();
         vars.insert("row_letters".to_owned(), Var::Records(rows));
@@ -282,13 +267,10 @@ impl Model for Blosum {
         // nothing otherwise.
         let cursor: Vec<Record> = match step.stage {
             Stage::Count => {
-                let mut record = Record::new();
-                record.insert("column".to_owned(), Var::Num((step.counted - 1) as f64));
-                record.insert(
-                    "fill".to_owned(),
-                    Var::Word(ink::hex(theme::ACCENT.with_alpha(0.09))),
-                );
-                vec![record]
+                vec![record([
+                    ("column", Var::Num((step.counted - 1) as f64)),
+                    ("fill", Var::Word(ink::hex(theme::ACCENT.with_alpha(0.09)))),
+                ])]
             }
             _ => Vec::new(),
         };
