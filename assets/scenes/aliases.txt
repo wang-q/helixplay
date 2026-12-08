@@ -27,6 +27,7 @@ ld: linkage-disequilibrium | disequilibrium | haplotype
 linkage: recombination | haldane | lod | chiasma
 magic: twenty | history
 microbe: bacteria | bacterium | haploid | coli
+msa: multiple | multi
 net: chainnet | ucsc | hierarchy | intron
 phred: quality | consensus | pileup | baseq
 profile: profile-hmm | pssm | phmm

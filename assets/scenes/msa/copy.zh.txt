@@ -1,0 +1,55 @@
+# 多序列比对 —— 场景文案（中文）
+#
+# 一行一个键：`键: 文本`；`#` 开头是注释，空行忽略。`handout.N` 是讲义的段落，
+# 按编号顺序显示。键必须与 copy.en.txt 一一对应（`cargo test` 会比对）。
+# 改完文案跑一次 `py -3 tools/make_font_subset.py`：内嵌字体是从这里取字的。
+#
+# 这一屏的每一句都在这张表里。图里的字只有两类：格子里的残基（数据，不是文案）
+# 与行名那一条里的"保守"抬头；其余全是旁白与面板。
+#
+# 四拍：开场问、逐次合并、逐列念（念的是一列全同的或不全同的，两句话形不同）、收尾。
+# 合并那几句要引用两块的名字与 SP 得分，念列那几句要引用这一列的残基，所以都是带洞的
+# 句子，洞由场景填（`copy::say`）。
+
+name: 多序列比对
+subtitle: 多序列比对 · 一次并两块
+tagline: 已并好的一块按整体参与下一次比对
+
+# 标记行在行名那一条里的抬头。
+mark_row: 保守
+
+# 开场那一问。
+opening: 几条序列怎么排成一张表？先并最像的两块，再把已并好的块当作整体继续并
+
+# 一块怎么称呼：一条序列、一对、或"某某等 n 条"。合并与念列都用得着。
+block.single: {first}
+block.pair: {first} + {second}
+block.many: {first} 等 {count:0} 条
+
+# ---- 四拍 ---------------------------------------------------------------
+
+say.ask: nar=opening | stat=stat.panel
+say.merge: nar=nar.merge | stat=stat.panel
+say.scan.same: nar=nar.column.same | stat=stat.panel
+say.scan.part: nar=nar.column.part | stat=stat.panel
+say.done: nar=nar.done | stat=stat.panel
+
+# 合并那一拍走哪一格是"并"；念列的几拍是"扫"；开场算在并里（表还没建）。
+stage.phase: ask=merge | merge=merge | scan.same=scan | scan.part=scan | done=scan
+
+nar.merge: 并 {left} 与 {right}：SP 得分 {score:0}，表宽 {width:0} 列
+nar.column.same: 第 {column:0} 列：{residues} —— {covered:0} 条全同
+nar.column.part: 第 {column:0} 列：{residues} —— {count:0} 条里 {covered:0} 条相同
+nar.done: 全同的列可直接横向比较；其余列要先分清是替换还是空位，再逐行看：{columns:0} 列里 {conserved:0} 列全同
+
+# ---- 面板：四行，四拍同一张清单（只有数在变） ---------------------------
+
+stat.sequences: 序列 {sequences:0}
+stat.merged: 已并 {merged:0}/{merges:0}
+stat.width: 列数 {width:0}
+stat.conserved: 保守列 {conserved_lit:0}/{lit:0}
+stat.panel: stat.sequences | stat.merged | stat.width | stat.conserved
+
+handout.1: 两条序列的比对只需一张表；四、五条要排在一起时，难点不在打分而在列：一条序列插入一个空位，其余各行都须在同一位置插入，否则其后的列全部错位。
+handout.2: 做法分两步：先由两两得分构造一棵引导树，其拓扑决定合并顺序；再按该顺序两两合并。空位一旦放下就不再改动，已合并的块作为整体参与下一次比对。
+handout.3: 末行的星号标记完全保守的列：该列所有行字母相同才标出。这些列才是各行可以直接对齐比较的位置。

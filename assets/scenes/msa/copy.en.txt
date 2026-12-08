@@ -1,0 +1,40 @@
+# Multiple alignment — scene copy (English)
+#
+# One key a line: `key: text`. Lines starting with `#` are comments. Keys must
+# match copy.zh.txt one for one (`cargo test` compares them).
+# After editing, run `py -3 tools/make_font_subset.py`.
+
+name: Multiple alignment
+subtitle: Multiple alignment · two blocks at a time
+tagline: A finished block is aligned as a whole, not row by row
+
+mark_row: same
+
+opening: How do several sequences become one table? Merge the closest pair, then treat the merged block as a whole
+
+block.single: {first}
+block.pair: {first} + {second}
+block.many: {first} +{more:0}
+
+say.ask: nar=opening | stat=stat.panel
+say.merge: nar=nar.merge | stat=stat.panel
+say.scan.same: nar=nar.column.same | stat=stat.panel
+say.scan.part: nar=nar.column.part | stat=stat.panel
+say.done: nar=nar.done | stat=stat.panel
+
+stage.phase: ask=merge | merge=merge | scan.same=scan | scan.part=scan | done=scan
+
+nar.merge: merge {left} with {right}: SP score {score:0}, block {width:0} wide
+nar.column.same: column {column:0}: {residues} — all {covered:0} agree
+nar.column.part: column {column:0}: {residues} — {covered:0} of {count:0} agree
+nar.done: identical columns compare directly across rows; elsewhere tell substitution from gap before reading down — {conserved:0} of {columns:0} columns agree
+
+stat.sequences: sequences {sequences:0}
+stat.merged: merged {merged:0}/{merges:0}
+stat.width: columns {width:0}
+stat.conserved: conserved {conserved_lit:0}/{lit:0}
+stat.panel: stat.sequences | stat.merged | stat.width | stat.conserved
+
+handout.1: Aligning two sequences needs one table; four or five together are hard not because of scoring but because of columns. Insert a gap in one sequence and every other row needs one at the same place, or everything after it shifts.
+handout.2: Two steps: build a guide tree from pairwise scores, whose topology fixes the order of merges; then merge in that order. Once a gap is placed it is never moved, and each finished block enters the next alignment as a whole.
+handout.3: The asterisks in the last row mark fully conserved columns, where every row holds the same letter. Those are the columns the rows can be compared at directly.

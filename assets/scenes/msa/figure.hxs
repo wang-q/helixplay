@@ -1,0 +1,74 @@
+// 多序列比对：一叠行，一行一条序列，右下一条保守标记，末幕用一只框念一列。
+//
+// 版面全在这里算：块的边长（页宽减去右侧面板那一栏、页高按行数分）、格距、行名那一条
+// 的宽度、标记行落在块下第几个格、字号三档。场景交上来的只有这一拍的事实——每格的
+// 字母与它的四种墨、每行的名字与三种墨、每列的标记与"是不是全同"、正在念的是哪一列。
+//
+// 还没并进来的行照旧画字母、但不画底色：它没有列，给它一块底就是替它声明表已排好。
+// 缺的东西一律交成零项：框在并的几拍是零项，标记还没念到的列交空串。
+
+// ═══ 尺寸：这一屏的形状。
+let gutter = 118;            // 行名那一条的宽，从块左缘往左量
+let pad = 300;               // 右侧统计面板占掉的宽
+let name_inset = 8;          // 行名距那一条左缘的空隙
+let cell_share = 0.92;       // 一格底色占格宽的几成
+let mark_gap = 0.6;          // 标记行落在块下第几格（格宽为单位）
+let frame = 1.45;            // 念列那只框的线宽：旧屏是 gizmos，画出来约 2.5 个物理像素
+let frame_share = 0.94;      // 框比一格略窄：两列挨着时两只框不粘连
+let block_pad = 2;           // 格子边长按"行数 + 两行"分页高
+
+// ═══ 版面：块在页心，宽受面板那一栏约束。
+let block_rows = $( max( $rows, 1 ) );
+let block_cols = $( max( $cols, 1 ) );
+// 块是居中的，所以它能往右伸到面板左缘为止——这是"宽表不会钻到面板底下"的那条界。
+let half = $( max( $page_right - $pad - ( $page_left + $page_right ) / 2, 120 ) );
+let avail_w = $( max( 2 * $half, 120 ) );
+let avail_h = $( max( $page_top - $page_bottom, 120 ) );
+let across = $( $avail_w / $block_cols );
+let down = $( $avail_h / ( $block_rows + $block_pad ) );
+let side = $( clamp( min( $across, $down ), 16, 80 ) );
+let body = $( clamp( $side * 0.50, 9, 26 ) );
+let name_size = $( $body * 0.85 );
+let mark_size = $( $body * 0.90 );
+let block_w = $( $block_cols * $side );
+// 块加它下面那条标记一起居中：只按块算，四行的屏会浮在页面上半。
+let group_h = $( ( $block_rows + 0.7 ) * $side );
+let block_left = $( ( $page_left + $page_right ) / 2 - $block_w / 2 );
+let block_top = $( ( $page_bottom + $page_top ) / 2 + $group_h / 2 );
+let mark_y = $( $block_top - ( $block_rows + $mark_gap ) * $side );
+let name_x = $( $block_left - $gutter + $name_inset );
+let cell_half = $( $side * $cell_share / 2 );
+
+// ═══ 块：一格一块底、一个字母。底的墨按"这一行并进来了没有"，字母的墨按
+// 四种状态——没并进来、空位、全同列、其余。一个记号一种墨，所以是三次 `pick`。
+let cell_x = $( $block_left + ( $cells:col + 0.5 ) * $side ) for $cells;
+let cell_y = $( $block_top - ( $cells:row + 0.5 ) * $side ) for $cells;
+rect ($( $cell_x - $cell_half ), $( $cell_y - $cell_half ))
+     ($( $cell_x + $cell_half ), $( $cell_y + $cell_half ))
+     fill=pick( $cells:filled > 0, neutral@0.85, none );
+text ($cell_x, $cell_y) $cells:glyph anchor=c valign=middle size=$body mono
+     color=pick( $cells:dim > 0, text_dim,
+                 pick( $cells:gap > 0, gap,
+                       pick( $cells:same > 0, match, text ) ) );
+
+// ═══ 行名：并进来的行比没并的亮一档，刚并的那两行是暖色。
+let name_y = $( $block_top - ( $names:row + 0.5 ) * $side ) for $names;
+text ($name_x, $name_y) $names:name anchor=w valign=middle size=$name_size mono
+     color=pick( $names:newest > 0, warm,
+                 pick( $names:merged > 0, text_secondary, text_dim ) );
+
+// ═══ 保守标记：全同的列一颗星，其余一个间隔点，还没念到的列不写。
+// 行名那条里给它一个抬头，跟行名同一条基线。
+text ($name_x, $mark_y) $copy:mark_row anchor=w valign=middle size=$name_size color=text_dim;
+let mark_x = $( $block_left + ( $marks:col + 0.5 ) * $side ) for $marks;
+text ($mark_x, $mark_y) $marks:glyph anchor=c valign=middle size=$mark_size
+     color=pick( $marks:same > 0, match, text_dim );
+
+// ═══ 正在念的那一列：一只框，不是一个半透明的带——带子会盖住它指着的那几个字母。
+// 框只在念列的几拍里存在（零项的时候整句不画）。
+let sweep_w = $( $side * $frame_share / 2 );
+let sweep_h = $( $block_rows * $side * $frame_share / 2 );
+let sweep_x = $( $block_left + ( $sweep:col + 0.5 ) * $side ) for $sweep;
+let sweep_y = $( $block_top - ( 0.5 + ( $block_rows - 1 ) / 2 ) * $side ) for $sweep;
+rect ($( $sweep_x - $sweep_w ), $( $sweep_y - $sweep_h ))
+     ($( $sweep_x + $sweep_w ), $( $sweep_y + $sweep_h )) stroke=warm width=$frame;

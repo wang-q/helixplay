@@ -31,7 +31,7 @@
 
 use helixplay_core::{
     align, blosum, change, codon, digest, dnds, evalue, fdr, frames, fst, hwe, lambda,
-    ld, linkage, net, phred, profile, spectrum,
+    ld, linkage, msa, net, phred, profile, spectrum,
 };
 
 use crate::copy;
@@ -245,6 +245,10 @@ named_by_the_copy!(&'static lambda::Example, &lambda::EXAMPLES, "lambda");
 // title is prose.
 named_by_the_copy!(&'static phred::Example, phred::EXAMPLES, "phred");
 
+// A multiple alignment's specimens are sets of sequences, and what one is called
+// under the title is a short label of its own — like `frames`' specimens.
+named_by_the_data!(msa::MsaExample, msa::EXAMPLES);
+
 /// The codon wheel's specimens are its sixty-four triplets.
 ///
 /// A triplet's `--example` id is the codon itself (`AUG`) — the same three
@@ -349,6 +353,7 @@ mod tests {
         every_specimen_names_itself::<&'static ld::Example>(&mut ids);
         every_specimen_names_itself::<net::Example>(&mut ids);
         every_specimen_names_itself::<&'static phred::Example>(&mut ids);
+        every_specimen_names_itself::<msa::MsaExample>(&mut ids);
         every_specimen_names_itself::<spectrum::SpectrumExample>(&mut ids);
         every_specimen_names_itself::<Bacterium>(&mut ids);
     }

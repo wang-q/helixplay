@@ -1075,7 +1075,6 @@ impl Plugin for ViewPlugin {
                 taxonomy::sync.run_if(in_taxonomy),
                 sketch::sync.run_if(in_sketch),
                 motif::sync.run_if(in_motif),
-                msa::sync.run_if(in_msa),
                 rna::sync.run_if(in_rna),
             )
                 .in_set(Frame::Paint),
@@ -1285,11 +1284,6 @@ fn in_phase(demo: Res<Demo>) -> bool {
 /// True while the counted table is open.
 fn in_matrix(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Matrix
-}
-
-/// True while the multiple-alignment block is open.
-fn in_msa(demo: Res<Demo>) -> bool {
-    demo.scene() == Scene::Msa
 }
 
 /// True while the partial order graph is open.
