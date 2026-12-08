@@ -106,6 +106,6 @@ let ql_y = $( $query_y0 - $query_letters:query * $query_pitch ) for $query_lette
 text ($ql_x, $ql_y) $query_letters:letter anchor=c valign=middle size=$number_size mono color=pick( $query_letters:done < 1, text_dim@0.45, pick( $query_letters:changed > 0, pick( $query_letters:first > 0, accent, warm ), text_secondary ) );
 
 // ═══ 屏底三行：算术那一行、它下面一句、只在报账那一拍出现的末句。
-text ($page_left, $foot_strip) $say:strip anchor=w size=$text_size color=text_secondary;
-text ($page_left, $foot_note) $say:note anchor=w size=$caption_size color=text_dim;
+text ($page_left, $foot_strip) $says[$stage]:strip anchor=w size=$text_size color=text_secondary;
+text ($page_left, $foot_note) $says[$stage]:note anchor=w size=$caption_size color=text_dim;
 text ($page_left, $foot_closing) $closing anchor=w size=$caption_size color=text_dim;

@@ -116,7 +116,7 @@ text ($legend_x, $head_y) $copy:legend size=$legend_size valign=middle color=tex
 
 // ═══ 卡片：抬头、两个物种的名字、两个三联体、中间一个箭头、两个酸。
 // 还没有读出密码子时 `$card` 是空的，这些语句全部消失，只剩抬头那一句。
-text ($card_x, $head_y) $say:card size=$head_size valign=middle color=text_dim;
+text ($card_x, $head_y) $says[$stage]:card size=$head_size valign=middle color=text_dim;
 text ($card_x, $label_y) $card_first size=$card_label_size valign=middle color=text_dim@0.8;
 text ($( $card_x + $codon_gap_x ), $label_y) $card_second size=$card_label_size valign=middle color=text_dim@0.8;
 text ($card_x, $codon_y) $card_ref size=$codon_size mono valign=middle color=text;
@@ -139,7 +139,7 @@ text ($card_x, $( $path_y - ( $i - 1 ) * $path_gap )) $paths:line size=$path_siz
 
 // ═══ 账本：抬头一句（记到第几个），两个列头，一条横线，两行两格。
 // 抬头只说走到第几个——总数在统计面板里，写在抬头里就会压到"位点"这两个字上。
-text ($ledger_x, $head_y) $say:ledger size=$head_size valign=middle color=text_dim;
+text ($ledger_x, $head_y) $says[$stage]:ledger size=$head_size valign=middle color=text_dim;
 text ($site_x, $ledger_head_y) $copy:sites_head size=$ledger_head_size anchor=c valign=middle color=text_dim;
 text ($change_x, $ledger_head_y) $copy:changes_head size=$ledger_head_size anchor=c valign=middle color=text_dim;
 // 横线要盖过最宽的那一格（五个字符的 36.83），不是只用列心加一点。
@@ -160,9 +160,9 @@ text ($ledger_x, $sum_y) $sum_line size=$sum_size valign=middle color=text_dim;
 text ($ledger_x, $proportion_y) $proportion size=$ratio_size mono valign=middle color=text_secondary;
 text ($ledger_x, $distance_y) $distance size=$ratio_size mono valign=middle color=text_secondary;
 text ($ledger_x, $omega_y) $omega size=$omega_size mono valign=middle color=accent;
-text ($( $ledger_x + 250 ), $omega_y) $verdict size=$verdict_size valign=middle color=accent;
+text ($( $ledger_x + 250 ), $omega_y) $lines[$verdict_key]:text size=$( $verdict_size * $report ) valign=middle color=accent;
 
 // ═══ 页脚三行：按密码子数的那一行（只有末拍有）、图注、末拍的收尾。
 text ($page_left, $foot_strip) $naive_line size=$naive_size valign=middle color=warm;
-text ($page_left, $foot_note) $say:note size=$foot_size valign=middle color=text_secondary;
+text ($page_left, $foot_note) $says[$stage]:note size=$foot_size valign=middle color=text_secondary;
 text ($page_left, $foot_closing) $closing size=$foot_size valign=middle color=text_dim;

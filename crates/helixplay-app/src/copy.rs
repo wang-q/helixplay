@@ -84,7 +84,8 @@
 //! ```
 //!
 //! `say.<stage>` says which sentence this stage prints where ([`fields`]) — the
-//! figure calls the same parts `$say:card`, `$say:strip`; `stage.phase` says
+//! figure calls the same parts `$says[$stage]:card`, `$says[$stage]:strip`, naming
+//! the row it reads itself; `stage.phase` says
 //! which word the counter shows under the title ([`phase`]); and the list a
 //! part names is the panel's four sentences ([`items`]). Together they are the
 //! whole "which sentence is said now" table: a stage renamed in one file is
@@ -422,7 +423,7 @@ pub fn sentence(dir: &str, key: &str, lang: Lang) -> &'static str {
 /// Panics naming the file and the key it wanted: a family whose cases do not
 /// cover the data is a missing line, not a blank one.
 pub fn case(dir: &str, family: &str, case: &str, lang: Lang) -> &'static str {
-    let key = format!("{family}.{case}");
+    let key = key_of(family, case);
     sentence(dir, &key, lang)
 }
 
@@ -433,8 +434,17 @@ pub fn case(dir: &str, family: &str, case: &str, lang: Lang) -> &'static str {
 /// statistics row, a line of the rail. Both name a case the same way, so the
 /// "family, dot, case" rule is written once for the two paths.
 pub fn say_case(dir: &str, family: &str, case: &str, lang: Lang, vars: &Vars) -> String {
-    let key = format!("{family}.{case}");
+    let key = key_of(family, case);
     say(dir, &key, lang, vars)
+}
+
+/// The key a family's case lives under: `verdict.partly`.
+///
+/// A figure that reads the whole file by key (`$lines[$verdict_key]:text`) is
+/// handed this, so the "a family, a dot, the case" rule stays written once —
+/// in the place that owns the files, not in every screen that names a case.
+pub fn key_of(family: &str, case: &str) -> String {
+    format!("{family}.{case}")
 }
 
 /// A list of things printed as one line, from two templates.
@@ -671,6 +681,28 @@ pub fn table(dir: &str, lang: Lang) -> Record {
     entries
         .iter()
         .map(|(key, entry)| (key.replace('.', "_"), Var::Text(entry.text.to_string())))
+        .collect()
+}
+
+/// Every `key: text` line of `dir`, in the file's own order.
+///
+/// The whole file as a list rather than as one record ([`table`]), for the two
+/// things a list can do that a record cannot: be walked, and be read by a name
+/// the drawing works out for itself. A screen that says "whichever stage this
+/// is" wants the second — the stages are rows, and which row is the drawing's
+/// question once the name travels as a word.
+pub fn lines(dir: &str, lang: Lang) -> Vec<(&'static str, &'static str)> {
+    let file = path(dir, lang);
+    let table = tables()
+        .get(dir)
+        .unwrap_or_else(|| panic!("{file} is not registered as a scene source"));
+    let entries = match lang {
+        Lang::Zh => &table.zh,
+        Lang::En => &table.en,
+    };
+    entries
+        .iter()
+        .map(|(key, entry)| (*key, entry.text))
         .collect()
 }
 

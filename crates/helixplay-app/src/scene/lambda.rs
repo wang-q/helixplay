@@ -404,13 +404,20 @@ mod tests {
         assert_eq!(number_of(&vars, "root_has"), 0.0);
         assert!(!text_of(&vars, "closing").trim().is_empty());
         // The reading under the plot has to say so as well rather than print a
-        // stale zero; and there is no bracket to read.
-        let read = match vars.get("say") {
-            Some(Var::Record(row)) => match row.get("read") {
-                Some(Var::Text(line)) => line.clone(),
-                other => panic!("say.read is {other:?}"),
-            },
-            other => panic!("no say record: {other:?}"),
+        // stale zero; and there is no bracket to read. The row is the script's,
+        // read by the stage's own name — the figure picks it the same way.
+        let stage = Lambda::stage(&state.trace, last).expect("a stage");
+        let read = match vars.get("says") {
+            Some(Var::Records(rows)) => rows
+                .iter()
+                .find(|row| matches!(row.get("key"), Some(Var::Word(word)) if word == stage))
+                .and_then(|row| row.get("read"))
+                .and_then(|value| match value {
+                    Var::Text(line) => Some(line.clone()),
+                    _ => None,
+                })
+                .unwrap_or_else(|| panic!("no `{stage}` row with a `read`")),
+            other => panic!("no says table: {other:?}"),
         };
         assert!(!read.trim().is_empty());
         assert!(text_of(&vars, "bracket").is_empty());

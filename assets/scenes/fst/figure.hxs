@@ -101,7 +101,7 @@ text ($gap_x, $row_y) $loci:freq_gap decimals=2 size=$small mono anchor=e valign
 text ($split_x, $row_y) $loci:between decimals=2 prefix="+" size=$small mono anchor=e valign=middle color=$loci:split_ink;
 
 // ═══ 读数卡：抬头一句，六行名字与六个数，数靠右栏的右边界。
-text ($rail_left, $card_head_y) $say:card size=$head_size valign=middle color=text_secondary;
+text ($rail_left, $card_head_y) $says[$stage]:card size=$head_size valign=middle color=text_secondary;
 text ($rail_left, $( $card_y - ( $i - 1 ) * 30 )) $card:label size=$small anchor=w valign=middle color=text_dim;
 text ($rail_right, $( $card_y - ( $i - 1 ) * 30 )) $card:value decimals=2 size=$text mono anchor=e valign=middle color=$card:ink;
 
@@ -115,6 +115,6 @@ text ($rail_left, $count_y) $copy:stat_counted_line size=$small valign=middle co
 // ═══ 页脚三行：算式、注、只在末拍出现的那句比较。三行由这张图摆，基线与画面同一摞。
 // 前两句是这一拍的台词（`say.<阶段>`）；末句不属于任何阶段——两种读法哪一句由数据挑，
 // 所以它跟 `$verdict` 一样是场景交上来的文字。空串零宽，"末拍才有"不必另开一个开关。
-text ($( $page_left - 4 ), $strip_y) $say:strip size=$strip_size color=text_secondary;
-text ($( $page_left - 4 ), $note_y) $say:note size=$text color=text_dim;
+text ($( $page_left - 4 ), $strip_y) $says[$stage]:strip size=$strip_size color=text_secondary;
+text ($( $page_left - 4 ), $note_y) $says[$stage]:note size=$text color=text_dim;
 text ($( $page_left - 4 ), $closing_y) $closing size=$text color=text_secondary;

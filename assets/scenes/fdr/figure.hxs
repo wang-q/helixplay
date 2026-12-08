@@ -114,12 +114,15 @@ text ($flat_x, $cutoff_line) $flat mono anchor=c size=$small color=warm format=p
 text ($rate_x, $cutoff_line) $rate mono anchor=c size=$small color=miss format=p;
 
 // ═══ 二十行：名次、检验、p、真假，四列共用一条基线。
+//
+// 真假那一列只在报账那一拍（`act > 2`）有字：字号乘成 0，`text` 就不写出来（§215）。
+// 它说的是 `truth.real` 还是 `truth.null`，由这一行的键决定，图自己从文案里读。
 text ($left, $row_line) $rows:rank decimals=0 mono size=$small color=pick( $rows:cursor > 0, text, pick( $rows:kept > 0, accent, text_dim ) );
 text ($id_x, $row_line) $rows:id mono size=$text color=pick( $rows:cursor > 0, text, pick( $rows:kept * ( $rows:act > 0 ) > 0, text_secondary, text_dim ) );
 text ($p_x, $row_line) $rows:p mono anchor=e size=$text color=pick( $rows:cursor > 0, warm, text_dim ) format=p;
-text ($truth_x, $row_line) $rows:truth anchor=c size=$text color=pick( $rows:real * ( $rows:act > 2 ) > 0, match, miss );
+text ($truth_x, $row_line) $lines[$rows:truth]:text anchor=c size=$( $text * ( $rows:act > 2 ) ) color=pick( $rows:real * ( $rows:act > 2 ) > 0, match, miss );
 
 // ═══ 屏底三行：算法那一行、它下面一句、只在报账那一拍出现的末句。
-text ($left, $foot_strip) $say:strip size=$( $text * 1.08 ) color=text_secondary;
-text ($left, $foot_note) $say:note size=$text color=text_dim;
+text ($left, $foot_strip) $says[$stage]:strip size=$( $text * 1.08 ) color=text_secondary;
+text ($left, $foot_note) $says[$stage]:note size=$text color=text_dim;
 text ($left, $foot_closing) $closing size=$text color=text_dim;

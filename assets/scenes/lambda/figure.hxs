@@ -109,10 +109,10 @@ text ($alg_x, $bracket_head_y) $bracket_head size=$small anchor=w valign=middle 
 text ($alg_x, $bracket_y) $bracket size=$text mono anchor=w valign=middle color=text;
 
 // ═══ 曲线底下的读数：这一拍图在做什么。
-text ($plot_x, $read_y) $say:read size=$( $small * 1.05 ) anchor=w valign=middle color=text_secondary;
+text ($plot_x, $read_y) $says[$stage]:read size=$( $small * 1.05 ) anchor=w valign=middle color=text_secondary;
 
 // ═══ 页脚三行：一段话、一句注、一句收束。收束那行只在末拍有字，其余是空串
 // （空串零宽，左边界还是齐的）。
-text ($heading_x, $foot_strip) $say:strip size=$( $text * 1.08 ) anchor=w valign=middle color=text_secondary;
-text ($heading_x, $foot_note) $say:note size=$text anchor=w valign=middle color=text_dim;
+text ($heading_x, $foot_strip) $says[$stage]:strip size=$( $text * 1.08 ) anchor=w valign=middle color=text_secondary;
+text ($heading_x, $foot_note) $says[$stage]:note size=$text anchor=w valign=middle color=text_dim;
 text ($heading_x, $foot_closing) $closing size=$text anchor=w valign=middle color=text_dim;

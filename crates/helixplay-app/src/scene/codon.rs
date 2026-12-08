@@ -186,32 +186,30 @@ impl Model for CodonWheel {
         vars.insert("span_start".to_owned(), Var::Nums(span_start));
         vars.insert("span_len".to_owned(), Var::Nums(span_len));
 
-        // The key's five rows: a swatch reads as its class mixed down towards
-        // the background, lighter than an unread wedge so the two reds stay
-        // apart — the shading is the figure's (`mix( $key_own, bg, 0.35 )`), so
-        // what travels is the class's own hue. The names and the letters are
-        // the copy file's (`family.<key>`, `mark.<key>`), and the key's own
+        // The key's five rows travel as one table: a row's hue, and the two
+        // copy-file keys that name it. The classes and the order they are
+        // listed in are the core's list; the words are the file's, and the
+        // drawing reads them (`$lines[$key:name]`, `$key:mark`) — so this file
+        // never spells a class name, and a sixth class would arrive as a sixth
+        // row. The letter inside a swatch is the second channel, not decoration:
+        // under deuteranopia the gold, acidic and stop swatches collapse into
+        // one olive, the very pair the lighter shade was meant to separate.
+        //
+        // How far a swatch is mixed towards the background is the figure's
+        // (`mix( $key:own, bg, 0.35 )`), lighter than an unread wedge so the two
+        // reds stay apart; what travels is the class's own hue. The key's own
         // title is `$copy:family` in the figure.
-        let mut key_owns = Vec::new();
-        let mut marks = Vec::new();
-        let mut names = Vec::new();
-        for group in Group::ALL {
-            key_owns.push(crate::theme::group_name(group).to_owned());
-            // One ASCII letter per class, printed inside its swatch. Colour
-            // alone is not enough: under deuteranopia the gold, acidic and stop
-            // swatches collapse into one olive, the very pair the lighter
-            // `KEY_SHADE` was meant to separate, so the letter is the second
-            // channel.
-            marks.push(
-                copy::lookup(DIR, &format!("mark.{}", group.key()), lang)
-                    .expect("every side-chain class has a mark")
-                    .to_owned(),
-            );
-            names.push(copy::case(DIR, "family", group.key(), lang).to_owned());
-        }
-        vars.insert("key_own".to_owned(), Var::Words(key_owns));
-        vars.insert("key_mark".to_owned(), Var::Texts(marks));
-        vars.insert("key_label".to_owned(), Var::Texts(names));
+        let key: Vec<helixsvg::Record> = Group::ALL
+            .into_iter()
+            .map(|group| {
+                helixsvg::record([
+                    ("own", Var::Word(crate::theme::group_name(group).to_owned())),
+                    ("name", Var::Word(copy::key_of("family", group.key()))),
+                    ("mark", Var::Word(copy::key_of("mark", group.key()))),
+                ])
+            })
+            .collect();
+        vars.insert("key".to_owned(), Var::Records(key));
 
         // A sentence inside a sentence: the three rings are read in one order,
         // so `rings` is filled first and handed in as a hole.
@@ -577,19 +575,75 @@ mod wheel_tests {
         state_at(Vec2::new(1600.0, 900.0)).plan.wheel
     }
 
-    /// The key's five rows are the core's five classes, and each row's word is
-    /// the copy file's: `family.<key>` in both files, one line per class.
+    /// The key's table has one row per side-chain class, and each row names its
+    /// two words by a key the copy file has: `family.<class>`, `mark.<class>`.
+    ///
+    /// This file no longer holds those words — the drawing reads them
+    /// (`$lines[$key:name]`) — so what is checked here is the handover: the
+    /// table arrives, one row a class, and every key in it points at a line.
     #[test]
-    fn the_key_names_every_side_chain_class_once() {
-        for group in Group::ALL {
-            for lang in [Lang::Zh, Lang::En] {
-                let listed = copy::case(DIR, "family", group.key(), lang);
-                assert!(!listed.trim().is_empty(), "{group:?} in {lang:?}");
+    fn the_key_table_names_every_class_once() {
+        let state = state_at(Vec2::new(1600.0, 900.0));
+        for lang in [Lang::Zh, Lang::En] {
+            let vars = CodonWheel::vars(&state, 0, lang);
+            let Some(Var::Records(rows)) = vars.get("key") else {
+                panic!("`key` is not a table: {:?}", vars.get("key"));
+            };
+            assert_eq!(rows.len(), Group::ALL.len(), "one row per class");
+            let lines = copy::lines(DIR, lang);
+            for (row, group) in rows.iter().zip(Group::ALL) {
+                match row.get("own") {
+                    Some(Var::Word(hue)) => assert!(
+                        helixsvg::palette::get(hue).is_some(),
+                        "{group:?}: `{hue}` is not a palette name"
+                    ),
+                    other => panic!("{group:?} has no hue: {other:?}"),
+                }
+                for field in ["name", "mark"] {
+                    let Some(Var::Word(key)) = row.get(field) else {
+                        panic!("{group:?} has no `{field}`: {:?}", row.get(field));
+                    };
+                    let text = lines
+                        .iter()
+                        .find(|(line, _)| line == key)
+                        .map(|(_, text)| *text)
+                        .unwrap_or_else(|| panic!("`{key}` is not a line in {DIR}"));
+                    assert!(!text.trim().is_empty(), "`{key}` is blank");
+                }
             }
         }
-        // And no class is left out of the key: one swatch a row.
-        let names = 5;
-        assert_eq!(Group::ALL.len(), names, "one row per class, no extras");
+    }
+
+    /// And the drawing reads them: the five names and the five letters are on
+    /// the page, in each language, with nothing handed over pre-assembled.
+    #[test]
+    fn the_key_prints_the_words_the_copy_file_keeps() {
+        let state = state_at(Vec2::new(1600.0, 900.0));
+        for lang in [Lang::Zh, Lang::En] {
+            let figure =
+                crate::scene_figure::compile(DIR, &CodonWheel::vars(&state, 0, lang));
+            let printed: Vec<&str> = figure
+                .items
+                .iter()
+                .filter_map(|item| match item {
+                    helixsvg::Item::Text { text, .. } => Some(text.as_str()),
+                    _ => None,
+                })
+                .collect();
+            for group in Group::ALL {
+                let name = copy::case(DIR, "family", group.key(), lang);
+                assert!(
+                    printed.contains(&name),
+                    "{lang:?}: `{name}` is not on the page"
+                );
+                let mark = copy::lookup(DIR, &format!("mark.{}", group.key()), lang)
+                    .expect("every class has a mark");
+                assert!(
+                    printed.contains(&mark),
+                    "{lang:?}: `{mark}` is not on the page"
+                );
+            }
+        }
     }
 
     #[test]

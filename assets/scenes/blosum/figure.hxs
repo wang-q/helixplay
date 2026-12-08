@@ -105,6 +105,8 @@ text ($wide_x, $header_line) $col_heads:letter anchor=w valign=middle size=$text
 text ($freq_x, $header_line) $col_freq:q fixed=2 anchor=w valign=middle size=$text_size mono color=text_secondary;
 
 // ═══ 屏底三行：算术那一行、它下面一句、只在报账那一拍出现的末句。
-text ($page_left, $foot_strip) $say:strip size=$( $text_size * 1.05 ) color=text_secondary;
-text ($page_left, $foot_note) $say:note size=$text_size color=text_dim;
+// 前两行按阶段名自己取：`$says` 是整张剧本（一行一个阶段，行里带 `key`），
+// `$stage` 是这一拍的阶段名——读哪一行写在图里，不是场景挑好交过来的。
+text ($page_left, $foot_strip) $says[$stage]:strip size=$( $text_size * 1.05 ) color=text_secondary;
+text ($page_left, $foot_note) $says[$stage]:note size=$text_size color=text_dim;
 text ($page_left, $foot_closing) $closing size=$text_size color=text_dim;

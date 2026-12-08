@@ -1053,3 +1053,18 @@ fn a_mix_says_which_ink_it_cannot_read() {
     let message = err("rect (0, 0) (10, 10) fill=mix( bg, accent );");
     assert!(message.contains("三个"), "{message}");
 }
+
+/// 零号字就是不画：`net` 用 `width()` 量出名字比条宽，把字号乘成 0。
+#[test]
+fn a_zero_size_text_is_not_written() {
+    let fig = ok(
+        "let wide = 0;\ntext (0, 0) \"A1 860\" size=$( 15 * $wide );\nrect (0, 0) (10, 10) fill=accent;",
+    );
+    assert_eq!(fig.items.len(), 2, "IR 里两条都在，宽为零而已");
+    let svg = helixsvg::svg::to_svg(&fig);
+    assert!(!svg.contains("<text"), "{svg}");
+    assert!(svg.contains("<rect"), "别的照写：{svg}");
+
+    let fig = ok("let wide = 1;\ntext (0, 0) \"A1 860\" size=$( 15 * $wide );");
+    assert!(helixsvg::svg::to_svg(&fig).contains("font-size=\"15\""));
+}

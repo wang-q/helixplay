@@ -165,7 +165,7 @@ fn fill(story: &Story<Fdr>, tick: usize, lang: Lang, vars: &mut Vars) {
     // axis's dots, the rising line's two ends, and the two bands. Where they sit
     // is the figure's own business; this says only what they are.
     let rows: Vec<Record> = (1..=count)
-        .map(|rank| row(trace, stage, step, rank, lang))
+        .map(|rank| row(trace, stage, step, rank))
         .collect();
     vars.insert("rows".to_owned(), Var::Records(rows));
 
@@ -219,19 +219,8 @@ fn fill(story: &Story<Fdr>, tick: usize, lang: Lang, vars: &mut Vars) {
 /// the line is the reading colour, the rows the list keeps are the accent, a
 /// real row the list dropped is warm, and a false discovery is red. What
 /// travels is the state, not a colour.
-fn row(
-    trace: &fdr::Trace,
-    stage: Stage,
-    step: &fdr::Step,
-    rank: usize,
-    lang: Lang,
-) -> Record {
+fn row(trace: &fdr::Trace, stage: Stage, step: &fdr::Step, rank: usize) -> Record {
     let test = test_at(trace, stage, rank);
-    let truth = if stage == Stage::Report {
-        copy::case(DIR, "truth", if test.real { "real" } else { "null" }, lang)
-    } else {
-        ""
-    };
     record([
         ("rank", Var::Num(rank as f64)),
         ("id", Var::Text(test.id.to_owned())),
@@ -245,7 +234,17 @@ fn row(
             scene_figure::flag(stage == Stage::Walk && rank == step.examined),
         ),
         ("real", scene_figure::flag(test.real)),
-        ("truth", Var::Text(truth.to_owned())),
+        // The truth column's word is a key into the copy file, not the word
+        // itself: which of the two it says is the file's, and whether the
+        // column is printed at all is the figure's (`$rows:act`). The first two
+        // acts leave it out, so a row does not carry an empty string.
+        (
+            "truth",
+            Var::Word(copy::key_of(
+                "truth",
+                if test.real { "real" } else { "null" },
+            )),
+        ),
     ])
 }
 
@@ -269,6 +268,46 @@ mod tests {
     use crate::cli::Options;
     use crate::scene::Driver;
     use crate::scene_phase::Phase;
+
+    /// 真假一列只在报账那一拍有字：印不印由那一句说
+    /// （`size=$( $text * ( $rows:act > 2 ) )`，字号 0 不写出），说的是哪一句由图
+    /// 从文案里读（`$lines[$rows:truth]`）。场景交的只是"这一行真是真是假"。
+    #[test]
+    fn the_truth_column_is_printed_only_once_the_report_is_in() {
+        let state = state_for("fdr-panel");
+        let real = copy::case(DIR, "truth", "real", Lang::Zh).to_owned();
+        let fake = copy::case(DIR, "truth", "null", Lang::Zh).to_owned();
+        let words = |tick: usize| {
+            let figure = scene_figure::compile(DIR, &Fdr::vars(&state, tick, Lang::Zh));
+            figure
+                .items
+                .iter()
+                .filter(|item| match item {
+                    // 字号 0 的那一条在写出 SVG 时丢掉（`svg.rs`），编译后的树里
+                    // 还留着，所以这里按字号判"印不印"，与写出端同一条判据。
+                    helixsvg::Item::Text { text, size, .. } => {
+                        *size > 0.0 && (*text == real || *text == fake)
+                    }
+                    _ => false,
+                })
+                .count()
+        };
+        let at = |want: &str| {
+            (0..Fdr::timeline_len(&state.trace))
+                .find(|tick| Fdr::stage(&state.trace, *tick) == Some(want))
+                .unwrap_or_else(|| panic!("no `{want}` tick"))
+        };
+        assert_eq!(
+            words(at("ask")),
+            0,
+            "the measurement sheet has no truth column"
+        );
+        assert_eq!(
+            words(at("report")),
+            state.trace.count(),
+            "one word per row once the report is in"
+        );
+    }
 
     /// The shell's claims: every tick lands in a stage the file has a line
     /// for, and the drawing compiles.

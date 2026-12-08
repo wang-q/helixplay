@@ -2,7 +2,7 @@
 //!
 //! A screen whose words are `assets/scenes/<dir>/copy.*.txt` reads them the same
 //! way every time: the whole file as one record (the figure says `$copy:heading`),
-//! the stage's line as another (`$say:card`), the four sentences its statistics
+//! every stage's line as a table (`$says[$stage]:card`), the four sentences its
 //! panel shows, and the panels it carries. None of that is any one screen's
 //! business, so it lives here and [`crate::scene_story::Model`]'s defaults call
 //! it. What stays in a screen is what only it knows: which stage a tick is in,
@@ -56,12 +56,14 @@ pub fn panels(dir: &str) -> Vec<&'static str> {
 
 /// The stage's line as one record, under the names the copy file already uses.
 ///
-/// The figure says `$say:card` and `$say:strip` — the script's own words —
-/// rather than a slot name the shell invented and had to keep in step. The
-/// sentences keep their `{…}` holes; the figure fills them from the same bag it
-/// draws from, so a line that is said and a line that is drawn spell their
-/// numbers once.
-pub fn say_row(dir: &str, stage: &str, lang: Lang) -> Record {
+/// The figure says `$says[$stage]:card` — the script's own words — rather than
+/// a slot name the shell invented and had to keep in step. The sentences keep
+/// their `{…}` holes; the figure fills them from the same bag it draws from, so
+/// a line that is said and a line that is drawn spell their numbers once.
+///
+/// Private: [`say_rows`] is what a screen sees, and it carries this row with
+/// the stage's name beside it. One shape, one owner.
+fn say_row(dir: &str, stage: &str, lang: Lang) -> Record {
     copy::fields(dir, &format!("say.{stage}"))
         .into_iter()
         .map(|(part, key)| {
@@ -69,6 +71,27 @@ pub fn say_row(dir: &str, stage: &str, lang: Lang) -> Record {
                 part.to_owned(),
                 Var::Text(copy::sentence(dir, key, lang).to_owned()),
             )
+        })
+        .collect()
+}
+
+/// Every stage's line, as a table the figure can read by the stage's own name.
+///
+/// [`say_row`] answers "this stage" — the shell had to be told which one. This
+/// hands the drawing the whole script: one row per `say.<stage>`, each carrying
+/// the stage's name in `key` and its parts beside it, so the file says
+/// `$says[$stage]:strip` and picks its own line. The judgement (which stage a
+/// tick is in) is still the scene's; which rows exist, and what each one says,
+/// is the copy file's — the same split as every other table, with the choice
+/// now drawn rather than assembled.
+pub fn say_rows(dir: &str, lang: Lang) -> Vec<Record> {
+    copy::lines(dir, lang)
+        .into_iter()
+        .filter_map(|(key, _)| key.strip_prefix("say."))
+        .map(|stage| {
+            let mut row = say_row(dir, stage, lang);
+            row.insert("key".to_owned(), Var::Word(stage.to_owned()));
+            row
         })
         .collect()
 }

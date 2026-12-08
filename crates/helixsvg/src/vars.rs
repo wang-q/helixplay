@@ -479,10 +479,32 @@ fn counted(one: &str, scope: &Vars) -> Option<usize> {
 /// sorted by one field and then read back row by row, which is how a chain of
 /// labels that pushes rightward gets its three marks in the order it meets
 /// them.
+///
+/// `n` is a number, not only a run of digits: the row a statement wants is
+/// often the one a number already names — the row under the cursor, the one
+/// after it — and asking the scene to hand that row over a second time, as a
+/// separate one-row run, puts the same judgement in two places.
 fn item_of(list: &str, index: &str, scope: &Vars) -> Option<Result<Var, String>> {
     let name = list.trim().strip_prefix('$')?;
     let value = scope.get(name)?;
-    let index: usize = index.trim().parse().ok()?;
+    let nth = match defined(index.trim(), scope, None, (0, 0)) {
+        Ok(nth) => nth,
+        Err(mut found) => {
+            let why = found
+                .pop()
+                .map(|diag| diag.msg)
+                .unwrap_or_else(|| "要一个数".to_string());
+            return Some(Err(format!("`item` 的第二个参数要一个数：{why}")));
+        }
+    };
+    let nth = nth.round();
+    if !(0.0..=4096.0).contains(&nth) {
+        return Some(Err(format!(
+            "`item( ${name}, {} )` 不是第几项",
+            number(f64::from(nth))
+        )));
+    }
+    let index = nth as usize;
     Some(match value.item(index) {
         Some(item) => Ok(item),
         None => Err(format!("`${name}` 没有第 {} 项", index + 1)),
@@ -788,9 +810,15 @@ fn expand(seg: &Seg, vars: &Vars) -> Result<String, Vec<Diag>> {
 
     let mut diags = Vec::new();
     let mut count: Option<usize> = None;
-    for (line, col, name) in &refs {
+    for (line, col, name, indexed) in &refs {
         // `$i` is the copy, so it exists in every copy and never sets the count.
         if name == COPY {
+            continue;
+        }
+        // `$says[$stage]` names one row already: the table it comes from has as
+        // many rows as there are stages, and repeating the statement once per
+        // row would draw the same sentence five times.
+        if *indexed {
             continue;
         }
         match vars.get(name.as_str()) {
@@ -879,8 +907,9 @@ fn head(text: &str) -> usize {
     }
 }
 
-/// Every `$name` a statement mentions, with where it appears.
-fn scan(text: &str, line: u32, col: u32) -> Vec<(u32, u32, String)> {
+/// Every `$name` a statement mentions, with where it appears and whether a
+/// bracket comes right after it (`$says[$stage]` — one row, not a run).
+fn scan(text: &str, line: u32, col: u32) -> Vec<(u32, u32, String, bool)> {
     let chars: Vec<char> = text.chars().collect();
     let mut out = Vec::new();
     let mut line = line;
@@ -932,7 +961,11 @@ fn scan(text: &str, line: u32, col: u32) -> Vec<(u32, u32, String)> {
             i += 1;
         }
         // A field (`:p1`) belongs to the reference, not to the name: the run
-        // length and the "did you mean" hint are about `loci`.
+        // length and the "did you mean" hint are about `loci`. A bracket right
+        // after the name (`$says[$stage]`) says the reference names one row of
+        // a table, which is why the statement is not repeated once per row —
+        // the bracket's own `$` is picked up by the next turn of this loop.
+        let indexed = chars.get(i) == Some(&'[');
         let mut tail = 0;
         if chars.get(i) == Some(&':') {
             let mut k = i + 1;
@@ -946,7 +979,7 @@ fn scan(text: &str, line: u32, col: u32) -> Vec<(u32, u32, String)> {
         }
         col += (name.chars().count() + 1 + tail) as u32;
         if !name.is_empty() {
-            out.push((at.0, at.1, name));
+            out.push((at.0, at.1, name, indexed));
         }
     }
     out
@@ -1276,6 +1309,112 @@ fn render(
             name.push(chars[i]);
             i += 1;
         }
+        // `$says[$stage]` — the row a name picks out of a table. The bracket
+        // holds one name (`$stage`), one field of the row this copy is on
+        // (`$keys:mark`), or one bare word (`open`, `place.inner`); the row is
+        // the one whose `key` is that word, and `:field` follows as usual.
+        // Which row a picture wants is often a word the scene already had to
+        // work out, so the whole table travels and the file says which row it
+        // reads, instead of receiving that one row pre-assembled. A field is
+        // what lets a table of keys read a second table: each copy of the
+        // statement asks for the line its own row names.
+        let mut select: Option<String> = None;
+        if chars.get(i) == Some(&'[') {
+            let open_at = i;
+            let mut k = i + 1;
+            let mut inner = String::new();
+            while k < chars.len() && chars[k] != ']' {
+                inner.push(chars[k]);
+                k += 1;
+            }
+            let bracket_at = start.1 + (open_at - bang) as u32;
+            if k >= chars.len() {
+                diags.push(Diag {
+                    line: start.0,
+                    col: bracket_at,
+                    msg: "`[` 没有关上：`$says[$stage]:strip`".to_string(),
+                });
+                break;
+            }
+            let inner = inner.trim();
+            let key = match inner.strip_prefix('$') {
+                Some(other) => {
+                    let other = other.trim();
+                    // `$keys:mark` — the field of the row this copy is on.
+                    let (name, field) = match other.split_once(':') {
+                        Some((name, field)) => (name.trim(), Some(field.trim())),
+                        None => (other, None),
+                    };
+                    let Some(value) = vars.get(name) else {
+                        diags.push(Diag {
+                            line: start.0,
+                            col: bracket_at,
+                            msg: format!("`[` 里的 `${name}` 没有定值"),
+                        });
+                        break;
+                    };
+                    let value = match field {
+                        None => Some(value.clone()),
+                        Some(field) => {
+                            let Some(at) = row else {
+                                diags.push(Diag {
+                                    line: start.0,
+                                    col: bracket_at,
+                                    msg: format!(
+                                        "`[` 里的 `${name}:{field}` 是某一行的字段，这一条语句没有按行复制"
+                                    ),
+                                });
+                                break;
+                            };
+                            let Some(one) = value.item(at) else {
+                                diags.push(Diag {
+                                    line: start.0,
+                                    col: bracket_at,
+                                    msg: format!("`${name}` 没有第 {} 项", at + 1),
+                                });
+                                break;
+                            };
+                            match field_of(one, Some(field)) {
+                                Ok(one) => Some(one),
+                                Err(why) => {
+                                    diags.push(Diag {
+                                        line: start.0,
+                                        col: bracket_at,
+                                        msg: format!("`${name}:{field}` {why}"),
+                                    });
+                                    break;
+                                }
+                            }
+                        }
+                    };
+                    match value {
+                        Some(Var::Word(word)) => word,
+                        Some(Var::Text(text)) => text,
+                        _ => {
+                            diags.push(Diag {
+                                line: start.0,
+                                col: bracket_at,
+                                msg: format!(
+                                    "`[` 里的 `${other}` 要是一个词，不是一个数"
+                                ),
+                            });
+                            break;
+                        }
+                    }
+                }
+                None => inner.to_string(),
+            };
+            if key.is_empty() {
+                diags.push(Diag {
+                    line: start.0,
+                    col: bracket_at,
+                    msg: "`[...]` 里是空的：要一个名字或一个词".to_string(),
+                });
+                break;
+            }
+            select = Some(key);
+            i = k + 1;
+        }
         // `$loci:p1` — the field of a row. The colon is part of the reference,
         // not of the name the scene bound, so `loci` stays one bag entry.
         let mut field = String::new();
@@ -1330,9 +1469,25 @@ fn render(
         };
         match vars.get(&name) {
             Some(value) => {
+                // A bracket picks the row first; `:field` then reads it like
+                // any other record.
+                let value = match select.as_deref() {
+                    Some(key) => match named_row(value, key) {
+                        Ok(row) => row,
+                        Err(why) => {
+                            diags.push(Diag {
+                                line: start.0,
+                                col: start.1,
+                                msg: format!("`${name}[{key}]` {why}"),
+                            });
+                            continue;
+                        }
+                    },
+                    None => value.clone(),
+                };
                 let picked = match row {
                     Some(i) => value.item(i),
-                    None => Some(value.clone()),
+                    None => Some(value),
                 };
                 match picked {
                     Some(value) => match field_of(value, field)
@@ -1473,6 +1628,48 @@ fn field_of(value: Var, field: Option<&str>) -> Result<Var, String> {
         }
         (value, None) => Ok(value),
         (_, Some(field)) => Err(format!("不是一个记录，没有 `:{field}`")),
+    }
+}
+
+/// The row whose `key` is `key`, out of a table.
+///
+/// A table read by name rather than by position: the name is a word the scene
+/// already carries (`$stage`), so which row it means is the drawing's question.
+/// A miss lists the keys the table does have — the same courtesy [`field_of`]
+/// shows for a misspelt field, and the reason a bracket does not quietly fall
+/// back to the first row.
+fn named_row(value: &Var, key: &str) -> Result<Var, String> {
+    let Var::Records(rows) = value else {
+        return Err("不是一张表，不能用 `[...]` 取行".to_string());
+    };
+    let found = rows
+        .iter()
+        .find(|row| matches!(row.get("key"), Some(Var::Word(word)) if word == key));
+    match found {
+        Some(row) => Ok(Var::Record(row.clone())),
+        None => {
+            let mut names: Vec<&str> = rows
+                .iter()
+                .filter_map(|row| match row.get("key") {
+                    Some(Var::Word(word)) => Some(word.as_str()),
+                    _ => None,
+                })
+                .collect();
+            if names.is_empty() {
+                return Err("这张表没有 `key` 一栏，按名字取不了行".to_string());
+            }
+            let total = names.len();
+            names.truncate(8);
+            let rest = if total > 8 {
+                format!(" …（共 {total} 行）")
+            } else {
+                String::new()
+            };
+            Err(format!(
+                "表里没有 `{key}` 这一行（有：{}{rest}）",
+                names.join(", ")
+            ))
+        }
     }
 }
 
@@ -1908,6 +2105,129 @@ mod tests {
         )
         .expect("bound");
         assert_eq!(out, "text (0, 0) \"偶然命中\" anchor=w;");
+    }
+
+    /// `item` 的第二个参数是一条算式，不只是一个数：那一行常常是某个数已经
+    /// 指着的行（光标下那一行、它后面那一行），让场景再交一份"只有这一行的
+    /// 列"就是把同一个判据写两遍。
+    #[test]
+    fn an_item_is_named_by_a_number_the_figure_computes() {
+        let rows = Var::Records(vec![
+            record(&[("text", Var::Text("甲".to_string()))]),
+            record(&[("text", Var::Text("乙".to_string()))]),
+        ]);
+        let out = substitute(
+            "let at = $( $n - 1 );\nlet row = item( $rows, $at );\ntext (0, 0) $row:text;",
+            &vars(&[("rows", rows), ("n", Var::Num(2.0))]),
+        )
+        .expect("bound");
+        assert!(out.contains("\"乙\""), "{out}");
+    }
+
+    /// 越界说哪一列、要第几项；参数不是数，说它要一个数。
+    #[test]
+    fn an_item_says_what_it_could_not_find() {
+        let rows =
+            vars(&[("rows", Var::Records(vec![record(&[("k", Var::Num(1.0))])]))]);
+        let found =
+            substitute("let row = item( $rows, 3 );", &rows).expect_err("out of range");
+        assert!(found[0].msg.contains("第 4 项"), "{found:?}");
+
+        let found = substitute("let row = item( $rows, $missing );", &rows)
+            .expect_err("no such name");
+        assert!(found[0].msg.contains("第二个参数"), "{found:?}");
+    }
+
+    /// `$表[$词]:字段`：按名字取行。名字常常是场景已经算出来的词（阶段名），
+    /// 所以整张表交过来、由图说读哪一行，而不是场景把那一行先挑好。
+    #[test]
+    fn a_bracket_picks_the_row_its_name_names() {
+        let rows = || {
+            Var::Records(vec![
+                record(&[
+                    ("key", Var::Word("ask".to_string())),
+                    ("nar", Var::Text("问".to_string())),
+                ]),
+                record(&[
+                    ("key", Var::Word("walk".to_string())),
+                    ("nar", Var::Text("走".to_string())),
+                ]),
+            ])
+        };
+        let out = substitute(
+            "text (0, 0) $says[$stage]:nar;",
+            &vars(&[("says", rows()), ("stage", Var::Word("walk".to_string()))]),
+        )
+        .expect("bound");
+        assert!(out.contains("\"走\""), "{out}");
+
+        // 裸词也一样：名字已经是字面的时候不必绕一个变量。
+        let out = substitute("text (0, 0) $says[walk]:nar;", &vars(&[("says", rows())]))
+            .expect("bound");
+        assert!(out.contains("\"走\""), "{out}");
+    }
+
+    /// 表里的键可以在按行复制时取当前行：一张表的 `name` 指的是另一张表的行。
+    #[test]
+    fn a_bracket_reads_the_key_of_the_row_it_is_on() {
+        let keys = || {
+            Var::Records(vec![
+                record(&[("name", Var::Word("one".to_string()))]),
+                record(&[("name", Var::Word("two".to_string()))]),
+            ])
+        };
+        let lines = || {
+            Var::Records(vec![
+                record(&[
+                    ("key", Var::Word("one".to_string())),
+                    ("text", Var::Text("第一行".to_string())),
+                ]),
+                record(&[
+                    ("key", Var::Word("two".to_string())),
+                    ("text", Var::Text("第二行".to_string())),
+                ]),
+            ])
+        };
+        let out = substitute(
+            "text (0, $ys) $lines[$keys:name]:text for 2;",
+            &vars(&[
+                ("keys", keys()),
+                ("lines", lines()),
+                ("ys", Var::Nums(vec![10.0, 20.0])),
+            ]),
+        )
+        .expect("bound");
+        // 每一份问的是它自己那一行，而不是第一行两次。
+        assert!(out.contains("\"第一行\""), "{out}");
+        assert!(out.contains("\"第二行\""), "{out}");
+        assert_eq!(out.matches("text").count(), 2, "{out}");
+
+        // 字段名拼错：报出来的是这一行有哪些字段，不是一个空键。
+        let found = substitute(
+            "text (0, $ys) $lines[$keys:nam]:text for 2;",
+            &vars(&[
+                ("keys", keys()),
+                ("lines", lines()),
+                ("ys", Var::Nums(vec![10.0, 20.0])),
+            ]),
+        )
+        .expect_err("no field");
+        assert!(found[0].msg.contains("name"), "{found:?}");
+    }
+
+    /// 按名字取行而没有这一行：说表里有哪些名字，不悄悄退回第一行。
+    #[test]
+    fn a_bracket_says_which_rows_the_table_has() {
+        let rows = vars(&[(
+            "says",
+            Var::Records(vec![record(&[
+                ("key", Var::Word("ask".to_string())),
+                ("nar", Var::Text("问".to_string())),
+            ])]),
+        )]);
+        let found =
+            substitute("text (0, 0) $says[walk]:nar;", &rows).expect_err("no row");
+        assert!(found[0].msg.contains("ask"), "{found:?}");
     }
 
     /// The point of a run: one statement, one mark per datum. Written as a

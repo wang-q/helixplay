@@ -40,10 +40,6 @@ const PAGE: Template = Template::Figure;
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta::of(DIR, Scene::Net, Category::Pairwise, PAGE);
 
-/// Narrowest a placed chain needs to be before its name is printed: a shorter
-/// bar would push its own label into its neighbour's.
-const LABEL_MIN_WIDTH: f32 = 54.0;
-
 /// What this screen offers and how it says it.
 ///
 /// The walk itself — which example is open, its run, the rebuild after a switch —
@@ -155,8 +151,9 @@ impl Model for Net {
         // One record per placed chain, and one per block inside it. The label
         // sits over the widest block rather than over the span: over the span it
         // would fall in the gap the fill leaves in itself and read as that gap's
-        // own name.
-        let unit = unit_of(&story.plan);
+        // own name. Whether the label fits is the figure's: only the font knows
+        // how wide a name is, so the scene hands it the words and says where
+        // (`width` in `figure.hxs`, `LESSONS.md` §215).
         let fills_at = trace.fills_at(tick);
         let mut fills = Vec::with_capacity(fills_at.len());
         let mut blocks = Vec::new();
@@ -172,18 +169,12 @@ impl Model for Net {
                     t0: fill.t0,
                     t1: fill.t1,
                 });
-            let wide = unit * (widest.t1 - widest.t0) as f32 >= LABEL_MIN_WIDTH;
-            let label = if wide {
-                bar_label(spec, lang)
-            } else {
-                String::new()
-            };
             fills.push(record([
                 ("level", Var::Num(fill.level as f64)),
                 ("t0", Var::Num(f64::from(fill.t0))),
                 ("t1", Var::Num(f64::from(fill.t1))),
                 ("group", Var::Word(group.to_owned())),
-                ("label", Var::Text(label)),
+                ("label", Var::Text(bar_label(spec, lang))),
                 ("lt0", Var::Num(f64::from(widest.t0))),
                 ("lt1", Var::Num(f64::from(widest.t1))),
             ]));
@@ -319,14 +310,6 @@ fn shown_reject(trace: &NetTrace, tick: usize, chain: usize) -> bool {
         .iter()
         .take(tick.min(trace.steps().len()))
         .any(|step: &Step| step.chain == chain && !step.placed())
-}
-
-/// Pixels per reference base: the picture's own shape, read back so a name that
-/// would not fit its bar can be left off. The shape is `figure.hxs`'s; this is
-/// the one place the screen has to know how wide a base is.
-fn unit_of(frame: &Frame) -> f32 {
-    let left = frame.left() + 76.0;
-    (frame.main.max.x - left).max(320.0) / net::REF as f32
 }
 
 /// The colour a chain from `group` is drawn in, as the figure language names

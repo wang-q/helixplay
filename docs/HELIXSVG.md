@@ -222,6 +222,22 @@ text ($page_left, $row_y) $loci:name decimals=0 pad=2 prefix="L" size=$small mon
 里是空串（那个位点还没数到），写这一句的人不该为两种情形写两条语句。字与数都写是错；
 两个都没有也是错。
 
+#### 字号、宽度：一句放不放得下，问字体
+
+`size=` 收一个数，也收一个算式。**算成 0 的那一条不写**：0 号字不是"很小的字"，是"这一句
+没有"——写出端不出这条 `<text>`，渲染端也不给它位置。这与树那条"`size=0` 不画叶名"
+（§2.6 第 5 条）是同一条规则，只是这次 0 是图自己的算式算出来的：
+
+```text
+// net：名字放不放得下，条宽是图算的，字的宽是字体说的
+text (…) $fills:label size=$( $bar_size * ( width( $fills:label, $bar_size ) + 8 <= $unit * ( $fills:lt1 - $fills:lt0 ) ) ) …;
+```
+
+**一句的宽只有字体知道**：`width( $名字, 字号 )` 读字体表（函数表见 §2.9.1），不是字数乘
+字号。两句接着画时，后一句的起点就是这么来的（`$left + width( $copy:spaces, $small ) + 缝`）；
+"这个名字比它那条还宽"也是同一条算式（`net`，`LESSONS.md` §215）。这条数不该回 Rust 算一遍：
+图里的坐标、条宽、字号都在文件里，只有它能一次算准。
+
 数从 `Var::Num` 来（§2.9），所以六位的窄化不会发生在这里：进解析器的就是原来那个 `f64`。
 
 #### 为什么不让 LaTeX 当宿主
@@ -420,7 +436,7 @@ let figure = helixsvg::compile_with(source, &vars)?;
 | `Var::Text(String)` | `"…"`（连引号一起） | 字符串位：`text (0,0) $name anchor=w;` |
 | `Var::Word(String)` | 裸词：`accent`、`#6675942e` | 标识符位：`fill=$tint`、`stroke=$tone` |
 | `Var::Nums` / `Points` / `Texts` / `Words` | 同上的第 i 项 | 见 §2.10 |
-| `Var::Records` | 一列 `Record`，按字段取：`$loci:p1` | 一行几个值属于同一个数据点 |
+| `Var::Records` | 一列 `Record`，按字段取：`$loci:p1`；按 `key` 取行：`$says[$stage]:strip` | 一行几个值属于同一个数据点 |
 
 **`Num` 是 `f64`，点仍是 `f32`。** 坐标、半径、字号到头来都是 `f32`（那是渲染端的数），
 但**读数**是场景算出来的 `f64`，句子按它印两位小数。窄成 `f32` 会在 `0.495` 这种值上翻面：
@@ -667,9 +683,57 @@ text ($gap_x, $axis_y) $copy:head_gap size=$small anchor=e ...;
 
 字段名是键名把 `.` 写成 `_`（`head.gap` → `head_gap`），这是从"键"到"标识符"的唯一
 一步转换。这样**静态的字跟着图走**：图题、样本名、列头加一句，只动文案文件。会随拍变的
-那几句仍以模板进槽（`$strip`、`$card_head`），但**挑哪一句也不必在 Rust 里**：文案文件的
-`say.<阶段>` 一行点名这一拍的五句话（`copy::fields`），场景按名字取、只负责判断这一拍是
-哪个阶段。
+那几句以整张剧本进去——`$says[$stage]:strip`（下一段）——图自己挑这一拍那一行，场景只
+负责判断这一拍是哪个阶段。
+
+**同一张表也能按整条键读。** `copy` 是一条记录（字段名把 `.` 写成 `_`），适合固定的键；要读的
+键是数据算出来的时候（`verdict.partly`），就用按 `key` 取行的写法，键原样带着点：
+
+```text
+// assets/scenes/dnds/figure.hxs
+text ($( $ledger_x + 250 ), $omega_y) $lines[$verdict_key]:text
+     size=$( $verdict_size * $report ) valign=middle color=accent;
+```
+
+`$lines` 是整份文案（一行一条 `key: text`，`key` 是完整键），`$verdict_key` 是场景给的那一条
+（`copy::key_of("verdict", …)`），`$report` 是"这一拍有没有这句"的 0/1。**印哪句、印不印，
+都由这一句说**——场景不再拼空串，也不再决定这句话该不该出现在这里。
+
+**一列也能按名字读一行。** 一列记录的每一行可以带 `key` 一栏（一个词）；引用里写
+`$says[$stage]:strip` 就取那一行，方括号里是一个名字（求出来是词）或者一个裸词：
+
+```text
+// assets/scenes/blosum/figure.hxs
+text ($page_left, $foot_strip) $says[$stage]:strip size=$( $text_size * 1.05 ) color=text_secondary;
+```
+
+`$says` 是整张剧本（`say.<阶段>` 一行一条，行里带 `key` = 阶段名），`$stage` 是这一拍的
+阶段名——**读哪一行由图说，不是场景挑好一行交过来**。判据（这一拍是哪个阶段）仍是场景的；
+行有几条、每条说什么，是文案文件的。
+
+- 方括号里的名字求出来要是**词**（`Var::Word`）或文字；是数就报错——表按名字找行，不按位置。
+- 找不到这一行，报在 `$` 上并列出表里有的名字（最多八个）。不悄悄退回第一行。
+- 带方括号的引用**不算"一列"**：语句不会因此重复，`$says[$stage]` 只要一行。
+- 表按 `key` 一栏找行；没有 `key` 一栏的表说"按名字取不了行"。
+
+**方括号里也可以是一个字段。** 按行复制的那张表若每行带着"该读哪一条"的键，方括号里写
+`$表:字段`：每一份取**它自己那一行**的字段，于是五份语句读五条不同的行，图不必知道有几条、
+各叫什么：
+
+```text
+// assets/scenes/codon/figure.hxs
+text ($( $key_left + $key_swatch / 2 ), $( $key_at - $ui_half * $key_mark_size ))
+     $lines[$key:mark]:text anchor=c size=$key_mark_size color=bg;
+text ($( $key_left + $key_swatch + $key_gap ), $( $key_at - $ui_half * $key_label_size ))
+     $lines[$key:name]:text anchor=w size=$key_label_size color=text_secondary;
+```
+
+`$key` 是色标那一张表（一行的色名 `own`、两条文案键 `name` / `mark`），`$lines` 是整份文案：
+每一行印自己的名字与字母。场景交的是"有哪些族、按什么次序"，**族叫什么、字母是哪个，图自己读**。
+
+- `$表:字段` 求出来要是词或文字；是数报错，与方括号里放一个数同一条。
+- 它取的是"这一行"，所以这条语句必须正在按行复制；没有行号时报错，不悄悄退回第一行。
+- 行号来自这条语句里的其他列（上面的 `$key`、`$key_at`），带字段的引用与它们一样参与等长检查。
 
 ### 2.10.1 一列自己的长度、第几项、次序
 
@@ -692,7 +756,10 @@ text ($mark_x1, $label_row) $mark_1:label size=12.5 color=$mark_1:ink;
 - `count( $列 )` 交一个数：`Nums` / `Points` / `Texts` / `Words` / `Records` 都是它的项数。
   参数只能是**一个名字**——"`$a + 1` 的长度"不是一句话能说清的规则，报错。
 - `item( $列, n )` 交那一项本身（数、文字、词、点、记录都可），`n` 从 `0` 起，越界报错。
-  取到记录后照旧 `$名字:字段`。
+  `n` 是一条**算式**，不只是一个数字：`item( $loci, $cursor )` 取光标那一行、`item( $marks, $i - 1 )`
+  取前一项。要取哪一行常常是某个数已经指着的那一行，让场景再交一份"只有这一行的列"就是把
+  同一个判据写两遍。取到记录后照旧 `$名字:字段`。与 `count` 不同，这里收算式——它要的是
+  **第几项**，不是"一列的说法"。
 - `sort( $列, 字段 )` 交**排好的同一列**：升序，**稳定**——并列的保持调用方给的次序，
   不按 id、不按内存。两行在各帧之间无理由互换，读者看到的是闪，不是规则。数列可以省掉
   字段（`sort( $depths )`），记录列必须写。

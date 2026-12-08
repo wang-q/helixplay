@@ -119,6 +119,13 @@ pub fn text(vars: &mut Vars, name: &str, value: &str) {
     vars.insert(name.to_owned(), Var::Text(value.to_owned()));
 }
 
+/// A word: a name the drawing reads a row by (`$lines[$verdict_key]`), not
+/// prose it prints. The difference matters — text is quoted and interpolated,
+/// a word is a bare name the language looks something up with.
+pub fn word(vars: &mut Vars, name: &str, value: &str) {
+    vars.insert(name.to_owned(), Var::Word(value.to_owned()));
+}
+
 /// A condition as the number the language compares against zero.
 ///
 /// The language has no boolean: `pick( $cells:diff > 0, warm, text )` compares a

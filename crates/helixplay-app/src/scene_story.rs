@@ -370,9 +370,37 @@ pub trait Model: Sized + 'static {
                 scene_figure::text(&mut vars, "question", line);
             }
             vars.insert("copy".to_owned(), Var::Record(copy::table(dir, lang)));
+            // The whole script as a table, plus the name of this tick's stage:
+            // the drawing says `$says[$stage]:strip` and picks its own row.
+            // The judgement (which stage a tick is in) stays the scene's — what
+            // each row says, and that there are rows at all, is the copy
+            // file's. Nothing here picks a row on the figure's behalf: a screen
+            // that draws a stage's line reads the table.
+            vars.insert(
+                "says".to_owned(),
+                Var::Records(crate::scene_script::say_rows(dir, lang)),
+            );
+            // The whole file by key, for a drawing that prints a sentence the
+            // data picked rather than the stage: `$lines[$verdict_key]:text`.
+            // The scene still decides *which* case the run came to (that is a
+            // judgement over the trace); which sentence that case says, and
+            // whether there is one at all, is the file's.
+            vars.insert(
+                "lines".to_owned(),
+                Var::Records(
+                    copy::lines(dir, lang)
+                        .into_iter()
+                        .map(|(key, text)| {
+                            helixsvg::record([
+                                ("key", Var::Word(key.to_owned())),
+                                ("text", Var::Text(text.to_owned())),
+                            ])
+                        })
+                        .collect(),
+                ),
+            );
             if let Some(stage) = Self::stage(&story.trace, tick) {
-                let row = crate::scene_script::say_row(dir, stage, lang);
-                vars.insert("say".to_owned(), Var::Record(row));
+                vars.insert("stage".to_owned(), Var::Word(stage.to_owned()));
             }
         }
         vars

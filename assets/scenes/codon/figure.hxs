@@ -100,8 +100,11 @@ text ($( $cx + sin( $b3 ) * $l3 ), $( $cy + cos( $b3 ) * $l3 ))
      $label3 mono anchor=c valign=middle size=$z3 color=pick( $lit3 > 0, #080a0f, text ) rotate=$t3;
 
 // The key: one heading, then five rows of swatch, class letter and family name.
-// The sizes are the key's own — 13 for the heading, 10 for the letter that has
-// to fit inside a 16 px swatch — not the text ladder, because the key is part
+// A row is `$key`: a hue the wheel's palette names, and two keys into the copy
+// file — the class's name and the letter inside its swatch. Which classes there
+// are, and in what order, is that table; what they are called is `$lines`, read
+// here. The sizes are the key's own — 13 for the heading, 10 for the letter that
+// has to fit inside a 16 px swatch — not the text ladder, because the key is part
 // of the drawing and reads at the drawing's scale.
 let key_swatch = 16;
 let key_row = 27;
@@ -121,11 +124,12 @@ let key_rows = 6;
 let key_left = $( max( $cx - $radius - $key_clear - $key_width, $page_left + 16 ) );
 let key_top = $( $cy + $key_row * $key_rows * 0.5 );
 
-// The heading sits `rows` above the middle of the block, and the rows run down
-// from it. Six rows of room: the heading and the five classes.
-let key_at = $( $key_top - $key_row * $i ) for 5;
+// The heading sits one row above the middle of the block, and the rows run down
+// from it. The block is as tall as the heading and the classes it lists — the
+// row count is the table's, not a number written beside it.
+let key_at = $( $key_top - $key_row * $i ) for $key;
 
 text ($key_left, $( $key_top - $ui_half * $key_title_size )) $copy:family anchor=w size=$key_title_size color=text_dim;
-rect ($key_left, $( $key_at - $key_swatch / 2 )) ($( $key_left + $key_swatch ), $( $key_at + $key_swatch / 2 )) fill=mix( $key_own, bg, 0.35 );
-text ($( $key_left + $key_swatch / 2 ), $( $key_at - $ui_half * $key_mark_size )) $key_mark anchor=c size=$key_mark_size color=bg;
-text ($( $key_left + $key_swatch + $key_gap ), $( $key_at - $ui_half * $key_label_size )) $key_label anchor=w size=$key_label_size color=text_secondary;
+rect ($key_left, $( $key_at - $key_swatch / 2 )) ($( $key_left + $key_swatch ), $( $key_at + $key_swatch / 2 )) fill=mix( $key:own, bg, 0.35 );
+text ($( $key_left + $key_swatch / 2 ), $( $key_at - $ui_half * $key_mark_size )) $lines[$key:mark]:text anchor=c size=$key_mark_size color=bg;
+text ($( $key_left + $key_swatch + $key_gap ), $( $key_at - $ui_half * $key_label_size )) $lines[$key:name]:text anchor=w size=$key_label_size color=text_secondary;

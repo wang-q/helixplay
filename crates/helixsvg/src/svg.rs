@@ -185,6 +185,12 @@ fn write_item(out: &mut String, item: &Item) {
             face,
             rotate,
         } => {
+            // 零号字就是不画：一句放不下的名字，图里把字号乘成 0（`net` 的条标签，
+            // 宽要问字体才量得出来）。写一条看不见的元素没有意义——`size=0`
+            // 因此是"这一句没有"，不是"这一句零号"。
+            if *size <= 0.0 {
+                return;
+            }
             let stack = match face {
                 Face::Ui => FONT_STACK,
                 Face::Mono => MONO_STACK,

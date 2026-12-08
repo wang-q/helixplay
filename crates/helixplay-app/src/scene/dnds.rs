@@ -370,12 +370,21 @@ impl Model for Dnds {
         };
         scene_figure::text(vars, "omega", &omega);
 
-        let verdict = if stage == Stage::Report {
-            copy::case(DIR, "verdict", trace.verdict().key(), lang).to_owned()
-        } else {
-            String::new()
-        };
-        scene_figure::text(vars, "verdict", &verdict);
+        // Which case the run came to is the data's word (`verdict_key`); the
+        // sentence is the file's, and the figure reads it by that name
+        // (`$lines[$verdict_key]:text`). Whether this tick prints it at all is
+        // `$report` — a number the drawing multiplies the size by, so "the
+        // report only" is a rule the picture states rather than a blank string
+        // the scene assembles.
+        vars.insert(
+            "report".to_owned(),
+            scene_figure::flag(stage == Stage::Report),
+        );
+        scene_figure::word(
+            vars,
+            "verdict_key",
+            &copy::key_of("verdict", trace.verdict().key()),
+        );
 
         // What counting codons would have said, under the ledger: the count and
         // its ratio. The ratio is a reading on a dial, so the two places it keeps
