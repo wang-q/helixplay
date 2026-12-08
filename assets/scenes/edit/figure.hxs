@@ -55,7 +55,7 @@ rect ($cell_l, $cell_b) ($cell_r, $cell_t)
                 pick( $cells:score >= 0,
                       mix( neutral, positive, $heat_pos ),
                       mix( neutral, negative, $heat_neg ) ),
-                $empty );
+                unfilled );
 text ($cell_x, $cell_base) $cells:value anchor=c mono size=$body
      color=pick( $cells:filled > 0 && $cells:score < 0, text_dim, text ) decimals=0;
 

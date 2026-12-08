@@ -60,15 +60,16 @@ let box_r = $( $cell_cx + $cell_w * 0.92 * 0.5 ) for $cells;
 let box_b = $( $cell_cy - $cell_h * 0.92 * 0.5 ) for $cells;
 let box_t = $( $cell_cy + $cell_h * 0.92 * 0.5 ) for $cells;
 
-// 底色：算出来的那格由 f(n) 朝"少"那头调（硬币越少越青），还没算的是一块
-// 固定底色。上面那层暖色说的是"正在算这一格"或"回溯停在这一格"，量由场景
-// 交：0 就是不暖，两种情形的量也只在这里。
+// 底色：算出来的那格由 f(n) 朝"少"那头调（硬币越少越青），还没算的写它自己的
+// 名字 `unfilled`（一块常数底，不是判据，所以不是 pick 算出来的）。上面那层暖色
+// 说的是"正在算这一格"或"回溯停在这一格"，量由场景交：0 就是不暖，两种情形的
+// 量也只在这里。
 let heat = $( ( $span - $cells:fewest ) / max( $span, 1 ) ) for $cells;
 
 rect ($box_l, $box_b) ($box_r, $box_t)
      fill=pick( $cells:known > 0,
                 mix( mix( neutral, positive, $heat ), warm, $cells:wash ),
-                $empty );
+                unfilled );
 
 text ($cell_cx, $( $cell_cy + $cell_h * 0.34 )) $cells:amount anchor=c mono size=$amount_size
      valign=middle color=pick( $cells:known > 0, text_secondary, text_dim ) decimals=0;

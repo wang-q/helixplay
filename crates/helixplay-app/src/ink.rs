@@ -102,17 +102,6 @@ pub fn tone(color: Color) -> Rgba {
     Rgba::with_alpha(c.red, c.green, c.blue, c.alpha)
 }
 
-/// The IR's colour token, from a theme colour: `#rrggbbaa`.
-///
-/// For a hue the palette has no name for — a family's third step, a scored
-/// cell's own colour — and which the figure then shades with `mix`. Eight bits a
-/// channel is the language's only literal colour, so a hue that crosses here and
-/// is mixed on the other side goes through one more rounding than a name does
-/// (`LESSONS.md` §139、§210).
-pub fn hex(color: Color) -> String {
-    tone(color).hex()
-}
-
 /// A theme colour from the IR's.
 ///
 /// The other half of [`tone`]: a figure compiled from a file carries colours as

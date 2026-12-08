@@ -660,8 +660,11 @@ pub struct EdgeLabel {
 #[derive(Component)]
 pub struct ConsensusText;
 
-/// Background of a cell that has not been filled yet.
-const UNFILLED: Color = Color::srgba(0.045, 0.055, 0.072, 0.9);
+/// Background of a cell that has not been filled yet: the theme's empty fill,
+/// a touch translucent so the panel behind it shows through.
+fn unfilled() -> Color {
+    theme::UNFILLED.with_alpha(0.9)
+}
 
 /// Size of the weight printed over an arc.
 const EDGE_SIZE: f32 = 11.0;
@@ -703,7 +706,7 @@ fn render(ctx: &mut BuildCtx, trace: &PoaTrace, layout: PoaLayout) {
         for col in 0..layout.cols {
             let center = layout.cell_center(row, col);
             ctx.commands.spawn((
-                Sprite::from_color(UNFILLED, size),
+                Sprite::from_color(unfilled(), size),
                 Transform::from_xyz(center.x, center.y, 0.0),
                 CellBg { row, col },
                 ViewMarker::Poa,
@@ -849,7 +852,7 @@ pub fn sync_table(
         sprite.color = if filled {
             ramp(value, state.low, state.high)
         } else {
-            UNFILLED
+            unfilled()
         };
         let center = layout.cell_center(cell.row, cell.col);
         transform.translation.x = center.x;

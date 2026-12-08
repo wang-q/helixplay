@@ -419,7 +419,7 @@ pub enum Part {
 }
 
 /// Shadow of cells the fill has not reached.
-const UNFILLED: Color = Color::srgb(0.045, 0.055, 0.072);
+const UNFILLED: Color = theme::UNFILLED;
 /// Cell fill inset, so the grid reads as a grid.
 const INSET: f32 = 0.92;
 /// How far below a row's centre the splice line runs, so it clears the numbers.

@@ -33,6 +33,14 @@ pub const MISS: Color = Color::srgb(1.0, 0.55, 0.45);
 pub const GAP: Color = Color::srgb(0.52, 0.58, 0.70);
 /// Cell at rest.
 pub const NEUTRAL: Color = Color::srgb(0.075, 0.095, 0.130);
+/// A cell with nothing in it yet.
+///
+/// One step below [`NEUTRAL`], and the only fill that is a **constant** rather
+/// than a judgement: a grid's empty half is empty whatever the stage. It has a
+/// palette name because the figure draws it (`unfilled`), and this constant is
+/// the one owner of the number — `table` and the older screens read it here
+/// rather than each keeping a copy (`LESSONS.md` §212).
+pub const UNFILLED: Color = Color::srgb(0.045, 0.055, 0.072);
 /// Cell with a positive score.
 pub const POSITIVE: Color = Color::srgb(0.10, 0.50, 0.58);
 /// Cell with a negative score.
@@ -64,26 +72,42 @@ pub const GROUP_NONPOLAR: Color = Color::srgb(0.90, 0.74, 0.36);
 /// Uncharged polar side chain.
 pub const GROUP_POLAR: Color = Color::srgb(0.38, 0.76, 0.80);
 /// Negatively charged side chain.
+///
+/// No screen mixes this here any more — the figures do, by name — but a name
+/// needs a number to stand for, and the drift test is what says which.
+#[allow(dead_code)]
 pub const GROUP_ACIDIC: Color = Color::srgb(0.92, 0.48, 0.42);
 /// Positively charged side chain.
 pub const GROUP_BASIC: Color = Color::srgb(0.56, 0.56, 0.96);
 /// The near-white a hue is mixed towards when it steps up: not pure white, so a
-/// lifted colour stays a shade behind `#ffffff` (the figures call it `lift`).
+/// lifted colour stays a shade behind `#ffffff`. Only the figures mix with it
+/// (`lift`), so the only reader here is the drift test.
+#[allow(dead_code)]
 pub const LIFT: Color = Color::srgb(0.98, 0.99, 1.0);
 
-/// Fill for an amino-acid family, stepped inside the family so neighbouring
-/// residues stay distinguishable.
-pub fn group_color(group: Group, index: usize) -> Color {
-    let base = match group {
-        Group::Nonpolar => GROUP_NONPOLAR,
-        Group::Polar => GROUP_POLAR,
-        Group::Acidic => GROUP_ACIDIC,
-        Group::Basic => GROUP_BASIC,
-        Group::Stop => MISS,
-    };
-    // Three steps, wrapped: families hold between one and nine members.
-    let step = (index % 3) as f32;
-    mix(base, LIFT, step * 0.12)
+/// The figure's name for a class colour, before a family's step is mixed in.
+///
+/// The name is the palette's and the numbers are [`GROUP_NONPOLAR`] and its
+/// neighbours; the drift test keeps the two sides in step. A figure says a
+/// family's colour as `mix( 名字, lift, 档 * 0.12 )` — the same arithmetic
+/// [`group_color`] used to do here, with the step count coming from the scene
+/// (`LESSONS.md` §211).
+pub fn group_name(group: Group) -> &'static str {
+    match group {
+        Group::Nonpolar => "group_nonpolar",
+        Group::Polar => "group_polar",
+        Group::Acidic => "group_acidic",
+        Group::Basic => "group_basic",
+        // A stop codon's class colour is the shared "this one does not match"
+        // red, the same name the rest of the app paints it with.
+        Group::Stop => "miss",
+    }
+}
+
+/// Which of its class's three steps a family sits on, wrapped: families hold
+/// between one and nine members.
+pub fn group_step(index: usize) -> f32 {
+    (index % 3) as f32
 }
 
 /// Converts a perceptual (sRGB-space) alpha into the alpha Bevy's linear UI
@@ -172,6 +196,7 @@ mod tests {
             "miss" => MISS,
             "gap" => GAP,
             "neutral" => NEUTRAL,
+            "unfilled" => UNFILLED,
             "positive" => POSITIVE,
             "negative" => NEGATIVE,
             "cold" => COLD,

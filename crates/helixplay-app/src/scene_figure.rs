@@ -55,14 +55,11 @@
 //! embedded font does not have is skipped silently when the text is drawn, so a
 //! label added here without rerunning that script shows up as gaps.
 
-use bevy::prelude::Color;
 use helixsvg::{Figure, Record, Var, Vars};
 
 use crate::copy;
-use crate::ink;
 use crate::layout::Frame;
 use crate::loc::Lang;
-use crate::theme;
 
 /// The page's numbers, under the names a figure lays itself out with.
 ///
@@ -156,7 +153,7 @@ pub fn panel(vars: &mut Vars, dir: &str, name: &str, lang: Lang) {
                 Var::Text(row_label(dir, name, row.key, lang)),
             );
             record.insert("value".to_owned(), row_value(row.key, vars));
-            record.insert("ink".to_owned(), Var::Word(ink::hex(ink_of(row.ink))));
+            record.insert("ink".to_owned(), Var::Word(ink_name(row.ink).to_owned()));
             record
         })
         .collect();
@@ -185,11 +182,11 @@ fn row_value(name: &str, vars: &Vars) -> Var {
 }
 
 /// The colour a copy row's ink names.
-fn ink_of(ink: copy::Ink) -> Color {
+fn ink_name(ink: copy::Ink) -> &'static str {
     match ink {
-        copy::Ink::Secondary => theme::TEXT_SECONDARY,
-        copy::Ink::Text => theme::TEXT,
-        copy::Ink::Accent => theme::ACCENT,
+        copy::Ink::Secondary => "text_secondary",
+        copy::Ink::Text => "text",
+        copy::Ink::Accent => "accent",
     }
 }
 

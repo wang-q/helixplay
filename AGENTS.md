@@ -96,12 +96,12 @@
   （`fill=pick( $chunks:lit > 0, mix( $chunks:own, #ffffff, 0.14 ), mix( $chunks:own, bg, 0.70 ) )`），
   场景只交每块**自己的色相**与**哪一档**；**"第几档"也交数**：一族三档明度是
   `mix( mix( $own3, lift, $( $step3 * 0.12 ) ), bg, 0.70 )`——色相是名字、档数是数、近白
-  （`lift`）与档距是画法。`ink::hex(theme::…)` 留在 Rust 里只说明一件事：
-  这条色是**场景自己的映射**（`magic` 那张随拍变的填色表、表里的常数色），图的调色板没有名字，
-  理由写进 `LESSONS.md` §209、§210、§211。**名字交得出来就交名字**：`base_u` / `base_c` /
-  `base_a` / `base_g`、`group_nonpolar` / `group_acidic` 这类已在调色板里的色相，交八位会白多
-  一次舍入；一个按自身分数归一化的格底（`neutral` 朝 `positive` / `negative` 按 `score / span` 混）
-  也是图能算的（`blosum`、`edit`，§211）。
+  （`lift`）与档距是画法。**二十屏现在没有一个色从 Rust 出门**：`ink::hex` 已删
+  （2026-12-08），`palette` 27 个颜色名 + `none` 就是全部——族色交 `group_name` + `group_step`，
+  面板行交文案里写的那三个名字，空格子交 `unfilled`（常数色的唯一主人是 `theme::UNFILLED`）。
+  一个色要交八位只有一个理由：**调色板叫不出它的名字**；那就在调色板里加名字，不要在 Rust 里
+  折成八位（`LESSONS.md` §209–§212）。一个按自身分数归一化的格底（`neutral` 朝 `positive` /
+  `negative` 按 `score / span` 混）也是图能算的（`blosum`、`edit`，§211）。
   **数由印它的那一句写成字**（`fst`）：`text` 槽收 `Var::Num`，几位小数、补几位、前面加
   什么写在语句上（`decimals=` / `pad=` / `prefix=`），场景不再 `format!` / `spell` 出标签；
   为此替换把数写成**它自己**（最短往返），不是六位小数——否则 `0.045` 会在两位舍入上翻面

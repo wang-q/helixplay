@@ -40,9 +40,16 @@
 明度改成"色相交名字 + 档数交数"（调色板补 `group_acidic` 与近白 `lift`，`theme.rs` 的 `LIFT`），
 `codon` 的 `ink::hex` 因此清零；`blosum` 的格底 `score_color` 换成图里
 `pick( step >= 0, mix( neutral, positive, step / 50 ), mix( neutral, negative, -step / 50 ) )`，
-`Fill` 的 `base` 字符串变 `step` 一个整数。二十屏仍剩两处 `ink::hex`：`change` 与 `edit` 的
-"空格底"（一支没名字的常数色）与 `magic` 那张随拍变的填色表。静帧：290 张里 **289 张逐字节
-相同**，`codon` 1 张 1 处差 `1/255`（新的那个数才是 `theme::mix` 的值）。
+`Fill` 的 `base` 字符串变 `step` 一个整数。静帧：290 张里 **289 张逐字节相同**，`codon` 1 张
+1 处差 `1/255`（新的那个数才是 `theme::mix` 的值）。
+
+**一个色也不从 Rust 出门了**（§212，2026-12-08）：`UNFILLED` 四个屏各留一份（`poa` 还多给 0.9
+透明度），现在只有 `theme::UNFILLED` 一个数，调色板添 `unfilled`，`change` / `edit` 的图直接写
+名字；`magic` 的五种状态（settled / blank / chosen / out / counting）交五个 0/1 的数，档位与
+色相都在图的两层 `pick` 里，族色交 `group_name` + `group_step`（`theme::group_color` 删了）；
+面板行的墨本来就是名字（`text` / `text_secondary` / `accent`），经 `Color` 折回八位是白走一趟。
+`ink::hex` 因此**一个调用点也没有**，删掉。静帧：290 张 289 张逐字节，`magic-06` 23 处差
+`1/255`（族色名字往返的那一步）。
 
 **测试不抄文案**（§202）：断的是数（`number_of`）、数据选出来的键（`stage` / `plot_case` /
 `first_mark`）、文件自己的取法（`copy::case` / `lookup`）；二十屏的整句中文字面量清零，panic
@@ -438,8 +445,8 @@ de Bruijn 已经用掉了（`sbh` 的第三格旋钮「画法」）。**`jc69` �
 
 - **颜色槽收到的 `Var::Text` 会带引号。** `fill=` 认名字或 `#rrggbbaa`，而 `scene_figure::text`
   交的是 `Var::Text`——替换后是 `fill="#0b0e12"`，报"键 `fill` 要一个颜色"。交颜色用
-  `Var::Word`（`scene_figure` 没有专门的口子，直接 `vars.insert("empty", Var::Word(ink::hex(...)))`）。
-  `edit` 的 `$empty` 就是这么翻过一次车。
+  `Var::Word`，里面写一个**调色板名字**（`unfilled`、`base_a` 这一类；`ink::hex` 已经删了，
+  见 §212）。`edit` 的 `$empty` 就是这么翻过一次车。
 - **`pick` 的两臂是名字，不是数。** 它只能在值位置（`fill=` / `color=`），写进 `$( … )` 会被当成
   函数名报错。要"按条件算一个数"用比较：`$( 0.07 * ( $kept > 0 ) )`。比较不连写。
 - **一屏此时露出的方框，先查池子的字体，不是查子集。** `scene_reel::play` 过去只换 `Text2d`

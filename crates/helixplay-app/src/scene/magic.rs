@@ -7,11 +7,11 @@
 //! change meaning as the argument turns: candidates, classes, survivors, and
 //! finally the real code's own redundancy.
 //!
-//! The grid is the same 64 triplets on every tick — what changes is each cell's
-//! fill, its ink and whether the residue line under it has a word yet. So the
-//! screen hands the figure one record per cell and nothing else: `figure.hxs`
-//! owns where a cell sits, how wide a column is, and where the four self-looping
-//! triplets stand.
+//! The grid is the same 64 triplets on every tick — what changes is which
+//! state each cell is in, its ink and whether the residue line under it has a
+//! word yet. So the screen hands the figure one record per cell and nothing
+//! else: `figure.hxs` owns where a cell sits, how wide a column is, where the
+//! four self-looping triplets stand, and what each state is painted as.
 
 use helixplay_core::codon::Codon;
 use helixplay_core::magic::{
@@ -20,7 +20,6 @@ use helixplay_core::magic::{
 use helixsvg::{Record, Var, Vars, record};
 
 use crate::copy;
-use crate::ink;
 use crate::layout::{Frame, Template};
 use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
@@ -126,9 +125,9 @@ impl Model for Magic {
 
     /// Numbers the sentences spell and the cells are coloured by.
     ///
-    /// The figure gets one record per cell — its codon, its residue, its fill,
-    /// its ink, and whether the residue line has arrived — and no coordinate:
-    /// where a cell sits is `figure.hxs`'s arithmetic.
+    /// The figure gets one record per cell — its codon, its residue, its family
+    /// hue, which state it is in, and its ink — and no coordinate: where a cell
+    /// sits and how bright its state is are `figure.hxs`'s arithmetic.
     fn facts(story: &Story<Self>, tick: usize, lang: Lang, vars: &mut Vars) {
         let grid = &story.trace;
 
@@ -222,6 +221,13 @@ fn cell(
     place: &str,
 ) -> Record {
     let chosen = grid.chosen(codon);
+    let acid = codon.amino();
+    let settled = tick >= FIRST_TABLE;
+    // 这一格这一拍是哪种情形：一格只可能是其中一种，所以是一串 0/1 的数而不是
+    // 一个颜色。哪一种情形是什么色、亮到哪一档，都在 `figure.hxs` 的 `pick` 里。
+    let blank = tick == 0;
+    let tested = kind == Kind::Loner && tick == FIRST_TEST && slot == PHE_LONER;
+    let grown = kind == Kind::Group && tick >= 4;
     // The first row's cells are addressed by `class`, the loner row by `slot`:
     // the two rows are the same shape with different names for their column.
     record([
@@ -230,69 +236,26 @@ fn cell(
         ("word", Var::Text(codon.rna())),
         (
             "residue",
-            Var::Text(match tick >= FIRST_TABLE {
-                true => codon.amino().triplet().to_owned(),
+            Var::Text(match settled {
+                true => acid.triplet().to_owned(),
                 false => String::new(),
             }),
         ),
-        (
-            "settled",
-            Var::Num(if tick >= FIRST_TABLE { 1.0 } else { 0.0 }),
-        ),
-        (
-            "fill",
-            Var::Word(ink::hex(fill(codon, kind, slot, chosen, tick))),
-        ),
+        ("settled", crate::scene_figure::flag(settled)),
+        // The family's hue travels as its palette name and the step as the
+        // number `mix` takes; the brightness is the figure's, one `pick` per
+        // state (`LESSONS.md` §212).
+        ("own", Var::Word(theme::group_name(acid.group()).to_owned())),
+        ("step", Var::Num(f64::from(theme::group_step(acid.index())))),
+        ("blank", crate::scene_figure::flag(blank)),
+        ("chosen", crate::scene_figure::flag(grown && chosen)),
+        ("out", crate::scene_figure::flag(grown && !chosen)),
+        ("tested", crate::scene_figure::flag(tested)),
         (
             "ink",
             Var::Word(ink_name(kind, slot, chosen, tick).to_owned()),
         ),
     ])
-}
-
-/// The colour behind a cell at `tick`.
-///
-/// Mixed here rather than in the figure because the mix is sRGB arithmetic and
-/// the figure's mesh blends in linear space: the two would not give the same
-/// pixel (`LESSONS.md` §193).
-fn fill(
-    codon: Codon,
-    kind: Kind,
-    slot: usize,
-    chosen: bool,
-    tick: usize,
-) -> bevy::prelude::Color {
-    let lift = |to: bevy::prelude::Color, share: f32| theme::mix(theme::BG, to, share);
-    // The settled code: each cell in its amino acid's family colour.
-    if tick >= FIRST_TABLE {
-        let acid = codon.amino();
-        return lift(theme::group_color(acid.group(), acid.index()), 0.45);
-    }
-    match kind {
-        Kind::Loner => {
-            if tick == FIRST_TEST && slot == PHE_LONER {
-                return lift(theme::MISS, 0.55);
-            }
-            if tick == 0 {
-                lift(theme::NEUTRAL, 0.55)
-            } else {
-                lift(theme::MISS, 0.12)
-            }
-        }
-        Kind::Group => {
-            if tick == 0 {
-                return lift(theme::NEUTRAL, 0.55);
-            }
-            if tick >= 4 {
-                return if chosen {
-                    lift(theme::ACCENT, 0.42)
-                } else {
-                    lift(theme::MISS, 0.10)
-                };
-            }
-            lift(theme::TEXT_DIM, 0.28)
-        }
-    }
 }
 
 /// Which ink a cell's words are drawn in: the quiet one once it is out of play.

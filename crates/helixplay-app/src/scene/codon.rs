@@ -201,7 +201,7 @@ impl Model for CodonWheel {
         let mut marks = Vec::new();
         let mut names = Vec::new();
         for group in Group::ALL {
-            key_owns.push(group_name(group).to_owned());
+            key_owns.push(crate::theme::group_name(group).to_owned());
             // One ASCII letter per class, printed inside its swatch. Colour
             // alone is not enough: under deuteranopia the gold, acidic and stop
             // swatches collapse into one olive, the very pair the lighter
@@ -923,20 +923,7 @@ fn own_name(ring: usize, slot: usize) -> &'static str {
     const BASE_TONES: [&str; 4] = ["base_u", "base_c", "base_a", "base_g"];
     match ring {
         0..=2 => BASE_TONES[slot % 4],
-        _ => group_name(Codon::from_index(slot).amino().group()),
-    }
-}
-
-/// The palette name of a class colour, before its step is mixed in.
-fn group_name(group: Group) -> &'static str {
-    match group {
-        Group::Nonpolar => "group_nonpolar",
-        Group::Polar => "group_polar",
-        Group::Acidic => "group_acidic",
-        Group::Basic => "group_basic",
-        // A stop codon's class colour is the shared "this one does not match"
-        // red, the same name the rest of the app paints it with.
-        Group::Stop => "miss",
+        _ => crate::theme::group_name(Codon::from_index(slot).amino().group()),
     }
 }
 

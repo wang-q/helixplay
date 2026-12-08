@@ -392,7 +392,7 @@ pub enum Part {
 ///
 /// Also the background `edit` hands its figure for an empty cell: the two
 /// screens read the same grid, so the colour has one definition here.
-pub const UNFILLED: Color = Color::srgb(0.045, 0.055, 0.072);
+pub use crate::theme::UNFILLED;
 /// Cell fill inset, so the grid reads as a grid.
 const INSET: f32 = 0.92;
 /// Faint colour for the candidates that lost.

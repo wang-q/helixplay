@@ -21,6 +21,8 @@ pub fn get(name: &str) -> Option<Rgba> {
         "miss" => Rgba::rgb(1.0, 0.55, 0.45),
         "gap" => Rgba::rgb(0.52, 0.58, 0.70),
         "neutral" => Rgba::rgb(0.075, 0.095, 0.130),
+        // 一格还空着：常数，不是判据（`table` 与两个网格屏的底）。
+        "unfilled" => Rgba::rgb(0.045, 0.055, 0.072),
         "positive" => Rgba::rgb(0.10, 0.50, 0.58),
         "negative" => Rgba::rgb(0.52, 0.20, 0.25),
         "cold" => Rgba::rgb(0.09, 0.13, 0.20),
@@ -47,7 +49,7 @@ pub fn get(name: &str) -> Option<Rgba> {
 }
 
 /// Every name `get` accepts, in the order `docs/HELIXSVG.md` lists them.
-pub const NAMES: [&str; 27] = [
+pub const NAMES: [&str; 28] = [
     "bg",
     "accent",
     "warm",
@@ -59,6 +61,7 @@ pub const NAMES: [&str; 27] = [
     "miss",
     "gap",
     "neutral",
+    "unfilled",
     "positive",
     "negative",
     "cold",

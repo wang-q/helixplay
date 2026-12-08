@@ -2,13 +2,14 @@
 //
 // 一屏一张图，连版面也是这张图算的：`let` 把页槽位化成列宽、行距、字号，
 // `$( … )` 把式子折成数。场景交上来的只有每一格这一拍的事实——字、残基、
-// 填色、墨色——没有一个坐标。
+// 它属于哪一族、以及"这一格在哪种情形"，没有一个坐标，也没有一个颜色：
+// 底色的档与色相都由画它的那一句 `pick` 挑。
 //
 // 六十格与四个自指的格是同一套形状的两个实例：差别只有"从哪一行往下数"
 // （自指那一排只有一行、四格居中），所以是两套语句，不是六十条。
 //
 // `$braces` 在第三步之前是零项：那一圈类别框自己消失，图里没有一句"画不画"。
-// 残基那一行同理——还没settled 时场景交空串，零宽，字位不动。
+// 残基那一行同理——还没定下来时场景交空串，零宽，字位不动。
 
 layer 0;
 
@@ -46,7 +47,11 @@ rect ( $( $origin_x + $cells:class * $col - $cell_w / 2 ),
        $( $origin_y - $cells:shift * $row_step - $cell_h / 2 ) )
      ( $( $origin_x + $cells:class * $col + $cell_w / 2 ),
        $( $origin_y - $cells:shift * $row_step + $cell_h / 2 ) )
-     fill=$cells:fill;
+     fill=pick( $cells:settled > 0, mix( bg, mix( $cells:own, lift, $( $cells:step * 0.12 ) ), 0.45 ),
+           pick( $cells:blank > 0, mix( bg, neutral, 0.55 ),
+           pick( $cells:chosen > 0, mix( bg, accent, 0.42 ),
+           pick( $cells:out > 0, mix( bg, miss, 0.10 ),
+                mix( bg, text_dim, 0.28 ) ) ) ) );
 
 // 密码子：单独一格时居中，残基那一行出现后这一对上移 —— `settled` 是这一拍的数。
 text ( $( $origin_x + $cells:class * $col ),
@@ -62,7 +67,10 @@ rect ( $( $loner_x + $loners:slot * $col - $cell_w / 2 ),
        $( $loner_y - $cell_h / 2 ) )
      ( $( $loner_x + $loners:slot * $col + $cell_w / 2 ),
        $( $loner_y + $cell_h / 2 ) )
-     fill=$loners:fill;
+     fill=pick( $loners:settled > 0, mix( bg, mix( $loners:own, lift, $( $loners:step * 0.12 ) ), 0.45 ),
+           pick( $loners:blank > 0, mix( bg, neutral, 0.55 ),
+           pick( $loners:tested > 0, mix( bg, miss, 0.55 ),
+                mix( bg, miss, 0.12 ) ) ) );
 
 text ( $( $loner_x + $loners:slot * $col ),
        $( $loner_y + $loners:settled * $cell_h * 0.14 ) )

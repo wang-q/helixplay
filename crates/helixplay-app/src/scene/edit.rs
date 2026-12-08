@@ -15,7 +15,6 @@ use helixplay_core::edit::{EXAMPLES, trace};
 use helixsvg::{Record, Var, Vars};
 
 use crate::copy;
-use crate::ink;
 use crate::layout::{Frame, Template};
 use crate::loc::Lang;
 use crate::scene::table;
@@ -212,8 +211,6 @@ impl Model for Edit {
         vars.insert("cells".to_owned(), Var::Records(cells));
         scene_figure::num(vars, "span_pos", f64::from(positive));
         scene_figure::num(vars, "span_neg", f64::from(negative));
-        // 没填的那一格不是混出来的，是一张固定的底色：交名字，不交算式。
-        vars.insert("empty".to_owned(), Var::Word(ink::hex(table::UNFILLED)));
 
         // Both headers, one record per name: the residue letter and whether the
         // cursor is on that line of the grid. One record rather than a column of

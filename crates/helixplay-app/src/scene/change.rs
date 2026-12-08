@@ -11,7 +11,6 @@ use helixplay_core::change::{CoinExample, CoinTrace};
 use helixsvg::{Record, Var, Vars, record};
 
 use crate::copy;
-use crate::ink;
 use crate::layout::{Frame, Template};
 use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
@@ -33,13 +32,6 @@ pub static META: Meta = Meta::of(
     PAGE,
     &["change", "coins", "coin-change"],
 );
-
-/// Colour of an amount the fill has not reached.
-///
-/// A figure names its inks, and this one is not in the palette: it is the empty
-/// box, not a theme colour. It travels as `#rrggbbaa` and comes back quantised,
-/// like every colour a screen computes (`LESSONS.md` §139).
-const UNFILLED: Color = Color::srgb(0.045, 0.055, 0.072);
 
 /// What this screen offers and how it says it.
 ///
@@ -102,7 +94,6 @@ impl Model for Change {
         scene_figure::num(vars, "path_n", trace.path.len() as f64);
         scene_figure::num(vars, "fill_n", fill as f64);
         scene_figure::num(vars, "tick", tick as f64);
-        vars.insert("empty".to_owned(), Var::Word(ink::hex(UNFILLED)));
 
         // One record per amount: whether it is decided yet, how warm its box is,
         // the count its colour leans on, the number it prints, and the coin in

@@ -1804,3 +1804,43 @@ text ($page_left, $row_y) $loci:name size=15 mono color=$loci:name_ink;
 - **验收**：二十屏 290 张，289 张与 `213fb06` 逐字节相同；`codon` 1 张 1 处差 `1/255`
   （`#9a5149` → `#9a5249`，家族键那一格）：旧值是"八位往返后再混"，新值才是 `theme::mix`
   算出来的那个数。三闸全绿（app 672 / core 574 / helixsvg 43 + 三份 golden）。
+
+## §212 常数色也该有色名；一格有五种情形，就交五个 0/1 的数（2026-12-08 夜）
+
+- **`UNFILLED` 一个数四个主人**：`change`、`poa`、`splice`、`tour` 各留一份
+  `Color::srgb( 0.045, 0.055, 0.072 )`（`poa` 还多给 0.9 的透明度），`table` 那份是 `pub`，
+  于是 `edit` 从 `table` 里借。四个屏图的是同一支色，谁也不欠谁一个副本。这一批：
+  `theme::UNFILLED` 是**唯一**的常数，`helixsvg::palette` 添 `unfilled` 这个名字，两个网格屏的
+  `figure.hxs` 直接写 `unfilled` —— `$empty` 那两行（`Var::Word( ink::hex( … ) )`）删掉，
+  `change` / `edit` 的 `ink::hex` 清零。`poa` 的 0.9 是这一屏的（格底要透出板子），写成
+  `fn unfilled() -> Color { theme::UNFILLED.with_alpha( 0.9 ) }`——`with_alpha` 不是 `const`。
+- **`unfilled` 是调色板里唯一"不是判据"的名字**，所以它进调色板的理由与 `lift` 同一类：
+  它说的是**画法**（空格子长什么样），不是这一拍的事实。判据还是判据：`$cells:filled > 0`
+  由场景交，色由这一句挑。
+- **`magic` 那一格有五种情形**：settled（族色）/ blank（第零拍）/ chosen（留下的那一类）/
+  out（被淘汰）/ counting（还在数）。原来是 Rust 里一个 `match` 把五种情形折成一个
+  `theme::mix` 的结果，再折成八位。现在场景只交**五个 0/1 的数**（`settled` `blank` `chosen`
+  `out` `tested`）与**族色的名字 + 档数**，图里两层 `pick` 到五种 `mix`：
+  `mix( bg, mix( $cells:own, lift, $( $cells:step * 0.12 ) ), 0.45 )`。档位（0.45 / 0.55 / 0.42 /
+  0.10 / 0.28 / 0.12）全在 `figure.hxs` 里，与 §210 同一条。
+- **两张表可以各挑各的**：六十格那一张有 `chosen` / `out`，四个自指那一张有 `tested`——
+  同一屏的两条语句不必用同一串数，**"这一格是哪种情形"是场景的判断，哪几种情形归哪张表是图的**。
+  一个 `cell()` 两边共用，多出来的数在另一张表里没人读（记录不是语句，读不读由语句说）。
+- **`group_color` 不再在 Rust 里算**：它现在是 `group_name( 族 )` 加 `group_step( 序号 )`，
+  算式在三个 `figure.hxs` 里（`codon` 的家族带、`magic` 的底）。于是 `theme.rs` 的
+  `GROUP_ACIDIC` 与 `LIFT` 在非测试构建里没人读——它们仍要留着，因为**一个色名要有一个数
+  站着**，读它的是漂移测试；`#[allow(dead_code)]` 注明理由，而不是删掉让调色板与主题分开走。
+- **最后一个交八位的地方也交了名字**：`scene_figure::panel` 给面板每一行写
+  `Var::Word( ink::hex( ink_of( row.ink ) ) )`，而 `row.ink` 是文案文件里写的那三种之一
+  （`text` / `text_secondary` / `accent`）—— 它本来就是名字，只是经了 `Color` 又折回来。
+  `ink_name( row.ink )` 之后，全仓 `ink::hex` **一个调用点也没有**，那个函数删了：
+  **二十屏没有一个色以八位出门**（`Rgba::hex` 还在，那是 SVG 写出器与 `mix` 的读法）。
+- **验收**：二十屏 290 张，289 张与 `9a16aa3` 逐字节相同；`magic-06`（唯一有族色的那一拍）
+  23 处差 `1/255`。`change` / `edit` 换名字、面板行的墨换名字之后都逐字节相同——名字进调色板
+  （或本身就是名字）时给的就是同一个八位值。
+- **教训**：`diff | grep -c '^>'` 只数新增行（§210 已记），而 `--scene poa` 这类画在 Bevy
+  精灵上的屏**没有静帧**：`--stills` 对它一个文件也不出，`ls | wc -l` 是两个零，
+  拿它当"没有差异"会白得一票。它们的色值这一批没动一个数，靠的是读代码，不是靠比图。
+- **`#[allow(dead_code)]` 该留就留**：`GROUP_ACIDIC` 与 `LIFT` 在非测试构建里没了读者（算式
+  进了图），但**一个色名要有一个数站着**，删掉等于让调色板与主题各走各的——那正是漂移测试
+  要防的事。注一句理由，比留下一个"没人读所以删了"的空洞好。

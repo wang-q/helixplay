@@ -368,7 +368,7 @@ pub enum Part {
 }
 
 /// Colour of a vertex the fill phase has not reached.
-const UNFILLED: Color = Color::srgb(0.045, 0.055, 0.072);
+const UNFILLED: Color = theme::UNFILLED;
 /// Faint colour for the candidates that lost.
 const LOSER: Color = Color::srgba(0.45, 0.85, 1.0, 0.16);
 /// Faint colour for the greedy route, drawn as dashes for comparison.
