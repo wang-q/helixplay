@@ -18,13 +18,11 @@ use helixsvg::{Figure, Var, Vars};
 use crate::cli::Options;
 use crate::copy;
 use crate::figure::Style;
-use crate::ink;
 use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Phrase};
 use crate::scene::{Knob, Meta, Scene, ViewMarker};
 use crate::scene_figure;
 use crate::scene_story::{Model, Pool, Story, runs};
-use crate::theme;
 
 /// A wheel and the key beside it, sized against the frame's canvas.
 /// One picture, with the key to its colour code read in the band the wheel
@@ -166,14 +164,20 @@ impl Model for CodonWheel {
         let mut owns: [Vec<String>; RINGS] = Default::default();
         let mut letters: [Vec<String>; RINGS] = Default::default();
         let mut lits: [Vec<f32>; RINGS] = Default::default();
+        // The amino-acid band is the one ring whose hue has three steps: a
+        // family sits on step `index % 3` of its group's colour, and the figure
+        // mixes it (`mix( $own3, lift, $step3 * 0.12 )`). The base rings have
+        // one hue each, so they carry no step at all.
+        let mut steps = Vec::new();
         let mut span_start = Vec::new();
         let mut span_len = Vec::new();
         for (ring, slot, len) in wedges() {
             let lit = is_lit(ring, slot, len, codon);
-            owns[ring].push(own_tone(ring, slot));
+            owns[ring].push(own_name(ring, slot).to_owned());
             letters[ring].push(label_text(ring, slot));
             lits[ring].push(if lit { 1.0 } else { 0.0 });
             if ring == RINGS - 1 {
+                steps.push(own_step(ring, slot));
                 span_start.push(slot as f32);
                 span_len.push(len as f32);
             }
@@ -183,6 +187,7 @@ impl Model for CodonWheel {
             vars.insert(format!("label{ring}"), Var::Texts(letters[ring].clone()));
             vars.insert(format!("lit{ring}"), Var::Nums(lits[ring].clone()));
         }
+        vars.insert("step3".to_owned(), Var::Nums(steps));
         vars.insert("span_start".to_owned(), Var::Nums(span_start));
         vars.insert("span_len".to_owned(), Var::Nums(span_len));
 
@@ -196,7 +201,7 @@ impl Model for CodonWheel {
         let mut marks = Vec::new();
         let mut names = Vec::new();
         for group in Group::ALL {
-            key_owns.push(ink::hex(theme::group_color(group, 0)));
+            key_owns.push(group_name(group).to_owned());
             // One ASCII letter per class, printed inside its swatch. Colour
             // alone is not enough: under deuteranopia the gold, acidic and stop
             // swatches collapse into one olive, the very pair the lighter
@@ -911,32 +916,36 @@ fn is_lit(ring: usize, slot: usize, len: usize, codon: Codon) -> bool {
 
 /// A wedge's own hue, as the figure names it.
 ///
-/// The four bases have palette names, in `BASE_COLORS` order (U, C, A, G), so a
-/// base ring travels as a name and comes back exactly. A family hue is one of
-/// three steps of `group_color` and has no name, so it travels as eight bits a
-/// channel — the one place this figure loses a shade.
-fn own_tone(ring: usize, slot: usize) -> String {
+/// Every hue this wheel paints is a palette name. The four bases have one each,
+/// in `BASE_COLORS` order (U, C, A, G); a side-chain class has one per group, and
+/// the step of its three is a number the figure mixes in.
+fn own_name(ring: usize, slot: usize) -> &'static str {
     const BASE_TONES: [&str; 4] = ["base_u", "base_c", "base_a", "base_g"];
     match ring {
-        0..=2 => BASE_TONES[slot % 4].to_owned(),
-        _ => ink::hex(own_color(ring, slot)),
+        0..=2 => BASE_TONES[slot % 4],
+        _ => group_name(Codon::from_index(slot).amino().group()),
     }
 }
 
-/// The unpainted colour of a wedge: base hues on the rings, family hues outside.
-///
-/// This is the one colour the file cannot work out: which base or which family
-/// a slot holds is the data's mapping, and a family carries three steps of its
-/// own hue. The figure takes this hue and shades it (`mix` in `figure.hxs`).
-fn own_color(ring: usize, slot: usize) -> Color {
-    match ring {
-        0 => theme::BASE_COLORS[slot % 4],
-        1 | 2 => theme::BASE_COLORS[slot % 4],
-        _ => {
-            let acid = Codon::from_index(slot).amino();
-            theme::group_color(acid.group(), acid.index())
-        }
+/// The palette name of a class colour, before its step is mixed in.
+fn group_name(group: Group) -> &'static str {
+    match group {
+        Group::Nonpolar => "group_nonpolar",
+        Group::Polar => "group_polar",
+        Group::Acidic => "group_acidic",
+        Group::Basic => "group_basic",
+        // A stop codon's class colour is the shared "this one does not match"
+        // red, the same name the rest of the app paints it with.
+        Group::Stop => "miss",
     }
+}
+
+/// Which of its class's three steps a family sits on: `group_color`'s step.
+fn own_step(ring: usize, slot: usize) -> f32 {
+    if ring != RINGS - 1 {
+        return 0.0;
+    }
+    (Codon::from_index(slot).amino().index() % 3) as f32
 }
 
 /// Glyph on a wedge: a base letter, or the amino acid's three-letter code.
@@ -1063,10 +1072,9 @@ mod draw_tests {
         let acid = codon.amino();
         assert_eq!(acid, AminoAcid::Stop);
         assert_eq!(label_text(3, codon.index()), "Stop");
-        assert_eq!(
-            own_color(3, codon.index()),
-            theme::group_color(acid.group(), acid.index())
-        );
+        // A stop codon's class hue is the shared `miss` red, at its own step.
+        assert_eq!(own_name(3, codon.index()), "miss");
+        assert_eq!(own_step(3, codon.index()), (acid.index() % 3) as f32);
         // Two blocks: UAA/UAG together, UGA apart.
         assert_eq!(blocks(AminoAcid::Stop), vec![(10, 2), (14, 1)]);
     }
@@ -1147,7 +1155,9 @@ mod draw_tests {
         for (ring, slot, len) in wedges() {
             let text = label_text(ring, slot);
             assert!(!text.is_empty(), "ring {ring} slot {slot} has no label");
-            let alpha = own_color(ring, slot).to_srgba().alpha;
+            let hue = helixsvg::palette::get(own_name(ring, slot))
+                .expect("every block's hue is a palette name");
+            let alpha = hue.a;
             assert!(alpha > 0.0, "ring {ring} slot {slot} has no hue");
             if ring == RINGS - 1 {
                 let acid = Codon::from_index(slot).amino();

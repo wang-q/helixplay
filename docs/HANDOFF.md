@@ -31,11 +31,18 @@
 
 **混也归图了**（§210，2026-12-08）：`codon` 的八十四块、`blosum` 的十六格、`net` 的队尾芯片，
 "往白或往 `bg` 调多少"写进了 `figure.hxs` 的 `mix`，场景只交每块自己的色相与哪一档；碱基环改交
-`base_u` / `base_c` / `base_a` / `base_g` 四个调色板名，剩下的家族明度阶梯仍交八位。静帧：二十屏
-290 张里 `blosum` / `net` / `ld` / `phred` 逐字节相同，`codon` 1 张剩 4 处一档色差，`linkage` 前
-四张各少一个空 `<text>`（`Var::Text("")` 也写一条字体元素，换成一列没有这一行的记录就不展开）。
-同一批把 `ld` 的七处 `if … { say } else { 空串 }` 变成 `say.<阶段>` 的累积槽位，把 `linkage` 的
-四格计数改成"只列数到的"记录表 + `decimals=0`（`count.to_string()` 没了）。
+`base_u` / `base_c` / `base_a` / `base_g` 四个调色板名。同一批把 `ld` 的七处
+`if … { say } else { 空串 }` 变成 `say.<阶段>` 的累积槽位，把 `linkage` 的四格计数改成"只列数到
+的"记录表 + `decimals=0`（`count.to_string()` 没了）。
+
+**凑齐的是同一条判据的两个缺口**（§211，2026-12-08）：`edit` 的五条平行列（两条序列行、两条
+页眉、标尺）并成三张表 `head_cols` / `head_rows` / `aligned`，墨由图挑；`codon` 家族带的第三档
+明度改成"色相交名字 + 档数交数"（调色板补 `group_acidic` 与近白 `lift`，`theme.rs` 的 `LIFT`），
+`codon` 的 `ink::hex` 因此清零；`blosum` 的格底 `score_color` 换成图里
+`pick( step >= 0, mix( neutral, positive, step / 50 ), mix( neutral, negative, -step / 50 ) )`，
+`Fill` 的 `base` 字符串变 `step` 一个整数。二十屏仍剩两处 `ink::hex`：`change` 与 `edit` 的
+"空格底"（一支没名字的常数色）与 `magic` 那张随拍变的填色表。静帧：290 张里 **289 张逐字节
+相同**，`codon` 1 张 1 处差 `1/255`（新的那个数才是 `theme::mix` 的值）。
 
 **测试不抄文案**（§202）：断的是数（`number_of`）、数据选出来的键（`stage` / `plot_case` /
 `first_mark`）、文件自己的取法（`copy::case` / `lookup`）；二十屏的整句中文字面量清零，panic

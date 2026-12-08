@@ -90,7 +90,9 @@ rect ($( $cell_cx - $cell_w / 2 ), $( $cell_cy - $cell_h / 2 ))
      fill=pick( $cells:added > 0, mix( neutral, accent, 0.22 ),
           pick( $cells:focal > 0, mix( neutral, accent, 0.14 ),
           pick( $cells:unread > 0, mix( neutral, miss, 0.22 ),
-                                $cells:base ) ) );
+                                pick( $cells:step >= 0,
+                                      mix( neutral, positive, $( $cells:step / 50 ) ),
+                                      mix( neutral, negative, $( -$cells:step / 50 ) ) ) ) ) );
 text ($count_cx, $count_cy) $values_count:value decimals=0 anchor=c valign=middle size=$number_size mono color=text;
 text ($share_cx, $share_cy) $values_share:value fixed=3 anchor=c valign=middle size=$number_size mono color=text_secondary;
 text ($score_cx, $score_cy) $values_score:value format=score anchor=c valign=middle size=$number_size mono color=pick( $values_score:focus > 0, accent, text );

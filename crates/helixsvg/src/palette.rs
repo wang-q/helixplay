@@ -32,10 +32,14 @@ pub fn get(name: &str) -> Option<Rgba> {
         "base_c" => Rgba::rgb(0.35, 0.62, 0.95),
         "base_a" => Rgba::rgb(0.95, 0.60, 0.30),
         "base_g" => Rgba::rgb(0.35, 0.80, 0.52),
-        // 一条链来自哪一组，说的就是这一支色（`net` 的三种来源）。
+        // 一条链来自哪一组，说的就是这一支色（`net` 的三种来源，`codon` 的五类）。
         "group_nonpolar" => Rgba::rgb(0.90, 0.74, 0.36),
         "group_polar" => Rgba::rgb(0.38, 0.76, 0.80),
+        "group_acidic" => Rgba::rgb(0.92, 0.48, 0.42),
         "group_basic" => Rgba::rgb(0.56, 0.56, 0.96),
+        // 一个色相往"亮一点"那边走时混进去的近白。不是纯白：这是主题里那支色，
+        // 一族三档明度混的就是它（`codon` 的家族带）。
+        "lift" => Rgba::rgb(0.98, 0.99, 1.0),
         "none" => return None,
         _ => return None,
     };
@@ -43,7 +47,7 @@ pub fn get(name: &str) -> Option<Rgba> {
 }
 
 /// Every name `get` accepts, in the order `docs/HELIXSVG.md` lists them.
-pub const NAMES: [&str; 25] = [
+pub const NAMES: [&str; 27] = [
     "bg",
     "accent",
     "warm",
@@ -67,7 +71,9 @@ pub const NAMES: [&str; 25] = [
     "base_g",
     "group_nonpolar",
     "group_polar",
+    "group_acidic",
     "group_basic",
+    "lift",
     "none",
 ];
 

@@ -23,13 +23,11 @@ use helixplay_core::blosum::{self, Counts, Example, LETTERS, ROWS, SIDE, Stage, 
 use helixsvg::{Record, Var, Vars, record};
 
 use crate::copy;
-use crate::ink;
 use crate::layout::{Frame, Template};
 use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
 use crate::scene_story::{Model, Story, plan_is_the_page, runs};
-use crate::theme;
 
 /// The block and the table it feeds are one picture in two panels, side by
 /// side and centred, so one template with nothing in a right column.
@@ -149,7 +147,7 @@ impl Model for Blosum {
                 fills.push(record([
                     ("x", Var::Num(x as f64)),
                     ("y", Var::Num(y as f64)),
-                    ("base", Var::Word(fill.base)),
+                    ("step", Var::Num(f64::from(fill.step))),
                     ("added", scene_figure::flag(fill.added)),
                     ("focal", scene_figure::flag(fill.focal)),
                     ("unread", scene_figure::flag(fill.unread)),
@@ -363,15 +361,17 @@ fn pair_speech(x: usize, y: usize) -> String {
     format!("{}–{}", LETTERS[x], LETTERS[y])
 }
 
-/// One cell's fill at this stage: the hue it starts from, and which of the
+/// One cell's fill at this stage: what the cell is worth, and which of the
 /// three lifts the stage gives it.
 ///
-/// The lift itself — how far a cell is pulled towards the accent or towards the
-/// miss colour — is `figure.hxs`'s three `mix`es: the arithmetic is the
-/// drawing's, this file only says which cell this stage is about.
+/// The colour itself — neutral shaded towards green for better than chance and
+/// red for worse, or a lift towards the accent or towards `miss` — is
+/// `figure.hxs`'s four `mix`es: the arithmetic is the drawing's, this file only
+/// says what this cell's number is and which cell this stage is about.
 struct Fill {
-    /// A colour name: `neutral`, or a scored cell's own hue.
-    base: String,
+    /// The pair's score in tenths of a bit, rounded — zero until the log. The
+    /// figure divides it by the span it prints the scale against.
+    step: i32,
     /// The pair the column being counted just added.
     added: bool,
     /// The pair the division is about.
@@ -389,7 +389,7 @@ fn cell_fill(
     focal: (usize, usize),
 ) -> Fill {
     let mut fill = Fill {
-        base: "neutral".to_owned(),
+        step: 0,
         added: false,
         focal: false,
         unread: false,
@@ -405,10 +405,7 @@ fn cell_fill(
         // Green for better than chance, red for worse, and a distinct fill for
         // a pair never counted at all.
         Stage::Log | Stage::Report => match counts.score(x, y) {
-            Some(score) => {
-                fill.base =
-                    ink::hex(theme::score_color((score * 10.0).round() as i32, 50));
-            }
+            Some(score) => fill.step = (score * 10.0).round() as i32,
             None => fill.unread = true,
         },
     }

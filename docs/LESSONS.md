@@ -1778,3 +1778,29 @@ text ($page_left, $row_y) $loci:name size=15 mono color=$loci:name_ink;
   语句就不展开。**比法**：`diff -rq`；`diff | grep -c '^>'` 只数新增行，删掉的看不见。
 - **顺手删掉的**：`phred` 的共识行色原来走 `ink::hex(base_color(pick))`，而 `base_key` 早就在
   本屏交 `base_a` 这类名字 —— 同一条色两种写法，交名字的那种才是对的（8 张静帧不变）。
+
+## §211 按列对齐的几列并成一张表，色的档数也交给图（2026-12-08 夜）
+
+- **三屏三件事，判据是同一条**：**凡是几列按同一个下标对齐的，就是一张表**（§150 的老账，
+  这一批把 `edit` 还欠的三处还清），**凡是"这个色多亮一档"，就是图的算式**（§210 的老账，
+  这一批把 `codon` 家族带的第三档明度交出去）。
+- `edit` 的五条平行列：`col_text`+`col_tone`、`row_text`+`row_tone`、`top_text`+`top_tone`、
+  `bottom_text`+`bottom_tone`、`bars` —— 五条都按"对齐的第几列"对齐，改成三张表：
+  `head_cols` / `head_rows`（`letter`、`cursor`）与 `aligned`（`top`、`bottom`、`bar`、
+  `revealed` / `gap` / `match`）。墨由图的 `pick` 挑，两条序列行各写一次同一个 `pick`——
+  `let` 只绑数，绑不了颜色，而**同一句写两遍比给一个色起名字好**（色的名字只有一种：判据）。
+- **新表要另起名字，先看旧主人**：`columns` 已经是这一跑的列数（`stat.columns` 那句话的洞）、
+  `cols` 与 `rows` 是网格的列数与行数（图里算格宽用的），于是表叫 `head_cols` / `head_rows` /
+  `aligned`。撞名的代价不是报错而是**别人静默变成一串值**——`$cols + 2` 会报"是一串值"，
+  但换成只在 `for` 里用的名字就一声不响，画面上少一行。
+- `codon` 的家族带：一族三档明度是 `mix( base, 近白, step * 0.12 )`，`step` 是数据
+  （`amino().index() % 3`）、近白是画法。调色板补了 `group_acidic` 与 `lift`（0.98/0.99/1.0，
+  `theme.rs` 的 `LIFT`），于是色相交名字、档数交数，图里
+  `mix( mix( $own3, lift, $( $step3 * 0.12 ) ), bg, 0.70 )`。`codon` 的 `ink::hex` 清零。
+- `blosum` 的格底：`theme::score_color( round( score * 10 ), 50 )` 就是 `neutral` 朝
+  `positive` / `negative` 按 `step / 50` 混 —— 与 `edit` 的格底同一个式子。于是 `Fill` 的
+  `base` 字符串换成 `step` 一个整数，四层 `pick` 的最后一臂改成两个 `mix`。
+  **逐字节相同**：旧路把 `score_color` 的 f32 折成八位再画，新路直接混，两次都落在同一档。
+- **验收**：二十屏 290 张，289 张与 `213fb06` 逐字节相同；`codon` 1 张 1 处差 `1/255`
+  （`#9a5149` → `#9a5249`，家族键那一格）：旧值是"八位往返后再混"，新值才是 `theme::mix`
+  算出来的那个数。三闸全绿（app 672 / core 574 / helixsvg 43 + 三份 golden）。

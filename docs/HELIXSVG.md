@@ -129,10 +129,12 @@ TikZ 的表达力毋庸置疑，但它的语法是 TeX 的副产品，不是为"
 | `support` | 数（仅 `tree`，内部节点标注的字号；`0` 不画） | `0` |
 | `inline` / `display` | 裸标志，互斥（仅 `math`） | 不写即 `display` |
 
-颜色只有三种写法：调色板名字，`名字@不透明度`，或 `#rrggbb` / `#rrggbbaa`。调色板共 18 个：
-**17 个颜色**逐个对应 `theme.rs` 里的常量——`bg` `accent` `warm` `text` `text_secondary`
+颜色只有三种写法：调色板名字，`名字@不透明度`，或 `#rrggbb` / `#rrggbbaa`。调色板共 27 个：
+**26 个颜色**逐个对应 `theme.rs` 里的常量——`bg` `accent` `warm` `text` `text_secondary`
 `text_dim` `paper` `match` `miss` `gap` `neutral` `positive` `negative` `cold` `hot`
-`track` `border`——第 18 个是 `none`（= 不画，`palette::get` 对它返回 `None`）。
+`track` `border`，四个碱基色相 `base_u` `base_c` `base_a` `base_g`，四组侧链色相
+`group_nonpolar` `group_polar` `group_acidic` `group_basic`，以及一个近白 `lift`（一族三档
+明度混向的那支色，不是纯白）——第 27 个是 `none`（= 不画，`palette::get` 对它返回 `None`）。
 
 `名字@不透明度` 是"同一个墨，淡一点"：`gap@0.55` 是 `gap` 那支墨压在 55%。
 不透明度要在 0 到 1 之间，写错报在那一句上。这不是混色——两个墨相加还是要在
@@ -975,9 +977,10 @@ assets/scenes/linkage/figure.hxs    // 整屏：染色体与三处位点、两�
 **混出来的颜色以 `#rrggbbaa` 出门。** 两个被混的颜色各先落到 8 位，`mix` 再按量线性插值、
 落回 8 位——比场景里 `theme::mix`（f32 一算到底再落 8 位）多走一次舍入，一格可能差一档。
 这是 §2.9.1 明写的价格：**档位进图**（`mix( $own, bg, 0.70 )`），**色相能叫名字就叫名字**
-（`base_u`、`group_polar` 一类，交八位会白多一次舍入）；只有数据映射出来的第三档明度没有
-名字，才以 `#rrggbb` 进文件。验收时"逐字节相同"对这样的格子只到"差一档"为止（`LESSONS.md`
-§139、§210）。
+（`base_u`、`group_polar` 一类，交八位会白多一次舍入），**连档数也可以交上来**
+（`mix( mix( $own, lift, $step * 0.12 ), bg, 0.70 )`，`codon` 的家族带：一族三档明度就是这样
+一个数一支色）。只有场景自己映射出来、调色板叫不出名字的色相才以 `#rrggbb` 进文件。验收时
+"逐字节相同"对这样的格子只到"差一档"为止（`LESSONS.md` §139、§210）。
 
 ### 5.4 文字怎么落在它的基线上
 

@@ -2,14 +2,16 @@
 //
 // Eighty-four blocks are laid out here: the three base rings put one block per
 // slot, the amino-acid band one per family, so a family of four codons lights
-// and reads as one. What the scene hands over is, per block, its own hue and
-// whether the reading has reached it — which slot is lit is a judgement — and
-// the letters printed on it, because a lit wedge turns its own label dark. How
-// far a block is lifted towards white or sunk towards the background is this
-// page's two `mix`es: the brightness a lifted or an unread block should read at
-// is part of the drawing. The radii, the two angles of every slot, the place
-// and turn of every label, the key's corner and every row of it are this page's
-// arithmetic too.
+// and reads as one. What the scene hands over is, per block, its own hue — a
+// palette name, and on the band the number of its class's three steps — and
+// whether the reading has reached it; which slot is lit is a judgement. The
+// letters printed on a block are the scene's too, because a lit wedge turns its
+// own label dark. How far a block is lifted towards white or sunk towards the
+// background is this page's mixes: the brightness a lifted or an unread block
+// should read at is part of the drawing, and so is the step a family sits on
+// inside its class. The radii, the two angles of every slot, the place and turn
+// of every label, the key's corner and every row of it are this page's
+// arithmetic.
 
 // Angles here are degrees, the unit `wedge from=` takes and the unit `sin` and
 // `cos` read: one turn is 360, a quarter of it 90. Nothing is cut in radians.
@@ -53,7 +55,7 @@ let a2_to = $( 90 - ( ( $i - 1 ) * $s2 + $g2 ) ) for $slot2;
 wedge center=($cx, $cy) inner=$r0_in outer=$r0_out from=$a0_from to=$a0_to fill=pick( $lit0 > 0, mix( $own0, #ffffff, 0.14 ), mix( $own0, bg, 0.70 ) );
 wedge center=($cx, $cy) inner=$r1_in outer=$r1_out from=$a1_from to=$a1_to fill=pick( $lit1 > 0, mix( $own1, #ffffff, 0.14 ), mix( $own1, bg, 0.70 ) );
 wedge center=($cx, $cy) inner=$r2_in outer=$r2_out from=$a2_from to=$a2_to fill=pick( $lit2 > 0, mix( $own2, #ffffff, 0.14 ), mix( $own2, bg, 0.70 ) );
-wedge center=($cx, $cy) inner=$r3_in outer=$r3_out from=$( 90 - ( ( $span_start + $span_len ) * $s3 - $g3 ) ) to=$( 90 - ( $span_start * $s3 + $g3 ) ) fill=pick( $lit3 > 0, mix( $own3, #ffffff, 0.14 ), mix( $own3, bg, 0.70 ) );
+wedge center=($cx, $cy) inner=$r3_in outer=$r3_out from=$( 90 - ( ( $span_start + $span_len ) * $s3 - $g3 ) ) to=$( 90 - ( $span_start * $s3 + $g3 ) ) fill=pick( $lit3 > 0, mix( mix( $own3, lift, $( $step3 * 0.12 ) ), #ffffff, 0.14 ), mix( mix( $own3, lift, $( $step3 * 0.12 ) ), bg, 0.70 ) );
 
 // ═══ 每一圈的字母：一圈一条语句，中线、字号、转向都由这一页算。
 //

@@ -64,31 +64,37 @@ text ($cell_x, $cell_base) $cells:value anchor=c mono size=$body
 let head_y = $( $origin_y - 0.5 * $side - $mono_half * $head_size );
 text ($( $origin_x + 1.5 * $side ), $head_y) "-" anchor=c mono size=$head_size color=text_dim;
 
-let col_x = $( $origin_x + ( $i + 1.5 ) * $side ) for $( $cols - 1 );
-text ($col_x, $head_y) $col_text anchor=c mono size=$head_size color=$col_tone;
+let col_x = $( $origin_x + ( $i + 1.5 ) * $side ) for $head_cols;
+text ($col_x, $head_y) $head_cols:letter anchor=c mono size=$head_size color=pick( $head_cols:cursor > 0, warm, accent );
 
 let row_x = $( $origin_x + 0.5 * $side );
-let row_y = $( $origin_y - ( $i + 1.5 ) * $side - $mono_half * $head_size ) for $( $rows - 1 );
-text ($row_x, $row_y) $row_text anchor=c mono size=$head_size color=$row_tone;
+let row_y = $( $origin_y - ( $i + 1.5 ) * $side - $mono_half * $head_size ) for $head_rows;
+text ($row_x, $row_y) $head_rows:letter anchor=c mono size=$head_size color=pick( $head_rows:cursor > 0, warm, accent );
 
-// The two aligned rows, centred on the data columns rather than on the block:
-// the row-label gutter would otherwise pull them left of the numbers they
-// belong to. A glyph the traceback has not reached is a blank run, which takes
-// no room and leaves the column it will fill in place.
+// The two aligned rows and the rule between them, all three walking one table:
+// a column the traceback has not reached yet holds blank glyphs, which take no
+// room and leave the column it will fill in place. The ink of a glyph is this
+// page's `pick` — gap, match, miss, and plain while the column is still empty.
 //
 // `$glyph_count` is a width here, not a count of copies: how many glyphs there
-// are is the `$top_text` run itself (the `for` below says so), but the block is
+// are is the `$columns` table itself (the `for` below says so), but the block is
 // centred on that many columns, which is a multiplication.
 let result_mid = $( ( $page_left + $page_right ) / 2 + $side / 2 );
 let result_w = $( $glyph_count * $side );
 let result_start = $( $result_mid - $result_w / 2 + $side / 2 );
-let glyph_x = $( $result_start + ( $i - 1 ) * $side ) for $top_text;
+let glyph_x = $( $result_start + ( $i - 1 ) * $side ) for $aligned;
 let bottom_base = $( $result_top - $result_step );
 let bar_base = $( $result_top - $result_step / 2 );
-
-text ($glyph_x, $result_top) $top_text anchor=c mono size=$glyph color=$top_tone;
-text ($glyph_x, $bottom_base) $bottom_text anchor=c mono size=$glyph color=$bottom_tone;
-text ($glyph_x, $bar_base) $bars anchor=c mono size=$bar_size color=text_dim;
+// `let` binds numbers, not inks, so the four-way choice is written out in both
+// rows rather than named once: gap, match, miss, and plain while the column is
+// still empty.
+text ($glyph_x, $result_top)
+     $aligned:top anchor=c mono size=$glyph
+     color=pick( $aligned:revealed > 0, pick( $aligned:gap > 0, gap, pick( $aligned:match > 0, match, miss ) ), text );
+text ($glyph_x, $bottom_base)
+     $aligned:bottom anchor=c mono size=$glyph
+     color=pick( $aligned:revealed > 0, pick( $aligned:gap > 0, gap, pick( $aligned:match > 0, match, miss ) ), text );
+text ($glyph_x, $bar_base) $aligned:bar anchor=c mono size=$bar_size color=text_dim;
 
 // `A` and `B` name which sequence each row came from; they wait for the first
 // traced column, like the rows themselves.

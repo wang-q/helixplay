@@ -215,75 +215,81 @@ impl Model for Edit {
         // 没填的那一格不是混出来的，是一张固定的底色：交名字，不交算式。
         vars.insert("empty".to_owned(), Var::Word(ink::hex(table::UNFILLED)));
 
-        // Both headers, and the residue the cursor is on lit warm.
+        // Both headers, one record per name: the residue letter and whether the
+        // cursor is on that line of the grid. One record rather than a column of
+        // letters beside a column of inks, because the two are one row of a
+        // table and the figure walks it once (LESSONS §151).
         let lit = current;
-        let col_text: Vec<String> = (1..trace.cols)
-            .map(|col| (trace.b.residue(col - 1) as char).to_string())
+        let head_cols: Vec<Record> = (1..trace.cols)
+            .map(|col| {
+                record(&[
+                    (
+                        "letter",
+                        Var::Text((trace.b.residue(col - 1) as char).to_string()),
+                    ),
+                    (
+                        "cursor",
+                        scene_figure::flag(lit.is_some_and(|(_, at)| at == col)),
+                    ),
+                ])
+            })
             .collect();
-        let col_tone: Vec<String> = (1..trace.cols)
-            .map(|col| tone(lit.is_some_and(|(_, at)| at == col)))
+        let head_rows: Vec<Record> = (1..trace.rows)
+            .map(|row| {
+                record(&[
+                    (
+                        "letter",
+                        Var::Text((trace.a.residue(row - 1) as char).to_string()),
+                    ),
+                    (
+                        "cursor",
+                        scene_figure::flag(lit.is_some_and(|(at, _)| at == row)),
+                    ),
+                ])
+            })
             .collect();
-        let row_text: Vec<String> = (1..trace.rows)
-            .map(|row| (trace.a.residue(row - 1) as char).to_string())
-            .collect();
-        let row_tone: Vec<String> = (1..trace.rows)
-            .map(|row| tone(lit.is_some_and(|(at, _)| at == row)))
-            .collect();
-        vars.insert("col_text".to_owned(), Var::Texts(col_text));
-        vars.insert("col_tone".to_owned(), Var::Words(col_tone));
-        vars.insert("row_text".to_owned(), Var::Texts(row_text));
-        vars.insert("row_tone".to_owned(), Var::Words(row_tone));
+        vars.insert("head_cols".to_owned(), Var::Records(head_cols));
+        vars.insert("head_rows".to_owned(), Var::Records(head_rows));
 
-        // The two aligned rows: one glyph per alignment column, blank until the
-        // traceback reaches it, and the `|` that marks a match between them.
+        // The two aligned rows and the rule between them, one record per column
+        // of the alignment: a glyph from each sequence, the `|` that marks a
+        // match, and three facts about the column — has the traceback reached
+        // it, is it a gap, is it a match. The inks are the figure's `pick`: all
+        // three statements walk this one table, which is why the three columns
+        // that used to sit side by side are one record instead (LESSONS §151).
         let total = trace.columns.len();
-        let glyphs = |line: usize| -> Vec<String> {
-            (0..total)
-                .map(|index| {
-                    if index >= revealed {
-                        return String::new();
+        let aligned: Vec<Record> = (0..total)
+            .map(|index| {
+                let column = trace.columns[index];
+                let reached = index < revealed;
+                let glyph = |line: usize| {
+                    if !reached {
+                        return Var::Text(String::new());
                     }
-                    let column = trace.columns[index];
-                    if line == 0 {
+                    Var::Text(if line == 0 {
                         column.a_char().to_string()
                     } else {
                         column.b_char().to_string()
-                    }
-                })
-                .collect()
-        };
-        let glyph_tone = |index: usize| -> String {
-            if index >= revealed {
-                return "text".to_owned();
-            }
-            let column = trace.columns[index];
-            if column.is_gap() {
-                "gap"
-            } else if column.is_match() {
-                "match"
-            } else {
-                "miss"
-            }
-            .to_owned()
-        };
-        for (name, line) in [("top", 0), ("bottom", 1)] {
-            vars.insert(format!("{name}_text"), Var::Texts(glyphs(line)));
-            vars.insert(
-                format!("{name}_tone"),
-                Var::Words((0..total).map(glyph_tone).collect()),
-            );
-        }
-        let bars: Vec<String> = (0..total)
-            .map(|index| {
-                let matched = index < revealed && trace.columns[index].is_match();
-                if matched {
-                    copy::sentence(DIR, "bar", lang).to_owned()
-                } else {
-                    String::new()
-                }
+                    })
+                };
+                record(&[
+                    ("top", glyph(0)),
+                    ("bottom", glyph(1)),
+                    (
+                        "bar",
+                        Var::Text(if reached && column.is_match() {
+                            copy::sentence(DIR, "bar", lang).to_owned()
+                        } else {
+                            String::new()
+                        }),
+                    ),
+                    ("revealed", scene_figure::flag(reached)),
+                    ("gap", scene_figure::flag(reached && column.is_gap())),
+                    ("match", scene_figure::flag(reached && column.is_match())),
+                ])
             })
             .collect();
-        vars.insert("bars".to_owned(), Var::Texts(bars));
+        vars.insert("aligned".to_owned(), Var::Records(aligned));
         // The only count left on this screen, and it is a width: the file
         // centres the block on `glyph_count * side`. How many glyphs there
         // are is the run itself — the `for` in the figure reads it (LESSONS
@@ -373,11 +379,6 @@ fn record(fields: &[(&str, Var)]) -> Record {
         .iter()
         .map(|(name, value)| (name.to_string(), value.clone()))
         .collect()
-}
-
-/// `warm` for the row or column the cursor is on, `accent` otherwise.
-fn tone(lit: bool) -> String {
-    if lit { "warm" } else { "accent" }.to_owned()
 }
 
 /// The copy file's word for how a cell was reached.

@@ -67,6 +67,9 @@ pub const GROUP_POLAR: Color = Color::srgb(0.38, 0.76, 0.80);
 pub const GROUP_ACIDIC: Color = Color::srgb(0.92, 0.48, 0.42);
 /// Positively charged side chain.
 pub const GROUP_BASIC: Color = Color::srgb(0.56, 0.56, 0.96);
+/// The near-white a hue is mixed towards when it steps up: not pure white, so a
+/// lifted colour stays a shade behind `#ffffff` (the figures call it `lift`).
+pub const LIFT: Color = Color::srgb(0.98, 0.99, 1.0);
 
 /// Fill for an amino-acid family, stepped inside the family so neighbouring
 /// residues stay distinguishable.
@@ -80,7 +83,7 @@ pub fn group_color(group: Group, index: usize) -> Color {
     };
     // Three steps, wrapped: families hold between one and nine members.
     let step = (index % 3) as f32;
-    mix(base, Color::srgb(0.98, 0.99, 1.0), step * 0.12)
+    mix(base, LIFT, step * 0.12)
 }
 
 /// Converts a perceptual (sRGB-space) alpha into the alpha Bevy's linear UI
@@ -181,10 +184,14 @@ mod tests {
             "base_c" => BASE_COLORS[1],
             "base_a" => BASE_COLORS[2],
             "base_g" => BASE_COLORS[3],
-            // Which source a chain came from (`net`).
+            // Which source a chain came from (`net`), and which class a side
+            // chain belongs to (`codon`'s key and band).
             "group_nonpolar" => GROUP_NONPOLAR,
             "group_polar" => GROUP_POLAR,
+            "group_acidic" => GROUP_ACIDIC,
             "group_basic" => GROUP_BASIC,
+            // The near-white a family's three steps are mixed towards.
+            "lift" => LIFT,
             _ => return None,
         })
     }
