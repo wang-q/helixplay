@@ -36,13 +36,11 @@ use helixplay_core::linkage::{self, BOTH, FIRST_ONLY, SECOND_ONLY, Stage};
 use helixsvg::{Var, Vars, record};
 
 use crate::copy;
-use crate::ink;
 use crate::layout::{Frame, Template};
 use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
 use crate::scene_story::{Model, Story, plan_is_the_page, runs};
-use crate::theme;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta::of(
@@ -259,18 +257,6 @@ fn fill(story: &Story<Linkage>, tick: usize, lang: Lang, vars: &mut Vars) {
     let mut classes = Vec::with_capacity(4);
     for (index, key) in CLASS_KEYS.iter().enumerate() {
         let counted = step.counted > index;
-        let name_ink = if class == Some(index) {
-            theme::TEXT
-        } else if counted {
-            theme::TEXT_SECONDARY
-        } else {
-            theme::TEXT_DIM
-        };
-        let count_ink = if class == Some(index) {
-            theme::TEXT
-        } else {
-            theme::TEXT_SECONDARY
-        };
         classes.push(record([
             ("name", Var::Text(word(DIR, key, lang))),
             (
@@ -281,8 +267,8 @@ fn fill(story: &Story<Linkage>, tick: usize, lang: Lang, vars: &mut Vars) {
                     String::new()
                 }),
             ),
-            ("name_ink", Var::Word(ink::hex(name_ink))),
-            ("count_ink", Var::Word(ink::hex(count_ink))),
+            ("cursor", scene_figure::flag(class == Some(index))),
+            ("counted", scene_figure::flag(counted)),
         ]));
     }
     vars.insert("classes".to_owned(), Var::Records(classes));
@@ -298,17 +284,11 @@ fn fill(story: &Story<Linkage>, tick: usize, lang: Lang, vars: &mut Vars) {
                 (index, interval),
                 (FIRST_ONLY, 0) | (SECOND_ONLY, 1) | (BOTH, _)
             );
-            let colour = if !counted {
-                theme::GAP.with_alpha(0.18)
-            } else if lit {
-                theme::WARM
-            } else {
-                theme::GAP.with_alpha(0.55)
-            };
             segments.push(record([
                 ("class", Var::Num(index as f64)),
                 ("interval", Var::Num(interval as f64)),
-                ("ink", Var::Word(ink::hex(colour))),
+                ("counted", scene_figure::flag(counted)),
+                ("lit", scene_figure::flag(lit)),
             ]));
         }
     }
@@ -336,16 +316,14 @@ fn fill(story: &Story<Linkage>, tick: usize, lang: Lang, vars: &mut Vars) {
             trace.theta_second()
         };
         let count = marks(theta);
-        let colour = if step.estimate == Some(interval) {
-            theme::WARM
-        } else {
-            theme::WARM.with_alpha(0.45)
-        };
         for mark in 0..count {
             let at = interval as f64 + (mark as f64 + 0.5) / count as f64;
             diamonds.push(record([
                 ("at", Var::Num(at)),
-                ("ink", Var::Word(ink::hex(colour))),
+                (
+                    "subject",
+                    scene_figure::flag(step.estimate == Some(interval)),
+                ),
             ]));
         }
     }
@@ -363,16 +341,10 @@ fn fill(story: &Story<Linkage>, tick: usize, lang: Lang, vars: &mut Vars) {
             (Stage::Convert, _, Some(1)) => line == 5,
             _ => false,
         };
-        let colour = if current {
-            theme::TEXT
-        } else if line == 4 {
-            theme::ACCENT
-        } else {
-            theme::TEXT_SECONDARY
-        };
         steps.push(record([
             ("text", Var::Text(text)),
-            ("ink", Var::Word(ink::hex(colour))),
+            ("current", scene_figure::flag(current)),
+            ("haldane", scene_figure::flag(line == 4)),
         ]));
     }
     vars.insert("steps".to_owned(), Var::Records(steps));

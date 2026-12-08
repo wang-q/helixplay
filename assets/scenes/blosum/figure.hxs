@@ -76,11 +76,11 @@ text ($( $grid_left - $label_pad ), $heading_line) $copy:table_head anchor=w siz
 // ═══ 光标：正在数的那一列。零项时这一笔不存在。
 rect ($( $block_left + $cursor:column * $block_step - $band_w / 2 ), $( $band_y - $band_h / 2 ))
      ($( $block_left + $cursor:column * $block_step + $band_w / 2 ), $( $band_y + $band_h / 2 ))
-     fill=$cursor:fill;
+     fill=accent@0.09;
 
 // ═══ 块的列号与字母。
 text ($head_x, $header_line) $heads:num decimals=0 anchor=c valign=middle size=$small_size mono color=text_dim;
-text ($block_x, $block_y) $block:letter anchor=c valign=middle size=$letter_size mono color=$block:ink;
+text ($block_x, $block_y) $block:letter anchor=c valign=middle size=$letter_size mono color=pick( $block:counted > 0, text, text_dim@0.55 );
 
 // ═══ 十六格：底、数。数有三张表，同一处落笔，每拍只有一张有项。
 rect ($( $cell_cx - $cell_w / 2 ), $( $cell_cy - $cell_h / 2 ))
@@ -88,8 +88,8 @@ rect ($( $cell_cx - $cell_w / 2 ), $( $cell_cy - $cell_h / 2 ))
      fill=$cells:fill;
 text ($count_cx, $count_cy) $values_count:value decimals=0 anchor=c valign=middle size=$number_size mono color=text;
 text ($share_cx, $share_cy) $values_share:value fixed=3 anchor=c valign=middle size=$number_size mono color=text_secondary;
-text ($score_cx, $score_cy) $values_score:value format=score anchor=c valign=middle size=$number_size mono color=$values_score:ink;
-text ($miss_cx, $miss_cy) $absent anchor=c valign=middle size=$number_size mono color=$values_missing:ink;
+text ($score_cx, $score_cy) $values_score:value format=score anchor=c valign=middle size=$number_size mono color=pick( $values_score:focus > 0, accent, text );
+text ($miss_cx, $miss_cy) $absent anchor=c valign=middle size=$number_size mono color=miss;
 
 // ═══ 格的标签：四行在左、四列在上。列抬头在除过之后多一个频率。
 text ($( $grid_left - $label_pad ), $row_y) $row_letters:letter anchor=e valign=middle size=$text_size mono color=text_secondary;

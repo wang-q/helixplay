@@ -33,7 +33,6 @@ use helixplay_core::ld::{self, HAPLOTYPES, Stage};
 use helixsvg::{Var, Vars, record};
 
 use crate::copy;
-use crate::ink;
 use crate::layout::{Frame, Template};
 use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
@@ -276,12 +275,12 @@ fn fill(story: &Story<Ld>, tick: usize, lang: Lang, vars: &mut Vars) {
         String::new()
     };
     scene_figure::text(vars, "ceiling_text", &ceiling);
-    let ceiling_ink = if trace.ceiling_shown(tick) && example.at_ceiling() {
-        crate::theme::WARM
-    } else {
-        crate::theme::TEXT_SECONDARY
-    };
-    vars.insert("ceiling_ink".to_owned(), Var::Word(ink::hex(ceiling_ink)));
+    // The reading turns warm once the table has run out of room — the one
+    // judgement in this line, and it travels as the number the figure reads.
+    vars.insert(
+        "ceiling_full".to_owned(),
+        scene_figure::flag(trace.ceiling_shown(tick) && example.at_ceiling()),
+    );
 
     // The curve: a hundred and twenty segments, each with its two ends in `p_B`
     // and `r^2`. A segment with an end the ceiling leaves undefined is dropped -
@@ -303,15 +302,6 @@ fn fill(story: &Story<Ld>, tick: usize, lang: Lang, vars: &mut Vars) {
         ]));
     }
     vars.insert("curve".to_owned(), Var::Records(curve));
-
-    // The curve is the ceiling's own product, so it stays a faint backdrop until
-    // the act that explains it (LESSONS §52). Two inks, one statement.
-    let curve_ink = if trace.ceiling_shown(tick) {
-        crate::theme::ACCENT.with_alpha(0.55)
-    } else {
-        crate::theme::ACCENT.with_alpha(0.16)
-    };
-    vars.insert("curve_ink".to_owned(), Var::Word(ink::hex(curve_ink)));
 
     // The dot and the tick that says what it was measured against. Both are on
     // the same column - this table's `p_B` - and only appear once the number

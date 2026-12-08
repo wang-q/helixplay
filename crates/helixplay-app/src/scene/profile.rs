@@ -18,18 +18,15 @@
 //! tick's arithmetic: which column the card is reading, what it holds, and where
 //! the two queries have got to.
 
-use bevy::color::Alpha;
 use helixplay_core::profile::{self, Example, QUERIES, ROWS, Stage, Step, Trace};
 use helixsvg::{Record, Var, Vars, record};
 
 use crate::copy;
-use crate::ink;
 use crate::layout::{Frame, Template};
 use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
 use crate::scene_story::{Model, Story, plan_is_the_page, runs};
-use crate::theme;
 
 /// The block and the card share one wide column; neither is a side panel.
 const PAGE: Template = Template::FigureCaption;
@@ -131,17 +128,12 @@ impl Model for Profile {
         let mut block = Vec::with_capacity(ROWS * columns);
         for column in 0..columns {
             let lit = step.stage == Stage::Ask || column < step.built;
-            let letter_ink = if lit {
-                theme::TEXT_SECONDARY
-            } else {
-                theme::TEXT_DIM.with_alpha(0.55)
-            };
             for row in 0..ROWS {
                 block.push(record([
                     ("column", Var::Num(column as f64)),
                     ("row", Var::Num(row as f64)),
                     ("letter", Var::Text(example.letter(row, column).to_string())),
-                    ("ink", Var::Word(ink::hex(letter_ink))),
+                    ("lit", scene_figure::flag(lit)),
                 ]));
             }
         }
@@ -200,25 +192,20 @@ impl Model for Profile {
                 ("letter", Var::Text(letter.to_string())),
                 ("votes", Var::Num(*votes as f64)),
                 ("price", Var::Num(f64::from(profile::price(*votes)) / 100.0)),
+                // Which query lands on this row: none, the first, or a later
+                // one. The ink for the three is the picture's.
                 (
-                    "ink",
-                    Var::Word(ink::hex(match marker {
-                        Some(0) => theme::ACCENT,
-                        Some(_) => theme::WARM,
-                        None => theme::TEXT,
-                    })),
+                    "mark",
+                    Var::Num(match marker {
+                        None => 0.0,
+                        Some(0) => 1.0,
+                        Some(_) => 2.0,
+                    }),
                 ),
                 // A letter the column never held is the one that pays: it is the
                 // only negative price on the card, so it gets the alert colour
                 // rather than the ordinary text colour.
-                (
-                    "price_ink",
-                    Var::Word(ink::hex(if *votes == 0 {
-                        theme::MISS
-                    } else {
-                        theme::TEXT
-                    })),
-                ),
+                ("never", scene_figure::flag(*votes == 0)),
             ]));
         }
         vars.insert("card".to_owned(), Var::Records(card_rows));
@@ -235,14 +222,7 @@ impl Model for Profile {
                     ("query", Var::Num(query as f64)),
                     ("row", Var::Num(row as f64)),
                     ("tag", Var::Text(example.queries[query].tag.to_owned())),
-                    (
-                        "ink",
-                        Var::Word(ink::hex(if query == 0 {
-                            theme::ACCENT
-                        } else {
-                            theme::WARM
-                        })),
-                    ),
+                    ("first", scene_figure::flag(query == 0)),
                 ]));
             }
         }
@@ -257,14 +237,7 @@ impl Model for Profile {
                 ("row", Var::Num(query as f64)),
                 ("tag", Var::Text(example.queries[query].tag.to_owned())),
                 ("total", Var::Num(f64::from(*total) / 100.0)),
-                (
-                    "ink",
-                    Var::Word(ink::hex(if query == 0 {
-                        theme::ACCENT
-                    } else {
-                        theme::WARM
-                    })),
-                ),
+                ("first", scene_figure::flag(query == 0)),
             ]));
         }
         vars.insert("queries".to_owned(), Var::Records(queries));
@@ -279,17 +252,6 @@ impl Model for Profile {
                 let done = column < step.scored;
                 let changed =
                     example.query_letter(query, column) != example.letter(0, column);
-                let letter_ink = match (done, changed) {
-                    (false, _) => theme::TEXT_DIM.with_alpha(0.45),
-                    (true, true) => {
-                        if query == 0 {
-                            theme::ACCENT
-                        } else {
-                            theme::WARM
-                        }
-                    }
-                    (true, false) => theme::TEXT_SECONDARY,
-                };
                 query_letters.push(record([
                     ("query", Var::Num(query as f64)),
                     ("column", Var::Num(column as f64)),
@@ -297,7 +259,9 @@ impl Model for Profile {
                         "letter",
                         Var::Text(example.query_letter(query, column).to_string()),
                     ),
-                    ("ink", Var::Word(ink::hex(letter_ink))),
+                    ("done", scene_figure::flag(done)),
+                    ("changed", scene_figure::flag(changed)),
+                    ("first", scene_figure::flag(query == 0)),
                 ]));
             }
         }
@@ -441,7 +405,7 @@ fn worst_change(example: &Example, query: usize) -> Option<usize> {
 mod tests {
     use super::*;
 
-    use crate::figure_check::{number_of, rows_of, text_of, vars_at, word_of};
+    use crate::figure_check::{number_of, rows_of, text_of, vars_at};
 
     use bevy::prelude::Vec2;
     use helixplay_core::profile::EXAMPLES;
@@ -532,15 +496,15 @@ mod tests {
         let vars = vars_at(&state, 13);
         let card = rows_of(&vars, "card");
         assert_eq!(
-            word_of(&card[0], "price_ink"),
-            ink::hex(theme::TEXT),
-            "a held residue is ordinary text"
+            number_of(&card[0], "never"),
+            0.0,
+            "a held residue is an ordinary price"
         );
         let pays = card
             .iter()
             .find(|record| number_of(record, "votes") == 0.0)
             .expect("a column of four identical residues has a row with no votes");
-        assert_eq!(word_of(pays, "price_ink"), ink::hex(theme::MISS));
+        assert_eq!(number_of(pays, "never"), 1.0);
         assert!(number_of(pays, "price") < 0.0);
     }
 

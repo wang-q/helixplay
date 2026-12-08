@@ -31,13 +31,11 @@ use helixplay_core::fdr::{self, ALPHA, Rule, Stage};
 use helixsvg::{Record, Var, Vars, record};
 
 use crate::copy;
-use crate::ink;
 use crate::layout::{Frame, Template};
 use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
 use crate::scene_story::{Model, Pool, Story, plan_is_the_page, runs};
-use crate::theme::{self, TEXT, TEXT_DIM, TEXT_SECONDARY};
 
 /// The list, its axis and the answer column are one picture, so one template.
 const PAGE: Template = Template::FigureCaption;
@@ -122,11 +120,6 @@ fn test_at(trace: &fdr::Trace, stage: Stage, rank: usize) -> &fdr::Test {
         Stage::Ask => &trace.example.tests[rank - 1],
         _ => trace.test_at(rank),
     }
-}
-
-/// A line's ink: one name per colour, the way the figure spells it.
-fn word(color: Color) -> Var {
-    Var::Word(ink::hex(color))
 }
 
 /// Every value this screen spells, in one bag.
@@ -234,14 +227,15 @@ fn fill(story: &Story<Fdr>, tick: usize, lang: Lang, vars: &mut Vars) {
     scene_figure::text(vars, "closing", &closing);
 }
 
-/// One row of the list: its rank, its test, its p, where the dot sits, the
-/// ground truth once the report is in, and the four inks they are drawn in.
+/// One row of the list: its rank, its test, its p, the ground truth once the
+/// report is in, and what the run has found out about it — which act is on
+/// screen, whether the list keeps it, whether the cursor is on it, and whether
+/// it is really signal.
 ///
-/// The inks are the run's judgement, and every one of them is a case the copy
-/// file does not see: the row under the line is the reading colour, the rows the
-/// list keeps are the accent, a real row the list dropped is warm, and a false
-/// discovery is red. They arrive as `#rrggbb` because a figure can name a
-/// palette colour but cannot choose between four.
+/// The inks those four things decide are the figure's (`pick`): the row under
+/// the line is the reading colour, the rows the list keeps are the accent, a
+/// real row the list dropped is warm, and a false discovery is red. What
+/// travels is the state, not a colour.
 fn row(
     trace: &fdr::Trace,
     stage: Stage,
@@ -250,58 +244,37 @@ fn row(
     lang: Lang,
 ) -> Record {
     let test = test_at(trace, stage, rank);
-    let inside = rank <= step.best;
-    let examined = stage == Stage::Walk && rank == step.examined;
-    let rank_ink = if examined {
-        TEXT
-    } else if inside {
-        theme::ACCENT
-    } else {
-        TEXT_DIM
-    };
-    let id_ink = if examined {
-        TEXT
-    } else if inside && stage != Stage::Ask {
-        TEXT_SECONDARY
-    } else {
-        TEXT_DIM
-    };
-    let p_ink = if examined { theme::WARM } else { TEXT_DIM };
-    let dot_ink = match stage {
-        Stage::Ask | Stage::Sort => TEXT_SECONDARY,
-        Stage::Walk if inside => theme::ACCENT,
-        Stage::Walk => TEXT_DIM,
-        Stage::Report => match (inside, test.real) {
-            // Kept and real: the list earned this row.
-            (true, true) => theme::MATCH,
-            // Kept and noise: the false discovery, in red.
-            (true, false) => theme::MISS,
-            // Real and dropped: what the list left out.
-            (false, true) => theme::WARM,
-            (false, false) => TEXT_DIM,
-        },
-    };
     let truth = if stage == Stage::Report {
         copy::case(DIR, "truth", if test.real { "real" } else { "null" }, lang)
     } else {
         ""
     };
-    let truth_ink = if stage == Stage::Report && test.real {
-        theme::MATCH
-    } else {
-        theme::MISS
-    };
     record([
         ("rank", Var::Num(rank as f64)),
         ("id", Var::Text(test.id.to_owned())),
         ("p", Var::Num(test.p)),
-        ("rank_ink", word(rank_ink)),
-        ("id_ink", word(id_ink)),
-        ("p_ink", word(p_ink)),
-        ("dot_ink", word(dot_ink)),
+        // Which act: 0 the measurement sheet, 1 its sort, 2 the walk, 3 the
+        // three lists. The figure reads the bands off this one number.
+        ("act", Var::Num(act_band(stage))),
+        ("kept", scene_figure::flag(rank <= step.best)),
+        (
+            "cursor",
+            scene_figure::flag(stage == Stage::Walk && rank == step.examined),
+        ),
+        ("real", scene_figure::flag(test.real)),
         ("truth", Var::Text(truth.to_owned())),
-        ("truth_ink", word(truth_ink)),
     ])
+}
+
+/// The act a tick belongs to, as the figure's `theme` bands: sheet, sort, walk,
+/// report.
+fn act_band(stage: Stage) -> f64 {
+    match stage {
+        Stage::Ask => 0.0,
+        Stage::Sort => 1.0,
+        Stage::Walk => 2.0,
+        Stage::Report => 3.0,
+    }
 }
 
 #[cfg(test)]

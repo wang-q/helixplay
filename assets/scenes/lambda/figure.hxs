@@ -62,8 +62,8 @@ text ($heading_x, $head) $copy:heading size=$( $text * 1.15 ) anchor=w valign=mi
 // ═══ 十六格：底色是这一格的状态（轮到它、算过了、还没轮到），分数在正中。
 // 位置由格号推：`col` 决定往右多少，`row` 决定往下多少，两头的 2 是格与格之间
 // 的缝。
-rect ($( $grid_left + $cells:col * $cell_side + 2 ), $( $grid_top - ( $cells:row + 1 ) * $cell_side + 2 )) ($( $grid_left + ( $cells:col + 1 ) * $cell_side - 2 ), $( $grid_top - $cells:row * $cell_side - 2 )) fill=$cells:fill;
-text ($( $grid_left + ( $cells:col + 0.5 ) * $cell_side ), $( $grid_top - ( $cells:row + 0.5 ) * $cell_side )) $cells:score format=tally size=$( $text * 1.1 ) mono anchor=c valign=middle color=$cells:ink;
+rect ($( $grid_left + $cells:col * $cell_side + 2 ), $( $grid_top - ( $cells:row + 1 ) * $cell_side + 2 )) ($( $grid_left + ( $cells:col + 1 ) * $cell_side - 2 ), $( $grid_top - $cells:row * $cell_side - 2 )) fill=pick( $cells:now > 0, accent@0.30, pick( $cells:done > 0, warm@0.14, gap@0.16 ) );
+text ($( $grid_left + ( $cells:col + 0.5 ) * $cell_side ), $( $grid_top - ( $cells:row + 0.5 ) * $cell_side )) $cells:score format=tally size=$( $text * 1.1 ) mono anchor=c valign=middle color=pick( $cells:now > 0, text, pick( $cells:pair > 0, text_secondary, text_dim ) );
 
 // 四个字母：一列在网格上面，一列在网格左边。同一个字母两处，两处都等宽。
 let letter_x = $( $grid_left + ( $i - 0.5 ) * $cell_side ) for $letters;
@@ -73,7 +73,7 @@ text ($row_letter_x, $row_letter_y) $letters size=$small mono anchor=e valign=mi
 
 // ═══ 网格下面：期望分数的抬头与累加到现在的那个数。负数和正数两种墨。
 text ($grid_left, $sum_head_y) $copy:sum_head size=$small anchor=w valign=middle color=text_dim;
-text ($grid_left, $sum_y) $sum format=num size=$( $text * 1.3 ) mono anchor=w valign=middle color=$sum_ink;
+text ($grid_left, $sum_y) $sum format=num size=$( $text * 1.3 ) mono anchor=w valign=middle color=pick( $sum < 0, accent, warm );
 
 // ═══ 曲线：底板、一那条线、两个刻度、轴名。
 line ($plot_x, $plot_y) ($( $plot_x + $plot_w ), $plot_y) stroke=gap@0.35 width=1.4;
@@ -92,7 +92,7 @@ line ($( $plot_x + $curve:from / $axis_max * $plot_w ), $( $plot_y + ( $curve:fa
 line ($( $plot_x + $bracket_low / $axis_max * $plot_w ), $( $plot_y - 10 )) ($( $plot_x + $bracket_high / $axis_max * $plot_w ), $( $plot_y - 10 )) stroke=accent@0.85 width=5 opacity=$( $bracket_has * ( ( $bracket_high - $bracket_low ) / $axis_max * $plot_w > 4 ) );
 
 // 探针：从底板立到曲线上的竖线。第一次探针是灰的，之后是 accent。
-line ($( $plot_x + $point / $axis_max * $plot_w ), $plot_y) ($( $plot_x + $point / $axis_max * $plot_w ), $( $plot_y + ( $value - $f_low ) / ( $f_high - $f_low ) * $plot_h )) stroke=$probe_ink width=1.6 opacity=$probe_has;
+line ($( $plot_x + $point / $axis_max * $plot_w ), $plot_y) ($( $plot_x + $point / $axis_max * $plot_w ), $( $plot_y + ( $value - $f_low ) / ( $f_high - $f_low ) * $plot_h )) stroke=pick( $probe_first > 0, text_secondary, accent@0.7 ) width=1.6 opacity=$probe_has;
 
 // 菱形：纸上那个解落在曲线与一那条线的交点上。整张图唯一的旋转。
 group at=($( $plot_x + $exact / $axis_max * $plot_w ), $one_y) rotate=45 {
@@ -102,7 +102,7 @@ group at=($( $plot_x + $exact / $axis_max * $plot_w ), $one_y) rotate=45 {
 // ═══ 代数栏：抬头、四行、二分那一块。
 text ($alg_x, $alg_head_y) $copy:alg_head size=$small anchor=w valign=middle color=text_dim;
 let alg_line_y = $( $alg_top - ( $i - 1 ) * $alg_gap ) for $algebra;
-text ($alg_x, $alg_line_y) $algebra size=$text anchor=w valign=middle color=$algebra_ink;
+text ($alg_x, $alg_line_y) $algebra:text size=$text anchor=w valign=middle color=pick( $algebra:lead > 0, text, pick( $algebra:found > 0, accent, text_secondary ) );
 
 // 二分那一块：抬头只在有区间时有，读数本身是等宽的一行（只装 ASCII）。
 text ($alg_x, $bracket_head_y) $bracket_head size=$small anchor=w valign=middle color=text_dim;

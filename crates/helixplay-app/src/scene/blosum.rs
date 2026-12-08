@@ -19,7 +19,6 @@
 //! and their numbers, which column the band sits on, and the two pairs the
 //! sentences keep pointing at.
 
-use bevy::color::Alpha;
 use helixplay_core::blosum::{self, Counts, Example, LETTERS, ROWS, SIDE, Stage, Trace};
 use helixsvg::{Record, Var, Vars, record};
 
@@ -114,17 +113,12 @@ impl Model for Blosum {
         // lit; the ones still to come stay dim so the walk reads left to right.
         let mut block = Vec::with_capacity(ROWS * columns);
         for column in 0..columns {
-            let letter_ink = if column < step.counted {
-                theme::TEXT
-            } else {
-                theme::TEXT_DIM.with_alpha(0.55)
-            };
             for row in 0..ROWS {
                 block.push(record([
                     ("column", Var::Num(column as f64)),
                     ("row", Var::Num(row as f64)),
                     ("letter", Var::Text(example.letter(row, column).to_string())),
-                    ("ink", Var::Word(ink::hex(letter_ink))),
+                    ("counted", scene_figure::flag(column < step.counted)),
                 ]));
             }
         }
@@ -181,25 +175,15 @@ impl Model for Blosum {
                         Some(score) => {
                             record.insert("value".to_owned(), Var::Num(score));
                             record.insert(
-                                "ink".to_owned(),
-                                Var::Word(ink::hex(if (x, y) == (fx, fy) {
-                                    theme::ACCENT
-                                } else {
-                                    theme::TEXT
-                                })),
+                                "focus".to_owned(),
+                                scene_figure::flag((x, y) == (fx, fy)),
                             );
                             scored.push(record);
                         }
                         // A pair nobody counted has no score to print: `-inf`
                         // is a word, not a number (`number()` would say `0`,
                         // which reads as "meets chance").
-                        None => {
-                            record.insert(
-                                "ink".to_owned(),
-                                Var::Word(ink::hex(theme::MISS)),
-                            );
-                            missing.push(record);
-                        }
+                        None => missing.push(record),
                     },
                 }
             }
@@ -267,10 +251,7 @@ impl Model for Blosum {
         // nothing otherwise.
         let cursor: Vec<Record> = match step.stage {
             Stage::Count => {
-                vec![record([
-                    ("column", Var::Num((step.counted - 1) as f64)),
-                    ("fill", Var::Word(ink::hex(theme::ACCENT.with_alpha(0.09)))),
-                ])]
+                vec![record([("column", Var::Num((step.counted - 1) as f64))])]
             }
             _ => Vec::new(),
         };

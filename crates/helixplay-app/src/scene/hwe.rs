@@ -19,14 +19,12 @@ use helixplay_core::hwe::{self, Example, GENOTYPES, HETERO, Stage};
 use helixsvg::{Record, Var, Vars, record};
 
 use crate::copy;
-use crate::ink;
 use crate::layout::{Frame, Template};
 use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
 use crate::scene_script;
 use crate::scene_story::{Model, Story, plan_is_the_page, runs};
-use crate::theme;
 
 /// The table on the left, the row it opens up in the right column.
 const PAGE: Template = Template::TableSidebar;
@@ -146,18 +144,11 @@ impl Model for Hwe {
                     ]));
                 }
                 // A row exactly on the line is not a finding: it keeps the
-                // table's ink, and only a real gap turns warm.
+                // table's ink, and only a real gap turns warm — which is the
+                // figure's reading of the number it prints.
                 gaps.push(record([
                     ("row", Var::Num(index as f64)),
                     ("value", Var::Num(thousandths(population.deficit()))),
-                    (
-                        "ink",
-                        Var::Word(ink::hex(if population.deficit() == 0 {
-                            theme::TEXT
-                        } else {
-                            theme::WARM
-                        })),
-                    ),
                 ]));
             }
             if trace.has_expectation(tick) {
@@ -369,7 +360,7 @@ fn thousandths(value: i32) -> f64 {
 mod tests {
     use super::*;
 
-    use crate::figure_check::{number_of, rows_of, text_of, vars_at, word_of};
+    use crate::figure_check::{number_of, rows_of, text_of, vars_at};
 
     use crate::scene::{Driver, Phase};
 
@@ -417,16 +408,13 @@ mod tests {
         let gaps = rows_of(&first, "gaps");
         assert_eq!(gaps.len(), 1);
         assert_eq!(number_of(&gaps[0], "value"), 0.0);
-        // A row exactly on the line is not a finding, so it keeps the table's
-        // ink; the second row's half is what turns warm.
-        let warm = ink::hex(theme::WARM);
-        assert_ne!(word_of(&gaps[0], "ink"), warm);
-
+        // A row exactly on the line is not a finding: its gap is zero, so the
+        // figure prints it in the table's ink rather than warm.
         let third = rows_of(&vars_at(&state, 4), "gaps");
         assert_eq!(third.len(), 3);
+        assert_eq!(number_of(&third[0], "value"), 0.0);
         assert_eq!(number_of(&third[1], "value"), 0.5);
         assert_eq!(number_of(&third[2], "value"), 0.375);
-        assert_eq!(word_of(&third[1], "ink"), warm);
     }
 
     #[test]

@@ -179,14 +179,6 @@ impl Model for Magic {
             Vec::new()
         };
         vars.insert("braces".to_owned(), Var::Records(braces));
-
-        // The braces are drawn in the accent mixed most of the way into the
-        // background. Mixing is sRGB arithmetic, so it happens here and the
-        // figure takes the result as one colour.
-        vars.insert(
-            "brace_ink".to_owned(),
-            Var::Word(ink::hex(theme::mix(theme::BG, theme::ACCENT, 0.78))),
-        );
     }
 
     /// The card, five rows, each arriving on its own step.

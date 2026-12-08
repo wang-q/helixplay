@@ -624,7 +624,7 @@ let row_y = $top_y - ( $i - 1 ) * $row_gap for $rows;
 
 ```text
 // assets/scenes/fst/figure.hxs
-rect ($bar1_x, $row_y) ($( $bar1_x + max( $bar_w * $loci:p1, 1 ) ), $row_y + 10) fill=$loci:bar1;
+rect ($bar1_x, $row_y) ($( $bar1_x + max( $bar_w * $loci:p1, 1 ) ), $row_y + 10) fill=pick( $loci:kept > 0, accent, gap );
 text ($page_left, $row_y) $loci:name size=15 mono anchor=w color=$loci:name_ink;
 ```
 
@@ -632,7 +632,7 @@ text ($page_left, $row_y) $loci:name size=15 mono anchor=w color=$loci:name_ink;
 let mut row = Record::new();
 row.insert("p1".to_string(), Var::Num(locus.p1()));
 row.insert("name".to_string(), Var::Text(format!("L{row:02}")));
-row.insert("bar1".to_string(), Var::Word(ink::hex(theme::ACCENT)));
+row.insert("kept".to_string(), scene_figure::flag(locus.p > 0.05));
 vars.insert("loci".to_string(), Var::Records(rows));
 ```
 

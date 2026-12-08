@@ -36,6 +36,7 @@ use crate::layout::{Frame, Template};
 use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
+use crate::scene_figure::flag;
 use crate::scene_story::{Model, Story, plan_is_the_page, runs};
 
 /// This screen's copy and figure directory, `assets/scenes/dnds/`.
@@ -232,12 +233,6 @@ impl Model for Dnds {
                 Vec::new()
             })
         };
-        // The arrow between the two codons: the file's glyph, in the run that
-        // only exists while a codon is being read.
-        vars.insert(
-            "card_arrow".to_owned(),
-            card(copy::sentence(DIR, "arrow", lang).to_owned()),
-        );
         // The arrow between the two codons: the file's glyph, in the run that
         // only exists while a codon is being read.
         vars.insert(
@@ -499,12 +494,6 @@ fn path_lines(codon: &dnds::CodonPair, lang: Lang, vars: &mut Vars) -> Vec<Recor
 /// The file says `$cells:ref`, so a field added here is a field every statement
 /// can ask for, and a misspelt one is reported at the `$` rather than printing a
 /// neighbour's value.
-/// A number that is true or false: the language has no boolean, so a flag is
-/// the number 0 or 1 and `pick` compares it.
-fn flag(holds: bool) -> Var {
-    Var::Num(if holds { 1.0 } else { 0.0 })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

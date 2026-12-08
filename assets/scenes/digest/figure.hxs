@@ -53,42 +53,42 @@ line ($origin_x, $line_y) ($( $origin_x + $strand * $scale ), $line_y) stroke=te
 let s_x0 = $( $origin_x + $solid:from * $scale ) for $solid;
 let s_x1 = $( $origin_x + $solid:to * $scale ) for $solid;
 let s_y = $( $bar_y + $solid:row * $bar_step ) for $solid;
-line ($s_x0, $s_y) ($s_x1, $s_y) stroke=$solid:ink width=1;
-line ($s_x0, $( $s_y - $cap_half )) ($s_x0, $( $s_y + $cap_half )) stroke=$solid:ink width=1;
-line ($s_x1, $( $s_y - $cap_half )) ($s_x1, $( $s_y + $cap_half )) stroke=$solid:ink width=1;
+line ($s_x0, $s_y) ($s_x1, $s_y) stroke=accent width=1;
+line ($s_x0, $( $s_y - $cap_half )) ($s_x0, $( $s_y + $cap_half )) stroke=accent width=1;
+line ($s_x1, $( $s_y - $cap_half )) ($s_x1, $( $s_y + $cap_half )) stroke=accent width=1;
 
 // ═══ 括号，虚线那一摞：没付清的那一条，与它后面根本没走到的那些。
 let d_x0 = $( $origin_x + $dashed:from * $scale ) for $dashed;
 let d_x1 = $( $origin_x + $dashed:to * $scale ) for $dashed;
 let d_y = $( $bar_y + $dashed:row * $bar_step ) for $dashed;
-line ($d_x0, $d_y) ($d_x1, $d_y) stroke=$dashed:ink width=1 dash=6,5;
-line ($d_x0, $( $d_y - $cap_half )) ($d_x0, $( $d_y + $cap_half )) stroke=$dashed:ink width=1;
-line ($d_x1, $( $d_y - $cap_half )) ($d_x1, $( $d_y + $cap_half )) stroke=$dashed:ink width=1;
+line ($d_x0, $d_y) ($d_x1, $d_y) stroke=pick( $dashed:kind < 2, miss, gap ) width=1 dash=6,5;
+line ($d_x0, $( $d_y - $cap_half )) ($d_x0, $( $d_y + $cap_half )) stroke=pick( $dashed:kind < 2, miss, gap ) width=1;
+line ($d_x1, $( $d_y - $cap_half )) ($d_x1, $( $d_y + $cap_half )) stroke=pick( $dashed:kind < 2, miss, gap ) width=1;
 
 // ═══ 括号的长度。两张表共用这一条语句：数字不关心它是实线还是虚线。
 let b_left = $( $origin_x + $bars:from * $scale ) for $bars;
 let b_right = $( $origin_x + $bars:to * $scale ) for $bars;
 let b_x = $( min( $b_left, $b_right ) + 5 ) for $bars;
 let b_y = $( $bar_y + $bars:row * $bar_step + 10 ) for $bars;
-text ($b_x, $b_y) $bars:value decimals=0 size=$bar_size mono anchor=w valign=middle color=$bars:ink;
+text ($b_x, $b_y) $bars:value decimals=0 size=$bar_size mono anchor=w valign=middle color=pick( $bars:kind < 1, accent, pick( $bars:kind < 2, miss, gap ) );
 
 // ═══ 位点：轴上一个小脚、一个圈、一个数。圈是描边不是实心——旧屏的
 // `circle_2d` 画的本来就是一圈线。刚放上去的那个用强调色，数跟着它变。
 // 数平时比圈浅一档：圈是"这是一处切点"，数是旁的读数。
 let t_x = $( $origin_x + $ticks:at * $scale ) for $ticks;
-line ($t_x, $line_y) ($t_x, $( $line_y + 14 )) stroke=$ticks:ink width=1;
-circle ($t_x, $line_y) r=4 stroke=$ticks:ink width=1;
-text ($t_x, $label_y) $ticks:value decimals=0 size=$text mono anchor=c valign=middle color=$ticks:label_ink;
+line ($t_x, $line_y) ($t_x, $( $line_y + 14 )) stroke=pick( $ticks:newest > 0, accent, match ) width=1;
+circle ($t_x, $line_y) r=4 stroke=pick( $ticks:newest > 0, accent, match ) width=1;
+text ($t_x, $label_y) $ticks:value decimals=0 size=$text mono anchor=c valign=middle color=pick( $ticks:newest > 0, accent, text_secondary );
 
 // ═══ 候选，当它还没上链：画成断开的短竖，免得读成已经成立的位点。
 let c_x = $( $origin_x + $cand:at * $scale ) for $cand;
-line ($c_x, $line_y) ($c_x, $( $line_y + 7 )) stroke=$cand:ink width=1;
-line ($c_x, $( $line_y + 11 )) ($c_x, $( $line_y + 18 )) stroke=$cand:ink width=1;
+line ($c_x, $line_y) ($c_x, $( $line_y + 7 )) stroke=pick( $cand:pruned > 0, miss, gap ) width=1;
+line ($c_x, $( $line_y + 11 )) ($c_x, $( $line_y + 18 )) stroke=pick( $cand:pruned > 0, miss, gap ) width=1;
 text ($c_x, $label_y) $cand:value decimals=0 size=$text mono anchor=c valign=middle color=warm;
 
 // ═══ 片段这一行：付掉的不画框、只把字压暗，所以整行不会在读者眼皮下移动。
 let k_x = $( $chip_x0 + $chips:index * $slot ) for $chips;
-text ($k_x, $chip_y) $chips:value decimals=0 size=$chip_size mono anchor=c valign=middle color=$chips:ink;
+text ($k_x, $chip_y) $chips:value decimals=0 size=$chip_size mono anchor=c valign=middle color=pick( $chips:lit > 0, accent, pick( $chips:spent > 0, text_dim, text_secondary ) );
 
 let bx0 = $( $chip_x0 + $boxes:index * $slot - $chip_w / 2 ) for $boxes;
 rect ($bx0, $( $chip_y - $chip_h / 2 )) ($( $bx0 + $chip_w ), $( $chip_y + $chip_h / 2 )) stroke=gap width=1;

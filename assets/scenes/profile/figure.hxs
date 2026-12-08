@@ -69,7 +69,7 @@ text ($head_x, $header_y) $heads:num decimals=0 anchor=c valign=middle size=$sma
 // ═══ 块：四行十八列。念过的列亮，还没轮到的列淡下去。
 let cell_x = $( $block_left + $block:column * $col_pitch ) for $block;
 let cell_y = $( $block_top - $block:row * $row_pitch ) for $block;
-text ($cell_x, $cell_y) $block:letter anchor=c valign=middle size=$number_size mono color=$block:ink;
+text ($cell_x, $cell_y) $block:letter anchor=c valign=middle size=$number_size mono color=pick( $block:lit > 0, text_secondary, text_dim@0.55 );
 
 // ═══ 卡片：抬头说这是第几列，下面一行一个残基——字母、票条、票数、价目、
 // 以及落在这个残基上的那条标记。
@@ -79,14 +79,14 @@ let card_y = $( $block_top - $card:row * $card_pitch ) for $card;
 rect ($vote_x, $( $card_y - 6 )) ($( $vote_x + $vote_slot * 4 ), $( $card_y + 6 )) fill=neutral;
 rect ($vote_x, $( $card_y - 6 )) ($( $vote_x + $vote_slot * $card:votes ), $( $card_y + 6 ))
      fill=pick( $card:votes > 0, accent@0.55, none );
-text ($card_x, $card_y) $card:letter anchor=w valign=middle size=$number_size mono color=$card:ink;
+text ($card_x, $card_y) $card:letter anchor=w valign=middle size=$number_size mono color=pick( $card:mark < 1, text, pick( $card:mark < 2, accent, warm ) );
 text ($count_x, $card_y) $card:votes decimals=0 prefix="x" anchor=w valign=middle size=$text_size mono color=text_secondary;
-text ($price_x, $card_y) $card:price format=bits anchor=w valign=middle size=$text_size mono color=$card:price_ink;
+text ($price_x, $card_y) $card:price format=bits anchor=w valign=middle size=$text_size mono color=pick( $card:never > 0, miss, text );
 
 // ═══ 标记：一条 query 停在它取走的那个残基上。两条各占一栏，一条落在这一行。
 let m_x = $( $mark_x + $marks:query * $mark_gap ) for $marks;
 let m_y = $( $block_top - $marks:row * $card_pitch ) for $marks;
-text ($m_x, $m_y) $marks:tag anchor=w valign=middle size=$caption_size color=$marks:ink;
+text ($m_x, $m_y) $marks:tag anchor=w valign=middle size=$caption_size color=pick( $marks:first > 0, accent, warm );
 
 // ═══ 牌子：五个票数与各自的价目，一直挂在卡片下面。
 text ($card_x, $ladder_y) $copy:ladder anchor=w valign=middle size=$caption_size color=text_dim;
@@ -99,11 +99,11 @@ text ($card_x, $q_y) $queries:total format=bits anchor=w valign=middle size=$num
 rect ($bar_x, $( $q_y - 3 )) ($( $bar_x + $bar_len ), $( $q_y + 3 )) fill=neutral;
 rect ($bar_x, $( $q_y - 3 ))
      ($( $bar_x + $bar_len * clamp( $queries:total / $ceiling, 0, 1 ) ), $( $q_y + 3 ))
-     fill=$queries:ink;
+     fill=pick( $queries:first > 0, accent, warm );
 
 let ql_x = $( $block_left + $query_letters:column * $col_pitch ) for $query_letters;
 let ql_y = $( $query_y0 - $query_letters:query * $query_pitch ) for $query_letters;
-text ($ql_x, $ql_y) $query_letters:letter anchor=c valign=middle size=$number_size mono color=$query_letters:ink;
+text ($ql_x, $ql_y) $query_letters:letter anchor=c valign=middle size=$number_size mono color=pick( $query_letters:done < 1, text_dim@0.45, pick( $query_letters:changed > 0, pick( $query_letters:first > 0, accent, warm ), text_secondary ) );
 
 // ═══ 屏底三行：算术那一行、它下面一句、只在报账那一拍出现的末句。
 text ($page_left, $foot_strip) $say:strip anchor=w size=$text_size color=text_secondary;

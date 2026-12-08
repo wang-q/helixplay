@@ -122,6 +122,15 @@ pub fn text(vars: &mut Vars, name: &str, value: &str) {
     vars.insert(name.to_owned(), Var::Text(value.to_owned()));
 }
 
+/// A condition as the number the language compares against zero.
+///
+/// The language has no boolean: `pick( $cells:diff > 0, warm, text )` compares a
+/// number, so what a scene knows as "true" travels as `1`. A scene that decides
+/// *whether* is not deciding *what it looks like* — the ink is the statement's.
+pub fn flag(holds: bool) -> Var {
+    Var::Num(if holds { 1.0 } else { 0.0 })
+}
+
 /// A panel of readings: the copy file names the rows, the bag holds the values.
 ///
 /// A card and a ledger are not drawings — none of their arithmetic is about the

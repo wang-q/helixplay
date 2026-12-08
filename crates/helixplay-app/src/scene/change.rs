@@ -16,6 +16,7 @@ use crate::layout::{Frame, Template};
 use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
+use crate::scene_figure::flag;
 use crate::scene_story::{Model, Story, plan_is_the_page, runs};
 
 /// The amount line and the tray fill the width; the caption rides above them.
@@ -295,11 +296,6 @@ fn counted_or(none: &str, count: Option<u32>) -> Var {
         Some(count) => Var::Num(f64::from(count)),
         None => Var::Text(none.to_owned()),
     }
-}
-
-/// A true/false flag, as the number the language compares against zero.
-fn flag(value: bool) -> Var {
-    Var::Num(if value { 1.0 } else { 0.0 })
 }
 
 #[cfg(test)]

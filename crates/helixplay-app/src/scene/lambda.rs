@@ -36,13 +36,11 @@ use helixplay_core::lambda::{self, CELLS, LETTERS, START, Stage, column_of, row_
 use helixsvg::{Record, Var, Vars, record};
 
 use crate::copy;
-use crate::ink;
 use crate::layout::{Frame, Template};
 use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
 use crate::scene_story::{Model, Pool, Story, plan_is_the_page, runs};
-use crate::theme;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta::of(
@@ -165,37 +163,21 @@ fn fill(story: &Story<Lambda>, tick: usize, lang: Lang, vars: &mut Vars) {
     scene_figure::num(vars, "step", f64::from(example.step()));
     scene_figure::num(vars, "exact", trace.exact().unwrap_or(0.0));
 
-    // One record per cell: where it sits, what it says, and the two inks this
-    // tick gives it. The three tints and the three inks are the run's - the
-    // cell under the cursor, the cells already added, the rest - so they arrive
-    // as eight bits a channel rather than as a palette name (a name cannot carry
-    // the weight the fill needs).
+    // One record per cell: where it sits, what it says, and which of the states
+    // this tick gives it — under the cursor, already added, a match, or none of
+    // those. The three tints and the three inks for those states are the
+    // figure's (`pick` over these flags).
     let cells: Vec<Record> = (0..CELLS)
         .map(|cell| {
-            let now = step.cell == Some(cell);
-            let done = step.scored > cell;
-            let fill = if now {
-                theme::ACCENT.with_alpha(0.30)
-            } else if done {
-                theme::WARM.with_alpha(0.14)
-            } else {
-                theme::GAP.with_alpha(0.16)
-            };
-            let ink = if now {
-                theme::TEXT
-            } else if is_match(cell) {
-                theme::TEXT_SECONDARY
-            } else {
-                theme::TEXT_DIM
-            };
             record([
                 ("col", Var::Num(column_of(cell) as f64)),
                 ("row", Var::Num(row_of(cell) as f64)),
                 // 分数是一个计数之差，不是算出来的小数：点数由 `format=tally`
                 // 说（整数、正号常在），场景只交数。
                 ("score", Var::Num(f64::from(example.score(cell)))),
-                ("fill", Var::Word(ink::hex(fill))),
-                ("ink", Var::Word(ink::hex(ink))),
+                ("now", scene_figure::flag(step.cell == Some(cell))),
+                ("done", scene_figure::flag(step.scored > cell)),
+                ("pair", scene_figure::flag(is_match(cell))),
             ])
         })
         .collect();
@@ -204,14 +186,6 @@ fn fill(story: &Story<Lambda>, tick: usize, lang: Lang, vars: &mut Vars) {
     // The four letters, twice: over the columns and beside the rows.
     let letters = LETTERS.iter().map(|letter| letter.to_string()).collect();
     vars.insert("letters".to_owned(), Var::Texts(letters));
-
-    // The running total, red while it is negative and warm once it is not.
-    let sum_ink = if step.running < 0.0 {
-        theme::ACCENT
-    } else {
-        theme::WARM
-    };
-    vars.insert("sum_ink".to_owned(), Var::Word(ink::hex(sum_ink)));
 
     // The curve: ninety-six segments, each with its two ends in lambda and f.
     // Nothing at all while the first act is still working out the slope.
@@ -252,12 +226,10 @@ fn fill(story: &Story<Lambda>, tick: usize, lang: Lang, vars: &mut Vars) {
         "probe_has".to_owned(),
         Var::Num(if step.probe.is_some() { 1.0 } else { 0.0 }),
     );
-    let probe_ink = if step.probe == Some(0) {
-        theme::TEXT_SECONDARY
-    } else {
-        theme::ACCENT.with_alpha(0.7)
-    };
-    vars.insert("probe_ink".to_owned(), Var::Word(ink::hex(probe_ink)));
+    vars.insert(
+        "probe_first".to_owned(),
+        scene_figure::flag(step.probe == Some(0)),
+    );
 
     // The diamond on the crossing: the hand solution, once the search has one.
     let root = trace.stage(tick) == Stage::Report && trace.exact().is_some();
@@ -274,25 +246,22 @@ fn fill(story: &Story<Lambda>, tick: usize, lang: Lang, vars: &mut Vars) {
     let kind = example.key();
     let shown = trace.stage(tick) == Stage::Report;
     let mut lines = Vec::with_capacity(4);
-    let mut inks = Vec::with_capacity(4);
     for line in 0..4 {
         let text = if line == 0 || shown {
             copy::say(DIR, &format!("algebra.{kind}.{line}"), lang, vars)
         } else {
             String::new()
         };
-        lines.push(text);
-        let ink = if line == 0 {
-            theme::TEXT
-        } else if line == 3 && trace.found(tick) {
-            theme::ACCENT
-        } else {
-            theme::TEXT_SECONDARY
-        };
-        inks.push(ink::hex(ink));
+        // Which of the three inks a line takes is a state, and the ink is the
+        // figure's: the equation is ordinary text, the line that found the root
+        // keeps the accent, the rest sit one shade back.
+        lines.push(record([
+            ("text", Var::Text(text)),
+            ("lead", scene_figure::flag(line == 0)),
+            ("found", scene_figure::flag(line == 3 && trace.found(tick))),
+        ]));
     }
-    vars.insert("algebra".to_owned(), Var::Texts(lines));
-    vars.insert("algebra_ink".to_owned(), Var::Words(inks));
+    vars.insert("algebra".to_owned(), Var::Records(lines));
 
     // The two lines that only some ticks have. A stage's line leaves a slot out
     // when the tick has nothing to put in it, and the figure prints an empty
@@ -339,7 +308,7 @@ fn part(
 mod tests {
     use super::*;
 
-    use crate::figure_check::{first_text, number_of, text_of};
+    use crate::figure_check::{number_of, rows_of, text_of, word_of};
 
     use crate::scene::Driver;
     use crate::scene_phase::Phase;
@@ -371,18 +340,13 @@ mod tests {
     #[test]
     fn the_algebra_arrives_with_the_report() {
         let state = State::at(0);
-        assert!(!first_text(&Lambda::bag(&state, 0, Lang::Zh), "algebra").is_empty());
-        let lines = match Lambda::bag(&state, 20, Lang::Zh).get("algebra") {
-            Some(Var::Texts(lines)) => lines.clone(),
-            other => panic!("no algebra: {other:?}"),
-        };
+        let lines = algebra_lines(&state, 0);
+        assert!(!lines[0].is_empty());
+        let lines = algebra_lines(&state, 20);
         assert_eq!(lines.len(), 4);
         assert_eq!(lines[1], "");
         let last = state.trace.timeline_len() - 1;
-        let lines = match Lambda::bag(&state, last, Lang::Zh).get("algebra") {
-            Some(Var::Texts(lines)) => lines.clone(),
-            other => panic!("no algebra: {other:?}"),
-        };
+        let lines = algebra_lines(&state, last);
         assert!(lines.iter().all(|line| !line.is_empty()), "{lines:?}");
         // The root the walk found is the last line's, to four places.
         let exact = state.trace.exact().expect("the plain table has a root");
@@ -390,12 +354,17 @@ mod tests {
         // A different table writes a different equation, and a different root.
         let shifted = State::at(1);
         let last = shifted.timeline_len() - 1;
-        let theirs = match Lambda::bag(&shifted, last, Lang::Zh).get("algebra") {
-            Some(Var::Texts(lines)) => lines.clone(),
-            other => panic!("no algebra: {other:?}"),
-        };
+        let theirs = algebra_lines(&shifted, last);
         assert_ne!(theirs[0], lines[0], "the equation follows the table");
         assert_ne!(theirs[3], lines[3], "so does the last line");
+    }
+
+    /// The algebra column's four lines, as the figure prints them.
+    fn algebra_lines(state: &State, tick: usize) -> Vec<String> {
+        rows_of(&Lambda::bag(state, tick, Lang::Zh), "algebra")
+            .iter()
+            .map(|row| word_of(row, "text"))
+            .collect()
     }
 
     /// The closing line is the last tick's: every earlier tick leaves the slot

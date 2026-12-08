@@ -59,16 +59,16 @@ text ($interval_x, $interval_y) $intervals size=$small anchor=c valign=middle co
 // ═══ 菱形：每十个配子里的一个交叉，均匀铺在这一段里。十一是转过四十五度之后
 // 的边长，顶点到中心因此是 11 / √2 ≈ 7.78——用四个点闭合折线画，不必套一个转
 // 了角度的作用域。
-line ($( $glyph_left + $bar_span * $marks:at * 0.5 ), $( $chrome_y + 25.78 )) ($( $glyph_left + $bar_span * $marks:at * 0.5 + 7.78 ), $( $chrome_y + 18 )) ($( $glyph_left + $bar_span * $marks:at * 0.5 ), $( $chrome_y + 10.22 )) ($( $glyph_left + $bar_span * $marks:at * 0.5 - 7.78 ), $( $chrome_y + 18 )) close fill=$marks:ink;
+line ($( $glyph_left + $bar_span * $marks:at * 0.5 ), $( $chrome_y + 25.78 )) ($( $glyph_left + $bar_span * $marks:at * 0.5 + 7.78 ), $( $chrome_y + 18 )) ($( $glyph_left + $bar_span * $marks:at * 0.5 ), $( $chrome_y + 10.22 )) ($( $glyph_left + $bar_span * $marks:at * 0.5 - 7.78 ), $( $chrome_y + 18 )) close fill=pick( $marks:subject > 0, warm, warm@0.45 );
 
 // ═══ 四类配子：名字、两段、计数。两段合起来就是上面那条染色体。
-rect ($( $glyph_left + $glyph_width * ( $segments:interval + 0.5 ) - $glyph_width * 0.5 + 3 ), $( $row_top - $segments:class * $row_pitch - 4.5 )) ($( $glyph_left + $glyph_width * ( $segments:interval + 1 ) - 3 ), $( $row_top - $segments:class * $row_pitch + 4.5 )) fill=$segments:ink;
+rect ($( $glyph_left + $glyph_width * ( $segments:interval + 0.5 ) - $glyph_width * 0.5 + 3 ), $( $row_top - $segments:class * $row_pitch - 4.5 )) ($( $glyph_left + $glyph_width * ( $segments:interval + 1 ) - 3 ), $( $row_top - $segments:class * $row_pitch + 4.5 )) fill=pick( $segments:counted < 1, gap@0.18, pick( $segments:lit > 0, warm, gap@0.55 ) );
 
-text ($page_left, $( $row_top - ( $i - 1 ) * $row_pitch )) $classes:name size=$small anchor=w valign=middle color=$classes:name_ink;
-text ($count_x, $( $row_top - ( $i - 1 ) * $row_pitch )) $classes:count size=$text mono anchor=e valign=middle color=$classes:count_ink;
+text ($page_left, $( $row_top - ( $i - 1 ) * $row_pitch )) $classes:name size=$small anchor=w valign=middle color=pick( $classes:cursor > 0, text, pick( $classes:counted > 0, text_secondary, text_dim ) );
+text ($count_x, $( $row_top - ( $i - 1 ) * $row_pitch )) $classes:count size=$text mono anchor=e valign=middle color=pick( $classes:cursor > 0, text, text_secondary );
 
 // ═══ 推导六行：一行一步，还没走到的那一步是零项，整条语句就不在。
-text ($step_x, $( $step_top - ( $i - 1 ) * $step_pitch )) $steps:text size=$text anchor=w color=$steps:ink;
+text ($step_x, $( $step_top - ( $i - 1 ) * $step_pitch )) $steps:text size=$text anchor=w color=pick( $steps:current > 0, text, pick( $steps:haldane > 0, accent, text_secondary ) );
 
 // ═══ 页脚三行：算式、一句注、一句收束。收束只在末拍有字（颜色比另两行亮一档，
 // 那是"这就是答案"的那一档），其余是空串（零宽，左边界还是齐的）。

@@ -18,13 +18,11 @@ use helixplay_core::digest::{self, DigestTrace, StepKind};
 use helixsvg::{Record, Var, Vars, record};
 
 use crate::copy;
-use crate::ink;
 use crate::layout::{Frame, Template};
 use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
 use crate::scene_figure;
 use crate::scene_story::{Model, Story, plan_is_the_page, runs};
-use crate::theme;
 
 /// The strand in the wide slot, the verdicts under it.
 const PAGE: Template = Template::FigureCaption;
@@ -177,15 +175,14 @@ impl Model for Digest {
                 if distance == 0 {
                     continue;
                 }
-                let (colour, is_dashed) = match (step.kind, stop) {
-                    (StepKind::Prune, Some(stop)) if site_index == stop => {
-                        (theme::MISS, true)
-                    }
-                    (StepKind::Prune, Some(stop)) if site_index > stop => {
-                        (theme::GAP, true)
-                    }
-                    (StepKind::Undo, _) => (theme::GAP, true),
-                    _ => (theme::ACCENT, false),
+                // What this bracket is, since the ink is the picture's: paid
+                // (0), the one the prune could not pay (1), or one the prune
+                // never reached (2). The dashed table holds the last two.
+                let kind = match (step.kind, stop) {
+                    (StepKind::Prune, Some(stop)) if site_index == stop => 1.0,
+                    (StepKind::Prune, Some(stop)) if site_index > stop => 2.0,
+                    (StepKind::Undo, _) => 2.0,
+                    _ => 0.0,
                 };
                 let bar = record([
                     ("from", Var::Num(f64::from(at))),
@@ -194,9 +191,9 @@ impl Model for Digest {
                     // (a site at the candidate's own position) takes no rung.
                     ("row", Var::Num(bars.len() as f64)),
                     ("value", Var::Num(f64::from(distance))),
-                    ("ink", Var::Word(ink::hex(colour))),
+                    ("kind", Var::Num(kind)),
                 ]);
-                if is_dashed {
+                if kind > 0.0 {
                     dashed.push(bar.clone());
                 } else {
                     solid.push(bar.clone());
@@ -210,6 +207,7 @@ impl Model for Digest {
 
         // The sites: a foot on the line, a disc, and the number above it. The
         // one this move placed is the accent; the rest are the settled colour.
+        // Which one that is travels as a flag, and the picture picks the ink.
         let mut ticks = Vec::new();
         for site in points {
             let newest = step.map(|step| step.kind) == Some(StepKind::Place)
@@ -220,41 +218,24 @@ impl Model for Digest {
             ticks.push(record([
                 ("at", Var::Num(f64::from(*site))),
                 ("value", Var::Num(f64::from(*site))),
-                (
-                    "ink",
-                    Var::Word(ink::hex(if newest {
-                        theme::ACCENT
-                    } else {
-                        theme::MATCH
-                    })),
-                ),
-                (
-                    "label_ink",
-                    Var::Word(ink::hex(if newest {
-                        theme::ACCENT
-                    } else {
-                        theme::TEXT_SECONDARY
-                    })),
-                ),
+                ("newest", scene_figure::flag(newest)),
             ]));
         }
         vars.insert("ticks".to_owned(), Var::Records(ticks));
 
         // The candidate, while it is not on the strand: dashed, so it never
-        // reads as a site that is already part of the answer.
+        // reads as a site that is already part of the answer. A prune's
+        // candidate is the miss colour; any other move's is the gap's.
         let mut cand = Vec::new();
         if let Some(at) = step
             .and_then(|step| step.at)
             .filter(|at| !points.contains(at))
         {
-            let colour = match step.map(|step| step.kind) {
-                Some(StepKind::Prune) => theme::MISS,
-                _ => theme::GAP,
-            };
+            let pruned = step.map(|step| step.kind) == Some(StepKind::Prune);
             cand.push(record([
                 ("at", Var::Num(f64::from(at))),
                 ("value", Var::Num(f64::from(at))),
-                ("ink", Var::Word(ink::hex(colour))),
+                ("pruned", scene_figure::flag(pruned)),
             ]));
         }
         vars.insert("cand".to_owned(), Var::Records(cand));
@@ -287,17 +268,11 @@ impl Model for Digest {
                 }
                 None => false,
             };
-            let colour = if lit {
-                theme::ACCENT
-            } else if spent[index] {
-                theme::TEXT_DIM
-            } else {
-                theme::TEXT_SECONDARY
-            };
             chips.push(record([
                 ("index", Var::Num(index as f64)),
                 ("value", Var::Num(f64::from(*value))),
-                ("ink", Var::Word(ink::hex(colour))),
+                ("lit", scene_figure::flag(lit)),
+                ("spent", scene_figure::flag(spent[index])),
             ]));
             if !spent[index] {
                 boxes.push(record([("index", Var::Num(index as f64))]));
@@ -335,7 +310,7 @@ fn joined(lang: Lang, stem: &str, values: &[u32], vars: &mut Vars) -> String {
 mod tests {
     use super::*;
 
-    use crate::figure_check::{number_of, rows_of, vars_at, word_of};
+    use crate::figure_check::{number_of, rows_of, vars_at};
 
     use bevy::prelude::Vec2;
     use helixsvg::Item;
@@ -457,7 +432,7 @@ mod tests {
             let vars = vars_at(&state, tick);
             let lit = rows_of(&vars, "chips")
                 .iter()
-                .filter(|row| word_of(row, "ink") == ink::hex(theme::ACCENT))
+                .filter(|row| number_of(row, "lit") > 0.0)
                 .count();
             assert_eq!(lit, step.taken.len(), "tick {tick} lit the wrong count");
             checked += 1;

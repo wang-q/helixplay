@@ -77,7 +77,7 @@ rect ( $( $origin_x + $braces:class * $col - $cell_w / 2 - 3 ),
        $( $origin_y - ( $shifts - 1 ) * $row_step - $cell_h / 2 - 3 ) )
      ( $( $origin_x + $braces:class * $col + $cell_w / 2 + 3 ),
        $( $origin_y + $cell_h / 2 + 3 ) )
-     stroke=$brace_ink width=$brace_w;
+     stroke=mix( bg, accent, 0.78 ) width=$brace_w;
 
 // ═══ 网格下面那一句：说的正是自指那一排为什么单独放着。
 text ( $( $loner_x + 1.5 * $col ), $note_y ) $note anchor=c valign=middle size=$note_size color=text_dim;

@@ -8,8 +8,8 @@
 // `$cursor` 里，右栏没打开时 `$split` 是零项，没说的那行页脚是空串。图里没有
 // "画不画"这个判断。
 //
-// 这一屏没有只在某一拍才知道的颜色，只有"少掉的正不正"——那个由场景按 deficit
-// 交 `$gaps:ink` 上来，是数据，不是版面。
+// 这一屏只有一处看数取色：少掉的那个数正不正（`pick( $gaps:value > 0, warm, text )`）。
+// 颜色跟着画的那一句走，场景只交数。
 
 // ═══ 尺寸：这一屏的形状。改这里就是改这张图。
 let text = 20;
@@ -69,7 +69,7 @@ text ($page_right, $head_line) $copy:col_gap size=$small anchor=e color=text_dim
 text ($page_left, $pop_y) $pops:name size=$text valign=middle color=text;
 text ($cell_x, $cell_y) $cells:value decimals=0 size=$text mono anchor=e valign=middle color=text_secondary;
 text ($want_x, $want_y) $wants:value decimals=0 size=$text mono anchor=e valign=middle color=text_dim;
-text ($page_right, $gap_y) $gaps:value fixed=3 size=$text mono anchor=e valign=middle color=$gaps:ink;
+text ($page_right, $gap_y) $gaps:value fixed=3 size=$text mono anchor=e valign=middle color=pick( $gaps:value > 0, warm, text );
 
 // ═══ 表下那一行：三行同一个频率时说一句，各自不同频时另说一句。
 text ($page_left, $shared_line) $shared size=$small color=text_dim;
