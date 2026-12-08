@@ -22,8 +22,11 @@ use crate::textgfx::{self, Face, Run};
 use crate::theme;
 
 /// Three bands stacked on one axis, three footer lines under them, nothing in
-/// a rail: one picture across the canvas.
-const PAGE: Template = Template::Figure;
+/// a rail: one picture across the canvas, and the page keeps the band under it
+/// (`FigureCaption`). The bands are the picture; the three lines are the page's
+/// footers, and the picture stops at `main`'s bottom edge instead of being
+/// measured down to those baselines by hand (`LESSONS.md` §213).
+const PAGE: Template = Template::FigureCaption;
 
 /// What the gallery and the subtitle call this scene.
 pub static META: Meta = Meta {
@@ -123,7 +126,7 @@ impl Board {
         let usable = (frame.main.max.x - row_left - 20.0).max(120.0);
         let step = usable / (genome as f32 + 0.5);
         let base_left = row_left + step * 0.5;
-        let mark_y = frame.foot.strip + 44.0;
+        let mark_y = frame.main.min.y + 16.0;
         let unit = 14.0;
         // Six units of depth plus the space the tallest bar needs above the
         // ruler: the deepest column of the three-fold run comes within 18 px of
@@ -682,6 +685,12 @@ mod tests {
         // The tallest bar the examples reach must stay clear of the ruler.
         let floor = board.bar_top - 6.0 * board.unit;
         assert!(floor > board.mark_y, "{floor} sits on the ruler");
+        // The picture is `main` and the three lines are the page's footers: the
+        // ruler hangs just over the slot's bottom edge, and the closing line
+        // stands in the band, not in the picture (`LESSONS.md` §213).
+        assert!(board.mark_y > frame.main.min.y, "{}", board.mark_y);
+        assert!(frame.has_foot());
+        assert!((board.closing_y - frame.foot.closing).abs() < 1e-4);
     }
 
     #[test]

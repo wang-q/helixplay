@@ -32,11 +32,6 @@ knob.repeats: {value:0}%
 
 axis_y: 种数（对数）
 
-# 底部那一句：这个数是怎么读出来的。三种读法，与图上的段数一一对应。
-readout.haploid: 扔掉错误堆，总数除以全深峰 · {peak_mb:1} Mb
-readout.repeats: 扣掉错误、按全深峰除；双深那座说明有重复 · {peak_mb:1} Mb
-readout.plain: 扣掉错误、按全深峰除；没有双深峰，也就没有重复 · {peak_mb:1} Mb
-
 # 图下一句：从左到右哪一段是哪一段。段数写在句子里，因为它是这一种图的
 # 结论，不是数的出来的。
 legend.haploid: 两段：错误 · 基因组（全深）——谷在 {valley:0}，左边全扔

@@ -790,6 +790,12 @@ mod tests {
     fn the_three_lines_under_the_readout_sit_on_the_frame_footer() {
         let frame = frame();
         let layout = MatrixLayout::compute(&frame, 5);
+        // No band on this page, on purpose: twenty-three rows of cells need the
+        // whole height, and a band would squeeze the cells to fifteen pixels.
+        // The three rows are therefore the picture's own, laid at the heights
+        // every other screen's band uses so the set reads as one book
+        // (`LESSONS.md` §213).
+        assert!(!frame.has_foot());
         assert!((layout.total_y - frame.foot.strip).abs() < 1e-4);
         assert!((layout.flat_y - frame.foot.note).abs() < 1e-4);
         assert!((layout.caption_y - frame.foot.closing).abs() < 1e-4);

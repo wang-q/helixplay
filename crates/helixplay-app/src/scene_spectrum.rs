@@ -28,7 +28,9 @@ use crate::scene_specimen::Specimen;
 /// The asset directory both screens draw and speak from.
 pub(crate) const DIR: &str = "spectrum";
 
-/// A histogram that fills the canvas, with its closing sentence on the frame.
+/// A histogram that fills the canvas. The picture is the whole screen: no line
+/// sits under it, and what the reader needs to know about reading it is the
+/// narration's sentence (`LESSONS.md` §213).
 pub(crate) const PAGE: Template = Template::Figure;
 
 /// Bar knob: the sequencing depth.
@@ -267,10 +269,6 @@ pub(crate) fn facts<R: Reading>(
 ) {
     let frame = Frame::of(window, PAGE);
     scene_figure::page(&frame, vars);
-    // The closing line sits on the baseline every other screen's last line
-    // sits on, so the whole set reads as one book. This template keeps no
-    // footer band, so that baseline is not one of the page's slots.
-    scene_figure::num(vars, "closing", frame.foot.closing);
 
     bag::<R>(trace, lang, vars);
 
@@ -290,7 +288,6 @@ pub(crate) fn facts<R: Reading>(
 fn bag<R: Reading>(trace: &Spectrum, lang: Lang, vars: &mut Vars) {
     let columns = trace.columns();
     let tallest = trace.bins()[..columns].iter().copied().max().unwrap_or(1);
-    let case = R::plot_case(trace.has_double_depth());
     scene_figure::num(vars, "k", trace.params().k as f64);
     scene_figure::num(vars, "kinds", trace.kinds() as f64);
     scene_figure::num(vars, "instances", trace.instances() as f64);
@@ -299,8 +296,6 @@ fn bag<R: Reading>(trace: &Spectrum, lang: Lang, vars: &mut Vars) {
     scene_figure::num(vars, "mean_mb", trace.genome(Guess::Mean) / 1e6);
     scene_figure::num(vars, "tallest_mb", trace.genome(Guess::Tallest) / 1e6);
     scene_figure::num(vars, "peak_mb", trace.genome(Guess::Peak) / 1e6);
-    let readout = copy::say_case(DIR, "readout", case, lang, vars);
-    scene_figure::text(vars, "readout", &readout);
     scene_figure::num(vars, "columns", columns as f64);
     scene_figure::num(vars, "tallest", tallest as f64);
     scene_figure::num(vars, "ticks", (columns / 10) as f64);

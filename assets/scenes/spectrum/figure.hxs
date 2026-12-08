@@ -1,5 +1,5 @@
 // k-mer 频谱：整张图 —— 轴、每级十的网格、十倍列的编号、竖轴的名字、柱、
-// 两行标记与它们上面的字、底下一句。
+// 两行标记与它们上面的字。底下没有字：这一屏的结论句在旁白里，图独占版心。
 //
 // The file owns the whole picture: it turns the page's slots into a left edge, a
 // base line and a plot height, and every mark and word below is placed from
@@ -15,15 +15,15 @@
 
 // ── 版面：页的槽位化成列与行 ──
 //
-// 左边留出数轴，右边留出最后一个编号，下边留出底部那一句，上边留出两行标记
-// 与右上角统计面板的位置。
+// 左边留出数轴，右边留出最后一个编号，上边留出两行标记与右上角统计面板的
+// 位置，下边只留轴底下那行编号。
 
 let left = $page_left + 116;
 let right = $page_right - 120;
 let width = max( $right - $left, 200 );
-let base = $closing + 62;
-// 底下一句落在页脚闭合那一行的基线上，与每一屏的最后一行齐：这一版（`Figure`）
-// 不留页脚带，所以这个基线不在页的槽位里，由场景交（`$closing`）。
+// 底边是版心的下沿：这一版（`Figure`）不留页脚带，图一直画到底，底下没有
+// 一句字要让它。轴底那行编号占 46：编号在基线下 10，字高不到 30。
+let base = $page_bottom + 46;
 let top = $head - 110;
 let height = max( $top - $base, 160 );
 let column = $width / $columns;
@@ -108,9 +108,6 @@ text ($mark_x3, $label_row) $mark_3:label anchor=c size=12.5 color=$mark_3:ink v
 text ($guess_x1, $guess_row) $guess_1:label anchor=c size=12.5 color=$guess_1:ink valign=middle;
 text ($guess_x2, $guess_row) $guess_2:label anchor=c size=12.5 color=$guess_2:ink valign=middle;
 text ($guess_x3, $guess_row) $guess_3:label anchor=c size=12.5 color=$guess_3:ink valign=middle;
-
-// 底下那一句：这个数怎么从图上读出来。
-text ($left, $closing) $readout size=15 color=accent;
 
 layer 1;
 

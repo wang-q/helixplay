@@ -36,12 +36,6 @@ knob.repeats: {value:0}%
 
 axis_y: distinct k-mers (log)
 
-# One line under the plot: how the number was read off it. Three readings, one
-# per shape the curve can have.
-readout.haploid: error pile dropped, total divided by the full-depth bell · {peak_mb:1} Mb
-readout.repeats: errors cut, divided by the full-depth bell; the double bell means repeats · {peak_mb:1} Mb
-readout.plain: errors cut, divided by the full-depth bell; no double bell, no repeats · {peak_mb:1} Mb
-
 # The line below the plot: which stretch is which, left to right. The count of
 # stretches is in the sentence, because it is that shape's conclusion.
 legend.haploid: two stretches: errors · genome (full) — the trough is at {valley:0}, the left goes

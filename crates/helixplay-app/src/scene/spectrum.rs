@@ -169,9 +169,6 @@ mod tests {
             "legend.haploid",
             "legend.repeats",
             "legend.plain",
-            "readout.haploid",
-            "readout.repeats",
-            "readout.plain",
             "example.reads",
             "example.single-copy",
             "example.bacterium",
@@ -217,9 +214,9 @@ mod tests {
     }
 
     /// The file turns the page's slots into columns and rows, so what it draws
-    /// has to stay on the page: inside the margins, under the heading, and above
-    /// the closing line — which is the frame's own third footer baseline, the
-    /// one every screen's last line sits on.
+    /// has to stay on the page: inside the margins, under the heading, and fill
+    /// `main` — the picture is the whole screen, so the bars reach the bottom
+    /// (no closing line takes a seat there any more, `LESSONS.md` §213).
     fn assert_plot_fits<M: Model>(story: &Story<M>, frame: &Frame) {
         let figure = scene_figure::compile(DIR, &M::vars(story, 0, Lang::Zh));
         let bounds = figure.bounds;
@@ -229,7 +226,6 @@ mod tests {
         assert!(bounds.max.y < frame.head, "{bounds:?}");
 
         let mut lowest = f32::INFINITY;
-        let mut readout = 0;
         for item in &figure.items {
             match item {
                 helixsvg::Item::Line { pts, .. } => {
@@ -238,19 +234,17 @@ mod tests {
                     }
                 }
                 helixsvg::Item::Rect { min, .. } => lowest = lowest.min(min.y),
-                helixsvg::Item::Text { pos, size, .. } if (size - 15.0).abs() < 1e-3 => {
-                    readout += 1;
-                    assert!(
-                        (pos.y - frame.foot.closing).abs() < 0.5,
-                        "the closing line belongs on the footer's baseline"
-                    );
-                }
+                helixsvg::Item::Text { pos, .. } => lowest = lowest.min(pos.y),
                 _ => {}
             }
         }
-        assert_eq!(readout, 1, "one closing line");
-        // The axis, its numbers and the bars all stop well above it.
-        assert!(lowest > frame.foot.closing + 40.0, "{lowest}");
+        // It fills: the axis's numbers sit just over the bottom edge, and no
+        // ring of empty page is left under them.
+        assert!(lowest > frame.main.min.y, "{lowest}");
+        assert!(
+            lowest < frame.main.min.y + 80.0,
+            "{lowest} is not filling main"
+        );
     }
 
     #[test]
