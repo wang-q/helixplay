@@ -163,7 +163,8 @@ shell 不再替它挑（`vars["say"]` 已删，`say_row` 降成私有）。六�
 3. **继续 DSL 能力**：下一个对象是"袋子自建"的屏。`evalue` 已并；同类还有 `wave` 的
    `numbers(state, …)`（那一屏还不是 `Model`，迁它时会一起并掉）。
 
-**接手当天的第一步**：`git status --short` 应为空（`0fccbd7` 是干净的树）→ 三闸全绿
+**接手当天的第一步**：`git status --short` 应为空（这一轮收尾时树的 HEAD 是 `5124857`，代码停在
+`0fccbd7`）→ 三闸全绿
 （`fmt` / `clippy -D warnings` / `cargo test --workspace`，计数以当天为准）→ 全量 290 张
 `--stills` 与 `0fccbd7` 比一次，应当**逐字节全同**。这三样就是"树没坏"的判据；任何一项不成立，
 先修它再谈新活。
