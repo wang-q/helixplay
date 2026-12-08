@@ -35,8 +35,8 @@ let glyph_width = $( ( $glyph_right - $glyph_left ) * 0.5 );
 let bar_span = $( $glyph_right - $glyph_left );
 
 // ═══ 两个抬头：左边这一张图，右边那一摞算式。
-text ($page_left, $head) $head_line size=$( $text * 1.15 ) anchor=w color=text_dim;
-text ($step_x, $head) $step_head size=$small anchor=w color=text_dim;
+text ($page_left, $head) $copy:head size=$( $text * 1.15 ) anchor=w color=text_dim;
+text ($step_x, $head) $copy:step_head size=$small anchor=w color=text_dim;
 
 // ═══ 游标：光标停在哪一类上，那一行就垫一层。先画，字压在它上面。
 let cursor_y = $( $row_top - $cursor_row * $row_pitch );

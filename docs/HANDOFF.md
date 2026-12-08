@@ -100,6 +100,12 @@ shell 不再替它挑（`vars["say"]` 已删，`say_row` 降成私有）。六�
 `size=$( $text * ( $rows:act > 2 ) )`，"报不报账"由 `act` 判、"哪一句"由文案说；22 张非末帧各少
 20 条空 `<text>`，末帧不动。
 
+**静态的列头也归图**（§220，2026-12-08 夜）：`lambda` 的二分标题、`linkage` 的两个列头改成
+`$copy:bracket_head`（字号乘 `$bracket_has`）、`$copy:head` / `$copy:step_head`——场景不再查这两句，
+`lambda` 也不再为"没有那一块"拼空串。`linkage` 旧址那句"标题带空格只能当行"的经验过期了：`copy::table`
+交的是文字，整句带引号进去。**`evalue` 判不搬**：它的袋子由 `numbers()` 自建，不走 `Model::vars`，
+`copy` 那张表绑不进去——要读得先并掉两条建袋路。
+
 **还剩什么**：三十一屏仍走 `Driver` 那一代（`sketch` / `dispersion` / `taxonomy` 都在
 里面）。`spectrum` 与 `microbe` 各是一个 `Model`，共用的算术（三只旋钮、那一袋数）在
 `scene_spectrum.rs` 的一组自由函数里，两屏共用同一张 `figure.hxs` 与同一份文案。环的槽数**不**

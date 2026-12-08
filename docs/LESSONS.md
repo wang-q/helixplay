@@ -1965,3 +1965,19 @@ text ($page_left, $row_y) $loci:name size=15 mono color=$loci:name_ink;
   `the_key_prints_the_words_the_copy_file_keeps`（查页上真印出来的十个词，两种语言都查）；`fdr` 新增
   `the_truth_column_is_printed_only_once_the_report_is_in`——按 `size > 0` 判"印不印"，与写出端
   （`svg.rs` 丢掉零号字）同一条判据，编译后的树里那一条还在。
+
+## §220 静态的列头也由图读；`evalue` 的袋子是自建的，读不到（2026-12-08 夜）
+
+- `lambda` 的二分标题、`linkage` 的两个列头，原来都是场景 `copy::lookup` 查好再 `scene_figure::text`
+  交过去，`lambda` 还要为"这一拍没有那一块"拼一个空串。现在图里 `$copy:bracket_head`（字号乘
+  `$bracket_has`，零号字不写）、`$copy:head` 与 `$copy:step_head`。
+- **`linkage` 旧址那条注释是过期经验**：它说"标题带空格，所以只能当行、不能当 `$copy:` 词"。现在
+  `copy::table` 交的是 `Var::Text`，整句带引号进去，空格不是问题——英文版 11 张静帧都印着
+  `one chromosome, three loci`。遇到"某处不能这么写"的注释，先看它写的时候袋子里装的是什么类型。
+- **判不搬的一处**：`evalue` 的 `axis_x` / `axis_y` / `cut.label` / `observed.line`。这屏的袋子由
+  `numbers()` 建（测试与画布编的是同一个），不走外壳的 `Model::vars`，`copy` 那张表是外壳绑的；
+  图里写 `$copy:axis_x` 直接报"没有给 `copy` 定值"。要让它读，得先把两条建袋路并成一条——那是另一件事，
+  理由写在 `numbers` 的注释里（比图里少写两行字更重要的是别造第二份袋子）。
+- 验收：290 张静帧 273 张逐字节相同；`lambda` 17 张各少 1 条空 `<text>`（有二分块的 12 张不动），
+  `linkage` 中文 11 张逐字节相同、英文 11 张都印出了带空格的标题。三闸全绿
+  （app 676 / core 574 / helixsvg 48 / dsl 68）；字体子集多 1 字（新注释里的字）。

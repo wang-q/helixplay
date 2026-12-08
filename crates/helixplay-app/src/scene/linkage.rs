@@ -226,12 +226,9 @@ fn fill(story: &Story<Linkage>, tick: usize, lang: Lang, vars: &mut Vars) {
         class.map_or_else(String::new, |index| word(DIR, CLASS_KEYS[index], lang));
     scene_figure::text(vars, "class_name", &class_name);
 
-    // The two headings. They have spaces in them, so they are lines rather than
-    // `$copy:` words - the figure splits a word on spaces.
-    for (name, key) in [("head_line", "head"), ("step_head", "step_head")] {
-        let line = word(DIR, key, lang);
-        scene_figure::text(vars, name, &line);
-    }
+    // The two headings are the file's lines and the figure reads them
+    // (`$copy:head`, `$copy:step_head`) — a `$copy:` field is prose, quoted
+    // whole, so a heading with spaces in it is no different from a one-word one.
 
     // The three locus letters and the two interval names.
     vars.insert(

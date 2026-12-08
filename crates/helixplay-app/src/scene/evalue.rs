@@ -265,6 +265,11 @@ fn numbers(tail: &Tail, window: Vec2, lang: Lang, vars: &mut Vars) {
     // The words, as sentences with holes: the figure fills them from this same
     // bag, so the label on the marker and the row on the panel spell the score
     // once. `{cut:sci}` is `0.001`, printed by the sentence's own hole.
+    //
+    // These four stay prose rather than `$copy:` fields: this screen builds its
+    // bag in `numbers` (the tests and the canvas compile the same one), not
+    // through the shell's `Model::vars`, and `copy` is a table the shell binds.
+    // Reading it here would take a second binding, not a different spelling.
     scene_figure::num(vars, "cut", SIGNIFICANT);
     scene_figure::text(vars, "axis_x_name", copy::sentence(DIR, "axis_x", lang));
     scene_figure::text(vars, "axis_y_name", copy::sentence(DIR, "axis_y", lang));

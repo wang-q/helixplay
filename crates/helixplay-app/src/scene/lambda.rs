@@ -261,16 +261,10 @@ fn fill(story: &Story<Lambda>, tick: usize, lang: Lang, vars: &mut Vars) {
     // when the tick has nothing to put in it, and the figure prints an empty
     // string - zero width, so the left edge is still where it was.
     scene_figure::text(vars, "bracket", &part(story, tick, "bracket", lang, vars));
-    // The bisection's heading is a static word, but it belongs to the block, so
-    // it is there when the block is and a blank line when it is not: a text run
-    // has no opacity to fade (nothing behind it to blend with), and an empty
-    // string is zero wide, so the column's left edge does not move either way.
-    let head = if trace.bracket(tick).is_some() {
-        copy::lookup(DIR, "bracket_head", lang).unwrap_or_default()
-    } else {
-        ""
-    };
-    scene_figure::text(vars, "bracket_head", head);
+    // The bisection's heading is a static word (`$copy:bracket_head`), and the
+    // figure prints it only while there is a block to head — `$bracket_has` is
+    // the 0/1 that multiplies its size, so a tick without one gets no run at
+    // all rather than an empty string (a text run has no opacity to fade).
     scene_figure::text(vars, "closing", &part(story, tick, "closing", lang, vars));
 }
 
@@ -315,6 +309,31 @@ mod tests {
         crate::figure_check::audit::<Lambda>();
     }
 
+    /// 二分那一块的标题是文案里的静态词，只在有那一块时印：字号乘 `$bracket_has`，
+    /// 没有那一块就是零号字，写出端不写（`svg.rs`）。场景不再拼空串，也不再查这句。
+    #[test]
+    fn the_bisection_heading_is_on_the_page_only_while_the_block_is() {
+        let state = State::at(0);
+        let head = copy::lookup(DIR, "bracket_head", Lang::Zh)
+            .expect("the heading is a line in the file")
+            .to_owned();
+        let printed = |tick: usize| {
+            let figure =
+                scene_figure::compile(DIR, &Lambda::vars(&state, tick, Lang::Zh));
+            figure.items.iter().any(|item| {
+                matches!(item, helixsvg::Item::Text { text, size, .. }
+                    if text == &head && *size > 0.0)
+            })
+        };
+        for tick in 0..Lambda::timeline_len(&state.trace) {
+            assert_eq!(
+                printed(tick),
+                state.trace.bracket(tick).is_some(),
+                "tick {tick}: the heading follows the block"
+            );
+        }
+    }
+
     #[test]
     fn the_grid_fills_one_cell_at_a_time() {
         let state = State::at(0);
@@ -327,7 +346,6 @@ mod tests {
         assert_eq!(state.trace.step(16).running, -0.5);
         assert_eq!(state.trace.step(17).cell, None);
     }
-
     /// The equation is on screen from the first tick, the three lines under it
     /// wait for the report, and each table shape prints its own — `e^λ` and
     /// `e^2λ` are different sentences, so the words differ too.
