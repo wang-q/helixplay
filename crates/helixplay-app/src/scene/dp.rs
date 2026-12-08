@@ -2,247 +2,301 @@
 //!
 //! Same recurrence as the alignment scene with unit costs, on a table small
 //! enough to read at a glance. This is where the three ideas behind the
-//! recurrence are named: the state, the move, and the order.
+//! recurrence are named: the state, the move, and the order — the first three
+//! cells the fill writes each carry one, and the cell that completes the table
+//! carries the answer.
+//!
+//! The picture is `edit`'s (`assets/scenes/edit/figure.hxs`): one grid, read for
+//! two teaching points. The grid's numbers are [`crate::scene_grid`]'s; what is
+//! here is the panel (the cell under the pen, the distance, how far the fill has
+//! got) and which of the four ideas a tick says.
 
-use bevy::prelude::*;
+use helixplay_core::align::{AlignTrace, PairExample, StepFrom};
 use helixplay_core::dp::{EXAMPLES, trace};
+use helixsvg::Vars;
 
-use crate::cli::Options;
-use crate::loc::{Lang, Phrase};
-use crate::scene::table::{self, Table};
-use crate::scene::{BuildCtx, Driver, Meta, Phase, Scene};
+use crate::copy;
+use crate::layout::{Frame, Template};
+use crate::loc::Lang;
+use crate::scene::edit::DIR as FIGURE;
+use crate::scene::{Category, Meta, Scene, ViewMarker};
+use crate::scene_figure;
+use crate::scene_grid;
+use crate::scene_story::{Model, Pool, Story, plan_is_the_page, runs};
+
+/// This screen's copy directory, `assets/scenes/dp/`.
+const DIR: &str = "dp";
+
+/// A full-width grid with a footer band under it.
+const PAGE: Template = Template::Figure;
 
 /// What the gallery and the subtitle call this scene.
-pub static META: Meta = Meta {
-    scene: Scene::Dp,
-    name: Phrase::new("动态规划", "Dynamic programming"),
-    subtitle: Phrase::new("动态规划 · 逐格递推", "Dynamic programming · cell by cell"),
-    tagline: Phrase::new(
-        "重叠子问题只解一次，每格由三个邻居决定",
-        "Overlapping subproblems solved once, each cell from three neighbours",
-    ),
-    template: crate::layout::Template::Figure,
-    category: crate::scene::Category::Pairwise,
-    aliases: &["dp", "dynamic", "dynamic-programming"],
-    handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
-};
+pub static META: Meta = Meta::of(DIR, Scene::Dp, Category::Pairwise, PAGE);
 
-/// What a cell means.
-const STATE: Phrase = Phrase::new("状态", "state");
-/// Final distance.
-const DISTANCE: Phrase = Phrase::new("距离", "distance");
-/// The state, named. The question comes first: a reader who does not know what
-/// the screen is for will not care what D[i][j] is called.
-const IDEA_STATE: Phrase = Phrase::new(
-    "两条序列改到一样最少几步？状态 D[i][j] 是 A 前 i 个与 B 前 j 个的最小代价",
-    "The fewest edits between two sequences? State D[i][j] is the cost for the first i of A against the first j of B",
-);
-/// The three candidates.
-const IDEA_MOVE: Phrase = Phrase::new(
-    "转移：上、左、对角三选一，取最小",
-    "transition: take the smallest of up, left and diagonal",
-);
-/// Why the table can be filled at all.
-const IDEA_ORDER: Phrase = Phrase::new(
-    "顺序：三个邻居先算好，这一格才有得算",
-    "order: the three neighbours are known before this cell",
-);
-/// Where the answer sits.
-const IDEA_ANSWER: Phrase = Phrase::new(
-    "答案在右下角，路径靠回溯读出来",
-    "the answer sits in the corner; backtracking recovers the path",
-);
+/// What this screen offers and how it says it.
+pub struct Dp;
 
-const HANDOUT_1: Phrase = Phrase::new(
-    "把 ABBA 改成 ACA 最少需几步？5 行 4 列，首行与首列为空串：行为 A 的前 i 个字符，列为 B 的前 j 个字符。",
-    "How many edits turn ABBA into ACA? Five rows and four columns, both starting from the empty string: rows are the first i letters of A, columns the first j of B.",
-);
-const HANDOUT_2: Phrase = Phrase::new(
-    "D[i][j] = min(上 + 1, 左 + 1, 对角 + 0 或 + 1)，分别对应删除、插入、保留或替换。",
-    "D[i][j] = min(above + 1, left + 1, diagonal + 0 or + 1): delete, insert, keep or substitute.",
-);
-const HANDOUT_3: Phrase = Phrase::new(
-    "当前格带描边，并有指向三个候选格的连线。按 → 前进一格：先读旁白给出的三个候选值，判断本格取自哪一格；右下角为总答案，回溯线经过的格即操作序列。",
-    "The current cell is outlined and linked to its three candidates. Press → once: read the three values in the caption and see which one the cell takes. The bottom-right corner holds the answer, and the traceback is the edit script.",
-);
+/// The open specimen and its run.
+pub type State = Story<Dp>;
 
-/// Dynamic-programming state: which example and its table.
-pub struct State {
-    index: usize,
-    table: Table,
-    revision: u64,
-}
+impl Model for Dp {
+    type Trace = AlignTrace;
+    type Example = PairExample;
+    plan_is_the_page!(Frame);
 
-impl State {
-    /// Builds the first example for the command line.
-    pub fn new(_options: &Options) -> Self {
-        Self {
-            index: 0,
-            table: Table::new(trace(&EXAMPLES[0])),
-            revision: 0,
-        }
+    const SCENE: Scene = Scene::Dp;
+    /// `edit`'s drawing: the same grid, read as a recurrence instead of a count.
+    const FIGURE: Option<(&'static str, ViewMarker)> = Some((FIGURE, ViewMarker::Table));
+
+    /// Its own words, though: the stage table, the panel's rows and the ideas
+    /// are `assets/scenes/dp/copy.*.txt`, not the file beside the drawing.
+    const ASSETS: Option<&'static str> = Some(DIR);
+    /// A label is indexed by position, so the list may not change length; the
+    /// two specimens draw different lengths, so it is not pinned to one number.
+    const POOL: Pool = Pool::Same;
+    /// A cell is worth half a second: twelve cells read as a table filling
+    /// rather than a table appearing.
+    const SPEED: f32 = 2.0;
+
+    /// The table screens share one specimen type, so the list is this screen's
+    /// own rather than the type's.
+    fn examples() -> &'static [Self::Example] {
+        EXAMPLES
     }
 
-    /// Current example.
-    fn example(&self) -> &'static helixplay_core::align::PairExample {
-        &EXAMPLES[self.index]
+    /// The line under the title, from this screen's file.
+    ///
+    /// `PairExample` is three screens' specimen, and its own `Specimen` impl
+    /// reads `edit`'s file — the one that moved first. A screen whose words are
+    /// its own reads its own `example.<id>` keys instead.
+    fn name(example: &Self::Example, lang: Lang) -> &'static str {
+        copy::case(DIR, "example", Self::id(example), lang)
     }
 
-    /// Rebuilds the table after the example changed.
-    fn rebuild(&mut self) {
-        self.table.reset(trace(self.example()));
-        self.revision += 1;
-    }
-}
+    runs!(|example| trace(example), |trace| trace.timeline_len());
 
-impl Driver for State {
-    fn scene(&self) -> Scene {
-        Scene::Dp
-    }
-
-    fn speed(&self) -> f32 {
-        // Twelve cells and a traceback: half a second per cell reads as a table
-        // filling rather than a table appearing.
-        2.0
-    }
-
-    fn timeline_len(&self) -> usize {
-        self.table.timeline_len()
-    }
-
-    fn phase(&self, tick: usize) -> Phase {
-        if tick < self.table.trace.fill_steps() {
-            Phase::Fill
-        } else {
-            Phase::Trace
-        }
-    }
-
-    fn stats(&self, tick: usize, lang: Lang) -> Vec<String> {
-        let trace = &self.table.trace;
+    /// Which sentence this tick says.
+    ///
+    /// The first three cells carry the three ideas, the cell that completes the
+    /// table carries the answer, and the rest are the kinds of cell a fill or a
+    /// traceback can be on. The ideas are checked against the cell being a
+    /// border cell: a specimen whose first cells were computed would fall
+    /// through to the plain `fill.*` line rather than misname the recurrence.
+    fn stage(trace: &AlignTrace, tick: usize) -> Option<&'static str> {
         let fill = trace.fill_steps();
-        let (cell, value) = match trace.steps.get(tick) {
-            Some(step) => (
-                format!("D[{}][{}]", step.row, step.col),
-                trace.cost(step.row, step.col),
-            ),
-            None => (
-                format!("D[{}][{}]", trace.rows - 1, trace.cols - 1),
-                trace.best_cost(),
-            ),
-        };
-        [
-            STATE.get(lang).to_owned(),
-            format!("{cell} = {value}"),
-            if tick + 1 >= fill {
-                format!("{} {}", DISTANCE.get(lang), trace.best_cost())
-            } else {
-                format!("{} —", DISTANCE.get(lang))
-            },
-            format!(
-                "{} {}/{}",
-                table::FILLED.get(lang),
-                (tick + 1).min(fill),
-                fill
-            ),
-        ]
-        .to_vec()
-    }
-
-    fn narration(&self, tick: usize, lang: Lang) -> String {
-        let body = table::line(&self.table, tick, lang);
-        let idea = match tick {
-            0 => Some(IDEA_STATE),
-            1 => Some(IDEA_MOVE),
-            2 => Some(IDEA_ORDER),
-            _ if tick + 1 == self.table.trace.fill_steps() => Some(IDEA_ANSWER),
-            _ => None,
-        };
-        match idea {
-            Some(idea) => format!("{}   {body}", idea.get(lang)),
-            None => body,
+        let border = trace
+            .steps
+            .get(tick)
+            .is_none_or(|step| step.candidates.is_none());
+        if tick == 0 && border {
+            return Some("ask.state");
         }
-    }
-
-    fn example_name(&self, lang: Lang) -> String {
-        match lang {
-            Lang::Zh => self.example().zh.to_owned(),
-            Lang::En => self.example().en.to_owned(),
+        if tick == 1 && border {
+            return Some("ask.move");
         }
+        if tick == 2 && border {
+            return Some("ask.order");
+        }
+        if tick + 1 >= trace.timeline_len() {
+            return Some("done");
+        }
+        if tick + 1 == fill && !border {
+            return Some("ask.answer");
+        }
+        if tick < fill {
+            return Some(if border { "fill.border" } else { "fill.cell" });
+        }
+        let from = trace
+            .path
+            .get(tick - fill)
+            .map(|&(row, col)| trace.from_of(row, col));
+        Some(match from {
+            Some(StepFrom::Border) => "back.border",
+            Some(StepFrom::Zero) => "back.zero",
+            _ => "back.walk",
+        })
     }
 
-    fn revision(&self) -> u64 {
-        self.revision
-    }
+    /// The panel's numbers, on top of the grid's.
+    ///
+    /// The panel names the cell the pen is on and, once the table is full, the
+    /// corner that holds the answer — which is the same cell for the rest of the
+    /// replay, so the two rows agree by construction. `cost` is that cell's
+    /// number: the cost being written until the table is full, then the
+    /// distance.
+    fn facts(story: &Story<Self>, tick: usize, lang: Lang, vars: &mut Vars) {
+        let trace = &story.trace;
+        scene_grid::facts(trace, tick, lang, DIR, vars);
 
-    fn example_count(&self) -> usize {
-        EXAMPLES.len()
-    }
-
-    fn example_index(&self) -> usize {
-        self.index
-    }
-
-    fn next_example(&mut self) {
-        self.index = (self.index + 1) % EXAMPLES.len();
-        self.rebuild();
-    }
-
-    fn select_example(&mut self, id: &str) -> bool {
-        let Some(index) = EXAMPLES.iter().position(|entry| entry.id == id) else {
-            return false;
+        let fill = trace.fill_steps();
+        let written = trace.steps.get(tick);
+        let (panel_row, panel_col) = match written {
+            Some(step) => (step.row, step.col),
+            None => (trace.rows - 1, trace.cols - 1),
         };
-        self.index = index;
-        self.rebuild();
-        true
-    }
-
-    fn build(&mut self, ctx: &mut BuildCtx) {
-        self.table.resize(ctx.window);
-        table::render(ctx, &self.table);
-    }
-
-    fn table(&self) -> Option<&Table> {
-        Some(&self.table)
-    }
-
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
+        let cost = match written {
+            Some(step) => trace.cost(step.row, step.col),
+            None => trace.best_cost(),
+        };
+        scene_figure::num(vars, "panel_row", panel_row as f64);
+        scene_figure::num(vars, "panel_col", panel_col as f64);
+        scene_figure::num(vars, "cost", f64::from(cost));
+        scene_figure::num(vars, "filled", (tick + 1).min(fill) as f64);
+        scene_figure::num(vars, "fill_total", fill as f64);
+        scene_grid::word(vars, DIR, lang, "cost_word", "cost");
+        // The four ideas, as sentences a narration template quotes. All four are
+        // carried every tick: which one a tick says is the stage's business, and
+        // a stage that stayed silent would be a hole the template cannot fill.
+        for case in ["state", "move", "order", "answer"] {
+            scene_figure::text(
+                vars,
+                &format!("idea_{case}"),
+                copy::case(DIR, "idea", case, lang),
+            );
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cli::Options;
-    use crate::scene::Demo;
 
+    use crate::cli::Options;
+    use crate::figure_check::number_of;
+    use crate::scene::{Driver, Phase};
+
+    /// The shell's claims: every tick lands in a stage the file has a line for,
+    /// and the drawing compiles.
     #[test]
-    fn the_panel_counts_the_filled_cells() {
-        let demo = Demo::new(&Options {
-            scene: Some("dp".to_owned()),
-            ..Default::default()
-        });
-        let first = demo.stats(0, Lang::En);
-        assert_eq!(first[0], "state");
-        assert!(first[3].starts_with("filled 1/"), "{}", first[3]);
-        let last = demo.stats(demo.timeline_len() - 1, Lang::En);
-        assert!(last[2].starts_with("distance "), "{}", last[2]);
+    fn the_shell_holds() {
+        crate::figure_check::audit::<Dp>();
     }
 
+    fn state() -> State {
+        State::new(&Options::default())
+    }
+
+    /// Four rows: the state, the cell under the pen, the distance and the
+    /// counter. The distance is a dash until the table is full, and the counter
+    /// stops at the number of cells.
     #[test]
-    fn the_first_steps_name_the_state_and_walk_the_table() {
-        let demo = Demo::new(&Options {
-            scene: Some("dp".to_owned()),
-            ..Default::default()
-        });
-        let first = demo.narration(0, Lang::Zh);
-        assert!(first.contains("状态"), "{first}");
-        // Step 4 is the left border of row 1, step 5 the first interior cell.
-        let middle = demo.narration(5, Lang::Zh);
-        assert!(middle.contains("D[1][1]"), "{middle}");
-        assert!(middle.contains("→"), "{middle}");
-        let last = demo.narration(demo.timeline_len() - 1, Lang::Zh);
-        assert!(last.contains("最优编辑序列"), "{last}");
+    fn the_panel_counts_the_filled_cells() {
+        let state = state();
+        let fill = state.trace.fill_steps();
+        let first = Dp::vars(&state, 0, Lang::Zh);
+        assert_eq!(number_of(&first, "filled"), 1.0);
+        assert_eq!(number_of(&first, "fill_total"), fill as f64);
+        // The first cell is the corner: row 0, column 0, and its own cost.
+        assert_eq!(number_of(&first, "panel_row"), 0.0);
+        assert_eq!(number_of(&first, "panel_col"), 0.0);
+        assert_eq!(number_of(&first, "cost"), 0.0);
+        let rows = state.stats(0, Lang::Zh);
+        assert_eq!(rows.len(), 4);
+        assert!(!rows[2].contains(char::is_numeric), "{rows:?}");
+
+        // The last tick is the corner again, now holding the answer.
+        let last = state.timeline_len() - 1;
+        let vars = Dp::vars(&state, last, Lang::Zh);
+        assert_eq!(number_of(&vars, "cost"), state.trace.best_cost() as f64);
+        assert_eq!(number_of(&vars, "panel_row"), (state.trace.rows - 1) as f64);
+        assert_eq!(number_of(&vars, "panel_col"), (state.trace.cols - 1) as f64);
+        assert_eq!(number_of(&vars, "filled"), fill as f64);
+    }
+
+    /// The four ideas land on the first three cells and on the last one filled,
+    /// and nowhere else: a screen that said them twice would be teaching by
+    /// repetition.
+    #[test]
+    fn the_ideas_are_said_on_the_first_three_cells_and_the_last() {
+        let state = state();
+        let fill = state.trace.fill_steps();
+        let stages: Vec<&str> = (0..=fill)
+            .map(|tick| Dp::stage(&state.trace, tick).unwrap())
+            .collect();
+        assert_eq!(&stages[..3], &["ask.state", "ask.move", "ask.order"]);
+        assert_eq!(stages[fill - 1], "ask.answer");
+        assert!(
+            stages[3..fill - 1]
+                .iter()
+                .all(|stage| matches!(*stage, "fill.border" | "fill.cell")),
+            "{stages:?}"
+        );
+        // The tick after the fill is the first traceback cell, and the last tick
+        // closes the walk.
+        assert!(stages[fill].starts_with("back."), "{stages:?}");
+        assert_eq!(
+            Dp::stage(&state.trace, state.timeline_len() - 1),
+            Some("done")
+        );
+    }
+
+    /// Every sentence this screen says is in its file, in both languages: a key
+    /// the build cannot check is a panic the first time the screen prints.
+    #[test]
+    fn every_string_this_scene_asks_for_is_in_its_files() {
+        let words = ["up", "left", "diag", "back", "border", "restart", "cost"];
+        let reasons = ["same", "sub", "del", "ins", "restart", "border"];
+        for lang in [Lang::Zh, Lang::En] {
+            for key in words {
+                assert!(
+                    !copy::case(DIR, "word", key, lang).trim().is_empty(),
+                    "word.{key} in {lang:?}"
+                );
+            }
+            for key in reasons {
+                assert!(
+                    !copy::case(DIR, "reason", key, lang).trim().is_empty(),
+                    "reason.{key} in {lang:?}"
+                );
+            }
+        }
+        assert_eq!(META.scene.handout().len(), 3);
+    }
+
+    /// The line names the cell by its two indices and the number under it. The
+    /// second border cell of the lecture table costs 2.
+    #[test]
+    fn the_narration_reads_the_cell_as_a_cost() {
+        let state = state();
+        let line = state.narration(2, Lang::Zh);
+        let vars = Dp::vars(&state, 2, Lang::Zh);
+        assert_eq!(number_of(&vars, "row"), 0.0);
+        assert_eq!(number_of(&vars, "col"), 2.0);
+        assert!(line.contains("D[0][2]"), "{line}");
+        let cost = number_of(&vars, "value");
+        assert_eq!(cost, 2.0);
+        assert!(line.contains(&format!("{cost:.0}")), "{line}");
+        // The third tick names the third idea, so its line carries it.
+        let third = Dp::vars(&state, 2, Lang::Zh);
+        let idea = copy::case(DIR, "idea", "order", Lang::Zh);
+        assert!(!idea.is_empty());
+        assert_eq!(
+            third.get("idea_order"),
+            Some(&helixsvg::Var::Text(idea.to_owned()))
+        );
+    }
+
+    /// The picture says the same thing as the numbers: one rectangle per cell,
+    /// and the grid is `rows × cols`.
+    #[test]
+    fn the_grid_has_a_cell_per_position() {
+        let state = state();
+        let still = Dp::still(&state, 0, Lang::Zh);
+        let rects = still
+            .items
+            .iter()
+            .filter(|item| matches!(item, helixsvg::Item::Rect { .. }))
+            .count();
+        // Every cell of the grid, plus the cursor frame on the cell being
+        // written — tick 0 is already on one.
+        assert_eq!(rects, state.trace.rows * state.trace.cols + 1);
+    }
+
+    /// The two phases split the timeline where the fill ends.
+    #[test]
+    fn the_phases_are_filling_then_tracing() {
+        let state = state();
+        assert_eq!(state.phase(0), Phase::Fill);
+        assert_eq!(state.phase(state.timeline_len() - 1), Phase::Trace);
     }
 }

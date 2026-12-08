@@ -1,0 +1,95 @@
+# 动态规划 —— 场景文案（中文）
+#
+# 一行一个键：`键: 文本`；`#` 开头是注释，空行忽略。`handout.N` 是讲义的段落，
+# 按编号顺序显示。键必须与 copy.en.txt 一一对应（`cargo test` 会比对）。
+# 改完文案跑一次 `py -3 tools/make_font_subset.py`：内嵌字体是从这里取字的。
+#
+# 这一屏的每一句都在这张表里。图的形状与 `edit` 是同一张（`assets/scenes/edit/
+# figure.hxs`，一张网格两种读法），这里只有这一屏自己的话：三个概念、答案那一拍，
+# 以及面板上的状态与距离。
+#
+# `say.<阶段>` 说哪一拍说哪句——`nar=` 是页脚那行旁白，`stat=` 是面板的四行。
+# 前三个填表格（角落、A 首列…）各带一句概念，这是这一屏的教法；它们落在一张
+# 表格上（`{border}` 那句），所以模板里各写一遍那句话的头尾。
+
+name: 动态规划
+subtitle: 动态规划 · 逐格递推
+tagline: 重叠子问题只解一次，每格由三个邻居决定
+
+# 图里的一个记号：一列对上时格下的那道竖线。
+bar: |
+
+# 一句话怎么称呼一个格子：`D` 是"距离"的首字母，方括号里是行与列。
+cell: D[{row:0}][{col:0}]
+
+# 四个概念：状态、转移、顺序、答案。前三个落在填表的前三格上，第四个落在填完
+# 的那一格上——那是这一屏要说的事，不是旁白里可有可无的一句。
+idea.state: 两条序列改到一样最少几步？状态 D[i][j] 是 A 前 i 个与 B 前 j 个的最小代价
+idea.move: 转移：上、左、对角三选一，取最小
+idea.order: 顺序：三个邻居先算好，这一格才有得算
+idea.answer: 答案在右下角，路径靠回溯读出来
+
+say.ask.state: nar=nar.ask.state | stat=stat.fill
+say.ask.move: nar=nar.ask.move | stat=stat.fill
+say.ask.order: nar=nar.ask.order | stat=stat.fill
+say.ask.answer: nar=nar.ask.answer | stat=stat.answer
+say.fill.border: nar=nar.fill.border | stat=stat.fill
+say.fill.cell: nar=nar.fill.cell | stat=stat.fill
+say.back.border: nar=nar.back.border | stat=stat.trace
+say.back.zero: nar=nar.back.zero | stat=stat.trace
+say.back.walk: nar=nar.back.walk | stat=stat.trace
+say.done: nar=nar.done | stat=stat.trace
+
+stage.phase: ask.state=fill | ask.move=fill | ask.order=fill | ask.answer=fill | fill.border=fill | fill.cell=fill | back.border=trace | back.zero=trace | back.walk=trace | done=trace
+
+# 概念那一拍：先说完概念，再接这一格自己的话（与下面两条同一个句形）。
+nar.ask.state: {idea_state}   {cell}  {border} {cost_word} {value:0}
+nar.ask.move: {idea_move}   {cell}  {border} {cost_word} {value:0}
+nar.ask.order: {idea_order}   {cell}  {border} {cost_word} {value:0}
+nar.ask.answer: {idea_answer}   {cell}  {up} {u:0} · {left} {l:0} · {diag} {d:0}  →  {direction} {value:0}（{reason}）
+
+# 填表的一格：边界上的格子只有代价，里面的格子把三个候选都报出来。
+nar.fill.border: {cell}  {border} {cost_word} {value:0}
+nar.fill.cell: {cell}  {up} {u:0} · {left} {l:0} · {diag} {d:0}  →  {direction} {value:0}（{reason}）
+
+# 回溯的一格：走到边界、重开一格，或者从哪个邻居来。
+nar.back.border: {back} {cell}  {border} {cost_word} {value:0}
+nar.back.zero: {back} {cell}  {restart}
+nar.back.walk: {back} {cell}  ← {direction}（{reason}）
+nar.done: 回到起点：这条路径就是最优编辑序列
+
+# 句子里那几个词。它们是句子的一部分（模板用 `{up}` 这样引用），所以也在文件里。
+word.up: 上
+word.left: 左
+word.diag: 对角
+word.back: 回溯
+word.border: 边界：一路空位
+word.restart: 重启
+word.cost: 代价
+
+reason.same: 相同
+reason.sub: 替换
+reason.del: 删除
+reason.ins: 插入
+reason.restart: 重启
+reason.border: 边界：一路空位
+
+# 面板四行：这一格是谁、它的数、答案（填完才有），以及填到第几格。
+# `stat.cell` 与 `stat.distance` 印的是同一个数——填表时是格子里那个，填完就是
+# 距离；所以它只有一个名字 `cost`。
+stat.state: 状态
+stat.cell: D[{panel_row:0}][{panel_col:0}] = {cost:0}
+stat.distance.none: 距离 —
+stat.distance.some: 距离 {cost:0}
+stat.filled: 已填 {filled:0}/{fill_total:0}
+stat.answer: stat.state | stat.cell | stat.distance.some | stat.filled
+stat.fill: stat.state | stat.cell | stat.distance.none | stat.filled
+stat.trace: stat.state | stat.cell | stat.distance.some | stat.filled
+
+# 标本的名字（标题下面那一行），按 `--example` 的 id 取。
+example.dp-lecture: ABBA → ACA（讲义例子）
+example.dp-tiny: AC → GC（三格宽）
+
+handout.1: 把 ABBA 改成 ACA 最少需几步？5 行 4 列，首行与首列为空串：行为 A 的前 i 个字符，列为 B 的前 j 个字符。
+handout.2: D[i][j] = min(上 + 1, 左 + 1, 对角 + 0 或 + 1)，分别对应删除、插入、保留或替换。
+handout.3: 当前格带描边，并有指向三个候选格的连线。按 → 前进一格：先读旁白给出的三个候选值，判断本格取自哪一格；右下角为总答案，回溯线经过的格即操作序列。

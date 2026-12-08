@@ -84,8 +84,6 @@ pub const MISMATCHES: Phrase = Phrase::new("错配", "mismatches");
 pub const GAPS: Phrase = Phrase::new("空位", "gaps");
 /// Number of alignment columns.
 pub const COLUMNS: Phrase = Phrase::new("列数", "columns");
-/// How much of the table is filled.
-pub const FILLED: Phrase = Phrase::new("已填", "filled");
 /// Candidate from above.
 const UP: Phrase = Phrase::new("上", "up");
 /// Candidate from the left.

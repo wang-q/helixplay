@@ -1,0 +1,105 @@
+# Dynamic programming -- scene copy (English)
+#
+# One key per line: `key: text`; `#` starts a comment and blank lines are
+# ignored. `handout.N` are the handout's paragraphs, shown in numeric order.
+# The keys must match copy.zh.txt one for one (a test compares them).
+# After editing, run `py -3 tools/make_font_subset.py`: the embedded font is
+# cut down to the characters used here.
+#
+# Every sentence this screen says is in this table. The drawing is the same one
+# `edit` reads (`assets/scenes/edit/figure.hxs`: one grid, two ways to read it),
+# so what is here is this screen's own words: the three ideas, the tick that
+# names the answer, and the panel's state and distance.
+#
+# `say.<stage>` says which line a tick says -- `nar=` is the commentary under
+# the drawing, `stat=` the panel's four rows. The first three fill cells (the
+# corner, then A's first column...) each carry one idea, which is this screen's
+# whole teaching point; they land on a table cell (the `{border}` sentence), so
+# those templates spell that sentence out again.
+
+name: Dynamic programming
+subtitle: Dynamic programming · cell by cell
+tagline: Overlapping subproblems solved once, each cell from three neighbours
+
+# The one mark the figure names: the rule under a column that matched.
+bar: |
+
+# How a sentence names a cell: `D` for distance, the row and the column bracketed.
+cell: D[{row:0}][{col:0}]
+
+# The four ideas: state, move, order, answer. The first three fall on the first
+# three cells the fill writes, the fourth on the last one.
+idea.state: The fewest edits between two sequences? State D[i][j] is the cost for the first i of A against the first j of B
+idea.move: transition: take the smallest of up, left and diagonal
+idea.order: order: the three neighbours are known before this cell
+idea.answer: the answer sits in the corner; backtracking recovers the path
+
+say.ask.state: nar=nar.ask.state | stat=stat.fill
+say.ask.move: nar=nar.ask.move | stat=stat.fill
+say.ask.order: nar=nar.ask.order | stat=stat.fill
+say.ask.answer: nar=nar.ask.answer | stat=stat.answer
+say.fill.border: nar=nar.fill.border | stat=stat.fill
+say.fill.cell: nar=nar.fill.cell | stat=stat.fill
+say.back.border: nar=nar.back.border | stat=stat.trace
+say.back.zero: nar=nar.back.zero | stat=stat.trace
+say.back.walk: nar=nar.back.walk | stat=stat.trace
+say.done: nar=nar.done | stat=stat.trace
+
+stage.phase: ask.state=fill | ask.move=fill | ask.order=fill | ask.answer=fill | fill.border=fill | fill.cell=fill | back.border=trace | back.zero=trace | back.walk=trace | done=trace
+
+# The idea tick: the sentence first, then this cell's own line (the same shape as
+# the two below).
+nar.ask.state: {idea_state}   {cell}  {border} {cost_word} {value:0}
+nar.ask.move: {idea_move}   {cell}  {border} {cost_word} {value:0}
+nar.ask.order: {idea_order}   {cell}  {border} {cost_word} {value:0}
+nar.ask.answer: {idea_answer}   {cell}  {up} {u:0} · {left} {l:0} · {diag} {d:0}  →  {direction} {value:0}（{reason}）
+
+# A cell the fill is writing: a border cell has just its cost, an inside cell
+# reports all three candidates.
+nar.fill.border: {cell}  {border} {cost_word} {value:0}
+nar.fill.cell: {cell}  {up} {u:0} · {left} {l:0} · {diag} {d:0}  →  {direction} {value:0}（{reason}）
+
+# A cell the traceback is walking: a border, a restart, or a move from a
+# neighbour.
+nar.back.border: {back} {cell}  {border} {cost_word} {value:0}
+nar.back.zero: {back} {cell}  {restart}
+nar.back.walk: {back} {cell}  ← {direction}（{reason}）
+nar.done: back at the origin: this path is the best edit script
+
+# The words a sentence quotes. They are part of the sentence (the templates
+# name them as `{up}`), so they live in the file too.
+word.up: up
+word.left: left
+word.diag: diag
+word.back: backtrack
+word.border: border: gaps all the way
+word.restart: restart
+word.cost: cost
+
+reason.same: same
+reason.sub: replace
+reason.del: delete
+reason.ins: insert
+reason.restart: restart
+reason.border: border: gaps all the way
+
+# The panel's four rows: which cell this is, its number, the answer (once the
+# table is full), and how far the fill has got. `stat.cell` and
+# `stat.distance` print the same number -- the cell being written, then the
+# distance -- so it has one name, `cost`.
+stat.state: state
+stat.cell: D[{panel_row:0}][{panel_col:0}] = {cost:0}
+stat.distance.none: distance —
+stat.distance.some: distance {cost:0}
+stat.filled: filled {filled:0}/{fill_total:0}
+stat.answer: stat.state | stat.cell | stat.distance.some | stat.filled
+stat.fill: stat.state | stat.cell | stat.distance.none | stat.filled
+stat.trace: stat.state | stat.cell | stat.distance.some | stat.filled
+
+# The specimens' names under the title, keyed by their `--example` ids.
+example.dp-lecture: ABBA to ACA (lecture)
+example.dp-tiny: AC to GC (three cells wide)
+
+handout.1: How many edits turn ABBA into ACA? Five rows and four columns, both starting from the empty string: rows are the first i letters of A, columns the first j of B.
+handout.2: D[i][j] = min(above + 1, left + 1, diagonal + 0 or + 1): delete, insert, keep or substitute.
+handout.3: The current cell is outlined and linked to its three candidates. Press → once: read the three values in the caption and see which one the cell takes. The bottom-right corner holds the answer, and the traceback is the edit script.

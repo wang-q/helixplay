@@ -13,6 +13,7 @@ blosum: log-odds | logodds | blosum62 | scoring
 change: coins | coin-change
 codon: genetic-code | code
 digest: partial | mapping | restriction
+dp: dynamic | dynamic-programming
 dnds: dn-ds | kaks | ka-ks | omega | selection | nei
 edit: edit-distance | levenshtein
 evalue: e-value | significance | blast | karlin
