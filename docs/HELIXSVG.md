@@ -1188,8 +1188,7 @@ hxs figures/tree.hxs -s > tree.svg    # 写到标准输出，只配一个输入
    `tree` 语句上（`figures/tree.hxs` 就是例子）。`phylogram` 与 `cladogram` 两种 `mode`
    共用一个布局。还欠：tidy-tree（不规则的叶距）、chronogram（时间轴等距刻度）——两者都等
    真有图要画再做。**`nj` / `tree` 两屏不改由它算**，这是想过之后放弃的（`nj` 中途是一片森林，
-   `tree` 屏的节点 `x` 是后代叶的均值）：`tree.rs` 服务写死的图，不是动画屏，判据在
-   `HANDOFF.md` §1.0，别当欠账。
+   `tree` 屏的节点 `x` 是后代叶的均值）：`tree.rs` 服务写死的图，不是动画屏，别当欠账。
 5. **SVG 读入端**：等真有"外来 SVG"要吃的场合再做，在那之前只写不读。
 
 代码位置：`crates/helixsvg/src/{parse,compile,ir,math,newick,tree,svg}.rs`，命令行在
