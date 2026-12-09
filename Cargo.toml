@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/helixsvg", "crates/helixplay-core", "crates/helixplay-app"]
+members = ["crates/helixplay-core", "crates/helixplay-app"]
 resolver = "3"
 
 [workspace.package]
@@ -24,7 +24,6 @@ bevy = { version = "0.20.1", default-features = false, features = [
 ] }
 clap = { version = "4.6", features = ["derive"] }
 helixplay-core = { path = "crates/helixplay-core" }
-helixsvg = { path = "crates/helixsvg" }
 
 [profile.dev]
 opt-level = 1

@@ -33,17 +33,18 @@
 
 ## 项目结构
 
-三个 crate，边界是硬的：
+两个 crate 加一个独立仓，边界是硬的：
 
 - `crates/helixplay-core`：**纯算法，不依赖 Bevy**。序列、打分、比对、距离、聚类、内置样例。
   能在这个 crate 里测的东西不要放到 UI 里测。离线轨迹工具是这一包的 `examples/trace.rs`，
   它只用 `clap` 这条 dev-dependency，`[dependencies]` 仍然是空的。
-- `crates/helixsvg`：**图形语言，不依赖 Bevy，也不依赖本仓库**。DSL 解析、IR、SVG 写出端、
-  `math` 那一条到排版引擎的桥（`ratex`），外加命令行 `hxs`（`.hxs` → `.svg` / `.html`）。
-  规格是 `docs/HELIXSVG.md`，改语法先改它。名字里没有 `helixplay` 是故意的：这套东西是通用的，
+- `helixsvg`（独立 git 仓，检出在本仓旁边 `../helixsvg`）：**图形语言，不依赖 Bevy，也不依赖
+  本仓**。DSL 解析、IR、SVG 写出端、`math` 那一条到排版引擎的桥（`ratex`），外加命令行 `hxs`
+  （`.hxs` → `.svg` / `.html`）。规格在它自己仓的 `docs/HELIXSVG.md`，改语法先改它；本仓
+  `docs/HELIXSVG.md` 只是一页跳转说明。名字里没有 `helixplay` 是故意的：这套东西是通用的，
   本项目的 51 屏只是第一个用户，别往里加"场景""crate 内约定"这类只对这里有意义的规则。
-  依赖只有排版引擎与 `clap`（后者只在 `cli` 特性下、只给 `hxs` 用）。
-  改语法或改 `svg.rs` 之后先跑 `cargo test -p helixsvg`：`tests/golden/` 里是逐字节基准
+  依赖只有排版引擎、`ttf-parser` 与 `clap`（后者只在 `cli` 特性下、只给 `hxs` 用）。
+  改语法或改 `svg.rs` 之后在那一仓先跑 `cargo test`：`tests/golden/` 里是逐字节基准
   （一张管布局 `tree.hxs`、一张管写出端 `primer.hxs`），变了会指到第一个不同的行。确认是有意
   的改动才用 `hxs` 重出那一份，别手改；新样例没配基准会被集合相等那条测试拦下。
 - `crates/helixplay-app`：Bevy 2D 视图、HUD、输入、时间段回放、截图。只做"怎么显示"。
@@ -414,13 +415,11 @@
   （`size=$( $size * $flag )`，`size=0` 不写）。**按行复制的表还能在方括号里取字段**
   （`$lines[$key:name]`）：每一份读它自己那一行，所以"Yes/No、名字、字母"这类一表一项的字
   不必再由场景查好交过来（`LESSONS.md` §219）。
-- 字体内嵌 Noto Sans SC 子集，由 `python tools/make_font_subset.py` 从**源码 + `.hxs` +
-  `assets/scenes/**/*.{txt,hxs}`** 的字符集生成，写出两份：app 画字用的
-  `assets/fonts/NotoSansSC-subset.ttf` 与 crate 内置的 ASCII 面
-  `crates/helixsvg/assets/fonts/NotoSansSC-ascii.ttf`。**度量没有旁表**：`helixsvg::Font`
-  运行时读字体字节（`head`/`hhea`/`hmtx`），量的就是画的。
-  **改了文案或图里的字（新增汉字/符号）后要重新生成**，否则缺字；app 的子集缺字时生成器
-  非零退出。
+- 字体内嵌 Noto Sans SC 子集，由 `python tools/make_font_subset.py` 从**本仓源码 +
+  `assets/scenes/**/*.{txt,hxs}`** 的字符集生成 `assets/fonts/NotoSansSC-subset.ttf`。
+  图语言自己内置的 ASCII 面在 `helixsvg` 仓里由它自己的 `tools/make_font_subset.py` 生成。
+  **度量没有旁表**：`helixsvg::Font` 运行时读字体字节（`head`/`hhea`/`hmtx`），量的就是画的。
+  **改了文案或图里的字（新增汉字/符号）后要重新生成**，否则缺字；子集缺字时生成器非零退出。
 - 两套字体，按内容分：纯 ASCII 的残基、分数、距离走 `UiFont::mono`（Bevy 自带 Fira Mono
   子集，靠 `bevy/default_font` 特性注册在 `Handle::default()`，没有自带字体文件）；中文与
   混排文案走 `UiFont::text`。**mono 没有汉字**，给中文用它等于画空。等宽的意义只在"一个字
@@ -472,7 +471,7 @@ cargo run -p helixplay-core --example trace -- align --example dna-global --step
 cargo run -p helixplay-core --example trace -- tree --example apes           # 距离矩阵 + 合并顺序
 cargo run -p helixplay-core --example trace -- change --example change-greedy   # min + 贪心对照
 cargo run -p helixplay-core --example trace -- tour --example tour-lecture --steps
-python tools/make_font_subset.py                             # 重新生成两份字体子集（app 与 crate 内置）
+python tools/make_font_subset.py                             # 重新生成本仓的字体子集（app 画字用）
 powershell -ExecutionPolicy Bypass -File tools/build_wasm.ps1 -Release   # 网页包（需 trunk）
 trunk serve                                                  # 网页版热重载
 ```

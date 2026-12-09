@@ -16,7 +16,8 @@ path = "src/main.rs"
 bevy.workspace = true
 clap.workspace = true
 helixplay-core.workspace = true
-helixsvg.workspace = true
+# A separate repository next door: the figure language, its CLI and its tests.
+helixsvg = { path = "../../../helixsvg" }
 
 [dev-dependencies]
 # Parses and validates the WGSL sources in `cargo test`; it is the same front end

@@ -809,10 +809,9 @@ cargo test --workspace        # 算法 + 布局 + 文案 + 着色器校验，全
 cargo run -p helixplay-app -- --screenshot shots/a.png --tick 45 --scene align
 ```
 
-改了界面文案、场景文案或图里的字（新增汉字或符号）后要重跑字体子集（它扫源码、
-`crates/helixsvg/figures/*.hxs` 与 `assets/scenes/**/*.{txt,hxs}`，写出两份子集：
-`assets/fonts/NotoSansSC-subset.ttf` 给 app 画字，`crates/helixsvg/assets/fonts/NotoSansSC-ascii.ttf`
-给 crate 当默认的量字脸）。度量没有单独的表格了：`helixsvg::Font` 运行时读字体字节
+改了界面文案、场景文案或图里的字（新增汉字或符号）后要重跑字体子集（它扫本仓源码与
+`assets/scenes/**/*.{txt,hxs}`，写出 `assets/fonts/NotoSansSC-subset.ttf`；图语言内置的
+ASCII 面在 `helixsvg` 仓里生成）。度量没有单独的表格了：`helixsvg::Font` 运行时读字体字节
 （`head`/`hhea`/`hmtx`），量的就是画的。
 
 ```bash
@@ -824,9 +823,7 @@ python tools/make_font_subset.py
 ```text
 crates/helixplay-core/   纯算法：序列、打分、比对、距离、聚类、分类树、sketch、内置样例
   examples/trace.rs      离线工具：轨迹转文本（cargo run -p helixplay-core --example trace）
-crates/helixsvg/         通用图形层：DSL → IR → SVG，公式排版、树的布局（与 Bevy 无关，名字无项目前缀）
-  src/bin/hxs.rs         命令行：.hxs 编成 .svg / .html
-  figures/               语法样例图（tree.hxs 是一棵四叶树）
+../helixsvg/             独立仓（图形语言）：DSL → IR → SVG、公式排版、树的布局、命令行 hxs
 crates/helixplay-app/    Bevy 2D 视图、HUD、输入、回放
 web/                     Trunk 的网页壳（canvas、引导、静态服务器）
 assets/fonts/            内嵌的 Noto Sans SC 子集（等宽的 Fira Mono 来自 Bevy，无单独文件）
@@ -849,7 +846,7 @@ tools/                   字体子集、网页打包脚本
 | [`docs/AMINO-ACIDS.md`](docs/AMINO-ACIDS.md) | 从 Flash 课件里解出来的 20 种氨基酸数值与 17 套密码表 |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | 架构决策、时间轴语义、扩展清单 |
 | [`docs/LAYOUT.md`](docs/LAYOUT.md) | 版式（`Template` 的四种组合与槽位坐标）与五档字号阶梯 |
-| [`docs/HELIXSVG.md`](docs/HELIXSVG.md) | 图形语言 `helixsvg` 的语法、IR、SVG 契约与命令行 `hxs` |
+| [`docs/HELIXSVG.md`](docs/HELIXSVG.md) | 图形语言 `helixsvg` 的语法、IR、SVG 契约与命令行 `hxs`（全文已迁到 `helixsvg` 仓，本页只是跳转） |
 | [`docs/HANDOFF.md`](docs/HANDOFF.md) | 当前状态、剩余空白与下一轮优先级（接手先读这篇） |
 | [`docs/STATUS.md`](docs/STATUS.md) | 第一波交付快照：有什么、验到什么程度、故意没做的 |
 | [`docs/LESSONS.md`](docs/LESSONS.md) | 工程教训：踩过的坑、验收判据、别再这么改 |

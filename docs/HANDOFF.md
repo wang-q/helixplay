@@ -49,7 +49,8 @@
 3. **继续补 DSL**：下一个对象是"袋子自建"的屏。`evalue` 已并成 `Model::vars` 一条；
    同类还有 `wave` 的 `numbers(state, …)`，迁它时一起并掉。
 
-**路径层已落地**：`docs/HELIXSVG.md` §3.1（`geom.rs` + 箭头改走切线 + `arrow` 的图元限制）
+**路径层已落地**：`helixsvg` 仓的 `docs/HELIXSVG.md` §3.1（`geom.rs` + 箭头改走切线 + `arrow`
+的图元限制）
 2026-12-09 实现；同一天 L2 的核心也做了——路径名 `name=`、坐标 `(名字, t)`、`text` 的
 `sloped` / `above` / `below`（§2.4、§3.1）。同一天 §10 的三条规则也落了地：弧的跨度限制在
 不足一圈、箭头尺寸与半宽都由 `geom` 给、`arc` 的填充按弦闭（§9.1 只剩 `arc_to_cubics` 与改名

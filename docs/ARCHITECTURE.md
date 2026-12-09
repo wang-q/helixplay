@@ -22,17 +22,18 @@
 | crate | 依赖 | 职责 | 进发布包 |
 | --- | --- | --- | --- |
 | `helixplay-core` | 无 | 序列、打分、比对、距离、聚类、内置样例 | 是（编译进去） |
-| `helixsvg` | `ratex`、`clap`（仅 `cli`） | 图形语言的解析、IR、SVG 写出、公式桥、树的布局（Newick）、命令行 `hxs` | 是（等渲染端接上） |
+| `helixsvg`（独立仓 `../helixsvg`） | `ratex`、`ttf-parser`、`clap`（仅 `cli`） | 图形语言的解析、IR、SVG 写出、公式桥、树的布局（Newick）、命令行 `hxs` | 是（等渲染端接上） |
 | `helixplay-app` | `bevy`、`core`、`helixsvg` | 2D 视图、HUD、输入、回放时钟、截图 | 是 |
 
 `core` 不依赖 Bevy 是硬约束：物理/算法的正确性不能靠"跑起来看看"。
 
-`helixsvg` 分出来是同一个理由的延伸，而且比 `core` 走得更远：它不认 Bevy、不认场景，**名字里
-也没有 `helixplay`**——把图画成矢量、把公式排出来是通用需求，本项目只是第一个用户。它只把
-一段 DSL 编成图元列表；规格与白名单在 `docs/HELIXSVG.md`。
+`helixsvg` 已经独立成仓（检出在本仓旁边 `../helixsvg`）。分出去是同一个理由的延伸，而且比
+`core` 走得更远：它不认 Bevy、不认场景，**名字里也没有 `helixplay`**——把图画成矢量、把公式
+排出来是通用需求，本项目只是第一个用户。它只把一段 DSL 编成图元列表；规格与白名单在那一仓的
+`docs/HELIXSVG.md`（本仓同名文件只是跳转页）。
 
-`core` 与 `helixsvg` 互不依赖，都只有 `app` 一个消费者。离线工具（`core/examples/trace.rs`、
-`helixsvg/src/bin/hxs.rs`）当各自包的工具就够：它们只链接自己包的依赖，"不碰 Bevy"照样成立。
+`core` 与 `helixsvg` 互不依赖，`app` 是两者现在的唯一消费者。离线工具（`core/examples/trace.rs`
+在本仓、`hxs` 在 `helixsvg` 仓）当各自仓的工具就够：它们只链接自己仓的依赖，"不碰 Bevy"照样成立。
 反过来，把工具塞进 `app` 当第二个 bin 会让它连 Bevy 一起编，这正是当初分家要避免的。
 
 ## 3. 数据模型
@@ -1094,11 +1095,11 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
   `assets/layout.txt` **一份**（不是五十一份），与模板的两条分栏比一起等"真有第二个人要改
   版式"时再动。其余四十四屏的形状与文案仍各自在 `compute` 里，一屏一次搬；装不下时的缩法
   （列数多过槽位宽度）也还没有规则，`phred` 的列数远没到。
-- 字体内嵌 Noto Sans SC 子集，字符集来自 **Rust 源码 + `crates/helixsvg/figures/*.hxs` +
-  `assets/scenes/**/*.{txt,hxs}`**：`python tools/make_font_subset.py`。加文案或图里的字之后
-  忘记重跑就会缺字，而且缺的是"少画一个字"而不是报错——搬文案时最容易踩的就是这条
-  （`LESSONS.md` §136）。`assets/scenes/` 下的两个文件**按注释前缀剔掉注释行**（`#` / `//`）
-  再取字：注释不上屏，`figure.hxs` 里一段中文说明不该让字体多出一百个字形。
+- 字体内嵌 Noto Sans SC 子集，字符集来自 **本仓 Rust 源码 + `assets/scenes/**/*.{txt,hxs}`**：
+  `python tools/make_font_subset.py`。图语言自己的 ASCII 面在 `helixsvg` 仓里由那一仓的生成器
+  切出。加文案或图里的字之后忘记重跑就会缺字，而且缺的是"少画一个字"而不是报错——搬文案时
+  最容易踩的就是这条（`LESSONS.md` §136）。`assets/scenes/` 下的两个文件**按注释前缀剔掉
+  注释行**（`#` / `//`）再取字：注释不上屏，`figure.hxs` 里一段中文说明不该让字体多出一百个字形。
 - 第二套字体是等宽的，用于"一个字一个格"的内容：残基、分数、距离、k-mer 索引行。
   它是 Bevy 自带的 Fira Mono 子集（ASCII 全宽 600，`-` 与 `A` 同宽），靠 `default_font`
   特性注册在默认 asset id 上，`UiFont::mono` 就是那个 handle，仓库里没有第二份字体文件。
