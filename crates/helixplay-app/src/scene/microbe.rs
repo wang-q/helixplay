@@ -15,8 +15,8 @@
 //! opens on, where its depth dial starts, and which mark stands nearest the
 //! error pile. The engine they share is [`scene_spectrum`](crate::scene_spectrum).
 
+use helixlang::Vars;
 use helixplay_core::spectrum::{HAPLOID, Params, Spectrum};
-use helixsvg::Vars;
 
 use crate::layout::Frame;
 use crate::loc::Lang;

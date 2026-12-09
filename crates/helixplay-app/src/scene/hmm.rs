@@ -10,7 +10,7 @@
 //! them on separate ticks would invent an order that is not in the algorithm.
 
 use bevy::prelude::*;
-use helixsvg::Anchor;
+use helixlang::Anchor;
 
 use helixplay_core::hmm::{EXAMPLES, STATES, Stage, Trace, trace};
 

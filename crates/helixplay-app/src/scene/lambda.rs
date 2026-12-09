@@ -32,8 +32,8 @@
 //! which sentence that case prints.
 
 use bevy::prelude::*;
+use helixlang::{Record, Var, Vars, record};
 use helixplay_core::lambda::{self, CELLS, LETTERS, START, Stage, column_of, row_of};
-use helixsvg::{Record, Var, Vars, record};
 
 use crate::copy;
 use crate::layout::{Frame, Template};
@@ -321,7 +321,7 @@ mod tests {
             let figure =
                 scene_figure::compile(DIR, &Lambda::vars(&state, tick, Lang::Zh));
             figure.items.iter().any(|item| {
-                matches!(item, helixsvg::Item::Text { text, size, .. }
+                matches!(item, helixlang::Item::Text { text, size, .. }
                     if text == &head && *size > 0.0)
             })
         };

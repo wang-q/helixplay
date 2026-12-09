@@ -11,9 +11,9 @@
 //! here is the panel (the cell under the pen, the distance, how far the fill has
 //! got) and which of the four ideas a tick says.
 
+use helixlang::Vars;
 use helixplay_core::align::{AlignTrace, PairExample, StepFrom};
 use helixplay_core::dp::{EXAMPLES, trace};
-use helixsvg::Vars;
 
 use crate::copy;
 use crate::layout::{Frame, Template};
@@ -272,7 +272,7 @@ mod tests {
         assert!(!idea.is_empty());
         assert_eq!(
             third.get("idea_order"),
-            Some(&helixsvg::Var::Text(idea.to_owned()))
+            Some(&helixlang::Var::Text(idea.to_owned()))
         );
     }
 
@@ -285,7 +285,7 @@ mod tests {
         let rects = still
             .items
             .iter()
-            .filter(|item| matches!(item, helixsvg::Item::Rect { .. }))
+            .filter(|item| matches!(item, helixlang::Item::Rect { .. }))
             .count();
         // Every cell of the grid, plus the cursor frame on the cell being
         // written — tick 0 is already on one.

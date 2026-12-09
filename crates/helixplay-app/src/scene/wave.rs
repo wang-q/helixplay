@@ -8,8 +8,8 @@
 
 use bevy::prelude::*;
 
+use helixlang::Anchor;
 use helixplay_core::wave::{EXAMPLES, Move, Stage, Trace};
-use helixsvg::Anchor;
 
 use crate::cli::Options;
 use crate::layout::{Frame, Template};

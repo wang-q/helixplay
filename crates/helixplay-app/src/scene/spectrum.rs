@@ -25,8 +25,8 @@
 //! number: a per-base error rate ε puts `ε·λ·k` distinct bad k-mers on every
 //! k-mer position of the genome, which is why the left column grows with depth.
 
+use helixlang::Vars;
 use helixplay_core::spectrum::{Params, Spectrum, SpectrumExample};
-use helixsvg::Vars;
 
 use crate::layout::Frame;
 use crate::loc::Lang;
@@ -110,8 +110,8 @@ impl Model for Diploid {
 #[cfg(test)]
 mod tests {
     use bevy::prelude::Vec2;
+    use helixlang::{Var, Vars};
     use helixplay_core::spectrum::Guess;
-    use helixsvg::{Var, Vars};
 
     use super::*;
     use crate::cli::Options;
@@ -133,7 +133,7 @@ mod tests {
     }
 
     /// The figure this run compiles to, at the window the reviews use.
-    fn figure_of<M: Model>(story: &Story<M>, lang: Lang) -> helixsvg::Figure {
+    fn figure_of<M: Model>(story: &Story<M>, lang: Lang) -> helixlang::Figure {
         scene_figure::compile(DIR, &M::vars(story, 0, lang))
     }
 
@@ -215,13 +215,13 @@ mod tests {
         let mut lowest = f32::INFINITY;
         for item in &figure.items {
             match item {
-                helixsvg::Item::Line { pts, .. } => {
+                helixlang::Item::Line { pts, .. } => {
                     for point in pts {
                         lowest = lowest.min(point.y);
                     }
                 }
-                helixsvg::Item::Rect { min, .. } => lowest = lowest.min(min.y),
-                helixsvg::Item::Text { pos, .. } => lowest = lowest.min(pos.y),
+                helixlang::Item::Rect { min, .. } => lowest = lowest.min(min.y),
+                helixlang::Item::Text { pos, .. } => lowest = lowest.min(pos.y),
                 _ => {}
             }
         }
@@ -254,7 +254,7 @@ mod tests {
             let figure = figure_of(&state, Lang::Zh);
             let mut rows: Vec<(i32, Vec<(f32, String)>)> = Vec::new();
             for item in &figure.items {
-                let helixsvg::Item::Text {
+                let helixlang::Item::Text {
                     pos, size, text, ..
                 } = item
                 else {
@@ -303,7 +303,7 @@ mod tests {
             .items
             .iter()
             .filter_map(|item| match item {
-                helixsvg::Item::Rect { min, max, .. } => Some(max.y - min.y),
+                helixlang::Item::Rect { min, max, .. } => Some(max.y - min.y),
                 _ => None,
             })
             .collect();
@@ -339,7 +339,7 @@ mod tests {
             .items
             .iter()
             .filter_map(|item| match item {
-                helixsvg::Item::Rect { min, max, .. } => Some((min.y, max.y)),
+                helixlang::Item::Rect { min, max, .. } => Some((min.y, max.y)),
                 _ => None,
             })
             .collect();
@@ -490,7 +490,7 @@ mod tests {
                 let bars = figure
                     .items
                     .iter()
-                    .filter(|item| matches!(item, helixsvg::Item::Rect { .. }))
+                    .filter(|item| matches!(item, helixlang::Item::Rect { .. }))
                     .count();
                 assert_eq!(bars, story.trace.columns(), "one rect per column");
                 // No bar of a spectrum is at zero: every column is a stub.

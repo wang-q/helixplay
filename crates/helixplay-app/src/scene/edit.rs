@@ -8,9 +8,9 @@
 //! [`crate::scene_grid`]'s — two other screens read the same drawing. What is
 //! left here is this screen's panel and which sentence a tick says.
 
+use helixlang::Vars;
 use helixplay_core::align::{AlignTrace, PairExample, StepFrom};
 use helixplay_core::edit::{EXAMPLES, trace};
-use helixsvg::Vars;
 
 use crate::layout::{Frame, Template};
 use crate::loc::Lang;
@@ -232,7 +232,7 @@ mod tests {
         let rects = still
             .items
             .iter()
-            .filter(|item| matches!(item, helixsvg::Item::Rect { .. }))
+            .filter(|item| matches!(item, helixlang::Item::Rect { .. }))
             .count();
         // Every cell of the grid, plus the cursor frame on the cell being
         // written — tick 0 is already on one.

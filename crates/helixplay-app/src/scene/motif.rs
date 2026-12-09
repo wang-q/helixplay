@@ -8,7 +8,7 @@
 //! tree pruning.
 
 use bevy::prelude::*;
-use helixsvg::Anchor;
+use helixlang::Anchor;
 
 use helixplay_core::motif::{BASES, EXAMPLES, Example, MotifTrace};
 

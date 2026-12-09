@@ -14,9 +14,9 @@
 //! each cell holds and how it is inked, which block a merge joined, and what one
 //! column came to.
 
+use helixlang::{Record, Var, Vars, record};
 use helixplay_core::msa::{self, MsaTrace};
 use helixplay_core::score::Scoring;
-use helixsvg::{Record, Var, Vars, record};
 
 use crate::copy;
 use crate::layout::{Frame, Template};

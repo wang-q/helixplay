@@ -7,7 +7,7 @@ from them: deterministic, and small enough to live in the binary. Rerun after
 adding labels, figure text or a paragraph of scene copy.
 
 The figure language's own built-in face is generated in its repository
-(`helixsvg/tools/make_font_subset.py`), from the same source font.
+(`helixlang/tools/make_font_subset.py`), from the same source font.
 
     python tools/make_font_subset.py
 """

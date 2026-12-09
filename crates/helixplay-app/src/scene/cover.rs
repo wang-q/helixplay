@@ -10,8 +10,8 @@
 use std::any::Any;
 
 use bevy::prelude::*;
+use helixlang::Anchor;
 use helixplay_core::cover::{self, Example, Stage, Step, Trace};
-use helixsvg::Anchor;
 
 use crate::cli::Options;
 use crate::layout::{Frame, Template};

@@ -15,11 +15,11 @@
 //! Two knobs, and neither is part of the specimen: the mode and the price list
 //! outlive `E`, which is what [`Model::retrace`] is for.
 
+use helixlang::Vars;
 use helixplay_core::align::{
     AlignMode, AlignTrace, EXAMPLES, GapCost, PairExample, StepFrom,
 };
 use helixplay_core::score::Scoring;
-use helixsvg::Vars;
 
 use crate::cli::Options;
 use crate::copy;

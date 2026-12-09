@@ -32,8 +32,8 @@
 //! `step_key` exists at all - the picture counts its own lines.
 
 use bevy::prelude::*;
+use helixlang::{Var, Vars, record};
 use helixplay_core::linkage::{self, BOTH, FIRST_ONLY, SECOND_ONLY, Stage};
-use helixsvg::{Var, Vars, record};
 
 use crate::copy;
 use crate::layout::{Frame, Template};
@@ -397,7 +397,7 @@ mod tests {
 
     /// This tick's whole figure: the page's slots, the words and the drawing,
     /// compiled exactly as the screen compiles it.
-    fn figure(state: &State, tick: usize, lang: Lang) -> helixsvg::Figure {
+    fn figure(state: &State, tick: usize, lang: Lang) -> helixlang::Figure {
         scene_figure::compile(DIR, &Linkage::vars(state, tick, lang))
     }
 
@@ -581,7 +581,7 @@ mod tests {
         let bars = still
             .items
             .iter()
-            .filter(|item| matches!(item, helixsvg::Item::Rect { .. }))
+            .filter(|item| matches!(item, helixlang::Item::Rect { .. }))
             .count();
         // Eight segments, the chromosome bar, the cursor band and the two
         // stretches: a screen that drew its classes as one block would have one.
@@ -589,7 +589,7 @@ mod tests {
         let lines = still
             .items
             .iter()
-            .filter(|item| matches!(item, helixsvg::Item::Line { .. }))
+            .filter(|item| matches!(item, helixlang::Item::Line { .. }))
             .count();
         // Three locus ticks and six diamonds (three per interval).
         assert!(lines >= 9, "{lines}");
@@ -612,9 +612,9 @@ mod tests {
                         let width =
                             crate::textgfx::width(&label.text, label.face, label.size);
                         let right = match label.anchor {
-                            helixsvg::Anchor::West => label.at.x + width,
-                            helixsvg::Anchor::Center => label.at.x + width * 0.5,
-                            helixsvg::Anchor::East => label.at.x,
+                            helixlang::Anchor::West => label.at.x + width,
+                            helixlang::Anchor::Center => label.at.x + width * 0.5,
+                            helixlang::Anchor::East => label.at.x,
                         };
                         assert!(
                             right <= page_right,

@@ -22,7 +22,7 @@
 //! screen's claims, not the template's.
 
 use bevy::math::Vec2;
-use helixsvg::{Figure, Item, P, Record, Var, Vars};
+use helixlang::{Figure, Item, P, Record, Var, Vars};
 
 use crate::copy;
 use crate::layout::Frame;

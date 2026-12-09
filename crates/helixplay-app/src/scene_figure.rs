@@ -13,12 +13,12 @@
 //! assets/scenes/evalue/figure.hxs
 //! ```
 //!
-//! The scene compiles it against its own numbers ([`helixsvg::Vars`]), inks the
+//! The scene compiles it against its own numbers ([`helixlang::Vars`]), inks the
 //! result and lets the text items go through the text pipeline. What moves is
 //! the *drawing*: what is drawn, in what order, in which colour and face, and
 //! which words it carries. What stays is the *data*: every number in the file
 //! arrives as a `$name`, and a scene that has a column of them hands over a run
-//! instead of a loop (`docs/HELIXSVG.md` §2.9).
+//! instead of a loop (`docs/HELIXLANG.md` §2.9).
 //!
 //! A file may name layers (`layer 0; layer 1; …`). Each becomes its own mesh,
 //! because a mesh has one depth and a rule that has to sit over the bars cannot
@@ -55,7 +55,7 @@
 //! embedded font does not have is skipped silently when the text is drawn, so a
 //! label added here without rerunning that script shows up as gaps.
 
-use helixsvg::{Figure, Record, Var, Vars};
+use helixlang::{Figure, Record, Var, Vars};
 
 use crate::copy;
 use crate::layout::Frame;
@@ -145,7 +145,7 @@ pub fn flag(holds: bool) -> Var {
 ///
 /// The value travels as the number the bag holds, never as a string: how many
 /// places a panel shows is the statement's (`decimals=`, see
-/// `docs/HELIXSVG.md`), so one card can print shares to two places and counts
+/// `docs/HELIXLANG.md`), so one card can print shares to two places and counts
 /// to none without this function knowing either.
 pub fn panel(vars: &mut Vars, dir: &str, name: &str, lang: Lang) {
     let rows = copy::rows(dir, &format!("{name}.rows"));
@@ -317,7 +317,7 @@ pub fn source(dir: &str) -> Option<&'static str> {
 /// language points at.
 pub fn compile(dir: &str, vars: &Vars) -> Figure {
     let src = source(dir).unwrap_or_else(|| panic!("没有 {} 这张图", path(dir)));
-    match helixsvg::compile_with_font(src, vars, crate::ui_font::face()) {
+    match helixlang::compile_with_font(src, vars, crate::ui_font::face()) {
         Ok(figure) => figure,
         Err(diags) => {
             let lines: Vec<String> = diags

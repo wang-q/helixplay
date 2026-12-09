@@ -18,8 +18,8 @@
 //! tick's arithmetic: which column the card is reading, what it holds, and where
 //! the two queries have got to.
 
+use helixlang::{Record, Var, Vars, record};
 use helixplay_core::profile::{self, Example, QUERIES, ROWS, Stage, Step, Trace};
-use helixsvg::{Record, Var, Vars, record};
 
 use crate::copy;
 use crate::layout::{Frame, Template};
@@ -538,7 +538,7 @@ mod tests {
             for (votes, price) in profile::prices().iter().enumerate() {
                 let step = format!(
                     "{votes} {}",
-                    helixsvg::printed(f64::from(*price) / 100.0, "bits")
+                    helixlang::printed(f64::from(*price) / 100.0, "bits")
                 );
                 assert!(line.contains(&step), "{line} does not carry {step}");
             }
@@ -554,7 +554,7 @@ mod tests {
         let figure = scene_figure::compile(DIR, &vars_at(&state, 1));
         let mut lines = Vec::new();
         for item in &figure.items {
-            if let helixsvg::Item::Text { pos, .. } = item
+            if let helixlang::Item::Text { pos, .. } = item
                 && pos.x < frame.main.min.x + 8.0
             {
                 lines.push(pos.y);

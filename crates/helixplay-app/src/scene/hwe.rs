@@ -15,8 +15,8 @@
 //! says it. What is left here is one tick's arithmetic: which rows have been
 //! read, the subpopulations opened so far, and the numbers the sentences read.
 
+use helixlang::{Record, Var, Vars, record};
 use helixplay_core::hwe::{self, Example, GENOTYPES, HETERO, Stage};
-use helixsvg::{Record, Var, Vars, record};
 
 use crate::copy;
 use crate::layout::{Frame, Template};

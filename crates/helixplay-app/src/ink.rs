@@ -1,4 +1,4 @@
-//! Draws a `helixsvg` figure into the world as one vertex-coloured mesh.
+//! Draws a `helixlang` figure into the world as one vertex-coloured mesh.
 //!
 //! A figure is a fixed list of items, so the cheapest shape is one buffer per
 //! figure and one draw call: no per-line entity, no per-line transform, and
@@ -15,7 +15,7 @@
 use bevy::asset::RenderAssetUsages;
 use bevy::mesh::{Indices, Mesh, PrimitiveTopology};
 use bevy::prelude::*;
-use helixsvg::{Arrow, Cap, Figure, Item, P, Rgba, Style, geom};
+use helixlang::{Arrow, Cap, Figure, Item, P, Rgba, Style, geom};
 
 use crate::textgfx::Face;
 
@@ -94,7 +94,7 @@ pub fn fill(color: Color) -> Style {
 
 /// The IR's colour type, from a theme colour.
 ///
-/// The two are the same numbers by construction (`helixsvg::palette` mirrors
+/// The two are the same numbers by construction (`helixlang::palette` mirrors
 /// `theme.rs`); going through Bevy's own conversion keeps one of them honest
 /// instead of duplicating the sRGB→linear curve here.
 pub fn tone(color: Color) -> Rgba {
@@ -112,18 +112,18 @@ pub fn paint(color: Rgba) -> Color {
 }
 
 /// The IR's face from the app's.
-pub fn ir_face(face: Face) -> helixsvg::Face {
+pub fn ir_face(face: Face) -> helixlang::Face {
     match face {
-        Face::Ui => helixsvg::Face::Ui,
-        Face::Mono => helixsvg::Face::Mono,
+        Face::Ui => helixlang::Face::Ui,
+        Face::Mono => helixlang::Face::Mono,
     }
 }
 
 /// The app's face from the IR's.
-pub fn face(face: helixsvg::Face) -> Face {
+pub fn face(face: helixlang::Face) -> Face {
     match face {
-        helixsvg::Face::Ui => Face::Ui,
-        helixsvg::Face::Mono => Face::Mono,
+        helixlang::Face::Ui => Face::Ui,
+        helixlang::Face::Mono => Face::Mono,
     }
 }
 
@@ -574,7 +574,7 @@ fn rect_points(min: P, max: P, radius: f32) -> Vec<P> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use helixsvg::Bounds;
+    use helixlang::Bounds;
 
     fn figure(items: Vec<Item>) -> Figure {
         Figure {
@@ -583,7 +583,7 @@ mod tests {
             bounds: Bounds::ORIGIN,
             splits: Vec::new(),
             lets: Default::default(),
-            font: std::sync::Arc::new(helixsvg::Font::builtin().clone()),
+            font: std::sync::Arc::new(helixlang::Font::builtin().clone()),
         }
     }
 
@@ -690,21 +690,21 @@ mod tests {
         let fig = figure(vec![
             Item::Text {
                 pos: P::new(0.0, 0.0),
-                anchor: helixsvg::Anchor::West,
+                anchor: helixlang::Anchor::West,
                 text: "Homo".to_string(),
                 size: 12.0,
                 color: Rgba::rgb(1.0, 1.0, 1.0),
-                face: helixsvg::Face::Ui,
+                face: helixlang::Face::Ui,
                 rotate: 0.0,
             },
             Item::Math {
                 pos: P::new(0.0, 0.0),
-                anchor: helixsvg::Anchor::West,
+                anchor: helixlang::Anchor::West,
                 latex: "F_{ST}".to_string(),
                 size: 22.0,
                 color: Rgba::rgb(1.0, 1.0, 1.0),
-                style: helixsvg::MathStyle::Display,
-                metrics: helixsvg::MathBox::default(),
+                style: helixlang::MathStyle::Display,
+                metrics: helixlang::MathBox::default(),
                 parts: Vec::new(),
             },
         ]);

@@ -8,7 +8,7 @@
 //! gap between the two rules is on screen rather than in a footnote.
 
 use bevy::prelude::*;
-use helixsvg::Anchor;
+use helixlang::Anchor;
 
 use helixplay_core::fitch::{self, DOWN, LEAVES, NODES, ROOT, Stage, Trace, trace};
 

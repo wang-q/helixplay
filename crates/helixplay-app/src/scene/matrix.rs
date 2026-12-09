@@ -12,11 +12,11 @@
 //! numbers that add up the same way in any order.
 
 use bevy::prelude::*;
+use helixlang::Anchor;
 use helixplay_core::codon::AminoAcid;
 use helixplay_core::matrix::{
     self, GAP_INDEX, MatrixTrace, PAM250, RESIDUES, Substitution, Verdict,
 };
-use helixsvg::Anchor;
 
 use crate::cli::Options;
 use crate::layout::{Frame, Template};

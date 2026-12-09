@@ -11,8 +11,8 @@
 //! marked on the first frame, and the legend says what a mark means.
 
 use bevy::prelude::*;
+use helixlang::Anchor;
 use helixplay_core::kmer::{EXAMPLES, KmerTrace, Params};
-use helixsvg::Anchor;
 
 use crate::cli::Options;
 use crate::layout::{Frame, Template};

@@ -29,8 +29,8 @@
 //! puts the choice in the file; `stage.phase` folds the thirteen back into four.
 
 use bevy::prelude::*;
+use helixlang::{Var, Vars, record};
 use helixplay_core::ld::{self, HAPLOTYPES, Stage};
-use helixsvg::{Var, Vars, record};
 
 use crate::copy;
 use crate::layout::{Frame, Template};
@@ -560,7 +560,7 @@ mod tests {
         let segments = still
             .items
             .iter()
-            .filter(|item| matches!(item, helixsvg::Item::Line { .. }))
+            .filter(|item| matches!(item, helixlang::Item::Line { .. }))
             .count();
         assert!(segments > 120, "{segments}");
     }
@@ -580,9 +580,9 @@ mod tests {
                     let width =
                         crate::textgfx::width(&label.text, label.face, label.size);
                     let right = match label.anchor {
-                        helixsvg::Anchor::West => label.at.x + width,
-                        helixsvg::Anchor::Center => label.at.x + width * 0.5,
-                        helixsvg::Anchor::East => label.at.x,
+                        helixlang::Anchor::West => label.at.x + width,
+                        helixlang::Anchor::Center => label.at.x + width * 0.5,
+                        helixlang::Anchor::East => label.at.x,
                     };
                     assert!(
                         right <= page_right,

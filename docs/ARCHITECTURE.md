@@ -22,18 +22,18 @@
 | crate | 依赖 | 职责 | 进发布包 |
 | --- | --- | --- | --- |
 | `helixplay-core` | 无 | 序列、打分、比对、距离、聚类、内置样例 | 是（编译进去） |
-| `helixsvg`（独立仓 `../helixsvg`） | `ratex`、`ttf-parser`、`clap`（仅 `cli`） | 图形语言的解析、IR、SVG 写出、公式桥、树的布局（Newick）、命令行 `hxs` | 是（等渲染端接上） |
-| `helixplay-app` | `bevy`、`core`、`helixsvg` | 2D 视图、HUD、输入、回放时钟、截图 | 是 |
+| `helixlang`（独立仓 `../helixlang`） | `ratex`、`ttf-parser`、`clap`（仅 `cli`） | 图形语言的解析、IR、SVG 写出、公式桥、树的布局（Newick）、命令行 `hxs` | 是（等渲染端接上） |
+| `helixplay-app` | `bevy`、`core`、`helixlang` | 2D 视图、HUD、输入、回放时钟、截图 | 是 |
 
 `core` 不依赖 Bevy 是硬约束：物理/算法的正确性不能靠"跑起来看看"。
 
-`helixsvg` 已经独立成仓（检出在本仓旁边 `../helixsvg`）。分出去是同一个理由的延伸，而且比
+`helixlang` 已经独立成仓（检出在本仓旁边 `../helixlang`）。分出去是同一个理由的延伸，而且比
 `core` 走得更远：它不认 Bevy、不认场景，**名字里也没有 `helixplay`**——把图画成矢量、把公式
 排出来是通用需求，本项目只是第一个用户。它只把一段 DSL 编成图元列表；规格与白名单在那一仓的
-`docs/HELIXSVG.md`（本仓同名文件只是跳转页）。
+`docs/HELIXLANG.md`（本仓同名文件只是跳转页）。
 
-`core` 与 `helixsvg` 互不依赖，`app` 是两者现在的唯一消费者。离线工具（`core/examples/trace.rs`
-在本仓、`hxs` 在 `helixsvg` 仓）当各自仓的工具就够：它们只链接自己仓的依赖，"不碰 Bevy"照样成立。
+`core` 与 `helixlang` 互不依赖，`app` 是两者现在的唯一消费者。离线工具（`core/examples/trace.rs`
+在本仓、`hxs` 在 `helixlang` 仓）当各自仓的工具就够：它们只链接自己仓的依赖，"不碰 Bevy"照样成立。
 反过来，把工具塞进 `app` 当第二个 bin 会让它连 Bevy 一起编，这正是当初分家要避免的。
 
 ## 3. 数据模型
@@ -686,13 +686,13 @@ crates/helixplay-app/src/
   copy.rs       场景文案的外部来源：`assets/scenes/<场景>/copy.{zh,en}.txt` 的
                 登记表、解析（`key: text`）、按键取值与 `handout.N` 的顺序；
                 `say` 把一条带 `{name}` 洞的句子填成一句（洞从一袋 `Vars` 里取，
-                与图共用 `helixsvg::interpolate` 和 `spell`）
+                与图共用 `helixlang::interpolate` 和 `spell`）
   scene_figure.rs 场景的画的外部来源：`assets/scenes/<场景>/figure.hxs` 的登记表、
                 按场景给的 `Vars` 编译，整张 `Figure` 交给胶片（走胶片的屏不再逐拍重绘，
                 2026-12-07 起 `draw` / `rebind` / `fingerprint` 已删，见 `LESSONS.md` §192）
                 （场景的形状不在这里读：一格多宽、列距、行距都是一屏 `figure.hxs` 的
                 `let`，2026-12-06 起 `layout.txt` 与 `scene_layout.rs` 已撤，见 `LESSONS.md` §167）
-  scene_reel.rs 一屏一条胶片：`Still`（一拍一张的画 = `helixsvg::Item` 的记 + `Label` 的句子）、
+  scene_reel.rs 一屏一条胶片：`Still`（一拍一张的画 = `helixlang::Item` 的记 + `Label` 的句子）、
                 `Still::of(figure)`（把 `figure.hxs` 编译出来的一整张图拆成这两半）、`mount`
                 （整条时间轴一次算完，一个 mesh + 一池文字实体）、`play`（按 tick 取一张，覆盖
                 mesh 资产、改写文字槽位）、`dump`（`--stills DIR` 把整条时间轴写成 SVG）。
@@ -928,7 +928,7 @@ votes=… | note=… | belief=… | result=…`），**没写的槽位就是这�
   draw call，换图只覆盖资产（`repaint_of` 按切片覆盖）。`taxonomy` 的树是第一个用户；
   规矩是"几何成组就进 `ink`，零散一两根调试线可以留着 `Gizmos`"。带层（`layer`）的图
   一层一个实体——mesh 只有一个深度，这是层存在的理由。
-- 公式走 `mathgfx`（`app/src/mathgfx.rs`）：排版与逐项坐标出自 `helixsvg`，屏上是一个
+- 公式走 `mathgfx`（`app/src/mathgfx.rs`）：排版与逐项坐标出自 `helixlang`，屏上是一个
   mesh（分式线、框、轮廓）加**每个字形一个 `Text2d`**。定位一律按**基线**，不按包围盒
   中心——分式的分母会往下探，按中心对齐就会和旁边的字错开半行。
 - 布局全是纯函数（`AlignLayout` / `TreeLayout` / `Wheel`），窗口尺寸变化时重算，
@@ -1040,14 +1040,14 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
 - **同一份文件也是句子的来源**（2026-12-05 晚，样例 `fst`）：一行文本可以带 `{name}` /
   `{name:2}` / `{name:0}` 洞，值来自场景每拍的**一袋数**（`fn facts(trace, tick, lang) -> Vars`，
   数字原样、不预格式化）。画出来的句子走图：`text (...) $strip size=…;`，语法在**替换这一拍**
-  把文本值里的洞填掉（`helixsvg::interpolate`）；说出来的句子走 `copy::say(dir, key, lang, &vars)`，
-  调的是同一个函数。数字的写法只有一处（`helixsvg::spell`：两位、去尾零、`0.0` 留一位；
+  把文本值里的洞填掉（`helixlang::interpolate`）；说出来的句子走 `copy::say(dir, key, lang, &vars)`，
+  调的是同一个函数。数字的写法只有一处（`helixlang::spell`：两位、去尾零、`0.0` 留一位；
   2026-12-07 起还有 `printed` 的十一种印法 `p`/`sci`/`si`/`bases`/`plain`/`num`/`signed`/`bits`/`score`/`tally`，洞写 `{p:p}`），
   所以**图和句子印的是同一串数字**。条件措辞不进文件，写成两条 key 由代码挑。
   **画上的标签也走这里**（2026-12-06）：`text` 槽收 `Var::Num`，语句说 `decimals=` /
   `pad=` / `prefix=` / `format=`，于是 `L01`、`+0.08`、`2e-5`、`3 Gb`、卡片的一行一个数
   都由 `figure.hxs` 印——前提是
-  替换把数写成它自己而不是六位小数（`HELIXSVG.md` §2.9、`LESSONS.md` §158、§179）。
+  替换把数写成它自己而不是六位小数（`HELIXLANG.md` §2.9、`LESSONS.md` §158、§179）。
   `fst` 的旁白、统计面板四行、条带算式、图注、卡片标题、收尾句与四档评语都走这条，验收是
   "每个 tick × 两种语言"的输出逐字节相同 + 30 张静帧逐字节相同（`LESSONS.md` §143、§149）。
 - **图形的去处是同一个目录**（`assets/scenes/<场景>/figure.hxs`，2026-12-05 起搬了七屏、
@@ -1055,7 +1055,7 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
   `frames`、`fst`、`hwe`、`lambda`、`ld`、`linkage`、`magic`、`phred`、`profile`、`spectrum`；
   `microbe` 共用 `spectrum` 那张图，自己只有 `copy.*.txt`）。文案能直接搬，是因为一张纸上的字是死的；一屏的画不是——它多数
   是"按数据算出来的坐标"。所以给语言补了三件，缺一件都搬不动：
-  1. **变量**（`$名字`，编译前替换成字面量，`HELIXSVG.md` §2.9）；
+  1. **变量**（`$名字`，编译前替换成字面量，`HELIXLANG.md` §2.9）；
   2. **序列**（`Var::Nums`/`Points`/`Texts`/`Words`：一条语句按列复制，§2.10）——柱状图
      的"一个数据一根柱"因此是一条语句，不是 Rust 里的循环；
   3. **图层**（`layer n;`，§2.11）——文件说哪些笔画是一伙的，场景给每层一个深度。
@@ -1069,7 +1069,7 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
   于是判据从"每拍变的留在代码里"收紧成一句话：**图留在代码里的只有算数**。`evalue` 的
   柱子、两条压在柱上的虚线、骑在观测竖线上的标签都在文件里，**连版面也在**（§172：十个
   坐标原是 `Layout::compute` 算的，`sync` 每帧重绑一次网格；现在 `revision` 一变外壳就重建，
-  `sync` 删了；字体不算"交上去"的东西——`$mono_half` 这些名字由 `helixsvg` 自己从图的
+  `sync` 删了；字体不算"交上去"的东西——`$mono_half` 这些名字由 `helixlang` 自己从图的
   字体字节里量好（`Font`，§173）；`phred` 更彻底一层——
   一堆图里每一格的填色、格底那条短横、四条概率条**每拍都变**，它们照样在文件里。变了怎么办？
   **整条时间轴在 `build` 里一次算完**：`paint` 逐拍 `compile` 出一张 `Still`（`Item` 的记 +
@@ -1081,7 +1081,7 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
   它后面那一屏 `profile` 一上手就是胶片，`sync` 与 `Shape`/`Part` 直接没写（§198）。
   剩下的 `sync` 全属于没有 `Model` 的老屏。
   算出来的颜色（混色）以 `#rrggbbaa` 进来，代价是 8 位置化，
-  见 `HELIXSVG.md` §5.3.1 与 `LESSONS.md` §139。
+  见 `HELIXLANG.md` §5.3.1 与 `LESSONS.md` §139。
   编译失败**panic**（带 `assets/scenes/<场景>/figure.hxs:行:列`），没有"屏上少一块"这种状态。
 - **形状写进图**（2026-12-06 收口）。`layout.rs` 决定**槽位**在哪：边距、标题基线、页脚三行、
   分栏与沟——那是一份、五十一屏共用，因为差六个像素读起来就是"这一屏动了"。槽位里的**形状**
@@ -1096,7 +1096,7 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
   版式"时再动。其余四十四屏的形状与文案仍各自在 `compute` 里，一屏一次搬；装不下时的缩法
   （列数多过槽位宽度）也还没有规则，`phred` 的列数远没到。
 - 字体内嵌 Noto Sans SC 子集，字符集来自 **本仓 Rust 源码 + `assets/scenes/**/*.{txt,hxs}`**：
-  `python tools/make_font_subset.py`。图语言自己的 ASCII 面在 `helixsvg` 仓里由那一仓的生成器
+  `python tools/make_font_subset.py`。图语言自己的 ASCII 面在 `helixlang` 仓里由那一仓的生成器
   切出。加文案或图里的字之后忘记重跑就会缺字，而且缺的是"少画一个字"而不是报错——搬文案时
   最容易踩的就是这条（`LESSONS.md` §136）。`assets/scenes/` 下的两个文件**按注释前缀剔掉
   注释行**（`#` / `//`）再取字：注释不上屏，`figure.hxs` 里一段中文说明不该让字体多出一百个字形。

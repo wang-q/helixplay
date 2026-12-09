@@ -7,8 +7,8 @@
 //! breakpoint, and the shortest sequence never does.
 
 use bevy::prelude::*;
+use helixlang::Anchor;
 use helixplay_core::reversal::{self, ReversalTrace, Strategy};
-use helixsvg::Anchor;
 
 use crate::cli::Options;
 use crate::layout::{Frame, Template};

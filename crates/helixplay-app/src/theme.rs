@@ -180,7 +180,7 @@ mod tests {
 
     /// The constant a figure's colour name stands for, in this file's terms.
     ///
-    /// The mapping lives here, not in `helixsvg`: that crate cannot depend on
+    /// The mapping lives here, not in `helixlang`: that crate cannot depend on
     /// Bevy, so it repeats the numbers, and this is the side that has to fix
     /// them when they drift.
     fn figure_colour(name: &str) -> Option<Color> {
@@ -221,13 +221,13 @@ mod tests {
         })
     }
 
-    /// `helixsvg::palette` repeats these numbers to stay Bevy-free, and its
+    /// `helixlang::palette` repeats these numbers to stay Bevy-free, and its
     /// module doc used to promise that a test caught the drift. Nothing did:
     /// tweaking a colour here moved the app and left every exported SVG on the
     /// old hue, which only shows in a browser preview.
     #[test]
     fn every_colour_a_figure_can_name_is_this_file_s_constant() {
-        use helixsvg::palette;
+        use helixlang::palette;
         for name in palette::NAMES {
             let here = figure_colour(name);
             let there = palette::get(name);
@@ -241,7 +241,7 @@ mod tests {
                             && (got.blue - want.b).abs() < 1e-6
                             && (got.alpha - want.a).abs() < 1e-6,
                         "`{name}` 两边不是一个颜色：theme.rs 是 \
-                         {:.3}/{:.3}/{:.3}/{:.3}，helixsvg 是 \
+                         {:.3}/{:.3}/{:.3}/{:.3}，helixlang 是 \
                          {:.3}/{:.3}/{:.3}/{:.3}",
                         got.red,
                         got.green,
@@ -257,10 +257,10 @@ mod tests {
                 // or the other way round: whichever side is missing, the two
                 // lists have parted.
                 (None, Some(_)) => {
-                    panic!("`{name}` 在 helixsvg 里有颜色，这里找不到对应的常量")
+                    panic!("`{name}` 在 helixlang 里有颜色，这里找不到对应的常量")
                 }
                 (Some(_), None) => {
-                    panic!("`{name}` 是这里的常量，helixsvg 却不认这个名字")
+                    panic!("`{name}` 是这里的常量，helixlang 却不认这个名字")
                 }
             }
         }

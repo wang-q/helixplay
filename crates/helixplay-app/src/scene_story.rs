@@ -40,7 +40,7 @@
 //! still just forwarding. What moved is the *shape* they all share.
 
 use bevy::prelude::*;
-use helixsvg::{Figure, Var, Vars};
+use helixlang::{Figure, Var, Vars};
 
 use crate::cli::Options;
 use crate::copy;
@@ -404,7 +404,7 @@ pub trait Model: Sized + 'static {
                     copy::lines(dir, lang)
                         .into_iter()
                         .map(|(key, text)| {
-                            helixsvg::record([
+                            helixlang::record([
                                 ("key", Var::Word(key.to_owned())),
                                 ("text", Var::Text(text.to_owned())),
                             ])

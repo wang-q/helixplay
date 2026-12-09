@@ -11,8 +11,8 @@
 //! about a cell. Nothing here decides *which* sentence is said — that is the
 //! stage, and the stage is the screen's.
 
+use helixlang::{Record, Var, Vars, record};
 use helixplay_core::align::{AlignTrace, StepFrom};
-use helixsvg::{Record, Var, Vars, record};
 
 use crate::copy;
 use crate::loc::Lang;

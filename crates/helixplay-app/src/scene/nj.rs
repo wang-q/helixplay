@@ -9,9 +9,9 @@
 use bevy::mesh::Mesh2d;
 use bevy::prelude::*;
 use bevy::sprite_render::{ColorMaterial, MeshMaterial2d};
+use helixlang::{Anchor, Figure, Item, P};
 use helixplay_core::nj::{EXAMPLES, NjTrace};
 use helixplay_core::tree::DistanceModel;
-use helixsvg::{Anchor, Figure, Item, P};
 
 use crate::cli::Options;
 use crate::ink;

@@ -15,9 +15,9 @@
 //! amino acids and marks as the records its statements repeat over.
 
 use bevy::prelude::*;
+use helixlang::{Record, Var, Vars, record};
 use helixplay_core::codon::{Base, Codon};
 use helixplay_core::frames::{self, FRAMES, FramesTrace};
-use helixsvg::{Record, Var, Vars, record};
 
 use crate::layout::{Frame as PageFrame, Template};
 use crate::loc::Lang;
@@ -349,7 +349,7 @@ mod tests {
 
             let mut rows: std::collections::BTreeMap<i32, Vec<f32>> = Default::default();
             for item in &figure.items {
-                let helixsvg::Item::Text { pos, size, .. } = item else {
+                let helixlang::Item::Text { pos, size, .. } = item else {
                     continue;
                 };
                 assert!(

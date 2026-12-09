@@ -13,7 +13,7 @@
 //!
 //! - the drawing is a function of the tick, so it cannot inherit the last one;
 //! - drawing order is source order, so nothing has to be given a depth;
-//! - a still is data ([`helixsvg::Item`] plus [`Label`] runs), so the same
+//! - a still is data ([`helixlang::Item`] plus [`Label`] runs), so the same
 //!   picture can go to the mesh, to the SVG writer, or to a test.
 //!
 //! The vocabulary is the film one: a *still* is one frame, a *reel* is the
@@ -29,7 +29,7 @@
 use bevy::app::AppExit;
 use bevy::prelude::*;
 use bevy::sprite_render::{AlphaMode2d, MeshMaterial2d};
-use helixsvg::{Anchor, Item, P, svg};
+use helixlang::{Anchor, Item, P, svg};
 
 use crate::cli::Options;
 use crate::ink;
@@ -93,7 +93,7 @@ impl Still {
     /// numbers, and the result is a still like any other. The split is the same
     /// one [`Still::figure`] undoes, and for the same reason: glyphs come from
     /// the text pipeline, so a word is not a mark.
-    pub fn of(figure: helixsvg::Figure) -> Self {
+    pub fn of(figure: helixlang::Figure) -> Self {
         let mut still = Self::default();
         for item in figure.items {
             match item {
@@ -126,7 +126,7 @@ impl Still {
     /// This is what makes a still data rather than entities — the mesh player
     /// takes the marks and the words apart again, but the picture can also be
     /// handed to a file and looked at.
-    pub fn figure(&self) -> helixsvg::Figure {
+    pub fn figure(&self) -> helixlang::Figure {
         let mut items = self.items.clone();
         for label in &self.labels {
             items.push(Item::Text {
@@ -139,7 +139,7 @@ impl Still {
                 rotate: label.rotate,
             });
         }
-        helixsvg::figure_of_with(items, crate::ui_font::face())
+        helixlang::figure_of_with(items, crate::ui_font::face())
     }
 }
 
@@ -356,7 +356,7 @@ mod tests {
 
     #[test]
     fn a_still_is_its_marks_then_its_words() {
-        let figure = helixsvg::figure_of_with(
+        let figure = helixlang::figure_of_with(
             vec![
                 Item::Rect {
                     min: P::new(0.0, 0.0),

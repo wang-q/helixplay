@@ -9,7 +9,7 @@
 //! as a row that does not sit still.
 //!
 //! This module is the single place that knows the rule, and it works in the
-//! same frame the IR writes down — [`helixsvg::Item::Text`] is a baseline point
+//! same frame the IR writes down — [`helixlang::Item::Text`] is a baseline point
 //! plus a horizontal edge — so a label here and a label in the SVG preview are
 //! placed by the same arithmetic:
 //!
@@ -23,7 +23,7 @@
 
 use bevy::prelude::*;
 use bevy::sprite::Anchor as SpriteAnchor;
-use helixsvg::ir::Anchor;
+use helixlang::ir::Anchor;
 
 use crate::scene::BuildCtx;
 
@@ -48,12 +48,12 @@ impl Face {
     ///
     /// One table answers for both halves — the app draws with the subset, and
     /// the SVG preview asks for the family it was cut from — so a run measured
-    /// here and the same run measured by `helixsvg` cannot disagree. This is
+    /// here and the same run measured by `helixlang` cannot disagree. This is
     /// the whole of the app's opinion about a face's numbers.
-    fn measured(self) -> helixsvg::font::Face {
+    fn measured(self) -> helixlang::font::Face {
         match self {
-            Face::Ui => helixsvg::font::Face::Ui,
-            Face::Mono => helixsvg::font::Face::Mono,
+            Face::Ui => helixlang::font::Face::Ui,
+            Face::Mono => helixlang::font::Face::Mono,
         }
     }
 
@@ -92,7 +92,7 @@ pub fn baseline(face: Face, size: f32) -> f32 {
 /// centred on a row is this far off the row's line. A figure that centres a
 /// word on a line does the arithmetic from `$ui_half` / `$mono_half`; this is
 /// the same number for the screens that still place a `Text2d` by hand, and it
-/// comes from the same table ([`helixsvg::font::Face::half`]).
+/// comes from the same table ([`helixlang::font::Face::half`]).
 pub fn half(face: Face, size: f32) -> f32 {
     face.measured().half(crate::ui_font::face()) * size
 }
@@ -166,7 +166,7 @@ impl<'a> Run<'a> {
     ///
     /// A turned run turns **in place**: the middle of its box stays where the
     /// baseline asked for it, which is what a label reading along a radius
-    /// wants and what the figure's `rotate=` says (`docs/HELIXSVG.md` §2.12).
+    /// wants and what the figure's `rotate=` says (`docs/HELIXLANG.md` §2.12).
     pub fn turned(mut self, degrees: f32) -> Self {
         self.rotate = degrees;
         self

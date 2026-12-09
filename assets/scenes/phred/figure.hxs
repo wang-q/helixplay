@@ -37,7 +37,7 @@ let cell_w = 100;
 let col_gap = 112;
 let bar_h = 30;
 // 一行字有几个字号，共用的是同一条基线：`$mono_half` 是字体的数（em），
-// 乘这一行的字号就是行心到基线的距离（见 HELIXSVG §2.12）。
+// 乘这一行的字号就是行心到基线的距离（见 HELIXLANG §2.12）。
 let bar_size = $( $number * 1.05 );
 
 // ═══ 列与行的位置。

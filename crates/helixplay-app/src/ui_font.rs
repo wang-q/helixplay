@@ -10,9 +10,9 @@ use std::sync::OnceLock;
 pub const BYTES: &[u8] = include_bytes!("../../../assets/fonts/NotoSansSC-subset.ttf");
 
 /// The same bytes as a measuring face, parsed once.
-pub fn face() -> &'static helixsvg::Font {
-    static FONT: OnceLock<helixsvg::Font> = OnceLock::new();
+pub fn face() -> &'static helixlang::Font {
+    static FONT: OnceLock<helixlang::Font> = OnceLock::new();
     FONT.get_or_init(|| {
-        helixsvg::Font::from_bytes(BYTES).expect("the bundled subset is a font")
+        helixlang::Font::from_bytes(BYTES).expect("the bundled subset is a font")
     })
 }

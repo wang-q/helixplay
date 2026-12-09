@@ -27,8 +27,8 @@
 //! line passed — which the file cannot make and a sentence cannot spell.
 
 use bevy::prelude::*;
+use helixlang::{Record, Var, Vars, record};
 use helixplay_core::fdr::{self, ALPHA, Rule, Stage};
-use helixsvg::{Record, Var, Vars, record};
 
 use crate::copy;
 use crate::layout::{Frame, Template};
@@ -285,7 +285,7 @@ mod tests {
                 .filter(|item| match item {
                     // 字号 0 的那一条在写出 SVG 时丢掉（`svg.rs`），编译后的树里
                     // 还留着，所以这里按字号判"印不印"，与写出端同一条判据。
-                    helixsvg::Item::Text { text, size, .. } => {
+                    helixlang::Item::Text { text, size, .. } => {
                         *size > 0.0 && (*text == real || *text == fake)
                     }
                     _ => false,
@@ -368,7 +368,7 @@ mod tests {
             .filter_map(|item| match item {
                 // The dots are the only eight-pixel squares; the two bands are
                 // the width of the plot.
-                helixsvg::Item::Rect { min, max, .. }
+                helixlang::Item::Rect { min, max, .. }
                     if (max.x - min.x - 8.0).abs() < 0.01 =>
                 {
                     Some(((min.x + max.x) * 0.5, (min.y + max.y) * 0.5))
@@ -402,7 +402,7 @@ mod tests {
                 .items
                 .iter()
                 .filter_map(|item| match item {
-                    helixsvg::Item::Text { text, .. } => Some(text.as_str()),
+                    helixlang::Item::Text { text, .. } => Some(text.as_str()),
                     _ => None,
                 })
                 .collect();
@@ -425,14 +425,14 @@ mod tests {
             let rects = figure
                 .items
                 .iter()
-                .filter(|item| matches!(item, helixsvg::Item::Rect { .. }))
+                .filter(|item| matches!(item, helixlang::Item::Rect { .. }))
                 .count();
             assert_eq!(rects, state.trace.count() + 2, "{lang:?}");
             // One segment fewer than there are rows: the line joins neighbours.
             let lines = figure
                 .items
                 .iter()
-                .filter(|item| matches!(item, helixsvg::Item::Line { .. }))
+                .filter(|item| matches!(item, helixlang::Item::Line { .. }))
                 .count();
             assert_eq!(lines, (state.trace.count() - 1) + 2 * state.trace.count());
         }

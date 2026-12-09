@@ -30,7 +30,7 @@
 //! The holes are the whole mechanism, and deliberately: no conditionals, no
 //! loops. `{name}` is two places after the point, `{name:0}` a whole number,
 //! `{name:3}` a finer reading, and a text value goes in as it stands — the same
-//! spelling [`helixsvg::interpolate`] gives a sentence that is *drawn*, because
+//! spelling [`helixlang::interpolate`] gives a sentence that is *drawn*, because
 //! both read one bag of values and print one set of digits. A sentence that
 //! needs to say different things on different data gets two keys and the scene
 //! picks one — the choice is a judgement and stays in Rust; when several lines
@@ -158,7 +158,7 @@
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
-use helixsvg::{Record, Var, Vars, interpolate};
+use helixlang::{Record, Var, Vars, interpolate};
 
 use crate::loc::{Lang, Phrase};
 use crate::scene::Scene;
@@ -733,7 +733,7 @@ pub fn lines(dir: &str, lang: Lang) -> Vec<(&'static str, &'static str)> {
 /// The sentence `key` in `dir`, in `lang`, with its holes filled.
 ///
 /// The values are the same bag a figure is compiled against, and the holes are
-/// filled by the same pass ([`helixsvg::interpolate`]): `{gap}` is a number two
+/// filled by the same pass ([`helixlang::interpolate`]): `{gap}` is a number two
 /// places after the point, `{index:0}` a whole one, a text value as it stands.
 /// A line that is *said* and a line that is *drawn* are therefore one sentence
 /// with one spelling of its numbers.
@@ -905,7 +905,7 @@ pub fn problems() -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use helixsvg::Var;
+    use helixlang::Var;
 
     #[test]
     fn every_registered_pair_carries_the_same_keys() {

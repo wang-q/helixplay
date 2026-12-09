@@ -19,7 +19,7 @@ use crate::playback::Playback;
 use crate::scene::{BuildCtx, Demo, Driver, Knob, Meta, Phase, Scene, ViewMarker};
 use crate::textgfx::{self, Face, Run};
 use crate::theme;
-use helixsvg::Anchor;
+use helixlang::Anchor;
 
 /// A base row with the arcs over it, and the three readings are the frame's
 /// three footer lines.

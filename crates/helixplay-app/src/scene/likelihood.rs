@@ -14,8 +14,8 @@
 use std::any::Any;
 
 use bevy::prelude::*;
+use helixlang::Anchor;
 use helixplay_core::likelihood::{self, Example, Stage, TOPOLOGIES, Trace};
-use helixsvg::Anchor;
 
 use crate::cli::Options;
 use crate::layout::{Frame, Template};

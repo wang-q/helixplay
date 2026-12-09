@@ -7,8 +7,8 @@
 //! the reader can flip between, the stats and the drawing.
 
 use bevy::prelude::*;
+use helixlang::Anchor;
 use helixplay_core::tree::{DistanceModel, EXAMPLES, Linkage, TreeTrace};
-use helixsvg::Anchor;
 
 use crate::cli::Options;
 use crate::layout::{Frame, Steps, Template};

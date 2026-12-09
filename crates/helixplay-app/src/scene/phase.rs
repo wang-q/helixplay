@@ -13,8 +13,8 @@
 //! each run of sites reaches.
 
 use bevy::prelude::*;
+use helixlang::Anchor;
 use helixplay_core::phase::{self, Example, PhaseTrace};
-use helixsvg::Anchor;
 
 use crate::cli::Options;
 use crate::layout::{Frame, Template};

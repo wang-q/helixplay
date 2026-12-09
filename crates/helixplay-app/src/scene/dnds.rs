@@ -28,8 +28,8 @@
 //! are, and the four cells the walk has filled so far.
 
 use bevy::prelude::*;
+use helixlang::{Record, Var, Vars, record};
 use helixplay_core::dnds::{self, Stage, Verdict};
-use helixsvg::{Record, Var, Vars, record};
 
 use crate::copy;
 use crate::layout::{Frame, Template};
@@ -704,7 +704,7 @@ mod tests {
     /// 量的是字形表里的宽度——与画面同一个表——不是"看着还过得去"。
     #[test]
     fn the_ledger_head_clears_the_two_column_heads() {
-        use helixsvg::Anchor;
+        use helixlang::Anchor;
         for lang in [Lang::Zh, Lang::En] {
             let state = State::at(0);
             let last = state.trace.timeline_len() - 1;

@@ -11,8 +11,8 @@
 use bevy::prelude::*;
 use bevy::sprite::Anchor as SpriteAnchor;
 use bevy::sprite_render::{ColorMaterial, MeshMaterial2d};
+use helixlang::Anchor;
 use helixplay_core::cluster::{self, Action, ClusterTrace, Point};
-use helixsvg::Anchor;
 
 use crate::cli::Options;
 use crate::layout::{Frame, Template};

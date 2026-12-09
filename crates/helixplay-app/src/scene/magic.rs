@@ -13,11 +13,11 @@
 //! else: `figure.hxs` owns where a cell sits, how wide a column is, where the
 //! four self-looping triplets stand, and what each state is painted as.
 
+use helixlang::{Record, Var, Vars, record};
 use helixplay_core::codon::Codon;
 use helixplay_core::magic::{
     TRIPLETS, comma_free, cyclic_classes, self_looping, sense_codons, upper_bound, words,
 };
-use helixsvg::{Record, Var, Vars, record};
 
 use crate::copy;
 use crate::layout::{Frame, Template};
@@ -286,17 +286,17 @@ mod tests {
         State::new(&Options::default())
     }
 
-    fn figure(tick: usize) -> helixsvg::Figure {
+    fn figure(tick: usize) -> helixlang::Figure {
         let state = state();
         crate::scene_figure::compile(DIR, &Magic::vars(&state, tick, Lang::Zh))
     }
 
-    fn rects(figure: &helixsvg::Figure) -> Vec<(Vec2, Vec2)> {
+    fn rects(figure: &helixlang::Figure) -> Vec<(Vec2, Vec2)> {
         figure
             .items
             .iter()
             .filter_map(|item| match item {
-                helixsvg::Item::Rect { min, max, .. } => {
+                helixlang::Item::Rect { min, max, .. } => {
                     Some((Vec2::new(min.x, min.y), Vec2::new(max.x, max.y)))
                 }
                 _ => None,

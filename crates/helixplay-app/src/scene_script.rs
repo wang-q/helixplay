@@ -8,7 +8,7 @@
 //! it. What stays in a screen is what only it knows: which stage a tick is in,
 //! what the run's numbers came to, and the lists its figure repeats over.
 
-use helixsvg::{Record, Var, Vars};
+use helixlang::{Record, Var, Vars};
 
 use crate::copy;
 use crate::loc::Lang;

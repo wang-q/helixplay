@@ -14,8 +14,8 @@
 use std::any::Any;
 
 use bevy::prelude::*;
+use helixlang::Anchor;
 use helixplay_core::automaton::{self, Example, Stage, Trace};
-use helixsvg::Anchor;
 
 use crate::cli::Options;
 use crate::layout::{Frame, Template};

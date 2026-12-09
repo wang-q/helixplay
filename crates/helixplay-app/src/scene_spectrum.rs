@@ -15,8 +15,8 @@
 //! three dials, the bag, and the run those dials describe.
 
 use bevy::prelude::*;
+use helixlang::{Record, Var, Vars};
 use helixplay_core::spectrum::{Guess, Params, Spectrum};
-use helixsvg::{Record, Var, Vars};
 
 use crate::copy;
 use crate::layout::{Frame, Template};

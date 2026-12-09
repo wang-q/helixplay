@@ -20,8 +20,8 @@
 //! percent — are what those strings actually give.
 
 use bevy::prelude::*;
+use helixlang::Anchor;
 use helixplay_core::sketch::{Convert, K, SCALES, STRANDS, Side, Trace, WINDOWS};
-use helixsvg::Anchor;
 
 use crate::cli::Options;
 use crate::layout::{Frame, Template};

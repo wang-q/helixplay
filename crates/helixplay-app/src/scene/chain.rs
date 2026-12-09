@@ -8,7 +8,7 @@
 //! greedy pass never priced costs it 54 points.
 
 use bevy::prelude::*;
-use helixsvg::Anchor;
+use helixlang::Anchor;
 
 use helixplay_core::chain::{Block, Chain, EXAMPLES, GRID, Stage, Trace};
 

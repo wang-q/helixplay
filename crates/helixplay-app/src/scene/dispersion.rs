@@ -15,8 +15,8 @@
 use std::any::Any;
 
 use bevy::prelude::*;
+use helixlang::ir::Anchor;
 use helixplay_core::dispersion::{self, Example, LINE, REPLICATES, Stage};
-use helixsvg::ir::Anchor;
 
 use crate::cli::Options;
 use crate::loc::{Lang, Loc, Phrase};

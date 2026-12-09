@@ -20,8 +20,8 @@
 //! depth, and which were turned away.
 
 use bevy::prelude::*;
+use helixlang::{Record, Var, Vars, record};
 use helixplay_core::net::{self, Block, Chain, NetTrace, Space, Step};
-use helixsvg::{Record, Var, Vars, record};
 
 use crate::copy;
 use crate::layout::{Frame, Template};

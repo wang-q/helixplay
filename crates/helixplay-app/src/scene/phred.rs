@@ -29,8 +29,8 @@
 //! case the data fell in.
 
 use bevy::prelude::*;
+use helixlang::{Record, Var, Vars, record};
 use helixplay_core::phred::{self, BASES, Example, Trace};
-use helixsvg::{Record, Var, Vars, record};
 
 use crate::copy;
 use crate::layout::{Frame, Template};
@@ -423,7 +423,7 @@ mod tests {
                     .items
                     .iter()
                     .filter_map(|item| match item {
-                        helixsvg::Item::Line { pts, .. } => Some(pts[0].y),
+                        helixlang::Item::Line { pts, .. } => Some(pts[0].y),
                         _ => None,
                     })
                     .next()
@@ -577,10 +577,10 @@ mod tests {
             .iter()
             .map(|entry| entry.to - entry.from + 1)
             .sum();
-        let rects = |items: &[helixsvg::Item]| {
+        let rects = |items: &[helixlang::Item]| {
             items
                 .iter()
-                .filter(|item| matches!(item, helixsvg::Item::Rect { .. }))
+                .filter(|item| matches!(item, helixlang::Item::Rect { .. }))
                 .count()
         };
         for lang in [Lang::Zh, Lang::En] {
@@ -590,7 +590,7 @@ mod tests {
                 .items
                 .iter()
                 .filter_map(|item| match item {
-                    helixsvg::Item::Text { text, .. } => Some(text.as_str()),
+                    helixlang::Item::Text { text, .. } => Some(text.as_str()),
                     _ => None,
                 })
                 .collect();
@@ -767,7 +767,7 @@ mod tests {
             for &(field, colour) in &inks {
                 assert!(["vote_ink", "note_ink"].contains(&field), "{field}");
                 assert!(
-                    helixsvg::palette::get(colour).is_some(),
+                    helixlang::palette::get(colour).is_some(),
                     "ink.answer.{state}: `{colour}` is not a colour"
                 );
             }

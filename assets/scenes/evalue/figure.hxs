@@ -21,7 +21,7 @@ layer 0;
 // 左右留白相等。窗口太窄时退回旧的全宽，那时 `$room` 是小的那个。
 let gap = 14;
 // 最宽的刻度是 "1e-12"：五个 mono 字，一个 0.6 em（`$mono_advance` 是字体的数，
-// 见 HELIXSVG §2.12），两边各留一个 gap。
+// 见 HELIXLANG §2.12），两边各留一个 gap。
 let gutter = $( 5 * $mono_advance * $text + 2 * $gap );
 let base = $( $page_bottom + 2.2 * $text );
 // 抬头的基线在页顶下面一整个 ascent；`$ui_ascent` 是字体的数，不是版面的数。

@@ -12,8 +12,8 @@
 //! the table no longer mean the same nodes.
 
 use bevy::prelude::*;
+use helixlang::Anchor;
 use helixplay_core::poa::{self, EXAMPLES, Move, PoaGraph, PoaTrace, WalkStep};
-use helixsvg::Anchor;
 
 use crate::cli::Options;
 use crate::layout::{Frame, Template};

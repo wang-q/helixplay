@@ -41,7 +41,7 @@ let plot_w = $( $plot_right - $plot_left );
 let log_floor = $( exp( $log_min * ln( 10 ) ) );
 
 // 一行的中线与基线：二十行一条语句复制，`$i` 从 1 起。四个字号共用一条基线，
-// 所以减的是 em 的 `$mono_half` 乘字号（字体的数，见 HELIXSVG §2.12）。
+// 所以减的是 em 的 `$mono_half` 乘字号（字体的数，见 HELIXLANG §2.12）。
 let row_y = $( $top_y - ( $i - 1 ) * $row_gap ) for $rows;
 let row_line = $( $top_y - ( $i - 1 ) * $row_gap - $mono_half * $text ) for $rows;
 

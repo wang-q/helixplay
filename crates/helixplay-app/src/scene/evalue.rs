@@ -29,10 +29,10 @@
 //! answers to one question.
 
 use bevy::prelude::*;
+use helixlang::{Record, Var, Vars, record};
 use helixplay_core::evalue::{
     BIN, Example as Search, FIRST_SCORE, Params, SIGNIFICANT, Tail,
 };
-use helixsvg::{Record, Var, Vars, record};
 
 use crate::copy;
 use crate::layout::{Frame, Steps, Template};
@@ -165,7 +165,7 @@ impl Model for Evalue {
         let database = story.trace.params().database;
         vec![Knob::dial(
             LIBRARY_DIAL,
-            helixsvg::printed(database, "bases"),
+            helixlang::printed(database, "bases"),
             along(database),
         )]
     }
@@ -279,7 +279,7 @@ fn numbers(tail: &Tail, window: Vec2, lang: Lang, vars: &mut Vars) {
 
 #[cfg(test)]
 mod tests {
-    use helixsvg::{Anchor, Item};
+    use helixlang::{Anchor, Item};
 
     use super::*;
 
@@ -308,7 +308,7 @@ mod tests {
 
     /// The picture the viewer draws, compiled by the same path the canvas uses:
     /// `Model::vars` and no bag of the test's own.
-    fn still(state: &State, lang: Lang) -> helixsvg::Figure {
+    fn still(state: &State, lang: Lang) -> helixlang::Figure {
         scene_figure::compile(DIR, &Evalue::vars(state, 0, lang))
     }
 
@@ -444,7 +444,7 @@ mod tests {
         let said = state.narration(0, Lang::Zh);
         assert!(said.contains(&points(1, Lang::Zh)), "{said}");
         assert!(
-            said.contains(&helixsvg::printed(state.trace.observed(), "sci")),
+            said.contains(&helixlang::printed(state.trace.observed(), "sci")),
             "{said}"
         );
         // The same hit in a smaller library is evidence: now it clears the cut.
@@ -502,14 +502,14 @@ mod tests {
     /// dial reads rather than keeping a second copy of the rule.
     #[test]
     fn numbers_stay_short() {
-        assert_eq!(helixsvg::printed(0.003361, "sci"), "0.00336");
-        assert_eq!(helixsvg::printed(0.8062, "sci"), "0.806");
-        assert_eq!(helixsvg::printed(8.062, "sci"), "8.06");
-        assert_eq!(helixsvg::printed(0.00000112, "sci"), "1.1e-6");
-        assert_eq!(helixsvg::printed(11120000.0, "sci"), "1.1e7");
-        assert_eq!(helixsvg::printed(1e6, "bases"), "1 Mb");
-        assert_eq!(helixsvg::printed(3.1e9, "bases"), "3.1 Gb");
-        assert_eq!(helixsvg::printed(1e12, "bases"), "1 Tb");
+        assert_eq!(helixlang::printed(0.003361, "sci"), "0.00336");
+        assert_eq!(helixlang::printed(0.8062, "sci"), "0.806");
+        assert_eq!(helixlang::printed(8.062, "sci"), "8.06");
+        assert_eq!(helixlang::printed(0.00000112, "sci"), "1.1e-6");
+        assert_eq!(helixlang::printed(11120000.0, "sci"), "1.1e7");
+        assert_eq!(helixlang::printed(1e6, "bases"), "1 Mb");
+        assert_eq!(helixlang::printed(3.1e9, "bases"), "3.1 Gb");
+        assert_eq!(helixlang::printed(1e12, "bases"), "1 Tb");
         // A verdict of one point is the case that catches "1 points": each
         // language says the two numbers its own way, and names its own count.
         for lang in [Lang::Zh, Lang::En] {

@@ -24,8 +24,8 @@
 //! one genome — and where the answers stop being forced.
 
 use bevy::prelude::*;
+use helixlang::Anchor;
 use helixplay_core::sbh::{self, SbhTrace};
-use helixsvg::Anchor;
 
 use crate::cli::Options;
 use crate::layout::{Frame, Template};

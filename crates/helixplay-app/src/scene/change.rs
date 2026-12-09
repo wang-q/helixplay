@@ -7,8 +7,8 @@
 //! a tick belongs to.
 
 use bevy::prelude::*;
+use helixlang::{Record, Var, Vars, record};
 use helixplay_core::change::{CoinExample, CoinTrace};
-use helixsvg::{Record, Var, Vars, record};
 
 use crate::copy;
 use crate::layout::{Frame, Template};
@@ -282,7 +282,7 @@ fn counted_or(none: &str, count: Option<u32>) -> Var {
 mod tests {
     use super::*;
 
-    use helixsvg::{Figure, Item};
+    use helixlang::{Figure, Item};
 
     use crate::cli::Options;
     use crate::figure_check::{number_of, text_of};

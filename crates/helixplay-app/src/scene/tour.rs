@@ -6,8 +6,8 @@
 //! each vertex, and draws the grid.
 
 use bevy::prelude::*;
+use helixlang::Anchor;
 use helixplay_core::tour::{EXAMPLES, TourFrom, TourTrace};
-use helixsvg::Anchor;
 
 use crate::cli::Options;
 use crate::layout::{Frame, Template};

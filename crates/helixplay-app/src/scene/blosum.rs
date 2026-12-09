@@ -19,8 +19,8 @@
 //! and their numbers, which column the band sits on, and the two pairs the
 //! sentences keep pointing at.
 
+use helixlang::{Record, Var, Vars, record};
 use helixplay_core::blosum::{self, Counts, Example, LETTERS, ROWS, SIDE, Stage, Trace};
-use helixsvg::{Record, Var, Vars, record};
 
 use crate::copy;
 use crate::layout::{Frame, Template};
@@ -596,7 +596,7 @@ mod tests {
         let last_vars = vars_at(&clustered, clustered.trace.timeline_len() - 1);
         let last = clustered.narration(clustered.trace.timeline_len() - 1, Lang::Zh);
         for name in ["top", "bottom"] {
-            let score = helixsvg::printed(number_of(&last_vars, name), "score");
+            let score = helixlang::printed(number_of(&last_vars, name), "score");
             assert!(last.contains(&score), "{last}: {name} is {score}");
         }
     }
@@ -644,11 +644,11 @@ mod tests {
         let mut lines = Vec::new();
         for item in &figure.items {
             match item {
-                helixsvg::Item::Rect { min, max, .. } => {
+                helixlang::Item::Rect { min, max, .. } => {
                     lefts.push(min.x);
                     rights.push(max.x);
                 }
-                helixsvg::Item::Text { pos, .. } => lines.push(*pos),
+                helixlang::Item::Text { pos, .. } => lines.push(*pos),
                 _ => {}
             }
         }

@@ -33,7 +33,7 @@
 
 ### 1.1 Newick 与树模型（当初最急的一批）
 
-`helixsvg` 最终自己写了一份 `src/newick.rs`（只解析、不写回，只认布局要用的子集），没有取这批
+`helixlang` 最终自己写了一份 `src/newick.rs`（只解析、不写回，只认布局要用的子集），没有取这批
 代码；下面是它们各自管的事，留着是为了将来核对边界时知道该看哪个文件。
 
 | 文件 | 用途 | 备注 |
@@ -79,7 +79,7 @@
 - `feature`：`FeatureVector` **已随 0.5.0 发布**；我们用不到——`cluster` 屏的点是二维手写
   样例，不需要命名特征向量。
 - `src/cmd_necom/**`、`src/necom.rs`：clap 样板。
-- `libs/phylo/tree/io/{forest,svg,dot}.rs`：输出端。我们的画法在 `helixsvg`，不搬 Forest 代码。
+- `libs/phylo/tree/io/{forest,svg,dot}.rs`：输出端。我们的画法在 `helixlang`，不搬 Forest 代码。
 - `libs/phylo/taxonomy.rs`：`taxonomy` 屏已经用了 nwr 的那一套，重复。
 
 ### 1.4 发布版对这些要求的核对（2026-12-04）

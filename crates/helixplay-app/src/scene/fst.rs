@@ -16,8 +16,8 @@
 //! locus.
 
 use bevy::prelude::*;
+use helixlang::{Record, Var, Vars, record};
 use helixplay_core::fst::{self, Stage};
-use helixsvg::{Record, Var, Vars, record};
 
 use crate::copy;
 use crate::layout::{Frame, Template};
@@ -420,7 +420,7 @@ mod tests {
         let mut values = 0;
         let mut labels = 0;
         for item in &figure.items {
-            let helixsvg::Item::Text {
+            let helixlang::Item::Text {
                 pos, anchor, size, ..
             } = item
             else {
@@ -435,7 +435,7 @@ mod tests {
                 );
                 values += 1;
             }
-            if (*size - 15.0).abs() < 1e-3 && (*anchor == helixsvg::Anchor::West) {
+            if (*size - 15.0).abs() < 1e-3 && (*anchor == helixlang::Anchor::West) {
                 labels += 1;
             }
         }
@@ -625,7 +625,7 @@ mod tests {
             .items
             .iter()
             .filter_map(|item| match item {
-                helixsvg::Item::Text { text, .. } => Some(text.as_str()),
+                helixlang::Item::Text { text, .. } => Some(text.as_str()),
                 _ => None,
             })
             .collect();
@@ -644,7 +644,7 @@ mod tests {
             .iter()
             .rev()
             .find_map(|item| match item {
-                helixsvg::Item::Text { text, .. } => Some(text.as_str()),
+                helixlang::Item::Text { text, .. } => Some(text.as_str()),
                 _ => None,
             })
             .expect("the closing line is the last label");
@@ -663,12 +663,12 @@ mod tests {
                 let rects = still
                     .items
                     .iter()
-                    .filter(|item| matches!(item, helixsvg::Item::Rect { .. }))
+                    .filter(|item| matches!(item, helixlang::Item::Rect { .. }))
                     .count();
                 let lines = still
                     .items
                     .iter()
-                    .filter(|item| matches!(item, helixsvg::Item::Line { .. }))
+                    .filter(|item| matches!(item, helixlang::Item::Line { .. }))
                     .count();
                 // A track and a bar for each of the two columns of each row,
                 // plus the cursor band when there is a row under the cursor.

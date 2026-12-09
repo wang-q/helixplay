@@ -38,10 +38,10 @@
 - `crates/helixplay-core`：**纯算法，不依赖 Bevy**。序列、打分、比对、距离、聚类、内置样例。
   能在这个 crate 里测的东西不要放到 UI 里测。离线轨迹工具是这一包的 `examples/trace.rs`，
   它只用 `clap` 这条 dev-dependency，`[dependencies]` 仍然是空的。
-- `helixsvg`（独立 git 仓，检出在本仓旁边 `../helixsvg`）：**图形语言，不依赖 Bevy，也不依赖
+- `helixlang`（独立 git 仓，检出在本仓旁边 `../helixlang`）：**图形语言，不依赖 Bevy，也不依赖
   本仓**。DSL 解析、IR、SVG 写出端、`math` 那一条到排版引擎的桥（`ratex`），外加命令行 `hxs`
-  （`.hxs` → `.svg` / `.html`）。规格在它自己仓的 `docs/HELIXSVG.md`，改语法先改它；本仓
-  `docs/HELIXSVG.md` 只是一页跳转说明。名字里没有 `helixplay` 是故意的：这套东西是通用的，
+  （`.hxs` → `.svg` / `.html`）。规格在它自己仓的 `docs/HELIXLANG.md`，改语法先改它；本仓
+  `docs/HELIXLANG.md` 只是一页跳转说明。名字里没有 `helixplay` 是故意的：这套东西是通用的，
   本项目的 51 屏只是第一个用户，别往里加"场景""crate 内约定"这类只对这里有意义的规则。
   依赖只有排版引擎、`ttf-parser` 与 `clap`（后者只在 `cli` 特性下、只给 `hxs` 用）。
   改语法或改 `svg.rs` 之后在那一仓先跑 `cargo test`：`tests/golden/` 里是逐字节基准
@@ -49,10 +49,10 @@
   的改动才用 `hxs` 重出那一份，别手改；新样例没配基准会被集合相等那条测试拦下。
 - `crates/helixplay-app`：Bevy 2D 视图、HUD、输入、时间段回放、截图。只做"怎么显示"。
 
-**边界判据**：能不能在没有窗口、没有 GPU 的情况下断言它对不对。能，就属于 core 或 helixsvg。
+**边界判据**：能不能在没有窗口、没有 GPU 的情况下断言它对不对。能，就属于 core 或 helixlang。
 
 不要为了放一个命令行工具再开 crate。工具当同一包里的 `bin` 或 example 就够，同一包的依赖全量
-参与链接，所以 core 的 example 天然是"没有 Bevy"的，这正是它需要的位置；`helixsvg` 的 `hxs`
+参与链接，所以 core 的 example 天然是"没有 Bevy"的，这正是它需要的位置；`helixlang` 的 `hxs`
 同理，它只链接排版引擎，不链接 Bevy。
 
 **一个场景，一个文件。** 场景的所有内容就近放，不许再摊进共享大表：
@@ -76,7 +76,7 @@
   **形状进图**：一格多宽、列距、行距、图内字号、整块的宽高比与居中，都写成 `figure.hxs` 的
   `let`，场景只交行数、列数、每行每列的数据与**对数轴的两端**，不交一个坐标（样例：
   `fst`、`phred`、`evalue`、`edit` 的网格与光标、`codon` 的半径与每格两角）。字体的数也不交：`$ui_ascent` / `$mono_half` / `$mono_advance`
-  由 `helixsvg` 从图的字体字节里量好（`Font` 读 `hhea`/`hmtx`，HELIXSVG §2.12），`let` 不许重新定义；
+  由 `helixlang` 从图的字体字节里量好（`Font` 读 `hhea`/`hmtx`，HELIXLANG §2.12），`let` 不许重新定义；
   一行字接在另一句话后面画时，起点写 `$( $left + width( $copy:word, $small ) + 18 )`，不要回
   Rust 量一段文字再交一个坐标上来（`LESSONS.md` §207）；
   搬不搬是一个场景一次的决定，不是"顺手"：搬了就有五条要守——两份文案的键必须一一对应，改完必须重跑字体子集，
@@ -90,7 +90,7 @@
   **句子的模板只替换不计算**（洞是 `{name}` / `{name:digits}`，只有数或一句话，没有条件、
   没有循环；条件措辞写两条 key 由代码挑；**同名必须同义，同义不许两名**——`fst` 曾经一个
   `gap` 既是 Ht−Hs 又是 p1−p2，第一次搬句子就印反了一次，现在叫 `between` 与 `freq_gap`；
-  数字只由 `helixsvg::spell` 写一次，判据见 `LESSONS.md` §143、§149、§151），
+  数字只由 `helixlang::spell` 写一次，判据见 `LESSONS.md` §143、§149、§151），
   **色由画它的那一句挑，混也由它算**（2026-12-08）：场景交**这一次是哪种状态**，不交颜色——
   `fill=pick( $cells:walked > 0, warm, pick( $cells:diff > 0, miss, gap@0.55 ) )`；一个 0/1 的
   数就是"真"，写法是 `scene_figure::flag`。**"亮多少"也归图**：`mix` 的档位写进画它的那一句
@@ -122,7 +122,7 @@
   **一行几个值交成记录，不交平行列**（`fst`）：一个数据点的两个频率、名字、差、几种色是
   `Var::Records` 的一行，语句写 `$loci:p1`、`$card:value`；冒号属于引用、不属于变量名，
   记录不能整条进槽，字段可以进算式。**两个以上列表要按同一下标对齐时，就该是一张表**
-  （`LESSONS.md` §150、`HELIXSVG.md` §2.10.1）。
+  （`LESSONS.md` §150、`HELIXLANG.md` §2.10.1）。
   **静态的字由图自己读文案表**（`fst`）：场景交一条 `Var::Record(copy::table(dir, lang))`，
   图写 `$copy:heading`、`$copy:head_gap`、`$copy:stat_counted_line`（键里的 `.` 写成 `_`，
   洞由同一袋数填），图题、列头、账下那行加一句不必动 Rust。
@@ -409,7 +409,7 @@
 - **剧本整张进图，读哪一行由图说**：`Model::vars` 交 `says`（`say.<阶段>` 一行一条，行里带
   `key` = 阶段名）与 `stage`（这一拍的阶段名），图里写 `$says[$stage]:strip`。场景只判断
   "这一拍是哪个阶段"；行有几条、每条说什么、图读哪一行，都在资产里。**不要**再给图交
-  "挑好的那一行"——那是把同一个选择交两遍（`HELIXSVG.md` §2.10，`LESSONS.md` §217）。
+  "挑好的那一行"——那是把同一个选择交两遍（`HELIXLANG.md` §2.10，`LESSONS.md` §217）。
 - **整份文案进袋子，按整条键读**：`Model::vars` 交 `lines`（一行一条 `key: text`，`key` 是完整
   键，如 `verdict.partly`），图里写 `$lines[$key_var]:text`；配一个 0/1 决定印不印
   （`size=$( $size * $flag )`，`size=0` 不写）。**按行复制的表还能在方括号里取字段**
@@ -417,8 +417,8 @@
   不必再由场景查好交过来（`LESSONS.md` §219）。
 - 字体内嵌 Noto Sans SC 子集，由 `python tools/make_font_subset.py` 从**本仓源码 +
   `assets/scenes/**/*.{txt,hxs}`** 的字符集生成 `assets/fonts/NotoSansSC-subset.ttf`。
-  图语言自己内置的 ASCII 面在 `helixsvg` 仓里由它自己的 `tools/make_font_subset.py` 生成。
-  **度量没有旁表**：`helixsvg::Font` 运行时读字体字节（`head`/`hhea`/`hmtx`），量的就是画的。
+  图语言自己内置的 ASCII 面在 `helixlang` 仓里由它自己的 `tools/make_font_subset.py` 生成。
+  **度量没有旁表**：`helixlang::Font` 运行时读字体字节（`head`/`hhea`/`hmtx`），量的就是画的。
   **改了文案或图里的字（新增汉字/符号）后要重新生成**，否则缺字；子集缺字时生成器非零退出。
 - 两套字体，按内容分：纯 ASCII 的残基、分数、距离走 `UiFont::mono`（Bevy 自带 Fira Mono
   子集，靠 `bevy/default_font` 特性注册在 `Handle::default()`，没有自带字体文件）；中文与

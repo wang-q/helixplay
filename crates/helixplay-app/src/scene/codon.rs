@@ -12,8 +12,8 @@
 use std::f32::consts::TAU;
 
 use bevy::prelude::*;
+use helixlang::{Figure, Var, Vars};
 use helixplay_core::codon::{Base, Codon, Group, codon_count, spans};
-use helixsvg::{Figure, Var, Vars};
 
 use crate::cli::Options;
 use crate::copy;
@@ -199,10 +199,10 @@ impl Model for CodonWheel {
         // (`mix( $key:own, bg, 0.35 )`), lighter than an unread wedge so the two
         // reds stay apart; what travels is the class's own hue. The key's own
         // title is `$copy:family` in the figure.
-        let key: Vec<helixsvg::Record> = Group::ALL
+        let key: Vec<helixlang::Record> = Group::ALL
             .into_iter()
             .map(|group| {
-                helixsvg::record([
+                helixlang::record([
                     ("own", Var::Word(crate::theme::group_name(group).to_owned())),
                     ("name", Var::Word(copy::key_of("family", group.key()))),
                     ("mark", Var::Word(copy::key_of("mark", group.key()))),
@@ -519,18 +519,18 @@ fn labels(state: &State, lang: Lang) -> Vec<(String, Vec2, f32, f32)> {
         .items
         .iter()
         .filter_map(|item| match item {
-            helixsvg::Item::Text {
+            helixlang::Item::Text {
                 pos,
                 text,
                 size,
                 rotate,
-                face: helixsvg::Face::Mono,
+                face: helixlang::Face::Mono,
                 ..
             } => Some((
                 text.clone(),
                 Vec2::new(
                     pos.x,
-                    pos.y + helixsvg::Face::Mono.half(crate::ui_font::face()) * size,
+                    pos.y + helixlang::Face::Mono.half(crate::ui_font::face()) * size,
                 ),
                 *size,
                 *rotate,
@@ -554,7 +554,7 @@ fn ring_wedges(state: &State, ring: usize) -> Vec<(f32, f32)> {
         .items
         .iter()
         .filter_map(|item| match item {
-            helixsvg::Item::Wedge {
+            helixlang::Item::Wedge {
                 inner: i,
                 outer: o,
                 from,
@@ -597,7 +597,7 @@ mod wheel_tests {
             for (row, group) in rows.iter().zip(Group::ALL) {
                 match row.get("own") {
                     Some(Var::Word(hue)) => assert!(
-                        helixsvg::palette::get(hue).is_some(),
+                        helixlang::palette::get(hue).is_some(),
                         "{group:?}: `{hue}` is not a palette name"
                     ),
                     other => panic!("{group:?} has no hue: {other:?}"),
@@ -629,7 +629,7 @@ mod wheel_tests {
                 .items
                 .iter()
                 .filter_map(|item| match item {
-                    helixsvg::Item::Text { text, .. } => Some(text.as_str()),
+                    helixlang::Item::Text { text, .. } => Some(text.as_str()),
                     _ => None,
                 })
                 .collect();
@@ -695,7 +695,7 @@ mod wheel_tests {
                 .items
                 .iter()
                 .find_map(|item| match item {
-                    helixsvg::Item::Text { pos, text, .. }
+                    helixlang::Item::Text { pos, text, .. }
                         if text
                             == copy::lookup(DIR, "family", Lang::Zh)
                                 .expect("a title") =>
@@ -718,7 +718,7 @@ mod wheel_tests {
                 .items
                 .iter()
                 .filter_map(|item| match item {
-                    helixsvg::Item::Rect {
+                    helixlang::Item::Rect {
                         min, max, style, ..
                     } => {
                         assert!(style.fill.is_some(), "a swatch is filled");
@@ -746,7 +746,7 @@ mod wheel_tests {
                 .items
                 .iter()
                 .filter_map(|item| match item {
-                    helixsvg::Item::Rect { min, .. } => Some(min.y),
+                    helixlang::Item::Rect { min, .. } => Some(min.y),
                     _ => None,
                 })
                 .collect();
@@ -1194,7 +1194,7 @@ mod draw_tests {
         for (ring, slot, len) in wedges() {
             let text = label_text(ring, slot);
             assert!(!text.is_empty(), "ring {ring} slot {slot} has no label");
-            let hue = helixsvg::palette::get(own_name(ring, slot))
+            let hue = helixlang::palette::get(own_name(ring, slot))
                 .expect("every block's hue is a palette name");
             let alpha = hue.a;
             assert!(alpha > 0.0, "ring {ring} slot {slot} has no hue");
@@ -1248,13 +1248,13 @@ mod tests {
             let blocks = figure
                 .items
                 .iter()
-                .filter(|item| matches!(item, helixsvg::Item::Wedge { .. }))
+                .filter(|item| matches!(item, helixlang::Item::Wedge { .. }))
                 .count();
             assert_eq!(blocks, wedges().len(), "one block per wedge");
             let swatches = figure
                 .items
                 .iter()
-                .filter(|item| matches!(item, helixsvg::Item::Rect { .. }))
+                .filter(|item| matches!(item, helixlang::Item::Rect { .. }))
                 .count();
             assert_eq!(
                 swatches,
@@ -1264,7 +1264,7 @@ mod tests {
             let words = figure
                 .items
                 .iter()
-                .filter(|item| matches!(item, helixsvg::Item::Text { .. }))
+                .filter(|item| matches!(item, helixlang::Item::Text { .. }))
                 .count();
             assert_eq!(
                 words,

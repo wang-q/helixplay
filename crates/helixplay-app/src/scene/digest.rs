@@ -14,8 +14,8 @@
 //! tick's arithmetic: which sites are on the strand, which lengths the bracket
 //! still owes, and which chips have been struck off.
 
+use helixlang::{Record, Var, Vars, record};
 use helixplay_core::digest::{self, DigestTrace, StepKind};
-use helixsvg::{Record, Var, Vars, record};
 
 use crate::copy;
 use crate::layout::{Frame, Template};
@@ -307,7 +307,7 @@ mod tests {
     use crate::figure_check::{number_of, rows_of, vars_at};
 
     use bevy::prelude::Vec2;
-    use helixsvg::Item;
+    use helixlang::Item;
 
     use crate::cli::Options;
     use crate::scene::Demo;

@@ -12,8 +12,8 @@
 //! axes, and which of the five stages the tick falls in. The seed length is a
 //! reading rather than a sample, so it survives `E` ([`Model::retrace`]).
 
+use helixlang::{Var, Vars};
 use helixplay_core::dotplot::{DotTrace, EXAMPLES, Example, MIN_SPAN, Params, Stage};
-use helixsvg::{Var, Vars};
 
 use crate::copy;
 use crate::layout::{Frame, Template};
@@ -151,7 +151,7 @@ impl Model for DotPlot {
                     u8::from(row < trace.rows_shown(tick) && trace.is_seed(row, column));
                 let kept = u8::from(look == Look::Kept);
                 let dropped = u8::from(look == Look::Dropped);
-                cells.push(helixsvg::record([
+                cells.push(helixlang::record([
                     ("row", Var::Num(row as f64)),
                     ("col", Var::Num(column as f64)),
                     ("seeded", Var::Num(f64::from(seeded))),
@@ -166,24 +166,24 @@ impl Model for DotPlot {
         vars.insert("matrix".to_owned(), Var::Records(cells));
 
         // The two axes: the specimen's own bases, data rather than words.
-        let query: Vec<helixsvg::Record> = trace
+        let query: Vec<helixlang::Record> = trace
             .query()
             .iter()
             .enumerate()
             .map(|(row, base)| {
-                helixsvg::record([
+                helixlang::record([
                     ("row", Var::Num(row as f64)),
                     ("letter", Var::Text(char::from(*base).to_string())),
                 ])
             })
             .collect();
         vars.insert("query_letters".to_owned(), Var::Records(query));
-        let target: Vec<helixsvg::Record> = trace
+        let target: Vec<helixlang::Record> = trace
             .target()
             .iter()
             .enumerate()
             .map(|(column, base)| {
-                helixsvg::record([
+                helixlang::record([
                     ("col", Var::Num(column as f64)),
                     ("letter", Var::Text(char::from(*base).to_string())),
                 ])

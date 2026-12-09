@@ -1,6 +1,6 @@
 //! Typeset formulas on screen.
 //!
-//! The formula is laid out by `helixsvg` (which owns the LaTeX bridge) and
+//! The formula is laid out by `helixlang` (which owns the LaTeX bridge) and
 //! arrives as [`MathPart`]s in the formula's own frame: glyphs by their
 //! baseline, rules by their centre line, boxes and outlines in place. This
 //! module only decides *where* each piece lands and which Bevy feature draws
@@ -8,7 +8,7 @@
 //! one vertex-coloured mesh for everything that is not a glyph.
 //!
 //! Placement is by the formula's **baseline**, the same point
-//! [`helixsvg::Item::Math`] carries and the same point `textgfx` puts a run on,
+//! [`helixlang::Item::Math`] carries and the same point `textgfx` puts a run on,
 //! so a formula and the text beside it land on one line by construction. A tall
 //! formula therefore hangs further above that line than a short one (a fraction
 //! twice as far), which is what the engine already decided when it measured the
@@ -20,7 +20,7 @@ use bevy::mesh::Mesh2d;
 use bevy::prelude::*;
 use bevy::sprite::Anchor as SpriteAnchor;
 use bevy::sprite_render::{ColorMaterial, MeshMaterial2d};
-use helixsvg::ir::{Anchor, Figure, Item, MathPart, P, Style};
+use helixlang::ir::{Anchor, Figure, Item, MathPart, P, Style};
 
 use crate::ink;
 use crate::scene::{BuildCtx, ViewMarker};
@@ -73,7 +73,7 @@ impl MathFonts {
         let mut faces = HashMap::new();
         for name in FACES {
             let (Some(bytes), Some(baseline)) =
-                (helixsvg::math::font_bytes(name), baseline_em(name))
+                (helixlang::math::font_bytes(name), baseline_em(name))
             else {
                 continue;
             };
@@ -112,13 +112,13 @@ impl MathFonts {
 /// added the whole glyph height instead of half of it — `PositionedGlyph
 /// ::position` is the glyph's centre, not its top left.
 fn baseline_em(face: &str) -> Option<f32> {
-    let (ascent, descent) = helixsvg::math::vertical(face)?;
+    let (ascent, descent) = helixlang::math::vertical(face)?;
     Some(ascent + (LINE_HEIGHT - ascent - descent) * 0.5)
 }
 
 /// Draws a formula with its baseline at `at`, on the `anchor` edge.
 ///
-/// The LaTeX goes through `helixsvg` rather than being placed here, so a scene
+/// The LaTeX goes through `helixlang` rather than being placed here, so a scene
 /// puts on screen exactly what `hxs` would draw on paper.
 pub fn label(
     ctx: &mut BuildCtx,
@@ -138,7 +138,7 @@ pub fn label(
 /// horizontal edge of the box sits on it. That is the IR's rule
 /// (`svg.rs` writes the top at `-pos.y - ascent`), so the screen and the
 /// preview agree on where a formula goes.
-fn west_of(at: Vec2, pos: P, metrics: &helixsvg::MathBox, anchor: Anchor) -> Vec2 {
+fn west_of(at: Vec2, pos: P, metrics: &helixlang::MathBox, anchor: Anchor) -> Vec2 {
     let shift = match anchor {
         Anchor::West => 0.0,
         Anchor::Center => metrics.width * 0.5,
@@ -148,9 +148,9 @@ fn west_of(at: Vec2, pos: P, metrics: &helixsvg::MathBox, anchor: Anchor) -> Vec
 }
 
 fn lay_out(ctx: &mut BuildCtx, src: &str, at: Vec2, marker: ViewMarker) {
-    let figure = match helixsvg::compile_with_font(
+    let figure = match helixlang::compile_with_font(
         src,
-        &helixsvg::Vars::new(),
+        &helixlang::Vars::new(),
         crate::ui_font::face(),
     ) {
         Ok(figure) => figure,
@@ -267,7 +267,7 @@ fn place(ctx: &mut BuildCtx, parts: &[MathPart], origin: Vec2, marker: ViewMarke
 
 /// `Rgba` to a Bevy colour. The IR keeps colours in the same sRGB space the
 /// theme uses, so this is the one place the two meet.
-fn tint(c: helixsvg::ir::Rgba) -> Color {
+fn tint(c: helixlang::ir::Rgba) -> Color {
     Color::srgba(c.r, c.g, c.b, c.a)
 }
 
@@ -295,8 +295,8 @@ fn statement(latex: &str, size: f32, color: Color) -> String {
 mod tests {
     use super::*;
 
-    fn box_of(ascent: f32, descent: f32) -> helixsvg::MathBox {
-        helixsvg::MathBox {
+    fn box_of(ascent: f32, descent: f32) -> helixlang::MathBox {
+        helixlang::MathBox {
             width: 10.0,
             ascent,
             descent,
