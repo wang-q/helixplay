@@ -3107,6 +3107,7 @@ dependencies = [
  "ratex-parser",
  "ratex-svg",
  "ratex-types",
+ "ttf-parser",
 ]
 
 [[package]]

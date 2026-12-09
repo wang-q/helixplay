@@ -294,13 +294,14 @@ text (…) $fills:label size=$( $bar_size * ( width( $fills:label, $bar_size ) +
    份表，所以图里按行心排的字和渲染端画出来的行盒不会差半个像素。`math` 只有基线：公式的
    descent 比文字深（`\frac` 的分母会往下探），按包围盒对齐会让同一行的公式与文字错开半
    个行高，这是排版上最刺眼的错。宽度、ascent、descent 取字体表，不许自己估。
-4. **正文的宽度取自字体表，也不是估的**。`assets/fonts/metrics.tsv` 由
-   `tools/make_font_subset.py` 从同一份子集里写出（hhea 的 ascent/descent，加一张字宽表），
-   所以 `anchor=e` 正好结束在给的点上，包围盒是**行盒**——比字形墨迹高一点，上边留给
-   大写字母、下边留给 descender。字宽表只列例外，其余字符共用一条 `default`：这个字面里
-   汉字与全角标点都是 1 em，表里没有记一遍的必要。表里查不到的字也按 `default` 算。
-   **字有没有字形是另一回事**：缺字形 `tools/make_font_subset.py` 直接非零退出，因为那在
-   屏幕上是方块，而下游没有一处会报。**字偶距不建模**：两端都会 kern，实际一行比"字宽之和"
+4. **正文的宽度取自字体字节，不是估的**。`helixsvg::Font` 在编译时读 TTF 的 `head`
+   （upm）、`hhea`（ascent/descent）与 `hmtx`/`cmap`（每个字符的 advance），所以 `anchor=e`
+   正好结束在给的点上，包围盒是**行盒**——比字形墨迹高一点，上边留给大写字母、下边留给
+   descender。**不再有一张旁路的字宽表**：表与子集是一份数据的两份抄本，改字体时只会有一份
+   跟着变；字节只有一份，量的就是画的。cmap 里查不到的字，ASCII 按 0.55 em、其余按 1 em
+   回退。**字有没有字形是另一回事**：app 的子集由 `tools/make_font_subset.py` 生成，缺字形
+   它直接非零退出，因为那在屏幕上是方块，而下游没有一处会报；`hxs --font` 交进来的字体没有
+   这个闸门，缺字就按回退宽度量。**字偶距不建模**：两端都会 kern，实际一行比"字宽之和"
    窄千分之几，`anchor=e` 时那点差落在左侧。
 
 #### 盒子内允许什么
@@ -449,7 +450,8 @@ let mut vars = Vars::new();
 vars.insert("gutter_x".into(), Var::Num(-688.0));
 vars.insert("dy_m3".into(), Var::Num(268.0));
 vars.insert("text".into(), Var::Num(26.0));
-let figure = helixsvg::compile_with(source, &vars)?;
+let figure = helixsvg::compile_with(source, &vars)?;          // 量字用 crate 内置的 ASCII 面
+let figure = helixsvg::compile_with_font(source, &vars, &font)?; // 量字用调用方画字的那份字节
 ```
 
 十种值：四种标量、四种序列，外加一行（`Record`）与一列行（`Records`）。
@@ -823,8 +825,8 @@ layer 2;   // 压在柱上的两条规则
 ### 2.12 字体的数：五个总是绑好的名字
 
 一张图要把一行字"坐在"一条线上，得知道这个 face 的行心离基线多远；要算一格够不够宽，
-得知道等宽字一个字符多宽。这些是**字体的数**，不是版面的数——而 `helixsvg` 正是带那张
-表的 crate（`font.rs` 读 `assets/fonts/metrics.tsv`，渲染端读的也是它），所以它们**
+得知道等宽字一个字符多宽。这些是**字体的数**，不是版面的数——而 `helixsvg` 自己就能量：
+`Font::from_bytes` 读 TTF 的 `head`/`hhea`/`hmtx`，渲染端画的是同一份字节，所以它们**
 在每份图里都绑好了**，不用场景往袋里搬：
 
 | 名字 | 是什么 | em |
@@ -835,7 +837,9 @@ layer 2;   // 压在柱上的两条规则
 | `$mono_half` | 等宽字体行心到基线 | 0.335 |
 | `$mono_advance` | 等宽字一个字符的宽 | 0.6 |
 
-都是 em，乘上这一句的 `size=` 就是像素：
+都是 em，乘上这一句的 `size=` 就是像素。UI 的两个数随图的字体走（默认是 crate 内置的
+ASCII 面，Noto Sans SC 的 hhea 是 1000 / −200，所以 1.0 与 0.4）；等宽的三个是渲染端
+Fira Mono 的常数——它不在这张图的字体里，宽度由渲染端保证。
 
 ```text
 let gutter = $( 5 * $mono_advance * $text + 2 * $gap );
@@ -1056,8 +1060,9 @@ pub fn arrow_ends(path: &Path) -> Option<Ends>;
   `360 − |delta|`），现在同走一个 `sweep`：`delta < 0` 的弧采样会变，现有资产没有这种弧。
 - **PDF**（将来，同一个 crate 的模块，不新开 crate）：`Seg::Arc` 按 `|sweep|` 每 90° 转三次
   Bézier（系数 `4/3 · tan(Δ/4)`，方向随 `sweep` 的符号），PDF 只认 `c`。文本必须内嵌
-  `assets/fonts/NotoSansSC-subset.ttf`——`font.rs` 现在只读 `metrics.tsv`，没有 cmap/glyf，
-  届时补读取或引依赖。虚线按段走，不能只依赖 `stroke-dasharray`。
+  `assets/fonts/NotoSansSC-subset.ttf`——`font.rs` 已经读 `head`/`hhea`/`hmtx`/`cmap`，
+  还没有 `glyf`/`CFF` 轮廓，届时补轮廓读取（或引依赖）。虚线按段走，不能只依赖
+  `stroke-dasharray`。
 
 **golden**：`primer.svg` 变过两次，都是有意——`bend … arrow=end` 那一支从弦方向转到切线
 （40.6°，一删一增两行），以及 `text (hb, 0.75)` 那一句（多一行 `A`）。`tree.svg` 与 21 张
@@ -1189,9 +1194,9 @@ assets/scenes/linkage/figure.hxs    // 整屏：染色体与三处位点、两�
   "这个 p 落在轴的哪儿"都是文件自己的 `log10`；场景只交原始数与轴的两端 `$log_min` /
   `$log_span`（`LESSONS.md` §180）。**排序**也进了语言（`sort( $列, 字段 )`，§2.10.1）：
   它要的不是比较，是"按这一项排"——并列的稳定次序由语言给，场景不必再自己排一遍再绑成
-  `mark_1..3`。**字体不在这张单子上**：`helixsvg` 就是带 `metrics.tsv` 的 crate，`$ui_ascent` /
-  `$ui_half` / `$mono_half` / `$mono_advance` 在每份图里都绑好（§2.12），场景一个字体数
-  都不用交。
+  `mark_1..3`。**字体不在这张单子上**：`helixsvg` 自己从图的字体字节里量（`Font`，§2.12），
+  `$ui_ascent` / `$ui_half` / `$mono_half` / `$mono_advance` 在每份图里都绑好，场景一个
+  字体数都不用交。
 - 变量由场景从布局算（§2.9）。文件里读到的不是魔法常数，而是 `$base`、`$gy`、`$bar_a`
   这样的名字——一张图因此既能跟窗口大小走，也能跟语言走（`$axis_name` 是那句话本身）。
 - `scene_figure::compile` **出错就 panic**，消息带 `assets/scenes/evalue/figure.hxs:12:7`：
@@ -1242,9 +1247,9 @@ assets/scenes/linkage/figure.hxs    // 整屏：染色体与三处位点、两�
 `Main-Regular` 0.914、`Math-Italic` 0.846；规则给出的对应值是 1.000 / 0.935 / 0.916 / 0.850。
 **按字面各算各的**——0.916 与 0.850 差 0.066 em，
 一行里混了斜体变量与正体数字就看得出来。`math` 因此按 `MathPart::Glyph` 的 `face` 查
-`helixsvg::math::vertical`，不再有一个家族的常数。正文的 `hhea` 就在
-`assets/fonts/metrics.tsv`（`ascent` / `descent` 两行，`font::ascent()/descent()` 读它）；
-等宽那套是 Bevy 自带的 Fira Mono 子集，表里没有，用到时补一行或按上表的 0.935。
+`helixsvg::math::vertical`，不再有一个家族的常数。正文的 `hhea` 由 `Font` 从子集 TTF 里
+读（`ui_font::face()`，`ascender()/descender()`）；等宽那套是 Bevy 自带的 Fira Mono 子集，
+不在那张图里，按上表的 0.935 用常数。
 推导与量法见 `LESSONS.md` §62。
 
 规则和字宽一起落在 `app/src/textgfx.rs`，那是上屏文字唯一的入口：
@@ -1320,7 +1325,12 @@ hxs figures/tree.hxs                  # 就地写 figures/tree.svg
 hxs figures/tree.hxs -o out/tree.html -H
 hxs figures/*.hxs -o out              # 每个输入一个文件，目录自动建
 hxs figures/tree.hxs -s > tree.svg    # 写到标准输出，只配一个输入
+hxs figures/tree.hxs --font faces/noto.ttf   # 量字改用它，不再用内置的 ASCII 面
 ```
+
+- **量字的脸默认是 crate 内置的 ASCII 子集**（Noto Sans SC，95 个可打印字符）。`--font`
+  换成任何 TTF：宽度、包围盒、行心都按那份字节算，写出的仍是 `<text>`，浏览器要有这个字体
+  才画得对。app 走 `compile_with_font` 交自己的 555 KB 子集，内置面因此只服务 `hxs` 与测试。
 
 - `-o` 的路径带 `.svg` / `.html` 扩展名就当文件，否则当目录——`hxs *.hxs -o out` 因此
   不必再要一个"这是目录"的开关。

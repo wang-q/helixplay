@@ -810,8 +810,10 @@ cargo run -p helixplay-app -- --screenshot shots/a.png --tick 45 --scene align
 ```
 
 改了界面文案、场景文案或图里的字（新增汉字或符号）后要重跑字体子集（它扫源码、
-`crates/helixsvg/figures/*.hxs` 与 `assets/scenes/**/*.{txt,hxs}`，同时刷新
-`assets/fonts/metrics.tsv`）：
+`crates/helixsvg/figures/*.hxs` 与 `assets/scenes/**/*.{txt,hxs}`，写出两份子集：
+`assets/fonts/NotoSansSC-subset.ttf` 给 app 画字，`crates/helixsvg/assets/fonts/NotoSansSC-ascii.ttf`
+给 crate 当默认的量字脸）。度量没有单独的表格了：`helixsvg::Font` 运行时读字体字节
+（`head`/`hhea`/`hmtx`），量的就是画的。
 
 ```bash
 python tools/make_font_subset.py

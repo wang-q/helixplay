@@ -37,7 +37,7 @@ const LINE_HEIGHT: f32 = 1.2;
 /// text, and `mathgfx` places its glyphs from the engine's own layout.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Face {
-    /// The embedded Noto Sans SC subset, measured in `assets/fonts/metrics.tsv`.
+    /// The embedded Noto Sans SC subset, the bytes the renderer draws with.
     Ui,
     /// Bevy's embedded Fira Mono subset.
     Mono,
@@ -59,17 +59,17 @@ impl Face {
 
     /// Ascent above the baseline, in em.
     fn ascent(self) -> f32 {
-        self.measured().ascent()
+        self.measured().ascent(crate::ui_font::face())
     }
 
     /// Descent below the baseline, in em.
     fn descent(self) -> f32 {
-        self.measured().descent()
+        self.measured().descent(crate::ui_font::face())
     }
 
     /// Advance width of one character, in em.
     fn advance(self, ch: char) -> f32 {
-        self.measured().advance(ch)
+        self.measured().advance(crate::ui_font::face(), ch)
     }
 
     /// The handle the store holds for this face.
@@ -94,7 +94,7 @@ pub fn baseline(face: Face, size: f32) -> f32 {
 /// the same number for the screens that still place a `Text2d` by hand, and it
 /// comes from the same table ([`helixsvg::font::Face::half`]).
 pub fn half(face: Face, size: f32) -> f32 {
-    face.measured().half() * size
+    face.measured().half(crate::ui_font::face()) * size
 }
 
 /// Baseline of a run whose box is centred on `middle`.

@@ -148,7 +148,11 @@ fn west_of(at: Vec2, pos: P, metrics: &helixsvg::MathBox, anchor: Anchor) -> Vec
 }
 
 fn lay_out(ctx: &mut BuildCtx, src: &str, at: Vec2, marker: ViewMarker) {
-    let figure = match helixsvg::compile(src) {
+    let figure = match helixsvg::compile_with_font(
+        src,
+        &helixsvg::Vars::new(),
+        crate::ui_font::face(),
+    ) {
         Ok(figure) => figure,
         Err(diags) => {
             for diag in diags {

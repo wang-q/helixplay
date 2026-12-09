@@ -6,8 +6,9 @@
 //! for a second pass.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
-use crate::font::Face;
+use crate::font::{Face, Font};
 
 /// A point in logical pixels, y up.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -421,7 +422,7 @@ impl Bounds {
 }
 
 /// A compiled figure.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct Figure {
     /// Drawing order: later items sit on top.
     pub items: Vec<Item>,
@@ -448,6 +449,24 @@ pub struct Figure {
     /// caller's bag are not the page's, and a caller reading one back would be
     /// reading its own handwriting.
     pub lets: BTreeMap<String, crate::vars::Var>,
+    /// The face every run in this figure was measured in.
+    ///
+    /// The bounds and any later width are read in it, so the drawing and its
+    /// measurements never disagree about how wide a word is.
+    pub font: Arc<Font>,
+}
+
+impl Default for Figure {
+    fn default() -> Self {
+        Self {
+            items: Vec::new(),
+            names: BTreeMap::new(),
+            bounds: Bounds::default(),
+            splits: Vec::new(),
+            lets: BTreeMap::new(),
+            font: Font::builtin_arc(),
+        }
+    }
 }
 
 impl Figure {

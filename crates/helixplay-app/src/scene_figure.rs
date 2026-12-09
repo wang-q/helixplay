@@ -317,7 +317,7 @@ pub fn source(dir: &str) -> Option<&'static str> {
 /// language points at.
 pub fn compile(dir: &str, vars: &Vars) -> Figure {
     let src = source(dir).unwrap_or_else(|| panic!("没有 {} 这张图", path(dir)));
-    match helixsvg::compile_with(src, vars) {
+    match helixsvg::compile_with_font(src, vars, crate::ui_font::face()) {
         Ok(figure) => figure,
         Err(diags) => {
             let lines: Vec<String> = diags

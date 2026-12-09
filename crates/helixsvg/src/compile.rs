@@ -1,8 +1,9 @@
 //! AST → IR: style resolution, group transforms, named points.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
-use crate::font::Face;
+use crate::font::{Face, Font};
 use crate::ir::{Anchor, Arrow, Bounds, Cap, Figure, Item, MathStyle, P, Rgba, Style};
 use crate::{geom, math, palette, parse, vars};
 use parse::{Coord, Diag, Key, Stmt, Value, nearest};
@@ -22,20 +23,35 @@ pub fn compile(src: &str) -> Result<Figure, Vec<Diag>> {
 /// numbers survive it, so a diagnostic still points where the author was
 /// looking.
 pub fn compile_with(src: &str, vars: &vars::Vars) -> Result<Figure, Vec<Diag>> {
-    let (src, lets) = crate::vars::substitute_lets(src, vars)?;
+    compile_with_font(src, vars, Font::builtin())
+}
+
+/// Compiles a figure source with `vars`, measuring every run in `font`.
+///
+/// This is the entry a view uses: it hands in the face it actually draws with,
+/// so the bounds the figure reports are the bounds on screen.
+pub fn compile_with_font(
+    src: &str,
+    vars: &vars::Vars,
+    font: &Font,
+) -> Result<Figure, Vec<Diag>> {
+    let (src, lets) = crate::vars::substitute_lets_with(src, vars, font)?;
     let stmts = parse::parse(&src)?;
     let mut compiler = Compiler::default();
     compiler.collect(&stmts, Xf::IDENTITY);
-    compiler.emit_all(&stmts, Xf::IDENTITY);
+    compiler.emit_all(&stmts, Xf::IDENTITY, font);
     if !compiler.diags.is_empty() {
         return Err(compiler.diags);
     }
+    let bounds =
+        bounds_of(&compiler.items, font).unwrap_or(Bounds::point(P::new(0.0, 0.0)));
     Ok(Figure {
         items: compiler.items,
         names: compiler.names,
-        bounds: compiler.bounds.unwrap_or(Bounds::point(P::new(0.0, 0.0))),
+        bounds,
         splits: compiler.splits,
         lets,
+        font: Arc::new(font.clone()),
     })
 }
 
@@ -47,9 +63,29 @@ pub fn compile_with(src: &str, vars: &vars::Vars) -> Result<Figure, Vec<Diag>> {
 /// the same pass means a drawn figure and a parsed one are the same kind of
 /// object, which is the point of having the IR in the first place.
 pub fn figure_of(items: Vec<Item>) -> Figure {
+    figure_of_with(items, Font::builtin())
+}
+
+/// [`figure_of`] measuring every run in `font`.
+pub fn figure_of_with(items: Vec<Item>, font: &Font) -> Figure {
+    let bounds = bounds_of(&items, font).unwrap_or(Bounds::point(P::new(0.0, 0.0)));
+    Figure {
+        items,
+        names: BTreeMap::new(),
+        bounds,
+        splits: Vec::new(),
+        // Items a caller built itself have no page behind them, so there is
+        // nothing to read back.
+        lets: BTreeMap::new(),
+        font: Arc::new(font.clone()),
+    }
+}
+
+/// The union of every item's bounds, measured in `font`.
+fn bounds_of(items: &[Item], font: &Font) -> Option<Bounds> {
     let mut bounds: Option<Bounds> = None;
-    for item in &items {
-        if let Some(b) = item_bounds(item) {
+    for item in items {
+        if let Some(b) = item_bounds(item, font) {
             match &mut bounds {
                 Some(acc) => {
                     acc.include(b.min);
@@ -59,15 +95,7 @@ pub fn figure_of(items: Vec<Item>) -> Figure {
             }
         }
     }
-    Figure {
-        items,
-        names: BTreeMap::new(),
-        bounds: bounds.unwrap_or(Bounds::point(P::new(0.0, 0.0))),
-        splits: Vec::new(),
-        // Items a caller built itself have no page behind them, so there is
-        // nothing to read back.
-        lets: BTreeMap::new(),
-    }
+    bounds
 }
 
 /// Translate, rotate and uniformly scale. Groups compose these; nothing else
@@ -125,7 +153,6 @@ struct Compiler {
     paths: BTreeMap<String, geom::Path>,
     styles: Vec<BTreeMap<String, Vec<Key>>>,
     items: Vec<Item>,
-    bounds: Option<Bounds>,
     diags: Vec<Diag>,
     /// The layer being filled, where it started, and where the ones before it
     /// ended.
@@ -294,17 +321,17 @@ impl Compiler {
         }
     }
 
-    fn emit_all(&mut self, stmts: &[Stmt], xf: Xf) {
+    fn emit_all(&mut self, stmts: &[Stmt], xf: Xf, font: &Font) {
         self.styles.push(BTreeMap::new());
         self.depth += 1;
         for stmt in stmts {
-            self.emit(stmt, xf);
+            self.emit(stmt, xf, font);
         }
         self.depth -= 1;
         self.styles.pop();
     }
 
-    fn emit(&mut self, stmt: &Stmt, xf: Xf) {
+    fn emit(&mut self, stmt: &Stmt, xf: Xf, font: &Font) {
         match stmt {
             Stmt::Style { name, keys, .. } => {
                 self.styles
@@ -328,7 +355,7 @@ impl Compiler {
                     sin: rotate.to_radians().sin(),
                     s: scale,
                 };
-                self.emit_all(body, inner.then(xf));
+                self.emit_all(body, inner.then(xf), font);
             }
             Stmt::Point {
                 at,
@@ -353,11 +380,11 @@ impl Compiler {
                     });
                 }
             }
-            _ => self.emit_shape(stmt, xf),
+            _ => self.emit_shape(stmt, xf, font),
         }
     }
 
-    fn emit_shape(&mut self, stmt: &Stmt, xf: Xf) {
+    fn emit_shape(&mut self, stmt: &Stmt, xf: Xf, font: &Font) {
         match stmt {
             Stmt::Line {
                 pts, closed, keys, ..
@@ -644,7 +671,7 @@ impl Compiler {
                 // The point a run is placed on is its baseline; a figure that
                 // is laid out in rows thinks in the middle of a line, and the
                 // distance between the two is the face's own numbers.
-                let mut pos = P::new(pos.x, pos.y + valign.shift(face, size));
+                let mut pos = P::new(pos.x, pos.y + valign.shift(face, size, font));
                 let mut rotate = rotate.unwrap_or(0.0);
                 // A point on a path is already in world space, `group` included,
                 // so the group's own turn is not added on top. The normal is the
@@ -1058,20 +1085,11 @@ impl Compiler {
     }
 
     fn push(&mut self, item: Item) {
-        if let Some(b) = item_bounds(&item) {
-            match &mut self.bounds {
-                Some(acc) => {
-                    acc.include(b.min);
-                    acc.include(b.max);
-                }
-                None => self.bounds = Some(b),
-            }
-        }
         self.items.push(item);
     }
 }
 
-fn item_bounds(item: &Item) -> Option<Bounds> {
+fn item_bounds(item: &Item, font: &Font) -> Option<Bounds> {
     match item {
         Item::Line { pts, style, .. } => {
             let pad = style.width * 0.5;
@@ -1156,14 +1174,14 @@ fn item_bounds(item: &Item) -> Option<Bounds> {
             rotate,
             ..
         } => {
-            let w = face.width(text, *size);
+            let w = face.width(font, text, *size);
             let (x0, x1) = anchor_span(pos.x, w, *anchor);
             // The em box, not the ink: a figure reserves room for the font,
             // which leaves a little air above a Latin capital and none above
             // an ideograph.
             let b = Bounds {
-                min: P::new(x0, pos.y - face.descent() * size),
-                max: P::new(x1, pos.y + face.ascent() * size),
+                min: P::new(x0, pos.y - face.descent(font) * size),
+                max: P::new(x1, pos.y + face.ascent(font) * size),
             };
             Some(turned(b, *rotate))
         }
@@ -1359,12 +1377,12 @@ enum VAlign {
 
 impl VAlign {
     /// How far the baseline sits from the named edge, in pixels, upwards.
-    fn shift(self, face: Face, size: f32) -> f32 {
+    fn shift(self, face: Face, size: f32, font: &Font) -> f32 {
         match self {
             VAlign::Base => 0.0,
-            VAlign::Middle => -face.half() * size,
-            VAlign::Top => -face.ascent() * size,
-            VAlign::Bottom => face.descent() * size,
+            VAlign::Middle => -face.half(font) * size,
+            VAlign::Top => -face.ascent(font) * size,
+            VAlign::Bottom => face.descent(font) * size,
         }
     }
 }

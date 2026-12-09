@@ -22,10 +22,15 @@ pub mod vars;
 
 mod compile;
 
-pub use compile::{KEY_NAMES, compile, compile_with, figure_of};
-pub use font::{Face, text_width};
+pub use compile::{
+    KEY_NAMES, compile, compile_with, compile_with_font, figure_of, figure_of_with,
+};
+pub use font::{Face, Font, text_width};
 pub use ir::{
     Anchor, Arrow, Bounds, Cap, Figure, Item, MathBox, MathStyle, P, Rgba, Style,
 };
 pub use parse::{Diag, STATEMENTS};
-pub use vars::{Record, Var, Vars, interpolate, printed, record, spell};
+pub use vars::{
+    Record, Var, Vars, font_vars_of, interpolate, printed, record, spell,
+    substitute_lets_with, substitute_with,
+};

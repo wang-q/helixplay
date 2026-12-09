@@ -1,6 +1,8 @@
 //! How wide a run is, and where its box ends.
 //!
-//! These numbers come from the font's own table (`assets/fonts/metrics.tsv`),
+//! These numbers come from the font's own tables (`head`/`hhea`/`hmtx` of the
+//! subset), read at run time by `font::Font`; there is no separate width table
+//! to drift from the bytes the renderer draws.
 //! so they are the only place in the crate that can notice the table going
 //! stale or the font being replaced.
 

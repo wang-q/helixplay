@@ -16,6 +16,8 @@
 
 use std::fmt;
 
+use crate::font::Font;
+
 /// 一处算式错误：`at` 是算式里的第几个字符（从 0 起）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Fail {
@@ -45,12 +47,14 @@ impl fmt::Display for Fail {
 /// 对一句话那一侧的答法：`width( $copy:label, $size )` 要的是那句话本身，不是它的值。
 pub fn eval(
     src: &str,
+    font: &Font,
     lookup: &mut dyn FnMut(&str, usize) -> Result<f32, String>,
     words: &mut dyn FnMut(&str, usize) -> Result<String, String>,
 ) -> Result<f32, Fail> {
     let mut parser = Parser {
         chars: src.chars().collect(),
         pos: 0,
+        font,
         lookup,
         words,
     };
@@ -89,6 +93,7 @@ const FUNCTIONS: &str =
 struct Parser<'a> {
     chars: Vec<char>,
     pos: usize,
+    font: &'a Font,
     lookup: &'a mut dyn FnMut(&str, usize) -> Result<f32, String>,
     words: &'a mut dyn FnMut(&str, usize) -> Result<String, String>,
 }
@@ -276,7 +281,7 @@ impl Parser<'_> {
             return Err(Fail::new(at, "`width` 只收一句话与一个字号"));
         }
         self.pos += 1;
-        Ok(crate::font::Face::Ui.width(&text, size))
+        Ok(crate::font::Face::Ui.width(self.font, &text, size))
     }
 
     fn name(&mut self) -> String {
@@ -452,7 +457,7 @@ mod tests {
         let mut no_text = |name: &str, _: usize| {
             Err::<String, String>(format!("没有给 `$` 变量 `{name}` 定值"))
         };
-        eval(src, &mut no_number, &mut no_text)
+        eval(src, Font::builtin(), &mut no_number, &mut no_text)
     }
 
     /// 比较产出 1 与 0，逻辑收的也是同一个真值：图里没有布尔，只有一个数。
@@ -519,6 +524,7 @@ mod tests {
             |name: &str, _: usize| Err::<String, String>(format!("没有一句话 `{name}`"));
         let value = eval(
             "($left - 4) / $width",
+            Font::builtin(),
             &mut |name, _| {
                 vars.get(name)
                     .copied()
@@ -566,7 +572,8 @@ mod tests {
         let mut no_number = |name: &str, _: usize| {
             Err::<f32, String>(format!("没有给 `$` 变量 `{name}` 定值"))
         };
-        let mut width = |src: &str| eval(src, &mut no_number, &mut words);
+        let mut width =
+            |src: &str| eval(src, Font::builtin(), &mut no_number, &mut words);
 
         assert_eq!(width("width( $copy:label, 13.5 )").unwrap(), 27.0);
         let free = width("width( $copy:word, 13.5 )").unwrap();
@@ -623,6 +630,7 @@ mod tests {
             |name: &str, _: usize| Err::<String, String>(format!("没有一句话 `{name}`"));
         let x = eval(
             "$r * sin(90)",
+            Font::builtin(),
             &mut |name, _| {
                 vars.get(name)
                     .copied()

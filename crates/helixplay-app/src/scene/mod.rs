@@ -1326,9 +1326,7 @@ fn in_likelihood(demo: Res<Demo>) -> bool {
 
 /// Loads the embedded subset font once.
 fn load_font(mut commands: Commands, mut fonts: ResMut<Assets<Font>>) {
-    let text = fonts.add(Font::from_bytes(
-        include_bytes!("../../../../assets/fonts/NotoSansSC-subset.ttf").to_vec(),
-    ));
+    let text = fonts.add(Font::from_bytes(crate::ui_font::BYTES.to_vec()));
     // The `default_font` feature inserts Fira Mono at the default asset id, so
     // the default handle already points at it; nothing to add here.
     commands.insert_resource(UiFont {

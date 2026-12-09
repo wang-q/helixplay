@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::Parser;
-use helixsvg::{compile, svg};
+use helixsvg::{Font, Vars, compile_with_font, svg};
 
 /// Compile `.hxs` figure sources to SVG.
 #[derive(Parser)]
@@ -35,6 +35,14 @@ struct Cli {
     /// Write the result to stdout. Only with a single input.
     #[arg(short, long)]
     stdout: bool,
+
+    /// Measure text in this font file instead of the built-in ASCII face.
+    ///
+    /// The picture goes out as `<text>`, so this changes the widths and the
+    /// bounds, not the shapes: a preview and a browser still need a face that
+    /// has the characters.
+    #[arg(long, value_name = "PATH")]
+    font: Option<PathBuf>,
 }
 
 fn main() -> ExitCode {
@@ -74,7 +82,15 @@ fn main() -> ExitCode {
 fn one(input: &Path, cli: &Cli, ext: &str) -> Result<String, String> {
     let src =
         fs::read_to_string(input).map_err(|e| format!("{}: {e}", input.display()))?;
-    let figure = compile(&src).map_err(|diags| {
+    let font = match &cli.font {
+        Some(path) => {
+            let bytes =
+                fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+            Font::from_bytes(&bytes).map_err(|e| format!("{}: {e}", path.display()))?
+        }
+        None => Font::builtin().clone(),
+    };
+    let figure = compile_with_font(&src, &Vars::new(), &font).map_err(|diags| {
         diags
             .iter()
             .map(|d| format!("{}:{}", input.display(), d))

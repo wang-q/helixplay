@@ -75,7 +75,7 @@
   **形状进图**：一格多宽、列距、行距、图内字号、整块的宽高比与居中，都写成 `figure.hxs` 的
   `let`，场景只交行数、列数、每行每列的数据与**对数轴的两端**，不交一个坐标（样例：
   `fst`、`phred`、`evalue`、`edit` 的网格与光标、`codon` 的半径与每格两角）。字体的数也不交：`$ui_ascent` / `$mono_half` / `$mono_advance`
-  由 `helixsvg` 在每份图里绑好（它带着 `metrics.tsv`，HELIXSVG §2.12），`let` 不许重新定义；
+  由 `helixsvg` 从图的字体字节里量好（`Font` 读 `hhea`/`hmtx`，HELIXSVG §2.12），`let` 不许重新定义；
   一行字接在另一句话后面画时，起点写 `$( $left + width( $copy:word, $small ) + 18 )`，不要回
   Rust 量一段文字再交一个坐标上来（`LESSONS.md` §207）；
   搬不搬是一个场景一次的决定，不是"顺手"：搬了就有五条要守——两份文案的键必须一一对应，改完必须重跑字体子集，
@@ -415,9 +415,12 @@
   （`$lines[$key:name]`）：每一份读它自己那一行，所以"Yes/No、名字、字母"这类一表一项的字
   不必再由场景查好交过来（`LESSONS.md` §219）。
 - 字体内嵌 Noto Sans SC 子集，由 `python tools/make_font_subset.py` 从**源码 + `.hxs` +
-  `assets/scenes/**/*.{txt,hxs}`** 的字符集生成，同一次还会写出 `assets/fonts/metrics.tsv`（字宽与升降部）。
-  **改了文案或图里的字（新增汉字/符号）后要重新生成**，否则缺字，而且 `helixsvg` 会退回
-  "按一个全角字宽估"。
+  `assets/scenes/**/*.{txt,hxs}`** 的字符集生成，写出两份：app 画字用的
+  `assets/fonts/NotoSansSC-subset.ttf` 与 crate 内置的 ASCII 面
+  `crates/helixsvg/assets/fonts/NotoSansSC-ascii.ttf`。**度量没有旁表**：`helixsvg::Font`
+  运行时读字体字节（`head`/`hhea`/`hmtx`），量的就是画的。
+  **改了文案或图里的字（新增汉字/符号）后要重新生成**，否则缺字；app 的子集缺字时生成器
+  非零退出。
 - 两套字体，按内容分：纯 ASCII 的残基、分数、距离走 `UiFont::mono`（Bevy 自带 Fira Mono
   子集，靠 `bevy/default_font` 特性注册在 `Handle::default()`，没有自带字体文件）；中文与
   混排文案走 `UiFont::text`。**mono 没有汉字**，给中文用它等于画空。等宽的意义只在"一个字
@@ -469,7 +472,7 @@ cargo run -p helixplay-core --example trace -- align --example dna-global --step
 cargo run -p helixplay-core --example trace -- tree --example apes           # 距离矩阵 + 合并顺序
 cargo run -p helixplay-core --example trace -- change --example change-greedy   # min + 贪心对照
 cargo run -p helixplay-core --example trace -- tour --example tour-lecture --steps
-python tools/make_font_subset.py                             # 重新生成字体子集与字宽表
+python tools/make_font_subset.py                             # 重新生成两份字体子集（app 与 crate 内置）
 powershell -ExecutionPolicy Bypass -File tools/build_wasm.ps1 -Release   # 网页包（需 trunk）
 trunk serve                                                  # 网页版热重载
 ```

@@ -5,7 +5,7 @@
 //! system font stack, which the future SVG reader will not accept — that reader
 //! only needs the path geometry of things we generate.
 
-use crate::font::Face;
+use crate::font::{Face, Font};
 use crate::geom;
 use crate::ir::{Anchor, Arrow, Cap, Figure, Item, P, Rgba, Style};
 use crate::math;
@@ -28,7 +28,7 @@ pub fn to_svg(fig: &Figure) -> String {
         fmt(h)
     ));
     for item in &fig.items {
-        write_item(&mut out, item);
+        write_item(&mut out, item, &fig.font);
     }
     out.push_str("</svg>\n");
     out
@@ -49,7 +49,7 @@ pub fn to_html(fig: &Figure, title: &str) -> String {
     )
 }
 
-fn write_item(out: &mut String, item: &Item) {
+fn write_item(out: &mut String, item: &Item, font: &Font) {
     match item {
         Item::Line { pts, closed, style } => {
             if pts.len() < 2 {
@@ -205,13 +205,13 @@ fn write_item(out: &mut String, item: &Item) {
             let turn = if *rotate == 0.0 {
                 String::new()
             } else {
-                let w = face.width(text, *size);
+                let w = face.width(font, text, *size);
                 let (x0, x1) = span(pos.x, w, *anchor);
                 format!(
                     " transform=\"rotate({} {} {})\"",
                     fmt(-*rotate),
                     fmt((x0 + x1) * 0.5),
-                    fmt(-(pos.y + face.half() * size))
+                    fmt(-(pos.y + face.half(font) * size))
                 )
             };
             out.push_str(&format!(

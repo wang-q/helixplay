@@ -16,6 +16,9 @@ cli = ["dep:clap"]
 
 [dependencies]
 clap = { workspace = true, optional = true }
+# A face's own tables (`head`, `hhea`, `cmap`, `hmtx`) so text can be measured
+# from the font bytes a caller hands in, instead of a generated table per face.
+ttf-parser = "0.25"
 # Math typesetting only. Kept here because `Math` is an IR item, not a view
 # concern: the parser has to know a formula's width, ascent and descent.
 ratex-layout = "0.1.16"

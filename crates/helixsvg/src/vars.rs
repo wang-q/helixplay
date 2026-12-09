@@ -118,6 +118,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::font::Font;
 use crate::ir::Rgba;
 use crate::palette;
 use crate::parse::{Diag, nearest, parse_hex};
@@ -193,14 +194,20 @@ pub fn record<const N: usize>(pairs: [(&str, Var); N]) -> Record {
 /// the renderer also reads. A caller that binds one of them anyway wins, which
 /// is how a test pins a metric — never how a scene should lay a page out.
 pub fn font_vars() -> Vars {
+    font_vars_of(Font::builtin())
+}
+
+/// [`font_vars`] in a face the caller brought: a figure set in another font
+/// reads that font's ascent and half-line, not the built-in one's.
+pub fn font_vars_of(font: &Font) -> Vars {
     use crate::font::Face;
     let mut vars = Vars::new();
     for (name, value) in [
-        ("ui_ascent", Face::Ui.ascent()),
-        ("ui_half", Face::Ui.half()),
-        ("mono_ascent", Face::Mono.ascent()),
-        ("mono_half", Face::Mono.half()),
-        ("mono_advance", Face::Mono.advance('0')),
+        ("ui_ascent", Face::Ui.ascent(font)),
+        ("ui_half", Face::Ui.half(font)),
+        ("mono_ascent", Face::Mono.ascent(font)),
+        ("mono_half", Face::Mono.half(font)),
+        ("mono_advance", Face::Mono.advance(font, '0')),
     ] {
         vars.insert(name.to_string(), Var::Num(f64::from(value)));
     }
@@ -213,7 +220,16 @@ pub fn font_vars() -> Vars {
 /// that forgot two variables should hear about both in one run, and a scene
 /// whose two runs disagree about their length should hear about that too.
 pub fn substitute(src: &str, vars: &Vars) -> Result<String, Vec<Diag>> {
-    expand_all(src, vars, false).map(|(text, _)| text)
+    substitute_with(src, vars, Font::builtin())
+}
+
+/// [`substitute`] in a face the caller brought.
+pub fn substitute_with(
+    src: &str,
+    vars: &Vars,
+    font: &Font,
+) -> Result<String, Vec<Diag>> {
+    expand_all(src, vars, false, font).map(|(text, _)| text)
 }
 
 /// Expands every `$name`, and hands back the numbers the file defined for
@@ -226,7 +242,16 @@ pub fn substitute(src: &str, vars: &Vars) -> Result<String, Vec<Diag>> {
 /// and the caller's bag are not the page's, and a caller that reads one back
 /// would be reading its own handwriting.
 pub fn substitute_lets(src: &str, vars: &Vars) -> Result<(String, Vars), Vec<Diag>> {
-    expand_all(src, vars, true)
+    substitute_lets_with(src, vars, Font::builtin())
+}
+
+/// [`substitute_lets`] in a face the caller brought.
+pub fn substitute_lets_with(
+    src: &str,
+    vars: &Vars,
+    font: &Font,
+) -> Result<(String, Vars), Vec<Diag>> {
+    expand_all(src, vars, true, font)
 }
 
 /// The one expansion pass; `substitute` and `substitute_lets` differ only in
@@ -235,6 +260,7 @@ fn expand_all(
     src: &str,
     vars: &Vars,
     keep_lets: bool,
+    font: &Font,
 ) -> Result<(String, Vars), Vec<Diag>> {
     let mut out = String::with_capacity(src.len() + 64);
     let mut lets = Vars::new();
@@ -243,14 +269,14 @@ fn expand_all(
     // and the font's numbers sit underneath both, so a picture can set a word
     // on a line without the scene carrying a metric over. A caller that names
     // one of them still wins, which is how a test pins it.
-    let mut scope = font_vars();
+    let mut scope = font_vars_of(font);
     scope.extend(
         vars.iter()
             .map(|(name, value)| (name.clone(), value.clone())),
     );
     for seg in split(src) {
         if begins_with_let(&seg.text) {
-            match bind(&seg, &mut scope) {
+            match bind(&seg, &mut scope, font) {
                 Ok((name, value)) => {
                     if keep_lets {
                         lets.insert(name, value);
@@ -264,7 +290,7 @@ fn expand_all(
             out.push_str(&"\n".repeat(seg.text.matches('\n').count()));
             continue;
         }
-        match expand(&seg, &scope) {
+        match expand(&seg, &scope, font) {
             Ok(text) => out.push_str(&text),
             Err(mut found) => diags.append(&mut found),
         }
@@ -297,7 +323,7 @@ fn begins_with_let(text: &str) -> bool {
 ///
 /// Hands back what it bound, so the caller can keep the page's own table
 /// ([`substitute_lets`]).
-fn bind(seg: &Seg, scope: &mut Vars) -> Result<(String, Var), Vec<Diag>> {
+fn bind(seg: &Seg, scope: &mut Vars, font: &Font) -> Result<(String, Var), Vec<Diag>> {
     let text = &seg.text;
     let after_let = head(text) + "let".len();
     let trimmed = text[after_let..].trim_start();
@@ -351,7 +377,7 @@ fn bind(seg: &Seg, scope: &mut Vars) -> Result<(String, Var), Vec<Diag>> {
     if let Some((call, args)) = call_head(expr) {
         let run = match (call, args.as_slice()) {
             ("count", [one]) => counted(one, scope).map(|len| Ok(Var::Num(len as f64))),
-            ("item", [list, index]) => item_of(list, index, scope),
+            ("item", [list, index]) => item_of(list, index, scope, font),
             ("sort", [list]) => sorted_run(list, None, scope),
             ("sort", [list, field]) => sorted_run(list, Some(field), scope),
             _ => None,
@@ -398,7 +424,13 @@ fn bind(seg: &Seg, scope: &mut Vars) -> Result<(String, Var), Vec<Diag>> {
     }
 
     let value = match repeat {
-        None => Var::Num(f64::from(defined(expr, scope, None, place(seg, expr_at))?)),
+        None => Var::Num(f64::from(defined(
+            expr,
+            font,
+            scope,
+            None,
+            place(seg, expr_at),
+        )?)),
         Some((count_src, count_at)) => {
             // The count is a number, or a run — and then it is "one copy per
             // datum", which is the same sentence the statement form says. A
@@ -406,14 +438,22 @@ fn bind(seg: &Seg, scope: &mut Vars) -> Result<(String, Var), Vec<Diag>> {
             // length as a second name.
             let count = match counted_run(count_src, scope) {
                 Some(len) => len as f32,
-                None => defined(count_src, scope, None, place(seg, count_at))?.round(),
+                None => {
+                    defined(count_src, font, scope, None, place(seg, count_at))?.round()
+                }
             };
             if !(0.0..=4096.0).contains(&count) {
                 return fail(count_at, format!("`for {count}` 不是一份的个数"));
             }
             let mut run = Vec::with_capacity(count as usize);
             for index in 0..count as usize {
-                run.push(defined(expr, scope, Some(index), place(seg, expr_at))?);
+                run.push(defined(
+                    expr,
+                    font,
+                    scope,
+                    Some(index),
+                    place(seg, expr_at),
+                )?);
             }
             Var::Nums(run)
         }
@@ -484,10 +524,15 @@ fn counted(one: &str, scope: &Vars) -> Option<usize> {
 /// often the one a number already names — the row under the cursor, the one
 /// after it — and asking the scene to hand that row over a second time, as a
 /// separate one-row run, puts the same judgement in two places.
-fn item_of(list: &str, index: &str, scope: &Vars) -> Option<Result<Var, String>> {
+fn item_of(
+    list: &str,
+    index: &str,
+    scope: &Vars,
+    font: &Font,
+) -> Option<Result<Var, String>> {
     let name = list.trim().strip_prefix('$')?;
     let value = scope.get(name)?;
-    let nth = match defined(index.trim(), scope, None, (0, 0)) {
+    let nth = match defined(index.trim(), font, scope, None, (0, 0)) {
         Ok(nth) => nth,
         Err(mut found) => {
             let why = found
@@ -631,6 +676,7 @@ fn one(seg: &Seg, at: usize, msg: String) -> Diag {
 /// the copy being built, if there is one.
 fn defined(
     src: &str,
+    font: &Font,
     scope: &Vars,
     index: Option<usize>,
     at: (u32, u32),
@@ -654,7 +700,7 @@ fn defined(
             _ => Err(format!("`{name}` 不是一句话")),
         }
     };
-    crate::calc::eval(src, &mut lookup, &mut words).map_err(|fail| {
+    crate::calc::eval(src, font, &mut lookup, &mut words).map_err(|fail| {
         vec![Diag {
             line: at.0,
             col: at.1 + fail.at as u32,
@@ -666,6 +712,7 @@ fn defined(
 /// A number a statement needs: a run is the copy's element, a scalar is itself.
 fn computed(
     src: &str,
+    font: &Font,
     vars: &Vars,
     row: Option<usize>,
     at: (u32, u32),
@@ -685,7 +732,7 @@ fn computed(
             _ => Err(format!("`{name}` 不是一句话")),
         }
     };
-    crate::calc::eval(src, &mut lookup, &mut words).map_err(|fail| {
+    crate::calc::eval(src, font, &mut lookup, &mut words).map_err(|fail| {
         vec![Diag {
             line: at.0,
             col: at.1 + fail.at as u32,
@@ -798,14 +845,14 @@ fn split(src: &str) -> Vec<Seg> {
 
 /// Expands one statement: once when it only mentions scalars, once per element
 /// when it mentions a run.
-fn expand(seg: &Seg, vars: &Vars) -> Result<String, Vec<Diag>> {
+fn expand(seg: &Seg, vars: &Vars, font: &Font) -> Result<String, Vec<Diag>> {
     let refs = scan(&seg.text, seg.line, seg.col);
     if refs.is_empty() {
         // No name to bind, but the text may still need this pass: a `$` with no
         // name after it (the reporting side has to see it), or a `pick` whose
         // condition names nothing. Both are cheap to look for, and a statement
         // that has neither comes back as it went in.
-        return render(&seg.text, seg.line, seg.col, vars, None);
+        return render(&seg.text, seg.line, seg.col, vars, None, font);
     }
 
     let mut diags = Vec::new();
@@ -856,7 +903,7 @@ fn expand(seg: &Seg, vars: &Vars) -> Result<String, Vec<Diag>> {
 
     match count {
         // Every name is a scalar: one copy, spelled as the author wrote it.
-        None => render(&seg.text, seg.line, seg.col, vars, None),
+        None => render(&seg.text, seg.line, seg.col, vars, None, font),
         Some(n) => {
             let head_len = head(&seg.text);
             let (head, body) = seg.text.split_at(head_len);
@@ -874,7 +921,7 @@ fn expand(seg: &Seg, vars: &Vars) -> Result<String, Vec<Diag>> {
                     // one between them to stay separate statements.
                     out.push(if terminated { ' ' } else { ';' });
                 }
-                match render(body, seg.line, seg.col, vars, Some(i)) {
+                match render(body, seg.line, seg.col, vars, Some(i), font) {
                     Ok(text) => out.push_str(text.trim_end()),
                     Err(mut found) => diags.append(&mut found),
                 }
@@ -1051,6 +1098,7 @@ fn choose(
     col: u32,
     vars: &Vars,
     row: Option<usize>,
+    font: &Font,
 ) -> Result<String, Vec<Diag>> {
     if arms.len() != 3 {
         return Err(vec![Diag {
@@ -1072,7 +1120,7 @@ fn choose(
             msg: "`pick` 的三样都不能空".to_string(),
         }]);
     }
-    let value = computed(&cond, vars, row, (line, col))?;
+    let value = computed(&cond, font, vars, row, (line, col))?;
     let chosen = if value != 0.0 { &arms[1] } else { &arms[2] };
     // The arm arrives with the blanks around it — `pick( 0, warm, accent )@0.45`
     // hands over `accent ` — and a name with a trailing space is not a name: the
@@ -1085,6 +1133,7 @@ fn choose(
         col + chosen.0 as u32,
         vars,
         row,
+        font,
     )
 }
 
@@ -1101,6 +1150,7 @@ fn blend(
     col: u32,
     vars: &Vars,
     row: Option<usize>,
+    font: &Font,
 ) -> Result<String, Vec<Diag>> {
     let fail = |at: usize, msg: String| {
         Err(vec![Diag {
@@ -1120,7 +1170,7 @@ fn blend(
     let mut inks = Vec::new();
     for (index, range) in arms[..2].iter().enumerate() {
         let text = text_of(range);
-        let spelt = match render(&text, line, col + range.0 as u32, vars, row) {
+        let spelt = match render(&text, line, col + range.0 as u32, vars, row, font) {
             Ok(text) => text,
             Err(mut found) => return Err(std::mem::take(&mut found)),
         };
@@ -1132,7 +1182,7 @@ fn blend(
             }
         }
     }
-    let amount = match computed(&text_of(&arms[2]), vars, row, (line, col)) {
+    let amount = match computed(&text_of(&arms[2]), font, vars, row, (line, col)) {
         Ok(value) => value.clamp(0.0, 1.0),
         Err(mut found) => return Err(std::mem::take(&mut found)),
     };
@@ -1190,6 +1240,7 @@ fn render(
     col: u32,
     vars: &Vars,
     row: Option<usize>,
+    font: &Font,
 ) -> Result<String, Vec<Diag>> {
     let chars: Vec<char> = text.chars().collect();
     let mut out = String::with_capacity(text.len() + 32);
@@ -1240,7 +1291,7 @@ fn render(
         // `mix( 甲, 乙, 量 )` 把两个颜色按量调成一个。它们都是这条语句自己的
         // 写法，不是算式里的函数——`$( … )` 里只有数，而这里的参数是名字。
         if let Some((close, arms)) = call_at(&chars, i, "pick") {
-            match choose(&chars, &arms, line, col, vars, row) {
+            match choose(&chars, &arms, line, col, vars, row, font) {
                 Ok(text) => out.push_str(&text),
                 Err(mut found) => diags.append(&mut found),
             }
@@ -1249,7 +1300,7 @@ fn render(
             continue;
         }
         if let Some((close, arms)) = call_at(&chars, i, "mix") {
-            match blend(&chars, &arms, line, col, vars, row) {
+            match blend(&chars, &arms, line, col, vars, row, font) {
                 Ok(text) => out.push_str(&text),
                 Err(mut found) => diags.append(&mut found),
             }
@@ -1296,7 +1347,7 @@ fn render(
             };
             let expr: String = chars[i + 1..close].iter().collect();
             let at = (start.0, start.1 + 2);
-            match computed(&expr, vars, row, at) {
+            match computed(&expr, font, vars, row, at) {
                 Ok(value) => out.push_str(&number(f64::from(value))),
                 Err(mut found) => diags.append(&mut found),
             }
@@ -2670,7 +2721,9 @@ mod tests {
         .expect("the metric is bound");
         assert_eq!(
             lets.get("half"),
-            Some(&Var::Num(f64::from(crate::font::Face::Ui.half() * 2.0)))
+            Some(&Var::Num(f64::from(
+                crate::font::Face::Ui.half(Font::builtin()) * 2.0,
+            )))
         );
         assert!(
             !lets.contains_key("w"),

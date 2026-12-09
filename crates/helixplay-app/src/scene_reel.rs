@@ -139,7 +139,7 @@ impl Still {
                 rotate: label.rotate,
             });
         }
-        helixsvg::figure_of(items)
+        helixsvg::figure_of_with(items, crate::ui_font::face())
     }
 }
 
@@ -356,23 +356,26 @@ mod tests {
 
     #[test]
     fn a_still_is_its_marks_then_its_words() {
-        let figure = helixsvg::figure_of(vec![
-            Item::Rect {
-                min: P::new(0.0, 0.0),
-                max: P::new(10.0, 4.0),
-                radius: 0.0,
-                style: ink::fill(Color::WHITE),
-            },
-            Item::Text {
-                pos: P::new(3.0, 4.0),
-                anchor: Anchor::East,
-                text: "12".to_owned(),
-                size: 16.0,
-                color: ink::tone(Color::WHITE),
-                face: ink::ir_face(Face::Mono),
-                rotate: 0.0,
-            },
-        ]);
+        let figure = helixsvg::figure_of_with(
+            vec![
+                Item::Rect {
+                    min: P::new(0.0, 0.0),
+                    max: P::new(10.0, 4.0),
+                    radius: 0.0,
+                    style: ink::fill(Color::WHITE),
+                },
+                Item::Text {
+                    pos: P::new(3.0, 4.0),
+                    anchor: Anchor::East,
+                    text: "12".to_owned(),
+                    size: 16.0,
+                    color: ink::tone(Color::WHITE),
+                    face: ink::ir_face(Face::Mono),
+                    rotate: 0.0,
+                },
+            ],
+            crate::ui_font::face(),
+        );
         let still = Still::of(figure);
         assert_eq!(still.items.len(), 1, "text is not a mark");
         let label = &still.labels[0];

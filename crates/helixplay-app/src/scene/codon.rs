@@ -528,7 +528,10 @@ fn labels(state: &State, lang: Lang) -> Vec<(String, Vec2, f32, f32)> {
                 ..
             } => Some((
                 text.clone(),
-                Vec2::new(pos.x, pos.y + helixsvg::Face::Mono.half() * size),
+                Vec2::new(
+                    pos.x,
+                    pos.y + helixsvg::Face::Mono.half(crate::ui_font::face()) * size,
+                ),
                 *size,
                 *rotate,
             )),

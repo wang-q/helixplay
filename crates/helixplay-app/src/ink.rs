@@ -583,6 +583,7 @@ mod tests {
             bounds: Bounds::ORIGIN,
             splits: Vec::new(),
             lets: Default::default(),
+            font: std::sync::Arc::new(helixsvg::Font::builtin().clone()),
         }
     }
 

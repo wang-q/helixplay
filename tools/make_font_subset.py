@@ -1,34 +1,32 @@
 #!/usr/bin/env python3
-"""Build the embedded UI font subset from Noto Sans SC, and its metric table.
+"""Build the two embedded Noto Sans SC subsets.
 
-The HUD and scene labels only need the characters that appear in the Rust
-sources, in the figure files and in the scene copy under `assets/scenes/`, so
-the subset is derived from them: deterministic, and small enough to live in the
+The app's HUD and scene labels only need the characters that appear in the Rust
+sources, in the figure files and in the scene copy under `assets/scenes/`, so its
+subset is derived from them: deterministic, and small enough to live in the
 binary. Rerun after adding labels, figure text or a paragraph of scene copy.
 
-The same pass writes `assets/fonts/metrics.tsv`: the font's vertical metrics, one
-`default` advance for the ideographs that all share a width, and a row for each
-character that differs from it. `helixsvg` reads it to measure text, so the
-drawing side stops guessing how wide a string is. A character the face cannot
-draw at all fails the run, because that is a box on screen later.
+`helixsvg` also ships a default face of its own, cut down to printable ASCII.
+It is what a figure with no font of its own is measured in (the golden tests and
+the command-line tool); a character that face does not cover falls back to the
+ideograph rule of one em, which is correct for the CJK face the app draws with.
 
-    python tools/make_font_subset.py
+    python tools/make_font_subset.py             # both subsets
+    python tools/make_font_subset.py --only ascii
 """
 
 from __future__ import annotations
 
 import argparse
 import string
-from collections import Counter
 from pathlib import Path
 
 from fontTools import subset
-from fontTools.ttLib import TTFont
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_SOURCE = Path(r"C:\Windows\Fonts\NotoSansSC-VF.ttf")
 DEFAULT_OUTPUT = ROOT / "assets" / "fonts" / "NotoSansSC-subset.ttf"
-DEFAULT_METRICS = ROOT / "assets" / "fonts" / "metrics.tsv"
+CRATE_FONT = ROOT / "crates" / "helixsvg" / "assets" / "fonts" / "NotoSansSC-ascii.ttf"
 TEXT_DIRS = [
     ROOT / "crates" / "helixplay-app" / "src",
     ROOT / "crates" / "helixplay-core" / "src",
@@ -43,6 +41,11 @@ FIG_DIRS = [
 COPY_DIRS = [
     ROOT / "assets" / "scenes",
 ]
+
+# The built-in face has to cover exactly what a font-less figure can print:
+# printable ASCII. Everything else is an ideograph or full-width punctuation in
+# the face the app draws with, and the fallback bounds it at one em.
+ASCII = "".join(chr(code) for code in range(0x20, 0x7F))
 
 
 def printable_lines(path: Path, prefix: str) -> str:
@@ -62,10 +65,10 @@ def collect_text() -> str:
 
     Figure text is in here because `hxs` turns it into SVG for a browser that
     only has the system font: a character the subset does not cover is a
-    character whose width the table cannot promise. Scene copy is in here
-    because it is no longer in the sources — a paragraph that moves to
-    `assets/scenes/` would otherwise drop its rarer characters out of the
-    subset while still being drawn.
+    character whose width cannot be promised. Scene copy is in here because it
+    is no longer in the sources — a paragraph that moves to `assets/scenes/`
+    would otherwise drop its rarer characters out of the subset while still
+    being drawn.
     """
     chars = set(string.printable)
     for directory in TEXT_DIRS:
@@ -81,79 +84,44 @@ def collect_text() -> str:
     return "".join(sorted(ch for ch in chars if ch >= " " and ch != "\x7f"))
 
 
-def write_metrics(font: TTFont, path: Path, text: str) -> tuple[int, int]:
-    """Writes the vertical metrics, a default advance, and the exceptions.
+def make_subset(source: Path, text: str, output: Path, options: subset.Options) -> list[str]:
+    """Cuts `source` down to `text` and writes it to `output`.
 
-    Advances come from the subsetted font, and are the same numbers the source
-    font has: subsetting drops glyphs, it does not rescale them. That is what
-    makes one table correct for both sides -- the app loads this exact file, and
-    the browser resolves `Noto Sans SC` to the face this was cut from.
-
-    Every ideograph in a CJK face is one em wide, so listing 900 rows to say the
-    same number 900 times is noise. The table records the most common advance
-    once and then only the characters that differ; the default is *counted*
-    from the covered characters rather than assumed, so swapping the source font
-    moves it along with the exceptions.
-
-    Vertical metrics are `hhea`, not `OS/2` typo, because that is the pair the
-    text stack picks when `USE_TYPO_METRICS` is clear (it is, for Noto Sans SC).
+    Returns the characters the source face cannot draw. Those are boxes on
+    screen later and nothing downstream notices: the subset has no glyph, so
+    the text stack silently skips it. The caller fails the run instead.
     """
-    upm = font["head"].unitsPerEm
-    hhea = font["hhea"]
+    font = subset.load_font(str(source), options)
+    subsetter = subset.Subsetter(options=options)
+    subsetter.populate(text=text)
+    subsetter.subset(font)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    subset.save_font(font, str(output), options)
+
     cmap = font.getBestCmap() or {}
     hmtx = font["hmtx"]
-
-    missing = []
-    rows = []
-    for ch in text:
-        glyph = cmap.get(ord(ch))
-        if glyph is None or glyph not in hmtx.metrics:
-            missing.append(ch)
-            continue
-        rows.append((ord(ch), hmtx.metrics[glyph][0]))
-    default = Counter(advance for _, advance in rows).most_common(1)
-    default = default[0][0] if default else upm
-    exceptions = [(code, advance) for code, advance in rows if advance != default]
-
-    lines = [
-        "# Noto Sans SC subset: vertical metrics and advance widths, in font units.",
-        "# Generated by tools/make_font_subset.py -- do not edit.",
-        f"upm\t{upm}",
-        f"ascent\t{hhea.ascender}",
-        f"descent\t{-hhea.descender}",
-        f"leading\t{hhea.lineGap}",
-        f"default\t{default}",
-        "#",
-        f"# `default` is the advance of the other {len(rows) - len(exceptions)}",
-        "# covered characters -- the ideographs and full-width punctuation, which",
-        "# all share one width. A character the subset has no glyph for is not",
-        "# listed either, so the reader of this table treats both as `default`.",
-        "#",
-        "# One row per exception: code point, advance.",
+    return [
+        ch
+        for ch in dict.fromkeys(text)
+        if cmap.get(ord(ch)) is None or cmap[ord(ch)] not in hmtx.metrics
     ]
-    for code, advance in exceptions:
-        lines.append(f"{code:04X}\t{advance}")
-
-    # `newline="\n"`: the repository pins `eol=lf` (.gitattributes), and a
-    # table with CRLF line endings makes git warn on every regeneration.
-    with path.open("w", encoding="utf-8", newline="\n") as handle:
-        handle.write("\n".join(lines) + "\n")
-    return len(rows), len(exceptions), missing
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, default=DEFAULT_SOURCE)
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
-    parser.add_argument("--metrics", type=Path, default=DEFAULT_METRICS)
+    parser.add_argument(
+        "--only",
+        choices=("all", "app", "ascii"),
+        default="all",
+        help="which subset to rebuild (default: both)",
+    )
     args = parser.parse_args()
 
     if not args.source.exists():
         print(f"missing source font: {args.source}")
         return 1
-
-    text = collect_text()
-    args.output.parent.mkdir(parents=True, exist_ok=True)
 
     options = subset.Options()
     options.layout_features = ["*"]
@@ -163,25 +131,21 @@ def main() -> int:
     options.recalc_bounds = True
     options.drop_tables += ["DSIG"]
 
-    font = subset.load_font(str(args.source), options)
-    subsetter = subset.Subsetter(options=options)
-    subsetter.populate(text=text)
-    subsetter.subset(font)
-    subset.save_font(font, str(args.output), options)
-
-    covered, exceptions, missing = write_metrics(font, args.metrics, text)
-
-    size = args.output.stat().st_size
-    print(f"{args.output} ({size:,} bytes, {len(set(text))} characters)")
-    print(f"{args.metrics} ({covered:,} covered, {exceptions:,} rows)")
+    missing: list[str] = []
+    if args.only in ("all", "app"):
+        text = collect_text()
+        missing += make_subset(args.source, text, args.output, options)
+        size = args.output.stat().st_size
+        print(f"{args.output} ({size:,} bytes, {len(set(text))} characters)")
+    if args.only in ("all", "ascii"):
+        missing += make_subset(args.source, ASCII, CRATE_FONT, options)
+        size = CRATE_FONT.stat().st_size
+        print(f"{CRATE_FONT} ({size:,} bytes, {len(ASCII)} characters)")
 
     if missing:
-        # A character the sources use but the face cannot draw is a box on
-        # screen, and nothing later in the pipeline notices -- the subset has no
-        # glyph, so the text stack silently skips it. Fail here instead.
         print(
-            f"{len(missing)} characters have no glyph in the source font: "
-            f"{''.join(missing)!r}"
+            f"{len(set(missing))} characters have no glyph in the source font: "
+            f"{''.join(dict.fromkeys(missing))!r}"
         )
         return 1
     return 0
