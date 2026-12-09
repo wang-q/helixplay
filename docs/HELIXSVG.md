@@ -5,7 +5,7 @@
 > 直接打开就是验收。
 >
 > 这个 crate **不依赖 Bevy，也不依赖本仓库**（只依赖排版引擎）。它要解决的问题——"把图
-> 画成矢量、把公式排出来"——是通用的，本项目的 51 屏只是它的第一个用户。所以下文凡说
+> 画成矢量、把公式排出来"——是通用的，本项目的五十余屏只是它的第一个用户。所以下文凡说
 > "渲染端"，指的是任意一个吃 IR 的渲染器，不是特指 `helixplay-app`。
 >
 > 这份文档仍是白名单的正式文本：解析器照它实现，测试照它查，超出范围的写法必须报错。
@@ -15,7 +15,7 @@
 
 ## 0. 为什么需要一层图形语言
 
-现在 51 屏的图是这样来的：每个场景自己算坐标，然后调 `Sprite` / `Gizmos` /
+现在这些屏的图是这样来的：每个场景自己算坐标，然后调 `Sprite` / `Gizmos` /
 `Text2d` 一条条铺。这套做法有三个已经发生过的后果：
 
 - **重复**。曲线在 `poa` / `sbh` / `rna` 各写一遍，签名还不一样；箭头有两处手搓
@@ -83,7 +83,7 @@ TikZ 的表达力毋庸置疑，但它的语法是 TeX 的副产品，不是为"
 | `wedge` | `wedge center=<坐标> inner=<数> outer=<数> from=<度> to=<度> 键…;` | 环形扇区（轮盘、进度环那一格）；两条半径夹一圈带子，`fill` 填带子、`stroke` 描轮廓 |
 | `rect` | `rect <角> <角> [radius=<数>] 键…;` | 两角给出矩形；`radius` 圆角 |
 | `circle` | `circle <圆心> r=<数> 键…;` | |
-| `text` | `text <位置> "文本" 键…;` | 正文；横向锚点由 `anchor=` 给，纵向恒为基线；`rotate=` 把它在原地转过来 |
+| `text` | `text <位置> "文本" 键…;` | 正文；横向锚点由 `anchor=` 给，纵向默认基线，`valign=` 可以改；`rotate=` 把它在原地转过来。位置可以写 `(路径名, t)`，见 `sloped` / `above` |
 | `math` | `math <位置> "LaTeX" [inline] 键…;` | 公式；引号内原样交给 LaTeX 排版，不做转义 |
 | `point` | `point <位置> name=<标识> [dot] 键…;` | 不可见坐标；`dot` 额外画一个点 |
 | `tree` | `tree <位置> "Newick" depth=<数> 键…;` | 一棵树；`<位置>` 是根，y 上是叶子的中点 |
@@ -94,8 +94,10 @@ TikZ 的表达力毋庸置疑，但它的语法是 TeX 的副产品，不是为"
 `line` 至少两个坐标，多于两个就是折线。`curve` 恰好四个坐标。`bend` 恰好两个。
 
 **`wedge` 为什么是一条语句，而不是 `line … close fill=`。** 环形扇区**不是凸的**：从任一
-顶点扇开都会把中间那个洞填掉，而洞正是这个形状的意义。写死 `inner >= outer`、`to − from`
-必须是 `(0°, 360°)` 里的真区间（整圈用两块拼，一条弧画不出环）都在编译期拦下。两个出口
+顶点扇开都会把中间那个洞填掉，而洞正是这个形状的意义。写死 `inner >= outer`、`to − from` 按
+360° 绕回后必须落在 `0.5°–359.5°` 里（`to < from` 是绕回，不是空区间；两端各留半度，
+免得退化成一圈或一条线；整圈用两块拼，一条弧画不出环）
+都在编译期拦下。两个出口
 各按自己的办法填：SVG 是一条 `<path>` 里两条 `A` 加两条半径，`ink` 把内外两条弧拉成
 一串四边形——这形状本来就是一条带子，不需要通用三角化（`LESSONS.md` §135）。
 
@@ -113,21 +115,31 @@ TikZ 的表达力毋庸置疑，但它的语法是 TeX 的副产品，不是为"
 | `fill` | 颜色或 `none` | `none` |
 | `width` | 数（逻辑像素） | `1.0` |
 | `dash` | `a,b`（段长,间隔）或 `solid` | `solid` |
-| `arrow` | `start` / `end` / `both` / `none` | `none` |
+| `arrow` | `start` / `end` / `both` / `none`（仅 `line`（不闭合）/ `curve` / `bend` / `arc`，且要开笔画：其余图元与 `line … close` 都报“没有端点”） | `none` |
 | `cap` | `butt` / `round` | `butt` |
 | `opacity` | `0..1` | `1`（`text` / `math` 没有这个键：淡写把 alpha 放在 `color=名字@0.4` 上，不出现就交空串） |
 | `anchor` | `w` / `c` / `e`（仅 `text` `math`，只管横向） | `w` |
+| `valign` | `base` / `middle` / `top` / `bottom`（仅 `text`，纵向锚点） | `base` |
 | `size` | 数（仅 `text` `math`，字号） | `12` |
 | `color` | 颜色（仅 `text` `math`） | `text` |
 | `mono` | 裸标志（仅 `text`）：用等宽脸排这一行 | 不写即正文脸 |
-| `format` | 印法：`p` / `sci` / `si` / `bases` / `plain`（仅 `text`，与 `decimals` / `fixed` 互斥） | 无 |
-| `name` | 标识（仅 `point`） | 无 |
+| `format` | 印法：`p` / `sci` / `si` / `bases` / `plain` / `num` / `signed` / `bits` / `score` / `tally`（仅 `text`，与 `decimals` / `fixed` 互斥） | 无 |
+| `name` | 标识：`point` 给点取名；`line`（不闭合）/ `curve` / `bend` / `arc` 给路径取名，坐标写 `(名字, t)` 取上面的点（§2.4） | 无 |
+| `sloped` | 裸标志（仅 `text`）：角度取所在路径的切线，与 `rotate=` 互斥 | 不写即不转 |
+| `rotate` | 度（仅 `text`）：绕自身盒心转，与 `sloped` 互斥 | `0` |
+| `above` / `below` | 数（仅 `text`，逻辑像素，互斥）：沿路径法向把这一句挪开，`above` 在行进方向的左侧 | 无 |
 | `style` | 命名样式的标识 | 无 |
 | `gap` | 数（仅 `tree`，相邻两叶的纵向距离） | `40` |
 | `depth` | 数（仅 `tree`，根到最深叶的横向距离） | 必写 |
 | `mode` | `phylogram` / `cladogram`（仅 `tree`） | `phylogram` |
 | `support` | 数（仅 `tree`，内部节点标注的字号；`0` 不画） | `0` |
 | `inline` / `display` | 裸标志，互斥（仅 `math`） | 不写即 `display` |
+
+`arrow` 写在长度为零的路径上也报错：没有方向，画不出箭头。语法上查不出来，要看几何——两端
+重合的 `line`、`from` 与 `to` 相同的 `arc`、两点重合的 `bend`（`bend (0, 0) (0, 0) lift=20`：
+`lift` 再大，两个控制点也还落在同一个点上）、四点重合的 `curve`，`length` 都是 `0`。图元那条
+（谁能挂箭头）与零长这条（有没有方向）都是“收下再忘掉”的反面——图里写了，就要么画出来，
+要么说清楚。
 
 颜色只有三种写法：调色板名字，`名字@不透明度`，或 `#rrggbb` / `#rrggbbaa`。调色板共 28 个：
 **27 个颜色**逐个对应 `theme.rs` 里的常量——`bg` `accent` `warm` `text` `text_secondary`
@@ -158,11 +170,21 @@ TikZ 的表达力毋庸置疑，但它的语法是 TeX 的副产品，不是为"
 ### 2.4 作用域与命名
 
 - `point` 定义的名字**全局可见**，写在哪里都一样；坐标在定义时立刻解析，所以
-  `group` 的变换已经算进去了。
+  `group` 的变换已经算进去了。层层引用也可以向后写（`point a = b;` 写在 `point b = c;`
+  上面）：收集阶段反复扫到名字表不再变，链条有多长由 `point` 与带 `name` 的路径条数兜住。
+- **路径名是另一张表**：`line`（不闭合）/ `curve` / `bend` / `arc` 上的 `name=` 给那条
+  **路径**取名，坐标写 `(名字, t)` 就能取上面的点（§3.1）。点与路径不共用名字空间——
+  `point x` 与 `line … name=x` 可以并存，`(x)` 取点、`(x, 0.5)` 取路径。两张表一起收，
+  同样可以向后写：路径的端点可以是写在下面的命名点，`(名字, t)` 也可以出现在路径上面。
+- 闭合的形状取不了名字，但两类图元走的是两条路：`rect` / `circle` / `wedge` 的键表里
+  **没有 `name` 这一项**，于是落到通用的“键 `name` 不能用在这条语句上”（和写错键名同一条路）；
+  `line` 的键表里有 `name`（不闭合的 `line` 要取名），收下之后再拒，报“闭合的 `line` 没有
+  端点，取不了名字”，列号退回第 1 列。语义上是同一件事——名字标的是"一条要走过去的线"，
+  闭合的形状既挂不了箭头也挂不了名字——但实现上一条在键表，另一条是编译这一句时看 `closed`。
 - `group` 只做两件事：给内部的语句叠加一个变换，让内部的 `style` 定义不外泄。
 - `style` 定义在 `group` 外可见，在 `group` 内局部。
 - **键的合并顺序**：语句上的键 > 引用的 `style` > 默认值。样式可以引用样式
-  （`style leaf = size=12 color=text_dim anchor=w;`），深度不限，循环引用报错。
+  （`style leaf = size=12 color=text_dim anchor=w;`），引用链有上限（当前 9 层）；更深或循环引用都按“引用了自己”报错。
 - **`style` 先定义、后使用**：编译是单遍的，样式表按作用域顺序累积。这不是缺陷——
   先定义后用的图，从上往下读就是它的求值顺序。
 
@@ -174,6 +196,9 @@ TikZ 的表达力毋庸置疑，但它的语法是 TeX 的副产品，不是为"
   整个连盒子一起转过来（不用轮廓的旋转，字形仍由文本管线出）。
 - `math <位置> "…"` 是公式，引号里是 LaTeX。**数学只能出现在这条语句里**，`text` 里没有
   `$…$`。
+
+**一条 `text` 只有一行**：字符串里不认换行，也不按盒子宽度折行；要两行就写两条 `text`，各自
+给坐标。行距、对齐都由调用方定，语言不替它排段。
 
 #### 值：一句话，或一个数
 
@@ -196,7 +221,7 @@ text ($page_left, $row_y) $loci:name decimals=0 pad=2 prefix="L" size=$small mon
 | `prefix=` | 数前面那一截：`"+"`、行号的 `"L"` |
 | `format=` | **这个数属于哪一类量**：`p`（p 值）、`sci`（期望次数）、`si`（计数）、`bases`（碱基数）、`plain`（卡片上的测量值）、`num` / `signed` / `bits` / `score` / `tally`（量出来的小数 / 差额 / 整位分 / 半位分 / 点数）。它自己定小数位，所以与 `decimals=` 同写是错 |
 
-`format=` 与前三者不同：它不收"几位"，收"什么量"。十一种印法原来各写在场景里一遍
+`format=` 与前三者不同：它不收"几位"，收"什么量"。十种印法原来各写在场景里一遍
 （`fdr::show_p`、`evalue::scientific`、`spectrum::compact`、`evalue::size`、`codon::trimmed`、
 `lambda` 格子的 `format!("{:+}")`、`blosum` 的 `format!("{:.1}")`），
 同一条规则在图与文案里各有一个出口就会漂，所以归语言（`LESSONS.md` §179、§181、§192）：
@@ -427,7 +452,7 @@ vars.insert("text".into(), Var::Num(26.0));
 let figure = helixsvg::compile_with(source, &vars)?;
 ```
 
-九种值：三种标量、四种序列，外加一行（`Record`）与一列行（`Records`）。
+十种值：四种标量、四种序列，外加一行（`Record`）与一列行（`Records`）。
 
 | 变量类型 | 写成什么 | 用在哪 |
 | --- | --- | --- |
@@ -435,6 +460,7 @@ let figure = helixsvg::compile_with(source, &vars)?;
 | `Var::Point(f32, f32)` | `(12, -4)` | 整个坐标位：`circle $at r=3;` |
 | `Var::Text(String)` | `"…"`（连引号一起） | 字符串位：`text (0,0) $name anchor=w;` |
 | `Var::Word(String)` | 裸词：`accent`、`#6675942e` | 标识符位：`fill=$tint`、`stroke=$tone` |
+| `Var::Record` | 一行，按字段取：`$copy:heading` | 静态文案表也是这一种：整张表当一条交进来，见 §2.10 |
 | `Var::Nums` / `Points` / `Texts` / `Words` | 同上的第 i 项 | 见 §2.10 |
 | `Var::Records` | 一列 `Record`，按字段取：`$loci:p1`；按 `key` 取行：`$says[$stage]:strip` | 一行几个值属于同一个数据点 |
 
@@ -835,24 +861,23 @@ let row_line = $( $top_y - ( $i - 1 ) * $row_gap - $mono_half * $text ) for $cou
 
 ```text
 Figure {
-    size: Vec2,               // 包围盒，编译时算出来
-    items: Vec<Item>,         // 绘制顺序 = 叠放顺序（画家算法）
-    names: BTreeMap<String, Vec2>,
-    splits: Vec<usize>,       // `layer` 切出的层边界；空 = 只有一层
+    items: Vec<Item>,              // 绘制顺序 = 叠放顺序（画家算法）
+    names: BTreeMap<String, P>,    // 命名点；路径名另存，见 §2.4
+    bounds: Bounds,                // 所有可见图元的包围盒；宽高由 Figure::size() 给出
+    splits: Vec<usize>,            // `layer` 切出的层边界；空 = 只有一层
     lets: BTreeMap<String, Var>,   // 这一页自己定的数（§2.9.1），读回来用
 }
 
 Item =
-    Polyline { pts: Vec<Vec2>, closed: bool, style }
-  | Curve    { p0, c1, c2, p1: Vec2, style }
-  | Arc      { center: Vec2, r: f32, from: f32, to: f32, style }
-  | Rect     { min: Vec2, max: Vec2, radius: f32, style }
-  | Circle   { center: Vec2, r: f32, style }
-  | Text     { pos: Vec2, anchor: Anchor, text: String, size: f32, color: Color,
-               face: Face, rotate: f32 }        // Ui / Mono（`mono` 键）；rotate 是度
-  | Math     { pos: Vec2, anchor: Anchor, latex: String, size: f32, color: Color,
-               metrics: MathBox, parts: Vec<MathPart> }               // 见下
-  | Point    { pos: Vec2, name: String, dot: bool }                        // 不画，除非 dot
+    Line   { pts: Vec<P>, closed: bool, style }
+  | Curve  { p0, c1, c2, p3, style }
+  | Arc    { center, r, from, to, style }
+  | Wedge  { center, inner, outer, from, to, style }
+  | Rect   { min, max, radius, style }
+  | Circle { center, r, style }
+  | Text   { pos, anchor, text, size, color, face, rotate }
+  | Math   { pos, anchor, latex, size, color, style: MathStyle, metrics, parts }
+  | Point  { pos, name, dot, style }
 
 MathPart =
   | Glyph  { at, size, face: String, ch: char, color }   // 按自己的基线原点摆
@@ -865,17 +890,17 @@ Style {
     fill: Option<Color>,
     width: f32,
     dash: Option<(f32, f32)>,
-    arrow: Arrow,        // None / Start / End / Both
+    arrow: Arrow,        // No / Start / End / Both
     cap: Cap,            // Butt / Round
-    opacity: f32,
-}
+}                        // `opacity=` 在编译期乘进颜色的 alpha，不留在 Style 里
 ```
 
 三条不变量，测试会盯：
 
-1. `size` 是**所有可见图元**的包围盒，`point` 不算。
+1. `bounds` 是**所有可见图元**的包围盒；不画点的 `point` 不算，`point dot` 的算（半径 2 px）。`Figure::size()` 从它给出宽高。
 2. `items` 的顺序就是叠放顺序，没有 z 字段；要压在上面就写在后面。
-3. `Text` 与 `Math` 的 `pos` 是**基线上的锚点**，不是包围盒中心；`anchor` 只影响横向。
+3. `Text` 与 `Math` 的 `pos` 是**换算到基线的锚点**，不是包围盒中心；`anchor` 只影响横向。
+   `valign` 决定作者给的那个点是行的哪条边，编译期把它换算成基线，所以 `pos` 最后仍是基线。
    `Text` 的 `rotate` 是**绕自己那个盒子的中心**转的度数（逆时针为正），所以转过来的那段
    字仍落在给它那一点上——`anchor=c valign=middle` 时，那一点就是盒子的中心。
 
@@ -887,7 +912,7 @@ Style {
 一列数（`for` 的那条）不是"一个数"，问它得 `None`。
 
 `Math` 是**复合项**，不是一堆 `Glyph`。`metrics` 在编译期就算好（宽度、基线到顶、基线到底），
-所以下游任何一步都不用再排版就能摆位——包围盒、锚点对齐、`Figure.size` 全都吃它。
+所以下游任何一步都不用再排版就能摆位——包围盒、锚点对齐、`Figure::size()` 全都吃它。
 
 `parts` 是同一次排版的第二份输出：**逐项**的坐标与字号，坐标系是公式自己的（原点在基线上的
 锚点，y 向上，逻辑像素）。四条规矩：
@@ -904,6 +929,141 @@ Style {
 SVG 写出端仍走引擎自己的文档（字形转轮廓，预览文件不含任何外部字体），屏幕上的字形走
 `Text2d`。两条路的坐标都来自同一次排版，所以预览和屏幕上位置一致，只有字形的成像方式不同。
 
+### 3.1 路径层：一条路径只解析一次
+
+（2026-12-09 起）`geom.rs` 把“一条路径”解析成一份与后端无关的几何：`Item` 仍是唯一的数据，
+`Path` 只是从它派生的视图。SVG、屏幕、将来的 PDF 都从这一层取点、切线与长度，不再各自解释
+弧与曲线。它**不进 IR**（改 IR 会动 golden，改 `geom` 不会），也不看样式与字体。
+
+这层是被两处不一致逼出来的（现已修）：`svg.rs` 的 `curve` 曾按弦 `p0 → p3` 定箭头，而 `primer`
+的 `bend` 在端点与真切线差 **40.6°**；`arc` 曾在 SVG 里干脆没有箭头，屏幕上却有。屏幕的 `heads`
+曾按采样折线的最后一段推方向，与切线的实测差 **2.44°（曲线）/ ≤ 2°（弧）**。PDF 没有弧操作符，
+会是第三个消费者；把“弧转 Bézier”只写在 PDF 里，就有了第三种几何。
+
+```rust
+pub enum Seg {
+    Line { a: P, b: P },
+    Cubic { p0: P, c1: P, c2: P, p3: P },
+    /// Degrees. Positive `sweep` turns counter-clockwise. A source `arc`
+    /// always resolves to a non-negative sweep; only `wedge`'s inner arc is
+    /// negative.
+    Arc { center: P, r: f32, from: f32, sweep: f32 },
+}
+
+pub struct Path { pub segs: Vec<Seg>, pub closed: bool }
+pub struct Hit { pub p: P, pub tangent: (f32, f32) }  // unit, direction of travel
+pub struct End { pub tip: P, pub dir: (f32, f32) }    // source coords, y up
+pub struct Ends { pub start: End, pub end: End }     // both or neither
+
+pub fn resolve(item: &Item) -> Option<Path>;
+pub fn length(path: &Path) -> f32;
+pub fn at(path: &Path, t: f32) -> Option<Hit>;
+pub fn arrow_ends(path: &Path) -> Option<Ends>;
+```
+
+`ir::PathCmd` 不复用——那是公式字形轮廓的命令，两者不该共名。
+
+**`resolve` 的规则**
+
+| 语句 | `Path` |
+| --- | --- |
+| `line` | 每段一个 `Seg::Line`；`close` 时首点不在末尾再写一次，收口那条边由 `Path.closed` 补（它通常**不是**零长） |
+| `curve` | 一个 `Seg::Cubic` |
+| `arc` | 一个 `Seg::Arc`，`from` 照写，`sweep` 沿用写出端的补正：负差补成非负（`delta + 360 · ceil(−delta/360)`）。`0` 因此有两条来路：`from == to` 是真零长，差为 `−360` 的整圈也被绕回成 `0`；正差 `360` 才是整圈，`>360` 原样（`A` 只带 0/1 的 `large-arc`，多出的圈在写出端就丢了）。§10.1 已定把跨度收到 `|to − from| < 360`（整圈两种写法都报错），代码待实现。`closed = false`——弧是开笔画；带 `fill` 时按弦闭（§10.3），屏幕现在填成扇形是待改的实现，`Path` 不看样式 |
+| `wedge` | 外弧（`sweep = (to − from).rem_euclid(360)`，与 `compile` 的合法性检查同一个 span）→ `to` 端那条端线 → 内弧（`r = inner`，**`from` 写 `to`**、`sweep = −span`），`from` 端的端线由 `closed` 补。`inner = 0` 时内弧是零长段，照写，由 `length`/`at` 跳过。这与屏幕描边的点序一致（外弧、端线、内弧反向，再收口） |
+| `rect` | `min`/`max` 编译期已归一，`r = min(radius, 半宽, 半高)`（与 `rect_points` 逐字相同）。走法与屏幕的 `rect_points` 同一条（IR 与屏幕都 y 向上，两处都看逆时针；SVG 翻 y 之后纸面上才是顺时针）：`r > 0` 从 `(max.x − r, min.y)` 起，右下弧（`270, +90`）→ 右边 → 右上弧（`0, +90`）→ 上边 → 左上弧（`90, +90`）→ 左边 → 左下弧（`180, +90`），下边由 `closed` 补；`r <= 0` 从 `(min.x, min.y)` 起三条 `Line`，第四条同样由 `closed` 补 |
+| `circle` | 一个 `Arc`，起于 `(cx + r, cy)`，`from = 0, sweep = 360`，`closed = true`——这里的 `closed` 是“没有端点、不给箭头”，不是“还要补一条边”（末点已在起点上；写成 `false` 会让一支圆拿到两支叠在一起的箭头） |
+| `point` / `text` / `math` | `None`——位置归字体表与排版引擎，`Path` 只管笔画 |
+
+`tree` 在 `compile.rs` 里已经展开成 `line`，`geom` 不知道它。
+
+**起点就是 `t = 0`**，矩形与圆的起点因此是 `resolve` 的一部分，不是实现细节：改一个起点
+等于改掉所有把标签挂在半途的图。矩形的起点依 `r` 而变
+（`r > 0` 是 `(max.x − r, min.y)`，`r <= 0` 是 `(min.x, min.y)`），两者各以自己的起点为 `t = 0`。
+
+**`closed` 只有两层意思**：① 形状收口，`arrow_ends` 返回 `None`；② 末尾补一条从末点到首点的
+边，长度为 0 就跳过。`circle` 的 `sweep = 360` 让这条边必然为零；`rect` 的下边/左边、`wedge`
+的端线、`line … close` 的收口边通常**不是**零长（`r` 夹到半宽半高、`inner = outer`、首点在末尾
+又写了一遍等退化情形除外），要算进长度。所以“要不要把首点在末尾再写一次”的答案永远是**不写**，
+收口一律交给 `closed`。
+
+**参数化**
+
+- `at(path, t)` 以**弧长**为单位，`t ∈ [0, 1]`；越界的 `t` 先夹到端点（`at` 自己不算账，
+  报错归用它的那一句：坐标解析见下）。
+- `Line` 精确；`Arc` 精确，长度 `r * |sweep|.to_radians()`，切向是
+  `(−sin θ, cos θ) * sign(sweep)`。
+- `Cubic` 没有闭式长度：每段按 **64** 等分建累计长度表，`at` 在表上反解参数，再代回三次式求点
+  与导数。测试拿 256 段的值做基准，相对误差 `< 1e-3`。长而瘦的曲线误差会变大，但消费者只有箭头
+  （只要方向）与将来的标签，不做自适应。
+- 闭合路径：末尾补一条“末点 → 首点”的隐式边（末点已在首点时长度为 0）；`at(1)` 直接取首点，
+  不过表。
+- **零长段跳过，不判死整条**：建累计表时长度为 0 的段不占区间（`wedge` 的 `inner = 0`、两段
+  重合的 `line` 都是这种）；只有整条路径长度为 0 才 `None`，`length` 才 `0`。
+
+**路径上的字**：坐标 `(名字, t)` 求一个 `Hit`，要用那一句的行号报三种错——名字不在表里、
+`t` 跑出 `[0, 1]`、路径没有长度（`at` 给 `None`）。`text` 的三个键都从这里取数：
+
+- `sloped`：把角度设成 `atan2(tangent.y, tangent.x)` 的度数，单位与 `rotate=` 相同（度，
+  逆时针）；两个都写就报“只能写一个”——一句话只有一个角度。
+- `above=` / `below=`：沿法向挪 `above − below` 像素。法向取**行进方向的左侧**
+  `(−ty, tx)`：一条从左到右的线，左侧就是屏幕上方，所以 `above` 读起来和直觉一致。
+- 三个键都要配 `(名字, t)`：写在 `(x, y)` 上会报“要配 `(路径名, t)` 坐标”，因为一个绝对值
+  没有切线也没有法向。
+
+`(名字, t)` 是**世界坐标**（`group` 的变换在收集时已经算进去，同命名点），所以这一句不再叠加
+组的旋转；字号仍随 `scale=` 走，`above=` 的数不随——它量的是世界里的像素。
+
+**箭头**：`arrow_ends` 只对开路径给 `Ends`，两端**同时**有或同时没有——路径没有"只有一端"的
+形态，所以两个字段都不是 `Option`。`end` 是 `at(1)` 的 tip 与切向，`start` 是 `at(0)` 的 tip
+与**反向**的切向（箭头朝路外）。首尾重合的开路径两端照给，画一支还是两支由 `arrow` 决定。
+头形不归这一层，但两个数只有一处：`geom::head_len(width) = 6 + 2·width` 与
+`geom::ARROW_HEAD_HALF = 0.42`，SVG 与屏幕都读它（§10.2）。**没有 `stroke` 的路径不能写
+`arrow`**：箭头画在描边上，缺笔画时 SVG 那支固定的青与屏幕的“无色不画”会各说各的。
+
+**端点没有一阶导数时取下一项**：首尾重合的 `curve`（`c1 == p0` 且 `p3 == p0`）在起点既没有
+`3(c1 − p0)`，弦 `p3 − p0` 也是零，`at` 原来的兜底没东西可取，会给出 `(0, 0)`——一支塌在 tip
+上的箭头，且 `sloped` 拿到 0°。`eval` 于是在该点向段内走 `0.01` 再回看，取到的极限就是下一项
+`c2 − c1` 的方向（中间的尖点同理）。这是极限值：三次式在导数消失处由下一项主导，`0.01` 只用来
+避开浮点下溢。长度非零的曲线最多只有一端落到这里——两端都失效要求 `c1 == p0 == c2 == p3`，
+那就是零长。
+
+“没有端点就没有箭头”分三处判，都在 `compile.rs`、都在**解出样式之后**（`arrow` 可以从
+`style=` 继承，只查这一句的键会漏）：
+
+- **形状没有端点**：`rect` / `circle` / `wedge` / `tree` / `point` / `text` / `math` 与
+  `line … close` 报“没有端点，画不了箭头”，按图元判，不看几何。
+- **端点凑不出方向**：`line (0,0) (0,0)`、`arc … from=x to=x`（`arc` 不查跨度）、
+  `bend (0,0) (0,0) lift=…`（控制点落在起点上，`lift` 抬不起来）、四点重合的 `curve` 都编得过
+  （`line` 只看坐标个数），`resolve` 之后 `length == 0`，报“这条路径没有长度”。这一处要等
+  图元建好。
+- **没有笔画**：开了 `arrow` 但没写 `stroke=`，报“要开笔画”。两支后端都不会为它选一个颜色。
+
+行号一律指这一句：`arrow` 被 `resolve_style` 收走之后 `first_line()` 会退回 1，所以取语句自己
+的键，不回头找 `arrow` 那一行。
+
+**两个消费者**
+
+- **SVG**：`line`/`curve`/`arc` 的箭头都从 `arrow_ends` 取 tip 与 `from = tip − dir * size`，
+  **源坐标原样交给 `head`**——`head` 自己对三个点写 `fmt(-y)`，是箭头这条路上唯一的翻转点。预翻
+  一次会被它再翻一次，箭头落到图的另一侧（`primer` 那支会偏 40 px）。`d` 字符串一字不改（`line`
+  仍是 `M … L …`，`curve` 仍是 `M … C …`，`arc` 仍是 `M … A …`）：golden 的逐字节比较靠它。
+- **屏幕**：`line`/`curve`/`arc` 先 `resolve` 再按原常数采样——曲线每段 12 步、弧每 4° 一步，
+  走 `from + sweep * u`；采样时去掉接头上的重复点，所以顶点数与改前相同。`heads` 读
+  `arrow_ends`，屏幕坐标就是源坐标，不翻。`rect`/`circle` 的填充与描边不动（那是另一条已经稳定
+  的三角化）；`wedge` 的两条弧也改走同一个 `span`，`to < from` 时不再反向画大弧（现有资产没有
+  这种 wedge，画面逐字节不变）。`arc` 的负差（`to < from`）原来两处各走各的（屏幕 `|delta|`、SVG
+  `360 − |delta|`），现在同走一个 `sweep`：`delta < 0` 的弧采样会变，现有资产没有这种弧。
+- **PDF**（将来，同一个 crate 的模块，不新开 crate）：`Seg::Arc` 按 `|sweep|` 每 90° 转三次
+  Bézier（系数 `4/3 · tan(Δ/4)`，方向随 `sweep` 的符号），PDF 只认 `c`。文本必须内嵌
+  `assets/fonts/NotoSansSC-subset.ttf`——`font.rs` 现在只读 `metrics.tsv`，没有 cmap/glyf，
+  届时补读取或引依赖。虚线按段走，不能只依赖 `stroke-dasharray`。
+
+**golden**：`primer.svg` 变过两次，都是有意——`bend … arrow=end` 那一支从弦方向转到切线
+（40.6°，一删一增两行），以及 `text (hb, 0.75)` 那一句（多一行 `A`）。`tree.svg` 与 21 张
+场景图逐字节不变——场景图里确实有两处 `arrow=end`（`change` 的梯子、`edit` 的窗口），都在
+开着的 `line` 上，直线段的弦就是切线。
+
 ## 4. SVG：只做写出端，第一版
 
 SVG 在这套体系里不是渲染通道，是**两种用途的序列化**：给人看（浏览器打开）、给回归测试
@@ -914,18 +1074,19 @@ SVG 在这套体系里不是渲染通道，是**两种用途的序列化**：给
 写出端只产出下面这些，读入端（后续才做）只接受这些：
 
 ```text
-<svg viewBox="0 -H W H">
-<g transform="matrix(a b c d e f)">        <!-- 只在 group 用 -->
-<path d="M … L … C … Z" fill stroke stroke-width stroke-dasharray stroke-linecap opacity>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="minx -maxy w h" width height>
+<path d="M … L … C … A … Z" fill stroke stroke-width stroke-dasharray stroke-linecap stroke-linejoin>
 <rect x y width height rx>
 <circle cx cy r>
-<text x y [transform="rotate(a cx cy)"] font-size text-anchor fill>…</text>
+<text x y [transform="rotate(a cx cy)"] font-family font-size text-anchor fill>…</text>
+<svg x y width height viewBox>…</svg>            <!-- 只在 math 片段里 -->
 ```
 
 ### 4.2 y 轴
 
 IR 是 y 向上，SVG 是 y 向下。**翻转只在写出端发生一次**：坐标写成 `(x, -y)`，
-`viewBox` 写成 `0 -H W H`，不用 `transform`。读入端取负还原。round-trip 测试专门盯这一条。
+`viewBox` 取包围盒的 `(min.x, -max.y, w, h)`（`min.x` 不是 0 时左上角就不是 0），
+不用 `transform`。读入端取负还原。round-trip 测试专门盯这一条。
 
 **唯一的例外是一段转过来的字**：`rotate=` 写出端写成 `transform="rotate(a cx cy)"`，
 角度取反（y 翻过来，转向也跟着反），中轴仍取那个盒子的中心、`y` 取负。这不是第二处翻转，
@@ -961,9 +1122,10 @@ em 作单位、**y 向下、基线在布局空间 `y = height` 处**。那套换
 
 - 全部几何进**一个顶点色 mesh**：`Mesh2d` + 一个 `MeshMaterial2d<ColorMaterial>`（材质底色
   白，颜色在顶点里）。一张图一次 draw call，没有"每条线一个实体"。
-- 三角化自己写，不引 lyon。图形里的形状全是**凸**的（矩形、圆角矩形、圆、环、楔形），
-  从一点扇形剖分就是精确解；描边是每段一个四边形，圆头再补两个小圆；曲线按 12 段折线、
-  弧按 4° 一段采样。判据：真需要凹多边形那天，再谈三角化器。
+- 三角化自己写，不引 lyon。走扇形剖分的形状都是**凸**的（矩形、圆角矩形、圆、
+  `arc` 带 `fill` 时的弧加弦），从一点扇形剖分就是精确解；描边是每段一个四边形，圆头再补两个小圆。
+  环与楔形不是凸的，单独走 `Wedge` 的带（`strip`：两条同角度的弧之间一格一个四边形），
+  所以仍不需要通用三角化器；曲线按 12 段折线、弧按 4° 一段采样。判据：真需要凹多边形那天，再谈三角化器。
 - `Text` / `Math` 的**形状**不进 mesh：`Text` 归文本管线（`helixplay-app/src/textgfx.rs`），
   `Math` 只有 `Rule`/`Rect`/`Path` 三种部件进 mesh，字形各自一个 `Text2d`
   （`helixplay-app/src/mathgfx.rs`）。这批实体按公式一次成型，不逐帧重搭——公式是按拍不变
@@ -1034,8 +1196,8 @@ assets/scenes/linkage/figure.hxs    // 整屏：染色体与三处位点、两�
   这样的名字——一张图因此既能跟窗口大小走，也能跟语言走（`$axis_name` 是那句话本身）。
 - `scene_figure::compile` **出错就 panic**，消息带 `assets/scenes/evalue/figure.hxs:12:7`：
   文件在二进制里，任何错都是作者跑之前就能看到的错，没有"屏上少一块"这种状态。
-- 一层可以**只有字**（`fst` 就是）：`draw` 见这一层建不出顶点就不给实体，`rebind` 反过来
-  按层号查实体而不是按序 zip——空 mesh 会让渲染器每次加载都警告一遍。
+- 一层可以**只有字**（`fst` 就是）：`ink` 见这一层建不出顶点就不给实体——空 mesh 会让
+  渲染器每次加载都警告一遍。
 - 材质必须 `AlphaMode2d::Blend`。`ColorMaterial::from_color(WHITE)` 是不透明的，会把每个
   颜色的 alpha 抹成 1——18% 的网格线会变成实线（`LESSONS.md` §137）。
 
@@ -1107,13 +1269,13 @@ assets/scenes/linkage/figure.hxs    // 整屏：染色体与三处位点、两�
 只有 54 px，两个相邻数字直接叠印；现在字号由 `width` 反推，行标题与数值共用
 `row_baseline`）与 `dispersion`（表格一行一个基线；账本三行是**公式**，与右侧数值同在
 一条基线上——`mathgfx` 原先按包围盒中心摆，与 `Item::Math` 的"`pos` 是基线"不合，同一条
-公式在 `hxs` 预览与屏幕上差半个盒子，现已改成基线）。2026-12-05 核过：51 个场景文件里 46 个
-已走 `textgfx`，直接 `Text2d::new` 只剩 13 处（`splice` 6、`codon` 4、`cluster` 1，加两眼
-入口），且都不与别的字排在同一行。新写的东西一律走 `textgfx`。
+公式在 `hxs` 预览与屏幕上差半个盒子，现已改成基线）。场景里的字绝大多数已走 `textgfx`；
+直接 `Text2d::new` 只留在"单独按中心摆、不参与同行混排"的例外屏，且都不与别的字排在同一行。
+新写的东西一律走 `textgfx`。
 
 **不设 `anchor=baseline|box` 的过渡开关**：留着就一定会有人用，然后同一屏里两种锚混着摆。
 `math` 那边也不需要开关——部件按字面各算各的，`at` 就是基线（与 IR 一致）。
-剩下那 13 处 `Text2d` 是"单独按中心摆、不参与同行混排"的已定例外，别当成欠账（§8-3 有清单）。
+这些 `Text2d` 是"单独按中心摆、不参与同行混排"的已定例外，别当成欠账（§8-3 有清单）。
 
 ## 6. 错误与诊断
 
@@ -1128,7 +1290,8 @@ tree.hxs:16:1  公式里不许改字号：`\Huge`。字号请用 `size=` 给
 
 规则：
 
-- 每个错误带**行列号**，指向出问题的那个 token，不是整行。
+- 每个错误带**行列号**：解析期的错指到出问题的那个 token（列是它在该行的位置），编译期的错
+  指到语句（行是语句开头，列是 1——IR 不存 token 的列，而语句是编译期能指名的最小单位）。
 - 文件名由**调用方**加（`hxs` 加、库的 `Diag` 不加），所以库能编一段没落到磁盘上的字符串。
 - 未知的键/语句给出**最近邻居**（编辑距离 ≤2 才算）。
 - 解析器的目标是"一次报出所有能报的错"，不是第一个就停——写图的时候没人愿意改一处跑一次。
@@ -1142,6 +1305,8 @@ tree.hxs:16:1  公式里不许改字号：`\Huge`。字号请用 `size=` 给
 | 公式的部件 | 上下标降半行、分式线在中间、每个字形不出盒、变量斜体算符正体、`\sqrt` 是字形而 `\overbrace` 是轮廓、字面名能查到字体文件 | `crates/helixsvg/tests/math.rs` |
 | 命令行 | `-o` 是文件还是目录（单测）；批量里一个失败不影响其余、`-s` 只配一个输入、`-o *.html` 出一页（跑真二进制） | `src/bin/hxs.rs` 的 `tests` + `tests/cli.rs` |
 | 三角化 | 一条线四顶点、虚线留缺口、点全在半径内、空图零索引 | `helixplay-app/src/ink.rs` 的 `tests` |
+| 路径 | 弧长、切线、端点、零长段（§3.1）；`arrow` 的图元限制与箭头落点 | `tests/geom.rs` + `tests/arrows.rs` |
+| 路径上的字 | `name=` 与 `(名字, t)`、`sloped` 的角度、`above=` 的法向、两张名字表、越界与未定义 | `tests/paths.rs` |
 | 序列化 | IR → SVG，与入库文件**逐字节**比对；`figures/` 与 `golden/` 两个集合必须相等 | `tests/golden.rs` + `tests/golden/*.svg` |
 | 往返 | `svg(ir)` → 读入 → `ir'`，断言相等（浮点容差 1e-3） | `tests/roundtrip.rs`（读入端落地后） |
 | 视觉 | 画出来像不像 | `hxs` 出 HTML，浏览器看；Bevy 里是最终权威 |
@@ -1178,8 +1343,8 @@ hxs figures/tree.hxs -s > tree.svg    # 写到标准输出，只配一个输入
    括线已迁过去）。~~`Math.parts`~~ 也接了：`app/src/mathgfx.rs` 把部件铺成"一个顶点色 mesh
    ＋ 每个字形一个 `Text2d`"，`dispersion` 的账本行是第一个客户。~~`Text` 的基线锚~~
    **已通**：`app/src/textgfx.rs` 是唯一入口，`nj` 与 `dispersion` 两屏先迁（§5.4），
-   2026-12-05 核过全仓：51 个场景文件里 46 个已走 `textgfx`，`Text2d::new` 只剩 13 处
-   （`splice` 6 处表格格与列头、`codon` 4 处色键的字、`cluster` 1 处竖排轴名，
+   其余场景的正文与数字也基本换过去了；仍直接 `Text2d::new` 的只剩"单独按中心摆、不参与
+   同行混排"的例外（`splice` 的表格格与列头、`codon` 的色键字、`cluster` 的竖排轴名，
    另两处是 `textgfx` / `mathgfx` 自己的入口），"逐屏换过去"这条基本结清。
    2026-12-05 起**第一个纯图屏接上了图元**：`codon` 的轮盘是 109 个 `Item::Wedge` 拼成的
    一张 `Figure`，`ink` 填它；八十四块上的字 2026-12-06 也进了图（`rotate=`，§2.9）。这条路的判据与代价
@@ -1191,25 +1356,118 @@ hxs figures/tree.hxs -s > tree.svg    # 写到标准输出，只配一个输入
    `tree` 屏的节点 `x` 是后代叶的均值）：`tree.rs` 服务写死的图，不是动画屏，别当欠账。
 5. **SVG 读入端**：等真有"外来 SVG"要吃的场合再做，在那之前只写不读。
 
-代码位置：`crates/helixsvg/src/{parse,compile,ir,math,newick,tree,svg}.rs`，命令行在
+代码位置：`crates/helixsvg/src/{parse,compile,ir,geom,math,newick,tree,svg}.rs`，命令行在
 `src/bin/hxs.rs`。规矩是 `parse` 只认 token、`compile` 只认 AST 与样式、`ir` 不含逻辑、
-`svg` 是 IR 的一个出口。`math.rs` 是唯一知道排版引擎存在的地方，换引擎只改它；
-`newick.rs` 只认格式、`tree.rs` 只算坐标，两者都不画。
+`geom` 只解析几何（§3.1，两个后端都读它）、`svg` 是 IR 的一个出口。`math.rs` 是唯一知道排版
+引擎存在的地方，换引擎只改它；`newick.rs` 只认格式、`tree.rs` 只算坐标，两者都不画。
 
-## 9. 还没定的
+## 9. 已定待实现与还没定的
 
-每条都带触发条件：**等哪张图、哪一屏真的要用到，才谈得上做**。写不出这个条件的不属于
-这一节——它要么已经作为规则写进正文（后缀 `.hxs`、调色板两份 + 对照测试、基线不设开关），
-要么就是没人要的愿望，两者都不该混进来让"待定"变成愿望清单。
+这一节收两样东西：**已经定为规则、但代码还没实现的**，和**仍等触发条件的**（等哪张图、
+哪一屏真的要用到，才谈得上做）。规则本身写在正文或 §10，这里只记**状态**与**触发条件**——
+同一句话不在两处展开，改口径只改一处。写不出触发条件、又没定成规则的，不属于这一节：它
+要么已经作为规则写进正文（后缀 `.hxs`、调色板两份 + 对照测试、基线不设开关、一条 `text`
+一行），要么就是没人要的愿望，两者都不该混进来让"待定"变成愿望清单。
 
-- **`Path` 没有填充器**：`\overbrace`、`\cases` 的大括号是轮廓，`ink` 只会画凸形状，遇到
-  这种部件现在只能明说画不了。真要用到那天，才谈"描边转填充"或引入三角化。
+### 9.1 已定、代码待实现
+
+实现之后逐条删掉；规则留在原处，所以删一条不用动别处。
+
+- **`arc_to_cubics` 的非弧入参**：只接 `Seg::Arc`，非弧返回 `None`，不做“原样返回”的静默
+  分支。函数还不存在，等 `pdf.rs` 那一步。
+- **名字**：先不改（`helixsvg` / `hxs` / `.hxs`），到写 `pdf.rs` 之前做一次机械改名（候选
+  `helixfig` / `.hxf` / `hxf`），范围见 §2.1（后缀的五处）、§8 末的代码位置与
+  `LESSONS.md` §133。
+
+### 9.2 等触发条件
+
+- **`Path` 没有填充器**：`\overbrace`、`\cases` 的大括号是轮廓，`ink` 的填充只认
+  `Rect` / `Circle` / `Wedge`，遇到这种 `Path` 部件现在只能明说画不了。真要用到那天，
+  才谈"描边转填充"或引入三角化。
 - **`math` 能不能被引用**：`math eq1 "…";` 之后别的语句能不能取它的锚点（树与公式联动
   会用到）。要，就得先定"名字空间不分种类"这条规则。
 - **正文与公式混排**：现在拆成两条语句、坐标各自给。真要"半径 r 的圆"这种，得有一条
   `row` 语句按顺序横排若干盒子，那时才有统一的行盒。
-- **`arrow` 的 tip 形状**：现在只留内置一种（实心三角）。要不要再要一档"细箭头"？
-- **`text` 换行**：暂不支持，一条 `text` 一行。多行拆多条。
-- **`line` 的折角**：`cap=round` 只管端头，折角现在按 miter 处理。要不要 `join=`？
+- **`line` 的折角**：`cap=round` 只管端头，折角现在按 miter 处理。要不要 `join=`？触发条件：
+  第一张粗线急折角的图——miter 在尖上会戳出一截，越过上限又退成 bevel，缺一块。
 - **包围盒与 clip**：图超出 `size` 时现在不裁；渲染端按 `size` 摆位，超出部分自己溢出。
   是否要 `clip`，等出现第一张溢出的图再定。
+- **`bend` 画 S 形**：`out=` / `in=` + `tension=` 让两端各给自己的高度与方向，`lift` 只能画
+  对称的弓形。触发条件：第一张两端要往不同方向甩的图。（路径名、`(名字, t)`、`sloped`、
+  `above=` / `below=` 已经落地，见 §2.4 与 §3.1。`left=` / `right=` 没做：沿切向挪位置是
+  `anchor=` 的事，两套一起给会让同一件事有两个说法。）
+- **闭合形状取名**：现在报错，报法见 §2.4。触发条件：要标"矩形的某条边"那天——先得定闭合
+  路径的 `t` 从哪里起、往哪个方向走；`resolve` 的起点已经定了，缺的是"起点之后先走哪条边"
+  这条承诺。
+- **`brace`**：区间括号（四条 cubic：两段弧、一个尖、两段回程）。触发条件：第一张需要它的图。
+  `wedge` 的先例是"一条语句就够"，不为它建"沿路径撒标记"的通用机制。
+
+## 10. 弧与箭头：三条已定的规则
+
+这一节只放规则。三条都已在代码里（`compile.rs` 的 `arc_span` 与 `fill`+`arrow` 那一对、
+`geom` 的 `head_len` / `ARROW_HEAD_HALF`、`ink` 里弧的弦闭），规则留着防反复——改口径之前先
+读这里为什么这么定。当初的核对记录——三个消费者怎么分歧、PGF 与 Manim 怎么处理——在
+`LESSONS.md` §222。
+
+### 10.1 跨度：不足一圈（`arc` / `wedge`）
+
+- **检查**：`compile.rs` 对 `arc` / `wedge` 的 `to − from` 要求 `−360 < to − from < 360`。
+  两种越界分开报，不合成一句（`0→450` 用不上"整圈"那句）：正好一圈（`|to − from| == 360`）
+  报"整圈用 `circle`，或拆成两条 180° 的 `arc`"；超出一圈（`|to − from| > 360`）报"一条
+  `arc` 只画不足一圈，拆成多条"。`wedge` 的超出一圈报"一条 `wedge` 只画不足一圈，拆成多条"；
+  恰好一圈的 `wedge` 落在下面那条 span 校验上，报"整圈用两块拼"（一条 `A` 画不了环）。
+- **方向**：`arc` 恒为**逆时针**（`wedge` 内弧反向收口，见 §3.1）。`span = rem_euclid` 把负差
+  绕回成正角，`350 → 10` 是 20°（跨 0），`0 → −90` 是 **270°**，不是 90°。区间写成
+  `(−360, 360)`，是让 `to − from` 允许为负（负差按绕回取正），不是另立一套顺时针的短弧。
+- **归一**：`Item::Arc` / `Item::Wedge` 的 `to` 归一成 `from + span`，
+  `span = (to − from).rem_euclid(360)`；字段仍是 `from` / `to`，三个消费者读同一个跨度。
+  合法输入不再出现“屏幕 90、SVG 270”两种画法（`wedge 450` 本身在编译期就报错）。
+- **保留**：`wedge` 的 `span` 校验（`0.5 ≤ span ≤ 359.5`）不动——它管的是"退化成一圈或一条
+  线"，与跨度上限是两件事。
+- **测试**：`arc 0→360`、`arc 0→450`、`arc 0→−360`、`wedge 0→450` 报错；`arc 350→10`、
+  `wedge 350→10` 仍是 20°；`arc 0→−90` 编得过，`span` 是 270°。
+
+**为什么**：SVG 的 `A` 只能表达一段不超过 360° 的弧，起终点相同还会整段省略（F.6.2）；屏幕
+与 `Path` 按角度采样，能画多圈。一个 `A` 加一种采样不可能同时覆盖整圈与多圈，所以这类图在
+语言层面判掉：整圈用 `circle`，多圈拆成多条。现场细节见 `LESSONS.md` §222。
+
+### 10.2 箭头：尺寸与半宽都从 `geom` 出
+
+- `geom` 放两样东西，两个后端都调：`pub const ARROW_HEAD_HALF: f32 = 0.42;` 与
+  `pub fn head_len(width: f32) -> f32`（`6.0 + 2.0 * width`，就是两个后端现在各写一遍的那个
+  算式）。
+- 半宽取 `0.42`（屏幕已有的值），不取 SVG 的 `0.45`；头形只留内置一种（实心三角），不再加
+  "细箭头"。
+- `primer.svg` 里那一条箭头已按 `0.42` 重出金样（`0.45 → 0.42`，方向不变）；§3.1 箭头段
+  写的也是这两个数。
+
+**为什么**：`size = 6 + 2·width` 与半宽 `0.45` / `0.42` 是头形的两个数，各写两个后端，只统一
+半宽不算统一（改 `6.0` 照样两边分家）。参考项目没有规定这个比例（PGF 用 length / width，
+Manim 用 tip_length），取屏幕的值只是选一个已经看过很多遍的形状。`head_len` 留在 `geom` 的
+理由与 `arrow_ends` 相同：它属于"箭头长什么样"，不属于某个后端。兜底青
+`rgb(0.45, 0.85, 1.0)` 那一对暂不动——写了 `arrow` 却没有 `stroke` 在编译期就报错，走不到
+那里。
+
+### 10.3 填充：`arc` 弦闭，扇形归 `wedge`
+
+- **收口**：`arc` 带 `fill` 时，边界是弧加两端点之间那条直线——SVG 对没有 `Z` 的 `d` 的隐式
+  闭合，也是 PGF 填一条弧的做法（`\draw[fill] … arc` 的填充边就是弦，没有经过圆心）。
+- **弦不进描边**：`svg.rs` 的 `d` 没有 `Z`，`ink.rs` 描边时传 `closed = false`；
+  `arc fill=… stroke=…` 画出来是"填满的弓形 + 弧上一道线"。
+- **冲突**：`fill` 与 `arrow` 同写在编译期报错——填充把两端用弦收口，形状就没有端点了，而
+  箭头要有端点（与 §3.1"闭合的形状不能挂箭头"同一条）。
+- **屏幕**：`Item::Arc` 填 `polygon(v, &pts, fill)`——弧加弦，不再把 `center` 插进采样点
+  前面。弧加弦仍是**凸**的（圆盘与半平面之交），§5.2 的扇形剖分照旧成立，不需要三角化器。
+- **扇形不在这里**：它是 `wedge`（`inner` 给内半径，`inner = 0` 就是一块扇形）。要扇形就别
+  在 `arc` 上写 `fill`，写两条语句：`arc` 描边 + `wedge` 填充。
+
+**为什么**：两个后端今天填的不是同一个形状（SVG 弦、屏幕扇形），而"闭合"只该有一处定义——
+`Path.closed` 管描边，填充的收口不该另立一份。弦也是这条路径唯一的天然收口；扇形那块地已经
+有 `wedge`，不必让 `arc` 再当一次。落地时没有一张图写 `arc … fill`（`figures/` 与场景图里唯一
+的 `arc` 只描边），所以改屏幕动的是一个还没有图走到的分支，金样不受影响。
+
+### 10.4 已否决：允许整圈（留作记录）
+
+允许来源 `arc` 的 `sweep == 360`、`svg::Arc` 拆成两段 180° 的 `A`（或四段 90° 的 `C`）。否决的理由：这
+只是为"开口整圆带箭头"保留一条特殊路径，而环已经能用两块 `wedge` 拼；真要时在图里拆成
+多条 `arc`。

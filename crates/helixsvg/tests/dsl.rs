@@ -27,6 +27,15 @@ fn err(src: &str) -> String {
     }
 }
 
+/// The diagnostics themselves, for the tests that assert on the line a mistake
+/// is reported on rather than on its wording.
+fn diags(src: &str) -> Vec<helixsvg::Diag> {
+    match compile(src) {
+        Ok(_) => panic!("这份源码应该报错：{src}"),
+        Err(diags) => diags,
+    }
+}
+
 #[test]
 fn a_named_point_can_be_used_before_it_is_written() {
     let fig = ok("line (a) (10, 0) stroke=text;\npoint (0, 0) name=a;");
@@ -35,6 +44,37 @@ fn a_named_point_can_be_used_before_it_is_written() {
     };
     assert_eq!(pts[0], P::new(0.0, 0.0));
     assert_eq!(fig.names["a"], P::new(0.0, 0.0));
+}
+
+#[test]
+fn a_point_may_name_one_written_below_it() {
+    let fig = ok("point (b) name=a;\npoint (4, 5) name=b;");
+    assert_eq!(fig.names["a"], P::new(4.0, 5.0));
+    assert_eq!(fig.names["b"], P::new(4.0, 5.0));
+}
+
+#[test]
+fn a_chain_of_points_may_run_backwards() {
+    let fig = ok("point (b) name=a;\npoint (c) name=b;\npoint (7, 8) name=c;");
+    assert_eq!(fig.names["a"], P::new(7.0, 8.0));
+    assert_eq!(fig.names["b"], P::new(7.0, 8.0));
+    assert_eq!(fig.names["c"], P::new(7.0, 8.0));
+}
+
+#[test]
+fn a_group_may_take_its_origin_from_a_chain_written_below_it() {
+    let fig = ok("group at=(o) { rect (0,0) (10,10) stroke=text; }\n\
+         point (p) name=o;\npoint (100, 50) name=p;");
+    let Item::Rect { min, .. } = &fig.items[0] else {
+        panic!("组里的矩形应该是第一个图元");
+    };
+    assert_eq!(*min, P::new(100.0, 50.0));
+}
+
+#[test]
+fn a_cycle_of_points_is_reported_instead_of_looping() {
+    let message = err("point (b) name=a;\npoint (a) name=b;");
+    assert!(message.contains("没有叫"), "{message}");
 }
 
 #[test]
@@ -290,6 +330,53 @@ fn a_wedge_that_closes_on_itself_is_refused() {
     assert!(msg.contains("整圈用两块拼"), "{msg}");
 }
 
+/// One `A` cannot draw a full turn, let alone more: an arc whose ends coincide
+/// is dropped whole by the browser (SVG 1.1 F.6.2). Refused at compile time,
+/// with one sentence per overflow — `0 → 450` has nothing to do with a circle.
+#[test]
+fn an_arc_may_not_turn_a_full_circle_or_more() {
+    for (src, want) in [
+        ("arc center=(0, 0) r=10 from=0 to=360;", "整圈"),
+        ("arc center=(0, 0) r=10 from=0 to=-360;", "整圈"),
+        ("arc center=(0, 0) r=10 from=0 to=450;", "不足一圈"),
+        ("arc center=(0, 0) r=10 from=0 to=-450;", "不足一圈"),
+        (
+            "wedge center=(0, 0) inner=20 outer=40 from=0 to=450;",
+            "不足一圈",
+        ),
+    ] {
+        let message = err(src);
+        assert!(message.contains(want), "{src} → {message}");
+    }
+    // Within one turn either sign is fine: a negative difference is folded up.
+    ok("arc center=(0, 0) r=10 from=0 to=-90;");
+    ok("arc center=(0, 0) r=10 from=350 to=10;");
+}
+
+/// `to − from` may be negative; the turn is folded into `0..360` and the item
+/// stores the folded end, so every consumer reads one span. `0 → −90` is 270°,
+/// not a quarter turn the other way.
+#[test]
+fn an_arc_folds_its_turn_and_stores_the_folded_end() {
+    let fig = ok("arc center=(0, 0) r=10 from=350 to=10;");
+    let Item::Arc { from, to, .. } = fig.items[0] else {
+        panic!("一个弧");
+    };
+    assert_eq!((from, to), (350.0, 370.0));
+
+    let fig = ok("arc center=(0, 0) r=10 from=0 to=-90;");
+    let Item::Arc { from, to, .. } = fig.items[0] else {
+        panic!("一个弧");
+    };
+    assert_eq!((from, to), (0.0, 270.0));
+
+    let fig = ok("wedge center=(0, 0) inner=20 outer=40 from=350 to=10;");
+    let Item::Wedge { from, to, .. } = fig.items[0] else {
+        panic!("一块扇形");
+    };
+    assert_eq!((from, to), (350.0, 370.0));
+}
+
 /// A layer is a cut in the drawing order, not a property of each item: the file
 /// reads back to front, and `layers()` hands the caller the same three slices
 /// at three depths.
@@ -320,24 +407,56 @@ fn a_figure_without_a_layer_is_one_stack() {
 /// and the caller's list of depths would no longer line up with the file.
 #[test]
 fn a_layer_that_skips_a_number_is_refused() {
-    let msg = err("line (0, 0) (1, 0);\nlayer 2;\ncircle (0, 0) r=1;");
-    assert!(msg.contains("一个一个加"), "{msg}");
+    let d = diags("line (0, 0) (1, 0);\nlayer 2;\ncircle (0, 0) r=1;");
+    assert!(d[0].msg.contains("一个一个加"), "{}", d[0]);
+    assert_eq!(d[0].line, 2, "报在 `layer` 这一句上");
 }
 
 /// A group is one stack inside one layer; cutting it would mean a group has two
 /// depths, which a transform cannot express.
 #[test]
 fn a_layer_inside_a_group_is_refused() {
-    let msg = err("group at=(0, 0) {\nlayer 1;\nline (0, 0) (1, 0);\n};");
-    assert!(msg.contains("顶层"), "{msg}");
+    let d = diags("group at=(0, 0) {\nlayer 1;\nline (0, 0) (1, 0);\n};");
+    assert!(d[0].msg.contains("顶层"), "{}", d[0]);
+    assert_eq!(d[0].line, 2, "报在 `layer` 这一句上，不是在组那一句");
 }
 
 /// An empty layer would be a depth the caller passes and nothing is drawn at,
 /// which is a mistake in the file rather than a picture.
 #[test]
 fn an_empty_layer_is_refused() {
-    let msg = err("line (0, 0) (1, 0);\nlayer 1;\nlayer 2;\ncircle (0, 0) r=1;");
-    assert!(msg.contains("没有任何图元"), "{msg}");
+    let d = diags("line (0, 0) (1, 0);\nlayer 1;\nlayer 2;\ncircle (0, 0) r=1;");
+    assert!(d[0].msg.contains("没有任何图元"), "{}", d[0]);
+    assert_eq!(d[0].line, 3, "报在空的那一层之后的那句 `layer` 上");
+}
+
+/// A name that is nowhere defined is a mistake in the statement that asks for
+/// the point, so the message points there and not at the top of the file.
+#[test]
+fn a_missing_point_name_is_reported_on_its_own_line() {
+    let d = diags("line (0, 0) (1, 0);\nline (a) (1, 1) stroke=text;");
+    assert_eq!(d[0].line, 2, "{}", d[0]);
+    assert!(d[0].msg.contains("没有叫 `a` 的点"), "{}", d[0]);
+}
+
+/// The column counts characters, one per character, however long the token it
+/// lands on: a word, a number and a string each used to advance the column by
+/// one more than their length, so every diagnostic after them was off by the
+/// number of tokens before it.
+#[test]
+fn a_column_counts_characters() {
+    for (src, line, col) in [
+        ("rect bogus=1 (0, 0) (10, 10);", 1, 6),
+        ("circle (0, 0) r=5 bogus=1;", 1, 19),
+        ("rect (0, 0) (10, 10) name=r;", 1, 22),
+        ("line (0, 0) (10, 0) \"abc\" =1;", 1, 27),
+        ("rect (0, 0) (10, 10) #zzz=1;", 1, 22),
+        // The same on a later line: the column restarts at the newline.
+        ("point (0, 0) name=a;\npoint (1, 1) name=b bogus=2;", 2, 21),
+    ] {
+        let d = diags(src);
+        assert_eq!((d[0].line, d[0].col), (line, col), "{src} → {}", d[0]);
+    }
 }
 
 // ---------------------------------------------------------------- 算术
@@ -609,6 +728,12 @@ fn a_run_has_no_opacity() {
     assert!(message.contains("opacity"), "{message}");
     // 颜色上的 alpha 还是可以的：那是同一件事说得出的那个写法。
     ok("text (0, 0) \"x\" color=text_dim@0.4;");
+    // 从样式继承来的也一样：解析器看不见它，编译这一遍要拦下。
+    let message = err("style dim = opacity=0.4; text (0, 0) \"x\" style=dim;");
+    assert!(message.contains("opacity"), "{message}");
+    // 公式也没有这个键：它同样会收下一个不读的样式。
+    let message = err("math (0, 0) \"x\" opacity=0.5;");
+    assert!(message.contains("opacity"), "{message}");
 }
 
 /// 只属于文字的键，写在别处要报错；`rotate` 是其中之一。

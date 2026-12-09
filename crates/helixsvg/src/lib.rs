@@ -10,6 +10,7 @@
 
 pub mod calc;
 pub mod font;
+pub mod geom;
 pub mod ir;
 pub mod math;
 pub mod newick;

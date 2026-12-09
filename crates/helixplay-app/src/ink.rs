@@ -15,7 +15,7 @@
 use bevy::asset::RenderAssetUsages;
 use bevy::mesh::{Indices, Mesh, PrimitiveTopology};
 use bevy::prelude::*;
-use helixsvg::{Arrow, Cap, Figure, Item, P, Rgba, Style};
+use helixsvg::{Arrow, Cap, Figure, Item, P, Rgba, Style, geom};
 
 use crate::textgfx::Face;
 
@@ -176,49 +176,47 @@ impl Verts {
 
 fn draw(v: &mut Verts, item: &Item) {
     match item {
-        Item::Line { pts, closed, style } => {
+        Item::Line { closed, style, .. } => {
+            let Some(shape) = geom::resolve(item) else {
+                return;
+            };
+            let pts = sample(&shape);
             if *closed && let Some(fill) = style.fill {
-                polygon(v, pts, fill);
+                polygon(v, &pts, fill);
             }
             if let Some(color) = style.stroke {
-                path(v, pts, *closed, color, style);
+                path(v, &pts, *closed, color, style);
             }
-            heads(v, pts, *closed, style);
+            heads(v, &shape, style);
         }
-        Item::Curve {
-            p0,
-            c1,
-            c2,
-            p3,
-            style,
-        } => {
-            let pts = flatten(*p0, *c1, *c2, *p3);
+        Item::Curve { style, .. } => {
+            let Some(shape) = geom::resolve(item) else {
+                return;
+            };
+            let pts = sample(&shape);
             if let Some(fill) = style.fill {
                 polygon(v, &pts, fill);
             }
             if let Some(color) = style.stroke {
                 path(v, &pts, false, color, style);
             }
-            heads(v, &pts, false, style);
+            heads(v, &shape, style);
         }
-        Item::Arc {
-            center,
-            r,
-            from,
-            to,
-            style,
-        } => {
-            let pts = arc_points(*center, *r, *from, *to);
+        Item::Arc { style, .. } => {
+            let Some(shape) = geom::resolve(item) else {
+                return;
+            };
+            let pts = sample(&shape);
             if let Some(fill) = style.fill {
-                // A wedge: the centre closes the fan.
-                let mut wedge = vec![*center];
-                wedge.extend_from_slice(&pts);
-                polygon(v, &wedge, fill);
+                // The chord between the two ends closes it, as in SVG: the
+                // region is a circular segment, which is convex, so the fan is
+                // exact. A sector is a `wedge`.
+                polygon(v, &pts, fill);
             }
             if let Some(color) = style.stroke {
                 path(v, &pts, false, color, style);
             }
-            heads(v, &pts, false, style);
+            heads(v, &shape, style);
         }
         Item::Wedge {
             center,
@@ -230,9 +228,12 @@ fn draw(v: &mut Verts, item: &Item) {
         } => {
             // Two polylines, one per arc, zipped into quads. A fan from either
             // end would fill the hole in the middle, which is the one part of
-            // this shape that must stay empty.
-            let outside = arc_points(*center, *outer, *from, *to);
-            let inside = arc_points(*center, *inner, *from, *to);
+            // this shape that must stay empty. Both arcs are sampled along the
+            // same sweep, so index `i` of each is the same ray: that is also
+            // what makes the strip valid.
+            let span = (to - from).rem_euclid(360.0);
+            let outside = arc_points(*center, *outer, *from, span);
+            let inside = arc_points(*center, *inner, *from, span);
             if let Some(fill) = style.fill {
                 strip(v, &outside, &inside, fill);
             }
@@ -283,10 +284,10 @@ fn draw(v: &mut Verts, item: &Item) {
     }
 }
 
-/// Fills a convex polygon by fanning from its first point. Every shape the IR
-/// produces that reaches here — rectangle, rounded rectangle, circle, the pie
-/// closed by `Arc`'s fill — is convex, so the fan is exact rather than merely
-/// close. The one shape that is not convex has a branch of its own: [`Item::Wedge`].
+/// Fills a polygon by fanning from its first point. Rectangles, rounded
+/// rectangles, circles and filled arcs — an arc plus its chord — are convex, so
+/// the fan is exact. The one shape that is not convex has a branch of its own:
+/// [`Item::Wedge`].
 fn polygon(v: &mut Verts, pts: &[P], color: Rgba) {
     if pts.len() < 3 {
         return;
@@ -435,26 +436,30 @@ fn chop(pts: &[P], closed: bool, on: f32, off: f32) -> Vec<Vec<P>> {
     runs
 }
 
-/// Arrow heads, drawn from the direction of the first or last segment. The head
-/// is the same size the SVG writer uses, so the two channels agree on the shape.
-fn heads(v: &mut Verts, pts: &[P], closed: bool, style: &Style) {
+/// Arrow heads, aimed along the path's own tangent at each end.
+///
+/// The direction comes from [`geom`], the same layer the SVG writer reads, so
+/// the two channels agree on where a head points. Screen coordinates are the
+/// IR's own (y up): nothing is flipped here.
+fn heads(v: &mut Verts, path: &geom::Path, style: &Style) {
     let Some(color) = style.stroke.or(style.fill) else {
         return;
     };
-    if closed || pts.len() < 2 {
+    let Some(ends) = geom::arrow_ends(path) else {
         return;
-    }
-    let size = 6.0 + style.width * 2.0;
+    };
+    let size = geom::head_len(style.width);
     if matches!(style.arrow, Arrow::End | Arrow::Both) {
-        let tip = pts[pts.len() - 1];
-        let from = pts[pts.len() - 2];
-        v.triangle_head(tip, from, size, color);
+        v.triangle_head(ends.end.tip, base(ends.end, size), size, color);
     }
     if matches!(style.arrow, Arrow::Start | Arrow::Both) {
-        let tip = pts[0];
-        let from = pts[1];
-        v.triangle_head(tip, from, size, color);
+        v.triangle_head(ends.start.tip, base(ends.start, size), size, color);
     }
+}
+
+/// Where a head of this size starts, given its tip and the direction it points.
+fn base(end: geom::End, size: f32) -> P {
+    P::new(end.tip.x - end.dir.0 * size, end.tip.y - end.dir.1 * size)
 }
 
 impl Verts {
@@ -467,7 +472,7 @@ impl Verts {
         }
         let (ux, uy) = (dx / len, dy / len);
         let base = P::new(tip.x - ux * size, tip.y - uy * size);
-        let half = size * 0.42;
+        let half = size * geom::ARROW_HEAD_HALF;
         let i = [
             self.push(tip, color),
             self.push(P::new(base.x - uy * half, base.y + ux * half), color),
@@ -480,6 +485,31 @@ impl Verts {
 // ---------------------------------------------------------------------------
 // Shape sampling
 // ---------------------------------------------------------------------------
+
+/// The polyline a path is drawn as: each segment sampled at the constants
+/// above, with the joint between two segments written once.
+fn sample(path: &geom::Path) -> Vec<P> {
+    let mut pts: Vec<P> = Vec::new();
+    for seg in &path.segs {
+        let mut piece = match *seg {
+            geom::Seg::Line { a, b } => vec![a, b],
+            geom::Seg::Cubic { p0, c1, c2, p3 } => flatten(p0, c1, c2, p3),
+            geom::Seg::Arc {
+                center,
+                r,
+                from,
+                sweep,
+            } => arc_points(center, r, from, sweep),
+        };
+        if let Some(last) = pts.last().copied()
+            && piece.first() == Some(&last)
+        {
+            piece.remove(0);
+        }
+        pts.extend(piece);
+    }
+    pts
+}
 
 /// Samples a cubic Bézier, endpoints included.
 fn flatten(p0: P, c1: P, c2: P, p3: P) -> Vec<P> {
@@ -496,13 +526,14 @@ fn flatten(p0: P, c1: P, c2: P, p3: P) -> Vec<P> {
         .collect()
 }
 
-/// Samples an arc, counter-clockwise from `from` to `to` in degrees.
-fn arc_points(center: P, r: f32, from: f32, to: f32) -> Vec<P> {
-    let sweep = (to - from).abs().max(ARC_STEP_DEGREES);
-    let steps = ((sweep / ARC_STEP_DEGREES).ceil() as usize).clamp(2, 512);
+/// Samples an arc through `sweep` degrees from `from`; a negative sweep goes
+/// clockwise. One piece per [`ARC_STEP_DEGREES`].
+fn arc_points(center: P, r: f32, from: f32, sweep: f32) -> Vec<P> {
+    let turn = sweep.abs().max(ARC_STEP_DEGREES);
+    let steps = ((turn / ARC_STEP_DEGREES).ceil() as usize).clamp(2, 512);
     (0..=steps)
         .map(|step| {
-            let angle = (from + (to - from) * (step as f32 / steps as f32)).to_radians();
+            let angle = (from + sweep * (step as f32 / steps as f32)).to_radians();
             P::new(center.x + r * angle.cos(), center.y + r * angle.sin())
         })
         .collect()
@@ -535,7 +566,7 @@ fn rect_points(min: P, max: P, radius: f32) -> Vec<P> {
     ];
     let mut pts = Vec::with_capacity(4 * 8 + 4);
     for (center, start) in corners {
-        pts.extend(arc_points(center, r, start, start + 90.0));
+        pts.extend(arc_points(center, r, start, 90.0));
     }
     pts
 }
@@ -616,6 +647,36 @@ mod tests {
         assert_eq!(indices(&mesh), steps * 6);
     }
 
+    /// A filled arc is a circular segment — the chord between its ends closes
+    /// it, as it does in SVG. It used to have the centre stuck in front of the
+    /// samples, which painted a sector the SVG writer never drew.
+    #[test]
+    fn a_filled_arc_is_a_segment_not_a_sector() {
+        let fig = figure(vec![Item::Arc {
+            center: P::new(0.0, 0.0),
+            r: 10.0,
+            from: 0.0,
+            to: 180.0,
+            style: fill(Color::WHITE),
+        }]);
+        let mesh = mesh(&fig);
+        let points = positions(&mesh);
+        assert!(!points.is_empty(), "填充要有顶点");
+        for p in &points {
+            let r = p[0].hypot(p[1]);
+            assert!(
+                (r - 10.0).abs() < 1e-3,
+                "顶点 {p:?} 不在弧上（在圆心上就是扇形）"
+            );
+        }
+        // The chord is the closing edge: a fan from the first sample follows the
+        // arc, so every triangle has both other corners on the far side of the
+        // start point, never at the centre.
+        // A fan over the samples: `n - 2` triangles for `n` points.
+        let pts = arc_points(P::new(0.0, 0.0), 10.0, 0.0, 180.0);
+        assert_eq!(indices(&mesh), (pts.len() - 2) * 3, "一个三角形三个下标");
+    }
+
     #[test]
     fn an_empty_figure_makes_an_empty_mesh() {
         let mesh = mesh(&Figure::default());
@@ -691,6 +752,67 @@ mod tests {
         let mesh = mesh(&fig);
         let xs: Vec<f32> = positions(&mesh).iter().map(|p| p[0]).collect();
         assert!(xs.iter().any(|x| (*x - 40.0).abs() < 1e-6), "{xs:?}");
+    }
+
+    #[test]
+    fn a_curve_head_points_where_the_geometry_says() {
+        // The `bend` of `figures/primer.hxs`. Its end tangent is 40.6° off the
+        // chord, which is the whole reason heads read `geom` now: the old
+        // last-two-samples direction was 2.44° off and the SVG writer 40.6°.
+        let item = Item::Curve {
+            p0: P::new(88.0, 20.0),
+            c1: P::new(125.333_33, 52.0),
+            c2: P::new(162.666_67, 52.0),
+            p3: P::new(200.0, 20.0),
+            style: Style {
+                arrow: Arrow::End,
+                ..stroke(Color::WHITE, 1.6)
+            },
+        };
+        let shape = geom::resolve(&item).expect("a curve resolves");
+        let want = geom::arrow_ends(&shape).expect("two ends").end.dir;
+        let pts = positions(&mesh(&figure(vec![item])));
+        let n = pts.len();
+        assert!(n >= 3, "a stroke and a head have vertices");
+        let tip = P::new(pts[n - 3][0], pts[n - 3][1]);
+        let (l, r) = (
+            P::new(pts[n - 2][0], pts[n - 2][1]),
+            P::new(pts[n - 1][0], pts[n - 1][1]),
+        );
+        // `triangle_head` pushes the tip first, then the two base corners.
+        let mid = P::new((l.x + r.x) * 0.5, (l.y + r.y) * 0.5);
+        let (dx, dy) = (tip.x - mid.x, tip.y - mid.y);
+        let len = dx.hypot(dy);
+        let dot = (dx / len) * want.0 + (dy / len) * want.1;
+        assert!(dot > 0.999, "head direction {dot} vs tangent {want:?}");
+    }
+
+    /// A cubic whose start has neither a derivative nor a chord (`c1 == p0`,
+    /// `p3 == p0`) still gets a head along `c2 - c1`. Before `geom` learned the
+    /// next term, the head collapsed onto its own tip and drew nothing.
+    #[test]
+    fn a_looping_curve_head_is_not_collapsed() {
+        let item = Item::Curve {
+            p0: P::new(0.0, 0.0),
+            c1: P::new(0.0, 0.0),
+            c2: P::new(100.0, 100.0),
+            p3: P::new(0.0, 0.0),
+            style: Style {
+                arrow: Arrow::Both,
+                ..stroke(Color::WHITE, 1.6)
+            },
+        };
+        let pts = positions(&mesh(&figure(vec![item])));
+        assert!(pts.len() >= 6, "two heads have six vertices: {}", pts.len());
+        for first in [pts.len() - 6, pts.len() - 3] {
+            let tip = P::new(pts[first][0], pts[first][1]);
+            let mid = P::new(
+                (pts[first + 1][0] + pts[first + 2][0]) * 0.5,
+                (pts[first + 1][1] + pts[first + 2][1]) * 0.5,
+            );
+            let len = (tip.x - mid.x).hypot(tip.y - mid.y);
+            assert!(len > 1.0, "collapsed head: {tip:?} vs {mid:?}");
+        }
     }
 
     #[test]

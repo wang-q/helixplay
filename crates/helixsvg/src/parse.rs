@@ -33,6 +33,9 @@ pub enum Coord {
     Abs(f32, f32),
     /// `(name)`, resolved once every `point` is known.
     Named(String),
+    /// `(name, t)`, a point on a named path: `t` is the arc-length parameter,
+    /// `0` at the start and `1` at the end (`docs/HELIXSVG.md` §3.1).
+    OnPath { name: String, t: f32 },
 }
 
 /// Value on the right-hand side of `key=`.
@@ -96,6 +99,8 @@ pub enum Stmt {
         closed: bool,
         /// Remaining options.
         keys: Vec<Key>,
+        /// Line the statement starts on, for diagnostics.
+        line: u32,
     },
     /// `curve p0 c1 c2 p3 keys;`
     Curve {
@@ -103,6 +108,8 @@ pub enum Stmt {
         pts: [Coord; 4],
         /// Options.
         keys: Vec<Key>,
+        /// Line the statement starts on, for diagnostics.
+        line: u32,
     },
     /// `bend a b lift=n keys;`
     Bend {
@@ -114,6 +121,8 @@ pub enum Stmt {
         lift: f32,
         /// Options.
         keys: Vec<Key>,
+        /// Line the statement starts on, for diagnostics.
+        line: u32,
     },
     /// `arc center=… r=… from=… to=… keys;`
     Arc {
@@ -127,6 +136,8 @@ pub enum Stmt {
         to: f32,
         /// Options.
         keys: Vec<Key>,
+        /// Line the statement starts on, for diagnostics.
+        line: u32,
     },
     /// `wedge center=… inner=… outer=… from=… to=… keys;`
     Wedge {
@@ -142,6 +153,8 @@ pub enum Stmt {
         to: f32,
         /// Options.
         keys: Vec<Key>,
+        /// Line the statement starts on, for diagnostics.
+        line: u32,
     },
     /// `rect a b keys;`
     Rect {
@@ -153,6 +166,8 @@ pub enum Stmt {
         radius: f32,
         /// Options.
         keys: Vec<Key>,
+        /// Line the statement starts on, for diagnostics.
+        line: u32,
     },
     /// `circle c r=… keys;`
     Circle {
@@ -162,6 +177,8 @@ pub enum Stmt {
         r: f32,
         /// Options.
         keys: Vec<Key>,
+        /// Line the statement starts on, for diagnostics.
+        line: u32,
     },
     /// `text at "…" keys;`
     Text {
@@ -171,6 +188,8 @@ pub enum Stmt {
         text: String,
         /// Options.
         keys: Vec<Key>,
+        /// Line the statement starts on, for diagnostics.
+        line: u32,
     },
     /// `math at "…" keys;`
     Math {
@@ -180,6 +199,8 @@ pub enum Stmt {
         latex: String,
         /// Options.
         keys: Vec<Key>,
+        /// Line the statement starts on, for diagnostics.
+        line: u32,
     },
     /// `point at name=… [dot] keys;`
     Point {
@@ -191,6 +212,8 @@ pub enum Stmt {
         dot: bool,
         /// Options.
         keys: Vec<Key>,
+        /// Line the statement starts on, for diagnostics.
+        line: u32,
     },
     /// `tree at "newick" keys;`
     Tree {
@@ -200,6 +223,8 @@ pub enum Stmt {
         newick: String,
         /// Options.
         keys: Vec<Key>,
+        /// Line the statement starts on, for diagnostics.
+        line: u32,
     },
     /// `group [at=… rotate=… scale=…] { … }`
     Group {
@@ -207,6 +232,8 @@ pub enum Stmt {
         keys: Vec<Key>,
         /// Body.
         body: Vec<Stmt>,
+        /// Line the statement starts on, for diagnostics.
+        line: u32,
     },
     /// `style name = keys;`
     Style {
@@ -214,6 +241,8 @@ pub enum Stmt {
         name: String,
         /// Options.
         keys: Vec<Key>,
+        /// Line the statement starts on, for diagnostics.
+        line: u32,
     },
     /// `layer n;`
     ///
@@ -225,7 +254,33 @@ pub enum Stmt {
     Layer {
         /// Layer number, starting at 0 and going up by one.
         n: u32,
+        /// Line the `layer` word is on, for diagnostics about it.
+        line: u32,
     },
+}
+
+impl Stmt {
+    /// The line the statement starts on. Carried by the statement itself, not
+    /// read off its keys: a statement may have no keys at all (`text (p) "x";`)
+    /// and a coordinate can still be wrong on it.
+    pub fn line(&self) -> u32 {
+        match self {
+            Stmt::Line { line, .. }
+            | Stmt::Curve { line, .. }
+            | Stmt::Bend { line, .. }
+            | Stmt::Arc { line, .. }
+            | Stmt::Wedge { line, .. }
+            | Stmt::Rect { line, .. }
+            | Stmt::Circle { line, .. }
+            | Stmt::Text { line, .. }
+            | Stmt::Math { line, .. }
+            | Stmt::Point { line, .. }
+            | Stmt::Tree { line, .. }
+            | Stmt::Group { line, .. }
+            | Stmt::Style { line, .. }
+            | Stmt::Layer { line, .. } => *line,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -320,30 +375,37 @@ fn tokenize(src: &str, diags: &mut Vec<Diag>) -> Vec<Token> {
         let tok = match c {
             '(' => {
                 i += 1;
+                col += 1;
                 Tok::LParen
             }
             ')' => {
                 i += 1;
+                col += 1;
                 Tok::RParen
             }
             '{' => {
                 i += 1;
+                col += 1;
                 Tok::LBrace
             }
             '}' => {
                 i += 1;
+                col += 1;
                 Tok::RBrace
             }
             ',' => {
                 i += 1;
+                col += 1;
                 Tok::Comma
             }
             ';' => {
                 i += 1;
+                col += 1;
                 Tok::Semi
             }
             '=' => {
                 i += 1;
+                col += 1;
                 Tok::Eq
             }
             '"' => {
@@ -469,7 +531,6 @@ fn tokenize(src: &str, diags: &mut Vec<Diag>) -> Vec<Token> {
                 continue;
             }
         };
-        col += 1;
         out.push(Token {
             tok,
             line: start.0,
@@ -616,7 +677,7 @@ impl Parser {
                     }
                 }
             }
-            return Ok(Stmt::Style { name, keys });
+            return Ok(Stmt::Style { name, keys, line });
         }
         if word == "layer" {
             let Some(t) = self.bump() else {
@@ -641,7 +702,10 @@ impl Parser {
                     msg: "层号是非负整数：`layer 0;`、`layer 1;`".to_string(),
                 });
             }
-            return Ok(Stmt::Layer { n: n as u32 });
+            return Ok(Stmt::Layer {
+                n: n as u32,
+                line: tok.line,
+            });
         }
         let atoms = self.atoms()?;
         if word == "group" {
@@ -668,7 +732,7 @@ impl Parser {
                 });
             }
             let body = self.block()?;
-            return Ok(Stmt::Group { keys, body });
+            return Ok(Stmt::Group { keys, body, line });
         }
         build_stmt(&word, atoms, tok.line, tok.col)
     }
@@ -807,12 +871,27 @@ impl Parser {
         match self.peek().map(|t| t.tok.clone()) {
             Some(Tok::Ident(name)) => {
                 self.at += 1;
+                if self.eat(&Tok::Comma) {
+                    // A point on the path that name belongs to.
+                    let t = self.number()?;
+                    if !self.eat(&Tok::RParen) {
+                        let (line, col) = self.here();
+                        return Err(Diag {
+                            line,
+                            col,
+                            msg: "路径上的点写成 `(名字, t)`，`t` 在 0 与 1 之间"
+                                .to_string(),
+                        });
+                    }
+                    return Ok(Coord::OnPath { name, t });
+                }
                 if !self.eat(&Tok::RParen) {
                     let (line, col) = self.here();
                     return Err(Diag {
                         line,
                         col,
-                        msg: "名字坐标写成 `(名字)`".to_string(),
+                        msg: "名字坐标写成 `(名字)`，路径上的点写成 `(名字, t)`"
+                            .to_string(),
                     });
                 }
                 Ok(Coord::Named(name))
@@ -1022,6 +1101,7 @@ fn build_stmt(word: &str, atoms: Vec<Atom>, line: u32, col: u32) -> Result<Stmt,
                 pts: coords,
                 closed,
                 keys,
+                line,
             })
         }
         "curve" => {
@@ -1038,7 +1118,7 @@ fn build_stmt(word: &str, atoms: Vec<Atom>, line: u32, col: u32) -> Result<Stmt,
                 it.next().expect("four"),
                 it.next().expect("four"),
             ];
-            Ok(Stmt::Curve { pts, keys })
+            Ok(Stmt::Curve { pts, keys, line })
         }
         "bend" => {
             if coords.len() != 2 {
@@ -1069,6 +1149,7 @@ fn build_stmt(word: &str, atoms: Vec<Atom>, line: u32, col: u32) -> Result<Stmt,
                 to,
                 lift,
                 keys,
+                line,
             })
         }
         "arc" => {
@@ -1107,6 +1188,7 @@ fn build_stmt(word: &str, atoms: Vec<Atom>, line: u32, col: u32) -> Result<Stmt,
                 from,
                 to,
                 keys,
+                line,
             })
         }
         "wedge" => {
@@ -1158,6 +1240,7 @@ fn build_stmt(word: &str, atoms: Vec<Atom>, line: u32, col: u32) -> Result<Stmt,
                 from,
                 to,
                 keys,
+                line,
             })
         }
         "rect" => {
@@ -1184,6 +1267,7 @@ fn build_stmt(word: &str, atoms: Vec<Atom>, line: u32, col: u32) -> Result<Stmt,
                 b: it.next().expect("two"),
                 radius,
                 keys,
+                line,
             })
         }
         "circle" => {
@@ -1208,6 +1292,7 @@ fn build_stmt(word: &str, atoms: Vec<Atom>, line: u32, col: u32) -> Result<Stmt,
                 center: coords.remove(0),
                 r,
                 keys,
+                line,
             })
         }
         "text" | "math" => {
@@ -1246,12 +1331,14 @@ fn build_stmt(word: &str, atoms: Vec<Atom>, line: u32, col: u32) -> Result<Stmt,
                     at,
                     text: body,
                     keys,
+                    line,
                 })
             } else {
                 Ok(Stmt::Math {
                     at,
                     latex: body,
                     keys,
+                    line,
                 })
             }
         }
@@ -1265,6 +1352,7 @@ fn build_stmt(word: &str, atoms: Vec<Atom>, line: u32, col: u32) -> Result<Stmt,
                 at: coords.remove(0),
                 newick: strings.remove(0),
                 keys,
+                line,
             })
         }
         "point" => {
@@ -1292,11 +1380,13 @@ fn build_stmt(word: &str, atoms: Vec<Atom>, line: u32, col: u32) -> Result<Stmt,
                 name,
                 dot,
                 keys,
+                line,
             })
         }
         "group" => Ok(Stmt::Group {
             keys,
             body: Vec::new(),
+            line,
         }),
         other => Err(bad(format!(
             "不认识的语句 `{other}`{}",

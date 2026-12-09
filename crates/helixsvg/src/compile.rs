@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use crate::font::Face;
 use crate::ir::{Anchor, Arrow, Bounds, Cap, Figure, Item, MathStyle, P, Rgba, Style};
-use crate::{math, palette, parse, vars};
+use crate::{geom, math, palette, parse, vars};
 use parse::{Coord, Diag, Key, Stmt, Value, nearest};
 
 /// Compiles a figure source into the IR. Reports every error it finds.
@@ -25,7 +25,7 @@ pub fn compile_with(src: &str, vars: &vars::Vars) -> Result<Figure, Vec<Diag>> {
     let (src, lets) = crate::vars::substitute_lets(src, vars)?;
     let stmts = parse::parse(&src)?;
     let mut compiler = Compiler::default();
-    compiler.collect_names(&stmts, Xf::IDENTITY);
+    compiler.collect(&stmts, Xf::IDENTITY);
     compiler.emit_all(&stmts, Xf::IDENTITY);
     if !compiler.diags.is_empty() {
         return Err(compiler.diags);
@@ -119,6 +119,10 @@ impl Xf {
 #[derive(Default)]
 struct Compiler {
     names: BTreeMap<String, P>,
+    /// Named paths, in world space, for `(name, t)` coordinates. A second table
+    /// on purpose: a path is a shape, a point is a place, and one name may not
+    /// stand for both.
+    paths: BTreeMap<String, geom::Path>,
     styles: Vec<BTreeMap<String, Vec<Key>>>,
     items: Vec<Item>,
     bounds: Option<Bounds>,
@@ -133,45 +137,160 @@ struct Compiler {
 }
 
 impl Compiler {
-    /// Pass one: every `point`, already in world space. Names are usable before
-    /// they are written, which is what makes a figure read top-down.
-    fn collect_names(&mut self, stmts: &[Stmt], xf: Xf) {
+    /// Pass one: every `point` and every named path, in world space. Names are
+    /// usable before they are written, which is what makes a figure read
+    /// top-down; a point may sit on a path and a path may end on a point, so one
+    /// sweep resolves one link of either chain — sweep until neither table moves.
+    ///
+    /// The number of `point` and named-path statements bounds the rounds: a chain
+    /// can be no longer than the things it runs through.
+    fn collect(&mut self, stmts: &[Stmt], xf: Xf) {
+        for _ in 0..=point_count(stmts) + path_count(stmts) {
+            let before = (self.names.clone(), self.paths.clone());
+            self.collect_pass(stmts, xf);
+            self.collect_paths(stmts, xf);
+            if self.names == before.0 && self.paths == before.1 {
+                return;
+            }
+        }
+    }
+
+    fn collect_pass(&mut self, stmts: &[Stmt], xf: Xf) {
         for stmt in stmts {
             match stmt {
                 Stmt::Point { at, name, .. } => {
-                    let p = match at {
-                        Coord::Abs(x, y) => xf.apply(P::new(*x, *y)),
-                        Coord::Named(other) => match self.names.get(other).copied() {
-                            Some(p) => p,
-                            None => continue,
-                        },
+                    let Some(p) = self.silent_point(at, xf) else {
+                        continue;
                     };
                     self.names.insert(name.clone(), p);
                 }
-                Stmt::Group { keys, body } => {
-                    let mut sink = Vec::new();
-                    let mut k = Keys::new(keys.clone());
-                    let at = k.coord("at", &mut sink);
-                    let rotate = k.num("rotate", &mut sink).unwrap_or(0.0);
-                    let scale = k.num("scale", &mut sink).unwrap_or(1.0);
-                    let origin = match at {
-                        Some(Coord::Abs(x, y)) => xf.apply(P::new(x, y)),
-                        Some(Coord::Named(n)) => {
-                            self.names.get(&n).copied().unwrap_or(P::new(0.0, 0.0))
-                        }
-                        None => P::new(0.0, 0.0),
-                    };
-                    let inner = Xf {
-                        tx: origin.x,
-                        ty: origin.y,
-                        cos: rotate.to_radians().cos(),
-                        sin: rotate.to_radians().sin(),
-                        s: scale,
-                    };
-                    self.collect_names(body, inner.then(xf));
+                Stmt::Group { keys, body, .. } => {
+                    self.collect_pass(body, self.group_xf(keys, xf));
                 }
                 _ => {}
             }
+        }
+    }
+
+    /// Every stroke that carries `name=`: the same four shapes `arrow` accepts,
+    /// because a name names a stroke with two ends and a length to walk.
+    fn collect_paths(&mut self, stmts: &[Stmt], xf: Xf) {
+        for stmt in stmts {
+            if let Stmt::Group { keys, body, .. } = stmt {
+                self.collect_paths(body, self.group_xf(keys, xf));
+                continue;
+            }
+            if let Stmt::Line { closed: true, .. } = stmt {
+                continue;
+            }
+            let Some(name) = path_name(stmt) else {
+                continue;
+            };
+            let Some(item) = self.stroke_item(stmt, xf) else {
+                continue;
+            };
+            if let Some(path) = geom::resolve(&item) {
+                self.paths.insert(name.to_string(), path);
+            }
+        }
+    }
+
+    /// The transform a `group` adds. Keys that cannot be read yet count as zero
+    /// here: this pass only needs a number to place later statements, and the
+    /// emit pass reports what is actually wrong.
+    fn group_xf(&self, keys: &[Key], xf: Xf) -> Xf {
+        let mut sink = Vec::new();
+        let mut k = Keys::new(keys.to_vec());
+        let at = k.coord("at", &mut sink);
+        let rotate = k.num("rotate", &mut sink).unwrap_or(0.0);
+        let scale = k.num("scale", &mut sink).unwrap_or(1.0);
+        let origin = at
+            .as_ref()
+            .and_then(|c| self.silent_point(c, xf))
+            .unwrap_or(P::new(0.0, 0.0));
+        let inner = Xf {
+            tx: origin.x,
+            ty: origin.y,
+            cos: rotate.to_radians().cos(),
+            sin: rotate.to_radians().sin(),
+            s: scale,
+        };
+        inner.then(xf)
+    }
+
+    /// A coordinate, or `None` when it names something not collected yet. Silent:
+    /// this pass runs before the tables are complete, so a miss is either a later
+    /// round's job or the emit pass's error to report.
+    fn silent_point(&self, c: &Coord, xf: Xf) -> Option<P> {
+        match c {
+            Coord::Abs(x, y) => Some(xf.apply(P::new(*x, *y))),
+            Coord::Named(n) => self.names.get(n).copied(),
+            Coord::OnPath { name, t } => self
+                .paths
+                .get(name)
+                .and_then(|p| geom::at(p, *t))
+                .map(|h| h.p),
+        }
+    }
+
+    /// The shape a stroke statement draws, with a thrown-away style: geometry
+    /// only, for the path table.
+    fn stroke_item(&self, stmt: &Stmt, xf: Xf) -> Option<Item> {
+        let style = Style::default();
+        match stmt {
+            Stmt::Line { pts, .. } => {
+                let pts: Vec<P> = pts
+                    .iter()
+                    .map(|c| self.silent_point(c, xf))
+                    .collect::<Option<_>>()?;
+                Some(Item::Line {
+                    pts,
+                    closed: false,
+                    style,
+                })
+            }
+            Stmt::Curve { pts, .. } => {
+                let p: Vec<P> = pts
+                    .iter()
+                    .map(|c| self.silent_point(c, xf))
+                    .collect::<Option<_>>()?;
+                Some(Item::Curve {
+                    p0: p[0],
+                    c1: p[1],
+                    c2: p[2],
+                    p3: p[3],
+                    style,
+                })
+            }
+            Stmt::Bend { from, to, lift, .. } => {
+                let a = self.silent_point(from, xf)?;
+                let b = self.silent_point(to, xf)?;
+                let (c1, c2) = bend_controls(a, b, *lift);
+                Some(Item::Curve {
+                    p0: a,
+                    c1,
+                    c2,
+                    p3: b,
+                    style,
+                })
+            }
+            Stmt::Arc {
+                center,
+                r,
+                from,
+                to,
+                ..
+            } => {
+                let c = self.silent_point(center, xf)?;
+                Some(Item::Arc {
+                    center: c,
+                    r: *r * xf.s,
+                    from: *from + xf.degrees(),
+                    to: *to + xf.degrees(),
+                    style,
+                })
+            }
+            _ => None,
         }
     }
 
@@ -187,20 +306,21 @@ impl Compiler {
 
     fn emit(&mut self, stmt: &Stmt, xf: Xf) {
         match stmt {
-            Stmt::Style { name, keys } => {
+            Stmt::Style { name, keys, .. } => {
                 self.styles
                     .last_mut()
                     .expect("scope")
                     .insert(name.clone(), keys.clone());
             }
-            Stmt::Layer { n } => self.switch_layer(*n),
-            Stmt::Group { keys, body } => {
+            Stmt::Layer { n, line, .. } => self.switch_layer(*n, *line),
+            Stmt::Group { keys, body, .. } => {
+                let line = stmt.line();
                 let mut keys = self.keys(keys.clone());
                 let at = keys.coord("at", &mut self.diags);
                 let rotate = keys.num("rotate", &mut self.diags).unwrap_or(0.0);
                 let scale = keys.num("scale", &mut self.diags).unwrap_or(1.0);
                 self.report_leftovers(&keys);
-                let origin = at.map_or(P::new(0.0, 0.0), |c| self.point(&c, xf));
+                let origin = at.map_or(P::new(0.0, 0.0), |c| self.point(&c, xf, line));
                 let inner = Xf {
                     tx: origin.x,
                     ty: origin.y,
@@ -215,11 +335,14 @@ impl Compiler {
                 name,
                 dot,
                 keys,
+                ..
             } => {
-                let p = self.point(at, xf);
+                let line = stmt.line();
+                let p = self.point(at, xf, line);
                 let mut keys = self.keys(keys.clone());
                 let style = self.resolve_style(&mut keys);
                 self.report_leftovers(&keys);
+                self.no_ends(&style, line, "`point`");
                 self.names.insert(name.clone(), p);
                 if *dot {
                     self.push(Item::Point {
@@ -236,67 +359,78 @@ impl Compiler {
 
     fn emit_shape(&mut self, stmt: &Stmt, xf: Xf) {
         match stmt {
-            Stmt::Line { pts, closed, keys } => {
-                let pts: Vec<P> = pts.iter().map(|c| self.point(c, xf)).collect();
+            Stmt::Line {
+                pts, closed, keys, ..
+            } => {
+                let line = stmt.line();
+                let pts: Vec<P> = pts.iter().map(|c| self.point(c, xf, line)).collect();
                 let mut keys = self.keys(keys.clone());
+                // The name was read in the collect pass; take it so it is not
+                // reported as a key this statement cannot use. A closed line has
+                // no end to walk from, so it cannot carry one.
+                let named = keys.take("name");
+                if *closed && named.is_some() {
+                    self.diags.push(Diag {
+                        line,
+                        col: 1,
+                        msg: "闭合的 `line` 没有端点，取不了名字".into(),
+                    });
+                }
                 let style = self.resolve_style(&mut keys);
                 self.report_leftovers(&keys);
-                self.push(Item::Line {
+                let item = Item::Line {
                     pts,
                     closed: *closed,
                     style,
-                });
+                };
+                if *closed {
+                    self.no_ends(&style, line, "闭合的 `line`");
+                } else {
+                    self.no_direction(&item, &style, line);
+                }
+                self.push(item);
             }
-            Stmt::Curve { pts, keys } => {
-                let p: Vec<P> = pts.iter().map(|c| self.point(c, xf)).collect();
+            Stmt::Curve { pts, keys, .. } => {
+                let line = stmt.line();
+                let p: Vec<P> = pts.iter().map(|c| self.point(c, xf, line)).collect();
                 let mut keys = self.keys(keys.clone());
+                let _ = keys.take("name");
                 let style = self.resolve_style(&mut keys);
                 self.report_leftovers(&keys);
-                self.push(Item::Curve {
+                let item = Item::Curve {
                     p0: p[0],
                     c1: p[1],
                     c2: p[2],
                     p3: p[3],
                     style,
-                });
+                };
+                self.no_direction(&item, &style, line);
+                self.push(item);
             }
             Stmt::Bend {
                 from,
                 to,
                 lift,
                 keys,
+                ..
             } => {
-                let a = self.point(from, xf);
-                let b = self.point(to, xf);
+                let line = stmt.line();
+                let a = self.point(from, xf, line);
+                let b = self.point(to, xf, line);
                 let mut keys = self.keys(keys.clone());
+                let _ = keys.take("name");
                 let style = self.resolve_style(&mut keys);
                 self.report_leftovers(&keys);
-                // Quadratic control point, turned into a cubic so the IR has
-                // one curve type only. `lift` is the height of the arc above the
-                // chord, and a quadratic reaches half its control height, hence
-                // the factor of two.
-                let dx = b.x - a.x;
-                let dy = b.y - a.y;
-                let len = (dx * dx + dy * dy).sqrt().max(1e-4);
-                let ctrl = P::new(
-                    (a.x + b.x) * 0.5 - dy / len * lift * 2.0,
-                    (a.y + b.y) * 0.5 + dx / len * lift * 2.0,
-                );
-                let c1 = P::new(
-                    a.x + (ctrl.x - a.x) * 2.0 / 3.0,
-                    a.y + (ctrl.y - a.y) * 2.0 / 3.0,
-                );
-                let c2 = P::new(
-                    b.x + (ctrl.x - b.x) * 2.0 / 3.0,
-                    b.y + (ctrl.y - b.y) * 2.0 / 3.0,
-                );
-                self.push(Item::Curve {
+                let (c1, c2) = bend_controls(a, b, *lift);
+                let item = Item::Curve {
                     p0: a,
                     c1,
                     c2,
                     p3: b,
                     style,
-                });
+                };
+                self.no_direction(&item, &style, line);
+                self.push(item);
             }
             Stmt::Arc {
                 center,
@@ -304,18 +438,40 @@ impl Compiler {
                 from,
                 to,
                 keys,
+                ..
             } => {
-                let c = self.point(center, xf);
+                let line = stmt.line();
+                let c = self.point(center, xf, line);
                 let mut keys = self.keys(keys.clone());
+                let _ = keys.take("name");
                 let style = self.resolve_style(&mut keys);
                 self.report_leftovers(&keys);
-                self.push(Item::Arc {
+                let Some(span) = self.arc_span(*from, *to, line) else {
+                    return;
+                };
+                if style.fill.is_some() && !matches!(style.arrow, Arrow::No) {
+                    // Filling closes the two ends with the chord, and a closed
+                    // shape has no ends to aim an arrow at (the same line as
+                    // "a closed shape cannot take an arrow", §3.1).
+                    self.diags.push(Diag {
+                        line,
+                        col: 1,
+                        msg: "`arc` 不能同时写 `fill` 与 `arrow`：填充用弦收口，收口后没有端点；\
+                              要箭头就只描边，要扇形就另写一条 `wedge`"
+                            .into(),
+                    });
+                    return;
+                }
+                let from = from + xf.degrees();
+                let item = Item::Arc {
                     center: c,
                     r: r * xf.s,
-                    from: from + xf.degrees(),
-                    to: to + xf.degrees(),
+                    from,
+                    to: from + span,
                     style,
-                });
+                };
+                self.no_direction(&item, &style, line);
+                self.push(item);
             }
             Stmt::Wedge {
                 center,
@@ -324,39 +480,56 @@ impl Compiler {
                 from,
                 to,
                 keys,
+                ..
             } => {
-                let c = self.point(center, xf);
+                let line = stmt.line();
+                let c = self.point(center, xf, line);
                 let mut keys = self.keys(keys.clone());
                 let style = self.resolve_style(&mut keys);
                 self.report_leftovers(&keys);
+                self.no_ends(&style, line, "`wedge`");
+                if (to - from).abs() > 360.0 {
+                    self.diags.push(Diag {
+                        line,
+                        col: 1,
+                        msg: "一条 `wedge` 只画不足一圈，拆成多条".into(),
+                    });
+                    return;
+                }
                 // A wedge that closes on itself is a ring, and one arc cannot
                 // draw it: two half-turns can. Say so instead of emitting a
                 // degenerate path the browser silently drops.
                 let span = (to - from).rem_euclid(360.0);
                 if !(0.5..=359.5).contains(&span) {
                     self.diags.push(Diag {
-                        line: keys.first_line(),
+                        line,
                         col: 1,
-                        msg: "`wedge` 要跨开一点：0 < to − from < 360。整圈用两块拼"
-                            .into(),
+                        msg:
+                            "`wedge` 要跨开一点：0.5° ≤ to − from ≤ 359.5°。整圈用两块拼"
+                                .into(),
                     });
                     return;
                 }
+                let from = from + xf.degrees();
                 self.push(Item::Wedge {
                     center: c,
                     inner: inner * xf.s,
                     outer: outer * xf.s,
-                    from: from + xf.degrees(),
-                    to: to + xf.degrees(),
+                    from,
+                    to: from + span,
                     style,
                 });
             }
-            Stmt::Rect { a, b, radius, keys } => {
-                let pa = self.point(a, xf);
-                let pb = self.point(b, xf);
+            Stmt::Rect {
+                a, b, radius, keys, ..
+            } => {
+                let line = stmt.line();
+                let pa = self.point(a, xf, line);
+                let pb = self.point(b, xf, line);
                 let mut keys = self.keys(keys.clone());
                 let style = self.resolve_style(&mut keys);
                 self.report_leftovers(&keys);
+                self.no_ends(&style, line, "`rect`");
                 if xf.sin.abs() > f32::EPSILON {
                     // A turned rectangle is no longer an axis-aligned box, and
                     // the two given corners are *opposite* ones: their min/max
@@ -369,7 +542,7 @@ impl Compiler {
                         (Coord::Abs(ax, ay), Coord::Abs(bx, by)) => {
                             if *radius > 0.0 {
                                 self.diags.push(Diag {
-                                    line: keys.first_line(),
+                                    line,
                                     col: 1,
                                     msg: "旋转的 group 里 rect 画不了圆角：要么去掉 rotate，\
                                           要么把它拆成四条 line"
@@ -392,7 +565,7 @@ impl Compiler {
                             });
                         }
                         _ => self.diags.push(Diag {
-                            line: keys.first_line(),
+                            line,
                             col: 1,
                             msg: "旋转的 group 里 rect 的两个角都要写绝对坐标：命名点已经是\
                                   世界坐标，转不回去了"
@@ -408,20 +581,26 @@ impl Compiler {
                     });
                 }
             }
-            Stmt::Circle { center, r, keys } => {
-                let c = self.point(center, xf);
+            Stmt::Circle {
+                center, r, keys, ..
+            } => {
+                let line = stmt.line();
+                let c = self.point(center, xf, line);
                 let mut keys = self.keys(keys.clone());
                 let style = self.resolve_style(&mut keys);
                 self.report_leftovers(&keys);
+                self.no_ends(&style, line, "`circle`");
                 self.push(Item::Circle {
                     center: c,
                     r: r * xf.s,
                     style,
                 });
             }
-            Stmt::Text { at, text, keys } => {
-                let pos = self.point(at, xf);
+            Stmt::Text { at, text, keys, .. } => {
+                let line = stmt.line();
+                let (pos, tangent) = self.place(at, xf, line);
                 let mut keys = self.keys(keys.clone());
+                self.no_opacity(&mut keys, "`text`");
                 let anchor = keys.anchor(&mut self.diags);
                 let valign = keys.valign(&mut self.diags);
                 let size = keys.num("size", &mut self.diags).unwrap_or(12.0) * xf.s;
@@ -430,17 +609,59 @@ impl Compiler {
                     .color("color", &mut self.diags)
                     .flatten()
                     .unwrap_or(Rgba::rgb(0.95, 0.97, 1.0));
-                // A turned run turns with its group, and in place: the pivot is
-                // the middle of the box, so a run placed on its middle stays
-                // where it was put (`docs/HELIXSVG.md` §2.12).
-                let rotate = keys.num("rotate", &mut self.diags).unwrap_or(0.0);
-                let _style = self.resolve_style(&mut keys);
+                let rotate = keys.num("rotate", &mut self.diags);
+                let sloped = keys.flag("sloped", &mut self.diags);
+                let above = keys.num("above", &mut self.diags);
+                let below = keys.num("below", &mut self.diags);
+                // Both of these are the path speaking: an angle and a side only
+                // exist on a path, and each has exactly one way to be said.
+                if sloped && rotate.is_some() {
+                    self.diags.push(Diag {
+                        line,
+                        col: 1,
+                        msg: "`sloped` 与 `rotate=` 只能写一个".into(),
+                    });
+                }
+                if above.is_some() && below.is_some() {
+                    self.diags.push(Diag {
+                        line,
+                        col: 1,
+                        msg: "`above=` 与 `below=` 只能写一个".into(),
+                    });
+                }
+                if tangent.is_none() && (sloped || above.is_some() || below.is_some()) {
+                    self.diags.push(Diag {
+                        line,
+                        col: 1,
+                        msg: "`sloped` / `above=` / `below=` 要配 `(路径名, t)` 坐标"
+                            .into(),
+                    });
+                }
+                let style = self.resolve_style(&mut keys);
                 self.report_leftovers(&keys);
+                self.no_ends(&style, line, "`text`");
                 let face = if mono { Face::Mono } else { Face::Ui };
                 // The point a run is placed on is its baseline; a figure that
                 // is laid out in rows thinks in the middle of a line, and the
                 // distance between the two is the face's own numbers.
-                let pos = P::new(pos.x, pos.y + valign.shift(face, size));
+                let mut pos = P::new(pos.x, pos.y + valign.shift(face, size));
+                let mut rotate = rotate.unwrap_or(0.0);
+                // A point on a path is already in world space, `group` included,
+                // so the group's own turn is not added on top. The normal is the
+                // one to the left of travel, which is "above" a stroke that runs
+                // from left to right.
+                let turn = if let Some((tx, ty)) = tangent {
+                    if sloped {
+                        rotate = ty.atan2(tx).to_degrees();
+                    }
+                    let d = above.unwrap_or(0.0) - below.unwrap_or(0.0);
+                    if d != 0.0 {
+                        pos = P::new(pos.x - ty * d, pos.y + tx * d);
+                    }
+                    0.0
+                } else {
+                    xf.degrees()
+                };
                 self.push(Item::Text {
                     pos,
                     anchor,
@@ -448,12 +669,16 @@ impl Compiler {
                     size,
                     color,
                     face,
-                    rotate: rotate + xf.degrees(),
+                    rotate: rotate + turn,
                 });
             }
-            Stmt::Math { at, latex, keys } => {
-                let pos = self.point(at, xf);
+            Stmt::Math {
+                at, latex, keys, ..
+            } => {
+                let line = stmt.line();
+                let pos = self.point(at, xf, line);
                 let mut keys = self.keys(keys.clone());
+                self.no_opacity(&mut keys, "`math`");
                 let anchor = keys.anchor(&mut self.diags);
                 let size = keys.num("size", &mut self.diags).unwrap_or(12.0) * xf.s;
                 let color = keys
@@ -462,7 +687,6 @@ impl Compiler {
                     .unwrap_or(Rgba::rgb(0.95, 0.97, 1.0));
                 let inline = keys.flag("inline", &mut self.diags);
                 let display = keys.flag("display", &mut self.diags);
-                let line = keys.first_line();
                 let style = if inline && display {
                     self.diags.push(Diag {
                         line,
@@ -475,8 +699,9 @@ impl Compiler {
                 } else {
                     MathStyle::Display
                 };
-                let _style = self.resolve_style(&mut keys);
+                let paint = self.resolve_style(&mut keys);
                 self.report_leftovers(&keys);
+                self.no_ends(&paint, line, "`math`");
                 match math::typeset(latex, size, color, style) {
                     Ok(set) => self.push(Item::Math {
                         pos,
@@ -495,9 +720,13 @@ impl Compiler {
                     }),
                 }
             }
-            Stmt::Tree { at, newick, keys } => {
+            Stmt::Tree {
+                at, newick, keys, ..
+            } => {
+                let line = stmt.line();
                 let mut keys = self.keys(keys.clone());
                 let style = self.resolve_style(&mut keys);
+                self.no_ends(&style, line, "`tree`");
                 let size = keys.num("size", &mut self.diags).unwrap_or(12.0);
                 let color = keys
                     .color("color", &mut self.diags)
@@ -507,7 +736,6 @@ impl Compiler {
                 let gap = keys.num("gap", &mut self.diags).unwrap_or(40.0);
                 let depth = keys.num("depth", &mut self.diags);
                 let mode = keys.mode(&mut self.diags);
-                let line = keys.first_line();
                 self.report_leftovers(&keys);
                 let Some(depth) = depth else {
                     self.diags.push(Diag {
@@ -541,7 +769,7 @@ impl Compiler {
                 // The layout works around the root at the origin; `place` puts
                 // that origin where the statement said, and carries the group's
                 // rotation and scale along with it.
-                let origin = self.point(at, xf);
+                let origin = self.point(at, xf, line);
                 let place = Xf {
                     tx: origin.x,
                     ty: origin.y,
@@ -565,11 +793,11 @@ impl Compiler {
     /// Numbers go up by one and start at nought: the file reads back to front,
     /// because that is the order the marks are stacked in, and a layer that
     /// skipped a number would leave a slice of the stack nobody named.
-    fn switch_layer(&mut self, n: u32) {
+    fn switch_layer(&mut self, n: u32, line: u32) {
         if self.depth > 1 {
             self.diags.push(Diag {
-                line: 0,
-                col: 0,
+                line,
+                col: 1,
                 msg: "`layer` 只能在顶层用：group 里的图元跟着外面那一层走".to_string(),
             });
             return;
@@ -583,8 +811,8 @@ impl Compiler {
             // stop lining up.
             if self.items.len() == self.layer_start {
                 self.diags.push(Diag {
-                    line: 0,
-                    col: 0,
+                    line,
+                    col: 1,
                     msg: format!(
                         "第 {} 层没有任何图元，`layer` 要从 0 起一层一层写",
                         self.layer
@@ -598,8 +826,8 @@ impl Compiler {
             return;
         }
         self.diags.push(Diag {
-            line: 0,
-            col: 0,
+            line,
+            col: 1,
             msg: format!(
                 "层号要一个一个加：当前是第 {} 层，不能跳到第 {n} 层",
                 self.layer
@@ -607,20 +835,69 @@ impl Compiler {
         });
     }
 
-    fn point(&mut self, c: &Coord, xf: Xf) -> P {
+    /// Resolves one coordinate. `line` is the statement it came from: a missing
+    /// name is reported there, not at a made-up position.
+    fn point(&mut self, c: &Coord, xf: Xf, line: u32) -> P {
         match c {
             Coord::Abs(x, y) => xf.apply(P::new(*x, *y)),
             Coord::Named(name) => match self.names.get(name) {
                 Some(p) => *p,
                 None => {
                     self.diags.push(Diag {
-                        line: 0,
-                        col: 0,
+                        line,
+                        col: 1,
                         msg: format!("没有叫 `{name}` 的点"),
                     });
                     P::new(0.0, 0.0)
                 }
             },
+            Coord::OnPath { name, t } => match self.on_path(name, *t, line) {
+                Some(hit) => hit.p,
+                None => P::new(0.0, 0.0),
+            },
+        }
+    }
+
+    /// The point and unit direction at `t` of the named path. Reports a path that
+    /// is not there, a `t` outside `0..=1`, and a path with no length to walk:
+    /// a zero-length `line` has two ends but no fraction of the way between them.
+    fn on_path(&mut self, name: &str, t: f32, line: u32) -> Option<geom::Hit> {
+        let Some(path) = self.paths.get(name).cloned() else {
+            self.diags.push(Diag {
+                line,
+                col: 1,
+                msg: format!("没有叫 `{name}` 的路径"),
+            });
+            return None;
+        };
+        if !(0.0..=1.0).contains(&t) {
+            self.diags.push(Diag {
+                line,
+                col: 1,
+                msg: format!("路径参数要在 0 与 1 之间：`({name}, {t})`"),
+            });
+            return None;
+        }
+        let hit = geom::at(&path, t);
+        if hit.is_none() {
+            self.diags.push(Diag {
+                line,
+                col: 1,
+                msg: format!("路径 `{name}` 没有长度，量不到 `t`"),
+            });
+        }
+        hit
+    }
+
+    /// Where a statement that may sit on a path puts its point, and the direction
+    /// there when it does sit on one.
+    fn place(&mut self, c: &Coord, xf: Xf, line: u32) -> (P, Option<(f32, f32)>) {
+        match c {
+            Coord::OnPath { name, t } => match self.on_path(name, *t, line) {
+                Some(hit) => (hit.p, Some(hit.tangent)),
+                None => (P::new(0.0, 0.0), None),
+            },
+            _ => (self.point(c, xf, line), None),
         }
     }
 
@@ -695,6 +972,87 @@ impl Compiler {
                 line: k.line,
                 col: k.col,
                 msg,
+            });
+        }
+    }
+
+    /// Rejects `arrow` on a statement whose shape has no ends. The accepted
+    /// shapes are open strokes: `line` (not closed), `curve`, `bend`, `arc`.
+    /// This is checked after the style is resolved, so an `arrow` inherited
+    /// through `style=` is caught too; `line` is this statement's own line even
+    /// when the key itself came from the style.
+    fn no_ends(&mut self, style: &Style, line: u32, subject: &str) {
+        if !matches!(style.arrow, Arrow::No) {
+            self.diags.push(Diag {
+                line,
+                col: 1,
+                msg: format!("{subject} 没有端点，画不了箭头"),
+            });
+        }
+    }
+
+    /// The turn an `arc` covers, in `0..360`. A full turn or more is reported
+    /// rather than drawn: the SVG writer emits one `A`, and an `A` whose ends
+    /// coincide is dropped whole by the browser (SVG 1.1 F.6.2) — a figure that
+    /// compiles must not lose half of itself on the way out.
+    ///
+    /// The two overflows get one sentence each: `0 → 450` has nothing to do
+    /// with a full circle, so the "use `circle`" line would be advice for a
+    /// figure the author is not drawing.
+    fn arc_span(&mut self, from: f32, to: f32, line: u32) -> Option<f32> {
+        let delta = to - from;
+        let msg = if delta.abs() == 360.0 {
+            "整圈用 `circle`，或拆成两条 180° 的 `arc`"
+        } else if delta.abs() > 360.0 {
+            "一条 `arc` 只画不足一圈，拆成多条"
+        } else {
+            return Some(delta.rem_euclid(360.0));
+        };
+        self.diags.push(Diag {
+            line,
+            col: 1,
+            msg: msg.into(),
+        });
+        None
+    }
+
+    /// Rejects `arrow` on an open path with no length: the head would have no
+    /// direction to point in, so it would be silently dropped.
+    fn no_direction(&mut self, item: &Item, style: &Style, line: u32) {
+        if matches!(style.arrow, Arrow::No) {
+            return;
+        }
+        let Some(path) = geom::resolve(item) else {
+            return;
+        };
+        if geom::length(&path) <= 0.0 {
+            self.diags.push(Diag {
+                line,
+                col: 1,
+                msg: "这条路径没有长度，画不了箭头".into(),
+            });
+            return;
+        }
+        if style.stroke.is_none() {
+            self.diags.push(Diag {
+                line,
+                col: 1,
+                msg: "`arrow` 要开笔画（`stroke=`），它画在描边上".into(),
+            });
+        }
+    }
+
+    /// Rejects `opacity` where the statement already carries alpha in its
+    /// colour: `text` and `math`. The key is real, so it would otherwise be
+    /// resolved into a `Style` the statement never reads and silently vanish.
+    fn no_opacity(&mut self, keys: &mut Keys, subject: &str) {
+        if let Some(k) = keys.take("opacity") {
+            self.diags.push(Diag {
+                line: k.line,
+                col: k.col,
+                msg: format!(
+                    "{subject} 没有 `opacity`：淡写用 `color=名字@0.4`，不出现就交空串"
+                ),
             });
         }
     }
@@ -912,11 +1270,75 @@ fn mapped(item: Item, xf: Xf) -> Item {
 }
 
 /// Every key the language accepts, for the "did you mean" hint.
-pub const KEY_NAMES: [&str; 24] = [
+pub const KEY_NAMES: [&str; 27] = [
     "stroke", "fill", "width", "dash", "arrow", "cap", "opacity", "anchor", "valign",
     "size", "color", "mono", "name", "style", "at", "rotate", "scale", "radius", "gap",
-    "depth", "mode", "support", "inline", "display",
+    "depth", "mode", "support", "inline", "display", "sloped", "above", "below",
 ];
+
+/// How many `point` statements a tree holds, groups included. A name chain can
+/// be no longer than this, so it also bounds the sweeps `collect` needs.
+fn point_count(stmts: &[Stmt]) -> usize {
+    stmts
+        .iter()
+        .map(|stmt| match stmt {
+            Stmt::Point { .. } => 1,
+            Stmt::Group { body, .. } => point_count(body),
+            _ => 0,
+        })
+        .sum()
+}
+
+/// How many named paths a tree holds, groups included. Bounds the same sweeps,
+/// for the other chain.
+fn path_count(stmts: &[Stmt]) -> usize {
+    stmts
+        .iter()
+        .map(|stmt| match stmt {
+            Stmt::Group { body, .. } => path_count(body),
+            other => usize::from(path_name(other).is_some()),
+        })
+        .sum()
+}
+
+/// The name a stroke statement gives its path. The four shapes `arrow` accepts
+/// are the four that can carry one.
+fn path_name(stmt: &Stmt) -> Option<&str> {
+    let keys = match stmt {
+        Stmt::Line { keys, .. }
+        | Stmt::Curve { keys, .. }
+        | Stmt::Bend { keys, .. }
+        | Stmt::Arc { keys, .. } => keys,
+        _ => return None,
+    };
+    keys.iter().find_map(|k| match (k.name.as_str(), &k.value) {
+        ("name", Some(Value::Ident(s))) => Some(s.as_str()),
+        _ => None,
+    })
+}
+
+/// The two cubic control points of a `bend`: the control point of the quadratic
+/// through the chord's midpoint, lifted `lift` above it, turned into a cubic so
+/// the IR has one curve type only. A quadratic reaches half its control height,
+/// hence the factor of two.
+fn bend_controls(a: P, b: P, lift: f32) -> (P, P) {
+    let dx = b.x - a.x;
+    let dy = b.y - a.y;
+    let len = (dx * dx + dy * dy).sqrt().max(1e-4);
+    let ctrl = P::new(
+        (a.x + b.x) * 0.5 - dy / len * lift * 2.0,
+        (a.y + b.y) * 0.5 + dx / len * lift * 2.0,
+    );
+    let c1 = P::new(
+        a.x + (ctrl.x - a.x) * 2.0 / 3.0,
+        a.y + (ctrl.y - a.y) * 2.0 / 3.0,
+    );
+    let c2 = P::new(
+        b.x + (ctrl.x - b.x) * 2.0 / 3.0,
+        b.y + (ctrl.y - b.y) * 2.0 / 3.0,
+    );
+    (c1, c2)
+}
 
 struct Keys {
     items: Vec<Key>,
@@ -950,10 +1372,6 @@ impl VAlign {
 impl Keys {
     fn new(items: Vec<Key>) -> Self {
         Self { items }
-    }
-
-    fn first_line(&self) -> u32 {
-        self.items.first().map(|k| k.line).unwrap_or(1)
     }
 
     /// Removes every entry with this name and returns the first, so a key can be

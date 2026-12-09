@@ -6,6 +6,7 @@
 //! only needs the path geometry of things we generate.
 
 use crate::font::Face;
+use crate::geom;
 use crate::ir::{Anchor, Arrow, Cap, Figure, Item, P, Rgba, Style};
 use crate::math;
 
@@ -62,7 +63,7 @@ fn write_item(out: &mut String, item: &Item) {
                 d.push_str(" Z");
             }
             out.push_str(&format!("<path d=\"{d}\" {}/>\n", paint(style)));
-            arrows(out, pts, style);
+            arrows(out, item, style);
         }
         Item::Curve {
             p0,
@@ -83,7 +84,7 @@ fn write_item(out: &mut String, item: &Item) {
                 fmt(-p3.y)
             );
             out.push_str(&format!("<path d=\"{d}\" {}/>\n", paint(style)));
-            arrows(out, &[*p0, *p3], style);
+            arrows(out, item, style);
         }
         Item::Arc {
             center,
@@ -111,6 +112,8 @@ fn write_item(out: &mut String, item: &Item) {
                 fmt(-p1.y)
             );
             out.push_str(&format!("<path d=\"{d}\" {}/>\n", paint(style)));
+            // An arc used to get no head at all, while the screen drew one.
+            arrows(out, item, style);
         }
         Item::Wedge {
             center,
@@ -270,19 +273,34 @@ fn write_item(out: &mut String, item: &Item) {
     }
 }
 
-fn arrows(out: &mut String, pts: &[P], style: &Style) {
-    if matches!(style.arrow, Arrow::No) || pts.len() < 2 {
+/// Arrow heads, aimed along the path's own tangent at each end.
+///
+/// Directions come from [`geom`], so a curve's head follows the end tangent
+/// instead of the chord. Both points handed to [`head`] are in source
+/// coordinates, which is what it expects: it is the only place that flips `y`.
+fn arrows(out: &mut String, item: &Item, style: &Style) {
+    if matches!(style.arrow, Arrow::No) {
         return;
     }
+    let Some(path) = geom::resolve(item) else {
+        return;
+    };
+    let Some(ends) = geom::arrow_ends(&path) else {
+        return;
+    };
     let ink = style.stroke.unwrap_or(Rgba::rgb(0.45, 0.85, 1.0));
-    let size = 6.0 + style.width * 2.0;
+    let size = geom::head_len(style.width);
     if matches!(style.arrow, Arrow::End | Arrow::Both) {
-        let n = pts.len();
-        head(out, pts[n - 2], pts[n - 1], size, ink);
+        head(out, base(ends.end, size), ends.end.tip, size, ink);
     }
     if matches!(style.arrow, Arrow::Start | Arrow::Both) {
-        head(out, pts[1], pts[0], size, ink);
+        head(out, base(ends.start, size), ends.start.tip, size, ink);
     }
+}
+
+/// Where a head of this size starts, given its tip and the direction it points.
+fn base(end: geom::End, size: f32) -> P {
+    P::new(end.tip.x - end.dir.0 * size, end.tip.y - end.dir.1 * size)
 }
 
 fn head(out: &mut String, from: P, tip: P, size: f32, ink: Rgba) {
@@ -292,8 +310,9 @@ fn head(out: &mut String, from: P, tip: P, size: f32, ink: Rgba) {
     let (ux, uy) = (dx / len, dy / len);
     let (px, py) = (-uy, ux);
     let back = P::new(tip.x - ux * size, tip.y - uy * size);
-    let left = P::new(back.x + px * size * 0.45, back.y + py * size * 0.45);
-    let right = P::new(back.x - px * size * 0.45, back.y - py * size * 0.45);
+    let half = size * geom::ARROW_HEAD_HALF;
+    let left = P::new(back.x + px * half, back.y + py * half);
+    let right = P::new(back.x - px * half, back.y - py * half);
     out.push_str(&format!(
         "<path d=\"M {} {} L {} {} L {} {} Z\" fill=\"{}\"/>\n",
         fmt(tip.x),

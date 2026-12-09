@@ -22,14 +22,14 @@
 //!
 //! A file may name layers (`layer 0; layer 1; …`). Each becomes its own mesh,
 //! because a mesh has one depth and a rule that has to sit over the bars cannot
-//! share theirs. The file says which marks belong together; [`draw`] is given
-//! the depths, because what the drawing shares the screen with is the scene's
-//! knowledge and nobody else's.
+//! share theirs. The file says which marks belong together; `Still::of` lays
+//! them down in source order, because what the drawing shares the screen with
+//! is the scene's knowledge and nobody else's.
 //!
 //! A figure that changes with the run — a bar chart whose bars follow a dial —
 //! is not rewritten into Rust for it: the scene recompiles the file with fresh
-//! numbers and [`rebind`] overwrites the meshes in place. A label whose text is
-//! a `$name` therefore changes by recompiling the file, exactly like a bar
+//! numbers and hands the result to `Still::of`. A label whose text is a
+//! `$name` therefore changes by recompiling the file, exactly like a bar
 //! whose length is one: the scene supplies the values, and the drawing says
 //! where they sit. What a scene still places itself is the text it does not
 //! want in the picture at all — a readout on a panel.
@@ -208,7 +208,7 @@ struct Source {
 /// Every scene that has moved its drawing out of Rust.
 ///
 /// Adding a row is the whole cost of moving the next one; the scene then draws
-/// through [`draw`] instead of spawning its own shapes.
+/// through `scene_figure::compile` / `Still::of` instead of spawning its own shapes.
 static SOURCES: [Source; 21] = [
     Source {
         dir: "change",

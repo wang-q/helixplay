@@ -220,7 +220,7 @@ pub enum MathPart {
     },
     /// A filled box.
     Rect {
-        /// Top-left corner.
+        /// Bottom-left corner.
         at: P,
         /// Width and height.
         size: P,
@@ -273,7 +273,9 @@ pub enum Item {
         r: f32,
         /// Start angle in degrees.
         from: f32,
-        /// End angle in degrees.
+        /// End angle in degrees, folded to `from + span` with `span` in
+        /// `0..360` — an arc never turns a full circle (see the compiler's
+        /// `arc_span`), so one span describes it for every backend.
         to: f32,
         /// Stroke and fill.
         style: Style,
@@ -293,7 +295,8 @@ pub enum Item {
         outer: f32,
         /// Start angle in degrees, counter-clockwise.
         from: f32,
-        /// End angle in degrees, counter-clockwise.
+        /// End angle in degrees, counter-clockwise, folded to `from + span`
+        /// with `span` in `0..360`.
         to: f32,
         /// Stroke and fill. `fill` paints the ring, `stroke` its outline.
         style: Style,
