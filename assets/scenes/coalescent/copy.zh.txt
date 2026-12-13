@@ -1,0 +1,39 @@
+# 溯祖：一个群里的祖先，八条序列往回追，逐次合并。
+name: 溯祖过程
+subtitle: 溯祖过程 · 八条序列回追
+tagline: 一个群内部的祖先，不是物种起源
+
+handout.1: 前面各节都在给定数据下建树；本节讨论树的来源：在同一个群体中取若干条序列，沿时间回溯，两两合并，直到只剩一条。N 按基因拷贝数计，时间轴与通常方向相反。
+handout.2: 合并速率与谱系数的平方成正比：8 条有 28 对可选，2 条只有 1 对。首次合并平均等 2N/56 ≈ 0.04N 代，末次为 N 代，相差 28 倍；深度因此不与样本数成正比。
+handout.3: 这一份回溯 1.19N 代，期望 1.75N；两条序列为 1N：样本增至四倍，期望深度只增至 1.75 倍。增加样本主要增加分离位点。把基因谱系的分叉时间当物种分化时间，是常见误读。
+
+tree_head: 谱系树
+ledger_head: 每一次合并
+axis: 往回 {deepest:.2}N
+now: 现在
+
+strip: {n:0} 条谱系 {merges:0} 次合并：深度 {deepest:.2}N，总枝长 {total:.2}N；期望 {expected:.2}N 与 {expected_total:.2}N
+note: 越早合并越快：{n:0} 条谱系有 {pairs_all:0} 对可选，最后只剩 1 对，所以那一步等得最久
+closing.many: 这一棵只是近 {hist:0} 万同样可能的来历之一；{deepest:.2}N 是同一群内部的祖先，不是物种起源
+closing.few: 这一棵只是 {histories:0} 种同样可能的来历之一；{deepest:.2}N 是同一群内部的祖先，不是物种起源
+
+question.coalescent-eight: 同一个群里取八条序列，它们的共同祖先要往回找多久？
+question.coalescent-four: 换成四条，树的深度会不会只有八条的一半？
+example.coalescent-eight: 八条序列，一个群
+example.coalescent-four: 四条序列，深得多
+
+nar.ask: {question}
+nar.merge: 第 {merged:0} 次合并：{left_name} 与 {right_name} 等 {wait:.2}N 后合流；这一刻有 {pairs:0} 对可选，还剩 {left:0} 条
+nar.report: {n:0} 条序列回到共同祖先 {deepest:.2}N，期望 {expected:.2}N；两条只要 1.00N——样本加几倍，深度涨不到一倍
+
+stat.merged.line: 合并 {merged:0}/{merges:0}
+stat.left.line: 还剩 {left:0}
+stat.depth.line: 深度 {depth:.2}N
+stat.expected.line: 期望 {expected:.2}N
+stat.rows: stat.merged.line | stat.left.line | stat.depth.line | stat.expected.line
+
+say.ask: nar=nar.ask | stat=stat.rows
+say.merge: nar=nar.merge | stat=stat.rows
+say.report: nar=nar.report | stat=stat.rows
+
+stage.phase: ask=trace | merge=trace | report=trace

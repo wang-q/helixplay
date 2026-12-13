@@ -1,0 +1,43 @@
+# 邻接法：一张决定这一轮的距离矩阵，一棵枝长各算各的树。
+
+name: 邻接法
+subtitle: 邻接法 · 枝长各算各的
+tagline: 不假设速度一样，叶子就不在同一高度
+
+example.nj-rates: 四条序列 · 速率不同
+example.nj-strains: 六个菌株 · 速率不同
+question.nj-rates: 各枝速度不同时，树怎么建？先扣除离群的部分，再取最近的一对
+question.nj-strains: 六个菌株的速率不同，谁与谁是邻居？取 Q 最小的那一对
+
+knob.distance: 距离
+model.p: p 距离
+model.jc: JC 修正
+
+head.d: 距离
+head.r: 行和
+
+stat.model.line: {model} · 合并 {joined:0}/{merges:0}
+stat.q.line: Q 最小 {q:.3}
+stat.q.none: Q 最小 —
+stat.limbs.line: 枝长 {left_limb:.3} + {right_limb:.3}
+stat.limbs.none: 枝长 —
+stat.depth.line: 最深 {max_depth:.3}
+stat.rows: stat.model.line | stat.q.line | stat.limbs.line | stat.depth.line
+stat.rows.start: stat.model.line | stat.q.none | stat.limbs.none | stat.depth.line
+
+stage.phase: ask=merge | merge=merge | done=merge
+say.ask: nar=nar.ask | stat=stat.rows.start
+say.merge: nar=nar.merge | stat=stat.rows
+say.done: nar=nar.done | stat=stat.rows
+
+nar.ask: {question}
+nar.merge: 合并 {left} 与 {right}：Q {q:.3}，两枝 {left_limb:.3} 与 {right_limb:.3}，加起来就是距离 {distance:.3}
+nar.done: 叶子不在同一高度：它们到根的距离不同，这正是 UPGMA 假设掉的那件事
+
+# 一簇叶子的名字：第一个照写，后面的接一个顿号。
+join.first: {item}
+join.next: 、{item}
+
+handout.1: UPGMA 假定各枝的突变速率相同，故所有叶节点等高。真实数据常不满足：有的谱系速率快、有的慢，树因此不等高。
+handout.2: 邻接法只问谁与谁应为邻居：Q = (n-2)*d(i,j) - r_i - r_j，r 为该行距离之和。只比 d 会被长枝骗过；减去两行之和，等于只问「彼此近、且都远离其余」。
+handout.3: 图中最深与最浅的叶节点相差若干代。按 → 可逐步查看每次合并分出的两根枝长；末了距离矩阵被收掉，只余这棵叶节点不等高的树。

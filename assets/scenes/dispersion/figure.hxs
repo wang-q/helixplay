@@ -1,0 +1,162 @@
+// Overdispersion: the bench table on the left, the mean-variance scatter and
+// the pooled ledger on the right, the arithmetic under both.
+//
+// The scene hands over one tick's facts only: one record per gene for the table,
+// one per gene for the scatter, the two running tallies, and the numbers the
+// ledger and the sentences print. Every coordinate, every column offset, the
+// two axes of the plot and the sixteen pieces of the pooled curve are this
+// file's own `let`. Colour is picked by the statement that draws the mark; the
+// scene sends only "which state this row, this dot is in".
+
+let text = 20;
+let small = 15;
+let tiny = $( $small * 0.8 );
+
+// ═══ The table: a name, two conditions of three columns each, then the mean
+// and the variance. The gap after the third column is what groups the runs.
+let col = $( $page_left + 58 );
+let rep_gap = 46;
+let group_gap = 72;
+let col_gap = 76;
+let a1 = $col;
+let a2 = $( $a1 + $rep_gap );
+let a3 = $( $a2 + $rep_gap );
+let b1 = $( $a3 + $group_gap );
+let b2 = $( $b1 + $rep_gap );
+let b3 = $( $b2 + $rep_gap );
+let m_col = $( $b3 + $col_gap );
+let v_col = $( $m_col + $col_gap );
+let group_y = $( $head - 24 );
+let top_y = $( $head - 50 );
+let row_gap = 44;
+let row_y = $( $top_y - ( $i - 1 ) * $row_gap ) for $genes;
+
+// ═══ The plot: one to a hundred across, one to a thousand up, both log. The
+// frame is flush with the right edge of the page and hangs from the heading.
+let plot_w = 430;
+let plot_h = 250;
+let plot_x = $( $page_right - $plot_w );
+let plot_y = $( $head - $plot_h );
+let mean_max = 100;
+let var_max = 1000;
+
+// ═══ The ledger: five rows in the rail, each a name on the left and a value on
+// the right. The first value starts below the glass panel's lower edge.
+let e_y = $( $head - 26 );
+let s_y = $( $e_y - 34 );
+let p_y = $( $s_y - 34 );
+let b_y = $( $p_y - 34 );
+let pass_y = $( $b_y - 34 );
+
+// ═══ The band over the gene under the cursor, behind the rows it marks. An
+// empty run is "no gene under the cursor", and the statement does not expand.
+rect ($page_left, $( $top_y - ( $band:row - 1 ) * $row_gap - $row_gap / 2 ))
+     ($( $v_col + 24 ), $( $top_y - ( $band:row - 1 ) * $row_gap + $row_gap / 2 ))
+     fill=accent@0.09;
+
+// ═══ Headings: the table's, the two conditions, the two derived columns.
+text ($page_left, $head) $copy:heading size=$( $text * 1.15 ) anchor=mid_west color=text_dim;
+text ($a2, $group_y) $copy:cond_a size=$small anchor=mid color=text_dim;
+text ($b2, $group_y) $copy:cond_b size=$small anchor=mid color=text_dim;
+text ($m_col, $group_y) $copy:head_m size=$small mono anchor=mid_east color=text_dim;
+text ($v_col, $group_y) $copy:head_v size=$small mono anchor=mid_east color=text_dim;
+
+// ═══ One row per gene: its name, the six counts, and the mean and variance
+// once the walk has measured the row. A cell that has not arrived is a blank
+// run, which is zero wide.
+text ($page_left, $row_y) $genes:name size=$small mono anchor=mid_west
+     color=pick( $genes:focus > 0, text, pick( $genes:measured > 0, text_secondary, text_dim ) );
+text ($a1, $row_y) $genes:a1 decimals=0 size=$text mono anchor=mid_east
+     color=pick( $genes:focus > 0, text, text_secondary );
+text ($a2, $row_y) $genes:a2 decimals=0 size=$text mono anchor=mid_east
+     color=pick( $genes:focus > 0, text, text_secondary );
+text ($a3, $row_y) $genes:a3 decimals=0 size=$text mono anchor=mid_east
+     color=pick( $genes:focus > 0, text, text_secondary );
+text ($b1, $row_y) $genes:b1 decimals=0 size=$text mono anchor=mid_east
+     color=pick( $genes:focus > 0, text, text_secondary );
+text ($b2, $row_y) $genes:b2 decimals=0 size=$text mono anchor=mid_east
+     color=pick( $genes:focus > 0, text, text_secondary );
+text ($b3, $row_y) $genes:b3 decimals=0 size=$text mono anchor=mid_east
+     color=pick( $genes:focus > 0, text, text_secondary );
+text ($m_col, $row_y) $genes:m format=plain size=$text mono anchor=mid_east
+     color=pick( $genes:focus > 0, text, pick( $genes:measured > 0, text_secondary, text_dim@0.4 ) );
+text ($v_col, $row_y) $genes:v format=plain size=$text mono anchor=mid_east
+     color=pick( $genes:focus > 0, text, pick( $genes:measured > 0, text_secondary, text_dim@0.4 ) );
+
+// ═══ The plot's heading and its two axis lines.
+text ($plot_x, $head) $copy:plot_head size=$small anchor=mid_west color=text_dim;
+line ($plot_x, $plot_y) ($( $plot_x + $plot_w ), $plot_y) stroke=gap@0.55 width=1.4;
+line ($plot_x, $plot_y) ($plot_x, $( $plot_y + $plot_h )) stroke=gap@0.55 width=1.4;
+
+// ═══ Whole decades, with a short tick and the number outside the frame.
+each $v, $t in (1, "1"), (10, "10"), (100, "100") {
+  line ($( $plot_x + log10( $v ) / log10( $mean_max ) * $plot_w ), $( $plot_y - 4 ))
+       ($( $plot_x + log10( $v ) / log10( $mean_max ) * $plot_w ), $( $plot_y + 4 ))
+       stroke=gap@0.55 width=1;
+  text ($( $plot_x + log10( $v ) / log10( $mean_max ) * $plot_w ), $( $plot_y - 16 ))
+       "$t" size=$tiny mono anchor=mid color=text_dim;
+}
+each $v, $t in (1, "1"), (10, "10"), (100, "100"), (1000, "1000") {
+  line ($( $plot_x - 4 ), $( $plot_y + log10( $v ) / log10( $var_max ) * $plot_h ))
+       ($( $plot_x + 4 ), $( $plot_y + log10( $v ) / log10( $var_max ) * $plot_h ))
+       stroke=gap@0.55 width=1;
+  text ($( $plot_x - 10 ), $( $plot_y + log10( $v ) / log10( $var_max ) * $plot_h ))
+       "$t" size=$tiny mono anchor=mid_east color=text_dim;
+}
+
+// ═══ The Poisson promise `V = m`, drawn from below every gene's mean up to the
+// right edge of the frame.
+let promise_low = 5;
+line ($( $plot_x + log10( $promise_low ) / log10( $mean_max ) * $plot_w ), $( $plot_y + log10( $promise_low ) / log10( $var_max ) * $plot_h ))
+     ($( $plot_x + $plot_w ), $( $plot_y + log10( $mean_max ) / log10( $var_max ) * $plot_h ))
+     stroke=gap@0.8 width=1.6;
+
+// ═══ The pooled curve `V = m + phi * m^2`: sixteen pieces from below the first
+// gene to where the curve leaves the top of the frame. The second pass reveals
+// it left to right; on the last tick it warms.
+let phi_draw = $( max( $phi, 0.0001 ) );
+let curve_low = 5;
+let curve_high = $( min( $mean_max, ( sqrt( 1 + 4 * $phi_draw * $var_max ) - 1 ) / ( 2 * $phi_draw ) ) );
+let curve_top = $( max( $curve_high, $curve_low * 1.1 ) );
+let shown = $( $curve_reveal / max( $gene_count, 1 ) * 16 );
+// The curve's sixteen pieces are evenly spaced on the log axis: the first
+// piece starts at `curve_low`, the last ends at `curve_top`, where the curve
+// leaves the top of the frame. A piece's height is its mean's variance.
+let log_low = $( ln( $curve_low ) );
+let log_step = $( ( ln( $curve_top ) - $log_low ) / 15 );
+let x0 = $( $plot_x + $log_low / log10( $mean_max ) * $plot_w );
+let x_step = $( ( log10( $curve_top ) - log10( $curve_low ) ) / log10( $mean_max ) * $plot_w / 15 );
+let y_span = $( $plot_h / log10( $var_max ) );
+each $t in 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 {
+  line ($( $x0 + $t * $x_step ), $( $plot_y + log10( min( exp( $log_low + $t * $log_step ) * ( 1 + $phi_draw * exp( $log_low + $t * $log_step ) ), $var_max ) ) * $y_span ))
+       ($( $x0 + ( $t + 1 ) * $x_step ), $( $plot_y + log10( min( exp( $log_low + ( $t + 1 ) * $log_step ) * ( 1 + $phi_draw * exp( $log_low + ( $t + 1 ) * $log_step ) ), $var_max ) ) * $y_span ))
+       stroke=pick( $t < $shown, pick( $reported > 0, warm@0.75, warm ), warm@0 ) width=2;
+}
+
+// ═══ One dot per gene: its pooled mean across, its pooled variance up. A gene
+// the first pass has not reached yet is pale; the one under the cursor is
+// accent.
+let dot_x = $( $plot_x + log10( max( $dots:mean, 1 ) ) / log10( $mean_max ) * $plot_w ) for $dots;
+let dot_y = $( $plot_y + log10( max( min( $dots:variance, $var_max ), 1 ) ) / log10( $var_max ) * $plot_h ) for $dots;
+circle ($dot_x, $dot_y) r=5
+       fill=pick( $dots:current > 0, accent, pick( $dots:measured > 0, accent@0.55, gap@0.30 ) );
+
+// ═══ The ledger: the two running sums, then the pooled dispersion, its square
+// root, and how many genes clear the line before and after.
+text ($rail_left, $head) $copy:ledger_head size=$small anchor=mid_west color=text_dim;
+text ($rail_left, $e_y) $copy:ledger_excess size=$small anchor=mid_west color=text_dim;
+text ($rail_left, $s_y) $copy:ledger_square size=$small anchor=mid_west color=text_dim;
+text ($rail_left, $p_y) $copy:ledger_phi size=$small anchor=mid_west color=text_dim;
+text ($rail_left, $b_y) $copy:ledger_bcv size=$small anchor=mid_west color=text_dim;
+text ($rail_left, $pass_y) $copy:ledger_pass size=$small anchor=mid_west color=text_dim;
+text ($rail_right, $e_y) $running format=plain size=$text mono anchor=mid_east color=accent;
+text ($rail_right, $s_y) $square format=plain size=$text mono anchor=mid_east color=text;
+text ($rail_right, $p_y) $says[$stage]:phi size=$text mono anchor=mid_east color=warm;
+text ($rail_right, $b_y) $says[$stage]:bcv size=$text mono anchor=mid_east color=text;
+text ($rail_right, $pass_y) $says[$stage]:pass size=$text mono anchor=mid_east
+     color=pick( $reported > 0, text, text_dim );
+
+// ═══ The arithmetic, its note, and the closing sentence.
+text ($page_left, $foot_strip) $says[$stage]:strip size=$( $text * 1.08 ) anchor=base_west color=text_secondary;
+text ($page_left, $foot_note) $says[$stage]:note size=$text anchor=base_west color=text_dim;
+text ($page_left, $foot_closing) $closing size=$text anchor=base_west color=text_dim;

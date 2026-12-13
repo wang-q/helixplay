@@ -1,0 +1,109 @@
+// k 均值：左边一张散点（两个条件各 0..5），右边一张平方误差的梯子。
+//
+// 场景交上来的只有这一拍的事实：每个点的两个坐标、它归哪一族、这一拍有没有换族，
+// k 个中心的位置与它们从哪里挪来，以及误差的每一个台阶。版面全在这里算：
+// 方块多大、梯子多宽、字号与线的粗细，还有"这一拍走到第几个台阶"。
+
+// ═══ 页面：整页都给画面（`Template::Figure`），右上角的统计面板占掉一条 300 宽的带子。
+let below = 56;              // 方块下面留给刻度与横轴标题的那一条
+let gap = 70;                // 方块与梯子之间
+let clear = 300;             // 右上角统计面板占掉的宽度，梯子停在它左边
+let ticks = 6;               // 两条轴各标 0..5
+let inner = 4;               // 1..4 的网格线
+
+let side = $( clamp( $page_top - $page_bottom - $below, 240, 760 ) );
+let panel_w = $( clamp( $side * 0.52, 150, 300 ) );
+let panel_h = $( $side * 0.78 );
+let block_w = $( $side + $gap + $panel_w );
+let left = $( max( $page_right - $clear - $block_w, $page_left ) );
+let bottom = $( $page_bottom + $below + max( $page_top - $page_bottom - $below - $side, 0 ) * 0.5 );
+let right = $( $left + $side );
+let top = $( $bottom + $side );
+let unit = $( $side / 5 );
+
+let dot = $( clamp( $side * 0.0155, 5, 9 ) );
+let ring = $( $dot * 1.9 );
+let tick_size = $( clamp( $side * 0.023, 11, 15 ) );
+let title_size = $( clamp( $tick_size * 0.95, 11, 14 ) );
+let label_size = $( clamp( $dot * 2.1, 13, 19 ) );
+let chart_size = $( clamp( $tick_size * 0.88, 10, 13 ) );
+
+// ═══ 梯子：原点、跨度与每一拍之间的横距。
+let panel_x = $( $left + $side + $gap );
+let panel_y = $bottom;
+let plot_x = $( $panel_x + 10 );
+let plot_y = $( $panel_y + 24 );
+let plot_w = $( $panel_w - 22 );
+let plot_h = $( $panel_h - 46 );
+let plot_top = $( $plot_y + $plot_h );
+let chart_step = $( $plot_w / max( $chart_n - 1, 1 ) );
+
+// ═══ 坐标：数据是 0..5，方块不拉长，距离才是真的。
+let tick_x = $( $left + ( $i - 1 ) * $unit ) for $ticks;
+let tick_y = $( $bottom + ( $i - 1 ) * $unit ) for $ticks;
+let grid_x = $( $left + $i * $unit ) for $inner;
+let grid_y = $( $bottom + $i * $unit ) for $inner;
+
+let point_x = $( $left + $points:x * $unit ) for $points;
+let point_y = $( $bottom + $points:y * $unit ) for $points;
+let link_x = $( $left + $points:cx * $unit ) for $points;
+let link_y = $( $bottom + $points:cy * $unit ) for $points;
+let centre_x = $( $left + $centres:x * $unit ) for $centres;
+let centre_y = $( $bottom + $centres:y * $unit ) for $centres;
+let centre_from_x = $( $left + $centres:from_x * $unit ) for $centres;
+let centre_from_y = $( $bottom + $centres:from_y * $unit ) for $centres;
+let chart_x0 = $( $plot_x + $chart:x0 * $chart_step ) for $chart;
+let chart_x1 = $( $plot_x + $chart:x1 * $chart_step ) for $chart;
+let chart_v0 = $( $plot_y + $plot_h * $chart:v0 / $chart_max ) for $chart;
+let chart_v1 = $( $plot_y + $plot_h * $chart:v1 / $chart_max ) for $chart;
+let here_x = $( $plot_x + $tick * $chart_step );
+let here_y = $( $plot_y + $plot_h * $error / $chart_max );
+
+// ═══ 网格与两条轴。
+line ($grid_x, $bottom) ($grid_x, $top) stroke=border width=1;
+line ($left, $grid_y) ($right, $grid_y) stroke=border width=1;
+line ($left, $bottom) ($right, $bottom) stroke=text_dim width=1;
+line ($left, $bottom) ($left, $top) stroke=text_dim width=1;
+
+// 分配：每个点连到它这一拍归的中心，线用族色，浓三成。
+line ($point_x, $point_y) ($link_x, $link_y) stroke=$points:own@0.32 width=1 opacity=$points:linked;
+
+// 中心这一拍挪了多远：从旧位置拉到新位置的那一支箭头。
+line ($centre_from_x, $centre_from_y) ($centre_x, $centre_y) stroke=warm width=1.6 arrow=end opacity=$centres:shifted;
+
+// 点：有族就按族色画，三档明度由档数算；还没分配是一条暗灰。
+circle ($point_x, $point_y) r=$dot
+    fill=pick( $points:assigned > 0, mix( $points:own, lift, $( $points:step * 0.12 ) ), text_dim );
+
+// 这一拍换了族的点，外面套一个暖色的小环。
+circle ($point_x, $point_y) r=$( $dot * 1.9 ) stroke=warm width=1.2 opacity=$points:moved;
+
+// 中心：一个环，环里再一个环，旁边写它是第几个。
+circle ($centre_x, $centre_y) r=$ring stroke=$centres:own width=1.6;
+circle ($centre_x, $centre_y) r=$( $ring * 0.30 ) stroke=$centres:own width=1.6;
+text ($( $centre_x + $ring + 4 ), $centre_y) $centres:index decimals=0 size=$label_size mono anchor=mid_west color=$centres:own;
+
+// ═══ 刻度与两条轴的标题。
+text ($tick_x, $( $bottom - 12 - $tick_size * 0.5 )) $( $i - 1 ) decimals=0 size=$tick_size mono anchor=mid color=text_dim;
+text ($( $left - 12 ), $tick_y) $( $i - 1 ) decimals=0 size=$tick_size mono anchor=mid_east color=text_dim;
+text ($right, $( $bottom - 34 - $title_size * 0.5 )) $copy:axis_x anchor=mid_east size=$title_size color=text_secondary;
+text ($( $left - 34 ), $( $bottom + $side * 0.5 )) $copy:axis_y anchor=center size=$title_size color=text_secondary rotate=90;
+
+// ═══ 梯子：一根竖轴、一根横轴、顶上一条沿尺度的线。
+line ($plot_x, $plot_y) ($( $plot_x + $plot_w ), $plot_y) stroke=text_dim width=1;
+line ($plot_x, $plot_y) ($plot_x, $plot_top) stroke=text_dim width=1;
+line ($plot_x, $plot_top) ($( $plot_x + $plot_w ), $plot_top) stroke=border width=1;
+
+// 每一步：竖着落到新的误差，再横着走到下一拍。走过的是实色，还没走到的是轨道色。
+line ($chart_x0, $chart_v0) ($chart_x0, $chart_v1) stroke=pick( $chart:rung > 0, accent, track ) width=1.6 opacity=$chart:step;
+line ($chart_x0, $chart_v1) ($chart_x1, $chart_v1) stroke=pick( $chart:rung > 0, accent, track ) width=1.6;
+
+// 读的人在哪一拍：一条竖线，梯子上一个暖色的点。
+line ($here_x, $plot_y) ($here_x, $plot_top) stroke=border width=1;
+circle ($here_x, $here_y) r=4.5 fill=warm;
+
+// 梯子的四个标签。
+text ($panel_x, $( $plot_top + $chart_size + 6 )) $copy:chart_title anchor=base_west size=$chart_size color=text_secondary;
+text ($( $panel_x - 6 ), $plot_top) $chart_max decimals=0 size=$chart_size mono anchor=mid_east color=text_dim;
+text ($( $panel_x - 6 ), $plot_y) "0" size=$chart_size mono anchor=mid_east color=text_dim;
+text ($( $panel_x + $panel_w ), $( $plot_y - 12 )) $copy:chart_tick anchor=base_east size=$chart_size color=text_dim;

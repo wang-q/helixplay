@@ -1,0 +1,97 @@
+# RNA folding — the screen's words (English)
+#
+# One key a line, the same keys as copy.zh.txt. `handout.N` are the paragraphs of
+# the handout, in order. The two files must name the same keys (`cargo test`
+# compares them). Rerun `py -3 tools/make_font_subset.py` after editing: the
+# embedded font is subset from these files.
+
+name: RNA folding
+subtitle: RNA folding · no crossing arcs
+tagline: The most pairs one sequence can form with itself, or the lowest energy
+
+handout.1: An RNA folds on itself: paired bases form arcs, and the arcs may not cross. Pairing greedily from both ends stops at the first base that will not pair, leaving a long stretch on the right unexamined.
+handout.2: E(i,j) is the most pairs between i and j: if j is unpaired, E(i,j-1); if j pairs with some k, E(i,k-1)+1+E(k+1,j-1). Fill the table by increasing interval length.
+handout.3: Step with → to see each k considered as a dashed arc and the chosen one solid; a box means j stays unpaired. A loop keeps at least four bases, so GGGAAAUCCC forms three pairs, not four.
+handout.4: The dial switches the objective: maximise pairs, or minimise energy with GC -3, AU -2 and GU -1. GGCAAAAGCCUUUU gives four pairs by count, but three G-C pairs by energy, where -9 beats -6.
+
+# ═══ Words shared by the drawing and the statistics panel.
+goal.pairs: pairs · {rule}
+goal.energy: energy · kcal/mol
+knob.goal: goal
+
+# ═══ How the narration opens and closes: each objective asks and answers its own way.
+opening.pairs: How does this RNA fold? The most pairs, with no arcs crossing
+opening.energy: The same question with a price per pair, GC -3, AU -2, GU -1: which pairing has the lowest energy?
+total.pairs: That is the most pairs the whole sequence allows; E(0, n-1) is the answer
+total.energy: That is the lowest energy the sequence allows, and lower is steadier; E(0, n-1) is the answer
+tail.skip: this j stays unpaired: the answer is copied from the cell to its left
+tail.pair: some k pairs with j, and the rest splits into a left and a right stretch
+
+# ═══ Footer line one: the cell being filled, or where the traceback has reached.
+strip.fill: E({i:0},{j:0}) = {best:0}
+strip.trace.pairs: pairs {pairs:0}/{folded:0}
+strip.trace.energy: pairs {pairs:0}/{folded:0} · energy {running:0}
+strip.empty: no cell to fill
+
+# ═══ Footer line two: the branch where j stays unpaired, or the pair the traceback found.
+note.fill: j unpaired: E({i:0},{j1:0}) = {skip_value:0}
+note.trace.pair.pairs: ({left:0}, {right:0})  {left_base} - {right_base}
+note.trace.pair.energy: ({left:0}, {right:0})  {left_base} - {right_base}  ({price:0})
+note.trace.skip: this base is unpaired, so step one to the left
+note.trace.none: the traceback has no further decision
+note.empty: the sequence is too short to hold a pair
+
+# ═══ Footer line three: the branch where some k pairs with j, or the bases the traceback settled.
+closing.fill.left.pairs: k={k:0} pairs with j: E({i:0},{k1:0}) + 1 + E({i2:0},{j2:0}) = {left:0} + 1 + {right:0} = {value:0}
+closing.fill.root.pairs: k={k:0} pairs with j: 0 + 1 + E({i2:0},{j2:0}) = 0 + 1 + {right:0} = {value:0}
+closing.fill.left.energy: k={k:0} pairs with j: E({i:0},{k1:0}) + ({price:0}) + E({i2:0},{j2:0}) = {left:0} + ({price:0}) + {right:0} = {value:0}
+closing.fill.root.energy: k={k:0} pairs with j: 0 + ({price:0}) + E({i2:0},{j2:0}) = 0 + ({price:0}) + {right:0} = {value:0}
+closing.no_pair: no k can pair with j={j:0}
+closing.trace: settled bases {settled:0}
+closing.empty: at least six bases are needed for one pair
+
+# ═══ The narration: one line a tick.
+nar.ask: {lead}   E({i:0},{j:0}) = {best:0}   {tail}
+nar.fill.skip: E({i:0},{j:0}) = {best:0}   j stays unpaired: the answer is copied from the cell to its left
+nar.fill.pair: E({i:0},{j:0}) = {best:0}   some k pairs with j, and the rest splits into a left and a right stretch
+nar.done: {lead}   E(0,{last:0}) = {total:0}
+nar.trace.pair: traceback finds a pair; the two stretches inside it are read separately   {li:0} ({left_base}) + {ri:0} ({right_base})
+nar.trace.skip: this base is unpaired, so step one to the left   {index:0}
+nar.trace.none: the traceback has no further decision
+nar.empty: {lead}
+
+# ═══ What each tick says. `strip` and `note` are named here; the third line is
+# one `closing.*` the data picks, read by the figure as `$lines[$closing_key]:text`.
+say.ask: nar=nar.ask | strip=strip.fill | note=note.fill | stat=stat.rows.fill
+say.fill.skip: nar=nar.fill.skip | strip=strip.fill | note=note.fill | stat=stat.rows.fill
+say.fill.pair: nar=nar.fill.pair | strip=strip.fill | note=note.fill | stat=stat.rows.fill
+say.done: nar=nar.done | strip=strip.fill | note=note.fill | stat=stat.rows.fill
+say.trace.pair.pairs: nar=nar.trace.pair | strip=strip.trace.pairs | note=note.trace.pair.pairs | stat=stat.rows.trace
+say.trace.pair.energy: nar=nar.trace.pair | strip=strip.trace.energy | note=note.trace.pair.energy | stat=stat.rows.trace
+say.trace.skip.pairs: nar=nar.trace.skip | strip=strip.trace.pairs | note=note.trace.skip | stat=stat.rows.trace
+say.trace.skip.energy: nar=nar.trace.skip | strip=strip.trace.energy | note=note.trace.skip | stat=stat.rows.trace
+say.trace.none: nar=nar.trace.none | strip=strip.trace.pairs | note=note.trace.none | stat=stat.rows.trace
+say.empty: nar=nar.empty | strip=strip.empty | note=note.empty | stat=stat.rows.trace
+
+stage.phase: ask=fill | fill.skip=fill | fill.pair=fill | done=fill | trace.pair.pairs=trace | trace.pair.energy=trace | trace.skip.pairs=trace | trace.skip.energy=trace | trace.none=trace | empty=trace
+
+# ═══ The statistics panel: the goal, this cell, the loop rule, the cells filled.
+stat.rows.fill: stat.goal.line | stat.cell.fill | stat.loop.line | stat.filled.line
+stat.rows.trace: stat.goal.line | stat.cell.total | stat.loop.line | stat.filled.line
+
+stat.goal.line: goal {goal}
+stat.cell.fill: E({i:0},{j:0}) = {best:0}
+stat.cell.total: E(0,{last:0}) = {total:0}
+stat.loop.line: min loop {loop:0}
+stat.filled.line: filled {filled:0}/{steps:0}
+
+# ═══ Specimens: their names and questions, keyed by `--example` id.
+example.rna-stem: Hairpin: three-rung stem, four-base loop
+example.rna-wobble: Wobble: does G-U count
+example.rna-split: One hairpin plus a loose stem
+example.rna-price: One pair either way, different price
+
+question.rna-stem: how does this RNA fold on itself?
+question.rna-wobble: with G-U allowed, does it add a pair or choose another shape?
+question.rna-split: can one sequence hold a hairpin and a loose stem at once?
+question.rna-price: one pair either way, so why is one shape steadier?

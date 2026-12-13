@@ -1,0 +1,124 @@
+// 让似然给树打分：两种分组在同一批位点上各算一遍，账本把两条并列。
+//
+// The tree on the stage, the ledger in the rail and the three footer lines are
+// the file's. The scene hands over, per tick, the four tips' slots in the pairing
+// on screen, the two group slots, the states, the branch classes, every ledger
+// row's six cells and the sentence templates. No coordinate arrives from Rust:
+// a slot becomes a pixel here, and a blank ledger cell is the scene's "-".
+
+let text = 15;
+let small = $( $text * 0.87 );
+let medium = $( $text * 0.93 );
+let number = 16;
+let group_size = $( $text * 0.87 );
+let adv = $( $mono_advance * $text );
+let group_adv = $( $mono_advance * $group_size );
+
+// ═══ 树：四个叶子的槽位化成横坐标，组节点在两个叶子中间。
+let tree_right = $( $rail_left - 40 );
+let tree_span = $( ( $tree_right - $page_left ) * 0.62 );
+let tree_cx = $( ( $page_left + $tree_right ) / 2 );
+let tip_step = $( $tree_span / 3 );
+let tip_y = $( $foot_strip + 62 );
+let join_y = $( $tip_y + 118 );
+let root_y = $( $join_y + 126 );
+let tip_label_y = $( $tip_y - 24 );
+let tip_x = $( $tree_cx - $tree_span / 2 + $tips:slot * $tip_step ) for $tips;
+let group_x = $( $tree_cx - $tree_span / 2 + $groups:slot * $tip_step ) for $groups;
+let root_x = $tree_cx;
+
+// ═══ 账本：六列各占一格的字符宽，右端与旧屏对齐。
+let col0 = $rail_left;
+let col1 = $( $rail_left + 5 * $adv );
+let col2 = $( $rail_left + 12 * $adv );
+let col3 = $( $rail_left + 17 * $adv );
+let col4 = $( $rail_left + 26 * $adv );
+let col5 = $( $rail_left + 31 * $adv );
+let end2 = $( $rail_left + 16 * $adv );
+let end3 = $( $rail_left + 25 * $adv );
+let end4 = $( $rail_left + 30 * $adv );
+let end5 = $( $rail_left + 39 * $adv );
+let name_y = $( $head - 26 );
+let col_y = $( $head - 48 );
+let row_top = $( $head - 76 );
+let row_gap = 30;
+let row_y = $( $row_top - ( $rows:site - 1 ) * $row_gap ) for $rows;
+let row_count = count( $rows );
+let sum_y = $( $row_top - $row_count * $row_gap - 8 );
+
+// ═══ 树与账本的两行标题。
+text ($page_left, $head) $copy:tree_head size=$text anchor=base_west color=text_dim;
+text ($page_left, $( $head - 26 )) $copy:legend size=$small anchor=base_west color=text_dim;
+text ($rail_left, $head) $copy:ledger_head size=$text anchor=base_west color=text_dim;
+text ($col2, $name_y) $pairing0 size=$medium mono anchor=base_west color=text_secondary;
+text ($col4, $name_y) $pairing1 size=$medium mono anchor=base_west color=text_secondary;
+text ($col0, $col_y) $copy:col_site size=$small anchor=base_west color=text_dim;
+text ($col1, $col_y) $copy:col_states size=$small anchor=base_west color=text_dim;
+text ($col2, $col_y) $copy:col_chg size=$small anchor=base_west color=text_dim;
+text ($col3, $col_y) $copy:col_log size=$small anchor=base_west color=text_dim;
+text ($col4, $col_y) $copy:col_chg size=$small anchor=base_west color=text_dim;
+text ($col5, $col_y) $copy:col_log size=$small anchor=base_west color=text_dim;
+
+// ═══ 枝条先画，节点压在上面。
+line ($tip_x, $tip_y) ($( $tree_cx - $tree_span / 2 + $tips:group_slot * $tip_step ), $join_y)
+     stroke=pick( $ask > 0, gap@0.30, pick( $tips:long > 0, warm@0.85, gap@0.75 ) )
+     width=$( 1.5 + ( $tips:long > 0 ) * 2.0 );
+line ($group_x, $join_y) ($root_x, $root_y)
+     stroke=pick( $scoring > 0, accent@0.75, gap@0.55 ) width=1.5;
+circle ($tip_x, $tip_y) r=4 fill=text_secondary;
+circle ($group_x, $join_y) r=5 fill=pick( $scoring > 0, accent, text_dim );
+circle ($root_x, $root_y) r=5 fill=warm;
+
+// ═══ 每个蒂一个字：分类单元名，打分后旁边补上这一位点的状态。
+text ($tip_x, $tip_label_y) $tips:letter size=$number mono anchor=base color=text_secondary;
+text ($( $tip_x + width( $tips:letter, $number ) / 2 + 8 ), $tip_label_y)
+     $tips:state size=$number mono anchor=base_west color=text_secondary;
+
+// ═══ 组节点旁的两个偏似然：只出现在打分之后，写法是 "祖先取 0 / 取 1"。
+text ($( $group_x - 12 - 8 * $group_adv ), $join_y) $groups:p0 decimals=3
+     size=$( $group_size * $groups:left ) mono anchor=mid_east color=text_dim;
+text ($( $group_x - 12 - 6 * $group_adv ), $join_y) "/"
+     size=$( $group_size * $groups:left ) mono anchor=mid_east color=pick( $ask > 0, bg, text_dim );
+text ($( $group_x - 12 ), $join_y) $groups:p1 decimals=3
+     size=$( $group_size * $groups:left ) mono anchor=mid_east color=text_dim;
+text ($( $group_x + 12 ), $join_y) $groups:p0 decimals=3
+     size=$( $group_size * $groups:right ) mono anchor=mid_west color=text_dim;
+text ($( $group_x + 12 + 6 * $group_adv ), $join_y) "/"
+     size=$( $group_size * $groups:right ) mono anchor=mid_west color=pick( $ask > 0, bg, text_dim );
+text ($( $group_x + 12 + 8 * $group_adv ), $join_y) $groups:p1 decimals=3
+     size=$( $group_size * $groups:right ) mono anchor=mid_west color=text_dim;
+
+// ═══ 根节点旁的概率。
+text ($( $tree_cx + 14 ), $root_y) $copy:root size=$number mono anchor=mid_west
+     color=pick( $root_shown > 0, warm, bg );
+
+// ═══ 账本八行：位点、取值、两种分组的变更数与对数似然。
+text ($col0, $row_y) $rows:site decimals=0 size=$text mono anchor=base_west
+     color=pick( $rows:current > 0, accent, text_secondary );
+text ($col1, $row_y) $rows:states size=$text mono anchor=base_west
+     color=pick( $rows:current > 0, accent, text_secondary );
+text ($end2, $row_y) $rows:chg0 decimals=0 size=$text mono anchor=base_east
+     color=pick( $rows:current > 0, accent, text_secondary );
+text ($end3, $row_y) $rows:log0 decimals=3 size=$text mono anchor=base_east
+     color=pick( $rows:current > 0, accent, text_secondary );
+text ($end4, $row_y) $rows:chg1 decimals=0 size=$text mono anchor=base_east
+     color=pick( $rows:current > 0, accent, text_secondary );
+text ($end5, $row_y) $rows:log1 decimals=3 size=$text mono anchor=base_east
+     color=pick( $rows:current > 0, accent, text_secondary );
+
+// ═══ 合计那一行：一趟算完才填它的两格。
+text ($col0, $sum_y) $copy:total size=$text mono anchor=base_west
+     color=pick( $reported > 0, text, text_dim );
+text ($end2, $sum_y) $total:chg0 decimals=0 size=$text mono anchor=base_east
+     color=pick( $reported > 0, text, text_dim );
+text ($end3, $sum_y) $total:log0 decimals=3 size=$text mono anchor=base_east
+     color=pick( $reported > 0, text, text_dim );
+text ($end4, $sum_y) $total:chg1 decimals=0 size=$text mono anchor=base_east
+     color=pick( $reported > 0, text, text_dim );
+text ($end5, $sum_y) $total:log1 decimals=3 size=$text mono anchor=base_east
+     color=pick( $reported > 0, text, text_dim );
+
+// ═══ 屏底三行：两张总账、一次变更的价钱、末拍的判词。
+text ($page_left, $foot_strip) $copy:strip size=$( $text * 1.08 ) anchor=base_west color=text_secondary;
+text ($page_left, $foot_note) $note size=$medium anchor=base_west color=text_dim;
+text ($page_left, $foot_closing) $closing size=$medium anchor=base_west color=text_dim;

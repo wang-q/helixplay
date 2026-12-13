@@ -1,0 +1,65 @@
+# Overdispersion: one count table, each gene's mean-variance point, the pooled wobble.
+name: Overdispersion
+subtitle: three runs of the same thing
+tagline: variance is not a function of the mean, and one gene cannot measure its own noise
+
+handout.1: Earlier sections each estimated a number, an abundance, a score, a ratio. This one asks how much those estimates wobble when the same sample is measured three times.
+handout.2: The convenient assumption is variance equal to mean, which is Poisson. Biological replicates are not the same sample, though: the spread between them far exceeds counting noise, and a Poisson test calls four of six genes significant.
+handout.3: One gene has four degrees of freedom, so its own dispersion is almost pure noise; summing (V-m) and m^2 over all genes and dividing borrows information from the whole set to estimate one shared dispersion. The same table then yields no significant gene at all.
+
+heading: one condition, three times
+cond_a: condition A
+cond_b: condition B
+head_m: m
+head_v: V
+plot_head: each gene's mean and variance
+ledger_head: pooling
+ledger_excess: sum(V - m)
+ledger_square: sum m^2
+ledger_phi: phi
+ledger_bcv: BCV
+ledger_pass: over 1.96
+
+strip.ask: {gene_count:0} genes, {reps:0} replicates a condition: first the table
+strip.measure: {gene}: V - m = {variance:plain} - {mean:plain} = {excess:plain}, running sum {running:plain}
+strip.shrink: {gene}: gap {gap:plain} / error {error_pooled:plain} = z {z_pooled:plain} (Poisson says {z_poisson:plain})
+strip.report: sum(V - m) {running:plain} / sum m^2 {square:plain} = phi {phi:.3}
+
+note.ask: the three numbers in a column are one condition measured three times: they should not differ
+note.measure: V is the variance of the three; for a symmetric triple it equals the square of the spread
+note.shrink: four degrees of freedom cannot measure a gene's own noise, so all {gene_count:0} share one phi
+note.report: Poisson convicts {pass_poisson:0} genes at {line:2}; once the repeats are believed, {pass_pooled:0} clear it
+
+pass.waiting: -
+pass.shrink: {pass_poisson:0} -> ?
+pass.report: {pass_poisson:0} -> {pass_pooled:0}
+phi.waiting: -
+phi.ready: {phi:.3}
+bcv.waiting: -
+bcv.ready: {bcv:plain}
+
+closing.zero: the repeats differ by counting alone, phi is zero, and both methods return the same z: all of the difference is phi
+closing.main: the first gene differs by {gap:plain}: {z_poisson:plain} standard errors under Poisson, {z_pooled:plain} once the repeats are believed. {pass_poisson:0} verdicts become {pass_pooled:0} - three replicates cannot carry the claim yet.
+
+nar.ask: {question}
+nar.measure: {gene}: means {mean_a:plain} and {mean_b:plain}, yet the three runs scatter by {spread:plain} - the same condition, run three times, should not differ that much.
+nar.shrink: {gene}: with the pooled phi of {phi:.3} the counting error of {error_poisson:plain} was too narrow - the real noise is {error_pooled:plain}.
+nar.report: the gaps did not change, the noise did: {pass_poisson:0} genes over the line become {pass_pooled:0}.
+
+stat.genes.line: genes {gene_count:0}
+stat.reps.line: each {reps:0}
+stat.phi.line: phi {phi:.3}
+stat.pass.line: over 1.96 {pass_pooled:0}/{pass_poisson:0}
+stat.rows: stat.genes.line | stat.reps.line | stat.phi.line | stat.pass.line
+
+say.ask: strip=strip.ask | note=note.ask | pass=pass.waiting | phi=phi.waiting | bcv=bcv.waiting | nar=nar.ask | stat=stat.rows
+say.measure: strip=strip.measure | note=note.measure | pass=pass.waiting | phi=phi.waiting | bcv=bcv.waiting | nar=nar.measure | stat=stat.rows
+say.shrink: strip=strip.shrink | note=note.shrink | pass=pass.shrink | phi=phi.ready | bcv=bcv.ready | nar=nar.shrink | stat=stat.rows
+say.report: strip=strip.report | note=note.report | pass=pass.report | phi=phi.ready | bcv=bcv.ready | nar=nar.report | stat=stat.rows
+
+stage.phase: ask=test | measure=count | shrink=pool | report=test
+
+example.dispersion-repeats: six genes, three replicates
+example.dispersion-poisson: four genes, exactly Poisson
+question.dispersion-repeats: the same condition run three times: is a gap of 10 still a gap?
+question.dispersion-poisson: if the repeats differed only by counting, would the two methods part?

@@ -643,7 +643,6 @@ mod tests {
         // The three headings are the shell's check. This screen also has a
         // phrase of its own, and the handout's length is its own claim.
         for lang in [Lang::Zh, Lang::En] {
-            assert!(TIE.is_asset(), "phred's copy lives in assets/scenes/phred");
             assert!(
                 TIE.resolved(lang).is_some(),
                 "a key in copy.{} is missing",

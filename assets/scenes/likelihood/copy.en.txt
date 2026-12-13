@@ -1,0 +1,50 @@
+# Maximum likelihood: two pairings, pruning site by site, two totals in the rail.
+name: Maximum likelihood
+subtitle: maximum likelihood · eight sites, two pairings
+tagline: counting cannot see a branch length; likelihood can
+
+handout.1: Earlier sections built trees or counted changes, charging every change the same. This one scores a given tree: with branch lengths fixed, how likely is the data?
+handout.2: One sentence: every internal node keeps two numbers, the likelihood below it given state 0 or 1. Each branch turns length into substitution probabilities, a parent weights its children by them, and the root averages over states: the site's probability.
+handout.3: Counting keeps only totals and cannot separate two trees with the same count; likelihood charges by branch length, where changes on long branches are cheaper. Both trees need 12 changes and differ by 0.676 nats; flatten the lengths and the gap is exactly zero.
+
+tree_head: the tree being scored
+legend: two numbers per internal node: how alike its two tips are if the ancestor reads 0 / 1
+ledger_head: the ledger, site by site
+col.site: site
+col.states: states
+col.chg: chg
+col.log: logL
+total: sum
+root: P = {likelihood:4}
+
+strip: {changes:0} changes against {changes2:0}; log-likelihood {total0:3} against {total1:3}
+note.uneven: a change is not one price: long branches stay 3/4, short ones 7/8
+note.level: every branch the same length: regrouping only re-pairs the same four tips
+closing.level: with even branches the likelihoods match to the thousandth ({changes:0} changes either way), so the whole gap came from the lengths
+closing.main: counting levels at {changes:0} changes either way; likelihood is {gap:3} nats apart, in favour of {winner}
+
+question.likelihood-long: eight sites, two pairings: can counting tell them apart, and can likelihood?
+question.likelihood-even: same sites, even branches: what happens to the difference?
+example.likelihood-long: two taxa on long branches
+example.likelihood-even: with the lengths flattened
+
+nar.ask: {question}
+nar.score: site {site:0} {states}: {changes:0} changes on {pairing}, probability {likelihood:4}, log {site_log:3}, so far {running:3}
+nar.report.level: same sites, still {changes:0} changes either way, and now the gap is exactly zero: the difference came from the lengths
+nar.report.main: both pairings need {changes:0} changes, but the likelihoods are {total0:3} against {total1:3}: {gap:3} nats apart
+
+stat.site.line: site {site:0}/{sites:0}
+stat.pair.line: pairing {pairing}
+stat.here.line: here {site_log:3}
+stat.sofar.line: so far {running:3}
+stat.here.waiting: here —
+stat.sofar.waiting: so far —
+stat.rows: stat.site.line | stat.pair.line | stat.here.line | stat.sofar.line
+stat.rows.before: stat.site.line | stat.pair.line | stat.here.waiting | stat.sofar.waiting
+
+say.ask: nar=nar.ask | stat=stat.rows.before
+say.score: nar=nar.score | stat=stat.rows
+say.report.level: nar=nar.report.level | stat=stat.rows
+say.report.main: nar=nar.report.main | stat=stat.rows
+
+stage.phase: ask=rise | score=rise | report.level=score | report.main=score

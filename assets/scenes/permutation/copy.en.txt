@@ -1,0 +1,47 @@
+name: Permutation test
+subtitle: the denominator of a p value
+tagline: the denominator is B + 1, not B: the split you started with counts too
+handout.1: The significance section takes a column of p values and cuts it, never showing where the column came from. This section answers one question: twelve numbers split into two groups with a difference of 45, how does 45 become a p value.
+handout.2: The direct method permutes the labels and counts differences at least as large. If none occur it writes p = 0.000, which is wrong in the denominator: the unchanged arrangement is one of the permutations, so the numerator is at least one.
+handout.3: Twelve numbers admit only 924 splits, and enumerating them gives p = 0.002; shuffling can report no lower than 0.040. The eighteenfold gap comes entirely from too few shuffles.
+heading: twelve numbers, and every other way to split them
+plot.head: one gap per re-dealing of the labels
+ledger.head: counted
+group.one: control
+group.two: treated
+sum: sum
+axis.zero: 0
+observed: the real gap
+ledger.draws: draws
+ledger.reached: reached
+ledger.naive: k / B
+ledger.exact: (k+1)/(B+1)
+ledger.enough: all {splits:0} splits
+gap.line: gap = {second:0} - {first:0} = {gap:tally}
+strip.line: {reaching:0}/{rounds:0} = {naive:3}      ({reaching:0}+1)/({rounds:0}+1) = {exact:3}
+note.none: never once: {naive:3} is not rounding - the split you started with is in the denominator too
+note.some: a large p barely notices the extra one; a small p is nothing else
+closing.none: trying all {splits:0} splits gives {enough:3}; {rounds:0} draws can report no less than {floor:3} - the resolution is the draw count
+closing.many: all {splits:0} splits give {split_reach:0}/{splits:0} = {enough:3}; the draws give {exact:3} - for a large p, {rounds:0} is plenty
+stat.values: values {total:0}
+stat.draws: draws {taken:0}
+stat.reached: reached {reaching:0}
+stat.exact.pending: (k+1)/(B+1) -
+stat.exact: (k+1)/(B+1) {exact:3}
+stat.rows: stat.values | stat.draws | stat.reached | stat.exact.pending
+stat.rows.after: stat.values | stat.draws | stat.reached | stat.exact
+nar.ask: {question}
+nar.shuffle.reach: draw {index:0}: the labels go out again and the gap comes to {gap:tally} - this one reaches it.
+nar.shuffle.miss: draw {index:0}: the labels go out again and the gap comes to {gap:tally} - still not that wide.
+nar.count: {reaching:0} of the {rounds:0} reach {observed:tally}: counting this column is the p value, and all that is left is which denominator to write.
+nar.report: with {rounds:0} underneath the answer is {naive:3}; with {rounds:0} plus one it is {exact:3}. One character apart, and the reported p differs by an order of magnitude.
+say.ask: nar=nar.ask | stat=stat.rows
+say.shuffle.reach: nar=nar.shuffle.reach | stat=stat.rows
+say.shuffle.miss: nar=nar.shuffle.miss | stat=stat.rows
+say.count: nar=nar.count | stat=stat.rows.after
+say.report: nar=nar.report | stat=stat.rows.after
+stage.phase: ask=test | shuffle.reach=draw | shuffle.miss=draw | count=seen | report=test
+question.permutation-separated: A gap of 45: did the treatment do it, or did the split?
+question.permutation-overlap: A gap of 6: does that count as a gap at all?
+example.permutation-separated: Two groups that do not overlap
+example.permutation-overlap: Two groups that overlap

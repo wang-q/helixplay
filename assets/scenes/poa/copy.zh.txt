@@ -1,0 +1,82 @@
+# 部分顺序比对 —— 场景文案（中文）
+#
+# 一行一个键：`键: 文本`；`#` 开头是注释，空行忽略。`handout.N` 是讲义的段落，
+# 按编号顺序显示。键必须与 copy.en.txt 一一对应（`cargo test` 会比对）。
+# 改完文案跑一次 `py -3 tools/make_font_subset.py`：内嵌字体是从这里取字的。
+#
+# 这一屏的每一句都在这张表里。图里的字只有两类：格子里的分数、表头的字母与图上的节点名
+# （数据，不是文案）；其余全是旁白、面板与图下那一行说明。
+#
+# 五幕：开场问、逐格填表（按赢的走法与几个前驱分成六句）、回走（按走法分三句）、
+# 写回（复用节点或新建节点两句）、读共识（逐节点一句）与收尾。
+
+name: 部分顺序比对
+subtitle: 多序列比对 · 空位不必选
+tagline: 同一堆序列写成一张图，没有几十条并列的表
+
+# 两个样例的名字，键与 `--example` 同一个。
+example.poa-runs: 两段等长
+example.poa-third: 第三条 read
+
+# 每个样例自己的那一问。
+question.poa-runs: 同一对序列空位放哪都同分，表只能挑一条：能不能把两条路都留下？
+question.poa-third: 第三条 read 进来时，前两条已经让图分岔——它该走哪一支？
+
+# 图下那一行说明：同一张画面里它随幕换，不外乎这几句。
+note.legend: 每列一个节点，格里的数是分数；框住的是正在填的那一格
+note.trail: 暖线串起来的是这条 read 走过去的那条路；还没读的格子空着
+note.graph: 表可以收起来了：同一条路径现在写成图，分叉还留在里面
+note.score: 每个节点的得分来自最优入边；得分最高的路径未必最长，只是走得最多
+note.answer: 共识 {sequence} · {score:0}
+
+# ---- 每一幕：旁白、图下那一行、面板 -------------------------------------
+
+say.ask: nar=nar.ask | note=note.legend | stat=stat.rows
+say.fill.one.align: nar=nar.fill.one.align | note=note.legend | stat=stat.rows
+say.fill.one.gap_base: nar=nar.fill.one.gap_base | note=note.legend | stat=stat.rows
+say.fill.one.gap_node: nar=nar.fill.one.gap_node | note=note.legend | stat=stat.rows
+say.fill.many.align: nar=nar.fill.many.align | note=note.legend | stat=stat.rows
+say.fill.many.gap_base: nar=nar.fill.many.gap_base | note=note.legend | stat=stat.rows
+say.fill.many.gap_node: nar=nar.fill.many.gap_node | note=note.legend | stat=stat.rows
+say.walk.align: nar=nar.walk.align | note=note.trail | stat=stat.rows
+say.walk.gap_base: nar=nar.walk.gap_base | note=note.trail | stat=stat.rows
+say.walk.gap_node: nar=nar.walk.gap_node | note=note.trail | stat=stat.rows
+say.insert.reuse: nar=nar.insert.reuse | note=note.graph | stat=stat.rows
+say.insert.new: nar=nar.insert.new | note=note.graph | stat=stat.rows
+say.score: nar=nar.score | note=note.score | stat=stat.rows
+say.done: nar=nar.done | note=note.answer | stat=stat.rows
+
+# 开场算在填表里（表还没建）；回走是回溯，写回是写入，读共识是共识。
+stage.phase: ask=fill | fill.one.align=fill | fill.one.gap_base=fill | fill.one.gap_node=fill | fill.many.align=fill | fill.many.gap_base=fill | fill.many.gap_node=fill | walk.align=trace | walk.gap_base=trace | walk.gap_node=trace | insert.reuse=insert | insert.new=insert | score=consensus | done=consensus
+
+# ---- 旁白：每一拍一句 ---------------------------------------------------
+
+nar.ask: {question}
+nar.fill.one.align: 第 {row:0} 行 第 {col:0} 列（{base}，前驱 1 个）：配 {align:0} · 跳碱基 {skip_base:0} · 跳节点 {skip_node:0} → 取配
+nar.fill.one.gap_base: 第 {row:0} 行 第 {col:0} 列（{base}，前驱 1 个）：配 {align:0} · 跳碱基 {skip_base:0} · 跳节点 {skip_node:0} → 取跳碱基
+nar.fill.one.gap_node: 第 {row:0} 行 第 {col:0} 列（{base}，前驱 1 个）：配 {align:0} · 跳碱基 {skip_base:0} · 跳节点 {skip_node:0} → 取跳节点
+nar.fill.many.align: 第 {row:0} 行 第 {col:0} 列（{base}，前驱 {preds:0}）：配 {align:0} · 跳碱基 {skip_base:0} · 跳节点 {skip_node:0} → 取配
+nar.fill.many.gap_base: 第 {row:0} 行 第 {col:0} 列（{base}，前驱 {preds:0}）：配 {align:0} · 跳碱基 {skip_base:0} · 跳节点 {skip_node:0} → 取跳碱基
+nar.fill.many.gap_node: 第 {row:0} 行 第 {col:0} 列（{base}，前驱 {preds:0}）：配 {align:0} · 跳碱基 {skip_base:0} · 跳节点 {skip_node:0} → 取跳节点
+nar.walk.align: 回走到 D[{row:0}][{col:0}]：{base} 对上了这一列的 {column_base}
+nar.walk.gap_base: 回走到 D[{row:0}][{col:0}]：往上一步，这个碱基哪一列都没对上
+nar.walk.gap_node: 回走到 D[{row:0}][{col:0}]：往左一步，这个节点被跳过
+nar.insert.reuse: 第 {index:0} 个碱基 {base}：复用节点 {node:0}，连边 {from_node:0} → {node:0}（现在 {edge_weight:0} 条序列走过）
+nar.insert.new: 第 {index:0} 个碱基 {base}：新建节点 {node:0}，连边 {from_node:0} → {node:0}（现在 {edge_weight:0} 条序列走过）
+nar.score: 节点 {node:0}（{base}）：入边 {from_node:0} → {node:0} 被 {edge_weight:0} 条走过，累计 {score:0}
+nar.done: 它不一定是长的那条，是被走得最多的那条：共识 {sequence} · {score:0}（{length:0}）
+
+# ---- 面板：四行，五幕同一张清单（只有数在变） ---------------------------
+
+stat.sequences: 序列 {sequences:0}
+stat.nodes: 节点 {graph_nodes:0}
+stat.ties: 并列最优 {ties:0}
+stat.weight: 共识权重 {weight:0}
+stat.rows: stat.sequences | stat.nodes | stat.ties | stat.weight
+
+# ---- 讲义：四段 ---------------------------------------------------------
+
+handout.1: 同一对序列，空位插在何处往往同分：这里的样例中有七十条并列最优。若压成行列表就必须选一条，其后的每条序列都对着这个任意选择比对。
+handout.2: 图不选：一个节点是一个碱基，一条边是一步相邻，一个节点可以有多个前驱。边上的数字为经过它的序列条数，因此两条支路同时保留在图中。
+handout.3: 填表几乎不变：行不再是序列的位置，而是节点的拓扑序；对角与左步需对每个前驱取最大，上步仍只有一个邻居——该序列多出的那个碱基。
+handout.4: 按 → 走到底，可先判断共识路径走哪条支路。每个节点的得分为最优入边所带来；得分最高的路径未必最长，只是被最多序列经过。

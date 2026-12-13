@@ -46,6 +46,20 @@ wave: wavefront | wfa | myers | editgraph
 quant: em | abundance | rnaseq | rsem
 phase: phasing | haplotype | diploid | whatshap
 chain: chaining | axtchain | synteny | blocks
+tree: phylo | phylogeny
+nj: neighbor | neighbour | neighbor-joining
+fitch: parsimony | cladogram
+likelihood: ml | felsenstein | pruning
+coalescent: kingman | genealogy | mrca
+taxonomy: taxon | lineage | lca
+sketch: mash | jaccard | ani | fracminhash | dist
+dispersion: overdispersion | negative-binomial | bcv
+automaton: aho-corasick | trie | multi-pattern
+permutation: permutation-test | shuffle | randomization
+poa: order | graph
+rna: fold | folding | nussinov | structure | energy
+sbh: assembly | euler | reads
+cluster: kmeans | k-means | clustering
 
 # `karlin` 只归 `evalue`。两屏都想要这个词（Karlin–Altschul 的 E 值与 λ 是一篇
 # 文章里的两个数），而 `--scene karlin` 一直落在 `evalue` 上——`META` 里它在前。

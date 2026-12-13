@@ -5,958 +5,463 @@
 //! axis one node at a time; the second lets the other lineages meet it; the
 //! third cuts across one rank; the fourth removes every one-child chain, which
 //! is why the picture on a poster has nothing left but forks and leaves.
+//!
+//! The whole picture — the two ends of the depth axis, the leaf pitch, the
+//! labels' two sizes, the rings of a cut, the hairline that counts the climb —
+//! is `assets/scenes/taxonomy/figure.hxs`, and every word is the directory's
+//! copy file. What travels from here is one tick's data: each visible node's
+//! slot on the leaf axis and its depth, each branch's two ends, the nodes that
+//! carry a name, the ranks the last acts read, and the numbers the sentences
+//! spell.
 
-use bevy::mesh::{Mesh, Mesh2d};
-use bevy::prelude::*;
-use bevy::sprite_render::{ColorMaterial, MeshMaterial2d};
-use helixlang::{Anchor, Figure, Item, P};
-use helixplay_core::taxonomy::{EXAMPLES, Trace};
+use helixlang::{Record, Var, Vars, record};
+use helixplay_core::taxonomy::{OnScreen, TaxExample, Trace};
 
-use crate::cli::Options;
-use crate::ink;
+use crate::copy;
 use crate::layout::{Frame, Template};
-use crate::loc::{Lang, Phrase};
-use crate::playback::Playback;
-use crate::scene::{
-    BuildCtx, Category, Demo, Driver, Knob, Meta, Phase, Scene, ViewMarker,
-};
-use crate::textgfx::{Face, Run};
-use crate::theme;
+use crate::loc::Lang;
+use crate::scene::{Category, Meta, Scene, ViewMarker};
+use crate::scene_figure;
+use crate::scene_story::{Model, Pool, Story, plan_is_the_page, runs};
+
+/// This screen's copy and figure directory, `assets/scenes/taxonomy/`.
+const DIR: &str = "taxonomy";
+
+/// One tree on the whole page, with no footer under it.
+const PAGE: Template = Template::Figure;
 
 /// What the gallery and the subtitle call this scene.
-pub static META: Meta = Meta {
-    scene: Scene::Taxonomy,
-    name: Phrase::new("分类树", "Taxonomy tree"),
-    subtitle: Phrase::new("分类树 · 一条线到一棵树", "Taxonomy · one path, one tree"),
-    tagline: Phrase::new(
-        "树先在那里：往上走，再让它长出来",
-        "The tree comes first: climb it, then let it grow",
-    ),
-    template: crate::layout::Template::Figure,
-    category: Category::Phylogeny,
-    aliases: &["taxonomy", "taxon", "lineage", "lca"],
-    handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3, HANDOUT_4],
-};
+pub static META: Meta = Meta::of(DIR, Scene::Taxonomy, Category::Phylogeny, PAGE);
 
-/// Row label: nodes on screen over nodes this example keeps.
-const NODES: Phrase = Phrase::new("节点", "nodes");
-/// Row label: depth of the node being explained.
-const DEPTH: Phrase = Phrase::new("深", "depth");
-/// Row label: lineages fully on screen.
-const PATHS: Phrase = Phrase::new("支路", "paths");
-/// Row label: chains removed so far.
-const PRUNED: Phrase = Phrase::new("收掉", "pruned");
-/// Unit the climbing hairline counts in.
-const LEVELS: Phrase = Phrase::new("格", "levels");
+/// The taxonomy screen.
+pub struct Taxonomy;
 
-/// Type sizes. The spawn and the repaint both read them, because `place` has to
-/// measure the string in the size it was set in.
-const NAME_SIZE: f32 = 12.5;
-const RANK_SIZE: f32 = 10.5;
-const LEAF_SIZE: f32 = 13.0;
-const CAPTION_SIZE: f32 = 11.0;
+/// The open specimen and its run.
+pub type State = Story<Taxonomy>;
 
-const HANDOUT_1: Phrase = Phrase::new(
-    "检索得到两百条同源蛋白后，第一件事是看它们分布在哪些物种上；给出该属的全部基因组，同样是在这棵树上过滤。树已经存在，难点在读取。",
-    "After a search returns two hundred homologues, the first question is which species they come from; asking for every genome in a genus is a filter on the same tree. The tree exists already, and reading it is the hard part.",
-);
-const HANDOUT_2: Phrase = Phrase::new(
-    "界、门、纲、目、科、属、种并非七层等距的层级。一条世系由根到种可走十六步，其中大半是进化支或未定级；同一等级的节点深度可以相差十七层。",
-    "Kingdom, phylum, class, order, family, genus, species is not seven evenly spaced shelves. One line of descent from root to species can take sixteen steps, most of them unranked clades, and nodes of the same rank can sit seventeen levels apart.",
-);
-const HANDOUT_3: Phrase = Phrase::new(
-    "文献中的树都经过剪裁：只保留若干条通向叶节点的路径，再合并只有一个子节点的节点。因此几个物种的树只剩几个分叉，那不是完整分类，而是一次查询的结果。",
-    "Published trees are pruned: a few paths to leaves are kept and nodes with a single child are collapsed. A tree of a few species is therefore a few forks, which is the result of one query, not the whole classification.",
-);
-const HANDOUT_4: Phrase = Phrase::new(
-    "按 → 逐格上行，可数出由叶到根经过的节点数，并确定六种生物的最近共同祖先所在的位置；末步横向切一刀即为一次查询。",
-    "Step up with → to count the nodes from leaf to root and to locate the most recent common ancestor of the six organisms; the cut across the tree at the end is one query.",
-);
+impl Model for Taxonomy {
+    type Trace = Trace;
+    type Example = TaxExample;
+    plan_is_the_page!(Frame);
 
-/// The question, asked before the first step up.
-const OPENING: Phrase = Phrase::new(
-    "一棵有几百万个名字的树，怎么从一个物种走到它的祖先？",
-    "A tree with millions of names: how does one walk from a species to its ancestors?",
-);
+    const SCENE: Scene = Scene::Taxonomy;
+    /// The whole picture is the file, so nothing is drawn here.
+    const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Taxonomy));
+    /// Nodes appear with the climb and chains leave with the pruning, so the
+    /// list of runs is the walk's rather than a fixed pool.
+    const POOL: Pool = Pool::Grows;
 
-/// Taxonomy state.
-pub struct State {
-    index: usize,
-    trace: Trace,
-    layout: TaxLayout,
-    revision: u64,
-}
+    runs!(|example| Trace::build(example), |trace| {
+        trace.timeline_len()
+    });
 
-impl State {
-    /// Builds the first example.
-    pub fn new(_options: &Options) -> Self {
-        let trace = Trace::build(&EXAMPLES[0]);
-        let window = Vec2::new(1600.0, 900.0);
-        let layout =
-            TaxLayout::compute(&Frame::of(window, Template::Figure), leaf_room(&trace));
-        Self {
-            index: 0,
-            trace,
-            layout,
-            revision: 0,
-        }
-    }
-
-    /// Current example.
-    fn example(&self) -> &'static helixplay_core::taxonomy::TaxExample {
-        &EXAMPLES[self.index]
-    }
-
-    /// Rebuilds the trace after the example changed.
-    fn rebuild(&mut self) {
-        self.trace = Trace::build(self.example());
-        self.revision += 1;
-    }
-}
-
-impl Driver for State {
-    fn scene(&self) -> Scene {
-        Scene::Taxonomy
-    }
-
-    fn timeline_len(&self) -> usize {
-        self.trace.timeline_len()
-    }
-
-    fn phase(&self, tick: usize) -> Phase {
-        if tick <= self.trace.climb_len() {
-            Phase::Climb
-        } else if tick <= self.trace.join_end() {
-            Phase::Join
-        } else if tick <= self.trace.cut_end() {
-            Phase::Rank
-        } else {
-            Phase::Prune
-        }
-    }
-
-    fn stats(&self, tick: usize, lang: Lang) -> Vec<String> {
-        let trace = &self.trace;
-        let screen = trace.on_screen_at(tick);
-        let current = trace.focus_at(tick).map(|id| {
-            let node = trace.node(id);
-            format!(
-                "{} · {} {}",
-                node.rank,
-                DEPTH.get(lang),
-                screen.depth[id].unwrap_or(0)
-            )
-        });
-        vec![
-            format!(
-                "{} {}/{}",
-                NODES.get(lang),
-                screen.count(),
-                trace.kept_count()
-            ),
-            current.unwrap_or_else(|| format!("{} —", DEPTH.get(lang))),
-            format!(
-                "{} {}/{}",
-                PATHS.get(lang),
-                trace.paths_at(tick),
-                trace.leaves().len()
-            ),
-            format!(
-                "{} {}/{}",
-                PRUNED.get(lang),
-                trace.pruned_at(tick),
-                trace.chains().len()
-            ),
-        ]
-    }
-
-    fn narration(&self, tick: usize, lang: Lang) -> String {
-        let trace = &self.trace;
+    /// The stage the script is in: the opening question, the climb (and the
+    /// tick that reaches the root), one join, the two rank cuts, one pruning per
+    /// chain, and the closing line. The cut and prune stages name the case the
+    /// data fell in, because the sentence differs with it.
+    fn stage(trace: &Trace, tick: usize) -> Option<&'static str> {
         if tick == 0 {
-            return OPENING.get(lang).to_owned();
-        }
-        if tick > trace.prune_end() {
-            return match lang {
-                Lang::Zh => format!(
-                    "{} 步走到根；收掉 {} 段之后，树上只剩分叉点和叶子",
-                    trace.climb_len(),
-                    trace.chains().len()
-                ),
-                Lang::En => format!(
-                    "{} steps to the root; after {} chains come out, only forks and leaves are left",
-                    trace.climb_len(),
-                    trace.chains().len()
-                ),
-            };
+            return Some("open");
         }
         if tick <= trace.climb_len() {
-            let id = trace.focus_at(tick).expect("a climb tick has a node");
-            let node = trace.node(id);
-            let left = trace.climb_len() - tick;
-            return match lang {
-                Lang::Zh => {
-                    if left == 0 {
-                        format!("第 {} 格：{}（{}）——到根了", tick, node.name, node.rank)
-                    } else {
-                        format!(
-                            "第 {} 格：{}（{}），再往上 {} 格才到根",
-                            tick, node.name, node.rank, left
-                        )
-                    }
-                }
-                Lang::En => {
-                    if left == 0 {
-                        format!(
-                            "step {tick}: {} ({}) — this is the root",
-                            node.name, node.rank
-                        )
-                    } else {
-                        format!(
-                            "step {tick}: {} ({}) — {left} more to the root",
-                            node.name, node.rank
-                        )
-                    }
-                }
-            };
-        }
-        if let Some((rank, nodes)) = trace.cut_at(tick) {
-            let spread = nodes
-                .last()
-                .zip(nodes.first())
-                .map(|(last, first)| last.1 - first.1)
-                .unwrap_or(0);
-            let names = join_names(trace, &nodes, lang);
-            let depths = nodes
-                .iter()
-                .map(|(_, depth)| depth.to_string())
-                .collect::<Vec<_>>()
-                .join(if lang == Lang::Zh { "、" } else { ", " });
-            return match lang {
-                Lang::Zh => match nodes.len() {
-                    0 => format!("这个叶集里没有 {rank}"),
-                    1 => format!("{} 只剩一个：{}，在第 {} 格", rank, names, depths),
-                    _ => format!(
-                        "{} {} 个：{}，分别在第 {} 格——同一个等级，深度差 {} 格",
-                        rank,
-                        nodes.len(),
-                        names,
-                        depths,
-                        spread
-                    ),
-                },
-                Lang::En => match nodes.len() {
-                    0 => format!("no {rank} in this leaf set"),
-                    1 => format!("just one {rank} left: {names}, at depth {depths}"),
-                    _ => format!(
-                        "{} nodes of rank {rank}: {names}, at depths {depths} — same rank, {spread} levels apart",
-                        nodes.len()
-                    ),
-                },
-            };
-        }
-        if tick > trace.cut_end() {
-            let chain = &trace.chains()[trace.pruned_at(tick) - 1];
-            let first = trace.node(chain[0]).name;
-            let last = trace
-                .node(*chain.last().expect("a chain is not empty"))
-                .name;
-            return match lang {
-                Lang::Zh => {
-                    if chain.len() == 1 {
-                        format!("收掉 {}：它只有一个孩子，画不成分叉", first)
-                    } else {
-                        format!(
-                            "收掉 {} 到 {} 这 {} 级：每级只有一个孩子，画在纸上是一条线",
-                            first,
-                            last,
-                            chain.len()
-                        )
-                    }
-                }
-                Lang::En => {
-                    if chain.len() == 1 {
-                        format!("drop {first}: one child, so it cannot be a fork")
-                    } else {
-                        format!(
-                            "drop {} levels from {first} to {last}: one child each, so the drawing shows one line",
-                            chain.len()
-                        )
-                    }
-                }
-            };
+            return Some(if tick == trace.climb_len() {
+                "climb.root"
+            } else {
+                "climb"
+            });
         }
         if tick <= trace.join_end() {
-            let join = &trace.joins()[tick - trace.climb_len() - 1];
-            let leaf = trace.node(join.leaf).name;
-            let merge = trace.node(join.merge).name;
-            let depth = trace.on_screen_at(tick).depth[join.merge].unwrap_or(0);
-            return match lang {
-                Lang::Zh => format!(
-                    "{} 在 {} 汇入：那是它和 {} 的共同祖先（第 {} 格）",
-                    leaf,
-                    merge,
-                    trace.node(trace.focus()).name,
-                    depth
-                ),
-                Lang::En => format!(
-                    "{leaf} meets the tree at {merge} — the common ancestor with {} (depth {depth})",
-                    trace.node(trace.focus()).name
-                ),
+            return Some("join");
+        }
+        if let Some((_, nodes)) = trace.cut_at(tick) {
+            return Some(match nodes.len() {
+                0 => "rank.none",
+                1 => "rank.single",
+                _ => "rank.many",
+            });
+        }
+        if tick <= trace.prune_end() {
+            let chain = trace
+                .pruned_at(tick)
+                .checked_sub(1)
+                .and_then(|index| trace.chains().get(index));
+            return Some(if chain.is_some_and(|chain| chain.len() == 1) {
+                "prune.one"
+            } else {
+                "prune.many"
+            });
+        }
+        Some("close")
+    }
+
+    /// The bag the figure and the panel share: the nodes on screen, the
+    /// branches between them, the cut set, and the numbers each sentence says.
+    fn facts(story: &Story<Self>, tick: usize, lang: Lang, vars: &mut Vars) {
+        let trace = &story.trace;
+        let last = trace.timeline_len().saturating_sub(1);
+        let tick = tick.min(last);
+        let screen = trace.on_screen_at(tick);
+        let count = trace.node_count();
+
+        // The vertical axis is the leaf order: a leaf keeps its slot, and a fork
+        // sits at the mean of the slots below it — the picture's y, in slot
+        // units. The sample is stored parents-first, so one reverse pass is
+        // enough.
+        let mut slot = vec![0.0f64; count];
+        for (index, leaf) in trace.leaves().iter().enumerate() {
+            slot[*leaf] = index as f64;
+        }
+        let mut kids: Vec<Vec<usize>> = vec![Vec::new(); count];
+        for (id, parent) in screen.parent.iter().enumerate() {
+            if screen.visible[id]
+                && let Some(parent) = parent
+            {
+                kids[*parent].push(id);
+            }
+        }
+        let mut mean = vec![0.0f64; count];
+        for id in (0..count).rev() {
+            if !screen.visible[id] {
+                continue;
+            }
+            mean[id] = if kids[id].is_empty() {
+                slot[id]
+            } else {
+                kids[id].iter().map(|child| mean[*child]).sum::<f64>()
+                    / kids[id].len() as f64
             };
         }
-        String::new()
-    }
 
-    fn example_name(&self, lang: Lang) -> String {
-        match lang {
-            Lang::Zh => self.example().zh.to_owned(),
-            Lang::En => self.example().en.to_owned(),
+        let depth = |id: usize| screen.depth[id].unwrap_or(0);
+        let focus = trace.focus_at(tick);
+        let cut = trace.cut_at(tick);
+        let cut_nodes: &[(usize, usize)] =
+            cut.as_ref().map_or(&[], |(_, nodes)| nodes.as_slice());
+        let ringed = |id: usize| cut_nodes.iter().any(|(node, _)| *node == id);
+        let climb_len = trace.climb_len();
+        let chains = trace.chains();
+        let focus_depth = focus.map_or(0, depth);
+        let focus_node = focus.map(|id| trace.node(id));
+
+        // The numbers the panel, the captions and the sentences spell.
+        scene_figure::num(vars, "columns", screen.max_depth().max(1) as f64);
+        scene_figure::num(vars, "step", tick as f64);
+        scene_figure::num(vars, "steps", climb_len as f64);
+        scene_figure::num(vars, "left", climb_len.saturating_sub(tick) as f64);
+        scene_figure::num(vars, "count", screen.count() as f64);
+        scene_figure::num(vars, "kept", trace.kept_count() as f64);
+        scene_figure::num(vars, "paths", trace.paths_at(tick) as f64);
+        scene_figure::num(vars, "total", trace.leaves().len() as f64);
+        scene_figure::num(vars, "pruned", trace.pruned_at(tick) as f64);
+        scene_figure::num(vars, "chains", chains.len() as f64);
+        scene_figure::num(vars, "depth", focus_depth as f64);
+        scene_figure::text(vars, "rank", focus_node.map_or("", |node| node.rank));
+
+        // Every node on screen: its slot, its depth, and what the drawing is to
+        // make of it — the node being explained, a leaf, a node the cut rings.
+        let nodes: Vec<Record> = (0..count)
+            .filter(|id| screen.visible[*id])
+            .map(|id| {
+                record([
+                    ("mean", Var::Num(mean[id])),
+                    ("depth", Var::Num(depth(id) as f64)),
+                    ("focus", scene_figure::flag(focus == Some(id))),
+                    ("leaf", scene_figure::flag(kids[id].is_empty())),
+                    ("ring", scene_figure::flag(ringed(id))),
+                ])
+            })
+            .collect();
+        vars.insert("nodes".to_owned(), Var::Records(nodes));
+
+        // A branch, drawn as the old screen drew it: the vertical on the
+        // parent's column, the horizontal on the child's row. The edge a
+        // collapsed chain left behind is warm for the tick it came out.
+        let warm = collapsed_edge(trace, tick, &screen);
+        let edges: Vec<Record> = (0..count)
+            .filter(|id| screen.visible[*id])
+            .filter_map(|id| {
+                let parent = screen.parent[id]?;
+                Some(record([
+                    ("mean", Var::Num(mean[id])),
+                    ("depth", Var::Num(depth(id) as f64)),
+                    ("parent_mean", Var::Num(mean[parent])),
+                    ("parent_depth", Var::Num(depth(parent) as f64)),
+                    ("warm", scene_figure::flag(warm == Some(parent))),
+                ]))
+            })
+            .collect();
+        vars.insert("edges".to_owned(), Var::Records(edges));
+
+        // The names: a fork, the root, and the node the climb stands on. A leaf
+        // carries its own label, so naming it here would print it twice.
+        let labels: Vec<Record> = (0..count)
+            .filter(|id| screen.visible[*id])
+            .filter(|id| {
+                kids[*id].len() >= 2
+                    || *id == 0
+                    || (focus == Some(*id) && !kids[*id].is_empty())
+            })
+            .map(|id| {
+                let node = trace.node(id);
+                record([
+                    ("mean", Var::Num(mean[id])),
+                    ("depth", Var::Num(depth(id) as f64)),
+                    ("name", Var::Text(node.name.to_owned())),
+                    ("rank", Var::Text(node.rank.to_owned())),
+                    ("focus", scene_figure::flag(focus == Some(id))),
+                ])
+            })
+            .collect();
+        vars.insert("labels".to_owned(), Var::Records(labels));
+
+        let leaves: Vec<Record> = trace
+            .leaves()
+            .iter()
+            .filter(|leaf| screen.visible[**leaf])
+            .map(|leaf| {
+                record([
+                    ("mean", Var::Num(slot[*leaf])),
+                    ("name", Var::Text(trace.node(*leaf).name.to_owned())),
+                    ("focus", scene_figure::flag(focus == Some(*leaf))),
+                    ("ring", scene_figure::flag(ringed(*leaf))),
+                ])
+            })
+            .collect();
+        vars.insert("leaves".to_owned(), Var::Records(leaves));
+
+        // While the climb runs, a hairline under the focus counts the steps
+        // taken, and the caption above it prints the frontier's depth.
+        let climbing = tick >= 1 && tick <= climb_len && focus.is_some();
+        let climb_leaf = trace.climb().last().copied();
+        scene_figure::num(vars, "hair_on", u8::from(climbing) as f64);
+        scene_figure::num(vars, "hair_from", focus.map_or(0.0, |id| depth(id) as f64));
+        scene_figure::num(
+            vars,
+            "hair_to",
+            climb_leaf.map_or(0.0, |leaf| depth(leaf) as f64),
+        );
+        scene_figure::num(vars, "hair_mean", focus.map_or(0.0, |id| mean[id]));
+
+        // The cut: one bracket under the tree spanning the shallowest and the
+        // deepest node of that rank, a tick under every ringed node, and the
+        // line naming the rank and the depth it spans.
+        let band_on = !cut_nodes.is_empty();
+        let first = cut_nodes.first().map(|(id, d)| (depth(*id), *d));
+        let last_cut = cut_nodes.last().map(|(id, d)| (depth(*id), *d));
+        scene_figure::num(vars, "band_on", u8::from(band_on) as f64);
+        scene_figure::num(vars, "band_from", first.map_or(0, |pair| pair.0) as f64);
+        scene_figure::num(vars, "band_to", last_cut.map_or(0, |pair| pair.0) as f64);
+        scene_figure::num(vars, "cut_n", cut_nodes.len() as f64);
+        scene_figure::num(
+            vars,
+            "spread",
+            last_cut
+                .zip(first)
+                .map_or(0, |(last, first)| last.1 - first.1) as f64,
+        );
+        scene_figure::text(vars, "cut_rank", cut.as_ref().map_or("", |(rank, _)| *rank));
+
+        // The lines whose subject changes with the tick: the node the climb
+        // stands on, the join that just happened, the chain that just came out.
+        let (mut name, mut rank) = ("", "");
+        if let Some(node) = focus_node {
+            name = node.name;
+            rank = node.rank;
         }
-    }
+        scene_figure::text(vars, "name", name);
+        scene_figure::text(vars, "rank", rank);
+        scene_figure::text(vars, "focus", trace.node(trace.focus()).name);
 
-    fn revision(&self) -> u64 {
-        self.revision
-    }
-
-    fn example_count(&self) -> usize {
-        EXAMPLES.len()
-    }
-
-    fn example_index(&self) -> usize {
-        self.index
-    }
-
-    fn next_example(&mut self) {
-        self.index = (self.index + 1) % EXAMPLES.len();
-        self.rebuild();
-    }
-
-    fn knobs(&self, _lang: Lang) -> Vec<Knob> {
-        Vec::new()
-    }
-
-    fn select_example(&mut self, id: &str) -> bool {
-        let Some(index) = EXAMPLES.iter().position(|entry| entry.id == id) else {
-            return false;
-        };
-        self.index = index;
-        self.rebuild();
-        true
-    }
-
-    fn build(&mut self, ctx: &mut BuildCtx) {
-        self.layout = TaxLayout::compute(
-            &Frame::of(ctx.window, Template::Figure),
-            leaf_room(&self.trace),
-        );
-        render(ctx, &self.trace);
-    }
-
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-}
-
-/// Names of the nodes in `nodes`, joined for the caption.
-fn join_names(trace: &Trace, nodes: &[(usize, usize)], lang: Lang) -> String {
-    let separator = if lang == Lang::Zh { "、" } else { ", " };
-    nodes
-        .iter()
-        .map(|(id, _)| trace.node(*id).name)
-        .collect::<Vec<_>>()
-        .join(separator)
-}
-
-// ---------------------------------------------------------------------------
-// Geometry
-// ---------------------------------------------------------------------------
-
-/// Layer of the tree mesh: under the labels (z = 1), over the background.
-const TREE_Z: f32 = 0.9;
-
-/// Width the longest leaf name needs to the right of its own node.
-///
-/// Measured, not guessed: a species name is the one string on this screen that
-/// can be longer than its column, and the gap a ringed leaf gets is the floor.
-fn leaf_room(trace: &Trace) -> f32 {
-    let widest = trace
-        .leaves()
-        .iter()
-        .map(|id| crate::textgfx::width(trace.node(*id).name, Face::Ui, LEAF_SIZE))
-        .fold(0.0, f32::max);
-    widest + 34.0
-}
-
-/// Baseline of a line given by the middle of its box.
-fn line(at: Vec2, size: f32) -> Vec2 {
-    Vec2::new(
-        at.x,
-        crate::textgfx::baseline_of_middle(at.y, Face::Ui, size),
-    )
-}
-
-/// Room on the left for the root, on the right for the leaf names.
-#[derive(Clone, Copy, Debug)]
-pub struct TaxLayout {
-    /// x of the root.
-    pub left: f32,
-    /// x of the deepest node.
-    pub right: f32,
-    /// y of the first leaf.
-    pub top: f32,
-    /// y of the last leaf.
-    pub bottom: f32,
-}
-
-impl Default for TaxLayout {
-    fn default() -> Self {
-        Self::compute(
-            &Frame::of(Vec2::new(1600.0, 900.0), Template::Figure),
-            150.0,
-        )
-    }
-}
-
-impl TaxLayout {
-    /// Fits the tree on the canvas.
-    ///
-    /// Nothing is written under the picture on this screen — the closing line is
-    /// the narration — so the tree takes the canvas rather than the stage, and
-    /// `room` is what the longest leaf name needs to the right of its own node.
-    /// The top stops short of the title block by the height of the two labels
-    /// that hang above a fork; the bottom by the bracket the last act draws.
-    pub fn compute(frame: &Frame, room: f32) -> Self {
-        let canvas = frame.main;
-        Self {
-            left: frame.left(),
-            right: (canvas.max.x - room).max(frame.left() + 240.0),
-            top: canvas.max.y - 56.0,
-            bottom: canvas.min.y + 52.0,
+        let mut leaf = "";
+        let mut merge = "";
+        if tick > climb_len && tick <= trace.join_end() {
+            let join = &trace.joins()[tick - climb_len - 1];
+            leaf = trace.node(join.leaf).name;
+            merge = trace.node(join.merge).name;
         }
-    }
+        scene_figure::text(vars, "leaf", leaf);
+        scene_figure::text(vars, "merge", merge);
 
-    /// x of a node `depth` levels from the root, when `columns` levels are the
-    /// most any node sits from it. Hiding chains shrinks `columns`, which is
-    /// why the tree spreads out as the third act runs.
-    pub fn x(&self, depth: usize, columns: usize) -> f32 {
-        if columns == 0 {
-            return self.left;
-        }
-        let t = depth as f32 / columns as f32;
-        self.left + t * (self.right - self.left)
-    }
-
-    /// y of the leaf in `slot` of `count`.
-    pub fn leaf_y(&self, slot: usize, count: usize) -> f32 {
-        if count <= 1 {
-            return (self.top + self.bottom) * 0.5;
-        }
-        let t = slot as f32 / (count - 1) as f32;
-        self.top + t * (self.bottom - self.top)
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Drawing
-// ---------------------------------------------------------------------------
-
-/// A fork's name, a fork's rank, a leaf name, or one of the two captions under
-/// a measuring line.
-#[derive(Component)]
-pub enum Part {
-    /// Name above a fork.
-    Name { node: usize },
-    /// Rank under the name, which is the label the whole scene is about.
-    RankLabel { node: usize },
-    /// Leaf name at the end of its branch.
-    Leaf { node: usize },
-    /// `0` counts the steps left in the climb, `1` names the rank cut.
-    Caption { slot: usize },
-}
-
-/// The one mesh the whole tree is drawn into.
-///
-/// The tick it was last drawn for is the dirty flag: the picture only changes
-/// when the clock does, and rebuilding a ~60-quad mesh every frame for a still
-/// image would be work with nothing to show for it.
-#[derive(Component)]
-pub struct Drawn {
-    tick: usize,
-}
-
-/// Spawns the text; positions and visibility are settled every frame by `sync`.
-///
-/// Every node gets a name and a rank, because the one being explained is not
-/// always a fork: the climb frontier is a plain node of the chain.
-fn render(ctx: &mut BuildCtx, trace: &Trace) {
-    // The tree itself: one empty mesh that `sync` fills on the first frame.
-    // Everything drawn here sits below the labels, which live at z = 1.
-    let geometry = ctx.meshes.add(ink::mesh(&Figure::default()));
-    let material = ctx.materials.add(ColorMaterial::from_color(Color::WHITE));
-    ctx.commands.spawn((
-        Mesh2d(geometry),
-        MeshMaterial2d(material),
-        Transform::from_xyz(0.0, 0.0, TREE_Z),
-        Drawn { tick: usize::MAX },
-        ViewMarker::Taxonomy,
-    ));
-
-    for id in 0..trace.node_count() {
-        Run::new("", Face::Ui, NAME_SIZE, theme::TEXT_SECONDARY).draw(
-            ctx,
-            Vec2::ZERO,
-            Anchor::Center,
-            (Part::Name { node: id }, ViewMarker::Taxonomy),
-        );
-        Run::new("", Face::Ui, RANK_SIZE, theme::TEXT_DIM).draw(
-            ctx,
-            Vec2::ZERO,
-            Anchor::Center,
-            (Part::RankLabel { node: id }, ViewMarker::Taxonomy),
-        );
-    }
-    for leaf in trace.leaves() {
-        Run::new("", Face::Ui, LEAF_SIZE, theme::TEXT_SECONDARY).draw(
-            ctx,
-            Vec2::ZERO,
-            Anchor::West,
-            (Part::Leaf { node: *leaf }, ViewMarker::Taxonomy),
-        );
-    }
-    for slot in 0..2 {
-        Run::new("", Face::Ui, CAPTION_SIZE, theme::TEXT_DIM).draw(
-            ctx,
-            Vec2::ZERO,
-            Anchor::Center,
-            (Part::Caption { slot }, ViewMarker::Taxonomy),
-        );
-    }
-}
-
-/// Repaints the tree for the current tick.
-pub fn sync(
-    demo: Res<Demo>,
-    playback: Res<Playback>,
-    loc: Res<crate::loc::Loc>,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut drawn: Query<(&mut Mesh2d, &mut Drawn)>,
-    mut parts: Query<(
-        &Part,
-        &mut Text2d,
-        &mut TextColor,
-        &mut Transform,
-        &mut Visibility,
-    )>,
-) {
-    let Some(state) = demo.driver::<State>() else {
-        return;
-    };
-    let trace = &state.trace;
-    let layout = state.layout;
-    let tick = playback.tick();
-    let screen = trace.on_screen_at(tick);
-    let count = trace.node_count();
-    let columns = screen.max_depth().max(1);
-
-    // Children as the drawing sees them: the nearest ancestor still on screen,
-    // so a collapsed chain leaves one long edge instead of a gap.
-    let mut kids: Vec<Vec<usize>> = vec![Vec::new(); count];
-    for (id, parent) in screen.parent.iter().enumerate() {
-        if screen.visible[id]
-            && let Some(parent) = parent
+        let (mut first_node, mut last_node, mut length) = ("", "", 0);
+        if tick > trace.cut_end()
+            && tick <= trace.prune_end()
+            && let Some(chain) = trace
+                .pruned_at(tick)
+                .checked_sub(1)
+                .and_then(|index| chains.get(index))
         {
-            kids[*parent].push(id);
+            first_node = trace.node(chain[0]).name;
+            last_node = trace
+                .node(*chain.last().expect("a chain is not empty"))
+                .name;
+            length = chain.len();
         }
-    }
+        scene_figure::text(vars, "first", first_node);
+        scene_figure::text(vars, "last", last_node);
+        scene_figure::num(vars, "length", length as f64);
 
-    // Leaves sit in their slots; a fork sits midway between its children. The
-    // sample is stored parents-first, so one reverse pass is enough.
-    let mut y = vec![0.0f32; count];
-    for (slot, leaf) in trace.leaves().iter().enumerate() {
-        y[*leaf] = layout.leaf_y(slot, trace.leaves().len());
+        // The rank's nodes printed as one line: the file owns the separator.
+        let names = copy::chain(
+            DIR,
+            "cut.names",
+            lang,
+            cut_nodes.len(),
+            |index, vars| {
+                scene_figure::text(vars, "item", trace.node(cut_nodes[index].0).name);
+            },
+            vars,
+        );
+        let depths = copy::chain(
+            DIR,
+            "cut.depths",
+            lang,
+            cut_nodes.len(),
+            |index, vars| {
+                scene_figure::num(vars, "item", cut_nodes[index].1 as f64);
+            },
+            vars,
+        );
+        scene_figure::text(vars, "names", &names);
+        scene_figure::text(vars, "depths", &depths);
     }
-    for id in (0..count).rev() {
-        if !screen.visible[id] || kids[id].is_empty() {
-            continue;
+}
+
+/// The parent whose edge a collapsed chain left behind on this tick.
+///
+/// The chain itself is hidden, so the warm edge starts at the nearest ancestor
+/// that is still on screen. The closing tick has nothing new to report, so the
+/// warmth goes out with the last chain.
+fn collapsed_edge(trace: &Trace, tick: usize, screen: &OnScreen) -> Option<usize> {
+    if tick <= trace.cut_end() || tick > trace.prune_end() {
+        return None;
+    }
+    let chain = trace
+        .pruned_at(tick)
+        .checked_sub(1)
+        .and_then(|index| trace.chains().get(index))?;
+    let mut current = trace.node(chain[0]).parent;
+    while let Some(candidate) = current {
+        if screen.visible[candidate] {
+            return Some(candidate);
         }
-        let sum: f32 = kids[id].iter().map(|child| y[*child]).sum();
-        y[id] = sum / kids[id].len() as f32;
+        current = trace.node(candidate).parent;
     }
-
-    let x_of = |id: usize| layout.x(screen.depth[id].unwrap_or(0), columns);
-    let focus = trace.focus_at(tick);
-    // The lineage being climbed ends at this leaf; the hairline runs from the
-    // frontier down to it and counts the steps already taken.
-    let climb_leaf = *trace.climb().last().expect("the climb ends at a leaf");
-    // The chain that came out on this tick: its surviving edge is drawn warm so
-    // the reader sees what replaced it. The chain itself is hidden, so the edge
-    // starts at the nearest ancestor that is still there. The closing tick has
-    // nothing new to report, so the warmth goes out with the last chain.
-    let collapsed_edge = (tick > trace.cut_end() && tick <= trace.prune_end())
-        .then(|| trace.pruned_at(tick).checked_sub(1))
-        .flatten()
-        .and_then(|index| trace.chains().get(index))
-        .and_then(|chain| {
-            let mut current = trace.node(chain[0]).parent;
-            while let Some(candidate) = current {
-                if screen.visible[candidate] {
-                    return Some(candidate);
-                }
-                current = trace.node(candidate).parent;
-            }
-            None
-        });
-
-    let cut = trace.cut_at(tick);
-    let cut_nodes = cut
-        .as_ref()
-        .map(|(_, nodes)| nodes.as_slice())
-        .unwrap_or(&[]);
-    let ringed = |id: usize| cut_nodes.iter().any(|(node, _)| *node == id);
-
-    // Names sit on forks and on the node being explained; a leaf carries its
-    // own label, so naming it here would print it twice. Everything else is a
-    // step of a chain the last act takes away, and stays a bare dot until then.
-    let labelled = |node: usize| {
-        kids[node].len() >= 2
-            || node == 0
-            || (Some(node) == focus && !kids[node].is_empty())
-    };
-
-    for (part, mut text, mut color, mut transform, mut visibility) in &mut parts {
-        match *part {
-            Part::Name { node } => {
-                let shown = screen.visible[node] && labelled(node);
-                *visibility = if shown {
-                    Visibility::Visible
-                } else {
-                    Visibility::Hidden
-                };
-                if !shown {
-                    continue;
-                }
-                let name = trace.node(node).name;
-                if text.0 != name {
-                    text.0 = name.to_owned();
-                }
-                color.0 = if Some(node) == focus {
-                    theme::WARM
-                } else {
-                    theme::TEXT_SECONDARY
-                };
-                let at = Vec2::new(x_of(node), y[node] + 26.0);
-                crate::textgfx::place(
-                    &mut transform,
-                    name,
-                    Face::Ui,
-                    line(at, NAME_SIZE),
-                    Anchor::Center,
-                    NAME_SIZE,
-                );
-            }
-            Part::RankLabel { node } => {
-                let shown = screen.visible[node] && labelled(node);
-                *visibility = if shown {
-                    Visibility::Visible
-                } else {
-                    Visibility::Hidden
-                };
-                if !shown {
-                    continue;
-                }
-                let rank = trace.node(node).rank;
-                if text.0 != rank {
-                    text.0 = rank.to_owned();
-                }
-                color.0 = theme::TEXT_DIM;
-                let at = Vec2::new(x_of(node), y[node] + 13.0);
-                crate::textgfx::place(
-                    &mut transform,
-                    rank,
-                    Face::Ui,
-                    line(at, RANK_SIZE),
-                    Anchor::Center,
-                    RANK_SIZE,
-                );
-            }
-            Part::Leaf { node } => {
-                *visibility = if screen.visible[node] {
-                    Visibility::Visible
-                } else {
-                    Visibility::Hidden
-                };
-                let name = trace.node(node).name;
-                if text.0 != name {
-                    text.0 = name.to_owned();
-                }
-                color.0 = if Some(node) == focus {
-                    theme::WARM
-                } else {
-                    theme::TEXT_SECONDARY
-                };
-                // A ringed leaf keeps its name clear of the ring; the name is
-                // left-anchored, so the offset is where the text starts.
-                let gap = if ringed(node) { 26.0 } else { 14.0 };
-                let at = Vec2::new(x_of(node) + gap, y[node]);
-                crate::textgfx::place(
-                    &mut transform,
-                    name,
-                    Face::Ui,
-                    line(at, LEAF_SIZE),
-                    Anchor::West,
-                    LEAF_SIZE,
-                );
-            }
-            Part::Caption { slot } => {
-                let shown = if slot == 0 {
-                    (1..=trace.climb_len()).contains(&tick)
-                } else {
-                    cut.is_some()
-                };
-                *visibility = if shown {
-                    Visibility::Visible
-                } else {
-                    Visibility::Hidden
-                };
-                if !shown {
-                    continue;
-                }
-                if slot == 0 {
-                    let Some(node) = focus else { continue };
-                    let depth = screen.depth[node].unwrap_or(0);
-                    let wanted = format!(
-                        "{depth} / {} {}",
-                        trace.climb_len(),
-                        LEVELS.get(loc.lang)
-                    );
-                    if text.0 != wanted {
-                        text.0 = wanted.clone();
-                    }
-                    color.0 = theme::TEXT_DIM;
-                    let at =
-                        Vec2::new((x_of(node) + x_of(climb_leaf)) * 0.5, y[node] - 40.0);
-                    crate::textgfx::place(
-                        &mut transform,
-                        &wanted,
-                        Face::Ui,
-                        line(at, CAPTION_SIZE),
-                        Anchor::Center,
-                        CAPTION_SIZE,
-                    );
-                } else {
-                    let Some((rank, nodes)) = &cut else { continue };
-                    if nodes.is_empty() {
-                        *visibility = Visibility::Hidden;
-                        continue;
-                    }
-                    let first = nodes[0].0;
-                    let last = nodes[nodes.len() - 1].0;
-                    let low = nodes[0].1;
-                    let high = nodes[nodes.len() - 1].1;
-                    let wanted = match loc.lang {
-                        Lang::Zh => {
-                            format!(
-                                "{} {} 个 · 第 {}–{} 格",
-                                rank,
-                                nodes.len(),
-                                low,
-                                high
-                            )
-                        }
-                        Lang::En => {
-                            format!("{rank} ×{} · depth {low}–{high}", nodes.len())
-                        }
-                    };
-                    if text.0 != wanted {
-                        text.0 = wanted.clone();
-                    }
-                    color.0 = theme::WARM;
-                    let at = Vec2::new(
-                        (x_of(first) + x_of(last)) * 0.5,
-                        layout.bottom - 34.0,
-                    );
-                    crate::textgfx::place(
-                        &mut transform,
-                        &wanted,
-                        Face::Ui,
-                        line(at, CAPTION_SIZE),
-                        Anchor::Center,
-                        CAPTION_SIZE,
-                    );
-                }
-            }
-        }
-    }
-
-    // Edges: a vertical bar at the parent spanning its children, then one
-    // horizontal line per child. Every piece of the tree goes into one figure,
-    // so the whole drawing is a single mesh and a single draw call.
-    let mut figure = Figure::default();
-    for (parent, children) in kids.iter().enumerate() {
-        if children.is_empty() {
-            continue;
-        }
-        let x = x_of(parent);
-        let warm = collapsed_edge == Some(parent);
-        let style = if warm {
-            ink::stroke(theme::WARM, 1.8)
-        } else {
-            ink::stroke(theme::TEXT_DIM, 1.4)
-        };
-        let low = children
-            .iter()
-            .map(|child| y[*child])
-            .fold(f32::INFINITY, f32::min);
-        let high = children
-            .iter()
-            .map(|child| y[*child])
-            .fold(f32::NEG_INFINITY, f32::max);
-        if children.len() > 1 {
-            figure.items.push(Item::Line {
-                pts: vec![P::new(x, low), P::new(x, high)],
-                closed: false,
-                style,
-            });
-        }
-        for child in children {
-            figure.items.push(Item::Line {
-                pts: vec![P::new(x, y[*child]), P::new(x_of(*child), y[*child])],
-                closed: false,
-                style,
-            });
-        }
-    }
-
-    // Dots: a fork or a leaf, with the node being explained larger.
-    for id in 0..count {
-        if !screen.visible[id] {
-            continue;
-        }
-        let colour = if Some(id) == focus {
-            theme::ACCENT
-        } else if kids[id].is_empty() {
-            theme::TEXT_SECONDARY
-        } else {
-            theme::TEXT_DIM
-        };
-        let radius = if Some(id) == focus { 5.0 } else { 3.0 };
-        figure.items.push(Item::Circle {
-            center: P::new(x_of(id), y[id]),
-            r: radius,
-            style: ink::fill(colour),
-        });
-    }
-
-    // The cut: ring every node of that rank and bracket the depths they span,
-    // because the point is that one rank is not one row.
-    if let Some((_, nodes)) = &cut
-        && let (Some((first, _)), Some((last, _))) = (nodes.first(), nodes.last())
-    {
-        for (id, _) in nodes {
-            figure.items.push(Item::Circle {
-                center: P::new(x_of(*id), y[*id]),
-                r: 9.0,
-                style: ink::stroke(theme::WARM, 1.2),
-            });
-        }
-        let y_cut = layout.bottom - 16.0;
-        figure.items.push(Item::Line {
-            pts: vec![P::new(x_of(*first), y_cut), P::new(x_of(*last), y_cut)],
-            closed: false,
-            style: ink::stroke(theme::WARM, 1.2),
-        });
-        for (id, _) in nodes {
-            figure.items.push(Item::Line {
-                pts: vec![
-                    P::new(x_of(*id), y_cut - 5.0),
-                    P::new(x_of(*id), y_cut + 5.0),
-                ],
-                closed: false,
-                style: ink::stroke(theme::WARM, 1.2),
-            });
-        }
-    }
-
-    // While climbing, a hairline under the lineage counts the steps taken.
-    if tick >= 1
-        && tick <= trace.climb_len()
-        && let Some(focus) = focus
-    {
-        let y_line = y[focus] - 26.0;
-        figure.items.push(Item::Line {
-            pts: vec![
-                P::new(x_of(focus), y_line),
-                P::new(x_of(climb_leaf), y_line),
-            ],
-            closed: false,
-            style: ink::stroke(theme::TEXT_DIM, 1.0),
-        });
-    }
-
-    // One mesh for the whole tree, rebuilt only when the picture moves.
-    if let Some((mut mesh, mut marker)) = drawn.iter_mut().next()
-        && marker.tick != tick
-    {
-        ink::repaint(&mut meshes, &mut mesh.0, &figure);
-        marker.tick = tick;
-    }
+    None
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn demo(scene: &str) -> Demo {
-        Demo::new(&Options {
-            scene: Some(scene.to_owned()),
-            ..Default::default()
-        })
+    use crate::figure_check::{audit, labels_of, rows_of, vars_at};
+    use crate::scene::Driver;
+    use crate::scene_phase::Phase;
+
+    fn number(vars: &Vars, name: &str) -> f64 {
+        match vars.get(name) {
+            Some(Var::Num(value)) => *value,
+            other => panic!("`{name}` is {other:?}, not a number"),
+        }
     }
 
+    /// The shell's claims: every tick in a stage, every sentence in the files,
+    /// every mark on the page, the pool as declared.
     #[test]
-    fn the_caption_asks_then_climbs_then_says_what_is_left() {
-        let demo = demo("taxonomy");
-        assert!(demo.narration(0, Lang::Zh).contains('？'));
-        assert!(demo.narration(1, Lang::Zh).contains("Homo"));
-        let last = demo.narration(demo.timeline_len() - 1, Lang::Zh);
-        assert!(last.contains("分叉"), "{last}");
+    fn the_shell_checks_the_figure_and_its_words() {
+        audit::<Taxonomy>();
     }
 
+    /// The first tick is the one leaf, one step from the root per tick after
+    /// it; the last leaves only forks and leaves.
     #[test]
-    fn the_panel_counts_nodes_and_paths() {
-        let demo = demo("taxonomy");
-        let first = demo.stats(0, Lang::En);
-        assert!(first[0].starts_with("nodes 1/"), "{}", first[0]);
-        assert!(first[1].starts_with("species"), "{}", first[1]);
-        assert!(first[2].ends_with("/6"), "{}", first[2]);
-        let last = demo.stats(demo.timeline_len() - 1, Lang::Zh);
-        assert!(last[3].starts_with("收掉 9/9"), "{}", last[3]);
+    fn the_climb_reveals_one_node_and_the_prune_leaves_forks() {
+        let story = Story::<Taxonomy>::at(0);
+        let trace = &story.trace;
+
+        let first = vars_at(&story, 0);
+        assert_eq!(rows_of(&first, "nodes").len(), 1);
+        assert_eq!(number(&first, "depth"), trace.climb_len() as f64);
+        assert_eq!(number(&first, "columns"), trace.climb_len() as f64);
+
+        let last = story.timeline_len() - 1;
+        let end = vars_at(&story, last);
+        assert_eq!(rows_of(&end, "nodes").len(), 12);
+        assert_eq!(rows_of(&end, "edges").len(), 11);
+        assert_eq!(number(&end, "pruned"), trace.chains().len() as f64);
+        // Twenty-one steps up, then nine chains come out: the axis is six deep
+        // once only the forks are left.
+        assert_eq!(number(&end, "columns"), 6.0);
     }
 
+    /// Each act has its own stage, and the stage's phase is the old screen's.
     #[test]
-    fn the_root_is_on_the_left_and_the_deepest_leaf_on_the_right() {
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), Template::Figure);
-        let layout = TaxLayout::compute(&frame, 150.0);
-        assert!((layout.x(0, 16) - layout.left).abs() < 1e-3);
-        assert!((layout.x(16, 16) - layout.right).abs() < 1e-3);
-        assert!(layout.x(3, 16) < layout.x(9, 16));
-        assert!(layout.top > layout.bottom);
-        // The leaf names end where the canvas does, and the top label stays
-        // under the heading.
-        assert!(layout.right + 150.0 <= frame.main.max.x + 1e-3);
-        assert!(layout.top + 26.0 < frame.head, "{}", layout.top);
-        assert!(layout.bottom - 34.0 > frame.main.min.y);
+    fn each_act_has_its_own_stage() {
+        let story = Story::<Taxonomy>::at(0);
+        let trace = &story.trace;
+
+        assert_eq!(Taxonomy::stage(trace, 0), Some("open"));
+        assert_eq!(Taxonomy::stage(trace, 1), Some("climb"));
+        assert_eq!(
+            Taxonomy::stage(trace, trace.climb_len()),
+            Some("climb.root")
+        );
+        assert_eq!(Taxonomy::stage(trace, trace.climb_len() + 1), Some("join"));
+        assert_eq!(
+            Taxonomy::stage(trace, trace.join_end() + 1),
+            Some("rank.many")
+        );
+        assert_eq!(Taxonomy::stage(trace, trace.prune_end() + 1), Some("close"));
+
+        for tick in 0..=trace.climb_len() {
+            assert_eq!(story.phase(tick), Phase::Climb, "tick {tick}");
+        }
+        for tick in trace.climb_len() + 1..=trace.join_end() {
+            assert_eq!(story.phase(tick), Phase::Join, "tick {tick}");
+        }
+        for tick in trace.join_end() + 1..=trace.cut_end() {
+            assert_eq!(story.phase(tick), Phase::Rank, "tick {tick}");
+        }
+        for tick in trace.cut_end() + 1..story.timeline_len() {
+            assert_eq!(story.phase(tick), Phase::Prune, "tick {tick}");
+        }
     }
 
+    /// Four rows on every tick: nodes, depth, paths, pruned.
     #[test]
-    fn a_smaller_example_keeps_its_own_clock() {
-        let six = demo("taxonomy").timeline_len();
-        let three = Demo::new(&Options {
-            example: Some("tax-genus".to_owned()),
-            ..Default::default()
-        });
-        assert_eq!(three.scene(), Scene::Taxonomy);
-        assert!(three.timeline_len() < six);
-        assert!(three.stats(0, Lang::Zh)[0].ends_with("/20"));
+    fn the_panel_has_four_rows() {
+        let story = Story::<Taxonomy>::at(0);
+        for tick in 0..story.timeline_len() {
+            let rows = story.stats(tick, Lang::Zh);
+            assert_eq!(rows.len(), 4, "tick {tick}: {rows:?}");
+            assert!(
+                rows.iter().all(|row| !row.trim().is_empty()),
+                "tick {tick}: {rows:?}"
+            );
+        }
+        assert_eq!(number(&vars_at(&story, 0), "paths"), 0.0);
+        let end = vars_at(&story, story.timeline_len() - 1);
+        assert_eq!(number(&end, "paths"), story.trace.leaves().len() as f64);
+    }
+
+    /// The picture is a function of the tick and the specimen: the climb adds
+    /// a name every step, and a smaller leaf set leaves longer chains.
+    #[test]
+    fn the_picture_moves_with_the_tick_and_the_specimen() {
+        let story = Story::<Taxonomy>::at(0);
+        let first = labels_of(&Taxonomy::still(&story, 0, Lang::Zh));
+        let climbed =
+            labels_of(&Taxonomy::still(&story, story.trace.climb_len(), Lang::Zh));
+        assert_ne!(first, climbed);
+
+        let other = Story::<Taxonomy>::at(1);
+        let joined = story.trace.climb_len() + 1;
+        let mine = labels_of(&Taxonomy::still(&story, joined, Lang::Zh));
+        let theirs = labels_of(&Taxonomy::still(&other, joined, Lang::Zh));
+        assert_ne!(mine, theirs);
+        assert!(other.timeline_len() < story.timeline_len());
+        // Three hominids keep twenty nodes: the two extra species' paths share
+        // almost all of the familiar tree.
+        let kept = vars_at(&other, 0);
+        assert_eq!(number(&kept, "kept"), 20.0);
     }
 }

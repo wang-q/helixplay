@@ -1,0 +1,57 @@
+# fitch：最大简约。标题、讲义、每个阶段的句子与统计面板都在这里。
+
+name: 最大简约
+subtitle: 最大简约 · 逐列求最少变更
+tagline: 树给定，每一列各算一次最少变更
+
+handout.1: 建树还有另一半：前两节把两条序列压缩成一个距离，本节不用距离，而是逐列判断该列支持哪个内部节点的赋值。两种方法可能给出不同的树。
+handout.2: 逐列数种类是最直接的做法：数一列中有几种字母再减一。A G G A 只有两种，据此认为需一次改变；但两个 A 分居两侧，各自都要从 G 变来，实际需两次。
+handout.3: 自下而上：两子节点有共同字母则取交集，无则取并集并计一次改变。自上而下：根从集合中任选一个字母，子节点优先取父节点的字母，取不到则该枝发生一次替换。
+
+# ═══ 图里要用的节点名与两个子节点的写法。图不读它们，但旁白按名字拼句子。
+node.left: 左枝
+node.right: 右枝
+node.root: 根
+child.first: {name}{letter}
+child.next: 、{name}{letter}
+pair.first: {name}={letter}
+pair.next: 、{name}={letter}
+
+# ═══ 每拍一句旁白。阶段名带着这一拍的情形：上行付不付、下行改不改。
+nar.ask: 第 {index:0} 列：{children}。四个字母，先数有几种，再判断这一列最少要改几次。
+nar.up.paid: 上行 {who}：{children}，没有共同字母，取并集 {set}，付 1 次
+nar.up.kept: 上行 {who}：{children}，取交集 {set}，不付
+nar.down.root: 下行 {who}：从 {set} 里挑 {chosen}
+nar.down.keep: 下行 {who}：父是 {parent}，集合里有，取 {chosen}；{children} 各有归属
+nar.down.change: 下行 {who}：父是 {parent}，集合里没有，取 {chosen}——这条枝改一次
+nar.done: {count:0} 列合计 {total:0} 次替换；数种类法只要 {naive_total:0} 次——两次数出来的答案只差在夹心列上，差别来自树的形状。
+
+# ═══ 统计面板：四行，标签与值在同一句里。
+stat.loci.line: 列 {index:0}/{count:0}
+stat.cost.line: 本列 {cost:0} 次
+stat.cost.none: 本列 —
+stat.total.line: 累计 {score:0} 次
+stat.naive.line: 数种类 {naive:0}
+stat.rows: stat.loci.line | stat.cost.none | stat.total.line | stat.naive.line
+stat.rows.done: stat.loci.line | stat.cost.line | stat.total.line | stat.naive.line
+
+# ═══ 每拍说哪几句。上行的两种（付 / 不付）、下行的三种（根 / 留 / 改）
+# 各有自己的句子；一列走完的那一刻统计面板才印本列的花费。
+say.ask: nar=nar.ask | stat=stat.rows
+say.up.paid: nar=nar.up.paid | stat=stat.rows
+say.up.kept: nar=nar.up.kept | stat=stat.rows
+say.down.root: nar=nar.down.root | stat=stat.rows
+say.down.keep: nar=nar.down.keep | stat=stat.rows
+say.down.change: nar=nar.down.change | stat=stat.rows
+say.down.keep.last: nar=nar.down.keep | stat=stat.rows.done
+say.down.change.last: nar=nar.down.change | stat=stat.rows.done
+say.done: nar=nar.done | stat=stat.rows.done
+
+# ═══ 相位：上行叫 rise，下行与收尾叫 fall。
+stage.phase: ask=rise | up.paid=rise | up.kept=rise | down.root=fall | down.keep=fall | down.change=fall | down.keep.last=fall | down.change.last=fall | done=fall
+
+# ═══ 样例的问句与名字。键是 `--example` 的 id。
+question.fitch-apes: 这六列合起来，最少要改几个字母？
+question.fitch-four: 字母种类多，就一定更贵吗？
+example.fitch-apes: 四种灵长类
+example.fitch-four: 四个字母都出现

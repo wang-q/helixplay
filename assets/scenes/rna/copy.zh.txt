@@ -1,0 +1,99 @@
+# RNA 二级结构 —— 场景文案（中文）
+#
+# 一行一个键：`键: 文本`；`#` 开头是注释，空行忽略。`handout.N` 是讲义的段落，
+# 按编号顺序显示。键必须与 copy.en.txt 一一对应（`cargo test` 会比对）。
+# 改完文案跑一次 `py -3 tools/make_font_subset.py`：内嵌字体是从这里取字的。
+#
+# 句子里的洞是 `{name}`（两位、掉尾零）、`{name:0}`（整数）。一句话要嵌一段话时，
+# 那一段也是这里的一行（`nar.ask` 引用 `opening.*`）。
+
+name: RNA 二级结构
+subtitle: RNA 二级结构 · 弧线不许相交
+tagline: 一条序列自己配自己：最多几对，或者最省多少能量
+
+handout.1: 一条 RNA 会自身折叠：配对的碱基连成弧线，弧线不得相交。从两端向中间配对的贪心做法遇到第一个不能配对的碱基就停，右端往往还没被考虑。
+handout.2: E(i,j) 表示 i 到 j 最多能配多少对：j 不配对取 E(i,j-1)；j 与 k 配对取 E(i,k-1)+1+E(k+1,j-1)。按区间长度由小到大填表。
+handout.3: 按 → 逐步查看：虚线是考虑过的每个 k，实线是选中的 k；方框表示 j 不参与配对。环内至少留 4 个碱基，所以 GGGAAAUCCC 只能配 3 对，不是 4 对。
+handout.4: 控制条切换计分方式：数对只计配成几对；能量按 GC -3、AU -2、GU -1 求和取最小值。GGCAAAAGCCUUUU 数对得 4 对，能量只得 3 对 GC，-9 优于 -6。
+
+# ═══ 图与统计面板共用的名字。
+goal.pairs: 数对 · {rule}
+goal.energy: 能量 · kcal/mol
+knob.goal: 目标
+
+# ═══ 旁白开头与收尾：目标不同，问法与结论也不同。
+opening.pairs: 这条 RNA 自己会折成什么样？答案是配成最多对，且弧线不许相交
+opening.energy: 同一个问题，但每对都有价：GC -3、AU -2、GU -1，哪种配法能量最低？
+total.pairs: 整条序列最多这么多对；右下角之外没有别的格子，E(0,n-1) 就是答案
+total.energy: 整条序列最低就是这个能量，越负越稳；E(0,n-1) 就是答案
+tail.skip: 这个 j 不配：答案直接照抄左边一格
+tail.pair: 某个 k 配给 j，剩下的分成左右两段各自算
+
+# ═══ 页脚第一行：这一拍在算哪一格，或者回溯到哪儿了。
+strip.fill: E({i:0},{j:0}) = {best:0}
+strip.trace.pairs: 数对 {pairs:0}/{folded:0}
+strip.trace.energy: 数对 {pairs:0}/{folded:0} · 能量 {running:0}
+strip.empty: 没有可填的格子
+
+# ═══ 页脚第二行：递推里 j 不配的那一支，或回溯碰到的那一对。
+note.fill: j 不配：E({i:0},{j1:0}) = {skip_value:0}
+note.trace.pair.pairs: ({left:0}, {right:0})  {left_base} - {right_base}
+note.trace.pair.energy: ({left:0}, {right:0})  {left_base} - {right_base}  ({price:0})
+note.trace.skip: 这一位不配对，向左缩一格
+note.trace.none: 回溯没有更多决定
+note.empty: 序列太短，还没有可配的一对
+
+# ═══ 页脚第三行：递推里配成一对的那一支，或回溯已经定下的碱基。
+closing.fill.left.pairs: k={k:0} 配给 j：E({i:0},{k1:0}) + 1 + E({i2:0},{j2:0}) = {left:0} + 1 + {right:0} = {value:0}
+closing.fill.root.pairs: k={k:0} 配给 j：0 + 1 + E({i2:0},{j2:0}) = 0 + 1 + {right:0} = {value:0}
+closing.fill.left.energy: k={k:0} 配给 j：E({i:0},{k1:0}) + ({price:0}) + E({i2:0},{j2:0}) = {left:0} + ({price:0}) + {right:0} = {value:0}
+closing.fill.root.energy: k={k:0} 配给 j：0 + ({price:0}) + E({i2:0},{j2:0}) = 0 + ({price:0}) + {right:0} = {value:0}
+closing.no_pair: 没有 k 能配给 j={j:0}
+closing.trace: 已定碱基 {settled:0}
+closing.empty: 至少 6 个碱基才配得出一对
+
+# ═══ 旁白：每拍那一句。
+nar.ask: {lead}   E({i:0},{j:0}) = {best:0}   {tail}
+nar.fill.skip: E({i:0},{j:0}) = {best:0}   j 不配：答案直接照抄左边一格
+nar.fill.pair: E({i:0},{j:0}) = {best:0}   某个 k 配给 j，剩下的分成左右两段各自算
+nar.done: {lead}   E(0,{last:0}) = {total:0}
+nar.trace.pair: 回溯配成一对；左右两段分开继续往回收   {li:0} ({left_base}) + {ri:0} ({right_base})
+nar.trace.skip: 这一位不配对，向左缩一格继续回溯   {index:0}
+nar.trace.none: 回溯没有更多决定
+nar.empty: {lead}
+
+# ═══ 每拍说哪几句。`strip` 与 `note` 由这张表点；第三行由数据挑一条
+# `closing.*`，图用 `$lines[$closing_key]:text` 读它。
+say.ask: nar=nar.ask | strip=strip.fill | note=note.fill | stat=stat.rows.fill
+say.fill.skip: nar=nar.fill.skip | strip=strip.fill | note=note.fill | stat=stat.rows.fill
+say.fill.pair: nar=nar.fill.pair | strip=strip.fill | note=note.fill | stat=stat.rows.fill
+say.done: nar=nar.done | strip=strip.fill | note=note.fill | stat=stat.rows.fill
+say.trace.pair.pairs: nar=nar.trace.pair | strip=strip.trace.pairs | note=note.trace.pair.pairs | stat=stat.rows.trace
+say.trace.pair.energy: nar=nar.trace.pair | strip=strip.trace.energy | note=note.trace.pair.energy | stat=stat.rows.trace
+say.trace.skip.pairs: nar=nar.trace.skip | strip=strip.trace.pairs | note=note.trace.skip | stat=stat.rows.trace
+say.trace.skip.energy: nar=nar.trace.skip | strip=strip.trace.energy | note=note.trace.skip | stat=stat.rows.trace
+say.trace.none: nar=nar.trace.none | strip=strip.trace.pairs | note=note.trace.none | stat=stat.rows.trace
+say.empty: nar=nar.empty | strip=strip.empty | note=note.empty | stat=stat.rows.trace
+
+stage.phase: ask=fill | fill.skip=fill | fill.pair=fill | done=fill | trace.pair.pairs=trace | trace.pair.energy=trace | trace.skip.pairs=trace | trace.skip.energy=trace | trace.none=trace | empty=trace
+
+# ═══ 统计面板四行：目标、这一格、最小环、已填几格。
+stat.rows.fill: stat.goal.line | stat.cell.fill | stat.loop.line | stat.filled.line
+stat.rows.trace: stat.goal.line | stat.cell.total | stat.loop.line | stat.filled.line
+
+stat.goal.line: 目标 {goal}
+stat.cell.fill: E({i:0},{j:0}) = {best:0}
+stat.cell.total: E(0,{last:0}) = {total:0}
+stat.loop.line: 最小环 {loop:0}
+stat.filled.line: 已填 {filled:0}/{steps:0}
+
+# ═══ 样例：问句与名字。键是 `--example` 的 id。
+example.rna-stem: 发夹：三档茎四碱基环
+example.rna-wobble: 摇摆对：G-U 算不算
+example.rna-split: 一个发夹加一段独茎
+example.rna-price: 都是 1 对，价钱不同
+
+question.rna-stem: 这条 RNA 自己会折成什么样？
+question.rna-wobble: G-U 也算一对时，它会多折出一对还是换一种配法？
+question.rna-split: 一条序列里能同时放下一个发夹和一段独茎吗？
+question.rna-price: 都是 1 对，为什么换一种配法更稳？

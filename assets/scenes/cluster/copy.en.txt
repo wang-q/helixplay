@@ -1,0 +1,59 @@
+# cluster: no labels, only positions.
+name: k-means clustering
+subtitle: assign until nothing moves
+tagline: No labels, only positions: how many groups are in here?
+
+handout.1: A set of points with two coordinates each and no labels: the question is how many groups they fall into, which is clustering. Close within a group, far between groups: those two wishes do not by themselves fix a grouping.
+handout.2: k-means is three steps: place k centres, assign each point to the nearest, move each centre to the mean of its group, and repeat until nothing changes sides. The squared error only falls, so the loop must stop — but where it stops is the lowest point nearby, not necessarily the best split.
+handout.3: Colours are groups, circles are centres, thin lines are assignments, warm rings are points that just moved. k is given: three separates, two merges, four splits. In the third example the upper cluster gets no centre — the algorithm never adds a group, and another start may stop elsewhere.
+
+# The one button in the bar: k cycles through 3, 2, 4.
+knob.k: k
+knob.k.value: {k:0}
+
+# The two axes and the ladder.
+axis.x: condition 1 →
+axis.y: condition 2 →
+chart.title: squared error
+chart.tick: tick
+
+# The statistics panel: five rows, each label and value in one sentence.
+stat.k.line: k {k:0}
+stat.iter.line: iterations {iterations:0}
+stat.error.line: squared error {error:2}
+stat.none.line: nothing assigned yet
+stat.moved.line: moved this step {moved:0}/{total:0}
+stat.shift.line: centre shift {shift:2}
+stat.sizes.line: sizes {sizes}
+# The sizes are one list: no separator on the first, a middle dot before each later one.
+sizes.first: {item:0}
+sizes.next: ·{item:0}
+
+# The panel's rows are data too: which five are printed is named by the stage table.
+stat.rows.seed: stat.k.line | stat.iter.line | stat.error.line | stat.none.line | stat.sizes.line
+stat.rows.assign: stat.k.line | stat.iter.line | stat.error.line | stat.moved.line | stat.sizes.line
+stat.rows.recenter: stat.k.line | stat.iter.line | stat.error.line | stat.shift.line | stat.sizes.line
+stat.rows.settle: stat.k.line | stat.iter.line | stat.error.line | stat.moved.line | stat.sizes.line
+
+# ═══ Which sentences this tick says: one line per stage, in this screen's own words.
+say.seed: nar=nar.seed | stat=stat.rows.seed
+say.assign: nar=nar.assign | stat=stat.rows.assign
+say.recenter: nar=nar.recenter | stat=stat.rows.recenter
+say.settle: nar=nar.settle | stat=stat.rows.settle
+
+# The phases: which word beside the step counter each stage is.
+stage.phase: seed=seed | assign=assign | recenter=recenter | settle=assign
+
+# Narration: one line per stage. The opening line is the specimen's question.
+nar.seed: {question}   k = {k:0}, take k of the points as centres
+nar.assign: every point joins its nearest centre   changed cluster {moved:0} / {total:0}
+nar.recenter: every centre moves to the mean of its members   the one that moved most went {shift:2}
+nar.settle: every point joins its nearest centre   not one point changed sides   so the loop stops here; and that is only a local optimum: other starting centres give another answer
+
+# The specimen's own question and name: the key is the specimen's id (the same as `--example`).
+question.cluster-chain: Two coordinates and no labels: into how many groups do these points fall?
+question.cluster-blobs: Three blobs, well apart — will anything move after one step?
+question.cluster-trap: Will the upper blob be missed?
+example.cluster-chain: A diagonal band
+example.cluster-blobs: Three blobs
+example.cluster-trap: One blob missed

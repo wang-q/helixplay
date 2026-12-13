@@ -178,7 +178,6 @@ mod tests {
     #[test]
     fn its_name_and_handout_come_from_its_own_copy() {
         for phrase in [META.name, META.subtitle, META.tagline] {
-            assert!(phrase.is_asset(), "{phrase:?} is not a file key");
             for lang in [Lang::Zh, Lang::En] {
                 assert!(phrase.resolved(lang).is_some(), "a key is missing");
             }

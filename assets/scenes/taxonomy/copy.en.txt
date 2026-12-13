@@ -1,0 +1,69 @@
+# taxonomy: the taxonomy tree. Headings, the two counts in the picture, the
+# statistics panel, one line per stage, and the handout.
+# `{name}` holes are filled from taxonomy.rs each tick: `{name:0}` is a whole
+# number, an unformatted hole is written as it is. Keys mirror copy.zh.txt.
+
+name: Taxonomy tree
+subtitle: Taxonomy · one path, one tree
+tagline: The tree comes first: climb it, then let it grow
+
+handout.1: After a search returns two hundred homologues, the first question is which species they come from; asking for every genome in a genus is a filter on the same tree. The tree exists already, and reading it is the hard part.
+handout.2: Kingdom, phylum, class, order, family, genus, species is not seven evenly spaced shelves. One line of descent from root to species can take sixteen steps, most of them unranked clades, and nodes of the same rank can sit seventeen levels apart.
+handout.3: Published trees are pruned: a few paths to leaves are kept and nodes with a single child are collapsed. A tree of a few species is therefore a few forks, which is the result of one query, not the whole classification.
+handout.4: Step up with → to count the nodes from leaf to root and to locate the most recent common ancestor of the six organisms; the cut across the tree at the end is one query.
+
+# ═══ The two counts in the picture: under the climbing hairline, under the cut.
+climb.caption: {depth:0} / {steps:0} levels
+cut.caption: {cut_rank} ×{cut_n:0} · depth {band_from:0}–{band_to:0}
+
+# ═══ The statistics panel: four rows, label and value in one sentence.
+stat.nodes.line: nodes {count:0}/{kept:0}
+stat.depth.line: {rank} · depth {depth:0}
+stat.depth.none: depth —
+stat.paths.line: paths {paths:0}/{total:0}
+stat.pruned.line: pruned {pruned:0}/{chains:0}
+# The rows are data too: which ones show, in what order. A cut has no single
+# node to explain, so its second row is the dash.
+stat.rows: stat.nodes.line | stat.depth.line | stat.paths.line | stat.pruned.line
+stat.rows.none: stat.nodes.line | stat.depth.none | stat.paths.line | stat.pruned.line
+
+# ═══ What each stage says: one line per stage, named by this screen's acts.
+say.open: nar=nar.open | stat=stat.rows
+say.climb: nar=nar.climb | stat=stat.rows
+say.climb.root: nar=nar.climb.root | stat=stat.rows
+say.join: nar=nar.join | stat=stat.rows
+say.rank.none: nar=nar.rank.none | stat=stat.rows.none
+say.rank.single: nar=nar.rank.single | stat=stat.rows.none
+say.rank.many: nar=nar.rank.many | stat=stat.rows.none
+say.prune.one: nar=nar.prune.one | stat=stat.rows
+say.prune.many: nar=nar.prune.many | stat=stat.rows
+say.close: nar=nar.close | stat=stat.rows.none
+
+# ═══ Phases: each of the stages is one of the five words beside the counter.
+stage.phase: open=climb | climb=climb | climb.root=climb | join=join | rank.none=rank | rank.single=rank | rank.many=rank | prune.one=prune | prune.many=prune | close=prune
+
+# ═══ Narration: one line per stage. The opening line is the specimen's
+# question; the sentence still lives here.
+nar.open: {question}
+nar.climb: step {step:0}: {name} ({rank}) — {left:0} more to the root
+nar.climb.root: step {step:0}: {name} ({rank}) — this is the root
+nar.join: {leaf} meets the tree at {merge} — the common ancestor with {focus} (depth {depth:0})
+nar.rank.none: no {cut_rank} in this leaf set
+nar.rank.single: just one {cut_rank} left: {names}, at depth {depths}
+nar.rank.many: {cut_n:0} nodes of rank {cut_rank}: {names}, at depths {depths} — same rank, {spread:0} levels apart
+nar.prune.one: drop {first}: one child, so it cannot be a fork
+nar.prune.many: drop {length:0} levels from {first} to {last}: one child each, so the drawing shows one line
+nar.close: {steps:0} steps to the root; after {chains:0} chains come out, only forks and leaves are left
+
+# ═══ A list of names and a list of depths: two templates, the separator
+# leading the second one.
+cut.names.first: {item}
+cut.names.next: , {item}
+cut.depths.first: {item:0}
+cut.depths.next: , {item:0}
+
+# ═══ The specimens' own names and questions: keyed by id (`--example` too).
+example.tax-familiar: Six species, one path to the root
+example.tax-genus: Three hominids, ancestor inside the genus
+question.tax-familiar: A tree with millions of names: how does one walk from a species to its ancestors?
+question.tax-genus: Three hominids inside one genus: at which level does their common ancestor sit?

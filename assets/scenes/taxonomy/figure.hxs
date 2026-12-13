@@ -1,0 +1,94 @@
+// 分类树：一条世系走到根，再让整棵树按深度长出来。
+//
+// 场景交上来的只有这一拍的事实：每个在屏节点在叶轴上的槽位（`mean`，槽位单位）与深度、
+// 它是不是当前节点、是不是叶、是不是这一刀切中的等级；每条枝两端的槽位与深度；
+// 有名字的节点与每片叶子的名字；爬升那条细线与它下面那句计数；横切那一刀跨过的两个深度。
+// 横轴是深度、纵轴是叶序，两端的映射、点的大小与两处留白全在这里算。
+
+// ═══ 尺寸：与旧屏同一套比例，一个数都不在 Rust 里。
+let name_size = 16;
+let rank_size = 13;
+let leaf_size = 16;
+let caption_size = 14;
+let dot_r = 3;
+let dot_hot = 2;
+let ring_r = 9;
+let edge_w = 1.4;
+let edge_hot = 0.4;
+let name_lift = 26;         // 分叉名压在节点上方多高
+let rank_lift = 13;
+let leaf_gap = 14;          // 叶名离叶节点多远
+let ring_gap = 26;          // 被切中的叶子要让开那一圈
+let name_room = 240;        // 最长的叶子名右边留下的地方
+let side_inset = 12;        // 根那一端离页左
+let top_inset = 56;         // 最外一片叶离画面上沿
+let bottom_inset = 60;      // 树的另一端离页底
+let hair_drop = 26;         // 爬升细线在节点下面多少
+let caption_drop = 14;      // 计数那一句在细线下面多少（旧屏在节点下 40）
+let band_drop = 16;         // 横切那一刀离页底多少
+let cut_drop = 34;          // 那一刀的名字再往下多少
+let tick_half = 5;
+
+// ═══ 版面：左端是根，右端是最深一列；上一行是第一片叶，下一行是最后一片。
+let span_n = $( max( $total - 1, 1 ) );
+let cols = $( max( $columns, 1 ) );
+let tree_left = $( $page_left + $side_inset );
+let tree_right = $( $page_right - $name_room );
+let tree_span = $( $tree_right - $tree_left );
+let tree_top = $( $page_top - $top_inset );
+let tree_bottom = $( $page_bottom + $bottom_inset );
+let tree_tall = $( $tree_top - $tree_bottom );
+let band_y = $( $tree_bottom - $band_drop );
+
+// ═══ 枝：竖线落在父节点那一列、横线落在孩子那一行，几段竖线合起来就是旧屏那根竖杠。
+let edge_x = $( $tree_left + ( $edges:depth / $cols ) * $tree_span ) for $edges;
+let edge_y = $( $tree_bottom + ( $edges:mean / $span_n ) * $tree_tall ) for $edges;
+let edge_px = $( $tree_left + ( $edges:parent_depth / $cols ) * $tree_span ) for $edges;
+let edge_py = $( $tree_bottom + ( $edges:parent_mean / $span_n ) * $tree_tall ) for $edges;
+line ($edge_px, $edge_y) ($edge_px, $edge_py)
+     stroke=pick( $edges:warm > 0, warm, text_dim ) width=$( $edge_w + $edge_hot * $edges:warm );
+line ($edge_px, $edge_y) ($edge_x, $edge_y)
+     stroke=pick( $edges:warm > 0, warm, text_dim ) width=$( $edge_w + $edge_hot * $edges:warm );
+
+// ═══ 节点：当前那个是强调色、大一圈；叶是次要色，其余是暗色。被切中的加一圈暖色。
+let node_x = $( $tree_left + ( $nodes:depth / $cols ) * $tree_span ) for $nodes;
+let node_y = $( $tree_bottom + ( $nodes:mean / $span_n ) * $tree_tall ) for $nodes;
+circle ($node_x, $node_y) r=$ring_r stroke=warm width=1.2 opacity=$nodes:ring;
+circle ($node_x, $node_y) r=$( $dot_r + $dot_hot * $nodes:focus )
+       fill=pick( $nodes:focus > 0, accent,
+                  pick( $nodes:leaf > 0, text_secondary, text_dim ) );
+
+// ═══ 爬升时那条细线：从当前节点拉到它下面那片叶，它下面的计数说已经走了几格。
+let hair_y = $( $tree_bottom + ( $hair_mean / $span_n ) * $tree_tall - $hair_drop );
+line ($( $tree_left + ( $hair_from / $cols ) * $tree_span ), $hair_y)
+     ($( $tree_left + ( $hair_to / $cols ) * $tree_span ), $hair_y)
+     stroke=text_dim width=1 opacity=$hair_on;
+let climb_x = $( $tree_left + ( ( $hair_from + $hair_to ) * 0.5 / $cols ) * $tree_span );
+text ($climb_x, $( $hair_y - $caption_drop )) $copy:climb_caption
+     anchor=center size=$( $caption_size * $hair_on ) color=text_dim;
+
+// ═══ 横切那一刀：一根横杠跨过这一等级最浅与最深的两个深度，每个节点下面一竖，
+// 横杠下面一句写等级与它占的深度。没有这一刀时两条线都收掉、那句话零字号。
+line ($( $tree_left + ( $band_from / $cols ) * $tree_span ), $band_y)
+     ($( $tree_left + ( $band_to / $cols ) * $tree_span ), $band_y)
+     stroke=warm width=1.2 opacity=$band_on;
+line ($node_x, $( $band_y - $tick_half )) ($node_x, $( $band_y + $tick_half ))
+     stroke=warm width=1.2 opacity=$nodes:ring;
+let cut_x = $( $tree_left + ( ( $band_from + $band_to ) * 0.5 / $cols ) * $tree_span );
+text ($cut_x, $( $tree_bottom - $cut_drop )) $copy:cut_caption
+     anchor=center size=$( $caption_size * $band_on ) color=warm;
+
+// ═══ 分叉名与等级：压在节点上方两行，当前那个提亮。
+let label_x = $( $tree_left + ( $labels:depth / $cols ) * $tree_span ) for $labels;
+let label_y = $( $tree_bottom + ( $labels:mean / $span_n ) * $tree_tall ) for $labels;
+text ($label_x, $( $label_y + $name_lift )) $labels:name anchor=center size=$name_size
+     color=pick( $labels:focus > 0, warm, text_secondary );
+text ($label_x, $( $label_y + $rank_lift )) $labels:rank anchor=center size=$rank_size
+     color=text_dim;
+
+// ═══ 叶名：挂在叶节点右边，被切中的那片让开那一圈；当前那片是暖色。
+let leaf_x = $( $tree_left + ( $leaves:mean / $span_n ) * $tree_span ) for $leaves;
+let leaf_y = $( $tree_bottom + ( $leaves:mean / $span_n ) * $tree_tall ) for $leaves;
+text ($( $leaf_x + $leaf_gap + ( $ring_gap - $leaf_gap ) * $leaves:ring ), $leaf_y)
+     $leaves:name anchor=mid_west size=$leaf_size
+     color=pick( $leaves:focus > 0, warm, text_secondary );

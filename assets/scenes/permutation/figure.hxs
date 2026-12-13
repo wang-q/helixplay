@@ -1,0 +1,119 @@
+// A permutation test: the twelve values, one gap per re-dealing, and the
+// denominator a p value is written over.
+//
+// Left: the table as it came off the bench, the gap under it, then the strip of
+// draws. Right: the counted ledger. Every column edge, the axis and the row
+// pitch are here; the scene hands over records and numbers only.
+
+let text = 20;
+let small = 15;
+let head_size = $( $text * 1.15 );
+let dot_r = 5.4;
+let levels = 5;
+
+// The value table: a label column, six value columns, the running sums.
+let first_x = $( $page_left + 96 );
+let cell_step = 54;
+let cell_1 = $first_x;
+let cell_2 = $( $cell_1 + $cell_step );
+let cell_3 = $( $cell_2 + $cell_step );
+let cell_4 = $( $cell_3 + $cell_step );
+let cell_5 = $( $cell_4 + $cell_step );
+let cell_6 = $( $cell_5 + $cell_step );
+let sum_x = $( $cell_6 + 90 );
+let sum_label_x = $( $sum_x - 56 );
+let row_gap = 44;
+let top_y = $( $head - $row_gap );
+let second_y = $( $top_y - $row_gap );
+let gap_y = $( $second_y - $row_gap );
+let row_y = $( $top_y - ( $i - 1 ) * $row_gap ) for $values;
+
+// The strip: zero in the middle, the axis ends from the bag.
+let plot_x = $page_left;
+let plot_w = $( $page_right - $page_left );
+let axis_y = $( $foot_strip + 26 );
+let plot_y = $( $axis_y + 26 );
+let plot_top = $( $gap_y - 54 );
+let plot_h = $( max( $plot_top - $plot_y, 60 ) );
+let zero_x = $( $plot_x + $plot_w / 2 );
+let observed_x = $( $plot_x + ( $observed / $axis_max + 1 ) * $plot_w / 2 );
+let bar_unit = $( $plot_w / ( 2 * $axis_max ) );
+let bar_w = $( $bar_unit * 0.72 );
+
+// The ledger: a heading and five rows, clear of the title card above the rail.
+let ledger_x = $rail_left;
+let ledger_value_x = $rail_right;
+let ledger_pitch = 32;
+let ledger_top = $( $head - 80 );
+let ledger_1 = $ledger_top;
+let ledger_2 = $( $ledger_1 - $ledger_pitch );
+let ledger_3 = $( $ledger_2 - $ledger_pitch );
+let ledger_4 = $( $ledger_3 - $ledger_pitch );
+let ledger_5 = $( $ledger_4 - $ledger_pitch );
+
+// --- The three headings ----------------------------------------------------
+text ($page_left, $head) $copy:heading size=$head_size anchor=mid_west color=text_dim;
+text ($page_right, $head) $copy:plot_head size=$small anchor=mid_east color=text_dim;
+text ($ledger_x, $head) $copy:ledger_head size=$small anchor=mid_west color=text_dim;
+
+// --- The value table -------------------------------------------------------
+text ($page_left, $top_y) $copy:group_one size=$small anchor=mid_west color=text_dim;
+text ($page_left, $second_y) $copy:group_two size=$small anchor=mid_west color=text_dim;
+text ($cell_1, $row_y) $values:v1 decimals=0 size=$text mono anchor=mid_east color=text;
+text ($cell_2, $row_y) $values:v2 decimals=0 size=$text mono anchor=mid_east color=text;
+text ($cell_3, $row_y) $values:v3 decimals=0 size=$text mono anchor=mid_east color=text;
+text ($cell_4, $row_y) $values:v4 decimals=0 size=$text mono anchor=mid_east color=text;
+text ($cell_5, $row_y) $values:v5 decimals=0 size=$text mono anchor=mid_east color=text;
+text ($cell_6, $row_y) $values:v6 decimals=0 size=$text mono anchor=mid_east color=text;
+text ($sum_label_x, $top_y) $copy:sum size=$small anchor=mid_east color=text_dim;
+text ($sum_label_x, $second_y) $copy:sum size=$small anchor=mid_east color=text_dim;
+text ($sum_x, $row_y) $values:sum decimals=0 size=$text mono anchor=mid_east color=text;
+
+// The gap, both ways round: second sum, first sum, and the difference.
+text ($page_left, $gap_y) $copy:gap_line size=$text anchor=mid_west color=accent;
+
+// --- The strip -------------------------------------------------------------
+text ($plot_x, $axis_y) $axis_min format=tally size=$small mono anchor=mid_west color=text_dim;
+text ($zero_x, $axis_y) $copy:axis_zero size=$small mono anchor=center color=text_dim;
+text ($( $plot_x + $plot_w ), $axis_y) $axis_max format=tally size=$small mono anchor=mid_east color=text_dim;
+
+// One bar per gap a draw has landed on: it grows as that gap comes up again.
+let bin_x = $( $plot_x + ( $bins:value / $axis_max + 1 ) * $plot_w / 2 ) for $bins;
+let bin_h = $( min( $bins:lit, $levels ) * $plot_h / $levels ) for $bins;
+rect ($( $bin_x - $bar_w / 2 ), $plot_y) ($( $bin_x + $bar_w / 2 ), $( $plot_y + $bin_h ))
+     fill=pick( $bins:current > 0, accent@0.30, pick( $bins:reached > 0, warm@0.22, gap@0.18 ) );
+
+// Zero, the real split, and the baseline they stand on.
+line ($plot_x, $( $plot_y - 2 )) ($( $plot_x + $plot_w ), $( $plot_y - 2 ))
+     stroke=gap@0.45 width=1.2;
+line ($zero_x, $( $plot_y - 4 )) ($zero_x, $( $plot_top + 4 ))
+     stroke=gap@0.55 width=1.4;
+line ($observed_x, $plot_y) ($observed_x, $( $plot_top + 18 ))
+     stroke=accent@0.85 width=2 opacity=$( 0.45 + 0.4 * $started );
+
+// One mark per draw: across by its gap, up by how many earlier draws shared
+// that gap. A draw not yet taken is on the page at zero opacity.
+let draw_x = $( $plot_x + ( $draws:value / $axis_max + 1 ) * $plot_w / 2 ) for $draws;
+let draw_y = $( $plot_y + ( min( $draws:level, $levels - 1 ) + 0.5 ) * $plot_h / $levels ) for $draws;
+circle ($draw_x, $draw_y) r=$dot_r
+       fill=pick( $draws:current > 0, accent, pick( $draws:reached > 0, warm@0.9, text_secondary@0.55 ) )
+       opacity=$draws:shown;
+
+text ($observed_x, $( $plot_top + 16 )) $copy:observed size=$( $small * $started ) anchor=center color=accent@0.8;
+
+// --- The ledger ------------------------------------------------------------
+text ($ledger_x, $ledger_1) $copy:ledger_draws size=$small anchor=mid_west color=text_dim;
+text ($ledger_x, $ledger_2) $copy:ledger_reached size=$small anchor=mid_west color=text_dim;
+text ($ledger_x, $ledger_3) $copy:ledger_naive size=$small anchor=mid_west color=text_dim;
+text ($ledger_x, $ledger_4) $copy:ledger_exact size=$small anchor=mid_west color=text_dim;
+text ($ledger_x, $ledger_5) $copy:ledger_enough size=$small anchor=mid_west color=text_dim;
+text ($ledger_value_x, $ledger_1) $rounds decimals=0 size=$text mono anchor=mid_east color=text;
+text ($ledger_value_x, $ledger_2) $reaching decimals=0 size=$text mono anchor=mid_east color=text;
+text ($ledger_value_x, $ledger_3) $naive fixed=3 size=$( $text * $counted ) mono anchor=mid_east color=warm;
+text ($ledger_value_x, $ledger_4) $exact fixed=3 size=$( $text * $counted ) mono anchor=mid_east color=accent;
+text ($ledger_value_x, $ledger_5) $enough fixed=3 size=$( $text * $report ) mono anchor=mid_east color=text_secondary;
+
+// --- The three lines under everything --------------------------------------
+text ($page_left, $foot_strip) $copy:strip_line size=$( $text * $counted ) anchor=base_west color=text;
+text ($page_left, $foot_note) $lines[$note_key]:text size=$( $text * $counted ) anchor=base_west color=text_secondary;
+text ($page_left, $foot_closing) $lines[$closing_key]:text size=$( $text * $report ) anchor=base_west color=accent;

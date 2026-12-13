@@ -30,9 +30,11 @@
 //! the scenes appear in the gallery.
 
 use helixplay_core::{
-    align, blosum, bwt, chain, change, codon, cover, digest, dnds, dotplot, evalue, fdr,
-    frames, fst, hmm, hwe, kmer, lambda, ld, linkage, matrix, motif, msa, net, phase,
-    phred, profile, quant, reversal, spectrum, splice, tour, wave,
+    align, automaton, blosum, bwt, chain, change, cluster, coalescent, codon, cover,
+    digest, dispersion, dnds, dotplot, evalue, fdr, fitch, frames, fst, hmm, hwe, kmer,
+    lambda, ld, likelihood, linkage, matrix, motif, msa, net, nj, permutation, phase,
+    phred, poa, profile, quant, reversal, rna, sbh, spectrum, splice, taxonomy, tour,
+    tree, wave,
 };
 
 use crate::copy;
@@ -298,6 +300,79 @@ named_by_the_data!(hmm::Example, hmm::EXAMPLES);
 // names travel with the data.
 named_by_the_data!(motif::Example, &motif::EXAMPLES);
 
+// A specimen is a set of taxa and a distance; what it is called under the
+// title is prose.
+named_by_the_copy!(tree::TreeExample, tree::EXAMPLES, "tree");
+
+// A specimen is a set of taxa and a distance; the name is prose.
+named_by_the_copy!(nj::NjExample, nj::EXAMPLES, "nj");
+
+// A specimen is a tree and the columns scored on it; the names are prose.
+named_by_the_copy!(fitch::Example, fitch::EXAMPLES, "fitch");
+
+// A specimen is a set of tips and the sites; the names travel with the data.
+named_by_the_data!(likelihood::Example, likelihood::EXAMPLES);
+
+// A specimen is a set of lineages and the times they merge; the names are prose.
+named_by_the_copy!(coalescent::Example, coalescent::EXAMPLES, "coalescent");
+
+// A specimen is one tree and the path up it; the names are prose.
+named_by_the_copy!(taxonomy::TaxExample, taxonomy::EXAMPLES, "taxonomy");
+
+/// The sketch screen's one specimen: the three built-in strands.
+pub struct SketchExample;
+
+static SKETCH_EXAMPLES: [SketchExample; 1] = [SketchExample];
+
+// Its one specimen has no field to read an id from, so the four answers are
+// written out; the name is still the copy file's `example.strands`.
+impl Specimen for SketchExample {
+    fn all() -> &'static [Self] {
+        &SKETCH_EXAMPLES
+    }
+
+    fn id(&self) -> &'static str {
+        "strands"
+    }
+
+    fn zh(&self) -> &'static str {
+        copy::case("sketch", "example", "strands", Lang::Zh)
+    }
+
+    fn en(&self) -> &'static str {
+        copy::case("sketch", "example", "strands", Lang::En)
+    }
+}
+
+// A specimen is three runs of counts; the names are prose.
+named_by_the_copy!(
+    &'static dispersion::Example,
+    &dispersion::EXAMPLES,
+    "dispersion"
+);
+
+// A specimen is a text and a set of patterns; the names are prose.
+named_by_the_copy!(automaton::Example, automaton::EXAMPLES, "automaton");
+
+// A specimen is two rows of values; the names are prose.
+named_by_the_copy!(
+    &'static permutation::Example,
+    &permutation::EXAMPLES,
+    "permutation"
+);
+
+// A specimen is a set of reads and the graph they build; the names are prose.
+named_by_the_copy!(poa::PoaExample, poa::EXAMPLES, "poa");
+
+// A specimen is one sequence and the pairs it can form; the names are prose.
+named_by_the_copy!(rna::RnaExample, rna::EXAMPLES, "rna");
+
+// A specimen is a pile of reads; the names are prose.
+named_by_the_copy!(sbh::SbhExample, sbh::EXAMPLES, "sbh");
+
+// A specimen is a set of points; the names are prose.
+named_by_the_copy!(cluster::ClusterExample, cluster::EXAMPLES, "cluster");
+
 /// The codon wheel's specimens are its sixty-four triplets.
 ///
 /// A triplet's `--example` id is the codon itself (`AUG`) — the same three
@@ -418,5 +493,19 @@ mod tests {
         every_specimen_names_itself::<&'static phase::Example>(&mut ids);
         every_specimen_names_itself::<hmm::Example>(&mut ids);
         every_specimen_names_itself::<motif::Example>(&mut ids);
+        every_specimen_names_itself::<tree::TreeExample>(&mut ids);
+        every_specimen_names_itself::<nj::NjExample>(&mut ids);
+        every_specimen_names_itself::<fitch::Example>(&mut ids);
+        every_specimen_names_itself::<likelihood::Example>(&mut ids);
+        every_specimen_names_itself::<coalescent::Example>(&mut ids);
+        every_specimen_names_itself::<taxonomy::TaxExample>(&mut ids);
+        every_specimen_names_itself::<SketchExample>(&mut ids);
+        every_specimen_names_itself::<&'static dispersion::Example>(&mut ids);
+        every_specimen_names_itself::<automaton::Example>(&mut ids);
+        every_specimen_names_itself::<&'static permutation::Example>(&mut ids);
+        every_specimen_names_itself::<poa::PoaExample>(&mut ids);
+        every_specimen_names_itself::<rna::RnaExample>(&mut ids);
+        every_specimen_names_itself::<sbh::SbhExample>(&mut ids);
+        every_specimen_names_itself::<cluster::ClusterExample>(&mut ids);
     }
 }

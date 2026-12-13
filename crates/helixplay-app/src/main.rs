@@ -19,7 +19,6 @@ mod keymap;
 mod knobs;
 mod layout;
 mod loc;
-mod mathgfx;
 mod playback;
 mod render;
 mod scene;

@@ -180,10 +180,6 @@ mod tests {
             ERROR_LABEL,
             REPEAT_LABEL,
         ] {
-            assert!(
-                phrase.is_asset(),
-                "spectrum's copy lives in assets/scenes/spectrum"
-            );
             for lang in [Lang::Zh, Lang::En] {
                 assert!(
                     phrase.resolved(lang).is_some(),

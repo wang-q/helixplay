@@ -1,0 +1,65 @@
+name: 最短超串
+subtitle: 最短超串 · 读串拼回基因组
+tagline: 一堆短串，拼回原来那条链
+
+question.sbh-five: 芯片只报出一堆短串，原来的基因组是什么？每条读串变成一条边：前两个碱基连到后两个
+question.sbh-unique: 八条读串，答案唯一：沿着重叠走一遍，拼回的链是哪一条？
+question.sbh-two: 同样这八条读串，重复序列使拼装不唯一：两个答案分别是哪条链？
+
+assembled: 拼出的串
+
+knob.walks: 走法
+knob.only: 唯一
+knob.walks.value: {walk:0} / {walks:0}
+knob.vertex: 顶点
+knob.vertex.edges: 前后缀
+knob.vertex.points: 读串
+knob.drawing: 画法
+knob.drawing.whole: 全图
+knob.drawing.runs: 骨架
+
+say.open: nar=nar.open | stat=stat.rows
+say.open.points: nar=nar.open.points | stat=stat.rows
+say.open.runs: nar=nar.open.runs | stat=stat.rows.run
+say.step: nar=nar.step | stat=stat.rows
+say.step.run: nar=nar.step | stat=stat.rows.run
+say.close.one: nar=nar.close.one | stat=stat.rows
+say.close.many: nar=nar.close.many | stat=stat.rows
+say.close.run: nar=nar.close.run | stat=stat.rows.run
+stage.phase: open=walk | open.points=walk | open.runs=walk | step=walk | step.run=walk | close.one=walk | close.many=walk | close.run=walk
+
+stat.rows: stat.reads | stat.nodes | stat.walked | stat.bases | stat.walks
+stat.rows.run: stat.reads | stat.runs | stat.junctions | stat.walked | stat.bases | stat.walks
+stat.reads: 读串 {reads_n:0}
+stat.nodes: 节点 {nodes_n:0}
+stat.runs: 段 {runs:0}
+stat.junctions: 岔口 {junctions:0}
+stat.walked: 走边 {walked:0}/{arcs_n:0}
+stat.bases: 拼出 {bases:0}
+stat.walks: 走法 {walk:0}/{walks:0}
+
+nar.open: 芯片只报出一堆短串，原来的基因组是什么？每条读串变成一条边：前两个碱基连到后两个
+nar.open.points: 每读串一个点、重叠才连一条线，这条每点过一遭的路好找吗？它是哈密尔顿路
+nar.open.runs: 不看这一条串怎么走，只看图的形状：哪些地方没得选，哪些地方有岔口？
+nar.step: {body}
+nar.close.one: {body}   {done}   {assembled}
+nar.close.many: {body}   {done}   {assembled}
+nar.close.run: {body}   {done}   {assembled}
+
+step.first: 第一条边：整条串从这条读串开始，还没有碱基要补
+step.next: 沿着这条边走：串尾补上终点那位碱基
+body.first: {step} {read}   {from} → {to}
+body.next: {step} {read}   {from} → {to}   +{base}
+body.first.run: 第 {run:0} 段脊   {step} {read}   {from} → {to}
+body.next.run: 第 {run:0} 段脊   {step} {read}   {from} → {to}   +{base}
+done.one: 每条边正好走过一次，拼回的串就是它；这张图没有第二条走法
+done.many: 每条边走过一次，得到这条串；同一堆读串还有别的走法，用控制条上的「走法」换一条
+done.runs: 这张图断成 {runs:0} 段、{junctions:0} 个岔口；没有岔口的地方只有一条路，岔口才是答案分家的地方
+
+example.sbh-five: 五条读串，一条直链
+example.sbh-unique: 八条读串，答案唯一
+example.sbh-two: 同一堆读串，两条走法
+
+handout.1: 测序把基因组打断成大量短串，芯片只报告这些短串本身，顺序全部丢失。要恢复的是包含全部短串的最短字符串，即最短超串问题（NP-hard）。
+handout.2: 最直接的图以读长为点、重叠为边：一条经过每个点一次的路即哈密尔顿路径，同样困难。控制条的顶点改为以读长为边、前后缀为点后，同一条路成为欧拉路径。
+handout.3: 按 → 每条 read 前进一步：箭头亮起，下方的串延长一个碱基。第三组有两条欧拉路径，两个答案都成立——重复序列使拼装不唯一，切换走法可查看另一条。

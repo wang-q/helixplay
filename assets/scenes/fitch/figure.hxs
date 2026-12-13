@@ -1,0 +1,109 @@
+// fitch: a given tree, one column at a time.
+//
+// The tree is fixed, so its levels and the run of each branch are this file's
+// own arithmetic. The scene hands over one record per node (`nodes`): the set
+// the upward pass built (`set`), the letter the downward pass chose (`chosen`),
+// the one the box shows this tick (`value`), a base's hue, and the flags that
+// pick the inks. No coordinate crosses the boundary.
+
+// ═══ The page: four leaves, two inner nodes, a root, centred as one tree.
+let pitch = $( clamp( ( $page_top - $page_bottom - 110 ) / 2, 110, 218 ) );
+let half = $( clamp( ( $page_right - $page_left ) / 2 - 100, 240, 440 ) );
+let step = $( $half * 2 / 3 );
+let center_x = $( ( $page_left + $page_right ) / 2 );
+let center_y = $( ( $page_top + $page_bottom ) / 2 );
+let inner_w = 112;
+let inner_h = 58;
+let leaf_w = 66;
+let leaf_h = 50;
+let half_iw = $( $inner_w / 2 );
+let half_ih = $( $inner_h / 2 );
+let half_lw = $( $leaf_w / 2 );
+let half_lh = $( $leaf_h / 2 );
+let name_gap = 8;
+let taxon_gap = 30;
+let taxon_size = 15;
+let above = $( $half_ih + $name_gap );
+let below = $( $half_lh + $taxon_gap + $taxon_size * 0.6 );
+let leaf_y = $( $center_y - $pitch - ( $above - $below ) / 2 );
+let inner_y = $( $leaf_y + $pitch );
+let root_y = $( $leaf_y + 2 * $pitch );
+let x0 = $( $center_x - $half );
+let x1 = $( $x0 + $step );
+let x2 = $( $x1 + $step );
+let x3 = $( $x2 + $step );
+let x4 = $( ( $x0 + $x1 ) / 2 );
+let x5 = $( ( $x2 + $x3 ) / 2 );
+let x6 = $( $center_x );
+let value_leaf = 26;
+let value_inner = 24;
+let name_size = 13;
+
+// ═══ The seven records, one per node. Fixed topology, so each statement can
+// name its own record; the scene hands over no position.
+let n0 = item( $nodes, 0 );
+let n1 = item( $nodes, 1 );
+let n2 = item( $nodes, 2 );
+let n3 = item( $nodes, 3 );
+let n4 = item( $nodes, 4 );
+let n5 = item( $nodes, 5 );
+let n6 = item( $nodes, 6 );
+
+// ═══ Branches first, so a box covers the end a branch stops under. A branch
+// turns once: up from the child's box, then across into the parent's.
+line ($x0, $( $leaf_y + $half_lh )) |- ($x4, $( $inner_y - $half_ih )) stroke=pick( $n0:changed > 0, miss@0.9, pick( $n0:parent_set > 0, gap@0.55, gap@0.30 ) ) width=2;
+line ($x1, $( $leaf_y + $half_lh )) |- ($x4, $( $inner_y - $half_ih )) stroke=pick( $n1:changed > 0, miss@0.9, pick( $n1:parent_set > 0, gap@0.55, gap@0.30 ) ) width=2;
+line ($x2, $( $leaf_y + $half_lh )) |- ($x5, $( $inner_y - $half_ih )) stroke=pick( $n2:changed > 0, miss@0.9, pick( $n2:parent_set > 0, gap@0.55, gap@0.30 ) ) width=2;
+line ($x3, $( $leaf_y + $half_lh )) |- ($x5, $( $inner_y - $half_ih )) stroke=pick( $n3:changed > 0, miss@0.9, pick( $n3:parent_set > 0, gap@0.55, gap@0.30 ) ) width=2;
+line ($x4, $( $inner_y + $half_ih )) |- ($x6, $( $root_y - $half_ih )) stroke=pick( $n4:changed > 0, miss@0.9, pick( $n4:parent_set > 0, gap@0.55, gap@0.30 ) ) width=2;
+line ($x5, $( $inner_y + $half_ih )) |- ($x6, $( $root_y - $half_ih )) stroke=pick( $n5:changed > 0, miss@0.9, pick( $n5:parent_set > 0, gap@0.55, gap@0.30 ) ) width=2;
+
+// ═══ The boxes: leaves keep a faint plate, an inner node lights while it is
+// being read, and a node that paid stays warm afterwards.
+rect ($( $x0 - $half_lw ), $( $leaf_y - $half_lh )) ($( $x0 + $half_lw ), $( $leaf_y + $half_lh )) fill=text@0.05;
+rect ($( $x1 - $half_lw ), $( $leaf_y - $half_lh )) ($( $x1 + $half_lw ), $( $leaf_y + $half_lh )) fill=text@0.05;
+rect ($( $x2 - $half_lw ), $( $leaf_y - $half_lh )) ($( $x2 + $half_lw ), $( $leaf_y + $half_lh )) fill=text@0.05;
+rect ($( $x3 - $half_lw ), $( $leaf_y - $half_lh )) ($( $x3 + $half_lw ), $( $leaf_y + $half_lh )) fill=text@0.05;
+rect ($( $x4 - $half_iw ), $( $inner_y - $half_ih )) ($( $x4 + $half_iw ), $( $inner_y + $half_ih )) fill=pick( $n4:working > 0, text@0.16, pick( $n4:has_set > 0, pick( $n4:paid > 0, warm@0.16, text@0.05 ), none ) );
+rect ($( $x5 - $half_iw ), $( $inner_y - $half_ih )) ($( $x5 + $half_iw ), $( $inner_y + $half_ih )) fill=pick( $n5:working > 0, text@0.16, pick( $n5:has_set > 0, pick( $n5:paid > 0, warm@0.16, text@0.05 ), none ) );
+rect ($( $x6 - $half_iw ), $( $root_y - $half_ih )) ($( $x6 + $half_iw ), $( $root_y + $half_ih )) fill=pick( $n6:working > 0, text@0.16, pick( $n6:has_set > 0, pick( $n6:paid > 0, warm@0.16, text@0.05 ), none ) );
+
+// ═══ One value per node: a leaf's letter in the base's own hue, an inner
+// node's set or chosen letter in the ink of its state. A set is drawn with its
+// braces, one on either side, in the same mono face: the braces are literal
+// strings and the body is the record's, so no brace ever travels as a value.
+let brace = $( $mono_advance * $value_inner );
+let body4 = $( width( $n4:value, $value_inner ) );
+let body5 = $( width( $n5:value, $value_inner ) );
+let body6 = $( width( $n6:value, $value_inner ) );
+let span4 = $( $n4:set_shown * 2 * $brace + $body4 );
+let span5 = $( $n5:set_shown * 2 * $brace + $body5 );
+let span6 = $( $n6:set_shown * 2 * $brace + $body6 );
+let start4 = $( $x4 - $span4 / 2 );
+let start5 = $( $x5 - $span5 / 2 );
+let start6 = $( $x6 - $span6 / 2 );
+
+text ($x0, $leaf_y) $n0:value size=$value_leaf mono anchor=center color=$n0:hue;
+text ($x1, $leaf_y) $n1:value size=$value_leaf mono anchor=center color=$n1:hue;
+text ($x2, $leaf_y) $n2:value size=$value_leaf mono anchor=center color=$n2:hue;
+text ($x3, $leaf_y) $n3:value size=$value_leaf mono anchor=center color=$n3:hue;
+text ($start4, $inner_y) "{" size=$value_inner mono anchor=mid_west color=pick( $n4:set_shown > 0, text_dim, text@0 );
+text ($( $start4 + $n4:set_shown * $brace ), $inner_y) $n4:value size=$value_inner mono anchor=mid_west color=pick( $n4:has_letter > 0, pick( $n4:paid > 0, warm, text ), text_dim );
+text ($( $start4 + $n4:set_shown * $brace + $body4 ), $inner_y) "}" size=$value_inner mono anchor=mid_west color=pick( $n4:set_shown > 0, text_dim, text@0 );
+text ($start5, $inner_y) "{" size=$value_inner mono anchor=mid_west color=pick( $n5:set_shown > 0, text_dim, text@0 );
+text ($( $start5 + $n5:set_shown * $brace ), $inner_y) $n5:value size=$value_inner mono anchor=mid_west color=pick( $n5:has_letter > 0, pick( $n5:paid > 0, warm, text ), text_dim );
+text ($( $start5 + $n5:set_shown * $brace + $body5 ), $inner_y) "}" size=$value_inner mono anchor=mid_west color=pick( $n5:set_shown > 0, text_dim, text@0 );
+text ($start6, $root_y) "{" size=$value_inner mono anchor=mid_west color=pick( $n6:set_shown > 0, text_dim, text@0 );
+text ($( $start6 + $n6:set_shown * $brace ), $root_y) $n6:value size=$value_inner mono anchor=mid_west color=pick( $n6:has_letter > 0, pick( $n6:paid > 0, warm, text ), text_dim );
+text ($( $start6 + $n6:set_shown * $brace + $body6 ), $root_y) "}" size=$value_inner mono anchor=mid_west color=pick( $n6:set_shown > 0, text_dim, text@0 );
+
+// ═══ The inner names sit left of their boxes, on the set's own line; the
+// species names sit under their leaves.
+text ($( $x4 - $half_iw - $name_gap ), $inner_y) $n4:name size=$name_size anchor=mid_east color=text_dim;
+text ($( $x5 - $half_iw - $name_gap ), $inner_y) $n5:name size=$name_size anchor=mid_east color=text_dim;
+text ($( $x6 - $half_iw - $name_gap ), $root_y) $n6:name size=$name_size anchor=mid_east color=text_dim;
+
+text ($x0, $( $leaf_y - $half_lh - $taxon_gap )) $n0:name size=$taxon_size anchor=center color=text_secondary;
+text ($x1, $( $leaf_y - $half_lh - $taxon_gap )) $n1:name size=$taxon_size anchor=center color=text_secondary;
+text ($x2, $( $leaf_y - $half_lh - $taxon_gap )) $n2:name size=$taxon_size anchor=center color=text_secondary;
+text ($x3, $( $leaf_y - $half_lh - $taxon_gap )) $n3:name size=$taxon_size anchor=center color=text_secondary;

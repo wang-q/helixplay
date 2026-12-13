@@ -26,22 +26,37 @@ pub const GLASS_BORDER: Color = Color::srgba(0.7, 0.85, 1.0, 0.16);
 /// so on the dark glass it needs a sheet of paper under it to read at all.
 pub const PAPER: Color = Color::srgba(0.93, 0.95, 0.97, 0.95);
 /// Matched residue.
+///
+/// Read by the drift test only: the figures name it, and the name needs a number.
+#[allow(dead_code)]
 pub const MATCH: Color = Color::srgb(0.42, 0.95, 0.68);
 /// Mismatched residue.
+///
+/// Read by the drift test only: the figures name it, and the name needs a number.
+#[allow(dead_code)]
 pub const MISS: Color = Color::srgb(1.0, 0.55, 0.45);
 /// Gap symbol.
+///
+/// Read by the drift test only: the figures name it, and the name needs a number.
+#[allow(dead_code)]
 pub const GAP: Color = Color::srgb(0.52, 0.58, 0.70);
 /// Cell at rest.
+///
+/// Read by the drift test only: the figures name it, and the name needs a number.
+#[allow(dead_code)]
 pub const NEUTRAL: Color = Color::srgb(0.075, 0.095, 0.130);
 /// A cell with nothing in it yet.
 ///
 /// One step below [`NEUTRAL`], and the only fill that is a **constant** rather
-/// than a judgement: a grid's empty half is empty whatever the stage. It has a
-/// palette name because the figure draws it (`unfilled`), and this constant is
-/// the one owner of the number — `table` and the older screens read it here
-/// rather than each keeping a copy (`LESSONS.md` §212).
+/// than a judgement: a grid's empty half is empty whatever the stage. Read by
+/// the drift test only: the figures name it (`unfilled`), and the name needs a
+/// number (`LESSONS.md` §212).
+#[allow(dead_code)]
 pub const UNFILLED: Color = Color::srgb(0.045, 0.055, 0.072);
 /// Cell with a positive score.
+///
+/// Read by the drift test only: the figures name it, and the name needs a number.
+#[allow(dead_code)]
 pub const POSITIVE: Color = Color::srgb(0.10, 0.50, 0.58);
 /// Cell with a negative score.
 ///
@@ -50,12 +65,21 @@ pub const POSITIVE: Color = Color::srgb(0.10, 0.50, 0.58);
 #[allow(dead_code)]
 pub const NEGATIVE: Color = Color::srgb(0.52, 0.20, 0.25);
 /// Heat map at zero distance.
+///
+/// Read by the drift test only: the figures name it, and the name needs a number.
+#[allow(dead_code)]
 pub const COLD: Color = Color::srgb(0.09, 0.13, 0.20);
 /// Heat map at maximum distance.
+///
+/// Read by the drift test only: the figures name it, and the name needs a number.
+#[allow(dead_code)]
 pub const HOT: Color = Color::srgb(0.95, 0.58, 0.30);
 /// Progress bar track.
 pub const TRACK: Color = Color::srgba(0.45, 0.85, 1.0, 0.16);
 /// Wheel base colours, in the wheel's clockwise order U, C, A, G.
+///
+/// Read by the drift test only: the figures name them, and the names need numbers.
+#[allow(dead_code)]
 pub const BASE_COLORS: [Color; 4] = [
     Color::srgb(0.62, 0.45, 0.92),
     Color::srgb(0.35, 0.62, 0.95),
@@ -137,35 +161,9 @@ pub fn linear_alpha(alpha: f32) -> f32 {
     }
 }
 
-/// Linear blend between two colours in sRGB space.
-pub fn mix(from: Color, to: Color, t: f32) -> Color {
-    let t = t.clamp(0.0, 1.0);
-    let a = from.to_srgba();
-    let b = to.to_srgba();
-    Color::srgba(
-        a.red + (b.red - a.red) * t,
-        a.green + (b.green - a.green) * t,
-        a.blue + (b.blue - a.blue) * t,
-        a.alpha + (b.alpha - a.alpha) * t,
-    )
-}
-
-/// Heat map fill for a normalized distance in `0..=1`.
-pub fn heat_color(t: f32) -> Color {
-    mix(COLD, HOT, t)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn blend_hits_both_ends() {
-        assert_eq!(mix(MATCH, MISS, 0.0).to_srgba(), MATCH.to_srgba());
-        assert_eq!(mix(MATCH, MISS, 1.0).to_srgba(), MISS.to_srgba());
-        // Out-of-range weights clamp instead of extrapolating.
-        assert_eq!(mix(MATCH, MISS, 2.0).to_srgba(), MISS.to_srgba());
-    }
 
     /// The constant a figure's colour name stands for, in this file's terms.
     ///

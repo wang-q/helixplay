@@ -1,0 +1,87 @@
+// 两两距离，逐次合并成树：左边是距离矩阵，右边是树，上方一行说这一拍并了谁。
+//
+// 场景交上来的只有这一拍的事实：矩阵还剩几行几列、每一格的数与它是不是待合并的那一对、
+// 树上已经出现的节点（叶的平均下标、高度）、每条枝两端的高度与横坐标依据、叶子名，以及
+// 这一拍的距离与高度。单元格间距、行的基线、树的上下端、点的大小全在这里算。
+//
+// 一格的墨由三件事挑：它是不是待合并的一对、是不是对角线、以及它的距离在初值里占多少。
+// 热色是 `cold` 到 `hot` 的混色，斜着一格固定 `cold`——三次 `pick`/`mix`，没有条件语句。
+
+// ═══ 尺寸：与旧屏同一套比例，但一个数都不在 Rust 里。
+let cap_size = 22;
+let head_size = 17;
+let label_size = 16;
+let leaf_size = 15;
+let gutter = 120;          // 矩阵左侧留给行名的那一列
+let matrix_band = 44;      // 矩阵上方留给栏名的带子
+let tree_gap = 60;         // 矩阵与树之间那一块空
+let edge_width = 2;
+let dot = 8;
+
+// ═══ 版面：格距同时受宽和高约束，取小的那个；夹在 20 到 72 之间。
+let taxa = $( max( $n, 1 ) );
+let matrix_top = $( $head - $matrix_band );
+let cell = $( clamp( min( ( ( $page_right - $page_left ) * 0.42 - $gutter ) / $taxa,
+                          ( $matrix_top - $page_bottom - 16 ) / $taxa ), 20, 72 ) );
+let block = $( $cell * $taxa );
+let matrix_left = $( $page_left + $gutter );
+let cell_half = $( $cell / 2 - 2 );
+let cell_size = $( clamp( $cell * 0.30, 9, 17 ) );
+
+// ═══ 树：横轴是叶的平均下标，纵轴是高度；根落在 `tree_top`，叶落在一行基线上。
+let tree_left = $( $matrix_left + $block + $tree_gap );
+let tree_right = $( $page_right - 46 );
+let tree_base = $( $page_bottom + 64 );
+let tree_top = $( $head - 100 );
+let span_n = $( max( $taxa - 1, 1 ) );
+let tall = $( max( $max_height, 0.000001 ) );
+
+// ═══ 上方一行：这一拍并了谁、距离与高度。末拍换成根，由 `caption` 这个键挑行。
+text ($page_left, $head) $lines[$caption]:text anchor=mid_west size=$cap_size color=warm;
+
+// ═══ 两半的栏名，各压在各自的块上头。
+text ($matrix_left, $( $matrix_top + 18 )) $copy:matrix_head
+     anchor=mid_west size=$head_size color=text_dim;
+text ($tree_left, $( $tree_top + 18 )) $copy:tree_head
+     anchor=mid_west size=$head_size color=text_dim;
+
+// ═══ 矩阵：一格一块底，格子里印它自己的数。待合并的一对往暖色提，斜线固定冷色。
+let cell_x = $( $matrix_left + ( $cells:col + 0.5 ) * $cell ) for $cells;
+let cell_y = $( $matrix_top - ( $cells:row + 0.5 ) * $cell ) for $cells;
+rect ($( $cell_x - $cell_half ), $( $cell_y - $cell_half ))
+     ($( $cell_x + $cell_half ), $( $cell_y + $cell_half ))
+     fill=pick( $cells:chosen > 0,
+                mix( mix( cold, hot, clamp( $cells:heat, 0, 1 ) ), warm, 0.85 ),
+                pick( $cells:diag > 0,
+                      cold,
+                      mix( cold, hot, clamp( $cells:heat, 0, 1 ) ) ) );
+text ($cell_x, $cell_y) $cells:value anchor=center size=$cell_size mono color=text decimals=2;
+
+// ═══ 行名：簇的名字挂在它那一行的左沿，待合并的两个提亮。
+let row_x = $( $matrix_left - 12 ) for $rows;
+let row_y = $( $matrix_top - ( $rows:row + 0.5 ) * $cell ) for $rows;
+text ($row_x, $row_y) $rows:label anchor=mid_east size=$label_size
+     color=pick( $rows:chosen > 0, warm, text_dim );
+
+// ═══ 枝：每个已经并出来的内部节点连到父节点，先竖后横，拐角就是旧屏的手肘。
+let edge_x = $( $tree_left + ( $edges:mean / $span_n ) * ( $tree_right - $tree_left ) ) for $edges;
+let edge_parent_x = $( $tree_left + ( $edges:parent_mean / $span_n ) * ( $tree_right - $tree_left ) ) for $edges;
+let edge_y = $( $tree_base + clamp( $edges:height / $tall, 0, 1 ) * ( $tree_top - $tree_base ) ) for $edges;
+let edge_parent_y = $( $tree_base + clamp( $edges:parent_height / $tall, 0, 1 ) * ( $tree_top - $tree_base ) ) for $edges;
+line ($edge_x, $edge_y) ($edge_x, $edge_parent_y)
+     stroke=pick( $edges:fresh > 0, warm, accent ) width=$edge_width;
+line ($edge_x, $edge_parent_y) ($edge_parent_x, $edge_parent_y)
+     stroke=pick( $edges:fresh > 0, warm, accent ) width=$edge_width;
+
+// ═══ 节点：叶是暗的，这一拍刚并出来的是暖的，其余是强调色。
+let node_x = $( $tree_left + ( $nodes:mean / $span_n ) * ( $tree_right - $tree_left ) ) for $nodes;
+let node_y = $( $tree_base + clamp( $nodes:height / $tall, 0, 1 ) * ( $tree_top - $tree_base ) ) for $nodes;
+rect ($( $node_x - $dot / 2 ), $( $node_y - $dot / 2 ))
+     ($( $node_x + $dot / 2 ), $( $node_y + $dot / 2 ))
+     fill=pick( $nodes:leaf > 0, text_dim, pick( $nodes:fresh > 0, warm, accent ) );
+
+// ═══ 叶名：挂在基线下面，属于待合并那一对的两个提亮。
+let leaf_x = $( $tree_left + ( $leaves:index / $span_n ) * ( $tree_right - $tree_left ) ) for $leaves;
+let leaf_y = $( $tree_base - $leaf_size * 1.5 ) for $leaves;
+text ($leaf_x, $leaf_y) $leaves:name anchor=center size=$leaf_size
+     color=pick( $leaves:hot > 0, warm, text_dim );

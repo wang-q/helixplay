@@ -1,0 +1,47 @@
+# Multi-pattern search: shared prefixes become one trie; failure links save the rescans.
+name: Multi-pattern search
+subtitle: six patterns, one reading
+tagline: share the prefixes, link the failures
+
+handout.1: Earlier screens look for one pattern at a time: a k-mer table for one k-mer, the BWT for one pattern. Searching m patterns takes m passes. The Aho-Corasick automaton stores the pattern set as a trie, so a shared prefix is held once.
+handout.2: A trie alone is not enough: a mismatch sends the scan back to the root. A failure link points a node at the longest suffix of its path that still opens some pattern - after ATTA the scan sits at TA, and one more C reports TAC.
+handout.3: The text is scanned once and the number of jumps does not grow with the pattern count: six patterns cost 161 naive comparisons here, while the automaton reads 19 characters and makes 9 jumps. That cost is paid when the trie is built, not when the text is read.
+
+trie_head: the trie
+list_head: what it looks for
+text_head: the text
+
+node.root: the root
+
+scan.reported.first: , reporting {pattern}
+scan.reported.next: and {pattern}
+link.carries: ; it now carries that pattern too
+
+nar.ask: {question}
+nar.build: edge {edges_done:0}: {letter} after {above}, so the path {path} exists
+nar.link: link {path} to {target} - the longest suffix that is a prefix{carries}
+nar.scan: base {scanned:0} {base}: the machine sits on {state}{reported}
+nar.report: {pattern_count:0} patterns, {total_hits:0} occurrences; {naive:0} character comparisons the obvious way, {bases:0} bases read by the machine
+
+strip.bill: obvious method {naive:0} character comparisons; automaton {bases:0} bases + {hops:0} hops = {steps:0} steps
+note.link: a failure link is not a restart: it points at the longest suffix that is still a prefix
+closing: {pattern_count:0} patterns over {bases:0} bases: {steps:0} steps, all {total_hits:0} occurrences
+
+stat.rows: stat.edges.line | stat.links.line | stat.read.line | stat.hits.line
+stat.edges.line: edges {edges_done:0}/{total_edges:0}
+stat.links.line: failure links {linked:0}/{total_links:0}
+stat.read.line: read {scanned:0}/{bases:0}
+stat.hits.line: hits {hits:0}/{total_hits:0}
+
+say.ask: strip=strip.bill | note=note.link | nar=nar.ask | stat=stat.rows
+say.build: strip=strip.bill | note=note.link | nar=nar.build | stat=stat.rows
+say.link: strip=strip.bill | note=note.link | nar=nar.link | stat=stat.rows
+say.scan: strip=strip.bill | note=note.link | nar=nar.scan | stat=stat.rows
+say.report: strip=strip.bill | note=note.link | nar=nar.report | stat=stat.rows
+
+stage.phase: ask=build | build=build | link=link | scan=scan | report=scan
+
+example.automaton-gattaca: six patterns in GATTACA
+example.automaton-tandem: tandem ATAT
+question.automaton-gattaca: six patterns, nineteen bases: can one pass find them all?
+question.automaton-tandem: the ATATs overlap: does a single pass miss the next one?

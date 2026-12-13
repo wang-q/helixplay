@@ -1,0 +1,79 @@
+// 邻接法：这一拍的距离矩阵，和它已经建好的那棵树。
+//
+// 左边是决定这一轮的那张矩阵：下三角每格一个距离，行名在左、行和在右——
+// Q = (n-2)d - r_i - r_j 要从这些和里算，所以它们都在画面上。右边是系统发生树：
+// 叶子的深度各不相同，这正是 UPGMA 的等速假设所不允许的。
+//
+// 场景交的只有数：每一格的下标与距离、每一行的名字与和、每片叶子的槽位与深度、
+// 每条枝两端在哪一列、哪一槽。格多宽、树从哪到哪、字号几档、哪个记号该亮，
+// 全在这里算。末拍矩阵收掉，树摊到整页。
+
+// ═══ 版面：旧屏 `NjLayout::compute` 的几个空。
+let gutter = 104;            // 行名与格子之间的栏
+let cell_pad = 8;            // 一个数离格边的空
+let sum_gap = 26;            // 行和离最后一列的中心距
+let block_gap = 46;          // 矩阵与树之间的空
+let tip_room = 80;           // 最深那片叶子右侧留名字的地方
+let alone_room = 104;        // 树独占整页时多留的一点
+let head_lift = 0.42;        // 列头在首行上方多高（按格计）
+let head_band = 22;          // 列头那一带的高度
+let tip_r = 2.5;             // 叶端的小点
+let tree_cap = 470;          // 最多这么高，再高的窗口也不把叶子拉散
+
+let slots = $( max( $taxa, 1 ) );
+let cell = $( clamp( ( $page_right - $page_left ) * 0.20 / $slots, 30, 54 ) );
+let block_w = $( $gutter + $slots * $cell + 64 );
+let matrix_left = $( $page_left + 40 );
+let middle_y = $( ( $page_bottom + $page_top ) / 2 );
+let matrix_top = $( $middle_y + $slots * $cell / 2 + $head_band );
+let label_x = $( $matrix_left + 8 );
+let sum_col = $( $matrix_left + $gutter + $slots * $cell + $sum_gap );
+let head_x = $( $matrix_left + $gutter + 0.5 * $cell );
+let head_y = $( $matrix_top + $head_lift * $cell );
+
+// 三档字：行名最大，叶子小一点，列头再小一点；一个数要能塞进格子里。
+let text_size = $( clamp( $cell * 0.42, 10, 20 ) );
+let leaf_size = $( $text_size * 0.95 );
+let head_size = $( $text_size * 0.8 );
+let value_size = $( min( ( $cell - $cell_pad ) / ( 5 * $mono_advance ), $text_size ) );
+
+// ═══ 矩阵：下三角一格一数，行名在左，行和在右。末拍记录是空表，整段不展开。
+let value_x = $( $matrix_left + $gutter + ( $cells:col + 0.5 ) * $cell ) for $cells;
+let value_y = $( $matrix_top - ( $cells:row + 0.5 ) * $cell ) for $cells;
+text ($value_x, $value_y) $cells:value fixed=3 anchor=center size=$value_size mono
+     color=pick( $cells:pair > 0, warm, text_secondary );
+
+let row_y = $( $matrix_top - ( $rows:row + 0.5 ) * $cell ) for $rows;
+text ($label_x, $row_y) $rows:label anchor=mid_west size=$text_size
+     color=pick( $rows:leaf > 0, accent, warm );
+text ($sum_col, $row_y) $rows:sum fixed=3 anchor=center size=$value_size mono color=text_dim;
+
+// 列头只在矩阵还在的时候印：字号乘上 `$shown`，零号字不写。
+text ($head_x, $head_y) $copy:head_d anchor=center size=$( $head_size * $shown ) color=text_dim;
+text ($sum_col, $head_y) $copy:head_r anchor=center size=$( $head_size * $shown ) color=text_dim;
+
+// ═══ 树：深度的两端、叶子的上下界、枝的两截。
+let tree_h = $( min( max( $page_top - $page_bottom - 80, 120 ), $tree_cap ) );
+let tree_top = $( $middle_y + $tree_h / 2 );
+let leaf_step = $( $tree_h / max( $slots - 1, 1 ) );
+let tree_left = $( $matrix_left + ( 1 - $alone ) * ( $block_w + $block_gap ) );
+let tree_right = $( $page_right - $tip_room - $alone * ( $alone_room - $tip_room ) );
+let depth_span = $( max( $max_depth, 0.000001 ) );
+
+let edge_x1 = $( $tree_left + clamp( $edges:depth_from / $depth_span, 0, 1 ) * ( $tree_right - $tree_left ) ) for $edges;
+let edge_x2 = $( $tree_left + clamp( $edges:depth_to / $depth_span, 0, 1 ) * ( $tree_right - $tree_left ) ) for $edges;
+let edge_y = $( $tree_top - $edges:y * $leaf_step ) for $edges;
+line ($edge_x1, $edge_y) ($edge_x2, $edge_y)
+     stroke=pick( $edges:live > 0, warm, text_dim ) width=1.5;
+
+let spine_x = $( $tree_left + clamp( $spines:depth / $depth_span, 0, 1 ) * ( $tree_right - $tree_left ) ) for $spines;
+let spine_top = $( $tree_top - $spines:y1 * $leaf_step ) for $spines;
+let spine_bottom = $( $tree_top - $spines:y2 * $leaf_step ) for $spines;
+line ($spine_x, $spine_top) ($spine_x, $spine_bottom)
+     stroke=pick( $spines:live > 0, warm, text_dim ) width=1.5;
+
+let tip_x = $( $tree_left + clamp( $leaves:depth / $depth_span, 0, 1 ) * ( $tree_right - $tree_left ) ) for $leaves;
+let tip_y = $( $tree_top - $leaves:slot * $leaf_step ) for $leaves;
+circle ($tip_x, $tip_y) r=$tip_r fill=pick( $leaves:linked > 0, accent, text_dim );
+text ($( $tip_x + 14 ), $tip_y) $leaves:name anchor=mid_west size=$leaf_size
+     color=pick( $leaves:linked > 0, text_secondary, text_dim );

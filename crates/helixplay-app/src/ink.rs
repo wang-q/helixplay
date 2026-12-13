@@ -24,8 +24,7 @@ use bevy::asset::RenderAssetUsages;
 use bevy::mesh::{Indices, Mesh, PrimitiveTopology};
 use bevy::prelude::*;
 use helixlang::{
-    Arrow, Cap, Figure, Item, P, Paint, Rgba, Style, Tip, TipFill, TipKind, geom,
-    ir::Dash, tips,
+    Arrow, Cap, Item, P, Paint, Rgba, Style, Tip, TipFill, TipKind, geom, ir::Dash, tips,
 };
 
 /// A cubic Bézier is cut into this many straight pieces. Twelve is enough at
@@ -39,11 +38,6 @@ const CIRCLE_STEPS: usize = 40;
 /// so a figure looks the same in the browser and on the glass.
 const DOT_RADIUS: f32 = 2.0;
 
-/// Builds the mesh for a figure, in the figure's own coordinates.
-pub fn mesh(figure: &Figure) -> Mesh {
-    mesh_of(&figure.items)
-}
-
 /// The same, for one layer of a figure: a slice of its drawing order.
 ///
 /// A file that names layers is inked once per layer, because a mesh carries a
@@ -54,15 +48,6 @@ pub fn mesh_of(items: &[Item]) -> Mesh {
         draw(&mut verts, item);
     }
     verts.into_mesh()
-}
-
-/// Points the entity's mesh at `figure`, reusing the asset when there is one.
-///
-/// The handle changes only on the first call; after that the existing mesh is
-/// overwritten in place, so a per-tick figure does not leave a trail of assets
-/// behind it.
-pub fn repaint(meshes: &mut Assets<Mesh>, handle: &mut Handle<Mesh>, figure: &Figure) {
-    repaint_of(meshes, handle, &figure.items);
 }
 
 /// Overwrites the asset behind `handle` with `items`, or makes one if the
@@ -85,6 +70,7 @@ pub fn repaint_built(meshes: &mut Assets<Mesh>, handle: &mut Handle<Mesh>, built
 }
 
 /// A stroked style, in the theme's colours.
+#[cfg(test)]
 pub fn stroke(color: Color, width: f32) -> Style {
     Style {
         stroke: Some(tone(color)),
@@ -94,6 +80,7 @@ pub fn stroke(color: Color, width: f32) -> Style {
 }
 
 /// A filled style, in the theme's colours.
+#[cfg(test)]
 pub fn fill(color: Color) -> Style {
     Style {
         fill: Some(Paint::Solid(tone(color))),
@@ -106,6 +93,7 @@ pub fn fill(color: Color) -> Style {
 /// The two are the same numbers by construction (`helixlang::palette` mirrors
 /// `theme.rs`); going through Bevy's own conversion keeps one of them honest
 /// instead of duplicating the sRGB→linear curve here.
+#[cfg(test)]
 pub fn tone(color: Color) -> Rgba {
     let c = color.to_srgba();
     Rgba::with_alpha(c.red, c.green, c.blue, c.alpha)
@@ -661,7 +649,11 @@ fn rect_points(min: P, max: P, radius: f32) -> Vec<P> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use helixlang::Bounds;
+    use helixlang::{Bounds, Figure};
+
+    fn mesh(figure: &Figure) -> Mesh {
+        mesh_of(&figure.items)
+    }
 
     fn figure(items: Vec<Item>) -> Figure {
         Figure {

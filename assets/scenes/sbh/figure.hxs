@@ -1,0 +1,125 @@
+// sbh 屏：一条点线、弓在它上下的读串、下面长出来的那条串。
+//
+// 场景交上来的只有这一拍的事实：节点（在第几位、写什么、要不要框、是不是这一格）、
+// 弧（从哪个槽到哪个槽、读什么、走过没有、哪一档弯）、骨架上每段脊与它里面的读串、
+// 已经拼出的那些字。间距、弓高、字号、整摞在页里的位置全在这里算。
+//
+// 「第几档弯」是数据（`kind`：0 平、1 上、2 下、3 折回），像素弓高是画法：`$bubble`
+// 乘档位，本图一处定义。颜色只写名字，浓淡与混色由 `pick` / `mix` 挑。
+
+// ═══ 尺寸：这一屏的形状。改这里就是改这张图。
+let text = 18;
+let small = $( $text * 0.78 );
+let big = $( $text * 1.78 );
+let cap = $( $text * 0.83 );
+let box_h = 38;
+let box_pad = 30;
+let box_min = 40;
+let box_max = 74;
+let span_share = 0.68;
+let span_min = 320;
+let span_max = 1040;
+let bob = 56;
+let rise = 0.20;
+let up_cap = 240;
+let down_cap = 170;
+let bubble = 96;
+let under = 0.75;
+let back = 1.8;
+let string_step = 24;
+let string_drop = 255;
+let caption_gap = 40;
+let loop_r = 22;
+let loop_lift = 42;
+
+// ═══ 版面：节点线、节点的格子、整摞在页里的位置。
+let n_nodes = $( max( $nodes_n, 1 ) );
+let blank = $( clamp( ( $page_right - $page_left ) * $span_share, $span_min, $span_max ) );
+let pitch = $( $blank / max( $n_nodes - 1, 1 ) );
+let box_w = $( clamp( $pitch - $box_pad, $box_min, $box_max ) );
+let line_left = $( ( $page_left + $page_right ) / 2 - ( $n_nodes - 1 ) * $pitch / 2 );
+// 250 是旧屏给正弓留的高度：最长的弓也不会顶到页头，线下面还剩一整条串。
+let node_y = $( $page_top - 252 );
+let string_y = $( $node_y - $string_drop );
+let caption_y = $( $string_y + $caption_gap );
+let string_left = $( ( $page_left + $page_right ) / 2 - ( max( $string_len, 1 ) - 1 ) * $string_step / 2 );
+
+// ═══ 弧：一条从出发格到到达格的弓。两端在框边收住，箭尖就落在框外沿。
+let arc_x0 = $( $line_left + $arcs:from * $pitch ) for $arcs;
+let arc_x1 = $( $line_left + $arcs:to * $pitch ) for $arcs;
+let arc_sign = $( ( $arc_x1 >= $arc_x0 ) * 2 - 1 ) for $arcs;
+let arc_a = $( $arc_x0 + $arc_sign * ( $arcs:box_from > 0 ) * ( $box_w / 2 + 2 ) ) for $arcs;
+let arc_b = $( $arc_x1 - $arc_sign * ( $arcs:box_to > 0 ) * ( $box_w / 2 + 2 ) ) for $arcs;
+let arc_mid = $( ( $arc_a + $arc_b ) / 2 ) for $arcs;
+let arc_span = $( abs( $arc_x1 - $arc_x0 ) ) for $arcs;
+let arc_back = $( $arc_x1 < $arc_x0 ) for $arcs;
+// 两张完整图里每一笔都是自己的弓；骨架上一段脊一条线，弯几档由数据说。
+let arc_plain = $( ( 1 - $arc_back ) * min( $bob + $rise * $arc_span, $up_cap )
+                  - $arc_back * min( $bob + $rise * $arc_span, $down_cap ) ) for $arcs;
+let arc_class = $( $bubble * ( $arcs:kind == 1 )
+                  - $bubble * $under * ( $arcs:kind == 2 )
+                  - $bubble * $back * ( $arcs:kind == 3 ) ) for $arcs;
+let arc_lift = $( ( 1 - $skeleton ) * $arc_plain + $skeleton * $arc_class ) for $arcs;
+let arc_c1x = $( $arc_a + ( $arc_mid - $arc_a ) * 0.6666667 ) for $arcs;
+let arc_c2x = $( $arc_b + ( $arc_mid - $arc_b ) * 0.6666667 ) for $arcs;
+let arc_c1y = $( $node_y + $arc_lift * 0.6666667 ) for $arcs;
+let arc_apex = $( $node_y + $arc_lift / 2 ) for $arcs;
+let arc_away = $( 11 * ( $arc_lift > 0 ) - 11 * ( $arc_lift < 0 ) + 30 * ( $arc_lift == 0 ) ) for $arcs;
+curve ($arc_a, $node_y) ($arc_c1x, $arc_c1y) ($arc_c2x, $arc_c1y) ($arc_b, $node_y)
+      stroke=pick( $arcs:state == 2, warm,
+                  pick( $arcs:state == 1, match,
+                        pick( $skeleton > 0, gap@0.55, gap@0.8 ) ) )
+      width=2 arrow=end;
+// 读串的名字挂在弓顶：正弓在上一格，反弓在下一格，平脊在线上一格。
+text ($arc_mid, $( $arc_apex + $arc_away )) $arcs:label
+     size=$( $small * ( 1 - $skeleton ) ) mono anchor=center
+     color=pick( $arcs:state == 2, warm, pick( $arcs:state == 1, match, text_dim ) );
+
+// ═══ 骨架：一段脊一条线，脊里的读串按它在段里的位置挂在线上。
+let read_x0 = $( $line_left + $reads:from * $pitch ) for $reads;
+let read_x1 = $( $line_left + $reads:to * $pitch ) for $reads;
+let read_sign = $( ( $read_x1 >= $read_x0 ) * 2 - 1 ) for $reads;
+let read_a = $( $read_x0 + $read_sign * ( $reads:box_from > 0 ) * ( $box_w / 2 + 2 ) ) for $reads;
+let read_b = $( $read_x1 - $read_sign * ( $reads:box_to > 0 ) * ( $box_w / 2 + 2 ) ) for $reads;
+let read_lift = $( $bubble * ( $reads:kind == 1 )
+                  - $bubble * $under * ( $reads:kind == 2 )
+                  - $bubble * $back * ( $reads:kind == 3 ) ) for $reads;
+let read_at = $( ( $reads:step + 1 ) / ( $reads:steps + 1 ) ) for $reads;
+let read_x = $( ( 1 - $read_at ) * ( 1 - $read_at ) * $read_a
+               + 2 * ( 1 - $read_at ) * $read_at * ( ( $read_a + $read_b ) / 2 )
+               + $read_at * $read_at * $read_b ) for $reads;
+let read_y = $( $node_y + 2 * ( 1 - $read_at ) * $read_at * $read_lift ) for $reads;
+let read_away = $( 11 * ( $read_lift > 0 ) - 11 * ( $read_lift < 0 ) + 30 * ( $read_lift == 0 ) ) for $reads;
+text ($read_x, $( $read_y + $read_away )) $reads:label size=$small mono anchor=center
+     color=pick( $reads:state == 2, warm, pick( $reads:state == 1, match, text_dim ) );
+
+// ═══ 自己接回自己的边：线上方一个圈，读串写在圈里。
+let loop_x = $( $line_left + $loops:slot * $pitch ) for $loops;
+circle ($loop_x, $( $node_y + $loop_lift )) r=$loop_r
+       stroke=pick( $loops:state == 2, warm,
+                   pick( $loops:state == 1, match,
+                         pick( $skeleton > 0, gap@0.55, gap@0.8 ) ) )
+       width=2;
+text ($loop_x, $( $node_y + $loop_lift )) $loops:label size=$small mono anchor=center
+     color=pick( $loops:state == 2, warm, pick( $loops:state == 1, match, text_dim ) );
+
+// ═══ 节点：一个框、一个名字。骨架只给岔口留框，名字也只留在框里。
+let node_x = $( $line_left + $nodes:slot * $pitch ) for $nodes;
+rect ($( $node_x - $box_w / 2 ), $( $node_y - $box_h / 2 ))
+     ($( $node_x + $box_w / 2 ), $( $node_y + $box_h / 2 ))
+     fill=pick( $nodes:boxed > 0, neutral@0.9, none )
+     stroke=pick( $nodes:boxed > 0,
+                  pick( $nodes:current > 0, accent,
+                        pick( $skeleton > 0, warm, border ) ),
+                  none )
+     width=2;
+text ($node_x, $node_y) $nodes:label size=$( $text * $nodes:boxed ) mono anchor=center
+     color=pick( $nodes:current > 0, accent, text_secondary );
+
+// ═══ 拼出的串：一格一个字母，刚补上的那一格是暖的。
+let char_x = $( ( $page_left + $page_right ) / 2 - ( max( $string_len, 1 ) - 1 ) * $string_step / 2
+               + $chars:slot * $string_step ) for $chars;
+text ($char_x, $string_y) $chars:letter size=$big mono anchor=base_west
+     color=pick( $chars:latest > 0, warm, text );
+text ($string_left, $caption_y) $copy:assembled size=$( $cap * $started )
+     anchor=base_west color=text_dim;

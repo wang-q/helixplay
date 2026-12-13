@@ -1,0 +1,90 @@
+// 溯祖：一个群内部的祖先，不是物种起源。
+//
+// Eight sequences walk back in time and merge pair by pair. The stage holds the
+// tree (leaves at the bottom, the root under the two headings), the rail holds
+// the ledger: every merge that has happened, with its wait in N and the two
+// lineages it joined. The file owns the whole picture — leaf slots become
+// pixels, a merge's wait becomes a height, a row's index becomes a baseline.
+//
+// Every merge of the specimen is in `joins`, with `shown` saying whether it has
+// happened: the branches that are not there yet keep their geometry and take
+// `none`. The ledger is only the rows the walk has reached, so the pool grows.
+// A merge is drawn in the ink of the thing it is: warm while it is the one just
+// made, accent at the join, neutral once it is history.
+
+let text = 15;
+let small = $( $text * 0.87 );
+let head_size = $( $text * 1.07 );
+let number = 17;
+let ledger_size = $( $text * 0.92 );
+let adv = $( $mono_advance * $ledger_size );
+let dot = 5;
+let leaf_dot = 4;
+let line_w = 2;
+
+// ═══ 舞台：页左到右栏之间是树，右栏是账本。样本等距铺开，根立在抬头之下。
+let stage_right = $( $rail_left - 48 );
+let area_left = $( $page_left + 96 );
+let span = $( clamp( $stage_right - $area_left - 52, 160, 520 ) );
+let origin_x = $( $area_left + ( $stage_right - $area_left - $span ) / 2 );
+let base_y = $( $foot_strip + 66 );
+let top_y = $( $head - 42 );
+let height = $( max( $top_y - $base_y, 80 ) );
+let gap = $( $span / max( $n - 1, 1 ) );
+let deep = $( max( $deepest, 0.000001 ) );
+
+// ═══ 两处抬头与时间轴的两端。
+text ($page_left, $head) $copy:tree_head size=$head_size anchor=base_west color=text_dim;
+text ($rail_left, $head) $copy:ledger_head size=$head_size anchor=base_west color=text_dim;
+text ($page_left, $top_y) $copy:axis size=$small anchor=mid_west color=text_dim;
+text ($page_left, $( $base_y - 4 )) $copy:now size=$small anchor=mid_west color=text_dim;
+
+// ═══ 每次合并：两条竖枝从子节点升到父节点，一条横枝把两个子节点接上。
+let join_x = $( $origin_x + $joins:x * $gap ) for $joins;
+let join_y = $( $base_y + $joins:when / $deep * $height ) for $joins;
+let left_x = $( $origin_x + $joins:left_x * $gap ) for $joins;
+let right_x = $( $origin_x + $joins:right_x * $gap ) for $joins;
+let left_y = $( $base_y + $joins:left_when / $deep * $height ) for $joins;
+let right_y = $( $base_y + $joins:right_when / $deep * $height ) for $joins;
+
+line ($left_x, $left_y) ($left_x, $join_y)
+     stroke=pick( $joins:shown > 0, pick( $joins:fresh > 0, warm, neutral ), none ) width=$line_w;
+line ($right_x, $right_y) ($right_x, $join_y)
+     stroke=pick( $joins:shown > 0, pick( $joins:fresh > 0, warm, neutral ), none ) width=$line_w;
+line ($left_x, $join_y) ($right_x, $join_y)
+     stroke=pick( $joins:shown > 0, pick( $joins:fresh > 0, accent, neutral ), none ) width=$line_w;
+circle ($join_x, $join_y) r=$dot
+     fill=pick( $joins:shown > 0, pick( $joins:fresh > 0, accent, pick( $joins:root > 0, warm, neutral ) ), none );
+
+// ═══ 叶子：一颗点，名字压在时间轴下方；被合并进去的一对是暖的。
+let leaf_x = $( $origin_x + $leaves:slot * $gap ) for $leaves;
+circle ($leaf_x, $base_y) r=$leaf_dot fill=neutral;
+text ($leaf_x, $( $base_y - 26 )) $leaves:name anchor=base size=$number mono
+     color=pick( $leaves:lit > 0, warm, pick( $leaves:taken > 0, text, text_secondary ) );
+
+// ═══ 账本：每次合并一行，等待在右端对齐，左下是接上的两条。
+let col_name = $rail_left;
+let end_wait = $( $rail_left + 7 * $adv );
+let col_unit = $( $rail_left + 7 * $adv + 3 );
+let col_left = $( $rail_left + 10 * $adv );
+let col_plus = $( $rail_left + 13 * $adv );
+let col_right = $( $rail_left + 15 * $adv );
+let row_y = $( $head - 44 - ( $ledger:row - 1 ) * 32 ) for $ledger;
+
+text ($col_name, $row_y) $ledger:name size=$ledger_size mono anchor=base_west
+     color=pick( $ledger:current > 0, accent, text_secondary );
+text ($end_wait, $row_y) $ledger:wait fixed=2 size=$ledger_size mono anchor=base_east
+     color=pick( $ledger:current > 0, accent, text_secondary );
+text ($col_unit, $row_y) "N" size=$small mono anchor=base_west
+     color=pick( $ledger:current > 0, accent, text_secondary );
+text ($col_left, $row_y) $ledger:left size=$ledger_size mono anchor=base_west
+     color=pick( $ledger:current > 0, accent, text_secondary );
+text ($col_plus, $row_y) "+" size=$small mono anchor=base_west
+     color=pick( $ledger:current > 0, accent, text_secondary );
+text ($col_right, $row_y) $ledger:right size=$ledger_size mono anchor=base_west
+     color=pick( $ledger:current > 0, accent, text_secondary );
+
+// ═══ 屏底三行：这一份的账单、一句为什么、末拍的判词。
+text ($page_left, $foot_strip) $copy:strip size=$( $text * 1.08 ) anchor=base_west color=text_secondary;
+text ($page_left, $foot_note) $note size=$( $text * 0.93 ) anchor=base_west color=text_dim;
+text ($page_left, $foot_closing) $closing size=$( $text * 0.93 ) anchor=base_west color=text_dim;

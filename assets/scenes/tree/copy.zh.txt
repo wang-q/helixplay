@@ -1,0 +1,53 @@
+# tree：两两距离，逐次合并成树。标题、两个表盘、栏名、统计面板与讲义。
+# 句子里的 {name} 由 tree.rs 每拍交上来的数填：`{name:.3}` 三位小数，`{name:0}` 整数；
+# 键名与 copy.en.txt 一一对应。
+
+name: 系统发生树
+subtitle: 系统发生树 · 逐步聚类
+tagline: 两两距离，逐次合并成树
+
+handout.1: 叶节点是当前取样的物种，内部节点为其共同祖先；枝的高度是合并时的距离，不是年代。
+handout.2: 每次合并最近的一对，直到只剩一个根；左侧矩阵随合并而缩小，上方一行记录本次合并的对象与距离。要分组可在所需高度横切一刀。
+handout.3: 新簇到其他簇的距离有三种定义：平均链对两簇的成员配对逐一取平均（每对等权，大簇因此影响更大），单链取两者中较小者，全链取较大者。节点高度均为本次距离的一半。
+handout.4: 待合并的一对以暖色标出；两个表盘分别换距离模型与合并规则。JC 修正超过 75% 便分不出远近；单链易串成一条，全链使簇更紧凑。
+
+# ═══ 画面两半的栏名。
+matrix.head: 两两距离
+tree.head: 逐次合并
+
+# ═══ 控制条的两个表盘：标签与当前值。
+knob.distance: 距离模型
+knob.linkage: 合并规则
+distance.p: p 距离
+distance.jc: JC 修正
+linkage.average: 平均链
+linkage.single: 单链
+linkage.complete: 全链
+
+# ═══ 一个簇叫什么：成员只有一两个时报名字，更大时报个数。
+cluster.one: {a}
+cluster.pair: {a}+{b}
+cluster.many: {size:0} 个物种
+
+# ═══ 树上方那一行：这一拍合并谁、距离与高度；末拍换成根。
+cap.merge: 合并 {left} + {right}   d={distance:.3}   h={height:.3}
+cap.root: 根节点 {height:.3}
+
+# ═══ 统计面板：四行，标签与值在同一句里。末拍没有下一次合并，距离那一行印这条。
+stat.rule.line: {linkage} · {model}
+stat.merge.line: 合并 {done:0}/{count:0}
+stat.distance.line: 距离 {distance:.3}
+distance.none: —
+stat.height.line: 高度 {height:.3}
+stat.rows: stat.rule.line | stat.merge.line | stat.distance.line | stat.height.line
+
+# ═══ 这一屏只有一个阶段，三部分：树上方那行、旁白、统计面板。
+say.merge: cap=cap.merge | nar=nar.merge | stat=stat.rows
+stage.phase: merge=merge
+nar.merge: {done:0}/{count:0} 次合并：每次挑最近的一对，枝高是那一次距离的一半
+
+# ═══ 样例自己的名字与问句：键是样例的 id（`--example` 用同一个）。
+example.apes: 四种类人猿
+example.strains: 六个菌株
+question.apes: 这四种类人猿，哪两种最接近？
+question.strains: 六个菌株会分成几组？

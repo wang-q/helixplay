@@ -92,14 +92,6 @@ const MIN_COLUMN: f32 = 280.0;
 /// not inset: the left edge is where the heading starts. A template that keeps a
 /// footer band skips the pad — its body already stops at the arithmetic line.
 const CANVAS_PAD: f32 = 16.0;
-/// Width the statistics panel keeps in the top-right corner of the safe area.
-///
-/// The panel is 270 px wide (230 minimum plus its padding) and sits 34 px from
-/// the right edge, while the safe area already stops `MARGIN_X` from it, so
-/// 274 px of the safe area's right side is behind glass. A heading long enough
-/// to reach the corner has to stop at `heading_right`.
-const STATS_RESERVE: f32 = 274.0;
-
 /// Which of the four templates a scene is set on.
 ///
 /// Chosen per scene and written in its `META`, not inferred from the content:
@@ -191,21 +183,6 @@ impl Steps {
             body: (height * 0.0441).round(),
             label: (height * 0.0401).round(),
             readout: (height * 0.0294).round(),
-        }
-    }
-
-    /// The same ladder one rung down.
-    ///
-    /// Used when the body does not fit the frame: the body becomes a label and
-    /// the heading becomes the body, so a screen still keeps three distinct
-    /// sizes instead of inventing a fourth one between rungs.
-    pub fn down(self) -> Self {
-        Self {
-            title: self.head,
-            head: self.body,
-            body: self.label,
-            label: self.readout,
-            readout: self.readout,
         }
     }
 }
@@ -337,24 +314,10 @@ impl Frame {
         }
     }
 
-    /// Left edge of the content.
-    pub fn left(&self) -> f32 {
-        self.safe.min.x
-    }
-
     /// Whether this template keeps the three footer lines.
+    /// Whether the template keeps a band under the picture.
     pub fn has_foot(&self) -> bool {
         self.template.reserves_foot()
-    }
-
-    /// Right edge a heading may reach without sliding under the statistics
-    /// panel.
-    ///
-    /// A heading sits on `head`, which is inside the vertical band the panel
-    /// occupies, so "inside the safe area" is not enough: a long caption on a
-    /// 1600-pixel window ran straight into the glass.
-    pub fn heading_right(&self) -> f32 {
-        self.safe.max.x - STATS_RESERVE
     }
 }
 
@@ -424,7 +387,7 @@ mod tests {
         ] {
             let frame = Frame::of(window(), template);
             assert!(
-                (frame.left() - reference.left()).abs() < 1e-4,
+                (frame.safe.min.x - reference.safe.min.x).abs() < 1e-4,
                 "{template:?}"
             );
             assert!(
@@ -437,9 +400,9 @@ mod tests {
         // The numbers themselves, so a change to a margin is a failing test
         // rather than forty screens quietly moving by four pixels.
         assert!(
-            (reference.left() + 770.0).abs() < 1e-4,
+            (reference.safe.min.x + 770.0).abs() < 1e-4,
             "{}",
-            reference.left()
+            reference.safe.min.x
         );
         assert!(
             (reference.safe.max.x - 770.0).abs() < 1e-4,
@@ -579,30 +542,5 @@ mod tests {
         assert!((projector.body / 1080.0 - 12.0 / 272.13).abs() < 1e-3);
         assert!(laptop.title > laptop.head && laptop.head > laptop.body);
         assert!(laptop.body > laptop.label && laptop.label > laptop.readout);
-    }
-
-    #[test]
-    fn one_rung_down_keeps_three_distinct_sizes() {
-        let down = Steps::of(900.0).down();
-        assert_eq!((down.head, down.body, down.label), (40.0, 36.0, 26.0));
-        assert!(down.head > down.body && down.body > down.label);
-    }
-
-    #[test]
-    fn a_heading_stops_before_the_statistics_panel() {
-        let laptop = Frame::of(window(), Template::Figure);
-        assert!((laptop.heading_right() - 496.0).abs() < 1e-4);
-        // The panel is anchored to the window's right edge, so the room it
-        // takes from the safe area is the same at either resolution.
-        let projector = Frame::of(Vec2::new(1920.0, 1080.0), Template::Figure);
-        assert!((projector.heading_right() - 656.0).abs() < 1e-4);
-        assert!(
-            (laptop.safe.max.x
-                - laptop.heading_right()
-                - (projector.safe.max.x - projector.heading_right()))
-            .abs()
-                < 1e-4
-        );
-        assert!(laptop.heading_right() > laptop.left());
     }
 }

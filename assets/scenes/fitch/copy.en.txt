@@ -1,0 +1,59 @@
+# fitch: maximum parsimony. Title, handout, each stage's sentences and the panel.
+
+name: Maximum parsimony
+subtitle: Parsimony · column by column
+tagline: A given tree, and every column scored on its own
+
+handout.1: Building a tree has another half: the previous sections compressed two sequences into one distance, while this one uses no distance and lets each column vote on the states at internal nodes. The two methods can disagree about the tree.
+handout.2: The direct algorithm counts the distinct letters in a column and subtracts one. A G G A has two, suggesting one change; but the two As sit on opposite sides and each must change from G, so two changes are needed.
+handout.3: Bottom-up: if the two children share a letter take the intersection, otherwise take the union and count one change. Top-down: pick a letter for the root, give each child its parent's letter where possible, and charge a substitution where it is not.
+
+# ═══ Node names and the two ways a pair of children is written for the narration.
+node.left: left
+node.right: right
+node.root: root
+child.first: {name}{letter}
+child.next: , {name}{letter}
+pair.first: {name}={letter}
+pair.next: , {name}={letter}
+
+# ═══ One narration line per tick. A stage names the case: paid or kept on the
+# way up, kept or changed on the way down.
+nar.ask: column {index:0}: {children}. Four letters: count the kinds, then decide the fewest changes this column needs.
+nar.up.paid: up {who}: {children}, nothing in common, so the union {set}, one change paid
+nar.up.kept: up {who}: {children}, the intersection {set}, nothing paid
+nar.down.root: down {who}: pick {chosen} out of {set}
+nar.down.keep: down {who}: the parent is {parent}, the set has it, keep {chosen}
+nar.down.change: down {who}: the parent is {parent}, the set lacks it, take {chosen} - one change on this branch
+nar.done: {count:0} columns cost {total:0} changes; counting letters asks only {naive_total:0} - the two tallies differ only on the sandwich columns, which is the tree speaking
+
+# ═══ The statistics panel: four rows, label and value in one sentence.
+stat.loci.line: column {index:0}/{count:0}
+stat.cost.line: this column {cost:0} changes
+stat.cost.none: this column —
+stat.total.line: total {score:0} changes
+stat.naive.line: counting {naive:0}
+stat.rows: stat.loci.line | stat.cost.none | stat.total.line | stat.naive.line
+stat.rows.done: stat.loci.line | stat.cost.line | stat.total.line | stat.naive.line
+
+# ═══ Which sentences this tick says. The two upward cases (paid / kept) and
+# the three downward ones (root / keep / change) are separate lines; the column
+# prints its cost only once the downward pass is done.
+say.ask: nar=nar.ask | stat=stat.rows
+say.up.paid: nar=nar.up.paid | stat=stat.rows
+say.up.kept: nar=nar.up.kept | stat=stat.rows
+say.down.root: nar=nar.down.root | stat=stat.rows
+say.down.keep: nar=nar.down.keep | stat=stat.rows
+say.down.change: nar=nar.down.change | stat=stat.rows
+say.down.keep.last: nar=nar.down.keep | stat=stat.rows.done
+say.down.change.last: nar=nar.down.change | stat=stat.rows.done
+say.done: nar=nar.done | stat=stat.rows.done
+
+# ═══ Phases: climbing is rise, the downward pass and the report are fall.
+stage.phase: ask=rise | up.paid=rise | up.kept=rise | down.root=fall | down.keep=fall | down.change=fall | down.keep.last=fall | down.change.last=fall | done=fall
+
+# ═══ Each specimen's question and name, keyed by its `--example` id.
+question.fitch-apes: Across these six columns, what is the fewest letter changes?
+question.fitch-four: If a column uses more letters, does it necessarily cost more?
+example.fitch-apes: Four primates
+example.fitch-four: All four letters

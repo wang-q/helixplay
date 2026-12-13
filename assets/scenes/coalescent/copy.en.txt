@@ -1,0 +1,39 @@
+# Coalescent: one population's ancestor, eight sequences walking back, merging pair by pair.
+name: Coalescent
+subtitle: coalescent · eight sequences, walking back
+tagline: a genealogy is not a species tree
+
+handout.1: Earlier sections build a tree from given data; this one asks where the tree comes from. Take several sequences from one population, trace them back in time, and merge pairs until one remains. N counts gene copies, and the time axis runs the other way.
+handout.2: The merger rate goes as the square of the lineage count: 28 pairs at eight lineages, 1 at two. The first merger averages 2N/56, about 0.04N generations, the last N: a factor of 28, so depth is not proportional to sample size.
+handout.3: This run reaches its ancestor at 1.19N, expected 1.75N; two sequences at 1N: four times the sample buys 1.75 times the expected depth. More sequences buy segregating sites, not depth. Reading a gene genealogy's split as a species divergence is the usual mistake.
+
+tree_head: the genealogy
+ledger_head: every merge
+axis: back {deepest:.2}N
+now: now
+
+strip: {n:0} lineages, {merges:0} merges: depth {deepest:.2}N, total branch {total:.2}N; expected {expected:.2}N and {expected_total:.2}N
+note: early merges come fast: {pairs_all:0} pairs to choose from at the start, one at the end
+closing.many: one of about {hist:0} × 10,000 equally likely histories; a depth of {deepest:.2}N is one population's ancestor
+closing.few: one of {histories:0} equally likely histories; a depth of {deepest:.2}N is one population's ancestor
+
+question.coalescent-eight: how far back is the common ancestor of eight sequences from one population?
+question.coalescent-four: with four sequences, is the tree half as deep?
+example.coalescent-eight: eight sequences, one population
+example.coalescent-four: four sequences, deeper
+
+nar.ask: {question}
+nar.merge: merge {merged:0}: {left_name} and {right_name} after {wait:.2}N; {pairs:0} pairs could have merged, {left:0} left
+nar.report: {n:0} sequences reach their ancestor {deepest:.2}N back, expectation {expected:.2}N; two would take 1.00N
+
+stat.merged.line: merged {merged:0}/{merges:0}
+stat.left.line: left {left:0}
+stat.depth.line: depth {depth:.2}N
+stat.expected.line: expected {expected:.2}N
+stat.rows: stat.merged.line | stat.left.line | stat.depth.line | stat.expected.line
+
+say.ask: nar=nar.ask | stat=stat.rows
+say.merge: nar=nar.merge | stat=stat.rows
+say.report: nar=nar.report | stat=stat.rows
+
+stage.phase: ask=trace | merge=trace | report=trace

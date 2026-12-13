@@ -1,0 +1,59 @@
+# cluster：没有标签，只有位置。
+name: k 均值聚类
+subtitle: 分配到不动 · 一拍半步
+tagline: 没有标签，只有位置：这些点该分成几组
+
+handout.1: 一组点只有两个坐标，没有类别标签，问题是它们自然分成几组——这是聚类。同组要近、异组要远，但这两条并不能唯一决定怎么分。
+handout.2: k 均值只有三步：选 k 个初始中心，每点归最近的中心，中心移到本族均值处，重复到无人换族。平方误差只降不升，循环必然停——但停的是附近的最低点，未必是最好的分法。
+handout.3: 颜色为族，圆圈为中心，细线为归属，暖色小环是刚换族的点。k 由使用者给定：3 能分开，2 被迫合并，4 把一团拆开。第三例上方那团没有中心——算法不会自己加组；换一组初值，也可能停在别处。
+
+# 控制条上的那一格：k 在 3、2、4 之间循环。
+knob.k: 组数 k
+knob.k.value: {k:0}
+
+# 画面里的两条轴与梯子。
+axis.x: 条件 1 →
+axis.y: 条件 2 →
+chart.title: 平方误差
+chart.tick: 拍
+
+# 统计面板：五行，标签与值在同一句里。
+stat.k.line: 组数 k {k:0}
+stat.iter.line: 迭代 {iterations:0}
+stat.error.line: 平方误差 {error:2}
+stat.none.line: 尚未分配
+stat.moved.line: 本步改属 {moved:0}/{total:0}
+stat.shift.line: 中心位移 {shift:2}
+stat.sizes.line: 各族人数 {sizes}
+# 每族人数是一串：第一项没有分隔，后面每项前面一个中点。
+sizes.first: {item:0}
+sizes.next: ·{item:0}
+
+# 面板的行也是数据：哪一拍用哪五行由下面的阶段表点名。
+stat.rows.seed: stat.k.line | stat.iter.line | stat.error.line | stat.none.line | stat.sizes.line
+stat.rows.assign: stat.k.line | stat.iter.line | stat.error.line | stat.moved.line | stat.sizes.line
+stat.rows.recenter: stat.k.line | stat.iter.line | stat.error.line | stat.shift.line | stat.sizes.line
+stat.rows.settle: stat.k.line | stat.iter.line | stat.error.line | stat.moved.line | stat.sizes.line
+
+# ═══ 每拍说哪几句：一个阶段一行，名字是这一屏自己的舞台。
+say.seed: nar=nar.seed | stat=stat.rows.seed
+say.assign: nar=nar.assign | stat=stat.rows.assign
+say.recenter: nar=nar.recenter | stat=stat.rows.recenter
+say.settle: nar=nar.settle | stat=stat.rows.settle
+
+# 相位：这一屏的四个阶段，各是计数器边上那个词里的哪一个。
+stage.phase: seed=seed | assign=assign | recenter=recenter | settle=assign
+
+# 旁白：一个阶段一句。开场那一句是样例的问句。
+nar.seed: {question}   k = {k:0}，先拿 k 个点直接当中心
+nar.assign: 每个点归最近的中心   换了族 {moved:0} / {total:0}
+nar.recenter: 每个中心挪到本族的平均位置   挪得最远的那个走了 {shift:2}
+nar.settle: 每个点归最近的中心   没有一个点换族   循环停在这里；这只是一组局部最优：换一组初始中心，答案会不一样
+
+# 样例自己的问句与名字：键是样例的 id（`--example` 用同一个）。
+question.cluster-chain: 只有两个坐标、没有标签：这些点分成几组？
+question.cluster-blobs: 三团分得开，一步之后还会再动吗？
+question.cluster-trap: 上面那一团会被漏掉吗？
+example.cluster-chain: 斜带 · 要挪好几步
+example.cluster-blobs: 三团 · 一步就停
+example.cluster-trap: 三团 · 漏掉一团

@@ -1,1192 +1,359 @@
 //! A permutation test: twelve numbers, two groups, and the question of whether
 //! the gap between them is a finding or an artefact of how they were split.
 //!
-//! The top left is the data exactly as it came off the bench. Below it, a strip
-//! of dots: each dot is one re-dealing of the twelve labels and the gap it
-//! produced. The real split sits off to the right as a line. How many dots
-//! reach it is `k`, and the whole screen is about what goes under `k`.
+//! The top left is the data exactly as it came off the bench. Below it, a strip:
+//! each mark is one re-dealing of the twelve labels and the gap it produced,
+//! with a bar under it counting the draws that landed on the same gap. The real
+//! split sits off to the right as a line. How many marks reach it is `k`, and
+//! the whole screen is about what goes under `k`.
 //!
-//! The table and the strip share the stage, one above the other; the counted
-//! ledger takes the right column, because "how many reached it" is a reading of
-//! the same numbers, not a caption to the axis.
+//! **The drawing and the words are files** (2026-12-14). `figure.hxs` owns the
+//! table's columns, the strip's axis and the ledger's row pitch; the two
+//! `copy.*.txt` files own every sentence and which stage says it. What is left
+//! here is one tick's arithmetic: the two rows, one record per draw, one per
+//! histogram bin, and the numbers the sentences read. The denominator is
+//! `B + 1`, not `B`: the split you started with is one of the outcomes too.
 
-use std::any::Any;
+use std::collections::BTreeMap;
 
-use bevy::prelude::*;
-use helixlang::Anchor;
-use helixplay_core::permutation::{self, DRAWS, Example, GROUP, Stage};
+use helixlang::{Record, Var, Vars, record};
+use helixplay_core::permutation::{self, DRAWS, GROUP, Stage, TOTAL};
 
-use crate::cli::Options;
-use crate::layout::{Frame, Slot, Template};
-use crate::loc::{Lang, Loc, Phrase};
-use crate::playback::Playback;
-use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};
-use crate::textgfx::{self, Face, Run};
-use crate::theme;
+use crate::layout::{Frame, Template};
+use crate::loc::Lang;
+use crate::scene::{Category, Meta, Scene, ViewMarker};
+use crate::scene_figure;
+use crate::scene_story::{Model, Pool, Story, plan_is_the_page, runs};
 
 /// The value table and its strip are one column; the ledger is the other one.
 const PAGE: Template = Template::TableSidebar;
 
-/// What the gallery and the subtitle call this scene.
-pub static META: Meta = Meta {
-    scene: Scene::Permutation,
-    name: Phrase::new("置换检验", "Permutation test"),
-    subtitle: Phrase::new("置换检验 · p 值的分母", "the denominator of a p value"),
-    tagline: Phrase::new(
-        "分母是 B+1，不是 B：原样不动那一份也在里面",
-        "the denominator is B + 1, not B: the split you started with counts too",
-    ),
-    template: PAGE,
-    category: Category::Probability,
-    aliases: &[
-        "permutation",
-        "permutation-test",
-        "shuffle",
-        "randomization",
-    ],
-    handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
-};
+/// Where this screen's words and its drawing live.
+const DIR: &str = "permutation";
 
-const GROUP_ONE: Phrase = Phrase::new("对照", "control");
-const GROUP_TWO: Phrase = Phrase::new("处理", "treated");
-const SUM: Phrase = Phrase::new("和", "sum");
-const PLOT_HEAD: Phrase = Phrase::new(
-    "把标签重发二十四次，每次得到的一个差",
-    "one gap per re-dealing of the labels",
-);
-const LEDGER_HEAD: Phrase = Phrase::new("数出来的", "counted");
-const LEDGER_DRAWS: Phrase = Phrase::new("洗牌", "draws");
-const LEDGER_REACH: Phrase = Phrase::new("追上的", "reached");
-const LEDGER_NAIVE: Phrase = Phrase::new("k / B", "k / B");
-const LEDGER_EXACT: Phrase = Phrase::new("(k+1)/(B+1)", "(k+1)/(B+1)");
-const LEDGER_ENOUGH: Phrase = Phrase::new("全部 924 种", "all 924 splits");
-/// The name that hangs over the line the real split draws.
-const OBSERVED: Phrase = Phrase::new("观察值", "the real gap");
-
-const STAT_VALUES: Phrase = Phrase::new("数", "values");
-const STAT_DRAWS: Phrase = Phrase::new("洗牌", "draws");
-
-const HANDOUT_1: Phrase = Phrase::new(
-    "显著性一节拿到一列 p 值后直接截断，而这一列 p 值的来源从未演示。本节只回答一件事：十二个数分成两组、差为 45，这个 45 如何变为一个 p 值。",
-    "The significance section takes a column of p values and cuts it, never showing where the column came from. This section answers one question: twelve numbers split into two groups with a difference of 45, how does 45 become a p value.",
-);
-const HANDOUT_2: Phrase = Phrase::new(
-    "最直接的做法是重排标签若干次，统计差值不小于观测的次数。若一次也没有，便写 p = 0.000——错在分母：原样不动的那一次也在其中，分子至少为 1。",
-    "The direct method permutes the labels and counts differences at least as large. If none occur it writes p = 0.000, which is wrong in the denominator: the unchanged arrangement is one of the permutations, so the numerator is at least one.",
-);
-const HANDOUT_3: Phrase = Phrase::new(
-    "十二个数只有 924 种分组，全部枚举得 p = 0.002；而洗牌法最少只能报 0.040，相差十八倍，全部来自洗牌次数不足。",
-    "Twelve numbers admit only 924 splits, and enumerating them gives p = 0.002; shuffling can report no lower than 0.040. The eighteenfold gap comes entirely from too few shuffles.",
-);
-
-/// How wide the strip plot's axis runs, either side of zero.
+/// How wide the strip's axis runs, either side of zero.
 const GAP_MAX: i32 = 48;
 
-/// How many dots can stack before they run out of plot.
-const LEVELS: usize = 5;
+/// What the gallery and the subtitle call this scene.
+pub static META: Meta = Meta::of(DIR, Scene::Permutation, Category::Probability, PAGE);
 
-/// Right edge of the first value column, from the stage's left edge.
+/// What this screen offers and how it says it.
 ///
-/// Wide enough for the widest of the four group names plus the two digits that
-/// end on this column: the names are `对照` / `处理` in Chinese and `control` /
-/// `treated` in English, and 66 px was enough for two Han characters and not
-/// for seven Latin ones.
-const FIRST_CELL: f32 = 92.0;
-/// Distance from one value column to the next: a little over two digits.
-const CELL_PITCH: f32 = 52.0;
-/// The running sum stands a column and a half past the last number.
-const SUM_GAP: f32 = 90.0;
-/// One baseline band: heading, group, group, gap.
-const ROW_PITCH: f32 = 44.0;
-/// Room between the gap line and the top of the strip, for the label that
-/// hangs over the real split's line.
-const PLOT_TOP_GAP: f32 = 50.0;
-/// Room under the strip for its axis labels.
-const AXIS_ROOM: f32 = 40.0;
-/// Distance from one ledger row to the next.
-const LEDGER_PITCH: f32 = 34.0;
+/// The walk — which dataset is open, its run, its plan, the rebuild after a
+/// switch — belongs to [`Story`]. This type holds only what is `permutation`'s
+/// own: the two rows, the draws, and the stage each tick belongs to.
+pub struct Permutation;
 
-/// Where the data, the strip and the ledger sit.
-///
-/// Everything is measured off the frame: the table hangs from its heading, the
-/// strip fills the stage's width and sits on its bottom, and the ledger starts
-/// at the rail. The old numbers were a frame of their own — the headings sat
-/// 2 px *above* the safe area, and the three lines under the screen were
-/// centred on the window, so stepping to this scene and back moved the whole
-/// picture.
-#[derive(Clone, Copy)]
-pub struct Board {
-    /// Left edge of the content: the table's labels, and the three lines under
-    /// everything.
-    pub left: f32,
-    /// Right edge of each of the six value columns.
-    pub cell_x: [f32; 6],
-    /// Right edge of the running sum.
-    pub sum_x: f32,
-    /// Baseline of the three headings.
-    pub head_line: f32,
-    /// Centre of the first group's row.
-    pub row_a_y: f32,
-    /// Centre of the second group's row.
-    pub row_b_y: f32,
-    /// Centre of the gap line.
-    pub gap_y: f32,
-    /// Left edge of the strip plot.
-    pub plot_x: f32,
-    /// Bottom edge of the strip plot.
-    pub plot_y: f32,
-    /// Width of the strip plot.
-    pub plot_w: f32,
-    /// Height of the strip plot.
-    pub plot_h: f32,
-    /// Baseline of the axis labels.
-    pub axis_line: f32,
-    /// Baseline of the name over the real split's line.
-    pub observed_line: f32,
-    /// Left edge of the ledger labels.
-    pub ledger_x: f32,
-    /// Right edge of the ledger values.
-    pub ledger_value_x: f32,
-    /// Centre of the ledger's first row.
-    pub ledger_top_y: f32,
-    /// Baseline of the arithmetic line.
-    pub strip_line: f32,
-    /// Baseline of the line under it.
-    pub note_line: f32,
-    /// Baseline of the closing line.
-    pub closing_line: f32,
-    /// Font size for values.
-    pub text: f32,
-    /// Font size for headings and labels.
-    pub small: f32,
-}
+/// The open specimen and its run.
+pub type State = Story<Permutation>;
 
-impl Board {
-    /// Places the data, the strip and the ledger from the frame.
-    pub fn compute(frame: &Frame) -> Self {
-        let stage = frame.main;
-        // A window too narrow for two columns drops the rail, and the frame has
-        // already said so: the ledger then starts where the table does.
-        let rail = frame.rail.unwrap_or(stage);
+impl Model for Permutation {
+    type Trace = permutation::Trace;
+    type Example = &'static permutation::Example;
+    plan_is_the_page!(Frame);
 
-        let left = stage.min.x;
-        let cell_x =
-            [0, 1, 2, 3, 4, 5].map(|slot| left + FIRST_CELL + slot as f32 * CELL_PITCH);
-        let row_a_y = frame.head - ROW_PITCH;
-        let row_b_y = row_a_y - ROW_PITCH;
-        let gap_y = row_b_y - ROW_PITCH;
-        let plot_y = stage.min.y + AXIS_ROOM;
-        // The strip stops far enough below the gap line that the name over the
-        // real split does not touch it.
-        let plot_h = ((gap_y - PLOT_TOP_GAP) - plot_y).max(40.0);
+    const SCENE: Scene = Scene::Permutation;
+    const FIGURE: Option<(&'static str, ViewMarker)> =
+        Some((DIR, ViewMarker::Permutation));
+    /// Four ticks a second: a screen whose table only gains a mark.
+    const SPEED: f32 = 4.0;
+    /// Every text run is on the page from the first frame: the ledger's three
+    /// p values are blanked by size, not by leaving a slot out.
+    const POOL: Pool = Pool::Same;
 
-        Self {
-            left,
-            cell_x,
-            sum_x: cell_x[5] + SUM_GAP,
-            head_line: frame.head,
-            row_a_y,
-            row_b_y,
-            gap_y,
-            plot_x: stage.min.x,
-            plot_y,
-            plot_w: stage.width(),
-            plot_h,
-            axis_line: plot_y - 22.0,
-            observed_line: plot_y + plot_h + 14.0,
-            ledger_x: rail.min.x,
-            ledger_value_x: rail.max.x,
-            ledger_top_y: frame.head - ROW_PITCH,
-            strip_line: frame.foot.strip,
-            note_line: frame.foot.note,
-            closing_line: frame.foot.closing,
-            text: 20.0,
-            small: 15.0,
-        }
-    }
+    runs!(|example| permutation::trace(example), |trace| trace
+        .timeline_len());
 
-    /// Where a gap sits along the strip: zero in the middle.
-    pub fn x_of(&self, gap: i32) -> f32 {
-        let t = gap as f32 / GAP_MAX as f32;
-        self.plot_x + self.plot_w * (t + 1.0) / 2.0
-    }
-
-    /// Where the `level`-th dot of a stack sits.
-    pub fn dot_y(&self, level: usize) -> f32 {
-        let height = self.plot_h / LEVELS as f32;
-        self.plot_y + height * (level as f32 + 0.5)
-    }
-
-    /// Centre of group `group`'s row.
-    pub fn row_y(&self, group: usize) -> f32 {
-        if group == 0 {
-            self.row_a_y
-        } else {
-            self.row_b_y
-        }
-    }
-
-    /// Baseline shared by a row's label, its six numbers and its sum.
-    ///
-    /// The numbers are the tallest run in the row, so they set the line: set
-    /// each run on its own middle and the label sits 2.6 px off the digits.
-    pub fn row_line(&self, group: usize) -> f32 {
-        textgfx::baseline_of_middle(self.row_y(group), Face::Mono, self.text)
-    }
-
-    /// Baseline of the gap line.
-    pub fn gap_line(&self) -> f32 {
-        textgfx::baseline_of_middle(self.gap_y, Face::Ui, self.text)
-    }
-
-    /// Baseline of ledger row `row`.
-    pub fn ledger_line(&self, row: usize) -> f32 {
-        let middle = self.ledger_top_y - row as f32 * LEDGER_PITCH;
-        textgfx::baseline_of_middle(middle, Face::Mono, self.text)
-    }
-}
-
-/// Which example is on screen and what the draws have made of it.
-pub struct State {
-    index: usize,
-    trace: permutation::Trace,
-    board: Board,
-    window: Vec2,
-    revision: u64,
-}
-
-impl State {
-    /// Opens on the split that does not overlap.
-    pub fn new(_options: &Options) -> Self {
-        let index = 0;
-        let trace = permutation::trace(permutation::EXAMPLES[index]);
-        let window = Vec2::new(1600.0, 900.0);
-        let board = Board::compute(&Frame::of(window, PAGE));
-        Self {
-            index,
-            trace,
-            board,
-            window,
-            revision: 0,
-        }
-    }
-
-    /// Current example.
-    fn example(&self) -> &'static Example {
-        permutation::EXAMPLES[self.index]
-    }
-
-    /// Rebuilds the run after the example changed.
-    fn rebuild(&mut self) {
-        self.trace = permutation::trace(self.example());
-        self.board = Board::compute(&Frame::of(self.window, PAGE));
-        self.revision += 1;
-    }
-}
-
-impl Driver for State {
-    fn scene(&self) -> Scene {
-        Scene::Permutation
-    }
-
-    fn timeline_len(&self) -> usize {
-        self.trace.timeline_len()
-    }
-
-    fn speed(&self) -> f32 {
-        4.0
-    }
-
-    fn phase(&self, tick: usize) -> Phase {
-        match self.trace.stage(tick) {
-            Stage::Ask | Stage::Report => Phase::Test,
-            Stage::Shuffle => Phase::Draw,
-            Stage::Count => Phase::Seen,
-        }
-    }
-
-    fn stats(&self, tick: usize, lang: Lang) -> Vec<String> {
-        let trace = &self.trace;
-        vec![
-            format!("{} {}", STAT_VALUES.get(lang), permutation::TOTAL),
-            format!("{} {}", STAT_DRAWS.get(lang), trace.taken(tick)),
-            format!("{} {}", LEDGER_REACH.get(lang), trace.reaching(tick)),
-            format!(
-                "{} {}",
-                LEDGER_EXACT.get(lang),
-                match trace.stage(tick) {
-                    Stage::Count | Stage::Report =>
-                        permutation::fixed(trace.exact(tick)),
-                    _ => "-".to_owned(),
-                }
-            ),
-        ]
-    }
-
-    fn narration(&self, tick: usize, lang: Lang) -> String {
-        let trace = &self.trace;
-        let step = trace.step(tick);
-        let example = self.example();
-        match trace.stage(tick) {
-            Stage::Ask => match lang {
-                Lang::Zh => example.question.to_owned(),
-                Lang::En => example.question_en.to_owned(),
-            },
+    /// The four acts, and the case the draw falls in: a re-dealing either
+    /// reaches the observed gap or it does not, and the narration says which.
+    /// Both cases are the same phase — the reader is still watching draws.
+    fn stage(trace: &permutation::Trace, tick: usize) -> Option<&'static str> {
+        Some(match trace.stage(tick) {
+            Stage::Ask => "ask",
             Stage::Shuffle => {
-                let index = step.draw.unwrap_or(0) + 1;
-                match lang {
-                    Lang::Zh => format!(
-                        "第 {} 次：标签重发一遍，两组和差 {}——{}\u{3002}",
-                        index,
-                        permutation::signed(step.value),
-                        if step.value.abs() >= example.observed().abs() {
-                            "这次追上了"
-                        } else {
-                            "还是没那么大"
-                        }
-                    ),
-                    Lang::En => format!(
-                        "draw {}: the labels go out again and the gap comes to {} - {}.",
-                        index,
-                        permutation::signed(step.value),
-                        if step.value.abs() >= example.observed().abs() {
-                            "this one reaches it"
-                        } else {
-                            "still not that wide"
-                        }
-                    ),
+                let value = trace.step(tick).value.abs();
+                if value >= trace.example.observed().abs() {
+                    "shuffle.reach"
+                } else {
+                    "shuffle.miss"
                 }
             }
-            Stage::Count => match lang {
-                Lang::Zh => format!(
-                    "二十四次里 {} 次追上 {}：把这一列数完就是 p，剩下的只是分母写哪一个。",
-                    trace.reaching(tick),
-                    permutation::signed(example.observed())
-                ),
-                Lang::En => format!(
-                    "{} of the twenty-four reach {}: counting this column is the p value, and all that is left is which denominator to write.",
-                    trace.reaching(tick),
-                    permutation::signed(example.observed())
-                ),
-            },
-            Stage::Report => report_text(trace, tick, lang),
+            Stage::Count => "count",
+            Stage::Report => "report",
+        })
+    }
+
+    /// One tick's facts: the two rows of the table, one record per draw, one
+    /// per gap a draw has landed on, and the numbers the sentences read.
+    fn facts(story: &Story<Self>, tick: usize, _lang: Lang, vars: &mut Vars) {
+        let trace = &story.trace;
+        let example = trace.example;
+        let step = trace.step(tick);
+        let stage = trace.stage(tick);
+        let counted = matches!(stage, Stage::Count | Stage::Report);
+        let report = matches!(stage, Stage::Report);
+        let target = example.observed().abs();
+
+        // The value table: one record per group, six values and the running
+        // sum. The two rows are the data, not two parallel columns.
+        let mut values = Vec::with_capacity(2);
+        for slice in example.values.chunks(GROUP) {
+            let mut row = Record::new();
+            for (slot, value) in slice.iter().enumerate() {
+                row.insert(format!("v{}", slot + 1), Var::Num(f64::from(*value)));
+            }
+            row.insert("sum".to_owned(), Var::Num(slice.iter().sum::<i32>() as f64));
+            values.push(row);
         }
-    }
+        vars.insert("values".to_owned(), Var::Records(values));
 
-    fn example_name(&self, lang: Lang) -> String {
-        match lang {
-            Lang::Zh => self.example().zh.to_owned(),
-            Lang::En => self.example().en.to_owned(),
+        // One record per re-dealing. `level` counts the earlier draws on the
+        // same gap, so the figure can stack them; the cap is the figure's.
+        let mut seen: BTreeMap<i32, usize> = BTreeMap::new();
+        let mut draws = Vec::with_capacity(DRAWS);
+        for (index, &value) in trace.drawn().iter().enumerate() {
+            let level = *seen.get(&value).unwrap_or(&0);
+            seen.insert(value, level + 1);
+            draws.push(record([
+                ("value", Var::Num(f64::from(value))),
+                ("level", Var::Num(level as f64)),
+                ("shown", scene_figure::flag(index < step.taken)),
+                ("current", scene_figure::flag(step.draw == Some(index))),
+                ("reached", scene_figure::flag(value.abs() >= target)),
+            ]));
         }
-    }
+        vars.insert("draws".to_owned(), Var::Records(draws));
 
-    fn revision(&self) -> u64 {
-        self.revision
-    }
-
-    fn example_count(&self) -> usize {
-        permutation::EXAMPLES.len()
-    }
-
-    fn example_index(&self) -> usize {
-        self.index
-    }
-
-    fn next_example(&mut self) {
-        self.index = (self.index + 1) % permutation::EXAMPLES.len();
-        self.rebuild();
-    }
-
-    fn select_example(&mut self, id: &str) -> bool {
-        let Some(index) = permutation::EXAMPLES
+        // The histogram: one record per gap a draw has actually landed on, so
+        // a bar grows as its gap is drawn again. The gaps not yet seen are not
+        // rows with zero height — they are not rows.
+        let mut bins: BTreeMap<i32, (usize, usize)> = BTreeMap::new();
+        for (index, &value) in trace.drawn().iter().enumerate() {
+            if index >= step.taken {
+                continue;
+            }
+            let entry = bins.entry(value).or_insert((0, 0));
+            entry.0 += 1;
+            if value.abs() >= target {
+                entry.1 += 1;
+            }
+        }
+        let current = step.draw.map(|draw| trace.value_of(draw));
+        let bins: Vec<Record> = bins
             .iter()
-            .position(|entry| entry.id == id)
-        else {
-            return false;
-        };
-        self.index = index;
-        self.rebuild();
-        true
-    }
+            .map(|(&value, &(lit, reached))| {
+                record([
+                    ("value", Var::Num(f64::from(value))),
+                    ("lit", Var::Num(lit as f64)),
+                    ("reached", Var::Num(reached as f64)),
+                    ("current", scene_figure::flag(current == Some(value))),
+                ])
+            })
+            .collect();
+        vars.insert("bins".to_owned(), Var::Records(bins));
 
-    fn build(&mut self, ctx: &mut BuildCtx) {
-        self.window = ctx.window;
-        self.board = Board::compute(&Frame::of(ctx.window, PAGE));
-        draw(ctx, self);
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-}
-
-/// A cell of the value table: one number, printed as it came in.
-fn cell_text(trace: &permutation::Trace, group: usize, slot: usize) -> String {
-    let value = trace.example.values[group * GROUP + slot];
-    value.to_string()
-}
-
-/// Shown on the last tick: how wide the split between the groups is.
-fn gap_text(trace: &permutation::Trace, lang: Lang) -> String {
-    let example = trace.example;
-    match lang {
-        Lang::Zh => format!(
-            "差 = {} − {} = {}",
-            example.sum_second(),
-            example.sum_first(),
-            permutation::signed(example.observed())
-        ),
-        Lang::En => format!(
-            "gap = {} - {} = {}",
-            example.sum_second(),
-            example.sum_first(),
-            permutation::signed(example.observed())
-        ),
-    }
-}
-
-/// One ledger row: a label and a value, computed from the run.
-///
-/// The three p values stay blank until the count is in: a p printed next to a
-/// running `k` would be read as already settled.
-fn ledger_value(trace: &permutation::Trace, tick: usize, row: usize) -> String {
-    let counted = matches!(trace.stage(tick), Stage::Count | Stage::Report);
-    match row {
-        0 => format!("{DRAWS}"),
-        1 => format!("{}", trace.reaching(tick)),
-        2 if counted => permutation::fixed(trace.naive(tick)),
-        3 if counted => permutation::fixed(trace.exact(tick)),
-        _ if !counted => String::new(),
-        _ => permutation::fixed(trace.enumerated()),
-    }
-}
-
-/// The arithmetic: both denominators, side by side.
-fn strip_text(trace: &permutation::Trace, tick: usize) -> String {
-    if matches!(trace.stage(tick), Stage::Ask | Stage::Shuffle) {
-        return String::new();
-    }
-    let k = trace.reaching(tick);
-    format!(
-        "{k}/{DRAWS} = {}      ({k}+1)/({DRAWS}+1) = {}",
-        permutation::fixed(trace.naive(tick)),
-        permutation::fixed(trace.exact(tick))
-    )
-}
-
-/// Why the two numbers differ.
-fn note_text(trace: &permutation::Trace, tick: usize, lang: Lang) -> String {
-    if matches!(trace.stage(tick), Stage::Ask | Stage::Shuffle) {
-        return String::new();
-    }
-    if trace.reaching(tick) == 0 {
-        match lang {
-            Lang::Zh => format!(
-                "一次都没追上：{} 不是四舍五入，原样不动那一份也在分母里",
-                permutation::fixed(trace.naive(tick))
-            ),
-            Lang::En => format!(
-                "never once: {} is not rounding - the split you started with is in the denominator too",
-                permutation::fixed(trace.naive(tick))
-            ),
-        }
-    } else {
-        match lang {
-            Lang::Zh => "p 大的时候那一加几乎看不出来；p 小的时候它就是全部".to_owned(),
-            Lang::En => {
-                "a large p barely notices the extra one; a small p is nothing else"
-                    .to_owned()
-            }
-        }
-    }
-}
-
-/// The last line: what the counts could have said if there were no limit.
-fn closing_text(trace: &permutation::Trace, tick: usize, lang: Lang) -> String {
-    if trace.stage(tick) != Stage::Report {
-        return String::new();
-    }
-    let (all, reach) = trace.splits();
-    if trace.reaching(tick) == 0 {
-        match lang {
-            Lang::Zh => format!(
-                "把 {all} 种分法全试一遍是 {}；{DRAWS} 次洗牌最小只能报 {}——分辨率是洗牌次数定的",
-                permutation::fixed(trace.enumerated()),
-                permutation::fixed(trace.floor())
-            ),
-            Lang::En => format!(
-                "trying all {all} splits gives {}; {DRAWS} draws can report no less than {} - the resolution is the draw count",
-                permutation::fixed(trace.enumerated()),
-                permutation::fixed(trace.floor())
-            ),
-        }
-    } else {
-        match lang {
-            Lang::Zh => format!(
-                "全试一遍是 {reach}/{all} = {}，洗牌给 {}：p 大的时候，抽二十四次就够",
-                permutation::fixed(trace.enumerated()),
-                permutation::fixed(trace.exact(tick))
-            ),
-            Lang::En => format!(
-                "all {all} splits give {reach}/{all} = {}; the draws give {} - for a large p, twenty-four is plenty",
-                permutation::fixed(trace.enumerated()),
-                permutation::fixed(trace.exact(tick))
-            ),
-        }
-    }
-}
-
-/// What the report tick says out loud, so it is not the closing line again.
-fn report_text(trace: &permutation::Trace, tick: usize, lang: Lang) -> String {
-    match lang {
-        Lang::Zh => format!(
-            "分母写 {DRAWS} 就是 {}，写 {DRAWS} 加一就是 {}。两种写法只差一个字符，报出的 p 值却差一个量级。",
-            permutation::fixed(trace.naive(tick)),
-            permutation::fixed(trace.exact(tick))
-        ),
-        Lang::En => format!(
-            "with {DRAWS} underneath the answer is {}; with {DRAWS} plus one it is {}. One character apart, and the reported p differs by an order of magnitude.",
-            permutation::fixed(trace.naive(tick)),
-            permutation::fixed(trace.exact(tick))
-        ),
-    }
-}
-
-/// Marks and dots the sync system moves or recolours.
-#[derive(Component, Clone, Copy)]
-pub enum Shape {
-    /// One re-dealing, placed along the strip.
-    Dot { draw: usize },
-    /// The real split, as a line.
-    Observed,
-    /// Zero, so the eye has somewhere to start.
-    Zero,
-}
-
-/// Texts the sync system rewrites.
-#[derive(Component, Clone, Copy)]
-pub enum Part {
-    /// One number of the value table.
-    Cell { group: usize, slot: usize },
-    /// The running sum at the end of a row.
-    Sum { group: usize },
-    /// The gap between the two sums.
-    Gap,
-    /// One ledger value.
-    Ledger { row: usize },
-    /// The name over the line the real split draws.
-    Observed,
-    /// The arithmetic line.
-    Strip,
-    /// The sentence under it.
-    Note,
-    /// The report, only on the last tick.
-    Closing,
-}
-
-fn draw(ctx: &mut BuildCtx, state: &State) {
-    let board = state.board;
-    let lang = ctx.lang;
-    let view = ViewMarker::Permutation;
-    let trace = &state.trace;
-
-    // Three headings on one baseline: the table at the left edge, the strip's
-    // own name at the far end of the axis below it, the ledger over the rail.
-    Run::new(
-        match lang {
-            Lang::Zh => "这十二个数，还能怎么分",
-            Lang::En => "twelve numbers, and every other way to split them",
-        },
-        Face::Ui,
-        board.text * 1.15,
-        theme::TEXT_DIM,
-    )
-    .draw(
-        ctx,
-        Vec2::new(board.left, board.head_line),
-        Anchor::West,
-        view,
-    );
-
-    // Two rows: the group's name, its six numbers, its sum. All three take the
-    // row's baseline, so the label and the sum sit with the digits.
-    for (group, name) in [(0usize, GROUP_ONE), (1, GROUP_TWO)] {
-        let line = board.row_line(group);
-        Run::new(name.get(lang), Face::Ui, board.small, theme::TEXT_DIM).draw(
-            ctx,
-            Vec2::new(board.left, line),
-            Anchor::West,
-            view,
+        // The numbers. A p value is thousandths in the core; the bag carries
+        // the value itself and the statement that prints it says how many
+        // places.
+        scene_figure::num(vars, "total", TOTAL as f64);
+        scene_figure::num(vars, "rounds", DRAWS as f64);
+        scene_figure::num(vars, "taken", step.taken as f64);
+        scene_figure::num(vars, "reaching", step.reaching as f64);
+        scene_figure::num(vars, "first", f64::from(example.sum_first()));
+        scene_figure::num(vars, "second", f64::from(example.sum_second()));
+        scene_figure::num(vars, "observed", f64::from(example.observed()));
+        scene_figure::num(vars, "gap", f64::from(step.value));
+        scene_figure::num(
+            vars,
+            "index",
+            f64::from(step.draw.map_or(0, |draw| draw as u32 + 1)),
         );
-        for slot in 0..GROUP {
-            Run::new(
-                &cell_text(trace, group, slot),
-                Face::Mono,
-                board.text,
-                theme::TEXT,
-            )
-            .draw(
-                ctx,
-                Vec2::new(board.cell_x[slot], line),
-                Anchor::East,
-                (Part::Cell { group, slot }, view),
-            );
-        }
-        Run::new("", Face::Ui, board.text, theme::TEXT_DIM).draw(
-            ctx,
-            Vec2::new(board.sum_x, line),
-            Anchor::East,
-            (Part::Sum { group }, view),
-        );
-    }
+        scene_figure::num(vars, "axis_min", -f64::from(GAP_MAX));
+        scene_figure::num(vars, "axis_max", f64::from(GAP_MAX));
+        scene_figure::num(vars, "naive", trace.naive(tick) as f64 / 1000.0);
+        scene_figure::num(vars, "exact", trace.exact(tick) as f64 / 1000.0);
+        scene_figure::num(vars, "enough", trace.enumerated() as f64 / 1000.0);
+        scene_figure::num(vars, "floor", trace.floor() as f64 / 1000.0);
+        let (splits, split_reach) = trace.splits();
+        scene_figure::num(vars, "splits", f64::from(splits));
+        scene_figure::num(vars, "split_reach", f64::from(split_reach));
 
-    Run::new(&gap_text(trace, lang), Face::Ui, board.text, theme::ACCENT).draw(
-        ctx,
-        Vec2::new(board.left, board.gap_line()),
-        Anchor::West,
-        (Part::Gap, view),
-    );
-
-    // The strip: zero in the middle, then one dot per draw.
-    Run::new(PLOT_HEAD.get(lang), Face::Ui, board.small, theme::TEXT_DIM).draw(
-        ctx,
-        Vec2::new(board.plot_x + board.plot_w, board.head_line),
-        Anchor::East,
-        view,
-    );
-    // The axis now runs the stage's whole width, so its two end labels are
-    // hung inside the ends rather than centred on them: centred, half of `-48`
-    // sits out in the margin.
-    for (gap, anchor) in [
-        (-GAP_MAX, Anchor::West),
-        (0, Anchor::Center),
-        (GAP_MAX, Anchor::East),
-    ] {
-        Run::new(
-            &permutation::signed(gap),
-            Face::Mono,
-            board.small,
-            theme::TEXT_DIM,
-        )
-        .draw(
-            ctx,
-            Vec2::new(board.x_of(gap), board.axis_line),
-            anchor,
-            view,
-        );
-    }
-    ctx.commands.spawn((
-        Sprite {
-            color: theme::GAP.with_alpha(0.45),
-            custom_size: Some(Vec2::new(board.plot_w, 1.2)),
-            ..default()
-        },
-        Transform::from_xyz(board.plot_x + board.plot_w / 2.0, board.plot_y - 2.0, 0.4),
-        view,
-    ));
-    ctx.commands.spawn((
-        Sprite {
-            color: theme::GAP.with_alpha(0.55),
-            custom_size: Some(Vec2::new(1.4, board.plot_h + 8.0)),
-            ..default()
-        },
-        Transform::from_xyz(board.x_of(0), board.plot_y + board.plot_h / 2.0, 0.5),
-        Shape::Zero,
-        view,
-    ));
-    ctx.commands.spawn((
-        Sprite {
-            color: theme::ACCENT.with_alpha(0.85),
-            custom_size: Some(Vec2::new(2.0, board.plot_h + 18.0)),
-            ..default()
-        },
-        Transform::from_xyz(
-            board.x_of(trace.example.observed()),
-            board.plot_y + board.plot_h / 2.0,
-            0.7,
-        ),
-        Shape::Observed,
-        view,
-    ));
-    Run::new(
-        OBSERVED.get(lang),
-        Face::Ui,
-        board.small,
-        theme::ACCENT.with_alpha(0.8),
-    )
-    .draw(
-        ctx,
-        Vec2::new(board.x_of(trace.example.observed()), board.observed_line),
-        Anchor::Center,
-        (Part::Observed, view),
-    );
-    for draw in 0..DRAWS {
-        ctx.commands.spawn((
-            Sprite {
-                color: Color::NONE,
-                custom_size: Some(Vec2::splat(13.0)),
-                ..default()
+        // Which of two sentences the footer says; the drawing prints the one
+        // this word names, and the flags decide whether it is shown yet.
+        scene_figure::word(
+            vars,
+            "note_key",
+            if step.reaching == 0 {
+                "note.none"
+            } else {
+                "note.some"
             },
-            Transform::from_xyz(board.plot_x, board.plot_y, 1.1),
-            Shape::Dot { draw },
-            view,
-        ));
-    }
-
-    // The ledger and its numbers.
-    Run::new(
-        LEDGER_HEAD.get(lang),
-        Face::Ui,
-        board.small,
-        theme::TEXT_DIM,
-    )
-    .draw(
-        ctx,
-        Vec2::new(board.ledger_x, board.head_line),
-        Anchor::West,
-        view,
-    );
-    for (row, phrase) in [
-        LEDGER_DRAWS,
-        LEDGER_REACH,
-        LEDGER_NAIVE,
-        LEDGER_EXACT,
-        LEDGER_ENOUGH,
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let line = board.ledger_line(row);
-        Run::new(phrase.get(lang), Face::Ui, board.small, theme::TEXT_DIM).draw(
-            ctx,
-            Vec2::new(board.ledger_x, line),
-            Anchor::West,
-            view,
         );
-        Run::new("", Face::Mono, board.text, theme::TEXT).draw(
-            ctx,
-            Vec2::new(board.ledger_value_x, line),
-            Anchor::East,
-            (Part::Ledger { row }, view),
+        scene_figure::word(
+            vars,
+            "closing_key",
+            if step.reaching == 0 {
+                "closing.none"
+            } else {
+                "closing.many"
+            },
         );
-    }
-
-    // The three lines under everything, from the frame's own footers and
-    // left-aligned like every other screen's: centring them on the window made
-    // this the one scene whose sentences slid while the rest stood still.
-    for (line, part) in [
-        (board.strip_line, Part::Strip),
-        (board.note_line, Part::Note),
-        (board.closing_line, Part::Closing),
-    ] {
-        Run::new("", Face::Ui, board.text, theme::TEXT_SECONDARY).draw(
-            ctx,
-            Vec2::new(board.left, line),
-            Anchor::West,
-            (part, view),
+        vars.insert(
+            "started".to_owned(),
+            scene_figure::flag(!matches!(stage, Stage::Ask)),
         );
-    }
-}
-
-/// Moves the dots into place and fills the ledger as the replay runs.
-pub fn sync(
-    demo: Res<Demo>,
-    playback: Res<Playback>,
-    loc: Res<Loc>,
-    mut shapes: Query<(&Shape, &mut Sprite, &mut Transform)>,
-    mut parts: Query<
-        (&Part, &mut Text2d, &mut TextColor, &mut Transform),
-        Without<Shape>,
-    >,
-) {
-    let Some(state) = demo.driver::<State>() else {
-        return;
-    };
-    let board = state.board;
-    let tick = playback.tick();
-    let trace = &state.trace;
-    let step = trace.step(tick);
-    let stage = trace.stage(tick);
-    let lang = loc.lang;
-    let target = trace.example.observed().abs();
-
-    for (shape, mut sprite, mut transform) in &mut shapes {
-        match *shape {
-            Shape::Dot { draw } => {
-                let shown = draw < step.taken;
-                if !shown {
-                    sprite.color = Color::NONE;
-                    continue;
-                }
-                let value = trace.value_of(draw);
-                let level = (0..draw)
-                    .filter(|&earlier| trace.value_of(earlier) == value)
-                    .count()
-                    .min(LEVELS - 1);
-                transform.translation =
-                    Vec3::new(board.x_of(value), board.dot_y(level), 1.1);
-                let current = step.draw == Some(draw);
-                let reaches = value.abs() >= target;
-                sprite.color = if current {
-                    theme::ACCENT
-                } else if reaches {
-                    theme::WARM.with_alpha(0.9)
-                } else {
-                    theme::TEXT_SECONDARY.with_alpha(0.55)
-                };
-            }
-            Shape::Observed => {
-                transform.translation.x = board.x_of(trace.example.observed());
-                let shown = !matches!(stage, Stage::Ask);
-                sprite.color = if shown {
-                    theme::ACCENT.with_alpha(0.85)
-                } else {
-                    theme::ACCENT.with_alpha(0.45)
-                };
-            }
-            Shape::Zero => {}
-        }
-    }
-
-    for (part, mut text, mut color, mut transform) in &mut parts {
-        match *part {
-            Part::Cell { group, slot } => {
-                set_value(&mut text.0, &cell_text(trace, group, slot));
-                textgfx::place(
-                    &mut transform,
-                    &text.0,
-                    Face::Mono,
-                    Vec2::new(board.cell_x[slot], board.row_line(group)),
-                    Anchor::East,
-                    board.text,
-                );
-            }
-            Part::Sum { group } => {
-                let sum = if group == 0 {
-                    trace.example.sum_first()
-                } else {
-                    trace.example.sum_second()
-                };
-                set_value(&mut text.0, &format!("{} {}", SUM.get(lang), sum));
-                // Built as an empty run and aimed at its right edge: without a
-                // second placement the words grow out past the column.
-                textgfx::place(
-                    &mut transform,
-                    &text.0,
-                    Face::Ui,
-                    Vec2::new(board.sum_x, board.row_line(group)),
-                    Anchor::East,
-                    board.text,
-                );
-            }
-            Part::Gap => {
-                set_value(&mut text.0, &gap_text(trace, lang));
-            }
-            Part::Ledger { row } => {
-                set_value(&mut text.0, &ledger_value(trace, tick, row));
-                color.0 = match row {
-                    // The wrong one stays visible but goes quiet; the right one
-                    // is the only bright number in the column.
-                    2 => theme::WARM,
-                    3 => theme::ACCENT,
-                    4 => theme::TEXT_SECONDARY,
-                    _ => theme::TEXT,
-                };
-                if row == 4 && stage != Stage::Report {
-                    color.0 = theme::TEXT_DIM;
-                }
-                textgfx::place(
-                    &mut transform,
-                    &text.0,
-                    Face::Mono,
-                    Vec2::new(board.ledger_value_x, board.ledger_line(row)),
-                    Anchor::East,
-                    board.text,
-                );
-            }
-            Part::Observed => {
-                // The line only means something once the draws exist.
-                let wanted = if stage == Stage::Ask {
-                    ""
-                } else {
-                    OBSERVED.get(lang)
-                };
-                set_value(&mut text.0, wanted);
-                // Centred over the line, and emptied on the opening frame: the
-                // anchor has to be worked out again once there are words in it.
-                textgfx::place(
-                    &mut transform,
-                    &text.0,
-                    Face::Ui,
-                    Vec2::new(board.x_of(trace.example.observed()), board.observed_line),
-                    Anchor::Center,
-                    board.small,
-                );
-            }
-            Part::Strip => {
-                set_value(&mut text.0, &strip_text(trace, tick));
-                color.0 = theme::TEXT;
-            }
-            Part::Note => {
-                set_value(&mut text.0, &note_text(trace, tick, lang));
-                color.0 = theme::TEXT_SECONDARY;
-            }
-            Part::Closing => {
-                set_value(&mut text.0, &closing_text(trace, tick, lang));
-                color.0 = theme::ACCENT;
-            }
-        }
-    }
-}
-
-/// Writes `value` into `slot` only when it changed, so the text layout is not
-/// rebuilt on every tick.
-fn set_value(slot: &mut String, value: &str) {
-    if slot != value {
-        slot.clear();
-        slot.push_str(value);
+        vars.insert("counted".to_owned(), scene_figure::flag(counted));
+        vars.insert("report".to_owned(), scene_figure::flag(report));
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::figure_check::{labels_of, number_of, rects_of, rows_of, vars_at};
+    use crate::scene::{Driver, Phase};
 
-    fn state(index: usize) -> State {
-        let mut state = State::new(&Options::default());
-        state.index = index;
-        state.rebuild();
-        state
+    fn number(vars: &Vars, name: &str) -> f64 {
+        match vars.get(name) {
+            Some(Var::Num(value)) => *value,
+            other => panic!("`{name}` is {other:?}, not a number"),
+        }
     }
 
     #[test]
-    fn the_twelve_numbers_are_on_screen_from_the_first_tick() {
-        let trace = state(0).trace;
-        assert_eq!(cell_text(&trace, 0, 0), "12");
-        assert_eq!(cell_text(&trace, 0, 5), "18");
-        assert_eq!(cell_text(&trace, 1, 0), "19");
-        assert_eq!(cell_text(&trace, 1, 5), "27");
+    fn the_table_is_two_rows_of_six_with_their_sums() {
+        let story = Story::<Permutation>::at(0);
+        let vars = vars_at(&story, 0);
+        let rows = rows_of(&vars, "values");
+        assert_eq!(rows.len(), 2);
+        for (index, row) in rows.iter().enumerate() {
+            for slot in 1..=GROUP {
+                assert!(row.contains_key(&format!("v{slot}")), "row {index}");
+            }
+        }
+        assert_eq!(number_of(&rows[0], "v1"), 12.0);
+        assert_eq!(number_of(&rows[0], "v6"), 18.0);
+        assert_eq!(number_of(&rows[0], "sum"), 92.0);
+        assert_eq!(number_of(&rows[1], "v1"), 19.0);
+        assert_eq!(number_of(&rows[1], "v6"), 27.0);
+        assert_eq!(number_of(&rows[1], "sum"), 137.0);
     }
 
     #[test]
-    fn the_sums_are_the_two_groups() {
-        let trace = state(0).trace;
-        assert_eq!(trace.example.sum_first(), 92);
-        assert_eq!(trace.example.sum_second(), 137);
+    fn the_observed_gap_is_the_difference_of_the_sums() {
+        let story = Story::<Permutation>::at(0);
+        let vars = vars_at(&story, 0);
+        assert_eq!(number(&vars, "observed"), 45.0);
     }
 
     #[test]
-    fn the_gap_line_reads_both_ways_round() {
-        let trace = state(0).trace;
-        let line = gap_text(&trace, Lang::Zh);
-        assert!(line.contains("137"), "{line}");
-        assert!(line.contains("+45"), "{line}");
-        let english = gap_text(&trace, Lang::En);
-        assert!(english.contains("gap"), "{english}");
+    fn one_mark_per_draw_lands_only_when_its_tick_comes() {
+        let story = Story::<Permutation>::at(0);
+        let first = vars_at(&story, 0);
+        assert!(
+            rows_of(&first, "draws")
+                .iter()
+                .all(|draw| number_of(draw, "shown") == 0.0)
+        );
+        assert!(rows_of(&first, "bins").is_empty());
+
+        let last = story.timeline_len() - 1;
+        let vars = vars_at(&story, last);
+        let draws = rows_of(&vars, "draws");
+        assert_eq!(draws.len(), DRAWS);
+        assert!(draws.iter().all(|draw| number_of(draw, "shown") == 1.0));
+        let lit: f64 = rows_of(&vars, "bins")
+            .iter()
+            .map(|bin| number_of(bin, "lit"))
+            .sum();
+        assert_eq!(lit, DRAWS as f64);
     }
 
     #[test]
-    fn the_wrong_denominator_shows_zero() {
-        let trace = state(0).trace;
-        let last = trace.timeline_len() - 1;
-        assert_eq!(ledger_value(&trace, last, 2), "0.000");
-        assert_eq!(ledger_value(&trace, last, 3), "0.040");
-        assert_eq!(ledger_value(&trace, last, 4), "0.002");
+    fn the_plus_one_is_the_whole_answer_when_nothing_was_drawn() {
+        let story = Story::<Permutation>::at(0);
+        let last = story.timeline_len() - 1;
+        let vars = vars_at(&story, last);
+        assert_eq!(number(&vars, "naive"), 0.0);
+        assert!((number(&vars, "exact") - 0.04).abs() < 1e-12);
+        assert!((number(&vars, "enough") - 0.002).abs() < 1e-12);
+        assert_eq!(number(&vars, "rounds"), DRAWS as f64);
     }
 
     #[test]
-    fn the_strip_waits_for_the_count() {
-        let trace = state(0).trace;
-        assert_eq!(strip_text(&trace, 0), "");
-        assert_eq!(strip_text(&trace, 5), "");
-        let last = trace.timeline_len() - 1;
-        let line = strip_text(&trace, last);
-        assert!(line.contains("0/24 = 0.000"), "{line}");
-        assert!(line.contains("(0+1)/(24+1) = 0.040"), "{line}");
-    }
-
-    #[test]
-    fn nothing_is_after_the_first_draw_that_has_not_happened() {
-        let trace = state(0).trace;
-        // The count column is empty until the draws are all in.
-        assert_eq!(trace.reaching(1), 0);
-        assert_eq!(ledger_value(&trace, 1, 1), "0");
-        // And the strip does not show draws that have not been made.
-        assert_eq!(trace.taken(0), 0);
-        assert_eq!(trace.taken(1), 1);
+    fn the_exact_p_is_the_plus_one_over_the_plus_one() {
+        let story = Story::<Permutation>::at(1);
+        let last = story.timeline_len() - 1;
+        let vars = vars_at(&story, last);
+        let reaching = number(&vars, "reaching");
+        let naive = (reaching * 1000.0 / DRAWS as f64).round() / 1000.0;
+        let exact = ((reaching + 1.0) * 1000.0 / (DRAWS as f64 + 1.0)).round() / 1000.0;
+        assert_eq!(number(&vars, "naive"), naive);
+        assert_eq!(number(&vars, "exact"), exact);
     }
 
     #[test]
     fn no_p_value_is_shown_before_the_count() {
-        let trace = state(0).trace;
+        let story = Story::<Permutation>::at(0);
         for tick in 0..=DRAWS {
-            assert_eq!(ledger_value(&trace, tick, 2), "", "tick {tick}");
-            assert_eq!(ledger_value(&trace, tick, 3), "", "tick {tick}");
-            assert_eq!(ledger_value(&trace, tick, 4), "", "tick {tick}");
+            let vars = vars_at(&story, tick);
+            assert_eq!(number(&vars, "counted"), 0.0, "tick {tick}");
         }
-        let last = trace.timeline_len() - 1;
-        assert_eq!(ledger_value(&trace, last, 3), "0.040");
+        let counted = vars_at(&story, DRAWS + 1);
+        assert_eq!(number(&counted, "counted"), 1.0);
     }
 
     #[test]
-    fn the_note_says_zero_is_not_rounding_when_nothing_reached() {
-        let trace = state(0).trace;
-        let last = trace.timeline_len() - 1;
-        let note = note_text(&trace, last, Lang::Zh);
-        assert!(note.contains("一次都没追上"), "{note}");
-        assert!(!note.contains("四舍五入是"), "{note}");
+    fn the_stages_follow_the_acts_and_fold_into_the_old_phases() {
+        let story = Story::<Permutation>::at(0);
+        let trace = &story.trace;
+        assert_eq!(Permutation::stage(trace, 0), Some("ask"));
+        assert_eq!(Permutation::stage(trace, 1), Some("shuffle.miss"));
+        assert_eq!(Permutation::stage(trace, DRAWS + 1), Some("count"));
+        assert_eq!(Permutation::stage(trace, DRAWS + 2), Some("report"));
+        assert_eq!(story.phase(0), Phase::Test);
+        assert_eq!(story.phase(1), Phase::Draw);
+        assert_eq!(story.phase(DRAWS + 1), Phase::Seen);
+        assert_eq!(story.phase(DRAWS + 2), Phase::Test);
     }
 
     #[test]
-    fn the_note_says_the_extra_one_barely_matters_when_it_did_reach() {
-        let trace = state(1).trace;
-        let last = trace.timeline_len() - 1;
-        let note = note_text(&trace, last, Lang::Zh);
-        assert!(note.contains("p 大的时候"), "{note}");
-    }
-
-    #[test]
-    fn the_closing_line_names_the_enumeration() {
-        let trace = state(0).trace;
-        let last = trace.timeline_len() - 1;
-        let closing = closing_text(&trace, last, Lang::Zh);
-        assert!(closing.contains("924"), "{closing}");
-        assert!(closing.contains("0.002"), "{closing}");
-        assert!(closing.contains("0.040"), "{closing}");
-    }
-
-    #[test]
-    fn the_closing_line_is_empty_before_the_report() {
-        let trace = state(0).trace;
-        let last = trace.timeline_len() - 1;
-        assert!(closing_text(&trace, last - 1, Lang::Zh).is_empty());
-        assert!(closing_text(&trace, 3, Lang::Zh).is_empty());
-    }
-
-    #[test]
-    fn the_report_does_not_repeat_the_closing_line() {
-        let trace = state(0).trace;
-        let last = trace.timeline_len() - 1;
-        assert_ne!(
-            report_text(&trace, last, Lang::Zh),
-            closing_text(&trace, last, Lang::Zh)
-        );
-    }
-
-    fn board() -> Board {
-        Board::compute(&Frame::of(Vec2::new(1600.0, 900.0), PAGE))
-    }
-
-    #[test]
-    fn the_dots_stay_inside_the_strip() {
-        let board = board();
-        for gap in -GAP_MAX..=GAP_MAX {
-            let x = board.x_of(gap);
-            assert!(x >= board.plot_x - 0.01, "{gap}");
-            assert!(x <= board.plot_x + board.plot_w + 0.01, "{gap}");
-        }
-        assert!((board.x_of(0) - (board.plot_x + board.plot_w / 2.0)).abs() < 0.01);
-        for level in 0..LEVELS {
-            assert!(board.dot_y(level) >= board.plot_y);
-            assert!(board.dot_y(level) <= board.plot_y + board.plot_h);
+    fn every_tick_says_four_statistics_rows() {
+        let story = Story::<Permutation>::at(0);
+        for tick in 0..story.timeline_len() {
+            let rows = Permutation::stats(&story, tick, Lang::Zh);
+            assert_eq!(rows.len(), 4, "tick {tick}");
+            assert!(rows.iter().all(|row| !row.trim().is_empty()), "tick {tick}");
         }
     }
 
     #[test]
-    fn the_rows_and_the_strip_clear_the_lines_under_them() {
-        let board = board();
-        assert!(board.row_a_y > board.row_b_y);
-        assert!(board.row_b_y > board.gap_y);
-        assert!(board.plot_y > board.strip_line);
-        assert!(board.strip_line > board.note_line);
-        assert!(board.note_line > board.closing_line);
+    fn the_distribution_grows_one_bar_at_a_time() {
+        let story = Story::<Permutation>::at(0);
+        let empty = Permutation::still(&story, 0, Lang::Zh);
+        let first = Permutation::still(&story, 1, Lang::Zh);
+        assert!(rects_of(&empty).is_empty());
+        assert_eq!(rects_of(&first).len(), 1);
     }
 
     #[test]
-    fn the_ledger_sits_clear_of_the_value_table() {
-        let board = board();
-        assert!(board.sum_x < board.ledger_x);
-        assert!(board.ledger_value_x < 800.0);
+    fn the_picture_changes_with_the_tick_and_the_specimen() {
+        let story = Story::<Permutation>::at(1);
+        let first = labels_of(&Permutation::still(&story, 0, Lang::Zh));
+        let last = labels_of(&Permutation::still(
+            &story,
+            story.timeline_len() - 1,
+            Lang::Zh,
+        ));
+        assert_ne!(first, last);
+
+        let other = Story::<Permutation>::at(0);
+        let other_first = labels_of(&Permutation::still(&other, 0, Lang::Zh));
+        assert_ne!(first, other_first);
     }
 
     #[test]
-    fn the_table_hangs_from_the_frame_s_heading() {
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
-        let board = Board::compute(&frame);
-        assert_eq!(board.head_line, frame.head);
-        // And the three lines under everything are the frame's, not this
-        // scene's: they used to be centred on the window instead.
-        assert_eq!(board.strip_line, frame.foot.strip);
-        assert_eq!(board.note_line, frame.foot.note);
-        assert_eq!(board.closing_line, frame.foot.closing);
-        assert_eq!(board.left, frame.safe.min.x);
-    }
-
-    #[test]
-    fn the_strip_fills_the_stage_and_the_ledger_opens_the_rail() {
-        let frame = Frame::of(Vec2::new(1600.0, 900.0), PAGE);
-        let board = Board::compute(&frame);
-        assert_eq!(board.plot_x, frame.main.min.x);
-        assert!((board.plot_w - frame.main.width()).abs() < 1e-4);
-        let rail = frame.rail.expect("a board has a right column");
-        assert_eq!(board.ledger_x, rail.min.x);
-        assert_eq!(board.ledger_value_x, rail.max.x);
-        // The table stops short of the rail, and the ledger starts after it.
-        assert!(board.sum_x < board.ledger_x);
-    }
-
-    #[test]
-    fn the_group_names_clear_the_first_number() {
-        // Measured, not guessed: the widest of the four names plus a seam has
-        // to end before the first number's box begins. 66 px held two Han
-        // characters and ran `control` straight into the `12`.
-        let board = board();
-        let widest = [GROUP_ONE, GROUP_TWO]
-            .iter()
-            .flat_map(|phrase| [phrase.get(Lang::Zh), phrase.get(Lang::En)])
-            .map(|name| textgfx::width(name, Face::Ui, board.small))
-            .fold(0.0_f32, f32::max);
-        let number = textgfx::width("00", Face::Mono, board.text);
-        assert!(
-            board.left + widest + 12.0 <= board.cell_x[0] - number,
-            "widest name {widest}"
-        );
-    }
-
-    #[test]
-    fn the_sum_clears_the_last_number() {
-        let board = board();
-        let widest = [Lang::Zh, Lang::En]
-            .into_iter()
-            .map(|lang| {
-                textgfx::width(&format!("{} 137", SUM.get(lang)), Face::Ui, board.text)
-            })
-            .fold(0.0_f32, f32::max);
-        // The last number ends on its column; the sum begins a seam after it.
-        assert!(
-            board.cell_x[5] + 12.0 <= board.sum_x - widest,
-            "widest sum {widest}"
-        );
-    }
-
-    #[test]
-    fn the_name_over_the_line_clears_the_gap_line() {
-        // On this sample the two land side by side, but only because the label
-        // is a row lower than the gap: a short gap line would put them in the
-        // same place, and the strip is what would stop being readable.
-        let board = board();
-        assert!(board.observed_line < board.gap_line() - 20.0);
-        assert!(board.observed_line > board.plot_y + board.plot_h);
-    }
-
-    #[test]
-    fn the_phases_follow_the_acts() {
-        let state = state(0);
-        let trace = &state.trace;
-        let last = trace.timeline_len() - 1;
-        assert_eq!(state.phase(0), Phase::Test);
-        assert_eq!(state.phase(1), Phase::Draw);
-        assert_eq!(state.phase(last - 1), Phase::Seen);
-        assert_eq!(state.phase(last), Phase::Test);
+    fn the_shell_checks_the_page_and_its_words() {
+        crate::figure_check::audit::<Permutation>();
     }
 }

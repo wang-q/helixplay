@@ -494,8 +494,6 @@ pub struct BuildCtx<'a, 'w, 's> {
     pub font: &'a Handle<Font>,
     /// Embedded monospaced font, for residues and numbers only.
     pub mono: &'a Handle<Font>,
-    /// KaTeX faces, for formulas.
-    pub math: &'a crate::mathgfx::MathFonts,
     /// Logical window size.
     pub window: Vec2,
     /// Language the labels are built in; a language toggle rebuilds the scene.
@@ -1059,46 +1057,7 @@ impl Plugin for ViewPlugin {
             (load_font, configure_gizmos).in_set(Startup::Assets),
         )
         .add_systems(Update, rebuild.in_set(Frame::Build))
-        .add_systems(
-            Update,
-            (
-                tree::sync.run_if(in_tree),
-                crate::scene_reel::play,
-                nj::sync.run_if(in_nj),
-                fitch::sync.run_if(in_fitch),
-                cluster::sync.run_if(in_cluster),
-                taxonomy::sync.run_if(in_taxonomy),
-                sketch::sync.run_if(in_sketch),
-                rna::sync.run_if(in_rna),
-            )
-                .in_set(Frame::Paint),
-        )
-        // Bevy's tuple limit is twenty systems, so the tail gets its own block.
-        .add_systems(Update, sbh::sync.run_if(in_sbh).in_set(Frame::Paint))
-        .add_systems(
-            Update,
-            (poa::sync_table, poa::sync_graph, poa::sync_draw)
-                .run_if(in_poa)
-                .in_set(Frame::Paint),
-        )
-        .add_systems(
-            Update,
-            (
-                automaton::sync.run_if(in_automaton),
-                dispersion::sync.run_if(in_dispersion),
-                permutation::sync.run_if(in_permutation),
-            )
-                .in_set(Frame::Paint),
-        )
-        // ...and a third block once the tail itself reached twenty.
-        .add_systems(
-            Update,
-            (
-                coalescent::sync.run_if(in_coalescent),
-                likelihood::sync.run_if(in_likelihood),
-            )
-                .in_set(Frame::Paint),
-        );
+        .add_systems(Update, crate::scene_reel::play.in_set(Frame::Paint));
     }
 }
 
@@ -1174,75 +1133,6 @@ fn box_2d(gizmos: &mut Gizmos, rect: helixlang::Bounds, color: Color) {
     );
 }
 
-/// True while the tree scene is open.
-fn in_tree(demo: Res<Demo>) -> bool {
-    demo.scene() == Scene::Tree
-}
-
-/// True while the neighbour-joining tree is open.
-fn in_fitch(demo: Res<Demo>) -> bool {
-    demo.scene() == Scene::Fitch
-}
-
-fn in_nj(demo: Res<Demo>) -> bool {
-    demo.scene() == Scene::Nj
-}
-
-/// True while the sketch-distance screen is open.
-fn in_sketch(demo: Res<Demo>) -> bool {
-    demo.scene() == Scene::Sketch
-}
-
-/// True while the taxonomy tree is open.
-fn in_taxonomy(demo: Res<Demo>) -> bool {
-    demo.scene() == Scene::Taxonomy
-}
-
-/// True while the k-means plot is open.
-fn in_cluster(demo: Res<Demo>) -> bool {
-    demo.scene() == Scene::Cluster
-}
-
-/// True while the pattern trie is open.
-fn in_automaton(demo: Res<Demo>) -> bool {
-    demo.scene() == Scene::Automaton
-}
-
-/// True while the repeat table is open.
-fn in_dispersion(demo: Res<Demo>) -> bool {
-    demo.scene() == Scene::Dispersion
-}
-
-/// True while the value table and its strip of draws are open.
-fn in_permutation(demo: Res<Demo>) -> bool {
-    demo.scene() == Scene::Permutation
-}
-
-/// True while the partial order graph is open.
-fn in_poa(demo: Res<Demo>) -> bool {
-    demo.scene() == Scene::Poa
-}
-
-/// True while the assembly graph is open.
-fn in_sbh(demo: Res<Demo>) -> bool {
-    demo.scene() == Scene::Sbh
-}
-
-/// True while the RNA fold is open.
-fn in_rna(demo: Res<Demo>) -> bool {
-    demo.scene() == Scene::Rna
-}
-
-/// True while the genealogy is open.
-fn in_coalescent(demo: Res<Demo>) -> bool {
-    demo.scene() == Scene::Coalescent
-}
-
-/// True while a tree is being scored.
-fn in_likelihood(demo: Res<Demo>) -> bool {
-    demo.scene() == Scene::Likelihood
-}
-
 /// Loads the embedded subset font once.
 fn load_font(mut commands: Commands, mut fonts: ResMut<Assets<Font>>) {
     let text = fonts.add(Font::from_bytes(crate::ui_font::BYTES.to_vec()));
@@ -1252,7 +1142,6 @@ fn load_font(mut commands: Commands, mut fonts: ResMut<Assets<Font>>) {
         text,
         mono: Handle::default(),
     });
-    commands.insert_resource(crate::mathgfx::MathFonts::load(&mut fonts));
 }
 
 /// Thickens gizmo lines: the default hairline vanishes on a 4K screen.
@@ -1267,7 +1156,6 @@ fn rebuild(
     mut commands: Commands,
     mut demo: ResMut<Demo>,
     font: Option<Res<UiFont>>,
-    math: Option<Res<crate::mathgfx::MathFonts>>,
     loc: Res<crate::loc::Loc>,
     windows: Query<&Window, With<PrimaryWindow>>,
     existing: Query<Entity, With<ViewMarker>>,
@@ -1276,9 +1164,6 @@ fn rebuild(
     mut materials: ResMut<Assets<ColorMaterial>>,
 ) {
     let Some(font) = font else {
-        return;
-    };
-    let Some(math) = math else {
         return;
     };
     let Ok(window) = windows.single() else {
@@ -1304,7 +1189,6 @@ fn rebuild(
         commands: &mut commands,
         font: &font.text,
         mono: &font.mono,
-        math: &math,
         window: window_size,
         lang: loc.lang,
         meshes: &mut meshes,

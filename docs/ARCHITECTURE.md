@@ -722,8 +722,12 @@ crates/helixplay-app/src/
                 `figure.hxs` 的半径、每一格的两个角、每块字的字号与转向）；这里剩
                 轮盘的中心与半径（点击拾取读这一对数）、每块的色与字（核心的名字）、
                 氨基酸卡片与命中选择
-    frames.rs   六行字母共用一根纵轴、每框的密码子框、赢家那行整段暖色底
-    magic.rs    20 列 × 3 行的分组表、每组一个 Gizmos 框、末拍按真实氨基酸上色
+    frames.rs   六行字母共用一根纵轴、每框的密码子框、赢家那行整段暖色底都在
+                `assets/scenes/frames/figure.hxs`，句子、阶段表与面板在 `copy.*.txt`；
+                这里只剩每拍的框与赢家
+    magic.rs    20 列 × 3 行的分组表、每组一个框、末拍按真实氨基酸上色都在
+                `assets/scenes/magic/figure.hxs`，句子、阶段表与面板在 `copy.*.txt`；
+                这里只剩每拍的分组与结局
     change.rs   金额行、线下横线（候选 / 回溯共用一处）、硬币托盘；整屏是一拍一张静帧
                 （`scene_reel`，见 §5）
     tour.rs     网格的每拍数字：哪些路口已填、每条街的权重与是否选中、两个候选与两条走法。
@@ -733,46 +737,76 @@ crates/helixplay-app/src/
     edit.rs     编辑距离每一拍的那几个数：填到哪、光标在哪个格、从哪个邻居退过来、格子混
                 什么色。格、光标、回溯圈、候选线与路径段在 `assets/scenes/edit/figure.hxs`，
                 词、面板四行与阶段表在同一个目录的 `copy.*.txt`
-    align.rs    全局 / 前缀 / 局部打分、模式与空位价目环、仿射旁白与统计
+    align.rs    全局 / 前缀 / 局部打分、模式与空位价目环、仿射旁白与统计。绘制借
+                `assets/scenes/edit/figure.hxs`（`FIGURE` 指过去），文案与阶段表在自己的
+                `assets/scenes/align/`；这里只剩每拍的分表与旁白所读的数
     splice.rs   剪接表的每拍数字：填到哪、哪些格是候选、跳点、两条结果行与面板。
                 表头三色、位点括号、沿行下沿的跳线、格子与光标在
                 `assets/scenes/splice/figure.hxs`，句子、阶段表与面板在同一个目录的
                 `copy.*.txt`
     bwt.rs      方阵、两列数字、区间行底色、`Occ` 计数与命中位置全在
                 `assets/scenes/bwt/figure.hxs`，句子、阶段表与面板在 `copy.*.txt`
-    automaton.rs 模式树（按层排的节点与边上字母）、橙色失败指针、文本行与命中竖线、
-                右栏六个模式的次数、末拍三行账
+    automaton.rs 一拍一张静帧（`scene_reel`，`still = Still::of(compile(...))`）。资产在
+                `assets/scenes/automaton/`：`figure.hxs` 自己算按层排的模式树、失败指针、
+                文本行与命中竖线、右栏六个模式的次数与末拍三行账；`copy.*.txt` 带句子、
+                阶段表与面板。这里只剩每拍的命中位置与计数
     net.rs      参考轴 + 三层条带（每层一行、左侧 `L1..L3`）、条中间的深色缝、底部"没进 net"
-                行与按分数排队的 chip 行、空位清单
-    tree.rs     距离矩阵热力图、树枝、叶标签
-    nj.rs       下三角矩阵 + 行和、phylogram（矩阵退场后铺满整幅）
-    likelihood.rs 四叶一棵树（粗枝 = 走得快）、内部节点旁一对部分似然、根上的概率、
-                右栏两列账与本行合计、末句的两个答案
-    msa.rs      比对块：行名、逐列扫、保守列方框
+                行与按分数排队的 chip 行、空位清单都在 `assets/scenes/net/figure.hxs`，
+                句子、阶段表与面板在 `copy.*.txt`；这里只剩每拍的链与排序
+    tree.rs     一拍一张静帧（`scene_reel`，`still = Still::of(compile(...))`）。资产在
+                `assets/scenes/tree/`：`figure.hxs` 自己算距离矩阵热力图、树枝与叶标签的
+                版面，`copy.*.txt` 带句子、阶段表与面板；这里只剩距离模型与合并规则两个
+                按钮、每拍的矩阵与合并顺序
+    nj.rs       一拍一张静帧（`scene_reel`）。资产在 `assets/scenes/nj/`：`figure.hxs` 自己算
+                下三角矩阵 + 行和、phylogram（矩阵退场后铺满整幅）的版面，`copy.*.txt`
+                带句子、阶段表与面板；这里只剩距离模型按钮与每拍的两根新枝
+    likelihood.rs 一拍一张静帧（`scene_reel`）。资产在 `assets/scenes/likelihood/`：
+                `figure.hxs` 自己算四叶一棵树（粗枝 = 走得快）、内部节点旁一对部分似然、
+                根上的概率、右栏两列账与本行合计与末句的版面；`copy.*.txt` 带句子、阶段表
+                与面板。这里只剩每拍的部分似然数与将要算的节点
+    fitch.rs    一拍一张静帧（`scene_reel`）。资产在 `assets/scenes/fitch/`：`figure.hxs`
+                自己算树、每个节点的集合与已定字母、当前节点的候选，`copy.*.txt` 带句子、
+                阶段表与面板；这里只剩每拍的工作节点与集合运算
+    msa.rs      比对块的行名、逐列扫与保守列方框都在 `assets/scenes/msa/figure.hxs`，
+                句子、阶段表与面板在 `copy.*.txt`；这里只剩每拍扫到哪一列
     kmer.rs     每拍的字母、命中标记与索引行；两条条带、种子下划线、每窗口一根短横与
                 四档 k/容错的按钮都在 `assets/scenes/kmer/figure.hxs` 与同目录文案里
-    dotplot.rs  两轴字母 + 方格矩阵（点 / 段 / 延伸后的色块）、矩阵下的字幕；按钮换种子长度
+    dotplot.rs  两轴字母 + 方格矩阵（点 / 段 / 延伸后的色块）、矩阵下的字幕都在
+                `assets/scenes/dotplot/figure.hxs`，句子、阶段表与按钮在 `copy.*.txt`；
+                这里只剩每拍的命中与种子长度
     chain.rs    坐标纸、每个块一条斜线、虚线阶梯、右栏两条链的账与候选前驱都在
                 `assets/scenes/chain/figure.hxs`，句子、阶段表与面板在 `copy.*.txt`
     wave.rs     带碱基字母的网格、每波亮起的方块、末拍折线与右栏都在
                 `assets/scenes/wave/figure.hxs`，句子、阶段表与面板在 `copy.*.txt`
-    rna.rs      碱基行、按长度递增的区间括号、候选虚线弧与选中实线弧、两个分支行
+    rna.rs      一拍一张静帧（`scene_reel`）。资产在 `assets/scenes/rna/`：`figure.hxs` 自己算
+                碱基行、按长度递增的区间括号、候选虚线弧与选中实线弧、两个分支行的版面；
+                `copy.*.txt` 带句子、阶段表与面板。这里只剩每拍的区间、候选与计分目标按钮
     digest.rs   一拍一张静帧（`scene_reel`，`still = Still::of(compile(...))`）。资产在
                 `assets/scenes/digest/`：`figure.hxs` 自己算轴的两端、片段格距、三条横带与
                 两行页脚的基线，`copy.*.txt` 带句子、阶段表与五行的读数卡。数轴、每个位点
                 欠的括号（实线与虚线各一张表）、片段筹码（划掉而非消失）、缺一格的空槽
     reversal.rs 每拍翻转的区间、断点与就位标记、四行账；方块行、红标、绿线、翻转括号与
                 页脚在 `assets/scenes/reversal/figure.hxs`，句子与阶段表在 `copy.*.txt`
-    sbh.rs      节点横排（按走法首次遇到排序）、前向弧在上 / 回边弧在下、串逐字长出来；
-                骨架画法压成每段一条线（回边段绕到下方）、只有岔口带框
+    sbh.rs      一拍一张静帧（`scene_reel`）。资产在 `assets/scenes/sbh/`：`figure.hxs` 自己算
+                节点横排（按走法首次遇到排序）、前向弧在上 / 回边弧在下、逐字长出的串与
+                骨架（每段一条线、回边段绕到下方、只有岔口带框）的版面；`copy.*.txt`
+                带句子、阶段表与三个按钮。这里只剩每拍的槽位与已走过的边
     motif.rs    序列行、窗口高亮、计数表与分数线都在 `assets/scenes/motif/figure.hxs`，
                 句子、阶段表与面板在 `copy.*.txt`
-    cluster.rs  散点与坐标刻度、中心环与编号、分配淡线与位移箭头、右侧误差阶梯
-    sketch.rs   碱基色带与放大成一格的 12 个字母、五行的哈希分位点云、阈值线与刻度、
-                四个换算块与箭头、3×3 距离矩阵
-    taxonomy.rs 左→右的树（横轴 = 屏上深度）、叉点名与等级小字、叶名左对齐、
-                横切的圈与刻度尺、收链时那条暖色边
-    poa.rs      表 + 表上方按列对齐的节点链（分叉加一圈）、写入后铺满的图与边权、共识线挂在节点下方
+    cluster.rs  一拍一张静帧（`scene_reel`）。资产在 `assets/scenes/cluster/`：`figure.hxs`
+                自己算散点与坐标刻度、中心环与编号、分配淡线与位移箭头、右侧误差阶梯的
+                版面；`copy.*.txt` 带句子、阶段表与 `k` 按钮。这里只剩每拍的点、中心与误差
+    sketch.rs   一拍一张静帧（`scene_reel`）。资产在 `assets/scenes/sketch/`：`figure.hxs`
+                自己算碱基色带与放大成一格的 12 个字母、五行的哈希分位点云、阈值线与刻度、
+                四个换算块与箭头、3×3 距离矩阵；`copy.*.txt` 带句子、阶段表与面板。这里只剩
+                每拍的分位与距离
+    taxonomy.rs 一拍一张静帧（`scene_reel`）。资产在 `assets/scenes/taxonomy/`：`figure.hxs`
+                自己算左→右的树（横轴 = 屏上深度）、叉点名与等级小字、左对齐的叶名、
+                横切的圈与刻度尺、收链时那条暖色边；`copy.*.txt` 带句子、阶段表与面板。
+                这里只剩每拍走到哪个祖先与收了几条链
+    poa.rs      一拍一张静帧（`scene_reel`）。资产在 `assets/scenes/poa/`：`figure.hxs` 自己算
+                表 + 表上方按列对齐的节点链（分叉加一圈）、写入后铺满的图与边权、挂在节点
+                下方的共识线；`copy.*.txt` 带句子、阶段表与面板。这里只剩每拍的格、路径与图
     microbe.rs  单倍体那一屏：名字与四段正文（`assets/scenes/microbe/`）、`Haploid` 读法
                 （场景 id、固定基因组、深度下限 25、谷当第一处标注）；状态是 `Plot<Haploid>`，
                 图与句子来自 `assets/scenes/spectrum/`
@@ -823,18 +857,24 @@ crates/helixplay-app/src/
                 与读数卡的行序（§4 末"一屏的东西放哪儿"）：
                 左：两列频率横条（每行一条，右端是 `p`）+ 中间连线；
                 右：当前位点的六个数字与两行账本；下三行：除法、说明、末句
-    coalescent.rs 倒着长的一棵树（横线 = 合并、竖线 = 一段谱系）、右栏每次合并的等待与
-                可选对数、底行两次报账与末句
-    dispersion.rs 六行的计数表（两组各三个重复）、右上的均值方差图（点 / `V = m` 线 /
-                `m + φm²` 曲线）、右栏五个累加与判语、下三行
+    coalescent.rs 一拍一张静帧（`scene_reel`）。资产在 `assets/scenes/coalescent/`：
+                `figure.hxs` 自己算倒着长的一棵树（横线 = 合并、竖线 = 一段谱系）、右栏每次
+                合并的等待与可选对数、底行两次报账与末句；`copy.*.txt` 带句子、阶段表与面板。
+                这里只剩每拍的合并与等待
+    dispersion.rs 一拍一张静帧（`scene_reel`）。资产在 `assets/scenes/dispersion/`：
+                `figure.hxs` 自己算六行的计数表（两组各三个重复）、右上的均值方差图（点 /
+                `V = m` 线 / `m + φm²` 曲线）、右栏五个累加与判语、下三行；`copy.*.txt`
+                带句子、阶段表与面板。这里只剩每拍的计数与累加
     lambda.rs    全在文件里：左：4×4 的得分格（当前格亮）、期望分数读数；中：曲线、
                 `f = 1` 那条线、二分剩下的括号与探针；右：代数四行、二分区间；下三行
     linkage.rs   全在文件里（`assets/scenes/linkage/`）：上：一条染色体与三个位点、每十个配子
                 一个菱形（闭合折线）、两段区间；中：四类配子的双段条与计数；右：六行演算
                 （到第几行是数据，零项就不画）；下三行。场景交的只有这一拍的数与九种情形名
                 （`estimate.*` / `convert.*` / `report.*`，§187）
-    permutation.rs 上：两行十二个数与它们的和、差；中：一条条带，每次洗牌一个点、观察值
-                一条竖线；右：五行账（洗牌 / 追上 / k÷B / (k+1)÷(B+1) / 全部 924 种）；下三行
+    permutation.rs 一拍一张静帧（`scene_reel`）。资产在 `assets/scenes/permutation/`：
+                `figure.hxs` 自己算上（两行十二个数与它们的和、差）、中（一条条带，每次洗牌
+                一个点、观察值一条竖线）、右（五行账）与下三行的版面；`copy.*.txt` 带句子、
+                阶段表与面板。这里只剩每拍的差、计数与规范化后的份额
     hwe.rs       一拍一张静帧（`scene_reel`，`still = Still::of(compile(...))`）。资产在
                 `assets/scenes/hwe/`：`figure.hxs` 自己算列边、行距、右栏两段与三行页脚的
                 基线，`copy.*.txt` 带句子、阶段表与四张读数卡（按拍 × 有没有亚群交叉）。
@@ -942,9 +982,8 @@ votes=… | note=… | belief=… | result=…`），**没写的槽位就是这�
   draw call，换图只覆盖资产（`repaint_of` 按切片覆盖）。`taxonomy` 的树是第一个用户；
   规矩是"几何成组就进 `ink`，零散一两根调试线可以留着 `Gizmos`"。带层（`layer`）的图
   一层一个实体——mesh 只有一个深度，这是层存在的理由。
-- 公式走 `mathgfx`（`app/src/mathgfx.rs`）：排版与逐项坐标出自 `helixlang`，屏上是一个
-  mesh（分式线、框、轮廓）加**每个字形一个 `Text2d`**。定位一律按**基线**，不按包围盒
-  中心——分式的分母会往下探，按中心对齐就会和旁边的字错开半行。
+- 公式不进屏幕（2026-12-14，`mathgfx` 已撤）：`math` 语句只在 `hxs` 的 SVG / PDF 端排版，
+  屏上的图不写 `math`；`ink` 跳过 `Item::Math`，与跳过 `Text` 同理。
 - 布局全是纯函数（`TreeLayout` / `Wheel`），窗口尺寸变化时重算，不把像素写死；表屏与条带屏
   的格子与行距已经写进各自的 `figure.hxs` 的 `let`。
 - **版式（`app/src/layout.rs`）先定版式，再给槽位。** 一屏先在 `META` 里声明一种 `Template`，
@@ -1031,9 +1070,8 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
 
 ## 6. HUD 与本地化
 
-- 界面外壳（帮助、画廊、提示行、相位名）走 `loc.rs` 的 `Key`；场景自己的文案现在有**两个
-  来源**：一是场景文件里的 `Phrase` 常量（`Phrase::new`，中英写在一起，少写一半编译失败），
-  二是 `assets/scenes/<场景>/copy.{zh,en}.txt`（`Phrase::asset`，按 `key` 取，见下一条）。
+- 界面外壳（帮助、画廊、提示行、相位名）走 `loc.rs` 的 `Key`；场景自己的文案只有**一个
+  来源**：`assets/scenes/<场景>/copy.{zh,en}.txt`（`Phrase::asset`，按 `key` 取，见下一条）。
   两边都有测试兜底（`both_languages_are_complete`、`every_scene_names_itself_in_both_languages`、
   `copy::problems`）。
 - **场景文案的外部来源**（2026-12-05 起的样例是 `edit`，随后 `evalue`、`phred`、`spectrum`、
@@ -1044,8 +1082,8 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
   `include_str!` 编进二进制（与 `assets/amino-acids/*.png` 同一手法），桌面端和网页端读到
   的字节相同，场景不需要文件句柄；代价是改完仍要重编，这是"一个二进制"的账，不是文案放在
   哪儿的账。`Scene::handout()` 因此返回 `Vec<Phrase>`：段数是文本的，不是代码里写死的
-  常数，往文件里加 `handout.5` 卡片就多一段。**没搬的场景一行不动**（`Meta.handout` 仍是
-  常量切片），登记的代价是 `copy.rs` 里 `SOURCES` 加一行。
+  常数，往文件里加 `handout.5` 卡片就多一段。五十一屏都走这一条，登记的代价是 `copy.rs`
+  里 `SOURCES` 加一行。
 - **`--scene` 的拼法也在资产里**（2026-12-08 夜，§214）：`assets/scenes/aliases.txt` 一行一屏，
   `<目录>: 词 | 词`，目录名自己不必写进行里；`Meta::of` 只收目录、屏、类别、版式四个参数，
   `Meta.aliases` 对搬过的屏是空切片。`Meta::matches` 于是有两处可看——字段（代码屏）或
@@ -1107,7 +1145,7 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
   要对齐，搬成一层之后十三张截图逐像素相同（`LESSONS.md` §167）。行数列数仍是数据，不进文件。
 - **还剩的空白**：`layout.rs` 的十个边距常数与五档字号阶梯仍是一份代码，该外化成
   `assets/layout.txt` **一份**（不是五十一份），与模板的两条分栏比一起等"真有第二个人要改
-  版式"时再动。其余四十四屏的形状与文案仍各自在 `compute` 里，一屏一次搬；装不下时的缩法
+  版式"时再动。五十一屏的形状与文案都已在各自的 `figure.hxs` 与 `copy.*.txt` 里，一屏一个目录；装不下时的缩法
   （列数多过槽位宽度）也还没有规则，`phred` 的列数远没到。
 - 字体内嵌 Noto Sans SC 子集，字符集来自 **本仓 Rust 源码 + `assets/scenes/**/*.{txt,hxs}`**：
   `python tools/make_font_subset.py`。图语言自己的 ASCII 面在 `helixlang` 仓里由那一仓的生成器

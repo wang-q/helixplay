@@ -1,0 +1,43 @@
+# Neighbour joining: the matrix that decided each join, and a tree whose branches differ.
+
+name: Neighbour joining
+subtitle: Neighbour joining · branch by branch
+tagline: No equal-rate assumption, so leaves stop lining up
+
+example.nj-rates: Four sequences, unequal rates
+example.nj-strains: Six strains, unequal rates
+question.nj-rates: How is a tree built when rates differ? Subtract how far each is from the rest, then take the closest pair
+question.nj-strains: Six strains at unequal rates: who should be neighbours? The pair with the smallest Q
+
+knob.distance: distance
+model.p: p-distance
+model.jc: JC corrected
+
+head.d: d
+head.r: r
+
+stat.model.line: {model} · merge {joined:0}/{merges:0}
+stat.q.line: smallest Q {q:.3}
+stat.q.none: smallest Q —
+stat.limbs.line: limbs {left_limb:.3} + {right_limb:.3}
+stat.limbs.none: limbs —
+stat.depth.line: deepest {max_depth:.3}
+stat.rows: stat.model.line | stat.q.line | stat.limbs.line | stat.depth.line
+stat.rows.start: stat.model.line | stat.q.none | stat.limbs.none | stat.depth.line
+
+stage.phase: ask=merge | merge=merge | done=merge
+say.ask: nar=nar.ask | stat=stat.rows.start
+say.merge: nar=nar.merge | stat=stat.rows
+say.done: nar=nar.done | stat=stat.rows
+
+nar.ask: {question}
+nar.merge: join {left} with {right}: Q {q:.3}, limbs {left_limb:.3} and {right_limb:.3}, summing to the distance {distance:.3}
+nar.done: the leaves sit at different heights: their distances to the root differ, which is exactly what UPGMA assumes away
+
+# A cluster's name: the first as it stands, the rest after a comma.
+join.first: {item}
+join.next: , {item}
+
+handout.1: UPGMA assumes every branch mutates at the same rate, so all leaves end up level. Real data often disagree, some lineages fast and some slow, and the tree stops being level.
+handout.2: Neighbour joining only asks who should be neighbours: Q = (n-2)*d(i,j) - r_i - r_j, with r the row sum. Comparing d alone is fooled by long branches; subtracting both row sums asks whether the pair is close to each other and far from the rest.
+handout.3: The deepest and shallowest leaves differ by a measurable number of generations. Step through with → to read the two branch lengths each merge creates; at the end the matrix is gone and the uneven tree remains.

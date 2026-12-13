@@ -1,0 +1,77 @@
+# Partial-order alignment — scene copy (English)
+#
+# One key a line: `key: text`. Lines starting with `#` are comments. Keys must
+# match copy.zh.txt one for one (`cargo test` compares them).
+# After editing, run `py -3 tools/make_font_subset.py`.
+
+name: Partial-order alignment
+subtitle: Multiple alignment · no column to pick
+tagline: One graph for the reads, instead of dozens of tied tables
+
+# The two specimens, keyed by their `--example` id.
+example.poa-runs: Two runs
+example.poa-third: Third read
+
+# Each specimen asks its own question.
+question.poa-runs: One pair scores the same wherever the gaps fall, and the table must choose one path: can both be kept?
+question.poa-third: The third read arrives into a graph the first two already forked — which branch does it take?
+
+# The line under the picture: it changes with the act, and says one of these.
+note.legend: one node per column, the number is the score; the frame marks the cell being filled
+note.trail: the warm thread is the path this read took; cells it has not reached stay empty
+note.graph: the table can step aside: the path is now part of the graph, forks and all
+note.score: a node's score comes from its best incoming edge; the best path is not always the longest
+note.answer: consensus {sequence} · {score:0}
+
+# ---- Each act: narration, the line under the picture, the panel -----------
+
+say.ask: nar=nar.ask | note=note.legend | stat=stat.rows
+say.fill.one.align: nar=nar.fill.one.align | note=note.legend | stat=stat.rows
+say.fill.one.gap_base: nar=nar.fill.one.gap_base | note=note.legend | stat=stat.rows
+say.fill.one.gap_node: nar=nar.fill.one.gap_node | note=note.legend | stat=stat.rows
+say.fill.many.align: nar=nar.fill.many.align | note=note.legend | stat=stat.rows
+say.fill.many.gap_base: nar=nar.fill.many.gap_base | note=note.legend | stat=stat.rows
+say.fill.many.gap_node: nar=nar.fill.many.gap_node | note=note.legend | stat=stat.rows
+say.walk.align: nar=nar.walk.align | note=note.trail | stat=stat.rows
+say.walk.gap_base: nar=nar.walk.gap_base | note=note.trail | stat=stat.rows
+say.walk.gap_node: nar=nar.walk.gap_node | note=note.trail | stat=stat.rows
+say.insert.reuse: nar=nar.insert.reuse | note=note.graph | stat=stat.rows
+say.insert.new: nar=nar.insert.new | note=note.graph | stat=stat.rows
+say.score: nar=nar.score | note=note.score | stat=stat.rows
+say.done: nar=nar.done | note=note.answer | stat=stat.rows
+
+# The opening counts as filling (no table yet); the traceback, the write-back,
+# and the heaviest path keep their own.
+stage.phase: ask=fill | fill.one.align=fill | fill.one.gap_base=fill | fill.one.gap_node=fill | fill.many.align=fill | fill.many.gap_base=fill | fill.many.gap_node=fill | walk.align=trace | walk.gap_base=trace | walk.gap_node=trace | insert.reuse=insert | insert.new=insert | score=consensus | done=consensus
+
+# ---- Narration: one sentence a tick -------------------------------------
+
+nar.ask: {question}
+nar.fill.one.align: row {row:0}, column {col:0} ({base}, 1 predecessor): align {align:0} · skip base {skip_base:0} · skip node {skip_node:0} → align
+nar.fill.one.gap_base: row {row:0}, column {col:0} ({base}, 1 predecessor): align {align:0} · skip base {skip_base:0} · skip node {skip_node:0} → skip base
+nar.fill.one.gap_node: row {row:0}, column {col:0} ({base}, 1 predecessor): align {align:0} · skip base {skip_base:0} · skip node {skip_node:0} → skip node
+nar.fill.many.align: row {row:0}, column {col:0} ({base}, {preds:0} predecessors): align {align:0} · skip base {skip_base:0} · skip node {skip_node:0} → align
+nar.fill.many.gap_base: row {row:0}, column {col:0} ({base}, {preds:0} predecessors): align {align:0} · skip base {skip_base:0} · skip node {skip_node:0} → skip base
+nar.fill.many.gap_node: row {row:0}, column {col:0} ({base}, {preds:0} predecessors): align {align:0} · skip base {skip_base:0} · skip node {skip_node:0} → skip node
+nar.walk.align: back to D[{row:0}][{col:0}]: {base} is aligned to the column's {column_base}
+nar.walk.gap_base: back to D[{row:0}][{col:0}]: one row up, this base lines up with nothing
+nar.walk.gap_node: back to D[{row:0}][{col:0}]: one column left, this node is skipped
+nar.insert.reuse: base {index:0} {base}: reuse node {node:0}, edge {from_node:0} → {node:0} ({edge_weight:0} sequences now)
+nar.insert.new: base {index:0} {base}: new node {node:0}, edge {from_node:0} → {node:0} ({edge_weight:0} sequences now)
+nar.score: node {node:0} ({base}): edge {from_node:0} → {node:0} carries {edge_weight:0}, total {score:0}
+nar.done: it is not the longest path, it is the one most sequences take: consensus {sequence} · {score:0} ({length:0})
+
+# ---- Panel: four rows, the same list in every act -----------------------
+
+stat.sequences: sequences {sequences:0}
+stat.nodes: nodes {graph_nodes:0}
+stat.ties: ties {ties:0}
+stat.weight: consensus {weight:0}
+stat.rows: stat.sequences | stat.nodes | stat.ties | stat.weight
+
+# ---- Handout: four paragraphs -------------------------------------------
+
+handout.1: For one pair of sequences, where the gaps fall often scores the same: the example here has seventy equally optimal alignments. Flattening them into rows forces a choice, and every later sequence is aligned to that arbitrary one.
+handout.2: A graph chooses nothing: a node is a base, an edge is one step of adjacency, and a node may have several predecessors. Each edge counts the sequences that pass through it, so both branches stay in the graph.
+handout.3: Filling the table hardly changes: rows are topological order, not sequence position; the diagonal and left moves maximise over all predecessors, and the up move still has one neighbour, the extra base of that sequence.
+handout.4: Step to the end with → and decide which branch the consensus takes. A node's score comes from its best incoming edge; the highest-scoring path is not necessarily the longest, only the one most sequences follow.

@@ -181,10 +181,10 @@ mod tests {
         );
     }
 
-    /// The build cannot check an asset key the way `Phrase::new` checks a
-    /// literal pair — a typo is not a compile error, it is a panic the first
-    /// time the screen prints. So this walks every key the scene asks for,
-    /// in both languages, which is the closest thing to that compile error.
+    /// The build cannot check an asset key — a typo is not a compile error, it
+    /// is a panic the first time the screen prints. So this walks every key the
+    /// scene asks for, in both languages, which is the closest thing to that
+    /// compile error.
     #[test]
     fn every_string_this_scene_asks_for_is_in_its_files() {
         let words = ["up", "left", "diag", "back", "border", "restart"];

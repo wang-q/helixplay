@@ -34,7 +34,7 @@
 | 层 | 现在住哪 | 行数（`wc -l`） | 该不该在这 |
 | --- | --- | --- | --- |
 | 语言、IR、SVG / HTML / PDF 写出 | `../helixlang` | —（已在仓外） | 已经对了 |
-| **Bevy 后端** | `ink.rs` 1025、`mathgfx.rs` 350、`textgfx.rs` 340、`scene_reel.rs` 402 | ≈ 2.1k | 该独立，该被两个宿主共用 |
+| **Bevy 后端** | `ink.rs`、`textgfx.rs`、`scene_reel.rs` | ≈ 1.7k | 该独立，该被两个宿主共用 |
 | **内容** | `scene/` 43 706，`scene_story.rs` 797、`figure_check.rs` 467、`scene_figure.rs` 342、`scene_grid.rs`、`scene_specimen.rs`、`scene_spectrum.rs`、`copy.rs`、`layout.rs` | ≈ 48k | 该零 Bevy |
 | **宿主** | 窗口、`hud.rs`、`gallery.rs`、`playback.rs`、`keymap.rs`、`knobs.rs`、`cli.rs`、wasm | ≈ 6k | 该只管窗口 |
 
@@ -146,7 +146,7 @@ helixlang::Face`（目标三个变体，`textgfx` 只有两个：`Serif` 能说�
 **别顺手**：这几个字段只许换成"一对数 / 一个 sRGB / 上游的 `Face`"，不许在这一步引入新的包装
 类型。
 
-**验收**：`--scene <名> --stills shots/<批次>/<名>` 二十四屏 **429 张 SVG 与基线逐字节相同**；
+**验收**：`--scene <名> --stills shots/<批次>/<名>` 各屏 **SVG 与基线逐字节相同**；
 三闸（`fmt` / `clippy --locked -D warnings` / `cargo test --workspace`）绿。跑不下去说明换错了语义。
 
 ### S1 迁完剩下的 27 屏
@@ -177,12 +177,12 @@ helixlang::Face`（目标三个变体，`textgfx` 只有两个：`Serif` 能说�
 
 ### S2 提 `helixplay-bevy`
 
-**改什么**：`ink` + `mathgfx` + `textgfx` + `scene_reel` 搬成 crate，依赖表只留 `helixlang` 与
+**改什么**：`ink` + `textgfx` + `scene_reel` 搬成 crate，依赖表只留 `helixlang` 与
 `bevy`。**`scene_reel` 要拆成两半**：`Still` / `Label` / `mount` / `play` 跟后端走（`dump`
 里写文件的那几行归 `helixplay-stills`），`BuildCtx` 也跟 `mount` 一起进后端（它全是 Bevy
 句柄；`Frame` / `Lang` 这类内容数据由宿主在调用前算好，不塞进 ctx）。内容层只交
 `helixlang::Figure`；`Model::still` 改成
-`fn still(...) -> Figure`（二十四屏的
+`fn still(...) -> Figure`（各屏的
 `Still::of(scene_figure::compile(...))` 因此去掉一层），后端 `mount` 再拆 `Text`。不这样拆，
 `Still` 留在共享位置，内容层就得依赖 `helixplay-bevy`——它对外是"给我 `Figure`，我画"。
 `figure_check` 的探针（文字池、记号）也改读 `Figure` 的 `Item` / `Text`，不再经过 `Still`。

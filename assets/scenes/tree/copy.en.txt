@@ -1,0 +1,53 @@
+# tree: pairwise distances, merged into a tree. Headings, two dials, column
+# names, the statistics panel and the handout; keys match copy.zh.txt one to one.
+
+name: Phylogeny
+subtitle: Phylogeny · cluster by cluster
+tagline: Pairwise distances, merged step by step
+
+handout.1: Leaves are the species sampled today and internal nodes their common ancestors; branch height is the distance at which they merged, not a date.
+handout.2: Merge the closest pair each time until one root remains; the matrix on the left shrinks with every merge, and the top row records which pair merged and at what distance. Cut across the tree at a chosen height to get groups.
+handout.3: Distance from a new cluster to another has three definitions: average linkage weights the two rows by cluster size, single linkage takes the smaller, complete linkage the larger. Node height is half the distance at that merge.
+handout.4: The pair about to merge is warm; two dials change the distance model and the merge rule. JC correction loses resolution past 75% difference; single linkage chains, complete linkage tightens.
+
+# ═══ Names of the picture's two halves.
+matrix.head: pairwise distance
+tree.head: merge by merge
+
+# ═══ The two dials of the bar: label and current value.
+knob.distance: distance model
+knob.linkage: merge rule
+distance.p: p-distance
+distance.jc: JC corrected
+linkage.average: average
+linkage.single: single
+linkage.complete: complete
+
+# ═══ What a cluster is called: its members when one or two, else its size.
+cluster.one: {a}
+cluster.pair: {a}+{b}
+cluster.many: {size:0} taxa
+
+# ═══ The line over the tree: which pair merged, at what distance and height.
+cap.merge: merge {left} + {right}   d={distance:.3}   h={height:.3}
+cap.root: root node {height:.3}
+
+# ═══ The statistics panel: four rows, label and value in one sentence. The
+# distance row prints this line at the root, where no merge is left.
+stat.rule.line: {linkage} · {model}
+stat.merge.line: merge {done:0}/{count:0}
+stat.distance.line: distance {distance:.3}
+distance.none: —
+stat.height.line: height {height:.3}
+stat.rows: stat.rule.line | stat.merge.line | stat.distance.line | stat.height.line
+
+# ═══ One stage, three parts: the line over the tree, the narration, the panel.
+say.merge: cap=cap.merge | nar=nar.merge | stat=stat.rows
+stage.phase: merge=merge
+nar.merge: merge {done:0} of {count:0}: take the closest pair each time; a branch's height is half that distance
+
+# ═══ Each specimen's own name and question: keyed by its id, as `--example` is.
+example.apes: Four apes
+example.strains: Six strains
+question.apes: Which two of these four apes are closest?
+question.strains: How do these six strains group?

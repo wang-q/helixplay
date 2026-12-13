@@ -33,8 +33,7 @@ const LINE_HEIGHT: f32 = 1.2;
 /// Which face a run is set in.
 ///
 /// Only the two the app embeds: the UI face for words, the mono face for
-/// residues and numbers. A KaTeX face is not in this list — a formula is not
-/// text, and `mathgfx` places its glyphs from the engine's own layout.
+/// residues and numbers. A formula is not text and is not drawn by the app.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Face {
     /// The embedded Noto Sans SC subset, the bytes the renderer draws with.
@@ -97,27 +96,6 @@ impl Face {
 /// Distance from the top of a `Text2d` box down to its baseline, in em.
 pub fn baseline(face: Face, size: f32) -> f32 {
     (face.ascent() + (LINE_HEIGHT - face.ascent() - face.descent()) * 0.5) * size
-}
-
-/// Half the drop from a run's ascent to its descent, in pixels.
-///
-/// The midpoint of a run's box sits this far above its baseline, so a label
-/// centred on a row is this far off the row's line. A figure that centres a
-/// word on a line does the arithmetic from `$ui_half` / `$mono_half`; this is
-/// the same number for the screens that still place a `Text2d` by hand, and it
-/// comes from the same table ([`helixlang::font::Face::half`]).
-pub fn half(face: Face, size: f32) -> f32 {
-    face.measured().half(crate::ui_font::face()) * size
-}
-
-/// Baseline of a run whose box is centred on `middle`.
-///
-/// The box reaches `ascent` above the baseline and `descent` below it, so the
-/// baseline is `(ascent − descent) / 2` under the middle. This is what lets a
-/// label and a smaller value share a line: give both the same baseline instead
-/// of the same centre and the row stops wobbling.
-pub fn baseline_of_middle(middle: f32, face: Face, size: f32) -> f32 {
-    middle - half(face, size)
 }
 
 /// Width of a run, in logical pixels: the sum of advances, no kerning.
@@ -223,32 +201,13 @@ impl<'a> Run<'a> {
     }
 }
 
-/// Moves a run drawn by [`Run::draw`] so it lands on `at` again.
-///
-/// A scene that rewrites a label every tick needs this: the entity exists, only
-/// its text and its point change. Going through the same `origin` keeps the
-/// first frame and every later one on the same arithmetic.
-pub fn place(
-    transform: &mut Transform,
-    text: &str,
-    face: Face,
-    at: Vec2,
-    anchor: Anchor,
-    size: f32,
-) {
-    let corner = origin(text, face, at, anchor, size);
-    transform.translation.x = corner.x;
-    transform.translation.y = corner.y;
-}
-
 /// Places a run, and turns it when `rotate` is not zero.
 ///
 /// The sprite is anchored by its top-left corner, so a turn about the middle of
 /// the box moves that corner: the corner is walked around the pivot and the
 /// entity's rotation set, which is the only way a `TOP_LEFT` sprite turns in
-/// place rather than about its corner. Unlike [`place`], this always writes the
-/// rotation — a player that shows one turning label after an upright one has to
-/// put it back.
+/// place rather than about its corner. A player that shows one turning label
+/// after an upright one has to put the rotation back.
 #[allow(clippy::too_many_arguments)]
 pub fn pose(
     transform: &mut Transform,
@@ -295,23 +254,6 @@ mod tests {
     }
 
     #[test]
-    fn a_smaller_run_sits_lower_in_the_same_box() {
-        // The reason a row needs a shared baseline: 19 px of UI text has its
-        // middle 0.4 em above the baseline, 15 px of mono only 0.335 em, so
-        // centring both would tilt the row by 2.6 px.
-        let row = 100.0;
-        let label = baseline_of_middle(row, Face::Ui, 19.0);
-        let value = baseline_of_middle(row, Face::Mono, 15.0);
-        assert!((label - 92.4).abs() < 1e-3, "{label}");
-        assert!((value - 94.98).abs() < 1e-2, "{value}");
-        // Sharing the label's baseline instead puts the smaller run's middle
-        // 2.6 px *below* the row — the digits sit in the line, not on it.
-        let shared = label + 0.335 * 15.0;
-        assert!((shared - 97.43).abs() < 1e-2, "{shared}");
-        assert!(shared < row, "{shared}");
-    }
-
-    #[test]
     fn mono_counts_six_tenths_a_character() {
         // Which is what makes `0.125` three ems wide, cell after cell.
         assert!((width("0.125", Face::Mono, 10.0) - 30.0).abs() < 1e-4);
@@ -334,20 +276,5 @@ mod tests {
         // Vertically the anchor does nothing: the baseline stays the baseline.
         assert!((left.y - middle.y).abs() < 1e-6);
         assert!((left.y - (at.y + baseline(Face::Mono, 10.0))).abs() < 1e-4);
-    }
-
-    #[test]
-    fn place_agrees_with_the_first_frame() {
-        let mut transform = Transform::from_xyz(0.0, 0.0, 1.0);
-        let at = Vec2::new(12.0, 34.0);
-        place(&mut transform, "Homo", Face::Ui, at, Anchor::East, 12.5);
-        let expected = origin("Homo", Face::Ui, at, Anchor::East, 12.5);
-        assert!((transform.translation.x - expected.x).abs() < 1e-6);
-        assert!((transform.translation.y - expected.y).abs() < 1e-6);
-        // And the east edge is where it was asked for.
-        assert!(
-            (transform.translation.x + width("Homo", Face::Ui, 12.5) - at.x).abs()
-                < 1e-4
-        );
     }
 }

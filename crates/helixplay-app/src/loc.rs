@@ -22,85 +22,49 @@ pub enum Lang {
 
 /// One string in both languages.
 ///
-/// Most scenes write these as consts beside the code that uses them and build
-/// them with [`Phrase::new`]: a missing translation then fails the build rather
-/// than showing an empty label. A scene whose copy an author edits without
-/// touching Rust builds them with [`Phrase::asset`] instead, which names a key
-/// in `assets/scenes/<dir>/copy.{zh,en}.txt`; [`get`](Phrase::get) is then the
-/// only way to reach the text, and a key missing from either file is a panic
-/// with the path and the line in it.
+/// A scene's copy is edited without touching Rust: [`Phrase::asset`] names a key
+/// in `assets/scenes/<dir>/copy.{zh,en}.txt`, and [`get`](Phrase::get) is the
+/// only way to reach the text. A key missing from either file is a panic with
+/// the path and the line in it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Phrase {
-    source: Source,
-}
-
-/// Where a phrase's two halves come from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Source {
-    /// Written at the use site.
-    Inline {
-        /// Chinese text.
-        zh: &'static str,
-        /// English text.
-        en: &'static str,
-    },
-    /// Read from the scene's copy file at `key`.
-    Asset {
-        /// Directory under `assets/scenes/`.
-        dir: &'static str,
-        /// Key in that directory's two files.
-        key: &'static str,
-    },
+    dir: &'static str,
+    key: &'static str,
 }
 
 impl Phrase {
-    /// Builds a phrase from two literals; both halves must be non-empty.
-    pub const fn new(zh: &'static str, en: &'static str) -> Self {
-        assert!(!zh.is_empty(), "a phrase needs Chinese text");
-        assert!(!en.is_empty(), "a phrase needs English text");
-        Self {
-            source: Source::Inline { zh, en },
-        }
-    }
-
     /// Builds a phrase that reads `key` from `assets/scenes/<dir>/copy.*.txt`.
     pub const fn asset(dir: &'static str, key: &'static str) -> Self {
-        assert!(!dir.is_empty(), "an asset phrase needs a directory");
-        assert!(!key.is_empty(), "an asset phrase needs a key");
-        Self {
-            source: Source::Asset { dir, key },
-        }
+        assert!(!dir.is_empty(), "a phrase needs a directory");
+        assert!(!key.is_empty(), "a phrase needs a key");
+        Self { dir, key }
     }
 
     /// The text in `lang`.
     ///
-    /// Panics when an asset phrase names a key the files do not carry: a
-    /// missing paragraph on screen is worse than a stop with the file name.
+    /// Panics when the key the files do not carry: a missing paragraph on
+    /// screen is worse than a stop with the file name.
     pub fn get(&self, lang: Lang) -> &'static str {
-        self.resolved(lang).unwrap_or_else(|| match self.source {
-            Source::Asset { dir, key } => panic!(
-                "assets/scenes/{dir}/copy.{}.txt has no `{key}`",
+        self.resolved(lang).unwrap_or_else(|| {
+            panic!(
+                "assets/scenes/{}/copy.{}.txt has no `{}`",
+                self.dir,
                 match lang {
                     Lang::Zh => "zh",
                     Lang::En => "en",
-                }
-            ),
-            Source::Inline { .. } => unreachable!("an inline phrase always resolves"),
+                },
+                self.key
+            )
         })
     }
 
     /// The text in `lang`, or `None` when the file does not carry the key.
     pub fn resolved(&self, lang: Lang) -> Option<&'static str> {
-        match self.source {
-            Source::Inline { zh, en } => Some(match lang {
-                Lang::Zh => zh,
-                Lang::En => en,
-            }),
-            Source::Asset { dir, key } => crate::copy::lookup(dir, key, lang),
-        }
+        crate::copy::lookup(self.dir, self.key, lang)
     }
 
-    /// The Chinese text, for the call sites that draw one language only.
+    /// The Chinese text, for the tests that compare against a literal.
+    #[cfg(test)]
     pub fn zh(&self) -> &'static str {
         self.get(Lang::Zh)
     }
@@ -111,27 +75,13 @@ impl Phrase {
         self.get(Lang::En)
     }
 
-    /// True when this phrase reads its text from a file.
-    ///
-    /// Test-only: the screen never asks where a string came from, but a scene
-    /// that has moved to `assets/scenes/` wants to say so out loud, and a scene
-    /// still holding literals would silently pass the "every key resolves"
-    /// test without testing anything.
-    #[cfg(test)]
-    pub fn is_asset(&self) -> bool {
-        matches!(self.source, Source::Asset { .. })
-    }
-
-    /// The directory this phrase reads from, when it is a file's phrase.
+    /// The directory this phrase reads from.
     ///
     /// The screen's own name is the phrase every screen has, so its directory
     /// is the directory: that is how `--scene`'s spellings are looked up
     /// (`copy::answers_to`) without a `Meta` field repeating the path.
     pub const fn asset_dir(&self) -> Option<&'static str> {
-        match self.source {
-            Source::Asset { dir, .. } => Some(dir),
-            Source::Inline { .. } => None,
-        }
+        Some(self.dir)
     }
 }
 
@@ -566,13 +516,6 @@ mod tests {
             assert!(!key.zh().is_empty(), "{key:?} has no Chinese text");
             assert!(!key.en().is_empty(), "{key:?} has no English text");
         }
-    }
-
-    #[test]
-    fn a_phrase_answers_in_the_asked_language() {
-        let phrase = Phrase::new("讲义", "Handout");
-        assert_eq!(phrase.get(Lang::Zh), "讲义");
-        assert_eq!(phrase.get(Lang::En), "Handout");
     }
 
     #[test]

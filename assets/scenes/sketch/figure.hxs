@@ -1,0 +1,164 @@
+// Sketch distance: five acts share one page.
+//
+// The strips and the k-mer window show a twelve-base window sliding; the hash
+// cloud shows every distinct k-mer on one axis and a threshold eating into it;
+// four blocks turn the Jaccard index into a distance; a distance matrix fills
+// from the sketches. Only one act is inked at a time — the rest keep their
+// geometry and go to size or opacity zero, so every tick carries the same list
+// of text runs.
+
+// ── the strips and the window ────────────────────────────────────────────────
+let strip_gap = 56;
+let strip_tall = 34;
+let strip_short = 16;
+let strip1_y = $( $page_top - 150 );
+let strip2_y = $( $strip1_y - $strip_gap );
+let strip_h = $( $strip_tall * $ask + $strip_short * ( 1 - $ask ) );
+let base_w = $( ( $page_right - $page_left ) / max( $base_count, 1 ) );
+
+// The difference ticks: between the two strips while the question is asked,
+// on the top strip's lower edge once a window is being cut.
+let wait_top = $( $strip1_y + $strip_tall * 0.5 );
+let wait_bottom = $( $strip2_y - $strip_tall * 0.5 );
+let wait_mid = $( ( $wait_top + $wait_bottom ) * 0.5 );
+let wait_h = $( $wait_top - $wait_bottom );
+let cut_top = $( $strip1_y + $strip_short * 0.5 );
+let diff_mid = $( $wait_mid * $ask + ( $cut_top + 6 ) * ( 1 - $ask ) );
+let diff_h = $( $wait_h * $ask + 9 * ( 1 - $ask ) );
+
+let base_x = $( $page_left + ( $bases:pos + 0.5 ) * $base_w ) for $bases;
+let base_y = $( $strip1_y - $bases:strand * $strip_gap ) for $bases;
+rect ($( $base_x - $base_w * 0.5 ), $( $base_y - $strip_h * 0.5 ))
+     ($( $base_x + $base_w * 0.5 ), $( $base_y + $strip_h * 0.5 ))
+     fill=pick( $bases:base == 0, base_a,
+                pick( $bases:base == 1, base_c,
+                      pick( $bases:base == 2, base_g, base_u ) ) )
+     opacity=$strips;
+
+let diff_x = $( $page_left + ( $diffs:pos + 0.5 ) * $base_w ) for $diffs;
+rect ($( $diff_x - 1.5 ), $( $diff_mid - $diff_h * 0.5 ))
+     ($( $diff_x + 1.5 ), $( $diff_mid + $diff_h * 0.5 ))
+     fill=warm opacity=$strips;
+
+let read_x = $( ( $page_left + $page_right ) * 0.5 );
+text ($read_x, $( $strip1_y + 63 )) $copy:verdict_ask
+     anchor=center size=$( 20 * $ask ) color=text_secondary;
+
+// The window's ruler over the second strip.
+let win_x = $( $page_left + ( $win_base + $window * 0.5 ) * $base_w );
+rect ($( $win_x - ( $window * $base_w + 3 ) * 0.5 ), $( $strip2_y - 23 ))
+     ($( $win_x + ( $window * $base_w + 3 ) * 0.5 ), $( $strip2_y + 23 ))
+     fill=accent@0.30 opacity=$cut;
+
+// ── the window, grown until its letters fit ─────────────────────────────────
+let tile = 46;
+let tile_step = 48;
+let tile_top_y = $( $page_bottom + 250 );
+let tile_bottom_y = $( $tile_top_y - 74 );
+let tile_x = $( $read_x + ( $tiles:slot - ( $window - 1 ) * 0.5 ) * $tile_step ) for $tiles;
+
+rect ($( $tile_x - $tile * 0.5 ), $( $tile_top_y - $tile * 0.5 ))
+     ($( $tile_x + $tile * 0.5 ), $( $tile_top_y + $tile * 0.5 ))
+     fill=neutral opacity=$cut;
+rect ($( $tile_x - $tile * 0.5 ), $( $tile_bottom_y - $tile * 0.5 ))
+     ($( $tile_x + $tile * 0.5 ), $( $tile_bottom_y + $tile * 0.5 ))
+     fill=neutral opacity=$cut;
+
+// A wash over a tile the two strands disagree on, under its letter.
+rect ($( $tile_x - $tile * 0.5 ), $( $tile_top_y - $tile * 0.5 ))
+     ($( $tile_x + $tile * 0.5 ), $( $tile_top_y + $tile * 0.5 ))
+     fill=mix( warm, bg, 0.55 ) opacity=$( $cut * $tiles:differs );
+rect ($( $tile_x - $tile * 0.5 ), $( $tile_bottom_y - $tile * 0.5 ))
+     ($( $tile_x + $tile * 0.5 ), $( $tile_bottom_y + $tile * 0.5 ))
+     fill=mix( warm, bg, 0.55 ) opacity=$( $cut * $tiles:differs );
+
+text ($tile_x, $tile_top_y) $tiles:top_letter
+     anchor=center mono size=$( 26 * $cut ) color=text;
+text ($tile_x, $tile_bottom_y) $tiles:bottom_letter
+     anchor=center mono size=$( 26 * $cut ) color=text;
+
+text ($read_x, $( $tile_bottom_y - 56 )) $copy:readout_quantile
+     anchor=center size=$( 16 * $cut ) color=text_dim;
+text ($read_x, $( $tile_bottom_y - 86 )) $lines[$read_key]:text
+     anchor=center size=$( 20 * $cut )
+     color=pick( $shared > 0, match, warm );
+
+// ── the hash cloud and the threshold ────────────────────────────────────────
+let axis_y = $( $page_bottom + 64 );
+let cloud_base = $( $axis_y + 78 );
+let point_r = $( 2.0 + 1.8 * $points:keep ) for $points;
+let point_x = $( clamp( $page_left + $points:quantile * ( $page_right - $page_left ),
+                        $page_left + $point_r, $page_right - $point_r ) ) for $points;
+let point_y = $( $cloud_base + $points:row * 30 - 60 ) for $points;
+
+rect ($( $point_x - $point_r ), $( $point_y - $point_r ))
+     ($( $point_x + $point_r ), $( $point_y + $point_r ))
+     fill=pick( $points:side == 0, match,
+                pick( $points:side == 1, accent, warm ) )
+     opacity=$( $sample * ( 0.10 + 0.90 * $points:keep ) );
+
+let thresh_x = $( $page_left + $threshold * ( $page_right - $page_left ) );
+line ($thresh_x, $( $cloud_base - 90 )) ($thresh_x, $( $cloud_base + 90 ))
+     stroke=accent width=2.5 opacity=$sample;
+line ($page_left, $axis_y) ($page_right, $axis_y)
+     stroke=gap@0.35 width=1.5 opacity=$sample;
+
+text ($page_left, $( $axis_y - 22 )) $copy:axis_start
+     anchor=mid_west size=$( 12 * $sample ) color=text_dim;
+text ($read_x, $( $axis_y - 22 )) $copy:axis_mid
+     anchor=center size=$( 12 * $sample ) color=text_dim;
+text ($page_right, $( $axis_y - 22 )) $copy:axis_end
+     anchor=mid_east size=$( 12 * $sample ) color=text_dim;
+text ($( $thresh_x + 34 ), $( $cloud_base + 90 )) $lines[$rate_key]:text
+     anchor=mid_west size=$( 15 * $sample ) color=accent;
+
+// ── four blocks: J, overlap, identity, distance ─────────────────────────────
+let block_step = $( ( $page_right - $page_left ) / 4 );
+let block_y = $( ( $page_bottom + $page_top ) * 0.5 );
+let block_x = $( $page_left + ( $blocks:index + 0.5 ) * $block_step ) for $blocks;
+
+text ($block_x, $( $block_y + 38 )) $lines[$blocks:name_key]:text
+     anchor=center size=$( 13 * $blocks:shown ) color=text_secondary;
+text ($block_x, $block_y) $blocks:value
+     anchor=center size=$( 32 * $blocks:shown )
+     color=pick( $blocks:current > 0, accent, text ) fixed=4;
+text ($block_x, $( $block_y - 38 )) $lines[$blocks:note_key]:text
+     anchor=center size=$( 13 * $blocks:shown ) color=text_dim;
+
+let arrow_x1 = $( $page_left + ( $arrows:index + 1 ) * $block_step - 34 ) for $arrows;
+let arrow_x2 = $( $page_left + ( $arrows:index + 1 ) * $block_step + 34 ) for $arrows;
+line ($arrow_x1, $block_y) ($arrow_x2, $block_y)
+     stroke=pick( $arrows:lit > 0, accent, text_dim )
+     width=2 arrow=end opacity=$convert;
+
+// ── the matrix ──────────────────────────────────────────────────────────────
+let cell_w = 150;
+let cell_h = 66;
+let matrix_x = $( ( $page_left + $page_right ) * 0.5 );
+let matrix_y = $( ( $page_bottom + $page_top ) * 0.5 );
+let cell_x = $( $matrix_x + ( $cells:col - 1 ) * $cell_w ) for $cells;
+let cell_y = $( $matrix_y + ( 1 - $cells:row ) * $cell_h ) for $cells;
+
+rect ($( $cell_x - $cell_w * 0.5 + 2 ), $( $cell_y - $cell_h * 0.5 + 2 ))
+     ($( $cell_x + $cell_w * 0.5 - 2 ), $( $cell_y + $cell_h * 0.5 - 2 ))
+     fill=pick( $cells:filled > 0, cold, neutral ) opacity=$matrix;
+
+text ($cell_x, $( $cell_y + 9 )) $cells:value
+     anchor=center mono size=$( 24 * $cells:shown * ( 1 - $cells:diag ) )
+     color=text fixed=4;
+text ($cell_x, $( $cell_y + 9 )) $cells:value
+     anchor=center mono size=$( 24 * $cells:diag * $matrix )
+     color=text_dim decimals=0;
+text ($cell_x, $( $cell_y - 18 )) $cells:ani
+     anchor=center mono size=$( 12 * $cells:shown * ( 1 - $cells:diag ) )
+     color=text_secondary fixed=1;
+
+let across_x = $( $matrix_x + ( $i - 1 ) * $cell_w ) for $names;
+let across_y = $( $matrix_y + $cell_h * 1.5 + 18 );
+text ($across_x, $across_y) $names
+     anchor=center size=$( 15 * $matrix ) color=text_secondary;
+
+let side_x = $( $matrix_x - $cell_w * 1.5 - 18 );
+let side_y = $( $matrix_y + ( 1 - $i ) * $cell_h ) for $names;
+text ($side_x, $side_y) $names
+     anchor=mid_east size=$( 15 * $matrix ) color=text_secondary;

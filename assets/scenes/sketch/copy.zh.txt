@@ -1,0 +1,77 @@
+name: sketch 距离
+subtitle: 不用比对 · 只数 k-mer
+tagline: 排不完的表，就只比一小撮 k-mer
+
+question.strands: 两条三百个碱基的片段，不排表怎么知道它们多像？
+
+example.strands: 三条 300 bp 片段
+
+name.ref: 参考
+name.close: 近缘
+name.far: 远缘
+
+cut.word.same: 两边一样
+cut.word.diff: 这里不同
+
+readout.quantile: 这个 12-mer 的哈希分位 {quantile:.3}
+readout.same: 两边一样：它留在交集里
+readout.diff: 这里不同：这个 k-mer 只在一侧
+
+verdict.ask: {base_count:0} 个碱基，{differences:0} 处不同
+
+axis.start: 0
+axis.mid: 哈希分位
+axis.end: 1
+
+rate.all: 全部
+rate.one: 1/{rate:0}
+
+block.1.name: 重合度 J
+block.1.note: 共有 ÷ 全部
+block.2.name: 命中率 p
+block.2.note: 2J / (1+J)
+block.3.name: 每碱基相似度 s
+block.3.note: p 开 k 次方
+block.4.name: Mash 距离
+block.4.note: -ln(s)
+
+stat.k.line: k {k:0}
+stat.kmer.line: k-mer {kmers:0}
+stat.window.line: 窗口 {window:0}
+stat.shared.line: 共有 {shared_count:0}
+stat.kept.line: 留下 {kept:0} 点
+stat.distance.line: 距离 {distance:.4}
+stat.pairs.line: 对数 {pairs:0}
+
+stat.rows.cut: stat.k.line | stat.kmer.line | stat.window.line | stat.shared.line
+stat.rows.sample: stat.k.line | stat.kmer.line | stat.kept.line | stat.distance.line
+stat.rows.matrix: stat.k.line | stat.kmer.line | stat.pairs.line | stat.distance.line
+
+nar.ask: 两条三百个碱基的片段。不排表，怎么知道它们多像？
+nar.cut: 从第 {at:0} 个碱基切起，窗口里 {window:0} 个：{word}。
+nar.sample.sparse: 只留哈希分位最低的 1/{rate:0}：{kept:0} 个点，{shared_count:0} 个共有，J 读成 {jaccard:.4}。
+nar.sample.full: 全留下：{kept:0} 个点，{shared_count:0} 个共有，J = {jaccard:.4}。这才是全集。
+nar.convert.1: J = {shared_count:0} / {kept:0} = {jaccard:.4}。两条序列的 k-mer 只有一半重合。
+nar.convert.2: 一个 k-mer 在两边都出现的概率是 2J/(1+J) = {overlap:.4}。
+nar.convert.3: k-mer 有 {k:0} 个碱基，开 {k:0} 次方落到每个碱基：{identity:.4}。这就是相似度。
+nar.convert.4: 距离 = -ln({identity:.4}) = {distance:.4}，真值 {truth:.4}。
+nar.matrix: {left} 与 {right}：距离 {distance:.4}，相似度 {ani_pct:.1}%。这一格没比对过任何一个碱基。
+
+say.ask: nar=nar.ask | stat=stat.rows.cut
+say.cut: nar=nar.cut | stat=stat.rows.cut
+say.sample.sparse: nar=nar.sample.sparse | stat=stat.rows.sample
+say.sample.full: nar=nar.sample.full | stat=stat.rows.sample
+say.convert.1: nar=nar.convert.1 | stat=stat.rows.sample
+say.convert.2: nar=nar.convert.2 | stat=stat.rows.sample
+say.convert.3: nar=nar.convert.3 | stat=stat.rows.sample
+say.convert.4: nar=nar.convert.4 | stat=stat.rows.sample
+say.matrix.1: nar=nar.matrix | stat=stat.rows.matrix
+say.matrix.2: nar=nar.matrix | stat=stat.rows.matrix
+say.matrix.3: nar=nar.matrix | stat=stat.rows.matrix
+
+stage.phase: ask=cut | cut=cut | sample.sparse=sample | sample.full=sample | convert.1=convert | convert.2=convert | convert.3=convert | convert.4=convert | matrix.1=table | matrix.2=table | matrix.3=table
+
+handout.1: 在两台笔记本上比较数千个基因组，能在数秒内得到距离矩阵：这里不做比对，只数两边共有多少个 k-mer。
+handout.2: 常见的误读是把重合度当作相似度：两边各留一半，便以为碱基只有一半相同。一个 k-mer 含十二个碱基，全对的机会是 s 的十二次方。
+handout.3: 整条序列切出 289 个 k-mer，全部比较并不昂贵；昂贵的是数百万条序列的两两比较。只留哈希值最小的一小部分，两边用同一阈值才可比。
+handout.4: 阈值向右移，保留的点越来越多，估计值随之收拢；最后一拍保留全部。两条读数只差半个百分点时，矩阵已经够用。

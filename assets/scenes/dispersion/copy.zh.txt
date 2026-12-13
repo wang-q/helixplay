@@ -1,0 +1,65 @@
+# 过度离散：一张计数表、每个基因的均值-方差散点、收拢后的离散度。
+name: 过度离散
+subtitle: 过度离散 · 差异多少算差异
+tagline: 方差不是均值的函数，一个基因也估不出自己的噪声
+
+handout.1: 前面各节都在估计一个数——一个丰度、一个分数、一个比值。本节讨论这些估计值的波动：同一份样品重复三次，结果会相差多少。
+handout.2: 最方便的做法是假定方差等于均值，即泊松分布。但生物学重复并非同一份样品：三次之间的差异远大于计数噪声，按泊松检验，六个基因中有四个显著。
+handout.3: 单个基因只有四个自由度，估出的离散度几乎全是噪声；把各基因的 (V-m) 与 m^2 分别累加再相除，即借用全体基因的信息估计一个共同的离散度。同一张表下，四个显著降为零。
+
+heading: 同一个条件做三遍
+cond_a: 条件 A
+cond_b: 条件 B
+head_m: m
+head_v: V
+plot_head: 每个基因的均值与方差
+ledger_head: 收拢
+ledger_excess: Σ(V − m)
+ledger_square: Σ m²
+ledger_phi: φ
+ledger_bcv: BCV
+ledger_pass: 过线
+
+strip.ask: {gene_count:0} 个基因、每个条件 {reps:0} 个重复：先把表摆出来
+strip.measure: {gene}：V − m = {variance:plain} − {mean:plain} = {excess:plain}，Σ(V − m) 累到 {running:plain}
+strip.shrink: {gene}：差 {gap:plain} ÷ 标准差 {error_pooled:plain} = z {z_pooled:plain}（Poisson 下是 {z_poisson:plain}）
+strip.report: Σ(V − m) {running:plain} ÷ Σm² {square:plain} = φ {phi:.3}
+
+note.ask: 同一列的三个数是同一个条件的三次测量：它们本不该有差别
+note.measure: V 是这三个数的方差；三元组对称时它正好等于振幅的平方
+note.shrink: 四个自由度估不出自己的噪声，所以 {gene_count:0} 个基因共用一个 φ
+note.report: Poisson 说 {pass_poisson:0} 个基因过 {line:2}，收拢之后剩 {pass_pooled:0} 个
+
+pass.waiting: -
+pass.shrink: {pass_poisson:0} → ?
+pass.report: {pass_poisson:0} → {pass_pooled:0}
+phi.waiting: -
+phi.ready: {phi:.3}
+bcv.waiting: -
+bcv.ready: {bcv:plain}
+
+closing.zero: 重复真的只差在计数上，φ 归零，两种算法给出同一批 z，差别全在 φ
+closing.main: 第一个基因差 {gap:plain} 次：按 Poisson 是 {z_poisson:plain} 个标准差，按真实抖动只剩 {z_pooled:plain}；{pass_poisson:0} 个过线变成 {pass_pooled:0} 个，这三个重复还撑不起结论。
+
+nar.ask: {question}
+nar.measure: {gene}：两组均值 {mean_a:plain} 与 {mean_b:plain}，三遍之间却各差出 {spread:plain}——同一件事做三遍，不该差这么多。
+nar.shrink: {gene}：借来共同 φ {phi:.3}，原来按计数算的标准差 {error_poisson:plain} 太窄了，真实的噪声是 {error_pooled:plain}。
+nar.report: 差还是那些差，噪声换成了重复自己的：{pass_poisson:0} 个基因过线变成 {pass_pooled:0} 个。
+
+stat.genes.line: 基因 {gene_count:0}
+stat.reps.line: 每条件 {reps:0}
+stat.phi.line: φ {phi:.3}
+stat.pass.line: 过线 {pass_pooled:0}/{pass_poisson:0}
+stat.rows: stat.genes.line | stat.reps.line | stat.phi.line | stat.pass.line
+
+say.ask: strip=strip.ask | note=note.ask | pass=pass.waiting | phi=phi.waiting | bcv=bcv.waiting | nar=nar.ask | stat=stat.rows
+say.measure: strip=strip.measure | note=note.measure | pass=pass.waiting | phi=phi.waiting | bcv=bcv.waiting | nar=nar.measure | stat=stat.rows
+say.shrink: strip=strip.shrink | note=note.shrink | pass=pass.shrink | phi=phi.ready | bcv=bcv.ready | nar=nar.shrink | stat=stat.rows
+say.report: strip=strip.report | note=note.report | pass=pass.report | phi=phi.ready | bcv=bcv.ready | nar=nar.report | stat=stat.rows
+
+stage.phase: ask=test | measure=count | shrink=pool | report=test
+
+example.dispersion-repeats: 六个基因，各三个重复
+example.dispersion-poisson: 四个基因，恰好 Poisson
+question.dispersion-repeats: 同一个条件做三遍，差 10 次还算不算数？
+question.dispersion-poisson: 如果重复真的只差在计数上，两个办法会分开吗？

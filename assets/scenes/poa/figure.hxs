@@ -1,0 +1,131 @@
+// 部分顺序比对：图在上、表在下；写完表收起来，整张图铺开，末拍读共识。
+//
+// 版面全在这里：一格的边长（页宽除以列数、页高除以行数）、块的左缘与顶、图的基线、表收起来
+// 后每个节点的列距、说明那一行。场景交的只有这一拍的事实——填过的格子与它的分数、表头的
+// 字母、图的节点与边、走过的路径、共识那一条线。
+//
+// 缺的东西一律交成零项：还没填到的格子不进表（整句消失）、表收起来后表头是零项、回走的
+// 路径在写回之后是零项、共识那一串只在末拍存在。
+
+// ═══ 尺寸：这一屏的形状。
+let band = 130;              // 图占的那一条带：节点框、弧、弧上的数
+let caption_room = 46;       // 说明那一行在页底占掉的高度
+let note_size = 15;          // 图下那一行字的字号
+let edge_size = 11;          // 弧上那个"几条序列走过"的字号
+let frame = 2;               // 正在填的那一格的框
+
+let avail_w = $( max( $page_right - $page_left, 200 ) );
+let avail_h = $( max( $page_top - $page_bottom - $caption_room, 200 ) );
+let across = $( ( $avail_w - 100 ) / ( $cols + 2 ) );
+let down = $( ( $avail_h - 40 - $band ) / ( $rows + 1 ) );
+let cell = $( clamp( min( $across, $down ), 12, 42 ) );
+let body = $( clamp( $cell * 0.40, 9, 17 ) );
+let head_size = $( clamp( $cell * 0.42, 9, 17 ) );
+
+// ═══ 版面：块在页心，图挂在块上方；表收起来后节点铺满页宽、落到页心。
+let block_w = $( ( $cols + 2 ) * $cell );
+let block_h = $( $rows * $cell );
+let mid = $( ( $page_bottom + $caption_room + $page_top ) / 2 );
+let left = $( ( $page_left + $page_right ) / 2 - ( $cols + 2 ) * $cell / 2 + $cell );
+let top = $( $mid + ( $block_h + $band ) / 2 - $band );
+let baseline = $( $top + 52 );
+let caption_y = $( $page_bottom + 26 );
+
+// 节点的两种尺寸：表在时与表收了以后。`$wide` 是这一拍的事实，两套位置由它混。
+let node_half = $( clamp( $cell * 0.36, 9, 15 ) );
+let spread = $( clamp( ( $avail_w - 140 ) / max( $node_total, 2 ), $cell, 86 ) );
+let wide_half = $( clamp( $spread * 0.31, $node_half, 23 ) );
+let stage_mid = $( ( $page_bottom + $page_top ) / 2 );
+let wide_base = $( $stage_mid + 10 + $wide_half * 1.56 );
+let node_y = $( $baseline + $wide * ( $wide_base - $baseline ) );
+let box_half = $( $node_half + $wide * ( $wide_half - $node_half ) );
+let letter_size = $( clamp( $box_half, 11, 22 ) );
+
+// ═══ 表：一格一块底、一个数；框住的是正在填的那一格。底的亮按这一格的分数与全表的
+// 最低、全距归一化——这里所有分都在零以下，正负不是该读的东西，离最优多远才是。
+let cell_half = $( $cell * 0.47 );
+let cell_x = $( $left + ( $cells:col + 0.5 ) * $cell ) for $cells;
+let cell_y = $( $top - ( $cells:row + 0.5 ) * $cell ) for $cells;
+let heat = $( clamp( ( $cells:value - $low ) / max( $span, 1 ), 0, 1 ) ) for $cells;
+rect ($( $cell_x - $cell_half ), $( $cell_y - $cell_half ))
+     ($( $cell_x + $cell_half ), $( $cell_y + $cell_half ))
+     fill=mix( neutral, positive, $heat );
+text ($cell_x, $cell_y) $cells:value decimals=0 anchor=center size=$body mono
+     color=pick( $cells:value < 0, text_secondary, text );
+rect ($( $cell_x - $cell_half ), $( $cell_y - $cell_half ))
+     ($( $cell_x + $cell_half ), $( $cell_y + $cell_half ))
+     stroke=accent width=$frame opacity=$cells:cursor;
+
+// ═══ 表头：列上是原图每个节点的碱基，行上是这条 read 的前缀。表收起来后零项。
+let head_y = $( $top + 0.5 * $cell );
+let head_x = $( $left + ( $head_cols:col + 0.5 ) * $cell ) for $head_cols;
+text ($head_x, $head_y) $head_cols:letter anchor=center size=$head_size mono color=text_secondary;
+let row_x = $( $left - 0.5 * $cell );
+let row_y = $( $top - ( $head_rows:row + 0.5 ) * $cell ) for $head_rows;
+text ($row_x, $row_y) $head_rows:letter anchor=center size=$head_size mono color=text_dim;
+
+// ═══ 回走：暖线连着这一步步的格子中心，每一步一颗点。表收起来后零项。
+let trail_y1 = $( $top - ( $trail:r1 + 0.5 ) * $cell ) for $trail;
+let trail_y2 = $( $top - ( $trail:r2 + 0.5 ) * $cell ) for $trail;
+let trail_x1 = $( $left + ( $trail:c1 + 0.5 ) * $cell ) for $trail;
+let trail_x2 = $( $left + ( $trail:c2 + 0.5 ) * $cell ) for $trail;
+line ($trail_x1, $trail_y1) ($trail_x2, $trail_y2) stroke=warm width=2;
+circle ($trail_x2, $trail_y2) r=$( $cell * 0.16 ) fill=warm;
+
+// ═══ 图：一个节点一个框，起点是一颗点，分岔的节点多一道圈，刚写进来的节点是暖色。
+// 节点在表上时正对它的那一列，表收起来后按页宽铺开——两套位置按 `$wide` 混。
+let node_x_t = $( $left + ( $nodes:col + 0.5 ) * $cell ) for $nodes;
+let node_x_w = $( ( $page_left + $page_right ) / 2 - ( $graph_nodes - 1 ) * $spread / 2 + $nodes:col * $spread ) for $nodes;
+let node_x = $( $node_x_t + $wide * ( $node_x_w - $node_x_t ) ) for $nodes;
+let ring = $( $box_half + 3.5 );
+rect ($( $node_x - $box_half ), $( $node_y - $box_half ))
+     ($( $node_x + $box_half ), $( $node_y + $box_half ))
+     stroke=pick( $nodes:newest > 0, warm,
+                  pick( $nodes:start > 0, text_dim, text_secondary ) )
+     width=1.6 opacity=$( 1 - $nodes:start );
+circle ($node_x, $node_y) r=$( $box_half * $nodes:start ) stroke=text_dim width=1.6 opacity=$nodes:start;
+rect ($( $node_x - $ring ), $( $node_y - $ring ))
+     ($( $node_x + $ring ), $( $node_y + $ring ))
+     stroke=accent width=1.4 opacity=$nodes:junction;
+text ($node_x, $node_y) $nodes:letter anchor=center size=$letter_size mono
+     color=pick( $nodes:newest > 0, warm, $nodes:hue );
+
+// ═══ 边：一条弧从一列的节点顶接到另一列的节点顶，跨得越远拱得越高；被两条以上序列
+// 走过的边是强调色、加粗，并在弧顶印上条数（表收了以后才印）。
+let edge_y = $( $node_y + $box_half + 1 );
+let edge_height = $( min( $box_half + 5 * ( $edges:span - 1 ), $box_half * 2.8 ) * 0.5 ) for $edges;
+let edge_x1 = $( $left + ( $edges:from + 0.5 ) * $cell
+                 + $wide * ( ( $page_left + $page_right ) / 2
+                             - ( $graph_nodes - 1 ) * $spread / 2 + $edges:from * $spread
+                             - ( $left + ( $edges:from + 0.5 ) * $cell ) ) ) for $edges;
+let edge_x2 = $( $left + ( $edges:to + 0.5 ) * $cell
+                 + $wide * ( ( $page_left + $page_right ) / 2
+                             - ( $graph_nodes - 1 ) * $spread / 2 + $edges:to * $spread
+                             - ( $left + ( $edges:to + 0.5 ) * $cell ) ) ) for $edges;
+parabola ($edge_x1, $edge_y) ($edge_x2, $edge_y) height=$edge_height
+     stroke=pick( $edges:weight > 1, accent, gap )
+     width=$( 0.9 + ( $edges:weight > 1 ) * 0.5 ) arrow=end;
+parabola ($edge_x1, $edge_y) ($edge_x2, $edge_y) height=$( $edge_height + 1.5 )
+     stroke=accent width=2.4 opacity=$( $edges:weight > 1 );
+
+// 条数只在表收了以后印：`size` 乘上"重边"与"表已收"两个标志，平面时就缩成零宽。
+// （`opacity` 只管形状，字的墨只有 `color=`；所以用字号关掉它。）
+let edge_label = $( $edge_size * ( $edges:weight > 1 ) * $wide ) for $edges;
+text ($( ( $edge_x1 + $edge_x2 ) / 2 ), $( $edge_y + $edge_height + 10 ))
+     $edges:weight decimals=0 anchor=center size=$edge_label color=accent;
+
+// ═══ 共识：末拍把走过的节点用一条暖线串起来，挂在框下，不压住字母。
+let thread_y = $( $node_y - $box_half * 0.78 );
+let thread_x1 = $( $left + ( $thread:from + 0.5 ) * $cell
+                   + $wide * ( ( $page_left + $page_right ) / 2
+                               - ( $graph_nodes - 1 ) * $spread / 2 + $thread:from * $spread
+                               - ( $left + ( $thread:from + 0.5 ) * $cell ) ) ) for $thread;
+let thread_x2 = $( $left + ( $thread:to + 0.5 ) * $cell
+                   + $wide * ( ( $page_left + $page_right ) / 2
+                               - ( $graph_nodes - 1 ) * $spread / 2 + $thread:to * $spread
+                               - ( $left + ( $thread:to + 0.5 ) * $cell ) ) ) for $thread;
+line ($thread_x1, $thread_y) ($thread_x2, $thread_y) stroke=warm width=2 arrow=end;
+
+// ═══ 图下那一行：这一拍说哪句由图念文案表，末拍换成本条的共识。
+text ($page_left, $caption_y) $says[$stage]:note size=$note_size
+     color=pick( $answer > 0, accent, text_dim );

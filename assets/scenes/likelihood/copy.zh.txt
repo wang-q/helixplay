@@ -1,0 +1,50 @@
+# 最大似然：两种分组、逐位点剪枝、右栏两张总账。
+name: 最大似然
+subtitle: 最大似然 · 八个位点两种分组
+tagline: 数变更看不见枝长，似然看得见
+
+handout.1: 前面几节或建树、或数改变次数，都把每次改变记为同一代价。本节为一棵给定的树打分：枝长固定，观测到这份数据的概率有多大。
+handout.2: 算法只有一句：每个内部节点保留两个数——取 0 或取 1 时其下子树的似然。每条枝按长度折成替换概率，父节点把两个数加权相加，根节点按先验取平均。
+handout.3: 数改变次数只比较个数，两边相同则无法区分；似然按枝长计代价，长枝上的改变更可能发生。样例两边都数出 12 处改变，似然相差 0.676 nat；抹平枝长后差值恰为 0。
+
+tree_head: 正在打分的树
+legend: 内部节点两个数：祖先取 0 / 取 1 时，下面两条叶子有多像
+ledger_head: 每个位点的账
+col.site: 位点
+col.states: 取值
+col.chg: 变更
+col.log: 似然
+total: sum
+root: P = {likelihood:4}
+
+strip: 变更数 {changes:0} 处 对 {changes2:0} 处　似然 {total0:3} 对 {total1:3}
+note.uneven: 一次变更不是一个价：长枝上同则 3/4，短枝上同则 7/8
+note.level: 每条枝一样长：换一种分组，只是把同样的叶子重新配对
+closing.level: 枝长一抹平，似然差正好 0（变更数 {changes:0} 对 {changes:0}）：那点差额整份来自枝长
+closing.main: 变更数 {changes:0} 对 {changes2:0} 分不出来；似然差 {gap:3} 纳特，{winner} 更可能
+
+question.likelihood-long: 八个位点，两种分组，数变更分得出来吗？似然呢？
+question.likelihood-even: 位点一个不改，只把长枝抹平，那个差额会去哪？
+example.likelihood-long: 两个物种走长枝
+example.likelihood-even: 枝长抹平以后
+
+nar.ask: {question}
+nar.score: 第 {site:0} 个位点 {states}：{pairing} 上 {changes:0} 处变更，概率 {likelihood:4}，对数 {site_log:3}，累计 {running:3}
+nar.report.level: 位点一个没改，两边还是 {changes:0} 处变更，而似然差正好 0：那点差额整份来自枝长
+nar.report.main: 两棵树都数出 {changes:0} 处变更，似然却是 {total0:3} 对 {total1:3}：差 {gap:3} 纳特
+
+stat.site.line: 位点 {site:0}/{sites:0}
+stat.pair.line: 分组 {pairing}
+stat.here.line: 这一位 {site_log:3}
+stat.sofar.line: 累计 {running:3}
+stat.here.waiting: 这一位 —
+stat.sofar.waiting: 累计 —
+stat.rows: stat.site.line | stat.pair.line | stat.here.line | stat.sofar.line
+stat.rows.before: stat.site.line | stat.pair.line | stat.here.waiting | stat.sofar.waiting
+
+say.ask: nar=nar.ask | stat=stat.rows.before
+say.score: nar=nar.score | stat=stat.rows
+say.report.level: nar=nar.report.level | stat=stat.rows
+say.report.main: nar=nar.report.main | stat=stat.rows
+
+stage.phase: ask=rise | score=rise | report.level=score | report.main=score

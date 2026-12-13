@@ -1,0 +1,81 @@
+// RNA 二级结构：一条碱基行、行上的弧、行下的括号与三行页脚。
+//
+// 全屏一张图，版面也是这张图算的。行距、字号、弧高、括号落点与页脚基线
+// 都是文件开头的 `let`；场景只交这一拍的事实：碱基与编号、已经画上的弧
+// （i, j）、还在比较的候选弧、被求解的区间括号、j 不配时的方框、以及三句
+// 页脚各自该读哪一行。没有一个坐标从 Rust 上来。
+//
+// 弧高按跨度从 `let` 算：跨度大的弧永远画在跨度小的外面，所以两条同源的弧
+// 不会落在同一条线上。弧的端点落在碱基行上沿，控制点按同一高度抬起，画出来
+// 的是半个椭圆，不是折线。
+
+// ═══ 尺寸：这一屏的形状。改这里就是改这张图。
+let strip_size = 17;
+let note_size = 14;
+let closing_size = 14;
+let index_drop = 54;
+let bracket_drop = 32;
+let bracket_tick = 10;
+let arc_min = 24;
+let arc_slope = 20;
+// 半个椭圆的控制点高度与顶点高度之比：4/3 让贝塞尔在正中达到想要的高度。
+let arc_grow = 1.3334;
+
+// ═══ 碱基行：行宽由碱基个数定，最多六十四像素一格；整行在页心居中。
+let n = count( $bases );
+let advance = $( min( ( $page_right - $page_left ) * 0.8 / max( $n - 1, 1 ), 64 ) );
+let letter_size = $( clamp( $advance * 0.58, 12, 26 ) );
+let number_size = $( $letter_size * 0.46 );
+let base_left = $( ( $page_left + $page_right ) * 0.5 - ( $n - 1 ) * $advance * 0.5 );
+let base_x = $( $base_left + $bases:pos * $advance ) for $bases;
+
+// ═══ 舞台：抬头以下、第一条页脚以上。弧能站多高由这一带剩下的高度决定；
+// 宽序列用满，窄序列把多出来的空白上下均分。
+let band_top = $( $head - 16 );
+let band_bottom = $( $foot_strip + 28 );
+let room = $( $band_top - $band_bottom - $letter_size - $index_drop - $number_size );
+let arc_cap = $( min( $arc_min + ( $n - 1 ) * $arc_slope, max( $room / $arc_grow, $arc_min ) ) );
+let spare = $( max( $room - $arc_cap * $arc_grow, 0 ) );
+let lane_y = $( $band_top - $letter_size * 0.6 - $arc_cap * $arc_grow - $spare * 0.5 );
+let index_y = $( $lane_y - $index_drop );
+let arc_base_y = $( $lane_y + $letter_size * 0.55 );
+let bracket_y = $( $lane_y - $bracket_drop );
+
+// ═══ 候选弧：这一格试过、但没有赢的那些 k。虚线，颜色退到 gap。
+let cand_left = $( $base_left + $candidates:i * $advance ) for $candidates;
+let cand_right = $( $base_left + $candidates:j * $advance ) for $candidates;
+let cand_top = $( $arc_base_y + min( $arc_min + ( $candidates:j - $candidates:i ) * $arc_slope, $arc_cap ) * $arc_grow ) for $candidates;
+curve ($cand_left, $arc_base_y) ($cand_left, $cand_top) ($cand_right, $cand_top) ($cand_right, $arc_base_y) stroke=gap width=1.2 dash=3,3;
+
+// ═══ 已经画上的弧：填表时是选中的那一支，回溯时是每一对定下的碱基。
+// 最新的一对是 warm，其余是 accent。
+let arc_left = $( $base_left + $arcs:i * $advance ) for $arcs;
+let arc_right = $( $base_left + $arcs:j * $advance ) for $arcs;
+let arc_top = $( $arc_base_y + min( $arc_min + ( $arcs:j - $arcs:i ) * $arc_slope, $arc_cap ) * $arc_grow ) for $arcs;
+curve ($arc_left, $arc_base_y) ($arc_left, $arc_top) ($arc_right, $arc_top) ($arc_right, $arc_base_y) stroke=pick( $arcs:current > 0, warm, accent ) width=2;
+
+// ═══ 正在求解的区间：碱基行下沿一条括线，两端各一截短竖。
+let br_i = $( $base_left + $bracket:i * $advance ) for $bracket;
+let br_j = $( $base_left + $bracket:j * $advance ) for $bracket;
+line ($br_i, $bracket_y) ($br_j, $bracket_y) stroke=accent width=1.6;
+line ($br_i, $bracket_y) ($br_i, $( $bracket_y + $bracket_tick )) stroke=accent width=1.6;
+line ($br_j, $bracket_y) ($br_j, $( $bracket_y + $bracket_tick )) stroke=accent width=1.6;
+
+// ═══ j 不配：一只方框套住这一位。
+let skip_x = $( $base_left + $skip:j * $advance ) for $skip;
+rect ( $( $skip_x - $advance * 0.46 ), $( $lane_y - $letter_size * 0.65 ) ) ( $( $skip_x + $advance * 0.46 ), $( $lane_y + $letter_size * 0.65 ) ) stroke=warm width=2;
+
+// ═══ 回溯已定、却没配对的碱基：编号上方一截短横。
+let unpaired_x = $( $base_left + $unpaired:pos * $advance ) for $unpaired;
+line ($( $unpaired_x - 3 ), $( $index_y + 10 )) ($( $unpaired_x + 3 ), $( $index_y + 10 )) stroke=text_dim width=1.4;
+
+// ═══ 碱基与编号。字母的颜色：最新一对 warm，落在这一格或已定的用碱基自己的色，
+// 其余退到 text_dim；编号只在被求解的那一格两端点亮。
+text ($base_x, $( $lane_y - $mono_half * $letter_size )) $bases:letter anchor=base mono size=$letter_size color=pick( $bases:current > 0, warm, pick( $bases:lit > 0, $bases:ink, text_dim ) );
+text ($base_x, $( $index_y - $mono_half * $number_size )) $bases:pos decimals=0 anchor=base mono size=$number_size color=pick( $bases:mark > 0, accent, text_dim );
+
+// ═══ 页脚三行。前两行是这一拍的台词（`say.<阶段>`）；第三行由数据从
+// `closing.*` 里挑一条，所以图按 `$closing_key` 到整份文案里取。
+text ($page_left, $foot_strip) $says[$stage]:strip size=$strip_size anchor=base_west color=text_secondary;
+text ($page_left, $foot_note) $says[$stage]:note size=$note_size anchor=base_west color=pick( $winner < 1, warm, text_dim );
+text ($page_left, $foot_closing) $lines[$closing_key]:text size=$closing_size anchor=base_west color=pick( $winner > 0, warm, text_dim );

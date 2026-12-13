@@ -77,11 +77,6 @@ pub fn audit<M: Model>() {
         M::SCENE.meta().subtitle,
         M::SCENE.meta().tagline,
     ] {
-        assert!(
-            phrase.is_asset(),
-            "{:?}: a screen of files reads its headings from `{dir}`",
-            M::SCENE
-        );
         for lang in [Lang::Zh, Lang::En] {
             assert!(
                 phrase.resolved(lang).is_some(),

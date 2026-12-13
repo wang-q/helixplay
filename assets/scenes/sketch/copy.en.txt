@@ -1,0 +1,77 @@
+name: Sketch distance
+subtitle: No alignment · k-mers only
+tagline: When the table is too big, compare a sample of k-mers
+
+question.strands: Two strands of three hundred bases, without a table: how alike are they?
+
+example.strands: three 300 bp strands
+
+name.ref: ref
+name.close: close
+name.far: far
+
+cut.word.same: identical
+cut.word.diff: one base differs
+
+readout.quantile: this 12-mer sits at hash quantile {quantile:.3}
+readout.same: Identical: it stays in the intersection
+readout.diff: One base differs: it belongs to one side only
+
+verdict.ask: {base_count:0} bases, {differences:0} differences
+
+axis.start: 0
+axis.mid: hash quantile
+axis.end: 1
+
+rate.all: all
+rate.one: 1/{rate:0}
+
+block.1.name: Jaccard J
+block.1.note: shared ÷ union
+block.2.name: overlap p
+block.2.note: 2J / (1+J)
+block.3.name: identity s
+block.3.note: p to the 1/k
+block.4.name: Mash distance
+block.4.note: -ln(s)
+
+stat.k.line: k {k:0}
+stat.kmer.line: k-mer {kmers:0}
+stat.window.line: window {window:0}
+stat.shared.line: shared {shared_count:0}
+stat.kept.line: kept {kept:0} points
+stat.distance.line: distance {distance:.4}
+stat.pairs.line: pairs {pairs:0}
+
+stat.rows.cut: stat.k.line | stat.kmer.line | stat.window.line | stat.shared.line
+stat.rows.sample: stat.k.line | stat.kmer.line | stat.kept.line | stat.distance.line
+stat.rows.matrix: stat.k.line | stat.kmer.line | stat.pairs.line | stat.distance.line
+
+nar.ask: Two strands of three hundred bases. Without a table, how alike are they?
+nar.cut: From base {at:0}, twelve bases: {word}.
+nar.sample.sparse: Only the lowest 1/{rate:0} of the hashes: {kept:0} points, {shared_count:0} shared, J reads {jaccard:.4}.
+nar.sample.full: Keep everything: {kept:0} points, {shared_count:0} shared, J = {jaccard:.4}. This is the full set.
+nar.convert.1: J = {shared_count:0} / {kept:0} = {jaccard:.4}. The two k-mer sets share half.
+nar.convert.2: The chance a k-mer is in both sets is 2J/(1+J) = {overlap:.4}.
+nar.convert.3: A k-mer is {k:0} bases, so take the {k:0}th root: {identity:.4} per base.
+nar.convert.4: Distance = -ln({identity:.4}) = {distance:.4}; the truth is {truth:.4}.
+nar.matrix: {left} against {right}: distance {distance:.4}, identity {ani_pct:.1}%. Not one base was aligned to get it.
+
+say.ask: nar=nar.ask | stat=stat.rows.cut
+say.cut: nar=nar.cut | stat=stat.rows.cut
+say.sample.sparse: nar=nar.sample.sparse | stat=stat.rows.sample
+say.sample.full: nar=nar.sample.full | stat=stat.rows.sample
+say.convert.1: nar=nar.convert.1 | stat=stat.rows.sample
+say.convert.2: nar=nar.convert.2 | stat=stat.rows.sample
+say.convert.3: nar=nar.convert.3 | stat=stat.rows.sample
+say.convert.4: nar=nar.convert.4 | stat=stat.rows.sample
+say.matrix.1: nar=nar.matrix | stat=stat.rows.matrix
+say.matrix.2: nar=nar.matrix | stat=stat.rows.matrix
+say.matrix.3: nar=nar.matrix | stat=stat.rows.matrix
+
+stage.phase: ask=cut | cut=cut | sample.sparse=sample | sample.full=sample | convert.1=convert | convert.2=convert | convert.3=convert | convert.4=convert | matrix.1=table | matrix.2=table | matrix.3=table
+
+handout.1: Comparing thousands of genomes on two laptops in seconds works because nothing here aligns at all: it counts the k-mers the two sides share.
+handout.2: The common misreading takes the shared fraction as sequence identity: half the k-mers shared, so half the bases alike. But a k-mer holds twelve bases; if each base agrees with probability s, the whole k-mer agrees only with probability s to the twelfth.
+handout.3: One sequence yields 289 k-mers and comparing them all is cheap; comparing millions of sequences pairwise is not. So only the smallest hashes are kept, and both sides must use the same threshold for the sets to be comparable.
+handout.4: Move the threshold right and more points stay, so the estimate settles; the last tick keeps everything. When two readings sit half a percent apart, the matrix is already good enough.

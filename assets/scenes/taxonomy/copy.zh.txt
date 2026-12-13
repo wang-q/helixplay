@@ -1,0 +1,65 @@
+# taxonomy：分类树。标题、图里两句计数、统计面板、每拍的旁白与讲义。
+# 句子里的 {name} 由 taxonomy.rs 每拍交上来的数填：`{name:0}` 整数，不带格式的原样写。
+# 键名与 copy.en.txt 一一对应。
+
+name: 分类树
+subtitle: 分类树 · 一条线到一棵树
+tagline: 树先在那里：往上走，再让它长出来
+
+handout.1: 检索得到两百条同源蛋白后，第一件事是看它们分布在哪些物种上；给出该属的全部基因组，同样是在这棵树上过滤。树已经存在，难点在读取。
+handout.2: 界、门、纲、目、科、属、种并非七层等距的层级。一条世系由根到种可走十六步，其中大半是进化支或未定级；同一等级的节点深度可以相差十七层。
+handout.3: 文献中的树都经过剪裁：只保留若干条通向叶节点的路径，再合并只有一个子节点的节点。因此几个物种的树只剩几个分叉，那不是完整分类，而是一次查询的结果。
+handout.4: 按 → 逐格上行，可数出由叶到根经过的节点数，并确定六种生物的最近共同祖先所在的位置；末步横向切一刀即为一次查询。
+
+# ═══ 图里的两句计数：爬升那条细线下面、横切那一刀下面。
+climb.caption: {depth:0} / {steps:0} 格
+cut.caption: {cut_rank} {cut_n:0} 个 · 第 {band_from:0}–{band_to:0} 格
+
+# ═══ 统计面板：四行，标签与值在同一句里。
+stat.nodes.line: 节点 {count:0}/{kept:0}
+stat.depth.line: {rank} · 深 {depth:0}
+stat.depth.none: 深 —
+stat.paths.line: 支路 {paths:0}/{total:0}
+stat.pruned.line: 收掉 {pruned:0}/{chains:0}
+# 面板的行也是数据：哪几行上屏、什么顺序。横切那两拍没有「当前节点」，第二行换成破折号。
+stat.rows: stat.nodes.line | stat.depth.line | stat.paths.line | stat.pruned.line
+stat.rows.none: stat.nodes.line | stat.depth.none | stat.paths.line | stat.pruned.line
+
+# ═══ 每拍说哪几句：一个阶段一行，名字是这一屏自己的阶段。
+say.open: nar=nar.open | stat=stat.rows
+say.climb: nar=nar.climb | stat=stat.rows
+say.climb.root: nar=nar.climb.root | stat=stat.rows
+say.join: nar=nar.join | stat=stat.rows
+say.rank.none: nar=nar.rank.none | stat=stat.rows.none
+say.rank.single: nar=nar.rank.single | stat=stat.rows.none
+say.rank.many: nar=nar.rank.many | stat=stat.rows.none
+say.prune.one: nar=nar.prune.one | stat=stat.rows
+say.prune.many: nar=nar.prune.many | stat=stat.rows
+say.close: nar=nar.close | stat=stat.rows.none
+
+# ═══ 相位：五个阶段各是计数器边上那个词里的哪一个。
+stage.phase: open=climb | climb=climb | climb.root=climb | join=join | rank.none=rank | rank.single=rank | rank.many=rank | prune.one=prune | prune.many=prune | close=prune
+
+# ═══ 旁白：一个阶段一句。开场那一句就是样例的问句，句子仍归这里。
+nar.open: {question}
+nar.climb: 第 {step:0} 格：{name}（{rank}），再往上 {left:0} 格才到根
+nar.climb.root: 第 {step:0} 格：{name}（{rank}）——到根了
+nar.join: {leaf} 在 {merge} 汇入：那是它和 {focus} 的共同祖先（第 {depth:0} 格）
+nar.rank.none: 这个叶集里没有 {cut_rank}
+nar.rank.single: {cut_rank} 只剩一个：{names}，在第 {depths} 格
+nar.rank.many: {cut_rank} {cut_n:0} 个：{names}，分别在第 {depths} 格——同一个等级，深度差 {spread:0} 格
+nar.prune.one: 收掉 {first}：它只有一个孩子，画不成分叉
+nar.prune.many: 收掉 {first} 到 {last} 这 {length:0} 级：每级只有一个孩子，画在纸上是一条线
+nar.close: 共 {steps:0} 步走到根；收掉 {chains:0} 段之后，树上只剩分叉点和叶子
+
+# ═══ 一串名字与一串深度：两副模板，分隔符在 next 的行首。
+cut.names.first: {item}
+cut.names.next: 、{item}
+cut.depths.first: {item:0}
+cut.depths.next: 、{item:0}
+
+# ═══ 样例自己的名字与问句：键是样例的 id（`--example` 用同一个）。
+example.tax-familiar: 六种生物 · 一条到根
+example.tax-genus: 三种人科 · 共同祖先在属内
+question.tax-familiar: 一棵有几百万个名字的树，怎么从一个物种走到它的祖先？
+question.tax-genus: 三种人科，共同祖先在属内第几层？

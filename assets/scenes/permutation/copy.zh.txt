@@ -1,0 +1,47 @@
+name: 置换检验
+subtitle: 置换检验 · p 值的分母
+tagline: 分母是 B+1，不是 B：原样不动那一份也在里面
+handout.1: 显著性一节拿到一列 p 值后直接截断，而这一列 p 值的来源从未演示。本节只回答一件事：十二个数分成两组、差为 45，这个 45 如何变为一个 p 值。
+handout.2: 最直接的做法是重排标签若干次，统计差值不小于观测的次数。若一次也没有，便写 p = 0.000——错在分母：原样不动的那一次也在其中，分子至少为 1。
+handout.3: 十二个数只有 924 种分组，全部枚举得 p = 0.002；而洗牌法最少只能报 0.040，相差十八倍，全部来自洗牌次数不足。
+heading: 这十二个数，还能怎么分
+plot.head: 把标签重发 {rounds:0} 次，每次得到的一个差
+ledger.head: 数出来的
+group.one: 对照
+group.two: 处理
+sum: 和
+axis.zero: 0
+observed: 观察值
+ledger.draws: 洗牌
+ledger.reached: 追上的
+ledger.naive: k / B
+ledger.exact: (k+1)/(B+1)
+ledger.enough: 全部 {splits:0} 种
+gap.line: 差 = {second:0} − {first:0} = {gap:tally}
+strip.line: {reaching:0}/{rounds:0} = {naive:3}      ({reaching:0}+1)/({rounds:0}+1) = {exact:3}
+note.none: 一次都没追上：{naive:3} 不是四舍五入，原样不动那一份也在分母里
+note.some: p 大的时候那一加几乎看不出来；p 小的时候它就是全部
+closing.none: 把 {splits:0} 种分法全试一遍是 {enough:3}；{rounds:0} 次洗牌最小只能报 {floor:3}——分辨率是洗牌次数定的
+closing.many: 全试一遍是 {split_reach:0}/{splits:0} = {enough:3}，洗牌给 {exact:3}：p 大的时候，抽 {rounds:0} 次就够
+stat.values: 数 {total:0}
+stat.draws: 洗牌 {taken:0}
+stat.reached: 追上的 {reaching:0}
+stat.exact.pending: (k+1)/(B+1) -
+stat.exact: (k+1)/(B+1) {exact:3}
+stat.rows: stat.values | stat.draws | stat.reached | stat.exact.pending
+stat.rows.after: stat.values | stat.draws | stat.reached | stat.exact
+nar.ask: {question}
+nar.shuffle.reach: 第 {index:0} 次：标签重发一遍，两组和差 {gap:tally}——这次追上了。
+nar.shuffle.miss: 第 {index:0} 次：标签重发一遍，两组和差 {gap:tally}——还是没那么大。
+nar.count: {rounds:0} 次里 {reaching:0} 次追上 {observed:tally}：把这一列数完就是 p，剩下的只是分母写哪一个。
+nar.report: 分母写 {rounds:0} 就是 {naive:3}，写 {rounds:0} 加一就是 {exact:3}。两种写法只差一个字符，报出的 p 值却差一个量级。
+say.ask: nar=nar.ask | stat=stat.rows
+say.shuffle.reach: nar=nar.shuffle.reach | stat=stat.rows
+say.shuffle.miss: nar=nar.shuffle.miss | stat=stat.rows
+say.count: nar=nar.count | stat=stat.rows.after
+say.report: nar=nar.report | stat=stat.rows.after
+stage.phase: ask=test | shuffle.reach=draw | shuffle.miss=draw | count=seen | report=test
+question.permutation-separated: 差 45，是处理真的有效，还是分组分出来的？
+question.permutation-overlap: 差 6，这还算得上一个差吗？
+example.permutation-separated: 完全分开的两组
+example.permutation-overlap: 交错的两组

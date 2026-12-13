@@ -1,0 +1,110 @@
+// Multi-pattern search: the trie of shared prefixes, its failure links, the text
+// read once underneath, the pattern list in the rail, two counters in the foot.
+//
+// The file owns the whole picture. `let` turns the page's slots into the leaf
+// pitch, the level height and the text row's step; the scene hands over only the
+// tree's topology (which leaves sit under a node), each node's depth and state,
+// each edge's two ends, each failure link's two ends and how lit it is, the
+// letters of the text with their three states, and the pattern list's counts.
+// No coordinate arrives from Rust.
+
+// ═══ Sizes: the screen's shape. Change here to change the picture.
+let text = 20;
+let small = 15;
+let base_size = $( $text * 1.1 );
+let edge_size = $( $small * 0.87 );
+let head_gap = 26;
+let list_gap = 44;
+let node_base = 10;
+let leaf_inset = 96;
+let side_inset = 24;
+let max_base_step = 34;
+let text_rise = 56;
+let space_above_text = 52;
+
+// ═══ The stage: leaf slots across, depth down, the text row under both.
+let stage_left = $( $page_left + $leaf_inset );
+let stage_span = $( max( $page_right - $stage_left - $side_inset, 240 ) );
+let cell = $( $stage_span / max( $leaf_count, 1 ) );
+let trie_mid = $( $stage_left + $stage_span / 2 );
+let top_y = $( $head - 40 );
+let base_y = $( $page_bottom + $text_rise );
+let level_gap = $( clamp( ( $top_y - $base_y - $space_above_text ) / max( $max_depth, 1 ), 26, 60 ) );
+let node_x = $( $stage_left + ( ( $nodes:lo + $nodes:hi ) / 2 + 0.5 ) * $cell ) for $nodes;
+let node_y = $( $top_y - $nodes:depth * $level_gap ) for $nodes;
+let node_half = $( $node_base + 2 * ( $nodes:depth < 1 ) ) for $nodes;
+
+// ═══ The trie's edges: from the parent's centre to the child's, the letter on
+// the way.
+let edge_x0 = $( $stage_left + ( ( $edges:from_lo + $edges:from_hi ) / 2 + 0.5 ) * $cell ) for $edges;
+let edge_x1 = $( $stage_left + ( ( $edges:to_lo + $edges:to_hi ) / 2 + 0.5 ) * $cell ) for $edges;
+let edge_y0 = $( $top_y - $edges:from_depth * $level_gap ) for $edges;
+let edge_y1 = $( $top_y - $edges:to_depth * $level_gap ) for $edges;
+
+// ═══ The failure links: two ends, dashed, and how lit this tick has them. A
+// link being set, or the one the machine is standing on, is warm; the set ones
+// stay faint, brighter once the text has been read.
+let link_x0 = $( $stage_left + ( ( $fails:from_lo + $fails:from_hi ) / 2 + 0.5 ) * $cell ) for $fails;
+let link_x1 = $( $stage_left + ( ( $fails:to_lo + $fails:to_hi ) / 2 + 0.5 ) * $cell ) for $fails;
+let link_y0 = $( $top_y - $fails:from_depth * $level_gap ) for $fails;
+let link_y1 = $( $top_y - $fails:to_depth * $level_gap ) for $fails;
+
+// ═══ The text row: one base per column, centred on the trie.
+let base_step = $( min( $stage_span / max( $text_count - 1, 1 ), $max_base_step ) );
+let base_first = $( $trie_mid - ( $text_count - 1 ) * $base_step / 2 );
+let base_x = $( $base_first + $texts:pos * $base_step ) for $texts;
+
+// ═══ The pattern list: one row per pattern, its tally on the right.
+let list_y = $( $head - $head_gap - ( $i - 1 ) * $list_gap ) for $patterns;
+
+// ═══ Heads: the trie's over its root, the list's at the rail, the text row's
+// beside the first base.
+text ($trie_mid, $head) $copy:trie_head size=$small anchor=center color=text_dim;
+text ($rail_left, $head) $copy:list_head size=$small anchor=mid_west color=text_dim;
+text ($page_left, $base_y) $copy:text_head size=$small anchor=mid_west color=text_dim;
+
+// ═══ Edges first, so the squares sit on top of them.
+line ($edge_x0, $edge_y0) ($edge_x1, $edge_y1)
+     stroke=pick( $edges:shown > 0, gap@0.8, gap@0 ) width=1.6;
+text ($( ( $edge_x0 + $edge_x1 ) / 2 + 12 ), $( ( $edge_y0 + $edge_y1 ) / 2 )) $edges:letter
+     size=$edge_size mono anchor=mid_west
+     color=pick( $edges:shown > 0, text_secondary, text_secondary@0 );
+
+// ═══ Failure links, thin and dashed: a mismatch only hops, it does not restart.
+line ($link_x0, $link_y0) ($link_x1, $link_y1) width=1.4 dash=6,4
+     stroke=pick( $fails:lit > 0, warm,
+          pick( $fails:step > 1, warm@0.30,
+          pick( $fails:step > 0, warm@0.12, warm@0 ) ) );
+
+// ═══ The nodes: a square per prefix, the root a little larger. The state the
+// machine sits in is accent, a pattern's end is warm, the rest neutral.
+rect ($( $node_x - $node_half ), $( $node_y - $node_half ))
+     ($( $node_x + $node_half ), $( $node_y + $node_half ))
+     fill=pick( $nodes:shown < 1, neutral@0,
+          pick( $nodes:hot > 0, accent,
+          pick( $nodes:output > 0, warm@0.65, neutral ) ) );
+
+// ═══ The text: mono, one base per column, a tick under every base a pattern
+// ends on. Read bases are body ink, the one under the cursor accent.
+text ($base_x, $base_y) $texts:letter size=$base_size mono anchor=center
+     color=pick( $texts:current > 0, accent,
+          pick( $texts:read > 0, text, text_dim ) );
+rect ($( $base_x - 3 ), $( $base_y - 30 )) ($( $base_x + 3 ), $( $base_y - 18 ))
+     fill=pick( $texts:hit > 0, accent@0.8, accent@0 );
+
+// ═══ The band behind the base being read. An empty run is "not reading yet",
+// and the statement does not expand.
+rect ($( $base_first + $cursor:pos * $base_step - $base_step / 2 + 3 ), $( $base_y - 18 ))
+     ($( $base_first + $cursor:pos * $base_step + $base_step / 2 - 3 ), $( $base_y + 20 ))
+     fill=accent@0.10;
+
+// ═══ The pattern list: its name, then the number of reports so far as x n.
+text ($rail_left, $list_y) $patterns:name size=$text mono
+     color=pick( $patterns:found > 0, accent, text_dim );
+text ($rail_right, $list_y) $patterns:hits decimals=0 prefix="x"
+     size=$( $small * ( $patterns:hits > 0 ) ) mono anchor=mid_east color=warm;
+
+// ═══ The two counters, the sentence under them, and the closing line.
+text ($page_left, $foot_strip) $says[$stage]:strip size=$( $text * 1.08 ) anchor=base_west color=text_secondary;
+text ($page_left, $foot_note) $says[$stage]:note size=$text anchor=base_west color=text_dim;
+text ($page_left, $foot_closing) $closing size=$text anchor=base_west color=text_secondary;

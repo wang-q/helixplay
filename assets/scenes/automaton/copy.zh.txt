@@ -1,0 +1,47 @@
+# 多模式匹配：共同前缀并成一棵模式树，失败指针省掉每次重扫。
+name: 多模式匹配
+subtitle: 六个模式 · 一趟扫完
+tagline: 共同前缀并成一棵树，失败指针省掉重扫
+
+handout.1: 前面几节每次只查一个模式：k-mer 表查一个 k-mer，BWT 查一个模式。同时查 m 个模式就要扫描 m 遍。Aho-Corasick 自动机把模式集合建成一棵 trie，共同前缀只存一份。
+handout.2: 只有 trie 还不够：读到不匹配就得退回根重来。给每个节点补一条失败指针：去掉开头几个字母，剩下的若仍是某条模式的开头，就取最长的指过去——读 ATTA 落在 TA，再读 C 即报出 TAC。
+handout.3: 文本只扫一遍，跳转次数与模式个数无关：这里的六个模式朴素比较 161 次，自动机用 19 个字符加 9 次跳转。代价付在建树上，与文本长度无关。
+
+trie_head: 模式树
+list_head: 找什么
+text_head: 读的这条
+
+node.root: 根
+
+scan.reported.first: ，报出 {pattern}
+scan.reported.next: 与 {pattern}
+link.carries: 它因此也带上了那条模式
+
+nar.ask: {question}
+nar.build: 第 {edges_done:0} 条边：在 {above} 后面接 {letter}，{path} 这条路径现在有了
+nar.link: 给 {path} 补失败指针：落到 {target}（最长后缀）。{carries}
+nar.scan: 第 {scanned:0} 个碱基 {base}：机器停在 {state}{reported}
+nar.report: {pattern_count:0} 个模式一共被报出 {total_hits:0} 次；朴素法比了 {naive:0} 次字符，自动机只读 {bases:0} 个碱基
+
+strip.bill: 朴素法 {naive:0} 次字符比较 · 自动机 {bases:0} 个碱基 + {hops:0} 次跳转 = {steps:0} 步
+note.link: 跳转不是回根：失败指针指向「还是某个模式前缀的那条最长后缀」
+closing: {pattern_count:0} 个模式、{bases:0} 个碱基：一遍扫完只用 {steps:0} 步，{total_hits:0} 次出现一次不漏
+
+stat.rows: stat.edges.line | stat.links.line | stat.read.line | stat.hits.line
+stat.edges.line: 边 {edges_done:0}/{total_edges:0}
+stat.links.line: 失败指针 {linked:0}/{total_links:0}
+stat.read.line: 读入 {scanned:0}/{bases:0}
+stat.hits.line: 命中 {hits:0}/{total_hits:0}
+
+say.ask: strip=strip.bill | note=note.link | nar=nar.ask | stat=stat.rows
+say.build: strip=strip.bill | note=note.link | nar=nar.build | stat=stat.rows
+say.link: strip=strip.bill | note=note.link | nar=nar.link | stat=stat.rows
+say.scan: strip=strip.bill | note=note.link | nar=nar.scan | stat=stat.rows
+say.report: strip=strip.bill | note=note.link | nar=nar.report | stat=stat.rows
+
+stage.phase: ask=build | build=build | link=link | scan=scan | report=scan
+
+example.automaton-gattaca: GATTACA 里的六个模式
+example.automaton-tandem: 串在一起的 ATAT
+question.automaton-gattaca: 六个模式、十九个碱基，能不能只读一遍就全找出来？
+question.automaton-tandem: 重复的 ATAT 一个挨一个，扫过去会不会漏掉第二个？

@@ -209,7 +209,7 @@ struct Source {
 ///
 /// Adding a row is the whole cost of moving the next one; the scene then draws
 /// through `scene_figure::compile` / `Still::of` instead of spawning its own shapes.
-static SOURCES: [Source; 34] = [
+static SOURCES: [Source; 48] = [
     Source {
         dir: "reversal",
         src: include_str!("../../../assets/scenes/reversal/figure.hxs"),
@@ -345,6 +345,62 @@ static SOURCES: [Source; 34] = [
     Source {
         dir: "chain",
         src: include_str!("../../../assets/scenes/chain/figure.hxs"),
+    },
+    Source {
+        dir: "tree",
+        src: include_str!("../../../assets/scenes/tree/figure.hxs"),
+    },
+    Source {
+        dir: "nj",
+        src: include_str!("../../../assets/scenes/nj/figure.hxs"),
+    },
+    Source {
+        dir: "fitch",
+        src: include_str!("../../../assets/scenes/fitch/figure.hxs"),
+    },
+    Source {
+        dir: "likelihood",
+        src: include_str!("../../../assets/scenes/likelihood/figure.hxs"),
+    },
+    Source {
+        dir: "coalescent",
+        src: include_str!("../../../assets/scenes/coalescent/figure.hxs"),
+    },
+    Source {
+        dir: "taxonomy",
+        src: include_str!("../../../assets/scenes/taxonomy/figure.hxs"),
+    },
+    Source {
+        dir: "sketch",
+        src: include_str!("../../../assets/scenes/sketch/figure.hxs"),
+    },
+    Source {
+        dir: "dispersion",
+        src: include_str!("../../../assets/scenes/dispersion/figure.hxs"),
+    },
+    Source {
+        dir: "automaton",
+        src: include_str!("../../../assets/scenes/automaton/figure.hxs"),
+    },
+    Source {
+        dir: "permutation",
+        src: include_str!("../../../assets/scenes/permutation/figure.hxs"),
+    },
+    Source {
+        dir: "poa",
+        src: include_str!("../../../assets/scenes/poa/figure.hxs"),
+    },
+    Source {
+        dir: "rna",
+        src: include_str!("../../../assets/scenes/rna/figure.hxs"),
+    },
+    Source {
+        dir: "sbh",
+        src: include_str!("../../../assets/scenes/sbh/figure.hxs"),
+    },
+    Source {
+        dir: "cluster",
+        src: include_str!("../../../assets/scenes/cluster/figure.hxs"),
     },
 ];
 

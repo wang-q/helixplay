@@ -1,0 +1,65 @@
+name: Shortest superstring
+subtitle: Assembly · reads to a genome
+tagline: A pile of short reads: what was the strand?
+
+question.sbh-five: The array reports short reads with the order lost: what was the genome? Each read becomes an edge from its first two bases to its last two
+question.sbh-unique: Eight reads with a single answer: walk the overlaps once, and which strand comes back?
+question.sbh-two: The same eight reads, and repeats make the assembly non-unique: which two strands are they?
+
+assembled: assembled
+
+knob.walks: walks
+knob.only: only
+knob.walks.value: {walk:0} of {walks:0}
+knob.vertex: vertex
+knob.vertex.edges: prefixes
+knob.vertex.points: reads
+knob.drawing: picture
+knob.drawing.whole: full
+knob.drawing.runs: skeleton
+
+say.open: nar=nar.open | stat=stat.rows
+say.open.points: nar=nar.open.points | stat=stat.rows
+say.open.runs: nar=nar.open.runs | stat=stat.rows.run
+say.step: nar=nar.step | stat=stat.rows
+say.step.run: nar=nar.step | stat=stat.rows.run
+say.close.one: nar=nar.close.one | stat=stat.rows
+say.close.many: nar=nar.close.many | stat=stat.rows
+say.close.run: nar=nar.close.run | stat=stat.rows.run
+stage.phase: open=walk | open.points=walk | open.runs=walk | step=walk | step.run=walk | close.one=walk | close.many=walk | close.run=walk
+
+stat.rows: stat.reads | stat.nodes | stat.walked | stat.bases | stat.walks
+stat.rows.run: stat.reads | stat.runs | stat.junctions | stat.walked | stat.bases | stat.walks
+stat.reads: reads {reads_n:0}
+stat.nodes: nodes {nodes_n:0}
+stat.runs: runs {runs:0}
+stat.junctions: junctions {junctions:0}
+stat.walked: walked {walked:0}/{arcs_n:0}
+stat.bases: bases {bases:0}
+stat.walks: walks {walk:0}/{walks:0}
+
+nar.open: The array reports short reads with the order lost: what was the genome? Each read becomes an edge from its first two bases to its last two
+nar.open.points: A vertex per read and an edge per overlap: is the path through every vertex once easy to find? It is Hamiltonian
+nar.open.runs: Not the route but the shape of the graph: where is there no choice, and where does it branch?
+nar.step: {body}
+nar.close.one: {body}   {done}   {assembled}
+nar.close.many: {body}   {done}   {assembled}
+nar.close.run: {body}   {done}   {assembled}
+
+step.first: the first edge: the string starts as this read, with nothing to append yet
+step.next: cross this edge: its target base is appended to the string
+body.first: {step} {read}   {from} → {to}
+body.next: {step} {read}   {from} → {to}   +{base}
+body.first.run: run {run:0}   {step} {read}   {from} → {to}
+body.next.run: run {run:0}   {step} {read}   {from} → {to}   +{base}
+done.one: every edge was crossed exactly once; that is the genome, and this graph has no second walk
+done.many: every edge crossed once, giving this string; the same reads support another walk - switch it in the bar
+done.runs: the graph falls into {runs:0} runs with {junctions:0} junctions; away from a junction there is one way, and a junction is where the answers part
+
+example.sbh-five: Five reads in a row
+example.sbh-unique: A single answer
+example.sbh-two: Two valid genomes
+
+handout.1: Sequencing breaks a genome into short reads, and the array reports the reads themselves with their order lost. What must be recovered is the shortest string containing them all: the shortest superstring problem, which is NP-hard.
+handout.2: The direct graph makes reads the vertices and overlaps the edges: a path through each vertex once is Hamiltonian, and just as hard. Switching the dial to reads-as-edges and prefixes as vertices turns the same path into an Eulerian one.
+handout.3: Each → advances one read: the arrow lights and the string below grows by a base. The third example admits two Eulerian paths and both answers are correct; repeats make the assembly non-unique, and the other path is one setting away.
