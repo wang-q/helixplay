@@ -1,0 +1,57 @@
+# Shared motif — scene copy (English)
+#
+# One key per line: `key: text`; `#` starts a comment, blank lines are skipped.
+# `handout.N` is a paragraph of the handout, shown in number order. Keys must
+# match copy.zh.txt one for one (`cargo test` compares them). After editing, run
+# `py -3 tools/make_font_subset.py`: the embedded font is subset from here.
+#
+# Every number on this screen is a whole one: positions, windows, combinations,
+# the score. The score line in the drawing (`score.line`) carries the digit and
+# its unit; the figure fills `{score}` when it compiles the tick.
+
+name: Shared motif
+subtitle: Motif · neither pattern nor place
+tagline: One window per sequence: which combination fits best
+
+handout.1: A set of genes under one switch hides a similar short stretch in each promoter, the binding site; it sits at a different place in every sequence and is not quite identical. That is what we want: length l, one window per sequence, positions and pattern both unknown, so every combination is tried.
+handout.2: Each step stacks the windows into a table and sums the largest count in each column: three agreeing give 12, one mismatch gives 11. Count plus distance is always 3 per column, so the top score is the string closest to all windows.
+handout.3: The windows advance like an odometer, through all 64 combinations. The three starts marked at the end are the ones selected; whether the motif sits at the same offset in all three sequences can be read off directly.
+
+# ═══ Words in the drawing: the figure reads them itself (`$copy:score_line`).
+score.line: {score:0} score
+
+# ═══ The list of starts: the first item carries no separator, the rest one space.
+starts.first: {start:0}
+starts.next:  {start:0}
+
+# ═══ Each specimen's name and question: the key is the specimen's id (`--example` too).
+example.motif-clean: Three sequences
+example.motif-noisy: One letter off
+question.motif-clean: One window from each: which set of windows is most alike?
+question.motif-noisy: One letter off in the third: can the best set still be perfect?
+
+# ═══ Narration: one line per stage. The opening gives the question, then the walk's size.
+nar.ask: {question} · combinations {windows:0}^{sequences:0} = {combos:0}
+nar.walk: starts ({starts}) · score {score:0} · best so far {best:0}
+nar.answer.full: the best starts at ({starts}) · score {score:0}/{full:0}
+nar.answer.short: the best starts at ({starts}) · score {score:0}/{full:0}  one column agrees on only two, so it falls short
+
+# ═══ The statistics panel: four rows. The first two give the screen's size,
+# the last two the score on show and the best so far.
+stat.sequences: sequences {sequences:0} · length {width:0}
+stat.combos: windows {windows:0} · combinations {combos:0}
+stat.now: now {current:0}
+stat.best: best {best:0}
+stat.now.none: now —
+stat.best.none: best —
+stat.rows: stat.sequences | stat.combos | stat.now | stat.best
+stat.rows.ask: stat.sequences | stat.combos | stat.now.none | stat.best.none
+
+# ═══ Which sentences a tick says: the question, the walk, and one of the two answers.
+say.ask: nar=nar.ask | stat=stat.rows.ask
+say.walk: nar=nar.walk | stat=stat.rows
+say.answer.full: nar=nar.answer.full | stat=stat.rows
+say.answer.short: nar=nar.answer.short | stat=stat.rows
+
+# Phases: the screen is searching from the first frame to the last.
+stage.phase: ask=search | walk=search | answer.full=search | answer.short=search

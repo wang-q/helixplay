@@ -2,7 +2,7 @@
 
 五十一屏、十类、每屏一张讲义卡；`fmt` / `clippy --locked -D warnings` / `cargo test --workspace` 全绿。
 三条轴各在各的位置：**讲义走完**（`REFERENCE.md` §2.15）；**版式走完**（五十一屏各在 `META` 里
-声明一种 `Template`，场景只拿槽位，`LAYOUT.md` §2）；**场景资产 25 / 51**。
+声明一种 `Template`，场景只拿槽位，`LAYOUT.md` §2）；**场景资产 37 / 51**。
 
 **依赖的是已发布的 `helixlang` 0.2.0**（crates.io，2026-12-13；`helixplay-app` 写
 `helixlang = "0.2.0"`，**不带 `path`**）。按发布包编出来的整条时间轴与**重出后的基线**
@@ -17,13 +17,14 @@
 `font-family` / `font-weight` 两属性，几何一个字节没动**（2026-12-13 逐文件核过）；基线已按
 这一版重出。族名重复是上游的一处小疣：栈本来就以它开头。
 
-**已进资产的二十九屏**：`align` `blosum` `change` `codon` `cover` `digest` `dnds` `dotplot` `dp` `edit`
-`evalue` `fdr` `frames` `fst` `hwe` `kmer` `lambda` `ld` `linkage` `magic` `microbe` `msa` `net`
-`phred` `profile` `reversal` `spectrum` `splice` `tour`。它们各有 `assets/scenes/<名>/`（`figure.hxs` + `copy.{zh,en}.txt`；`microbe` 借
+**已进资产的三十七屏**：`align` `blosum` `bwt` `chain` `change` `codon` `cover` `digest` `dnds`
+`dotplot` `dp` `edit` `evalue` `fdr` `frames` `fst` `hmm` `hwe` `kmer` `lambda` `ld` `linkage`
+`magic` `matrix` `microbe` `motif` `msa` `net` `phase` `phred` `profile` `quant` `reversal`
+`spectrum` `splice` `tour` `wave`。它们各有 `assets/scenes/<名>/`（`figure.hxs` + `copy.{zh,en}.txt`；`microbe` 借
 `spectrum` 的图与文案，`spectrum` 与 `microbe` 共用一个引擎、各一个 `impl Model`；`dp` 与
 `align` 借 `edit` 的图，各写自己的文案与袋子——三个屏一台表，见 `scene_grid.rs`）。
-二十九屏全是 `Model` + 胶片，`paint` 一行不写，屏自己的状态就是它的那一跑（`Params` +
-`trace`，旋钮一动重建）。`--scene` 的拼法在 `assets/scenes/aliases.txt`，这二十九屏的 `.rs`
+三十七屏全是 `Model` + 胶片，`paint` 一行不写，屏自己的状态就是它的那一跑（`Params` +
+`trace`，旋钮一动重建）。`--scene` 的拼法在 `assets/scenes/aliases.txt`，这三十七屏的 `.rs`
 里没有散文。
 
 **已封的五条口**（要改先读括号里的节）：
@@ -38,7 +39,7 @@
   （§200、§202、§205）。
 - **一数一名**；"还没有这个数"是一张少一行的表，不是空串（§159、§210）。
 
-**没动的**：其余二十二屏仍是 `Driver` 那一代（`draw` + `sync` + 枚举），没有 `Model`、没有资产
+**没动的**：其余十四屏仍是 `Driver` 那一代（`draw` + `sync` + 枚举），没有 `Model`、没有资产
 目录。用户暂不开新屏，也不让顺手动它们。
 
 **离屏运行一律静默**：`--screenshot` / `--stills` 隐藏窗口、不抢焦点，判据收在
@@ -59,13 +60,14 @@
    行数**：行数最大的 `sketch` / `dispersion` / `taxonomy` 恰好没有可抄的样板，一动手就要现造
    一套；便宜的是已经有一屏铺好路的那一类。三张表格屏（`edit` → `dp` → `align`）、"几行字母
    排成一块"的那一族（`profile` → `msa`）与"两条序列当轴、一格一个记号"的那一屏（`dotplot`）
-   都已经走完；`splice` / `cover` / `kmer` / `reversal` 也已迁（表几何、曲线与条带都进了各自
-   的图）。下一批按同样判据挑，`quant` / `phase` 与 `tree` / `nj` 各有一屏可抄的邻居。一次只
-   迁一屏，步骤见 §2 第 6 条。
+   都已经走完；`splice` / `cover` / `kmer` / `reversal`、`hmm` / `quant` / `phase` 与
+   `bwt` / `chain` / `wave` / `motif` / `matrix` 也已迁（表几何、曲线、条带与网格都进了各自
+   的图）。下一批按同样判据挑，`tree` / `nj` 与 `fitch` / `likelihood` 各有可抄的邻居；
+   `automaton` 可借已迁的 `bwt`。一次迁一屏，步骤见 §2 第 6 条。
 2. **编一次网页包交出去**：`tools/build_wasm.ps1 -Release`，只在用户说"编网页"或这一批要
    交付时跑；`dist-web/` 落后几屏是常态。
-3. **继续补 DSL**：下一个对象是"袋子自建"的屏。`evalue` 已并成 `Model::vars` 一条；
-   同类还有 `wave` 的 `numbers(state, …)`，迁它时一起并掉。
+3. **继续补 DSL**：下一个对象是"袋子自建"的屏。`evalue` 与 `wave` 都已并成
+   `Model::vars` / `Model::facts` 一条；剩下的屏里若出现新的自建袋子，迁它时一起并掉。
 4. **内容 / 后端分家**：次序与验收写在 `docs/SPLIT.md`（S0–S5）。**S0 与 S1 现在就能做**
    （S0 之后、S1 之前先做 D6）——S0 先把 `Still` / `Label` 与 `Frame` 里的类型换成 IR（`--stills`
    429 张逐字节能给证明），S1 是第 1 条剩下的屏。**PDF 不做本仓的出货口**（没有消费者，
@@ -75,13 +77,13 @@
 半宽由 `geom` 给、`arc` 按弦闭）都在 `helixlang` 的 `HANDOFF.md` 与 `HELIXLANG.md` §3.1 /
 §10；这里只记"本仓用到了哪一条"，要动先读那两边。
 
-**明确的空白**：二十二屏的文案、图、拼法都还没搬：`automaton` `bwt` `chain` `cluster`
-`coalescent` `dispersion` `fitch` `hmm` `likelihood` `matrix` `motif` `nj`
-`permutation` `phase` `poa` `quant` `rna` `sbh` `sketch` `taxonomy`
-`tree` `wave`。同族成对的已经搬空（表格三屏、`spectrum`/`microbe`、`profile`/`msa`），下一批
-要么挑一对**共用一个核心类型**的屏（`tree`/`nj`、`fitch`/`likelihood` 共用距离矩阵或树；
-`bwt`/`automaton` 共用索引的两种读法），要么先接受第一屏要现造样板；`sketch` / `dispersion` /
-`taxonomy` 三屏最大且没有可抄的样板，留到有样板之后。网页包与 `docs/img` 都不每轮更新。
+**明确的空白**：十四屏的文案、图、拼法都还没搬：`automaton` `cluster` `coalescent`
+`dispersion` `fitch` `likelihood` `nj` `permutation` `poa` `rna` `sbh` `sketch`
+`taxonomy` `tree`。同族成对的已经搬空（表格三屏、`spectrum`/`microbe`、`profile`/`msa`、
+`linkage`/`ld`/`hwe`/`fst`），下一批要么挑一对**共用一个核心类型**的屏（`tree`/`nj`、
+`fitch`/`likelihood` 共用距离矩阵或树；`automaton` 与已迁的 `bwt` 共用索引的两种读法），
+要么先接受第一屏要现造样板；`sketch` / `dispersion` / `taxonomy` 三屏最大且没有可抄的样板，
+留到有样板之后。网页包与 `docs/img` 都不每轮更新。
 
 **明确不做**（每条只留一句理由，经过在 `git log`；重开前先读这一句）：
 

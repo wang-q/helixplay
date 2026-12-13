@@ -1,0 +1,54 @@
+# 共同 motif —— 场景文案（中文）
+#
+# 一行一个键：`键: 文本`；`#` 开头是注释，空行忽略。`handout.N` 是讲义的段落，
+# 按编号顺序显示。键必须与 copy.en.txt 一一对应（`cargo test` 会比对）。
+# 改完文案跑一次 `py -3 tools/make_font_subset.py`：内嵌字体是从这里取字的。
+#
+# 这一屏的数都是整数：位置、窗口、组合、得分。图里的得分那句（`score.line`）
+# 由文案写数字与单位，图在编译这一拍时把 `{score}` 填进去。
+
+name: 共同 motif
+subtitle: 模式发现 · 模式与位置都不知道
+tagline: 每条序列各取一段窗口，比谁拼出来的表最整齐
+
+handout.1: 受同一个开关控制的一组基因，启动子上藏着一小段相似的序列，即结合位点；它在每条序列上位置不同，也不完全一样。要找的就是它：长 l，每条取一个窗口，位置与图案都未知，只能枚举所有组合。
+handout.2: 每一步把窗口叠成一张表，各列最大频数之和为得分：三条完全一致得 12，差一个字母得 11。每列的频数与距离之和恒为 3，故得分最高即与所有窗口距离最小的那条串。
+handout.3: 窗口按里程表方式从左向右进位，64 种组合逐一走完。图中标出的是末步选中的三个起点；三条序列中 motif 是否落在同一位置，可直接看出。
+
+# ═══ 图里的静态字：图自己读（`$copy:score_line`）。
+score.line: {score:0} 分
+
+# ═══ 起点那一串数：首项不带分隔，其余带一个空格。
+starts.first: {start:0}
+starts.next:  {start:0}
+
+# ═══ 样例的名字与问句：键是样例的 id（`--example` 用同一个）。
+example.motif-clean: 三条序列，一个共同的串
+example.motif-noisy: 第三条差一个字母
+question.motif-clean: 三条序列各取一段，哪一组窗口彼此最像？
+question.motif-noisy: 第三条差一个字母：最优的那组窗口还能拿满分吗？
+
+# ═══ 旁白：一个阶段一句。开场先给问题，再报这一屏要走的组合数。
+nar.ask: {question} · 组合 {windows:0}^{sequences:0} = {combos:0}
+nar.walk: 起点 ({starts}) · 分 {score:0} · 目前最高 {best:0}
+nar.answer.full: 最优在起点 ({starts}) · 分 {score:0}/{full:0}
+nar.answer.short: 最优在起点 ({starts}) · 分 {score:0}/{full:0}  有一列只有两条一致，所以到不了满分
+
+# ═══ 统计面板：四行。前两行是这一屏的规模，后两行是当前与目前最高。
+stat.sequences: 序列 {sequences:0} · 长度 {width:0}
+stat.combos: 窗口 {windows:0} · 组合 {combos:0}
+stat.now: 当前 {current:0}
+stat.best: 最优 {best:0}
+stat.now.none: 当前 —
+stat.best.none: 最优 —
+stat.rows: stat.sequences | stat.combos | stat.now | stat.best
+stat.rows.ask: stat.sequences | stat.combos | stat.now.none | stat.best.none
+
+# ═══ 每拍说哪几句：开场、走组合、末拍的两种收尾（满分或缺一列）。
+say.ask: nar=nar.ask | stat=stat.rows.ask
+say.walk: nar=nar.walk | stat=stat.rows
+say.answer.full: nar=nar.answer.full | stat=stat.rows
+say.answer.short: nar=nar.answer.short | stat=stat.rows
+
+# 相位：这一屏从头到尾都在搜索。
+stage.phase: ask=search | walk=search | answer.full=search | answer.short=search

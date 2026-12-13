@@ -1,0 +1,102 @@
+// Wavefront alignment: the edit graph, one wave per edit, and the column that
+// reads it.
+//
+// This page owns the whole picture: the cell size, the block's place on the
+// stage, the two axis letters, the tile inside each head's cell, the path, and
+// the six lines of the column. The scene hands over the grid's size, one record
+// per head and per base, the path on the last tick, and the numbers its
+// sentences spell — never a coordinate.
+//
+// A head has three states and this file picks the ink: the leading edge of the
+// current wave (`current`), a cell an earlier wave already walked (`past`, the
+// trail whose age fades it), and the whole band once the walk is over and the
+// path is drawn (`final`). The state arrives as a 0/1; the colour and how far
+// the trail is mixed down are arithmetic of the statement that draws it.
+//
+// The right-hand column is the script's: `$says[$stage]:head` and the five
+// lines under it, one stage's line per tick. The words and their holes are the
+// copy files'; the numbers they print are the scene's.
+
+// ═══ The page's numbers: the grid's frame and the column beside it.
+let axis_pad = 34;
+let target_pad = 30;
+let label_pad = 42;
+let column_gap = 56;
+let column_width = 250;
+let column_lift = 23;
+let label_size = 12;
+let row_size = 15;
+let note_size = 13;
+
+let avail_w = $( max( $page_right - $page_left - $label_pad - $column_gap - $column_width, 80 ) );
+let avail_h = $( max( $page_top - $page_bottom - $axis_pad - $target_pad - 16, 80 ) );
+let side = $( clamp( min( $avail_w / max( $cols, 1 ), $avail_h / max( $rows, 1 ) ), 15, 36 ) );
+let grid_w = $( $cols * $side );
+let grid_h = $( $rows * $side );
+let block_w = $( $grid_w + $label_pad + $column_gap + $column_width );
+let origin_x = $( ( $page_left + $page_right ) * 0.5 - $block_w * 0.5 + $label_pad );
+let origin_y = $( $page_bottom + $axis_pad );
+
+// ═══ The edit graph: a faint line per diagonal, the two axes stronger.
+let across = $( $cols + 1 );
+let down = $( $rows + 1 );
+let grid_x = $( $origin_x + ( $i - 1 ) * $side ) for $across;
+let grid_y = $( $origin_y + ( $i - 1 ) * $side ) for $down;
+line ($grid_x, $origin_y) ($grid_x, $( $origin_y + $grid_h )) stroke=mix( text_dim, bg, 0.90 ) width=1;
+line ($origin_x, $grid_y) ($( $origin_x + $grid_w ), $grid_y) stroke=mix( text_dim, bg, 0.90 ) width=1;
+line ($origin_x, $origin_y) ($( $origin_x + $grid_w ), $origin_y) stroke=text_dim width=1.4;
+line ($origin_x, $origin_y) ($origin_x, $( $origin_y + $grid_h )) stroke=text_dim width=1.4;
+
+// ═══ The two strands: one letter under its column, one beside its row.
+let query_x = $( $origin_x + $query:pos * $side ) for $query;
+let query_y = $( $origin_y - 15 );
+text ($query_x, $query_y) $query:letter size=$label_size mono anchor=center color=$query:base;
+
+let target_x = $( $origin_x - 15 );
+let target_y = $( $origin_y + $target:pos * $side ) for $target;
+text ($target_x, $target_y) $target:letter size=$label_size mono anchor=center color=$target:base;
+
+// ═══ The two axis names, the query one at the end of its axis, the target one
+// over the top of its own.
+text ($( $origin_x + $grid_w + 14 ), $( $origin_y - 30 )) $copy:axis_query size=$label_size mono anchor=mid_west color=text_dim;
+text ($( $origin_x - 30 ), $( $origin_y + $grid_h + 18 )) $copy:axis_target size=$label_size mono anchor=center color=text_dim;
+
+// ═══ One tile per head, centred in its cell. The three states are the scene's,
+// the ink and the trail's fade are this page's: warm and opaque at the leading
+// edge, accent at twelve per cent once the path is drawn, accent dimmer the
+// further back a past wave is.
+let tile_x = $( $origin_x + ( $heads:q - 0.5 ) * $side ) for $heads;
+let tile_y = $( $origin_y + ( $heads:t - 0.5 ) * $side ) for $heads;
+let tile_half = $( max( $side - 3, 6 ) * 0.5 );
+rect ($( $tile_x - $tile_half ), $( $tile_y - $tile_half )) ($( $tile_x + $tile_half ), $( $tile_y + $tile_half ))
+     fill=pick( $heads:current > 0, warm, pick( $heads:final > 0, accent, pick( $heads:past > 0, accent, none ) ) )
+     opacity=pick( $heads:current > 0, 0.72, pick( $heads:final > 0, 0.12, $( clamp( 0.30 - $heads:age * 0.035, 0.07, 0.30 ) ) ) );
+
+// ═══ The optimal path, one run per segment: green for a snake of matches,
+// amber for a single edit. The list is empty before the last tick, so nothing
+// is drawn then.
+let path_x1 = $( $origin_x + $path:x1 * $side ) for $path;
+let path_y1 = $( $origin_y + $path:y1 * $side ) for $path;
+let path_x2 = $( $origin_x + $path:x2 * $side ) for $path;
+let path_y2 = $( $origin_y + $path:y2 * $side ) for $path;
+line ($path_x1, $path_y1) ($path_x2, $path_y2)
+     stroke=pick( $path:edit > 0, warm, match ) width=pick( $path:edit > 0, 4.6, 3.4 );
+
+// ═══ The right-hand column: the heading, three readings and two notes. Its
+// own centre sits a little above the grid's, so the six lines straddle the
+// picture rather than hanging off its top.
+let column_x = $( $origin_x + $grid_w + $column_gap );
+let column_y = $( $origin_y + $grid_h * 0.5 + $column_lift );
+let head_y = $( $column_y + 70 );
+let row0_y = $( $column_y + 28 );
+let row1_y = $( $column_y - 8 );
+let row2_y = $( $column_y - 44 );
+let note0_y = $( $row2_y - 46 );
+let note1_y = $( $note0_y - 26 );
+
+text ($column_x, $head_y) $says[$stage]:head size=$row_size anchor=mid_west color=text_secondary;
+text ($column_x, $row0_y) $says[$stage]:row0 size=$row_size anchor=mid_west color=pick( $done > 0, warm, accent );
+text ($column_x, $row1_y) $says[$stage]:row1 size=$row_size anchor=mid_west color=pick( $done > 0, match, text_secondary );
+text ($column_x, $row2_y) $says[$stage]:row2 size=$note_size anchor=mid_west color=text_dim;
+text ($column_x, $note0_y) $says[$stage]:note0 size=$note_size anchor=mid_west color=text_dim;
+text ($column_x, $note1_y) $says[$stage]:note1 size=$note_size anchor=mid_west color=text_dim;

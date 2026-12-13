@@ -1,0 +1,113 @@
+// Transcript quantification: the reads table on the left, the isoforms and
+// their bars on the right.
+//
+// The whole screen is this file. `let` turns the page's slots into columns and
+// rows, and the scene hands over one tick's facts only: one record per read, one
+// per read/isoform cell, one per isoform. There is no coordinate on the Rust
+// side.
+//
+// The table lists read labels, copies and which isoforms fit, then the share
+// each read hands to each isoform; the totals row sums those proportions into
+// expected counts. The right column repeats each isoform's length, its current
+// abundance, the even split's answer and how far the last round moved it, with a
+// bar drawn to the abundance.
+//
+// Colour is picked by the statement that draws the mark: an isoform's ink is the
+// row's `ink` field, resolved by the scene from the copy file's `ink.isoform`
+// line. The only judgement left here is the settled flag: once the run stops
+// moving, the change column turns warm.
+
+// ═══ Sizes: this screen's shape. Changing these changes the picture.
+let text = 20;
+let small = 15;
+let tiny = $( $small * 0.85 );
+
+// ═══ The reads table: read label, copies, fits, then one share column per
+// isoform. The isoform columns are spaced by `iso_gap`.
+let col_read = $page_left;
+let col_copies = $( $page_left + 150 );
+let col_fits = $( $page_left + 232 );
+let iso_x0 = $( $page_left + 360 );
+let iso_gap = 104;
+
+// ═══ The stack starts below the glass panel in the top-right corner, and the
+// row pitch spends what is left before the page's lower edge.
+let head_y = $( $head - 176 );
+let row_top = $( $head_y - 40 );
+let row_bottom = $( $page_bottom + 92 );
+let read_rows = count( $reads );
+let row_gap = $( clamp( ( $row_top - $row_bottom ) / max( $read_rows - 1, 1 ), 22, 44 ) );
+let total_y = $( $row_top - $read_rows * $row_gap - 4 );
+let table_note_y = $( $total_y - 32 );
+
+// ═══ The right column: name and length, the bar, then abundance, the even
+// split's answer and the last round's move.
+let right_x = $( $page_left + ( $page_right - $page_left ) * 0.62 + 40 );
+let len_x = $( $right_x + 26 );
+let track_x = $( $right_x + 76 );
+let ratio_x = $( $page_right - 210 );
+let even_x = $( $page_right - 120 );
+let delta_x = $page_right;
+let track_w = $( max( $ratio_x - $track_x - 14, 40 ) );
+let tr_head_y = $head_y;
+let tr_label_y = $( $tr_head_y - 30 );
+let tr_top = $( $tr_label_y - 30 );
+let transcript_rows = count( $transcripts );
+let tr_gap = $( clamp( ( $tr_top - $page_bottom - 140 ) / max( $transcript_rows - 1, 1 ), 44, 70 ) );
+let tr_note_y = $( $tr_top - $transcript_rows * $tr_gap - 8 );
+
+// ═══ Column heads. The isoform ids over the share columns are the same words
+// the right column uses, in each isoform's own ink.
+text ($col_read, $head_y) $copy:head_read size=$small anchor=mid_west color=text_dim;
+text ($col_copies, $head_y) $copy:head_copies size=$small anchor=center color=text_dim;
+text ($col_fits, $head_y) $copy:head_fits size=$small anchor=center color=text_dim;
+
+let iso_head_x = $( $iso_x0 + ($i - 1) * $iso_gap ) for $transcripts;
+text ($iso_head_x, $head_y) $transcripts:id size=$small mono anchor=center color=$transcripts:ink;
+
+// ═══ One row per read. A copy count is printed as `x2`; the fits are the
+// isoform letters, which is what tells the reader why a share is split.
+let row_y = $( $row_top - ($i - 1) * $row_gap ) for $reads;
+text ($col_read, $row_y) $reads:label size=$small mono anchor=mid_west color=text_secondary;
+text ($col_copies, $row_y) $reads:copies decimals=0 prefix="x" size=$tiny mono anchor=center color=text_dim;
+text ($col_fits, $row_y) $reads:fits size=$tiny mono anchor=center color=text_dim;
+
+// ═══ The shares: one cell per read and isoform. A blank run is a share the
+// round has not handed out (or an isoform that cannot explain the read), and it
+// is zero wide, so the column stays straight.
+let share_x = $( $iso_x0 + $shares:col * $iso_gap ) for $shares;
+let share_y = $( $row_top - $shares:row * $row_gap ) for $shares;
+text ($share_x, $share_y) $shares:value decimals=2 size=$tiny mono anchor=center color=$shares:ink;
+
+// ═══ Totals: the reads sequenced, and the reads credited to each isoform.
+text ($col_read, $total_y) $copy:total size=$small anchor=mid_west color=text_secondary;
+text ($col_copies, $total_y) $total decimals=0 size=$tiny mono anchor=center color=text_dim;
+
+let total_x = $( $iso_x0 + ($i - 1) * $iso_gap ) for $transcripts;
+text ($total_x, $total_y) $transcripts:expected decimals=1 size=$tiny mono anchor=center color=$transcripts:ink;
+
+text ($col_read, $table_note_y) $copy:table_note size=$tiny anchor=mid_west color=text_dim;
+
+// ═══ The right column's heads.
+text ($right_x, $tr_head_y) $copy:iso_head size=$small anchor=mid_west color=text_secondary;
+text ($len_x, $tr_label_y) $copy:len_head size=$tiny anchor=mid_west color=text_dim;
+text ($ratio_x, $tr_label_y) $copy:abundance_head size=$tiny anchor=mid_east color=text_dim;
+text ($even_x, $tr_label_y) $copy:even_head size=$tiny anchor=mid_east color=text_dim;
+text ($delta_x, $tr_label_y) $copy:change_head size=$tiny anchor=mid_east color=text_dim;
+
+// ═══ One row per isoform: its name, its length in bases, and a bar drawn to its
+// abundance. The last column is this round minus the one before it: the
+// subtraction is this statement's, not a third number from the scene. It turns
+// warm once the run has stopped moving.
+let tr_y = $( $tr_top - ($i - 1) * $tr_gap ) for $transcripts;
+text ($right_x, $tr_y) $transcripts:id size=$text mono anchor=mid_west color=$transcripts:ink;
+text ($len_x, $tr_y) $transcripts:length decimals=0 size=$small mono anchor=mid_west color=text_dim;
+
+rect ($track_x, $( $tr_y - 6 )) ($( $track_x + $track_w ), $( $tr_y + 6 )) fill=track;
+rect ($track_x, $( $tr_y - 6 )) ($( $track_x + max( $track_w * $transcripts:theta, 1 ) ), $( $tr_y + 6 )) fill=$transcripts:ink;
+
+text ($ratio_x, $tr_y) $transcripts:theta decimals=2 size=$small mono anchor=mid_east color=$transcripts:ink;
+text ($even_x, $tr_y) $transcripts:naive decimals=2 size=$small mono anchor=mid_east color=text_dim;
+text ($delta_x, $tr_y) $( $transcripts:theta - $transcripts:prev ) decimals=2 size=$small mono anchor=mid_east color=pick( $settled > 0, accent, text_dim );
+
+text ($right_x, $tr_note_y) $copy:bar_note size=$tiny anchor=mid_west color=text_dim;

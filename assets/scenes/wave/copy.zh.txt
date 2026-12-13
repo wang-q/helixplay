@@ -1,0 +1,58 @@
+# 波前：同一张表，按编辑次数走。标题、右栏、统计面板、每拍台词与讲义都在这里。
+# 句子里的 {name} 由 wave.rs 每拍交上来的数填：`{name}` 两位小数，`{name:0}` 整数；
+# 键名与 copy.en.txt 一一对应。
+
+name: 波前
+subtitle: 按编辑次数走 · 不比填到第几行
+tagline: 同一张表，只碰付得起的那几格
+
+question.wave-five: 同一张表，换一种填法：要付几次编辑，格数能少多少？
+example.wave-five: 五处编辑
+
+# 两条轴的名字，图里读。
+axis.query: query
+axis.target: target
+
+# 右栏的三行读数与两行注：哪一拍印哪一句由下面的阶段表点名。
+col.head.ask: {question}
+col.head.walk: 波次 {wave:0}
+col.head.final: 看到底了
+col.row0: {diagonals:0} 条对角线 · k {lo:0} … {wave:0}
+col.row1: 最远 q{far_x:0} t{far_y:0}
+col.row2: 这一波 +{fresh:0} 格
+col.row0.done: {distance:0} 次编辑
+col.row1.done: {matched:0} 格匹配
+col.row2.done: {runs:0} 段路径
+
+note.watch: 亮格 = 这一波，暗格 = 走过，越早越暗
+note.sources: 三个来源：换一格、删一格、插一格
+note.legend: 绿 = 匹配段，橙 = 一次编辑
+note.whole: 整条路径只穿过这张表的一小条
+
+# 每拍说哪几句：一个阶段一行。`head`..`note1` 是图里的右栏，`nar=` 是旁白，
+# `stat=` 是统计面板。三行读数由两阶段共用同一批键。
+say.ask: head=col.head.ask | row0=col.row0 | row1=col.row1 | row2=col.row2 | note0=note.watch | note1=note.sources | nar=nar.ask | stat=stat.rows.open
+say.walk: head=col.head.walk | row0=col.row0 | row1=col.row1 | row2=col.row2 | note0=note.watch | note1=note.sources | nar=nar.walk | stat=stat.rows.open
+say.final: head=col.head.final | row0=col.row0.done | row1=col.row1.done | row2=col.row2.done | note0=note.legend | note1=note.whole | nar=nar.final | stat=stat.rows.done
+
+# 波次与收尾是两种相位：走的每一波都算 wave，末拍画路径算 trace。
+stage.phase: ask=wave | walk=wave | final=trace
+
+# 旁白：开场先问，每波报对角线与最远点，收尾报只碰了多少格、表有多大。
+nar.ask: {question} 这一波付了几次编辑？
+nar.walk: 第 {wave:0} 波 · {diagonals:0} 条对角线 · 最远 q{far_x:0} t{far_y:0}
+nar.final: 编辑距离 = {distance:0} · 只碰 {points:0} 格，表有 {cells:0} 格
+
+# 统计面板：四行。走到末拍之前，距离还是一条破折号。
+stat.strands: 两条序列 {cols:0} × {rows:0}
+stat.distance.none: 编辑距离 —
+stat.distance: 编辑距离 {distance:0}
+stat.waves: 波次 {wave:0} / {distance:0}
+stat.seen: 已看 {points:0} 格
+stat.rows.open: stat.strands | stat.distance.none | stat.waves | stat.seen
+stat.rows.done: stat.strands | stat.distance | stat.waves | stat.seen
+
+handout.1: 两个各含三十亿碱基的基因组，差别只占很小一部分；可比对表是长乘宽，10^18 格，逐格填内存先耗尽。真正走得通的路，只占表中很窄的一条。
+handout.2: 退一步按行填写：第 i 行只依赖第 i-1 行，内存能省到两行，可要填的格数仍是长乘宽。
+handout.3: 波前法换一条轴：不按填到第几行，而按已付几次编辑推进。差 d 个编辑，路径最多离开主对角线 d 格，第 d 波只碰 −d 到 +d 那几条对角线；每条只留走得最远的一点，匹配段直接滑过。
+handout.4: 两条序列相差 5 个编辑时，这里只访问 36 格，而表中已有 306 格；相差 100 个编辑时，访问格数与表的大小相比可以忽略。

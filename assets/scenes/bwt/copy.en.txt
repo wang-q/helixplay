@@ -1,0 +1,47 @@
+# BWT and its band: the square, the panel, the sentences and the handout.
+# `figure.hxs` reads this file; the scene only hands over numbers.
+
+name: BWT band
+subtitle: Burrows–Wheeler · one letter at a time
+tagline: An occurrence count is an interval width, read without touching the text
+
+example.bwt-gattaca: GATTACA twice
+example.bwt-three-atg: Three ATGs
+question.bwt-gattaca: GATTA occurs twice in these twelve letters; how is it counted without reading the text?
+question.bwt-three-atg: Three ATGs sit at 0, 4 and 8; why are they neighbours in the matrix?
+
+last_column: last column = index
+caption: left gutter: where the row starts - rows sharing a prefix stay together
+pattern: pattern
+read_backwards: read right to left, one letter per step
+
+panel.band: band \[{top:0}, {bottom:0}) · {width:0} rows
+panel.occ.lo: {lo_n:0} x {ch} above row {lo_at:0} in the last column
+panel.occ.hi: {hi_n:0} x {ch} above row {hi_at:0} in the last column
+panel.arrow: → \[{top:0}, {bottom:0}) · {width:0} rows
+panel.answer: {pattern} occurs {count:0} times
+panel.positions: at {places}
+
+hit.first: {pos:0}
+hit.next: , {pos:0}
+
+stat.rows: stat.n.line | stat.read.line | stat.band.line
+stat.rows.close: stat.n.line | stat.read.line | stat.band.line | stat.hits.line
+stat.n.line: rows {n:0}
+stat.read.line: read {read:0} / {total:0}
+stat.band.line: band {width:0} rows
+stat.hits.line: {count:0} hits
+
+say.ask: nar=nar.ask | stat=stat.rows
+say.read: nar=nar.read | stat=stat.rows
+say.close: nar=nar.close | stat=stat.rows.close
+
+stage.phase: ask=narrow | read=narrow | close=narrow
+
+nar.ask: {question}
+nar.read: letter {from_right:0} from the right is {ch}: {lo_n:0} above row {lo_at:0} and {hi_n:0} above row {hi_at:0} in the last column -> the band narrows to {width:0} rows
+nar.close: {pattern} occurs {count:0} times; at {places}. The text was never read - only the last column.
+
+handout.1: Locating a sequence in a genome can be done by comparing base by base, or by building an index first. A k-mer index has one entry per k-mer: the searchable length is fixed by k, and the index is a second copy of the data.
+handout.2: The BWT is another index: sort every rotation of the text and keep only the last column. Rows with a common prefix end up adjacent, so how often something occurs becomes how wide an interval is.
+handout.3: The pattern is read right to left and each letter narrows the interval: the count of smaller letters in the last column, plus that letter's occurrences inside the old interval, gives the new bounds. The text itself is never touched, and the same column can be inverted back to it.

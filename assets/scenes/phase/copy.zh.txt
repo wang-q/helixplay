@@ -1,0 +1,63 @@
+# 单倍型定相 —— 场景文案（中文）
+# `key: text` 一行一条；`{name}` / `{name:digits}` 是洞，由这一拍的数填。
+
+name: 单倍型定相
+subtitle: read 连起位点
+tagline: 定相块能连多长，取决于 read 跨多远
+
+handout.1: 一串杂合位点：每个位点有两份碱基，一份来自父方、一份来自母方，测序只告诉你有哪两种字母，不告诉你哪份是哪份。定相就是把同一条染色体上的字母串回一条，能定多少由 read 跨多远决定。
+handout.2: 每条 read 跨过一段位点，记下沿途的字母。若它在两个位点上都读到字母，就说明这两点属于同一份或分属两份；把判断沿段传下去，说得通的位点连成定相块。块内能定先后与归属，块与块之间不能。
+handout.3: 读的顺序：read 一条条来，先把位点连成块，再在块内给两份染色体定方向；矛盾的那条不并入。出现碎块时想想——是 read 太短，还是跨过缺口的那条 read 说反了？
+
+# 图里的静态字
+row.first: H0
+row.second: H1
+blocks: 定相块
+nothing_yet: 还没连
+block.line: 块 {block:0}  v{from:0}–v{to:0}  {count:0} 个位点
+
+# 每拍说哪几句：`nar=` 是旁白，`stat=` 是统计行的清单
+say.ask: nar=nar.ask | stat=stat.rows
+say.conflict: nar=nar.conflict | stat=stat.rows
+say.new: nar=nar.new | stat=stat.rows
+say.join: nar=nar.join | stat=stat.rows
+say.grow: nar=nar.grow | stat=stat.rows
+say.same: nar=nar.same | stat=stat.rows
+say.report.one.clean: nar=closing.one.clean | stat=stat.rows
+say.report.one.conflict: nar=closing.one.conflict | stat=stat.rows
+say.report.many.clean: nar=closing.many.clean | stat=stat.rows
+say.report.many.conflict: nar=closing.many.conflict | stat=stat.rows
+
+# 每个阶段落在哪一个相位：这一屏从头到尾都在连块
+stage.phase: ask=link | conflict=link | new=link | join=link | grow=link | same=link | report.one.clean=link | report.one.conflict=link | report.many.clean=link | report.many.conflict=link
+
+# 旁白
+nar.ask: {question}
+nar.conflict: {read_id} 跨 {span}，读到 {seen}：与前面说反了——这条不并，记一次冲突。
+nar.new: {read_id} 跨 {span}，读到 {seen}：连出一个新块。
+nar.join: {read_id} 跨 {span}，读到 {seen}：把两块接成一块。
+nar.grow: {read_id} 跨 {span}，读到 {seen}：接在已连的那一截后面，块又长了一点。
+nar.same: {read_id} 跨 {span}，读到 {seen}：与已连好的一致，没有新东西。
+
+# 块之间的跨段列表：第一条与后续各一条，分隔符写在下一句的行首
+span.first: v{from:0}–v{to:0}
+span.next: ，v{from:0}–v{to:0}
+
+# 收尾：块数落在 1 还是多块，另加一条冲突的话
+closing.one.clean: 连成 1 块：{spans}。每条 read 都接得上，整段可以一起定相。
+closing.one.conflict: 连成 1 块：{spans}。每条 read 都接得上，整段可以一起定相。 另有 {conflicts:0} 条 read 与别人说反，没并进去。
+closing.many.clean: 连成 {blocks:0} 块：{spans}。块之间没有 read 跨过，先后无从知道——短读只能拼出碎块。
+closing.many.conflict: 连成 {blocks:0} 块：{spans}。块之间没有 read 跨过，先后无从知道——短读只能拼出碎块。 另有 {conflicts:0} 条 read 与别人说反，没并进去。
+
+# 统计面板四行
+stat.rows: stat.sites.line | stat.reads.line | stat.blocks.line | stat.conflicts.line
+stat.sites.line: 位点 {sites:0}
+stat.reads.line: read {taken:0}/{reads:0}
+stat.blocks.line: 块 {blocks:0}
+stat.conflicts.line: 冲突 {conflicts:0}
+
+# 样例的名字与问句
+example.phase-two-blocks: 两块，一处断开
+example.phase-long-read: 长读连成一块
+question.phase-two-blocks: 每个位点两份碱基，哪份来自同一条染色体？
+question.phase-long-read: read 变长以后，能不能把整段连成一块？

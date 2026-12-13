@@ -1,0 +1,64 @@
+name: 隐马尔可夫
+subtitle: 隐马尔可夫 · 看不见的状态
+tagline: 看不见的状态，靠一串证据反推
+heading: 两行假设，一列证据
+legend: 下面那条是判定：回溯时一列一列点亮
+
+# ═══ 两个隐藏状态，按样例自己的叫法取字
+state.fair: 公平
+state.loaded: 灌铅
+state.back: 背景
+state.island: 岛
+
+# ═══ 每屏开场先问这一句；question 是 core 始终会印的那一句
+opening.hmm-casino: 只看到点数，哪几段换成了灌铅骰子？
+opening.hmm-cpg: 这一段里，岛的起点与终点在哪一格？
+question.hmm-casino: which rolls came from the loaded die?
+question.hmm-cpg: where does the island start and end?
+example.hmm-casino: 换了骰子（12 投）
+example.hmm-cpg: CpG 岛（23 bp）
+
+# ═══ 说话的两块糖：起点没有来源，其余来自上一个状态
+origin: 起点各半
+from.state: 来自 {state}
+
+# ═══ 逐拍台词
+nar.ask: {opening} {question}
+nar.fill: 第 {column:0} 位 {symbol}：{best_state} {best_score:1}（{best_from}）；{other_state} {other_score:1}（{other_from}） → {best_state}
+nar.back: 回溯：第 {column:0} 列判给 {state}，来自 {source}
+nar.summary: 整条路：{runs}；得分 {score:1}
+
+# ═══ 整条路的一串：第一段不带分隔，后面每段以逗号起头
+run.first: {name} {start:0}-{end:0}
+run.next: ，{name} {start:0}-{end:0}
+
+# ═══ 图下那一行的阶段说明
+strip.ask: 两行假设，一列证据：每列取较大者，并记录其来源
+strip.fill: 每列保存两个数：读到该位、分别以公平骰子或灌铅骰子结束的最优对数似然
+strip.back: 由末列回溯，箭头连成的路径即判定结果
+strip.last: 箭头连成的路径即判定结果
+
+# ═══ 统计面板：每拍四行，得分只在末拍换成数
+stat.symbols.line: 观测 {columns:0}
+stat.read.line: 已读 {filled:0}/{columns:0}
+stat.column.line: 列 {filled:0}  {d0:1} / {d1:1}
+stat.column.none: 列 0
+stat.score.line: 得分 {score:1}
+stat.score.blank: 得分 —
+
+stat.rows.empty: stat.symbols.line | stat.read.line | stat.column.none | stat.score.blank
+stat.rows.early: stat.symbols.line | stat.read.line | stat.column.line | stat.score.blank
+stat.rows: stat.symbols.line | stat.read.line | stat.column.line | stat.score.line
+
+# ═══ 每拍说哪几句
+say.ask: nar=nar.ask | strip=strip.ask | stat=stat.rows.empty
+say.fill: nar=nar.fill | strip=strip.fill | stat=stat.rows.early
+say.back: nar=nar.back | strip=strip.back | stat=stat.rows.early
+say.back.last: nar=nar.summary | strip=strip.last | stat=stat.rows
+
+# ═══ 阶段落在哪一相
+stage.phase: ask=fill | fill=fill | back=trace | back.last=trace
+
+handout.1: 基因组没有标注，只有字母。判断某一段是否为 CpG 岛或基因，像只看点数、猜荷官何时换了灌铅骰子：先假定一组看不见的状态，再问这串字母最可能由哪条状态路径产生。
+handout.2: 最直接的做法是计数：G 多则判为 GC 丰富区，CG 多则判为岛。但单个 G 说明不了什么，而状态转换要付代价；阈值法中没有这项代价，边界只能凭经验调整。
+handout.3: 每列保存两个数：读到该位、分别以公平骰子或灌铅骰子结束的最优对数似然。取较大者并记录其来源；由末列回溯，箭头连成的路径即判定结果。数值越接近 0 越好。

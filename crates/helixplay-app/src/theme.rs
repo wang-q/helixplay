@@ -44,6 +44,10 @@ pub const UNFILLED: Color = Color::srgb(0.045, 0.055, 0.072);
 /// Cell with a positive score.
 pub const POSITIVE: Color = Color::srgb(0.10, 0.50, 0.58);
 /// Cell with a negative score.
+///
+/// No screen paints with it here any more — the figures mix it by name — but a
+/// name needs a number to stand for, and the drift test is what says which.
+#[allow(dead_code)]
 pub const NEGATIVE: Color = Color::srgb(0.52, 0.20, 0.25);
 /// Heat map at zero distance.
 pub const COLD: Color = Color::srgb(0.09, 0.13, 0.20);
@@ -68,8 +72,14 @@ pub const CLUSTER_COLORS: [Color; 4] = [
     Color::srgb(0.98, 0.86, 0.38),
 ];
 /// Hydrophobic side chain.
+///
+/// Read by the drift test only: the figures name it, and the name needs a number.
+#[allow(dead_code)]
 pub const GROUP_NONPOLAR: Color = Color::srgb(0.90, 0.74, 0.36);
 /// Uncharged polar side chain.
+///
+/// Read by the drift test only: the figures name it, and the name needs a number.
+#[allow(dead_code)]
 pub const GROUP_POLAR: Color = Color::srgb(0.38, 0.76, 0.80);
 /// Negatively charged side chain.
 ///
@@ -78,6 +88,9 @@ pub const GROUP_POLAR: Color = Color::srgb(0.38, 0.76, 0.80);
 #[allow(dead_code)]
 pub const GROUP_ACIDIC: Color = Color::srgb(0.92, 0.48, 0.42);
 /// Positively charged side chain.
+///
+/// Read by the drift test only: the figures name it, and the name needs a number.
+#[allow(dead_code)]
 pub const GROUP_BASIC: Color = Color::srgb(0.56, 0.56, 0.96);
 /// The near-white a hue is mixed towards when it steps up: not pure white, so a
 /// lifted colour stays a shade behind `#ffffff`. Only the figures mix with it
@@ -137,17 +150,6 @@ pub fn mix(from: Color, to: Color, t: f32) -> Color {
     )
 }
 
-/// Cell fill for a score, normalized against `span`.
-pub fn score_color(value: i32, span: i32) -> Color {
-    let span = span.max(1) as f32;
-    let t = value as f32 / span;
-    if t >= 0.0 {
-        mix(NEUTRAL, POSITIVE, t)
-    } else {
-        mix(NEUTRAL, NEGATIVE, -t)
-    }
-}
-
 /// Heat map fill for a normalized distance in `0..=1`.
 pub fn heat_color(t: f32) -> Color {
     mix(COLD, HOT, t)
@@ -163,19 +165,6 @@ mod tests {
         assert_eq!(mix(MATCH, MISS, 1.0).to_srgba(), MISS.to_srgba());
         // Out-of-range weights clamp instead of extrapolating.
         assert_eq!(mix(MATCH, MISS, 2.0).to_srgba(), MISS.to_srgba());
-    }
-
-    #[test]
-    fn zero_score_is_neutral_and_extremes_saturate() {
-        assert_eq!(score_color(0, 7).to_srgba(), NEUTRAL.to_srgba());
-        assert_eq!(score_color(7, 7).to_srgba(), POSITIVE.to_srgba());
-        assert_eq!(score_color(-9, 7).to_srgba(), NEGATIVE.to_srgba());
-    }
-
-    #[test]
-    fn zero_span_does_not_divide_by_zero() {
-        let color = score_color(1, 0);
-        assert!(color.to_srgba().red.is_finite());
     }
 
     /// The constant a figure's colour name stands for, in this file's terms.

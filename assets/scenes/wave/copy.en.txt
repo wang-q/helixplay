@@ -1,0 +1,61 @@
+# Wavefront: the same table, walked by edit count. Title, column, panel, each
+# tick's line and the handout live here. `{name}` is filled by the numbers
+# wave.rs hands over: `{name}` two places, `{name:0}` a whole number; keys match
+# copy.zh.txt one for one.
+
+name: Wavefront
+subtitle: By edit count, not rows
+tagline: The same table, only the cells you can afford
+
+question.wave-five: Same table, another fill order: fewer cells, how many edits?
+example.wave-five: five edits
+
+# The two axis names, read by the figure.
+axis.query: query
+axis.target: target
+
+# The column's three readings and two notes: which tick prints which is the
+# stage table below.
+col.head.ask: {question}
+col.head.walk: wave {wave:0}
+col.head.final: the walk is over
+col.row0: {diagonals:0} diagonals · k {lo:0} … {wave:0}
+col.row1: furthest q{far_x:0} t{far_y:0}
+col.row2: +{fresh:0} cells this wave
+col.row0.done: {distance:0} edits
+col.row1.done: {matched:0} matched bases
+col.row2.done: {runs:0} runs
+
+note.watch: bright = this wave, dim = earlier, dimmer = older
+note.sources: three sources: swap, delete, insert
+note.legend: green = matches, amber = one edit
+note.whole: the whole path crosses one thin band
+
+# Which sentence each stage says: one line per stage. `head`..`note1` are the
+# figure's column, `nar=` is the narration, `stat=` is the panel.
+say.ask: head=col.head.ask | row0=col.row0 | row1=col.row1 | row2=col.row2 | note0=note.watch | note1=note.sources | nar=nar.ask | stat=stat.rows.open
+say.walk: head=col.head.walk | row0=col.row0 | row1=col.row1 | row2=col.row2 | note0=note.watch | note1=note.sources | nar=nar.walk | stat=stat.rows.open
+say.final: head=col.head.final | row0=col.row0.done | row1=col.row1.done | row2=col.row2.done | note0=note.legend | note1=note.whole | nar=nar.final | stat=stat.rows.done
+
+# Each wave is a wave phase; the last tick draws the path and counts as trace.
+stage.phase: ask=wave | walk=wave | final=trace
+
+# Narration: the opening asks, each wave reports its diagonals and furthest
+# point, the close reports how few cells were touched out of the table.
+nar.ask: {question} how many edits so far?
+nar.walk: wave {wave:0} · {diagonals:0} diagonals · furthest q{far_x:0} t{far_y:0}
+nar.final: distance = {distance:0} · {points:0} cells touched, {cells:0} cells in the table
+
+# The panel's four rows; the distance is a dash until the walk is over.
+stat.strands: strands {cols:0} × {rows:0}
+stat.distance.none: distance —
+stat.distance: distance {distance:0}
+stat.waves: wave {wave:0} / {distance:0}
+stat.seen: seen {points:0} cells
+stat.rows.open: stat.strands | stat.distance.none | stat.waves | stat.seen
+stat.rows.done: stat.strands | stat.distance | stat.waves | stat.seen
+
+handout.1: Two genomes of three billion bases each differ in only a small part, yet the table is length times width, 10^18 cells; filling it cell by cell runs out of memory first. The path that works is only a narrow strip of that table.
+handout.2: Backing off to row by row saves memory — row i needs only row i-1 — but the number of cells filled is still length times width.
+handout.3: The wavefront changes axis: it advances by edits already paid, not by row filled. With d edits apart, an optimal path strays at most d cells from the diagonal, so wave d touches only the diagonals between −d and +d, one furthest point each; matches cost nothing and are slid along.
+handout.4: With five edits between the sequences this screen touches 36 cells out of 306; with a hundred edits, the number touched is negligible against the size of the table.

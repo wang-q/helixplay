@@ -1,0 +1,106 @@
+// Hidden Markov model: two rows of state scores, one column at a time, the
+// observation letters above them, the four routes into every column, and the
+// verdict strip under them. No coordinate comes from the scene: the cell, the
+// gaps, the strip's height and the block's place in the main slot are all this
+// page's arithmetic, and every word is the copy file's.
+//
+// One band, one picture. A cell is in the table only once its column has been
+// priced, so the score runs grow with the fill; the row labels, the letters and
+// the verdict squares are one per column from the first tick.
+
+// ── sizes ────────────────────────────────────────────────────────────────
+// One letter, one row label, one line of prose. The cell's number is sized
+// from the cell itself, the way the old screen did.
+let letter_size = 16;
+let label_size = 14;
+let head_size = 22;
+let foot_size = 16;
+let legend_size = 13;
+
+// Room the block leaves for the state names, and the gaps that stack the two
+// rows, the verdict strip and its legend.
+let label_w = 104;
+let row_gap = 8;
+let strip_gap = 34;
+let strip_h = 24;
+let cell_max = 96;
+let cell_min = 22;
+let cell_inset = 7;
+
+// ── the page's slots become the grid ─────────────────────────────────────
+let avail = $( max( $page_right - $page_left - $label_w, 120 ) );
+let cell = $( clamp( min( $avail / $columns, $cell_max ), $cell_min, $cell_max ) );
+let cell_text = $( clamp( $cell * 0.22, 11, 18 ) );
+let grid_w = $( $columns * $cell );
+let grid_offset = $( max( ( $avail - $grid_w ) * 0.5, 0 ) );
+let grid_left = $( $page_left + $label_w + $grid_offset );
+let state_x = $( $grid_left - 14 );
+// The block — letters, both rows, the strip — is centred in the main slot, so
+// switching from twelve columns to twenty-three does not move the picture up or
+// down, it only changes the cell.
+let block_pad = 38;
+let block_h = $( 2 * $cell + $row_gap + $strip_gap + $strip_h + $block_pad );
+let block_top = $( $page_top - max( ( $page_top - $page_bottom - $block_h ) * 0.5, 0 ) );
+let grid_top = $( $block_top - $block_pad );
+let row0 = $( $grid_top - $cell / 2 );
+let strip_y = $( $grid_top - 2 * $cell - $row_gap - $strip_gap - $strip_h / 2 );
+let letter_y = $( $grid_top + 28 );
+let spot_half = $( $cell * 0.31 );
+
+// ── what the page says ───────────────────────────────────────────────────
+text ($( $page_left - 4 ), $head) $copy:heading size=$head_size anchor=mid_west color=text_secondary;
+// The standing legend sits right under the picture, as the old screen put it;
+// the stage's short line is the next footer line, and the closing sentence the
+// last one, only on the tick that has one.
+text ($page_left, $foot_strip) $copy:legend size=$legend_size anchor=mid_west color=text_dim;
+text ($page_left, $foot_note) $says[$stage]:strip size=$foot_size anchor=mid_west color=text_secondary;
+text ($page_left, $foot_closing) $closing size=$foot_size anchor=mid_west color=text_secondary;
+
+// ── one rectangle and one number per priced cell ──────────────────────────
+let cell_x = $( $grid_left + ( $cells:column + 0.5 ) * $cell ) for $cells;
+let cell_l = $( $grid_left + $cells:column * $cell + $cell_inset ) for $cells;
+let cell_r = $( $grid_left + ( $cells:column + 1 ) * $cell - $cell_inset ) for $cells;
+let cell_b = $( $row0 - $cells:state * ( $cell + $row_gap ) - $cell / 2 + $cell_inset ) for $cells;
+let cell_t = $( $row0 - $cells:state * ( $cell + $row_gap ) + $cell / 2 - $cell_inset ) for $cells;
+let cell_base = $( $row0 - $cells:state * ( $cell + $row_gap ) - $mono_half * $cell_text ) for $cells;
+
+// How bright a priced cell is belongs here: the column being priced is the
+// brighter of the two shades, and the shade is a mix toward the near-white.
+rect ($cell_l, $cell_b) ($cell_r, $cell_t)
+     fill=pick( $cells:now > 0, mix( bg, lift, 0.10 ), mix( bg, lift, 0.035 ) );
+
+// ── the four routes into every column ────────────────────────────────────
+// A route is drawn only while it is the winner or part of the walked path;
+// everything else is transparent, and `marks_on_the_page` counts no ink for it.
+// The ends stop short of both numbers, the way the old bars did.
+let link_x1 = $( $grid_left + ( $arrows:column - 0.5 ) * $cell + $cell * ( 0.36 - 0.24 * max( $arrows:to - $arrows:from, $arrows:from - $arrows:to ) ) ) for $arrows;
+let link_x2 = $( $grid_left + ( $arrows:column + 0.5 ) * $cell - $cell * ( 0.36 - 0.24 * max( $arrows:to - $arrows:from, $arrows:from - $arrows:to ) ) ) for $arrows;
+let link_y1 = $( $row0 - $arrows:from * ( $cell + $row_gap ) + ( $arrows:to - $arrows:from ) * ( $cell + $row_gap ) * 0.30 ) for $arrows;
+let link_y2 = $( $row0 - $arrows:to * ( $cell + $row_gap ) - ( $arrows:to - $arrows:from ) * ( $cell + $row_gap ) * 0.30 ) for $arrows;
+line ($link_x1, $link_y1) ($link_x2, $link_y2)
+     stroke=pick( $arrows:walked > 0, match, text )
+     width=2
+     opacity=$( $arrows:walked * 0.85 + ( 1 - $arrows:walked ) * $arrows:chosen * 0.80 );
+
+// The number, in the state's ink once the walk has read the column.
+text ($cell_x, $cell_base) $cells:value decimals=1 anchor=base mono size=$cell_text
+     color=pick( $cells:onpath > 0,
+                 pick( $cells:state > 0, warm, accent ),
+                 pick( $cells:now > 0, text, text_dim ) );
+
+// ── the observation letters, one per column ───────────────────────────────
+let letter_x = $( $grid_left + ( $letters:column + 0.5 ) * $cell ) for $letters;
+text ($letter_x, $letter_y) $letters:letter anchor=center mono size=$letter_size
+     color=pick( $letters:now > 0, text, pick( $letters:done > 0, $letters:ink, text_dim ) );
+
+// ── the row labels ────────────────────────────────────────────────────────
+let state_y = $( $row0 - $states:row * ( $cell + $row_gap ) ) for $states;
+text ($state_x, $state_y) $states:name anchor=mid_east size=$label_size color=$states:ink;
+
+// ── the verdict strip ─────────────────────────────────────────────────────
+// A faint square every column keeps the row readable; the decision's square
+// is the same shape filled with the path's ink, absent until the walk reaches
+// that column.
+let spot_x = $( $grid_left + ( $spots:column + 0.5 ) * $cell ) for $spots;
+rect ($( $spot_x - $spot_half ), $( $strip_y - $strip_h / 2 )) ($( $spot_x + $spot_half ), $( $strip_y + $strip_h / 2 )) fill=lift@0.06;
+rect ($( $spot_x - $spot_half ), $( $strip_y - $strip_h / 2 )) ($( $spot_x + $spot_half ), $( $strip_y + $strip_h / 2 )) fill=pick( $spots:state > 0, warm, accent ) opacity=$( $spots:decided * 0.9 );

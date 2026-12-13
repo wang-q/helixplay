@@ -1,940 +1,510 @@
-//! The substitution matrix: a 21×21 grid of scores, and one alignment read
-//! off it column by column.
+//! Substitution matrices: the PAM250 table drawn as a 22×22 grid of scores,
+//! with one peptide pair's columns read off it.
 //!
-//! The screen exists to answer a question the `+1/-1` table cannot: why is
-//! `R→K` cheap and `R→W` catastrophic? The grid is the answer, as data. On the
-//! right, a finished alignment goes back through the grid, and the running
-//! total is the sum of the cells it touches.
+//! The grid's cell size, the strip below the readout, the three foot heights and
+//! every number's place are `assets/scenes/matrix/figure.hxs`; the words are
+//! `copy.zh.txt` and `copy.en.txt` beside it. This file keeps only the
+//! arithmetic: one record per grid cell, one per aligned column, the totals, and
+//! the tally of verdicts.
 //!
-//! Every column is an independent lookup, so the sum is on screen at once: the
-//! cells the alignment used are framed together, each column's score sits under
-//! it, and the two totals are compared. A clock here would only count five
-//! numbers that add up the same way in any order.
+//! The screen has no clock — every column is an independent lookup — so its run
+//! is one picture. The only state that moves is which price list the grid is
+//! read under: `PAM250`, or the flat `+1/-1` rule that throws the chemistry away.
 
-use bevy::prelude::*;
-use helixlang::Anchor;
+use helixlang::{Var, Vars, record};
 use helixplay_core::codon::AminoAcid;
 use helixplay_core::matrix::{
     self, GAP_INDEX, MatrixTrace, PAM250, RESIDUES, Substitution, Verdict,
 };
 
-use crate::cli::Options;
-use crate::layout::{Frame, Slot, Template};
+use crate::copy;
+use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Phrase};
-use crate::scene::{
-    BuildCtx, Category, Demo, Driver, Knob, Meta, Phase, Scene, ViewMarker,
-};
-use crate::textgfx::{self, Face, Run};
-use crate::theme;
+use crate::scene::{Category, Knob, Meta, Scene, ViewMarker};
+use crate::scene_figure;
+use crate::scene_story::{Model, Pool, Story, plan_is_the_page, runs};
 
-/// The grid is 23 cells tall and takes the screen's whole height; the readout
-/// beside it is what five of those cells are worth. One picture with its
-/// figures, not a table and a panel, so a stage.
+/// This screen's words and drawing.
+const DIR: &str = "matrix";
+
+/// The whole page: the grid is 22 cells tall (a header row, the twenty residues
+/// and the gap), and a footer band would squeeze it. The closing line is drawn
+/// by the figure instead of on the band (`Template::Figure` emits no `$foot_*`,
+/// `LESSONS.md` §213).
 const PAGE: Template = Template::Figure;
 
 /// What the gallery and the subtitle call this scene.
-pub static META: Meta = Meta {
-    scene: Scene::Matrix,
-    name: Phrase::new("打分矩阵", "Substitution matrix"),
-    subtitle: Phrase::new(
-        "打分矩阵 · 一格一个数",
-        "Substitution matrix · a score per cell",
-    ),
-    tagline: Phrase::new(
-        "替换的代价由统计得到：R/K 得正分，C/W 得负分",
-        "Substitution costs are counted: R/K scores positive, C/W negative",
-    ),
-    template: PAGE,
-    category: Category::Pairwise,
-    aliases: &["matrix", "pam", "pam250", "substitution"],
-    handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
-};
+pub static META: Meta = Meta::of(DIR, Scene::Matrix, Category::Pairwise, PAGE);
 
-/// Ledger labels.
-const LOOKUP: Phrase = Phrase::new("查表", "look up");
-const SAME_RESIDUE: Phrase = Phrase::new("相同", "same");
-const KEPT: Phrase = Phrase::new("同类替换", "same family");
-const BROKEN: Phrase = Phrase::new("跨类替换", "across families");
-const A_GAP: Phrase = Phrase::new("空位", "a gap");
-const TOTAL: Phrase = Phrase::new("累计", "total");
-const FLAT: Phrase = Phrase::new("统一打分", "flat scoring");
-const FLAT_GIVES: Phrase = Phrase::new("统一打分只给", "flat scoring gives");
+/// The one dial: which price list the grid is read under.
+const KNOB: Phrase = Phrase::asset(DIR, "knob.table");
 
-/// Statistics panel labels.
-const TABLE: Phrase = Phrase::new("价目表", "table");
-const COLUMNS: Phrase = Phrase::new("列数", "columns");
+/// The substitution table screen.
+pub struct Matrix;
 
-/// Sits above the strip: what the columns below it are doing.
-const PROMPT: Phrase = Phrase::new(
-    "每一列，去左边查一个格子",
-    "every column reads one cell on the left",
-);
-
-/// Closing line under the ledger.
-const CAPTION: Phrase = Phrase::new(
-    "这条比对是表挑出来的；怎么填表是比对那一节的事",
-    "the table chose this alignment; filling the grid is the align screen's job",
-);
-
-const HANDOUT_1: Phrase = Phrase::new(
-    "同一条比对，也可以一律记相同 +1、不同 -1。但 R 换成 K 时两者都是碱性氨基酸，蛋白功能往往不受影响；换成 W 则多半失活。打分表把这一事实写成数字：R/K 为 +3，C/W 为 -8。",
-    "Score the same alignment with +1 for identical and -1 for different, reading the letters alone. R to K swaps one basic residue for another and the protein usually still works; R to W usually does not. A scoring matrix writes that down: R/K is +3, C/W is -8.",
-);
-const HANDOUT_2: Phrase = Phrase::new(
-    "只看相同与不同会出错：它把这里的比对记为 -3 分，而打分表给出 14 分。差别全在不同但同类的格子上，统一打分把这类替换一并罚了。",
-    "Looking only at identical versus different goes wrong: it scores this alignment at -3, where the matrix gives 14. The difference lies in the cells for different-but-similar pairs, which a flat score punishes alike.",
-);
-const HANDOUT_3: Phrase = Phrase::new(
-    "同一张网格：最后一行与最后一列是空位，对角线恒为该行最大值。比对一节每格都查一次表，总分即这些格子之和。表中的数由统计得到，方法见下一节。",
-    "The same grid: the last row and column are gaps, and the diagonal is always the largest entry in its row. Every cell of an alignment looks the table up once, and the score is their sum. The numbers are counted, not chosen; how, on the next screen.",
-);
-
-/// Which peptide pair is open, read off which price list.
-pub struct State {
-    index: usize,
-    table: &'static Substitution,
+/// The open specimen read off one price list.
+pub struct Run {
+    /// The cells the alignment touched, and the two totals.
     trace: MatrixTrace,
-    layout: MatrixLayout,
-    revision: u64,
+    /// The price list the grid and the run were read from.
+    table: &'static Substitution,
 }
 
-impl State {
-    /// Builds the first pair for the command line.
-    pub fn new(_options: &Options) -> Self {
-        // One binding for the price list: the trace and the grid must never
-        // disagree about which table is open.
-        let table = &PAM250;
-        let trace = matrix::EXAMPLES[0].trace(table);
-        let window = Vec2::new(1600.0, 900.0);
-        let layout =
-            MatrixLayout::compute(&Frame::of(window, PAGE), trace.lookups.len());
-        Self {
-            index: 0,
-            table,
-            trace,
-            layout,
-            revision: 0,
+/// The open specimen and its run.
+pub type State = Story<Matrix>;
+
+impl Model for Matrix {
+    type Trace = Run;
+    type Example = matrix::MatrixExample;
+    plan_is_the_page!(Frame);
+
+    const SCENE: Scene = Scene::Matrix;
+    const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Matrix));
+    /// One tick, and the same grid on it for both languages: the run of text
+    /// runs is a fixed list (cells, headers, columns, readout).
+    const POOL: Pool = Pool::Same;
+
+    runs!(
+        |example| Run {
+            trace: example.trace(&PAM250),
+            table: &PAM250,
+        },
+        |_trace| 1
+    );
+
+    /// A switch of specimen keeps the price list: the dial is the reader's, not
+    /// the pair's.
+    fn retrace(example: &'static Self::Example, previous: &Self::Trace) -> Self::Trace {
+        Run {
+            trace: example.trace(previous.table),
+            table: previous.table,
         }
     }
 
-    /// Current pair.
-    fn example(&self) -> &'static matrix::MatrixExample {
-        &matrix::EXAMPLES[self.index]
+    /// The data picks the stage: under the flat rule the two scoring schemes
+    /// give the same total, so there is no comparison to print.
+    fn stage(trace: &Run, _tick: usize) -> Option<&'static str> {
+        Some(if trace.trace.naive == trace.trace.total {
+            "read.flat"
+        } else {
+            "read"
+        })
     }
 
-    /// Re-reads the table after the pair or the price list changed.
-    fn reread(&mut self) {
-        self.trace = self.example().trace(self.table);
-        self.revision += 1;
-    }
+    fn facts(story: &Story<Self>, _tick: usize, lang: Lang, vars: &mut Vars) {
+        let trace = &story.trace.trace;
+        let table = story.trace.table;
 
-    /// Name of the open price list.
-    fn table_name(&self, lang: Lang) -> &'static str {
-        let (zh, en) = self.table.name;
-        match lang {
-            Lang::Zh => zh,
-            Lang::En => en,
+        // The grid is the whole block: a header row and column, twenty
+        // residues, and the gap. The file lays it out from this count alone.
+        let block = GAP_INDEX + 2;
+        let (high, low) = table.extremes();
+        scene_figure::num(vars, "block", block as f64);
+        scene_figure::num(vars, "columns", trace.columns() as f64);
+        scene_figure::num(vars, "total", f64::from(trace.total));
+        scene_figure::num(vars, "naive", f64::from(trace.naive));
+        scene_figure::num(vars, "span_pos", f64::from(high));
+        scene_figure::num(vars, "span_neg", f64::from(-low));
+        scene_figure::text(vars, "table_name", table_name(table, lang));
+
+        let mut cells = Vec::with_capacity((block - 1) * (block - 1));
+        for row in 1..block {
+            for col in 1..block {
+                cells.push(record([
+                    ("row", Var::Num(row as f64)),
+                    ("col", Var::Num(col as f64)),
+                    ("value", Var::Num(f64::from(table.at(row - 1, col - 1)))),
+                    (
+                        "gap",
+                        scene_figure::flag(row == block - 1 || col == block - 1),
+                    ),
+                ]));
+            }
         }
-    }
-}
+        vars.insert("cells".to_owned(), Var::Records(cells));
 
-/// The residue on one side of a column, `-` for a gap.
-fn letter(residue: Option<AminoAcid>) -> char {
-    residue.map_or('-', |acid| acid.code())
-}
-
-/// How many columns fell into each kind of verdict, most telling first.
-///
-/// One column at a time this would be a caption that changes; counted, it is a
-/// statement about the whole alignment, which is what a still frame can carry.
-fn tally(trace: &MatrixTrace, lang: Lang) -> String {
-    let mut same = 0;
-    let mut kept = 0;
-    let mut broken = 0;
-    let mut gap = 0;
-    for lookup in &trace.lookups {
-        match lookup.verdict {
-            Verdict::Same => same += 1,
-            Verdict::Conservative => kept += 1,
-            Verdict::Radical => broken += 1,
-            Verdict::Gap => gap += 1,
+        let mut heads = Vec::with_capacity(2 * (GAP_INDEX + 1));
+        for index in 0..=GAP_INDEX {
+            let letter = RESIDUES
+                .get(index)
+                .map_or_else(|| "-".to_owned(), |acid| acid.code().to_string());
+            let lit_row = trace.lookups.iter().any(|lookup| lookup.row == index);
+            let lit_col = trace.lookups.iter().any(|lookup| lookup.col == index);
+            // Top row: the second residue of every pair; left column: the
+            // first. A header is lit when this run read its row or column.
+            heads.push(record([
+                ("row", Var::Num(0.0)),
+                ("col", Var::Num((index + 1) as f64)),
+                ("letter", Var::Text(letter.clone())),
+                ("lit", scene_figure::flag(lit_col)),
+            ]));
+            heads.push(record([
+                ("row", Var::Num((index + 1) as f64)),
+                ("col", Var::Num(0.0)),
+                ("letter", Var::Text(letter)),
+                ("lit", scene_figure::flag(lit_row)),
+            ]));
         }
-    }
-    [
-        (same, SAME_RESIDUE),
-        (kept, KEPT),
-        (broken, BROKEN),
-        (gap, A_GAP),
-    ]
-    .iter()
-    .filter(|(count, _)| *count > 0)
-    .map(|(count, phrase)| format!("{} {count}", phrase.get(lang)))
-    .collect::<Vec<_>>()
-    .join(" · ")
-}
+        vars.insert("heads".to_owned(), Var::Records(heads));
 
-impl Driver for State {
-    fn scene(&self) -> Scene {
-        Scene::Matrix
-    }
+        let mut lookups = Vec::with_capacity(trace.lookups.len());
+        let mut frames = Vec::with_capacity(trace.lookups.len());
+        for (index, lookup) in trace.lookups.iter().enumerate() {
+            let (a, a_gap) = residue(lookup.a);
+            let (b, b_gap) = residue(lookup.b);
+            lookups.push(record([
+                ("index", Var::Num(index as f64)),
+                ("a", Var::Text(a)),
+                ("b", Var::Text(b)),
+                ("score", Var::Num(f64::from(lookup.score))),
+                ("a_gap", scene_figure::flag(a_gap)),
+                ("b_gap", scene_figure::flag(b_gap)),
+                ("neg", scene_figure::flag(lookup.score < 0)),
+            ]));
+            // The grid cell this column read, shifted past the header row and
+            // column.
+            frames.push(record([
+                ("row", Var::Num((lookup.row + 1) as f64)),
+                ("col", Var::Num((lookup.col + 1) as f64)),
+            ]));
+        }
+        vars.insert("lookups".to_owned(), Var::Records(lookups));
+        vars.insert("frames".to_owned(), Var::Records(frames));
 
-    fn timeline_len(&self) -> usize {
-        1
-    }
-
-    fn phase(&self, _tick: usize) -> Phase {
-        Phase::Scan
-    }
-
-    fn stats(&self, _tick: usize, lang: Lang) -> Vec<String> {
-        vec![
-            format!("{} {}", TABLE.get(lang), self.table_name(lang)),
-            format!("{} {}", COLUMNS.get(lang), self.trace.columns()),
-            format!("{} {}", TOTAL.get(lang), self.trace.total),
-            format!("{} {:+}", FLAT.get(lang), self.trace.naive),
+        // The four verdicts, counted. Only the kinds that occurred are named;
+        // the sentence that glues them is the copy file's two templates.
+        let mut same = 0usize;
+        let mut kept = 0usize;
+        let mut broken = 0usize;
+        let mut gap = 0usize;
+        for lookup in &trace.lookups {
+            match lookup.verdict {
+                Verdict::Same => same += 1,
+                Verdict::Conservative => kept += 1,
+                Verdict::Radical => broken += 1,
+                Verdict::Gap => gap += 1,
+            }
+        }
+        let tally: Vec<(usize, &'static str)> = [
+            (same, "verdict.same"),
+            (kept, "verdict.kept"),
+            (broken, "verdict.broken"),
+            (gap, "verdict.gap"),
         ]
-    }
+        .into_iter()
+        .filter(|(count, _)| *count > 0)
+        .collect();
+        let tally = copy::chain(
+            DIR,
+            "verdict",
+            lang,
+            tally.len(),
+            |index, bag| {
+                bag.insert(
+                    "label".to_owned(),
+                    Var::Text(copy::sentence(DIR, tally[index].1, lang).to_owned()),
+                );
+                bag.insert("count".to_owned(), Var::Num(tally[index].0 as f64));
+            },
+            vars,
+        );
+        scene_figure::text(vars, "verdict", &tally);
 
-    /// The whole sum in one line: every column's score, the total, and what
-    /// flat scoring would have made of the same alignment.
-    fn narration(&self, _tick: usize, lang: Lang) -> String {
-        let trace = &self.trace;
-        let list = trace
+        // The values the narration lists, one per column.
+        let scores = trace
             .lookups
             .iter()
-            .map(|lookup| signed(lookup.score))
-            .collect::<Vec<_>>()
-            .join(" ");
-        let head = format!("{} {list} = {}", LOOKUP.get(lang), trace.total);
-        if trace.naive == trace.total {
-            head
-        } else {
-            format!("{head}；{} {}", FLAT_GIVES.get(lang), signed(trace.naive))
-        }
+            .map(|lookup| Var::Num(f64::from(lookup.score)));
+        let list = copy::chain_of(DIR, "lookup", "score", lang, scores, vars);
+        scene_figure::text(vars, "list", &list);
     }
 
-    fn example_name(&self, lang: Lang) -> String {
-        match lang {
-            Lang::Zh => self.example().zh.to_owned(),
-            Lang::En => self.example().en.to_owned(),
-        }
+    fn knobs(story: &Story<Self>, lang: Lang) -> Vec<Knob> {
+        vec![Knob::new(
+            KNOB,
+            table_name(story.trace.table, lang).to_owned(),
+        )]
     }
 
-    fn revision(&self) -> u64 {
-        self.revision
-    }
-
-    fn example_count(&self) -> usize {
-        matrix::EXAMPLES.len()
-    }
-
-    fn example_index(&self) -> usize {
-        self.index
-    }
-
-    fn next_example(&mut self) {
-        self.index = (self.index + 1) % matrix::EXAMPLES.len();
-        self.reread();
-    }
-
-    fn knobs(&self, lang: Lang) -> Vec<Knob> {
-        let value = if std::ptr::eq(self.table, &PAM250) {
-            "PAM250".to_owned()
-        } else {
-            FLAT.get(lang).to_owned()
-        };
-        vec![Knob::new(TABLE, value)]
-    }
-
-    /// The flat rule is not the absence of a table: it is the table that throws
-    /// every chemical difference away.
-    fn turn(&mut self, index: usize) {
+    fn turn(story: &mut Story<Self>, index: usize) {
         if index != 0 {
             return;
         }
-        self.table = if std::ptr::eq(self.table, &PAM250) {
+        let table = if std::ptr::eq(story.trace.table, &PAM250) {
             &matrix::FLAT
         } else {
             &PAM250
         };
-        self.reread();
-    }
-
-    fn select_example(&mut self, id: &str) -> bool {
-        let Some(index) = matrix::EXAMPLES.iter().position(|entry| entry.id == id)
-        else {
-            return false;
+        let example = story.example();
+        story.trace = Run {
+            trace: example.trace(table),
+            table,
         };
-        self.index = index;
-        self.reread();
-        true
-    }
-
-    fn build(&mut self, ctx: &mut BuildCtx) {
-        self.layout = MatrixLayout::compute(
-            &Frame::of(ctx.window, PAGE),
-            self.trace.lookups.len(),
-        );
-        render(ctx, &self.trace, self.table, self.layout);
-    }
-
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
     }
 }
 
-/// Score with an explicit sign, so a zero still reads as a number.
-fn signed(value: i32) -> String {
-    format!("{value:+}")
-}
-
-// ---------------------------------------------------------------------------
-// Layout
-// ---------------------------------------------------------------------------
-
-/// Cells across the block: twenty residues plus the gap, plus a header row and
-/// a header column.
-const BLOCK: usize = GAP_INDEX + 2;
-
-/// Grid index of the gap row and column: one past the residue headers.
-const GAP_CELL: usize = GAP_INDEX + 1;
-
-/// Geometry of the score grid and of the readout beside it.
-#[derive(Clone, Copy, Debug)]
-pub struct MatrixLayout {
-    /// Edge length of one cell.
-    pub cell: f32,
-    /// Font size of a cell value.
-    pub text: f32,
-    /// Font size of a residue in the header.
-    pub head_text: f32,
-    /// Top-left corner of the block, headers included.
-    pub origin: Vec2,
-    /// Left edge of the readout column.
-    pub panel_x: f32,
-    /// Horizontal step between alignment columns.
-    pub strip_step: f32,
-    /// Baseline of the first strip row; the second sits `STRIP_ROW` below it.
-    pub strip_y: f32,
-    /// Centre of the score row under the strip.
-    pub score_y: f32,
-    /// Baseline of the pair and its score.
-    pub read_y: f32,
-    /// Baseline of the verdict sentence.
-    pub verdict_y: f32,
-    /// Baseline of the rule above the strip.
-    pub rule_y: f32,
-    /// Width of that rule: the strip's own span.
-    pub rule_width: f32,
-    /// Baseline of the running total.
-    pub total_y: f32,
-    /// Baseline of the flat-scoring comparison.
-    pub flat_y: f32,
-    /// Baseline of the closing caption.
-    pub caption_y: f32,
-}
-
-/// Vertical step between the two rows of the alignment strip.
-const STRIP_ROW: f32 = 32.0;
-/// Vertical step between a strip row and the scores under it.
-const STRIP_SCORE: f32 = 62.0;
-/// Gutter left of the strip, holding the `A` / `B` tags.
-const STRIP_TAG: f32 = 40.0;
-/// Step between two alignment columns.
-const STRIP_STEP: f32 = 52.0;
-/// Clear space between the grid and the readout column.
-const PANEL_GAP: f32 = 38.0;
-
-impl MatrixLayout {
-    /// Fits the grid down the canvas and stacks the readout beside it.
-    ///
-    /// Twenty-three rows of cells is more than the stage holds, so the grid
-    /// takes the canvas: the top of the grid is the top of the picture and the
-    /// numbers run to within a cell of the bottom. The readout is a short
-    /// stack of lines, so it is centred on the canvas's middle rather than
-    /// stretched beside a grid three times its height; its three lines at the
-    /// foot take the frame's, where every other screen puts them.
-    pub fn compute(frame: &Frame, columns: usize) -> Self {
-        let canvas = frame.main;
-        let cell = ((canvas.height() - 18.0) / BLOCK as f32).clamp(12.0, 26.0);
-        let origin = Vec2::new(frame.left(), canvas.max.y - 9.0);
-        let panel_x = origin.x + BLOCK as f32 * cell + PANEL_GAP;
-        let middle = canvas.center().y;
-        let score_y = middle - 10.0;
-        let strip_y = score_y + STRIP_SCORE;
-        let rule_width = STRIP_TAG + STRIP_STEP * columns as f32;
-        Self {
-            cell,
-            text: (cell * 0.40).clamp(9.0, 14.0),
-            head_text: (cell * 0.46).clamp(10.0, 16.0),
-            origin,
-            panel_x,
-            strip_step: STRIP_STEP,
-            strip_y,
-            score_y,
-            read_y: strip_y + 124.0,
-            verdict_y: strip_y + 84.0,
-            rule_y: strip_y + 46.0,
-            rule_width,
-            total_y: frame.foot.strip,
-            flat_y: frame.foot.note,
-            caption_y: frame.foot.closing,
-        }
-    }
-
-    /// Centre of a block cell; `(0, 0)` is the blank corner.
-    pub fn cell_center(&self, row: usize, col: usize) -> Vec2 {
-        Vec2::new(
-            self.origin.x + (col as f32 + 0.5) * self.cell,
-            self.origin.y - (row as f32 + 0.5) * self.cell,
-        )
-    }
-
-    /// Centre of alignment column `index` of the strip.
-    pub fn strip_x(&self, index: usize) -> f32 {
-        self.panel_x + STRIP_TAG + self.strip_step * (index as f32 + 0.5)
+/// The open price list's name, as the control bar and the panel print it.
+fn table_name(table: &'static Substitution, lang: Lang) -> &'static str {
+    if std::ptr::eq(table, &PAM250) {
+        "PAM250"
+    } else {
+        copy::sentence(DIR, "value.flat", lang)
     }
 }
 
-/// A ledger text: the readout, a strip glyph or a total.
-#[derive(Component)]
-pub enum Part {
-    /// What the columns below are doing.
-    Prompt,
-    /// How the columns split between the four kinds of verdict.
-    Verdict,
-    /// Residue `index` of the alignment; `line` 0 is the first peptide.
-    Strip {
-        /// Column in the alignment.
-        index: usize,
-        /// 0 or 1.
-        line: usize,
-    },
-    /// Score under alignment column `index`.
-    ColumnScore {
-        /// Column in the alignment.
-        index: usize,
-    },
-    /// Running total.
-    Total,
-    /// What flat scoring would give the same alignment.
-    Flat,
-    /// Residue letter on the gap row or column of the header.
-    Header {
-        /// `true` for the top row, `false` for the left column.
-        col_side: bool,
-        /// Index into `RESIDUES`, or [`GAP_INDEX`].
-        index: usize,
-    },
-}
-
-/// One edge of the warm frame around a cell the alignment reads.
-#[derive(Component)]
-pub struct Edge {
-    /// Which lookup, index into `trace.lookups`.
-    lookup: usize,
-    /// `0` top, `1` bottom, `2` left, `3` right.
-    side: u8,
-}
-
-/// Cell fill for a gap entry, darker than any residue pair.
-const GAP_CELL_FILL: Color = Color::srgb(0.045, 0.055, 0.072);
-
-/// Spawns the grid, the cursor frame and the readout.
-fn render(
-    ctx: &mut BuildCtx,
-    trace: &MatrixTrace,
-    table: &Substitution,
-    layout: MatrixLayout,
-) {
-    let (high, low) = table.extremes();
-    let size = Vec2::splat(layout.cell * 0.94);
-    let text_size = layout.text;
-    let head_size = layout.head_text;
-
-    // Header row: the twenty residues, then the gap. Header column likewise.
-    for index in 0..=matrix::GAP_INDEX {
-        let label = match RESIDUES.get(index) {
-            Some(acid) => acid.code().to_string(),
-            None => "-".to_owned(),
-        };
-        for (col_side, row, col) in [(true, 0, index + 1), (false, index + 1, 0)] {
-            let center = layout.cell_center(row, col);
-            Run::new(&label, Face::Mono, head_size, theme::ACCENT).draw(
-                ctx,
-                Vec2::new(
-                    center.x,
-                    textgfx::baseline_of_middle(center.y, Face::Mono, head_size),
-                ),
-                Anchor::Center,
-                (Part::Header { col_side, index }, ViewMarker::Matrix),
-            );
-        }
-    }
-
-    // Score cells: the top-left corner stays empty, everything else is a pair.
-    for row in 1..BLOCK {
-        for col in 1..BLOCK {
-            let center = layout.cell_center(row, col);
-            let value = table.at(row - 1, col - 1);
-            let span = if value >= 0 { high } else { low.abs() };
-            let fill = if row == GAP_CELL || col == GAP_CELL {
-                GAP_CELL_FILL
-            } else {
-                theme::score_color(value, span)
-            };
-            ctx.commands.spawn((
-                Sprite::from_color(fill, size),
-                Transform::from_xyz(center.x, center.y, 0.0),
-                ViewMarker::Matrix,
-            ));
-            Run::new(
-                &value.to_string(),
-                Face::Mono,
-                text_size,
-                if value >= 0 {
-                    theme::TEXT
-                } else {
-                    theme::TEXT_DIM
-                },
-            )
-            .draw(
-                ctx,
-                Vec2::new(
-                    center.x,
-                    textgfx::baseline_of_middle(center.y, Face::Mono, text_size),
-                ),
-                Anchor::Center,
-                ViewMarker::Matrix,
-            );
-        }
-    }
-
-    // Every cell the alignment reads gets a warm frame at once: the five cells
-    // are the whole story, and a cursor that walked them one at a time would
-    // say nothing the set does not.
-    for lookup in 0..trace.lookups.len() {
-        for side in 0..4u8 {
-            ctx.commands.spawn((
-                Sprite::from_color(theme::WARM, Vec2::splat(2.0)),
-                Transform::from_xyz(0.0, 0.0, 2.0),
-                Edge { lookup, side },
-                ViewMarker::Matrix,
-            ));
-        }
-    }
-
-    // A hairline between the readout and the strip: the lines above it are
-    // "which cell", everything below is "what it is worth". It spans exactly
-    // the strip, so its right end says how many columns there are.
-    ctx.commands.spawn((
-        Sprite::from_color(theme::GLASS_BORDER, Vec2::new(layout.rule_width, 1.0)),
-        Transform::from_xyz(
-            layout.panel_x + layout.rule_width * 0.5,
-            layout.rule_y,
-            1.0,
-        ),
-        ViewMarker::Matrix,
-    ));
-
-    // The alignment, two rows of residues with one score under each column.
-    for (index, lookup) in trace.lookups.iter().enumerate() {
-        for line in 0..2usize {
-            let residue = if line == 0 { lookup.a } else { lookup.b };
-            let at = Vec2::new(
-                layout.strip_x(index),
-                layout.strip_y - line as f32 * STRIP_ROW,
-            );
-            Run::new(
-                &letter(residue).to_string(),
-                Face::Mono,
-                20.0,
-                theme::TEXT_DIM,
-            )
-            .draw(
-                ctx,
-                Vec2::new(at.x, textgfx::baseline_of_middle(at.y, Face::Mono, 20.0)),
-                Anchor::Center,
-                (Part::Strip { index, line }, ViewMarker::Matrix),
-            );
-        }
-        Run::new("", Face::Mono, 13.0, theme::TEXT_DIM).draw(
-            ctx,
-            Vec2::new(
-                layout.strip_x(index),
-                textgfx::baseline_of_middle(layout.score_y, Face::Mono, 13.0),
-            ),
-            Anchor::Center,
-            (Part::ColumnScore { index }, ViewMarker::Matrix),
-        );
-    }
-
-    // `A` and `B` name the two peptides, as the result rows do on the align
-    // screen.
-    for line in 0..2usize {
-        let middle = layout.strip_y - line as f32 * STRIP_ROW;
-        Run::new(
-            if line == 0 { "A" } else { "B" },
-            Face::Mono,
-            13.0,
-            theme::TEXT_DIM,
-        )
-        .draw(
-            ctx,
-            Vec2::new(
-                layout.panel_x + 8.0,
-                textgfx::baseline_of_middle(middle, Face::Mono, 13.0),
-            ),
-            Anchor::West,
-            ViewMarker::Matrix,
-        );
-    }
-
-    let readout = [
-        (Part::Prompt, layout.read_y, 16.0, theme::TEXT_DIM),
-        (Part::Verdict, layout.verdict_y, 15.0, theme::TEXT_SECONDARY),
-        (Part::Total, layout.total_y, 20.0, theme::TEXT),
-        (Part::Flat, layout.flat_y, 14.0, theme::TEXT_DIM),
-    ];
-    for (part, y, size, color) in readout {
-        Run::new("", Face::Ui, size, color).draw(
-            ctx,
-            Vec2::new(
-                layout.panel_x,
-                textgfx::baseline_of_middle(y, Face::Ui, size),
-            ),
-            Anchor::West,
-            (part, ViewMarker::Matrix),
-        );
-    }
-
-    Run::new(CAPTION.get(ctx.lang), Face::Ui, 13.0, theme::TEXT_DIM).draw(
-        ctx,
-        Vec2::new(
-            layout.panel_x,
-            textgfx::baseline_of_middle(layout.caption_y, Face::Ui, 13.0),
-        ),
-        Anchor::West,
-        ViewMarker::Matrix,
-    );
-}
-
-// ---------------------------------------------------------------------------
-// Drawing
-// ---------------------------------------------------------------------------
-
-/// Repaints the cell frames, the header highlight and the ledger.
-pub fn sync(
-    demo: Res<Demo>,
-    loc: Res<crate::loc::Loc>,
-    mut edges: Query<(&Edge, &mut Sprite, &mut Transform), Without<Part>>,
-    mut parts: Query<
-        (&Part, &mut Text2d, &mut TextColor, &mut Transform),
-        Without<Edge>,
-    >,
-) {
-    let Some(state) = demo.driver::<State>() else {
-        return;
-    };
-    let trace = &state.trace;
-    let layout = state.layout;
-    let lang = loc.lang;
-
-    // Each cell the alignment used keeps its frame; nothing else is framed, so
-    // the five frames are the set of lookups rather than a cursor on one.
-    for (edge, mut sprite, mut transform) in &mut edges {
-        let Some(lookup) = trace.lookups.get(edge.lookup) else {
-            sprite.color = Color::NONE;
-            continue;
-        };
-        let center = layout.cell_center(lookup.row + 1, lookup.col + 1);
-        let half = (layout.cell * 0.94 + 4.0) * 0.5;
-        let (dx, dy, size) = match edge.side {
-            0 => (0.0, half, Vec2::new(half * 2.0, 2.0)),
-            1 => (0.0, -half, Vec2::new(half * 2.0, 2.0)),
-            2 => (-half, 0.0, Vec2::new(2.0, half * 2.0)),
-            _ => (half, 0.0, Vec2::new(2.0, half * 2.0)),
-        };
-        transform.translation.x = center.x + dx;
-        transform.translation.y = center.y + dy;
-        sprite.custom_size = Some(size);
-        sprite.color = theme::WARM;
-    }
-
-    // A header is lit when any column read it: the row and the column of every
-    // lookup stay readable from either edge.
-    for (part, mut text, mut color, mut transform) in &mut parts {
-        match *part {
-            Part::Header { col_side, index } => {
-                let lit = trace.lookups.iter().any(|lookup| {
-                    if col_side {
-                        index == lookup.col
-                    } else {
-                        index == lookup.row
-                    }
-                });
-                let tone = if lit { theme::WARM } else { theme::ACCENT };
-                if color.0 != tone {
-                    color.0 = tone;
-                }
-            }
-            Part::Prompt => paint(&mut text, PROMPT.get(lang)),
-            Part::Verdict => paint(&mut text, &tally(trace, lang)),
-            Part::Strip { index, line } => {
-                let Some(lookup) = trace.lookups.get(index) else {
-                    continue;
-                };
-                let residue = if line == 0 { lookup.a } else { lookup.b };
-                paint(&mut text, &letter(residue).to_string());
-                let tone = if residue.is_none() {
-                    theme::TEXT_DIM
-                } else {
-                    theme::TEXT
-                };
-                if color.0 != tone {
-                    color.0 = tone;
-                }
-            }
-            Part::ColumnScore { index } => {
-                let Some(lookup) = trace.lookups.get(index) else {
-                    continue;
-                };
-                paint(&mut text, &signed(lookup.score));
-                let tone = if lookup.score < 0 {
-                    theme::MISS
-                } else {
-                    theme::TEXT_SECONDARY
-                };
-                if color.0 != tone {
-                    color.0 = tone;
-                }
-                // Born empty, so its width decides its left edge: the score is
-                // centred under its column every frame.
-                textgfx::place(
-                    &mut transform,
-                    &text.0,
-                    Face::Mono,
-                    Vec2::new(
-                        layout.strip_x(index),
-                        textgfx::baseline_of_middle(layout.score_y, Face::Mono, 13.0),
-                    ),
-                    Anchor::Center,
-                    13.0,
-                );
-            }
-            Part::Total => {
-                paint(&mut text, &format!("{} {}", TOTAL.get(lang), trace.total))
-            }
-            Part::Flat => {
-                paint(&mut text, &format!("{} {:+}", FLAT.get(lang), trace.naive))
-            }
-        }
-    }
-}
-
-/// Writes a line only when it changed, so the text system is not woken for a
-/// line that stayed the same.
-fn paint(text: &mut Text2d, line: &str) {
-    if text.0 != line {
-        text.0 = line.to_owned();
+/// One side of an aligned column, `-` for a gap.
+fn residue(residue: Option<AminoAcid>) -> (String, bool) {
+    match residue {
+        Some(acid) => (acid.code().to_string(), false),
+        None => ("-".to_owned(), true),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cli::Options;
+    use crate::figure_check::{
+        labels_of, number_of, rows_of, text_of, vars_at, word_of,
+    };
+    use crate::scene::{Driver, Phase};
 
-    fn demo() -> Demo {
-        Demo::new(&Options {
-            scene: Some("matrix".to_owned()),
-            ..Default::default()
-        })
-    }
-
-    fn frame() -> Frame {
-        Frame::of(Vec2::new(1600.0, 900.0), PAGE)
-    }
-
+    /// Everything the shell can say about a screen of files: the headings are
+    /// keys, every tick lands in a stage, the drawing compiles, and the pool of
+    /// text runs is the same on both languages.
     #[test]
-    fn the_grid_uses_the_canvas_top_to_bottom() {
-        let frame = frame();
-        let layout = MatrixLayout::compute(&frame, 5);
-        let top = layout.origin.y;
-        let bottom = top - BLOCK as f32 * layout.cell;
-        assert!((top - (frame.main.max.y - 9.0)).abs() < 1e-4, "{top}");
-        assert!(bottom >= frame.main.min.y, "{bottom}");
-        assert!((layout.origin.x - frame.left()).abs() < 1e-4);
-        // The readout starts past the block, and its middle sits on the
-        // canvas's middle rather than being stretched beside a taller grid.
-        assert!(layout.panel_x > layout.origin.x + BLOCK as f32 * layout.cell);
-        assert!((layout.score_y - (frame.main.center().y - 10.0)).abs() < 1e-4);
-        assert!(layout.read_y < frame.main.max.y, "{}", layout.read_y);
+    fn the_shell_holds() {
+        crate::figure_check::audit::<Matrix>();
     }
 
+    /// No footer band, on purpose: twenty-two rows of cells need the whole
+    /// height, and a band would take a sixth of the grid. The three lines that
+    /// would sit on the band are the picture's own, drawn from the page's bottom
+    /// edge by `figure.hxs`; this file never measures `foot.*`, which a
+    /// `Template::Figure` page does not emit (`LESSONS.md` §213).
     #[test]
-    fn the_strip_stays_clear_of_the_statistics_panel() {
-        let widest = matrix::EXAMPLES
+    fn the_grid_takes_the_whole_height_because_there_is_no_band() {
+        let frame = Frame::of(bevy::prelude::Vec2::new(1600.0, 900.0), PAGE);
+        assert!(!frame.has_foot(), "a band would take the grid's room");
+        assert!(frame.main.max.y - frame.main.min.y > 640.0);
+    }
+
+    /// The grid is the whole table: a cell per pair, the gap row and column
+    /// flagged, and twenty-one names on each header side.
+    #[test]
+    fn the_grid_holds_every_cell_of_the_table() {
+        let story = Story::<Matrix>::new(&Options::default());
+        let vars = vars_at(&story, 0);
+        let block = GAP_INDEX + 1;
+        let cells = rows_of(&vars, "cells");
+        assert_eq!(cells.len(), block * block);
+
+        let arg = matrix::index_of(AminoAcid::Arg).expect("Arg is a residue");
+        let lys = matrix::index_of(AminoAcid::Lys).expect("Lys is a residue");
+        let cell = cells
             .iter()
-            .map(|entry| entry.trace(&PAM250).lookups.len())
-            .max()
-            .unwrap();
-        let layout = MatrixLayout::compute(&frame(), widest);
-        let right = layout.strip_x(widest - 1) + layout.strip_step * 0.5;
-        assert!(right < 470.0, "the strip runs under the stat panel");
-        assert!(layout.strip_x(0) > layout.origin.x + BLOCK as f32 * layout.cell);
-        // The rule spans the strip and stops at its right edge.
-        assert!((layout.panel_x + layout.rule_width - right).abs() < 1e-4);
-    }
+            .find(|cell| {
+                number_of(cell, "row") == (arg + 1) as f64
+                    && number_of(cell, "col") == (lys + 1) as f64
+            })
+            .expect("the Arg–Lys cell");
+        assert_eq!(number_of(cell, "value"), f64::from(PAM250.at(arg, lys)));
+        assert_eq!(number_of(cell, "gap"), 0.0);
 
-    #[test]
-    fn the_three_lines_under_the_readout_sit_on_the_frame_footer() {
-        let frame = frame();
-        let layout = MatrixLayout::compute(&frame, 5);
-        // No band on this page, on purpose: twenty-three rows of cells need the
-        // whole height, and a band would squeeze the cells to fifteen pixels.
-        // The three rows are therefore the picture's own, laid at the heights
-        // every other screen's band uses so the set reads as one book
-        // (`LESSONS.md` §213).
-        assert!(!frame.has_foot());
-        assert!((layout.total_y - frame.foot.strip).abs() < 1e-4);
-        assert!((layout.flat_y - frame.foot.note).abs() < 1e-4);
-        assert!((layout.caption_y - frame.foot.closing).abs() < 1e-4);
-        // And the strip's scores clear the total below them.
-        assert!(layout.score_y > layout.total_y + 30.0);
-    }
-
-    #[test]
-    fn the_cursor_never_leaves_the_block() {
-        let demo = demo();
-        let Some(state) = demo.driver::<State>() else {
-            panic!("the matrix scene is not loaded");
-        };
-        for lookup in &state.trace.lookups {
-            assert!(lookup.row <= GAP_INDEX, "row out of range");
-            assert!(lookup.col <= GAP_INDEX, "col out of range");
-            assert_eq!(lookup.score, matrix::PAM250.at(lookup.row, lookup.col));
+        // Everything on the last row or column is the gap price, and nothing
+        // else is.
+        for cell in &cells {
+            let row = number_of(cell, "row") as usize;
+            let col = number_of(cell, "col") as usize;
+            let on_gap_line = row == block || col == block;
+            assert_eq!(number_of(cell, "gap"), f64::from(u8::from(on_gap_line)));
+            assert_eq!(
+                number_of(cell, "value"),
+                f64::from(PAM250.at(row - 1, col - 1))
+            );
         }
+        assert_eq!(rows_of(&vars, "heads").len(), 2 * (GAP_INDEX + 1));
+        assert_eq!(number_of(&vars, "span_pos"), f64::from(PAM250.extremes().0));
+        assert_eq!(
+            number_of(&vars, "span_neg"),
+            f64::from(-PAM250.extremes().1)
+        );
     }
 
+    /// One record per aligned column: both residues, the score, and the grid
+    /// cell the frame is drawn on.
     #[test]
-    fn a_gap_is_read_from_the_last_row_and_pays_the_gap_price() {
-        let trace = matrix::EXAMPLES[1].trace(&PAM250);
-        let gaps = trace
-            .lookups
-            .iter()
-            .filter(|lookup| lookup.verdict == Verdict::Gap)
-            .count();
-        assert_eq!(gaps, 1, "the short peptide should cost exactly one gap");
-        for lookup in &trace.lookups {
-            if lookup.verdict == Verdict::Gap {
-                assert_eq!(lookup.score, PAM250.gap);
-                assert!(lookup.row == GAP_INDEX || lookup.col == GAP_INDEX);
+    fn the_strip_reads_one_cell_per_column() {
+        let story = Story::<Matrix>::new(&Options::default());
+        let vars = vars_at(&story, 0);
+        let lookups = rows_of(&vars, "lookups");
+        assert_eq!(lookups.len(), story.trace.trace.columns());
+        assert_eq!(rows_of(&vars, "frames").len(), lookups.len());
+        assert_eq!(number_of(&vars, "columns"), lookups.len() as f64);
+
+        let mut sum = 0.0;
+        for (index, lookup) in lookups.iter().enumerate() {
+            let source = &story.trace.trace.lookups[index];
+            assert_eq!(number_of(lookup, "index"), index as f64);
+            assert_eq!(number_of(lookup, "score"), f64::from(source.score));
+            assert_eq!(
+                number_of(lookup, "neg"),
+                f64::from(u8::from(source.score < 0))
+            );
+            assert_eq!(word_of(lookup, "a"), residue(source.a).0);
+            assert_eq!(word_of(lookup, "b"), residue(source.b).0);
+            sum += number_of(lookup, "score");
+        }
+        assert_eq!(number_of(&vars, "total"), sum);
+    }
+
+    /// The short peptide reads the gap row and column once, and pays the gap
+    /// price for it.
+    #[test]
+    fn the_short_peptide_reads_the_gap_line_once() {
+        let story = Story::<Matrix>::at(1);
+        let vars = vars_at(&story, 0);
+        let lookups = rows_of(&vars, "lookups");
+        let frames = rows_of(&vars, "frames");
+        let mut gaps = 0;
+        for (lookup, frame) in lookups.iter().zip(&frames) {
+            let is_gap =
+                number_of(lookup, "a_gap") > 0.0 || number_of(lookup, "b_gap") > 0.0;
+            let on_gap_line = number_of(frame, "row") == (GAP_INDEX + 1) as f64
+                || number_of(frame, "col") == (GAP_INDEX + 1) as f64;
+            assert_eq!(is_gap, on_gap_line, "frame {frame:?}");
+            if is_gap {
+                gaps += 1;
+                assert_eq!(number_of(lookup, "score"), f64::from(PAM250.gap));
             }
         }
+        assert_eq!(gaps, 1, "the short peptide costs exactly one gap");
+        assert_eq!(
+            number_of(&vars, "total"),
+            f64::from(story.trace.trace.total)
+        );
     }
 
-    #[test]
-    fn the_line_adds_every_column_up_and_ends_on_the_comparison() {
-        let demo = demo();
-        assert_eq!(demo.timeline_len(), 1, "the sum has no clock");
-        let zh = demo.narration(0, Lang::Zh);
-        assert!(zh.contains("+3 +3 -4 +0 +12 = 14"), "{zh}");
-        assert!(zh.contains("统一打分只给 -3"), "{zh}");
-        let en = demo.narration(0, Lang::En);
-        assert!(en.contains("= 14"), "{en}");
-        assert!(en.contains(FLAT_GIVES.en()), "{en}");
-        assert_eq!(demo.narration(9, Lang::Zh), zh, "the line does not move");
-    }
-
+    /// The narration names one signed score per column and the total, and it
+    /// does not move with the tick because the sum has no clock.
     #[test]
     fn the_line_lists_one_score_per_column() {
-        let demo = demo();
-        let Some(state) = demo.driver::<State>() else {
-            panic!("the matrix scene is not loaded");
-        };
-        let scores = state
-            .trace
-            .lookups
-            .iter()
-            .map(|lookup| signed(lookup.score))
-            .collect::<Vec<_>>()
-            .join(" ");
+        let story = Story::<Matrix>::new(&Options::default());
         for lang in [Lang::Zh, Lang::En] {
-            assert!(demo.narration(0, lang).contains(&scores), "{lang:?}");
-        }
-        // The sum of those numbers is the total, so the line cannot drift.
-        let sum: i32 = state.trace.lookups.iter().map(|lookup| lookup.score).sum();
-        assert_eq!(sum, state.trace.total);
-    }
-
-    #[test]
-    fn the_verdict_line_counts_every_kind_of_column() {
-        let demo = demo();
-        let Some(state) = demo.driver::<State>() else {
-            panic!("the matrix scene is not loaded");
-        };
-        let columns = state.trace.lookups.len();
-        for lang in [Lang::Zh, Lang::En] {
-            let line = tally(&state.trace, lang);
-            let counted: usize = line
-                .split(" · ")
-                .filter_map(|part| part.rsplit(' ').next())
-                .filter_map(|count| count.parse::<usize>().ok())
-                .sum();
-            assert_eq!(counted, columns, "{lang:?} lost a column: {line}");
+            let line = story.narration(0, lang);
+            for lookup in &story.trace.trace.lookups {
+                let written = helixlang::printed(f64::from(lookup.score), "tally");
+                assert!(line.contains(&written), "{lang:?}: {line} misses {written}");
+            }
+            assert!(
+                line.contains(&format!("{}", story.trace.trace.total)),
+                "{lang:?}: {line} misses the total"
+            );
+            assert_eq!(story.narration(7, lang), line, "{lang:?} moved");
         }
     }
 
+    /// The price-list dial flips the grid, the sentence and the picture: the
+    /// flat rule knows nothing about chemistry.
     #[test]
-    fn the_stat_panel_stays_inside_its_twelve_lines() {
-        let demo = demo();
-        for lang in [Lang::Zh, Lang::En] {
-            let stats = demo.stats(0, lang);
-            assert_eq!(stats.len(), 4);
-            assert!(stats.len() <= crate::hud::STAT_LINES);
-            assert!(stats.iter().all(|row| !row.trim().is_empty()));
-        }
-    }
+    fn the_price_list_changes_the_grid_and_the_picture() {
+        let mut story = Story::<Matrix>::new(&Options::default());
+        assert_eq!(Matrix::stage(&story.trace, 0), Some("read"));
+        let table = labels_of(&Matrix::still(&story, 0, Lang::Zh));
+        let total = story.trace.trace.total;
 
-    #[test]
-    fn switching_pairs_re_reads_the_table() {
-        let mut demo = demo();
-        let first = demo.narration(0, Lang::Zh);
-        demo.next_example();
-        assert_ne!(
-            demo.narration(0, Lang::Zh),
-            first,
-            "the toggle changed nothing"
-        );
-        demo.next_example();
+        story.turn(0);
+        assert_eq!(Matrix::stage(&story.trace, 0), Some("read.flat"));
+        assert_eq!(story.trace.trace.total, story.trace.trace.naive);
+        assert_ne!(story.trace.trace.total, total);
+        let flat = labels_of(&Matrix::still(&story, 0, Lang::Zh));
+        assert_ne!(table, flat, "the grid did not change with the price list");
+        // The other stage is a real script line too: it says the sum once.
+        assert!(!story.narration(0, Lang::Zh).is_empty());
+        assert_eq!(story.stats(0, Lang::Zh).len(), 4);
         assert_eq!(
-            demo.narration(0, Lang::Zh),
-            first,
-            "the cycle did not come back"
+            story.knobs(Lang::Zh)[0].value,
+            table_name(&matrix::FLAT, Lang::Zh).to_owned()
+        );
+
+        story.turn(0);
+        assert_eq!(story.trace.trace.total, total, "the dial did not come back");
+        assert_eq!(story.stats(0, Lang::Zh).len(), 4);
+    }
+
+    /// The panel is four rows: the open table, the columns, the total, and what
+    /// the flat rule would have said.
+    #[test]
+    fn the_panel_reports_the_table_columns_and_both_totals() {
+        let story = Story::<Matrix>::new(&Options::default());
+        let rows = story.stats(0, Lang::Zh);
+        assert_eq!(rows.len(), 4);
+        assert!(rows[0].contains(table_name(&PAM250, Lang::Zh)));
+        assert!(rows[1].contains(&story.trace.trace.columns().to_string()));
+        assert!(rows[2].contains(&format!("{}", story.trace.trace.total)));
+        let flat = helixlang::printed(f64::from(story.trace.trace.naive), "tally");
+        assert!(rows[3].contains(&flat), "{rows:?}");
+        assert_eq!(story.stats(999, Lang::Zh), rows);
+
+        // The figure reads the copy file's templates too, and fills their holes
+        // from the same bag: a brace left on the page means one was missed.
+        let labels = labels_of(&Matrix::still(&story, 0, Lang::Zh));
+        assert!(
+            labels
+                .iter()
+                .any(|label| label.contains(&story.trace.trace.total.to_string())),
+            "the total is not on the page"
+        );
+        assert!(
+            !labels.iter().any(|label| label.contains('{')),
+            "an unfilled hole: {labels:?}"
         );
     }
 
+    /// The tally counts the verdicts of this run, not a fixed four.
     #[test]
-    fn the_price_list_toggle_changes_the_score() {
-        let mut demo = demo();
-        let Some(state) = demo.driver::<State>() else {
-            panic!("the matrix scene is not loaded");
-        };
-        assert_eq!(state.table.name.0, "PAM250");
-        let pam = state.trace.total;
-        let revision = demo.current().revision();
-        demo.turn(0);
-        let Some(state) = demo.driver::<State>() else {
-            panic!("the matrix scene is not loaded");
-        };
-        assert_eq!(state.table.name.1, matrix::FLAT.name.1);
-        // Under the flat table the total is the `+1/-1` score by construction.
-        assert_eq!(state.trace.total, state.trace.naive);
-        assert_ne!(state.trace.total, pam, "the price list made no difference");
-        assert_ne!(
-            demo.current().revision(),
-            revision,
-            "no rebuild was asked for"
-        );
+    fn the_tally_counts_what_the_run_found() {
+        let story = Story::<Matrix>::new(&Options::default());
+        let vars = vars_at(&story, 0);
+        let tally = text_of(&vars, "verdict");
+        let mut found: usize = 0;
+        for verdict in [
+            Verdict::Same,
+            Verdict::Conservative,
+            Verdict::Radical,
+            Verdict::Gap,
+        ] {
+            let count = story
+                .trace
+                .trace
+                .lookups
+                .iter()
+                .filter(|lookup| lookup.verdict == verdict)
+                .count();
+            if count > 0 {
+                found += 1;
+                assert!(
+                    tally.contains(&count.to_string()),
+                    "{tally:?} misses {count}"
+                );
+            }
+        }
+        // One item per verdict that occurred, glued by the file's separator.
+        assert_eq!(tally.matches('·').count(), found.saturating_sub(1));
+        assert!(!tally.is_empty());
+    }
+
+    /// This screen has one phase: reading the table.
+    #[test]
+    fn the_phase_is_reading_the_table() {
+        let story = Story::<Matrix>::new(&Options::default());
+        assert_eq!(story.phase(0), Phase::Scan);
+        assert_eq!(story.phase(999), Phase::Scan);
+    }
+
+    /// The handout is the file's three paragraphs.
+    #[test]
+    fn the_handout_is_the_files_three_paragraphs() {
+        assert_eq!(META.scene.handout().len(), 3);
     }
 }

@@ -1,0 +1,47 @@
+# BWT and its band: the square, the panel, the sentences and the handout.
+# `figure.hxs` reads this file; the scene only hands over numbers.
+
+name: BWT 与区间
+subtitle: Burrows–Wheeler · 一个字母一次缩窄
+tagline: 出现次数即区间宽度，全程不必读原文
+
+example.bwt-gattaca: GATTACA 拼了两遍
+example.bwt-three-atg: 三个 ATG
+question.bwt-gattaca: GATTA 在这 12 个字母里出现两次；不逐位读原文，怎么数出来？
+question.bwt-three-atg: 三个 ATG 分散在 0、4、8 三处，为什么在矩阵里挨着？
+
+last_column: 末列 = 索引
+caption: 左：这一行从原文第几个字母开始 · 排好序后同一前缀的行挨在一起
+pattern: 模式
+read_backwards: 从右往左读，一次一个字母
+
+panel.band: 候选区间 \[{top:0}, {bottom:0}) · {width:0} 行
+panel.occ.lo: 末列第 {lo_at:0} 行以上有 {lo_n:0} 个 {ch}
+panel.occ.hi: 末列第 {hi_at:0} 行以上有 {hi_n:0} 个 {ch}
+panel.arrow: → \[{top:0}, {bottom:0}) · {width:0} 行
+panel.answer: {pattern} 出现 {count:0} 次
+panel.positions: 位置 {places}
+
+hit.first: {pos:0}
+hit.next: 、{pos:0}
+
+stat.rows: stat.n.line | stat.read.line | stat.band.line
+stat.rows.close: stat.n.line | stat.read.line | stat.band.line | stat.hits.line
+stat.n.line: 行数 {n:0}
+stat.read.line: 已读 {read:0} / {total:0}
+stat.band.line: 候选区间 {width:0} 行
+stat.hits.line: 命中 {count:0} 次
+
+say.ask: nar=nar.ask | stat=stat.rows
+say.read: nar=nar.read | stat=stat.rows
+say.close: nar=nar.close | stat=stat.rows.close
+
+stage.phase: ask=narrow | read=narrow | close=narrow
+
+nar.ask: {question}
+nar.read: 第 {from_right:0} 个字母（从右数）是 {ch}：末列第 {lo_at:0} 行以上有 {lo_n:0} 个、第 {hi_at:0} 行以上有 {hi_n:0} 个 → 候选缩成 {width:0} 行
+nar.close: {pattern} 出现 {count:0} 次，位置 {places}。全程没读过原文，只用最后一列。
+
+handout.1: 把一条序列定位到基因组上，可以逐位比较，也可以先建索引。k-mer 索引按 k-mer 建表：一个 k-mer 一格，可查长度由 k 固定，索引本身又是第二份数据。
+handout.2: BWT 换一种索引：把原文的所有轮转排序，只保留最后一列。排序后前缀相同的行相邻，于是出现几次变成区间有多宽。
+handout.3: 模式从右向左读，每读一个字母缩窄一次区间：以末列中小于该字母的字符数为起点，加上区间内该字母此前出现的次数，得到新的上下界。全程不访问原文；逆变换可由这一列还原原文。

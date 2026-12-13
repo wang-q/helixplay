@@ -209,7 +209,7 @@ struct Source {
 ///
 /// Adding a row is the whole cost of moving the next one; the scene then draws
 /// through `scene_figure::compile` / `Still::of` instead of spawning its own shapes.
-static SOURCES: [Source; 26] = [
+static SOURCES: [Source; 34] = [
     Source {
         dir: "reversal",
         src: include_str!("../../../assets/scenes/reversal/figure.hxs"),
@@ -313,6 +313,38 @@ static SOURCES: [Source; 26] = [
     Source {
         dir: "dotplot",
         src: include_str!("../../../assets/scenes/dotplot/figure.hxs"),
+    },
+    Source {
+        dir: "hmm",
+        src: include_str!("../../../assets/scenes/hmm/figure.hxs"),
+    },
+    Source {
+        dir: "motif",
+        src: include_str!("../../../assets/scenes/motif/figure.hxs"),
+    },
+    Source {
+        dir: "bwt",
+        src: include_str!("../../../assets/scenes/bwt/figure.hxs"),
+    },
+    Source {
+        dir: "matrix",
+        src: include_str!("../../../assets/scenes/matrix/figure.hxs"),
+    },
+    Source {
+        dir: "wave",
+        src: include_str!("../../../assets/scenes/wave/figure.hxs"),
+    },
+    Source {
+        dir: "quant",
+        src: include_str!("../../../assets/scenes/quant/figure.hxs"),
+    },
+    Source {
+        dir: "phase",
+        src: include_str!("../../../assets/scenes/phase/figure.hxs"),
+    },
+    Source {
+        dir: "chain",
+        src: include_str!("../../../assets/scenes/chain/figure.hxs"),
     },
 ];
 

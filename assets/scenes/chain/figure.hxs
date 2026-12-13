@@ -1,0 +1,98 @@
+// 共线性链：两条位置轴、一组命中块、三种串法，右边一列账。
+//
+// 全屏一张图，版面也在这张图里。`let` 把窗口给的槽位化成方阵与右栏：方阵取页高、
+// 页宽里放得下的那个边长（旧屏 `Layout::compute` 的三个约束），右栏挂在方阵的中线
+// 上。场景交上来的只有这一拍的事实：每个命中块的两段、分数与三个入链标记，每条链
+// 相邻两块的起止与亮没亮，网格与刻度的位置，以及右栏三行字——没有一个坐标。
+//
+// 一个记号画成什么样，是这一句的事：块按四个 0/1 挑墨，连接线按链号挑，还没走到
+// 的那条用 `opacity` 收掉；右栏三行账按阶段读 `$says[$stage]`，说哪一句是文案文件
+// 的事。语言没有循环也没有条件，出现一列就按那列复制一次（§2.10），所以"这一拍
+// 不画"由场景交的 0/1 与透明度表达，不由谁来删语句。
+
+// ═══ 尺寸：这一屏的形状。改这里就是改这张图。
+let label_size = 12;
+let tick_size = 11;
+let axis_size = 13;
+let head_size = 15;
+let row_size = 16;
+let band_size = 13;
+let note_size = 14;
+let legend_size = 13;
+let bar_width = 6;
+
+// ═══ 版面：方阵 + 一条缝 + 右栏，整组在页心居中。
+// 52 px 是目标轴名字与它的呼吸：方阵居中，从上面拿掉的也从下面拿掉。
+let col_gap = 64;
+let col_width = 260;
+let col_height = 264;
+let side = $( max( min( 560, min( $page_top - $page_bottom - 52, $page_right - $page_left - $col_gap - $col_width ) ), 240 ) );
+let group = $( $side + $col_gap + $col_width );
+let origin_x = $( ( $page_left + $page_right ) / 2 - $group / 2 );
+let origin_y = $( ( $page_bottom + $page_top ) / 2 - $side / 2 );
+let unit = $( $side / $grid );
+let column = $( $origin_x + $side + $col_gap );
+
+// 右栏：抬头与三行账，再往下三行字，最后一句图例。
+let head_y = $( $origin_y + $side / 2 + $col_height / 2 );
+let row1_y = $( $head_y - 44 );
+let row2_y = $( $row1_y - 38 );
+let row3_y = $( $row2_y - 34 );
+let note1_y = $( $row3_y - 48 );
+let note2_y = $( $note1_y - 30 );
+let note3_y = $( $note2_y - 30 );
+let legend_y = $( $note3_y - 60 );
+
+// ═══ 网格：每十格一条淡线，两条轴压在它上面。
+line ($( $origin_x + $grid_lines:base * $unit ), $origin_y) ($( $origin_x + $grid_lines:base * $unit ), $( $origin_y + $side )) stroke=mix( bg, text_dim, 0.18 ) width=1;
+line ($origin_x, $( $origin_y + $grid_lines:base * $unit )) ($( $origin_x + $side ), $( $origin_y + $grid_lines:base * $unit )) stroke=mix( bg, text_dim, 0.18 ) width=1;
+line ($origin_x, $origin_y) ($( $origin_x + $side ), $origin_y) stroke=text_dim width=1.6;
+line ($origin_x, $origin_y) ($origin_x, $( $origin_y + $side )) stroke=text_dim width=1.6;
+
+// ═══ 刻度：查询轴的数字挂在轴下，目标轴的立在轴左。
+text ($( $origin_x + $ticks:base * $unit ), $( $origin_y - 12 )) $ticks:base decimals=0 size=$tick_size mono anchor=base color=text_dim;
+text ($( $origin_x - 16 ), $( $origin_y + $ticks:base * $unit )) $ticks:base decimals=0 size=$tick_size mono anchor=mid_east color=text_dim;
+
+// ═══ 两条轴的名字：查询在下方居中，目标在左上。
+text ($( $origin_x + $side / 2 ), $( $origin_y - 36 )) $copy:query size=$axis_size anchor=base color=text_secondary;
+text ($( $origin_x - 4 ), $( $origin_y + $side + 22 )) $copy:target size=$axis_size anchor=base_east color=text_secondary;
+
+// ═══ 命中块：一条斜线就是一块（长度 = 碱基数），名字挂在它的上端。
+// 正在看的暖、逐块链里的中、贪心链里的失、重复带里的次、都不在就是暗的。
+line ($( $origin_x + $hits:q0 * $unit ), $( $origin_y + $hits:t0 * $unit ))
+     ($( $origin_x + $hits:q1 * $unit ), $( $origin_y + $hits:t1 * $unit ))
+     stroke=pick( $hits:active > 0, warm,
+           pick( $hits:chain > 2, text_secondary,
+           pick( $hits:chain > 1, match,
+           pick( $hits:chain > 0, miss,
+                 mix( bg, accent, 0.35 ) ) ) ) )
+     width=$bar_width cap=round;
+text ($( $origin_x + $hits:q1 * $unit + 12 ), $( $origin_y + $hits:t1 * $unit + 10 ))
+     $hits:label size=$label_size mono anchor=base_west
+     color=pick( $hits:active > 0, text,
+           pick( $hits:chain > 0, text, text_dim ) );
+
+// ═══ 连接：一条 L 形的虚线，从上一块的末端走到下一块的起点。
+// 三种链各一支墨，还没连上的那条透明度为零——它仍在清单里，只是不占画面。
+line ($( $origin_x + $links:qa * $unit ), $( $origin_y + $links:ta * $unit ))
+     ($( $origin_x + $links:qa * $unit ), $( $origin_y + $links:tb * $unit ))
+     ($( $origin_x + $links:qb * $unit ), $( $origin_y + $links:tb * $unit ))
+     stroke=pick( $links:chain > 2, text_secondary,
+           pick( $links:chain > 1, match, miss ) )
+     width=1.6 opacity=$links:shown dash=8,6;
+
+// ═══ 右栏：抬头、三行账（贪心 / 逐块 / 重复带），再往下三行字与图例。
+text ($column, $head_y) $says[$stage]:head size=$head_size anchor=base_west color=text_secondary;
+text ($column, $row1_y) $says[$stage]:greedy size=$row_size anchor=base_west color=miss;
+text ($column, $row2_y) $says[$stage]:best size=$row_size anchor=base_west color=match;
+text ($column, $row3_y) $says[$stage]:band size=$band_size anchor=base_west color=text_dim;
+text ($column, $legend_y) $copy:legend size=$legend_size anchor=base_west color=text_dim;
+
+// 三行字：这一拍这一步花了多少、省了多少。墨的档位由场景交的数挑，
+// 0 暗、1 次、2 暖、3 失、4 中。
+text ($column, $note1_y) $note1 size=$note_size anchor=base_west
+     color=pick( $note1_tone > 3, match, pick( $note1_tone > 2, miss, pick( $note1_tone > 1, warm, pick( $note1_tone > 0, text_secondary, text_dim ) ) ) );
+text ($column, $note2_y) $note2 size=$note_size anchor=base_west
+     color=pick( $note2_tone > 3, match, pick( $note2_tone > 2, miss, pick( $note2_tone > 1, warm, pick( $note2_tone > 0, text_secondary, text_dim ) ) ) );
+text ($column, $note3_y) $note3 size=$note_size anchor=base_west
+     color=pick( $note3_tone > 3, match, pick( $note3_tone > 2, miss, pick( $note3_tone > 1, warm, pick( $note3_tone > 0, text_secondary, text_dim ) ) ) );

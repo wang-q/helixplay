@@ -30,9 +30,9 @@
 //! the scenes appear in the gallery.
 
 use helixplay_core::{
-    align, blosum, change, codon, cover, digest, dnds, dotplot, evalue, fdr, frames,
-    fst, hwe, kmer, lambda, ld, linkage, msa, net, phred, profile, reversal, spectrum,
-    splice, tour,
+    align, blosum, bwt, chain, change, codon, cover, digest, dnds, dotplot, evalue, fdr,
+    frames, fst, hmm, hwe, kmer, lambda, ld, linkage, matrix, motif, msa, net, phase,
+    phred, profile, quant, reversal, spectrum, splice, tour, wave,
 };
 
 use crate::copy;
@@ -271,6 +271,33 @@ named_by_the_data!(msa::MsaExample, msa::EXAMPLES);
 // the title is prose, and it moved to this screen's own file.
 named_by_the_copy!(dotplot::Example, &dotplot::EXAMPLES, "dotplot");
 
+// A specimen of the chain screen is a set of hits; the name under the title is
+// prose.
+named_by_the_copy!(chain::Example, &chain::EXAMPLES, "chain");
+
+// A specimen is the text and the pattern it is searched for; the name is prose.
+named_by_the_copy!(bwt::Example, bwt::EXAMPLES, "bwt");
+
+// The core type carries data only, and the two names are the copy file's.
+named_by_the_copy!(matrix::MatrixExample, matrix::EXAMPLES, "matrix");
+
+// A specimen here is two sequences and a band of edits; the name is prose.
+named_by_the_copy!(wave::Example, &wave::EXAMPLES, "wave");
+
+// The core type carries data only, and the two names are the copy file's.
+named_by_the_copy!(quant::Example, &quant::EXAMPLES, "quant");
+
+// A specimen is a set of sites and the reads across them; the name is prose.
+named_by_the_copy!(&'static phase::Example, phase::EXAMPLES, "phase");
+
+// A specimen is a set of observations and the two hidden states; the names
+// travel with the data.
+named_by_the_data!(hmm::Example, hmm::EXAMPLES);
+
+// A specimen is a family of sequences and the window length searched for; the
+// names travel with the data.
+named_by_the_data!(motif::Example, &motif::EXAMPLES);
+
 /// The codon wheel's specimens are its sixty-four triplets.
 ///
 /// A triplet's `--example` id is the codon itself (`AUG`) — the same three
@@ -383,5 +410,13 @@ mod tests {
         every_specimen_names_itself::<msa::MsaExample>(&mut ids);
         every_specimen_names_itself::<spectrum::SpectrumExample>(&mut ids);
         every_specimen_names_itself::<Bacterium>(&mut ids);
+        every_specimen_names_itself::<chain::Example>(&mut ids);
+        every_specimen_names_itself::<bwt::Example>(&mut ids);
+        every_specimen_names_itself::<matrix::MatrixExample>(&mut ids);
+        every_specimen_names_itself::<wave::Example>(&mut ids);
+        every_specimen_names_itself::<quant::Example>(&mut ids);
+        every_specimen_names_itself::<&'static phase::Example>(&mut ids);
+        every_specimen_names_itself::<hmm::Example>(&mut ids);
+        every_specimen_names_itself::<motif::Example>(&mut ids);
     }
 }

@@ -178,7 +178,7 @@ struct Source {
 /// Every scene that has moved out of its Rust file. Adding a row is the whole
 /// cost of moving the next one; the scene then asks for
 /// `Phrase::asset(dir, "name")` instead of writing the words.
-static SOURCES: [Source; 29] = [
+static SOURCES: [Source; 37] = [
     Source {
         scene: Scene::Reversal,
         dir: "reversal",
@@ -352,6 +352,54 @@ static SOURCES: [Source; 29] = [
         dir: "dotplot",
         zh: include_str!("../../../assets/scenes/dotplot/copy.zh.txt"),
         en: include_str!("../../../assets/scenes/dotplot/copy.en.txt"),
+    },
+    Source {
+        scene: Scene::Hmm,
+        dir: "hmm",
+        zh: include_str!("../../../assets/scenes/hmm/copy.zh.txt"),
+        en: include_str!("../../../assets/scenes/hmm/copy.en.txt"),
+    },
+    Source {
+        scene: Scene::Motif,
+        dir: "motif",
+        zh: include_str!("../../../assets/scenes/motif/copy.zh.txt"),
+        en: include_str!("../../../assets/scenes/motif/copy.en.txt"),
+    },
+    Source {
+        scene: Scene::Bwt,
+        dir: "bwt",
+        zh: include_str!("../../../assets/scenes/bwt/copy.zh.txt"),
+        en: include_str!("../../../assets/scenes/bwt/copy.en.txt"),
+    },
+    Source {
+        scene: Scene::Matrix,
+        dir: "matrix",
+        zh: include_str!("../../../assets/scenes/matrix/copy.zh.txt"),
+        en: include_str!("../../../assets/scenes/matrix/copy.en.txt"),
+    },
+    Source {
+        scene: Scene::Wave,
+        dir: "wave",
+        zh: include_str!("../../../assets/scenes/wave/copy.zh.txt"),
+        en: include_str!("../../../assets/scenes/wave/copy.en.txt"),
+    },
+    Source {
+        scene: Scene::Quant,
+        dir: "quant",
+        zh: include_str!("../../../assets/scenes/quant/copy.zh.txt"),
+        en: include_str!("../../../assets/scenes/quant/copy.en.txt"),
+    },
+    Source {
+        scene: Scene::Phase,
+        dir: "phase",
+        zh: include_str!("../../../assets/scenes/phase/copy.zh.txt"),
+        en: include_str!("../../../assets/scenes/phase/copy.en.txt"),
+    },
+    Source {
+        scene: Scene::Chain,
+        dir: "chain",
+        zh: include_str!("../../../assets/scenes/chain/copy.zh.txt"),
+        en: include_str!("../../../assets/scenes/chain/copy.en.txt"),
     },
 ];
 

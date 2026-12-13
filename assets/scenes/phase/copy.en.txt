@@ -1,0 +1,63 @@
+# Haplotype phasing - scene copy (English)
+# `key: text`, one per line; `{name}` / `{name:digits}` are holes the numbers fill.
+
+name: Haplotype phasing
+subtitle: reads link the sites
+tagline: how far a block reaches depends on how far a read does
+
+handout.1: A run of heterozygous sites: each has two bases, one from each parent, and sequencing tells you the two letters, not which copy is which. Phasing puts one chromosome's letters back in a row; with short reads, how much can be settled depends on read length.
+handout.2: Each read crosses a stretch of sites and records the letters it sees. If a read sees letters at two sites, those sites share a copy or differ; passing that judgement along ties agreeing sites into a phase block. Inside a block order and copy can be settled; between blocks they cannot.
+handout.3: So the order of reading is: reads arrive one by one, first tie the sites into blocks, then give each block's two copies a direction. A contradictory read is not joined. When two blocks appear, ask why short reads leave pieces - is the read short, or did the read across the gap contradict the rest?
+
+# The figure's static words
+row.first: H0
+row.second: H1
+blocks: phase blocks
+nothing_yet: nothing joined
+block.line: block {block:0}  v{from:0}–v{to:0}  {count:0} sites
+
+# What a tick says: `nar=` is the narration, `stat=` the list of statistics
+say.ask: nar=nar.ask | stat=stat.rows
+say.conflict: nar=nar.conflict | stat=stat.rows
+say.new: nar=nar.new | stat=stat.rows
+say.join: nar=nar.join | stat=stat.rows
+say.grow: nar=nar.grow | stat=stat.rows
+say.same: nar=nar.same | stat=stat.rows
+say.report.one.clean: nar=closing.one.clean | stat=stat.rows
+say.report.one.conflict: nar=closing.one.conflict | stat=stat.rows
+say.report.many.clean: nar=closing.many.clean | stat=stat.rows
+say.report.many.conflict: nar=closing.many.conflict | stat=stat.rows
+
+# which phase each stage lands in: this screen links from start to finish
+stage.phase: ask=link | conflict=link | new=link | join=link | grow=link | same=link | report.one.clean=link | report.one.conflict=link | report.many.clean=link | report.many.conflict=link
+
+# Narration
+nar.ask: {question}
+nar.conflict: {read_id} spans {span} and reads {seen}: the opposite of what an earlier read said - not joined, one conflict.
+nar.new: {read_id} spans {span} and reads {seen}: another block starts here.
+nar.join: {read_id} spans {span} and reads {seen}: it joins two blocks into one.
+nar.grow: {read_id} spans {span} and reads {seen}: it extends the block already there.
+nar.same: {read_id} spans {span} and reads {seen}: consistent with what was already joined, nothing new.
+
+# The spans between the blocks: first and later, the separator on the later line
+span.first: v{from:0}–v{to:0}
+span.next: , v{from:0}–v{to:0}
+
+# Closing: one block or many, plus a line about the read that stayed out
+closing.one.clean: one block: {spans}. Every read reaches the next one, so the whole stretch phases together.
+closing.one.conflict: one block: {spans}. Every read reaches the next one, so the whole stretch phases together. {conflicts:0} read disagreed with the rest and stayed out.
+closing.many.clean: {blocks:0} blocks: {spans}. No read crosses the gaps, so their order is unknowable - short reads leave pieces.
+closing.many.conflict: {blocks:0} blocks: {spans}. No read crosses the gaps, so their order is unknowable - short reads leave pieces. {conflicts:0} read disagreed with the rest and stayed out.
+
+# The statistics panel, four rows
+stat.rows: stat.sites.line | stat.reads.line | stat.blocks.line | stat.conflicts.line
+stat.sites.line: sites {sites:0}
+stat.reads.line: reads {taken:0}/{reads:0}
+stat.blocks.line: blocks {blocks:0}
+stat.conflicts.line: conflicts {conflicts:0}
+
+# Specimen names and questions
+example.phase-two-blocks: two blocks, one gap
+example.phase-long-read: one block, long reads
+question.phase-two-blocks: Two bases at every site - which copy came from the same chromosome?
+question.phase-long-read: With longer reads, can the whole stretch join into one block?

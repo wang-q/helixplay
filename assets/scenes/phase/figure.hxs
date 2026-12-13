@@ -1,0 +1,100 @@
+// 单倍型定相：两行单倍型按位点排开，read 从左边的名字一直连到右边的块表。
+//
+// 全屏一张图，版面也在这里算：列距、行距、格子的宽高、块带的厚度、块表每一行的
+// 行距都是 `let`。场景交上来的只有这一拍的数据——每个位点两格（基因型）与它是否
+// 已定、每一条 read 跨过的区间与它此刻的状态、块带的起止、块表的每一行字，以及
+// 那一拍说的话。没有一个坐标。
+//
+// 会缺的那些形状都交成**零项**：还没连出的块不在 `$band` 里，于是块带的语句自己
+// 消失。字不这样：字的条数每一拍都一样（`$cell`、`$site`、`$readrow`、`$base`、
+// `$blockrow` 的长度按屏定死），没说的那一行是**空串**——零宽，位置不动。图里
+// 没有"画不画"这个判断。
+//
+// 每一处看数取色都在画它的那一句里：格子按"已定 / 未定"，read 按"还没并进来 /
+// 说反了 / 与哪一份一致 / 两份都不知道"，块带与块表按块号取一族色相。场景只交
+// 状态，不交颜色。
+
+// ═══ 尺寸：这一屏的形状。改这里就是改这张图。
+let text = 15;
+let small = 12;
+let number = 17;
+let label_inset = 96;
+let first_column = 74;
+let list_width = 250;
+let hap_gap = 48;
+let cell_height = 34;
+let band_height = 12;
+let dot_size = 26;
+let list_gap = 38;
+
+// ═══ 页内的三处左边界：左边的 read 名、第一列的位点、右边的块表。
+let label_x = $( $page_left + $label_inset );
+let col0 = $( $label_x + $first_column );
+let list_x = $( $page_right - $list_width );
+
+// 列距把位点铺到块表左边界为止；格子宽度是列距的一半，夹在 64 与 110 之间。
+let room = $( max( $list_x - 40 - ( $col0 - 36 ), 120 ) );
+let col_gap = $( clamp( $room / max( $sites - 1, 1 ), 90, 170 ) );
+let cell_width = $( clamp( $col_gap * 0.5, 64, 110 ) );
+
+// 两行单倍型从页首往下，轴线在它们下面九十；轴线到块带、块带到第一条 read 的
+// 距离都是常数。read 之间的行距把最后一条铺到页底往上六十处。
+let hap0 = $head;
+let axis_y = $( $head - 90 );
+let name_y = $( $axis_y - 30 );
+let pos_y = $( $name_y - 22 );
+let band_y = $( $pos_y - 30 );
+let read_top = $( $band_y - 46 );
+let read_gap = $( clamp( ( $read_top - ( $page_bottom + 60 ) ) / max( $reads - 1, 1 ), 36, 150 ) );
+
+// 块表的抬头在第一条 read 上面三十四，行距是常数。
+let list_head = $( $read_top + 34 );
+let axis_left = $( $col0 - $col_gap * 0.42 );
+let axis_right = $( $col0 + ( $sites - 1 ) * $col_gap + $col_gap * 0.42 );
+
+// ═══ 逐项的坐标。位点号换成 x，第几份换成两行中的一行，第几块换成一族色相。
+let cell_x = $( $col0 + $cell:site * $col_gap ) for $cell;
+let cell_y = $( $hap0 - $cell:copy * $hap_gap ) for $cell;
+let site_x = $( $col0 + $site:index * $col_gap ) for $site;
+let band_left = $( $col0 + $band:from * $col_gap - $col_gap * 0.34 ) for $band;
+let band_right = $( $col0 + $band:to * $col_gap + $col_gap * 0.34 ) for $band;
+let wire_left = $( $col0 + $wire:from * $col_gap ) for $wire;
+let wire_right = $( $col0 + $wire:to * $col_gap ) for $wire;
+let wire_y = $( $read_top - $wire:read * $read_gap ) for $wire;
+let dot_x = $( $col0 + $dot:site * $col_gap ) for $dot;
+let dot_y = $( $read_top - $dot:read * $read_gap ) for $dot;
+let readrow_y = $( $read_top - $readrow:index * $read_gap ) for $readrow;
+let base_x = $( $col0 + $base:site * $col_gap ) for $base;
+let base_y = $( $read_top - $base:read * $read_gap ) for $base;
+let blockrow_y = $( $read_top - $blockrow:index * $list_gap ) for $blockrow;
+
+// ═══ 两行单倍型的名字：左边一列，按各自的行心摆。
+text ($label_x, $hap0) $copy:row_first size=$( $text * 1.05 ) mono anchor=mid_west color=accent;
+text ($label_x, $( $hap0 - $hap_gap )) $copy:row_second size=$( $text * 1.05 ) mono anchor=mid_west color=warm;
+
+// ═══ 每个位点两格：已定的格按它那一份上色（淡），未定是灰；字是基因型里的那一
+// 个字母，未定是问号。先画格后画字，字压在格上。
+rect ($( $cell_x - $cell_width / 2 ), $( $cell_y - $cell_height / 2 )) ($( $cell_x + $cell_width / 2 ), $( $cell_y + $cell_height / 2 )) fill=pick( $cell:known > 0, pick( $cell:copy > 0, warm@0.30, accent@0.30 ), neutral );
+text ($cell_x, $cell_y) $cell:letter size=$number mono anchor=center color=pick( $cell:known > 0, bg, text_dim );
+
+// ═══ 位点轴：一条横线，下面两行——位点名与它在原文里的位置。
+line ($axis_left, $axis_y) ($axis_right, $axis_y) stroke=text_dim@0.35 width=1.5;
+text ($site_x, $name_y) $site:name size=$small mono anchor=center color=text_secondary;
+text ($site_x, $pos_y) $site:pos decimals=0 size=$( $small * 0.9 ) mono anchor=center color=text_dim;
+
+// ═══ 块带：每个已连成的块一条横带，压在轴上、位点名上面。块号换成色相。
+rect ($band_left, $( $band_y - $band_height / 2 )) ($band_right, $( $band_y + $band_height / 2 )) fill=pick( $band:index > 2, base_u, pick( $band:index > 1, warm, pick( $band:index > 0, match, accent ) ) )@0.72;
+
+// ═══ 每条 read 一条横线，从左端跨到右端；线下面每个位点一个小方块，方块里是
+// 它读到的字母。还没并进来是淡的，说反了是红，干净的按它与哪一份一致上色。
+line ($wire_left, $wire_y) ($wire_right, $wire_y) stroke=pick( $wire:taken < 1, text_dim@0.12, pick( $wire:conflict > 0, miss@0.85, pick( $wire:copy > 1, text_dim, pick( $wire:copy > 0, warm@0.75, accent@0.75 ) ) ) ) width=2;
+rect ($( $dot_x - $dot_size / 2 ), $( $dot_y - $dot_size / 2 )) ($( $dot_x + $dot_size / 2 ), $( $dot_y + $dot_size / 2 )) fill=pick( $dot:taken < 1, neutral@0.35, pick( $dot:conflict > 0, miss, pick( $dot:copy > 1, neutral, pick( $dot:copy > 0, warm, accent ) ) ) );
+
+// ═══ read 的名字在左边，字母压在各自的方块上。
+text ($label_x, $readrow_y) $readrow:id size=$( $small * 1.05 ) mono anchor=mid_west color=text_secondary;
+text ($base_x, $base_y) $base:text size=$( $small * 1.1 ) mono anchor=center color=pick( $base:taken > 0, bg, text_dim@0.35 );
+
+// ═══ 右边的块表：一行抬头，下面每个可能的块一行。块号取和块带相同的色相；
+// 还没连出的行是空串，颜色退成灰。
+text ($list_x, $list_head) $copy:blocks size=$( $text * 0.85 ) anchor=mid_west color=text_dim;
+text ($list_x, $blockrow_y) $blockrow:text size=$( $text * 0.95 ) anchor=mid_west color=pick( $blockrow:has > 0, pick( $blockrow:index > 2, base_u, pick( $blockrow:index > 1, warm, pick( $blockrow:index > 0, match, accent ) ) ), text_dim );

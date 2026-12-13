@@ -1,0 +1,56 @@
+# 打分矩阵 —— 场景文案（中文）
+#
+# 一行一个键：`键: 文本`；`#` 开头是注释，空行忽略。`handout.N` 是讲义的段落，
+# 按编号顺序显示。键必须与 copy.en.txt 一一对应（测试会比对）。
+
+name: 打分矩阵
+subtitle: 打分矩阵 · 一格一个数
+tagline: 替换的代价由统计得到：R/K 得正分，C/W 得负分
+
+handout.1: 同一条比对，也可以一律记相同 +1、不同 -1。但 R 换成 K 时两者都是碱性氨基酸，蛋白功能往往不受影响；换成 W 则多半失活。打分表把这一事实写成数字：R/K 为 +3，C/W 为 -8。
+handout.2: 只看相同与不同会出错：它把这里的比对记为 -3 分，而打分表给出 14 分。差别全在不同但同类的格子上，统一打分把这类替换一并罚了。
+handout.3: 同一张网格：最后一行与最后一列是空位，对角线恒为该行最大值。比对一节每格都查一次表，总分即这些格子之和。表中的数由统计得到，方法见下一节。
+
+# 样例的名字与问句：键是样例的 id（`--example` 用同一个）。
+example.matrix-swaps: 蛋白 · 两处保守、一处激进
+example.matrix-gap: 蛋白 · 少一个残基
+question.matrix-swaps: 同样的两条肽，为什么 R 换成 K 得正分、换成 W 得负分？
+question.matrix-gap: 少一个残基时，空位那一行与那一列要读几次？
+
+# 控制条上那个打分表盘的两个名字。
+knob.table: 价目表
+value.flat: 统一打分
+
+# 右边读数：一句提示、四种判决的计数、累计、统一打分的对照、收尾。
+prompt: 每一列，去左边查一个格子
+read.total: 累计 {total:0}
+read.flat: 统一打分 {naive:tally}
+caption: 这条比对是表挑出来的；怎么填表是比对那一节的事
+
+# 四种判决的名字，以及把它们数成一行的两副模板（分隔符在第二副的行首）。
+verdict.same: 相同
+verdict.kept: 同类替换
+verdict.broken: 跨类替换
+verdict.gap: 空位
+verdict.first: {label} {count:0}
+verdict.next:  · {label} {count:0}
+
+# 一列分数拼成旁白里的那串数：空格在第二副模板的行首。
+lookup.first: {score:tally}
+lookup.next:  {score:tally}
+
+# 统计面板：价目表的名字、列数、累计、统一打分。
+stat.table: 价目表 {table_name}
+stat.columns: 列数 {columns:0}
+stat.rows: stat.table | stat.columns | read.total | read.flat
+
+# 旁白：PAM250 时多一句对照；统一打分时两个总数本就相等，只报一遍。
+nar.read: 查表 {list} = {total:0}；统一打分只给 {naive:tally}
+nar.flat: 查表 {list} = {total:0}
+
+# 每拍说哪几句。这一屏只有一类拍，数据落在两种名义之一。
+say.read: nar=nar.read | stat=stat.rows
+say.read.flat: nar=nar.flat | stat=stat.rows
+
+# 相位：这一屏只是查表读数。
+stage.phase: read=scan | read.flat=scan

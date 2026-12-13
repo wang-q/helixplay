@@ -1,0 +1,99 @@
+# 共线性链 —— 场景文案（中文）
+#
+# 一行一个键：`键: 文本`；`#` 开头是注释，空行忽略。`handout.N` 是讲义的段落，
+# 按编号顺序显示。键必须与 copy.en.txt 一一对应（`cargo test` 会比对）。
+# 改完文案跑一次 `py -3 tools/make_font_subset.py`：内嵌字体是从这里取字的。
+#
+# 四拍各一行 `say.<阶段>`：抬头、三行账、旁白与统计面板都从那一行按名字读。
+# 图里只画数据与这几句；说出来的行（旁白、面板）由 `copy::say` 填洞。
+
+name: 共线性链
+subtitle: 共线性链 · 接谁最优
+tagline: 在命中块中选出共线性的最优链
+
+# ---- 四拍 ---------------------------------------------------------------
+
+say.ask: head=head.ways | greedy=price.greedy.empty | best=price.best.empty | band=price.band.empty | nar=nar.ask | stat=stat.rows.ask
+say.greedy: head=head.greedy | greedy=price.greedy | best=price.best.empty | band=price.band.empty | nar=nar.greedy | stat=stat.rows.greedy
+say.choose: head=head.best | greedy=price.greedy | best=price.best | band=price.band.empty | nar=nar.choose | stat=stat.rows.choose
+say.verdict: head=head.net | greedy=price.greedy | best=price.best | band=price.band | nar=nar.verdict | stat=stat.rows.choose
+
+# 贪心那两步是贪心相位，其余三拍都是「逐块求最优」。
+stage.phase: ask=best | greedy=greedy | choose=best | verdict=best
+
+# ---- 右栏的抬头与三行账 ---------------------------------------------------
+
+head.ways: 两种串法
+head.greedy: 贪心
+head.best: 逐块
+head.net: 两条链的净分
+
+# 一条链几块、总分、空格代价、净分。还没开始的那条是一横行，不是零。
+price.greedy: 贪心 {greedy_count:0} 块 · {greedy_gross:0} - {greedy_cost:0} = {greedy_net:0}
+price.greedy.empty: 贪心 —
+price.best: 逐块 {best_count:0} 块 · {best_gross:0} - {best_cost:0} = {best_net:0}
+price.best.empty: 逐块 —
+price.band: 重复带 {band_count:0} 块 · {band_gross:0} - {band_cost:0} = {band_net:0}
+price.band.empty: 重复带 —
+
+# ---- 画面上的静态词 -------------------------------------------------------
+
+query: 查询
+target: 目标
+legend: 虚线：接上时要付的空格
+block.label: {letter} {score:0}
+
+# ---- 逐拍台词：一张阶段表，四行 -------------------------------------------
+
+nar.ask: {question} · {blocks:0} 块 · 接谁不接谁？
+nar.greedy: {letter} {score:0} 分 · {detail}
+nar.choose: {letter} · {detail}
+nar.verdict: 贪心 {greedy_signed} · 逐块 {best_signed}
+
+# 一段话嵌进另一句：这一句由场景按数据挑，再作为 `{detail}` 交进去。
+nar.after: 接在 {prev} 后，跳 {jump:0} 格
+note.start: 起点
+note.refused: 接不上
+note.jump: 跳 {jump:0} 格
+note.net: 净 {greedy_net:0}
+note.span: {letter} · q {q0:0}-{q1:0} · t {t0:0}-{t1:0}
+note.candidates: {letter} · {candidates:0} 个前驱
+note.no_pred: {letter} · 没有前驱
+cand.head: {candidates:0} 个前驱
+cand.none: 没有前驱
+cand.plus: {pred} → +{cand_total:0}分
+cand.minus: {pred} → {cand_total:0}分
+cand.next.plus:  · {pred} → +{cand_total:0}分
+cand.next.minus:  · {pred} → {cand_total:0}分
+
+# 三行字：开场、贪心的每一步、逐块的每一步、末拍的比较。
+note.ask.blocks: {blocks:0} 块 · 网格 {grid:0}
+note.ask.watch: 贪心先接链，逐块再求最优：两者差在哪里？
+note.best_line: 逐块 {best_count:0} 块
+note.greedy_line: 贪心 {greedy_count:0} 块
+note.apart.plus: 差 +{apart:0}分
+note.apart.minus: 差 {apart:0}分
+
+# 带符号的数：正数带加号，负数自己带负号。
+sign.plus: +{value:0}分
+sign.minus: {value:0}分
+
+# ---- 统计面板：四行，行数按阶段挑 -----------------------------------------
+
+stat.blocks: 块 {blocks:0} · 网格 {grid:0}
+stat.band: 重复带 {second_count:0} 块 · {second_gross:0} - {second_cost:0} = {second_net:0}
+stat.rows.ask: stat.blocks | price.greedy.empty | price.best.empty | stat.band
+stat.rows.greedy: stat.blocks | price.greedy | price.best.empty | stat.band
+stat.rows.choose: stat.blocks | price.greedy | price.best | stat.band
+
+# ---- 样例：问句与名字，键是样例的 id（`--example` 用同一个）----------------
+
+example.chain-repeat: 主对角线加重复带
+question.chain-repeat: 七个块，怎么串成一条链？
+
+# ---- 讲义：四段 -----------------------------------------------------------
+
+handout.1: 点阵比对最后交出的不是一串对齐的字母，而是一组命中块——两条序列上彼此相似的一段。一对基因组能有上百万块，大半来自重复序列。要挑的是其中同向、不交叉的那一串：一条共线性链。
+handout.2: 最直接的做法是按分数从高到低贪心：能接在链尾就接。分数与「接上要跨多少格」是两回事，代价要等接上之后才结算。
+handout.3: 正确做法是对每一块求「以它结尾的最优链」：它自身分数 + 某个前驱的最优链 − 两轴间空格的罚分，在全部合格前驱中取最大。合格指在两轴上都排在它前面、不交叉。
+handout.4: 图中贪心先取最高分的块，它落在重复序列上；能与之相接的只有末端块，衔接要跨 44 格。逐块求最优的链停在主对角线上，四块净得 46 分。

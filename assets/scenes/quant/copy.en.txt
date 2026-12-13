@@ -1,0 +1,73 @@
+# quant: transcript abundance. Headings, the figure's static words, the
+# statistics panel, the stage script and the handout.
+# The holes are filled each tick by quant.rs: {name} two places, {name:0} a
+# whole number, {name:3} three places. Every key matches copy.zh.txt.
+
+name: Transcript abundance
+subtitle: Reads split across isoforms
+tagline: Split, count, repeat until the split stops moving
+
+handout.1: Short-read sequencing gives reads, not the isoform each read came from. A read inside a shared exon is consistent with every isoform that contains that exon.
+handout.2: Two unknowns constrain each other: without abundances the reads cannot be assigned, and without assignments the abundances cannot be estimated. The method alternates: allocate every read under the current abundances, then re-estimate the abundances from the allocation.
+handout.3: Starting from three equal isoforms gives an even split, which looks reasonable and never moves a shared read towards the isoform with more unique exons. Later rounds move small shares until nothing changes.
+
+# ═══ The figure's static words.
+head.read: read
+head.copies: copies
+head.fits: fits
+total: expected
+table_note: each cell is the fraction of that read credited to the isoform
+
+iso_head: isoform
+len_head: length
+abundance_head: abundance
+even_head: even split
+change_head: moved
+bar_note: the number on a bar is that isoform's abundance, and the bar is drawn to it
+
+# ═══ The three inks of the isoforms: each entry names an isoform and its colour.
+ink.isoform: A = accent | B = warm | C = gap
+
+# ═══ Four statistics rows. The opening frame has neither a round nor a change,
+# so it reads another table.
+stat.reads.line: reads {total:0}
+stat.round.line: round {round:0} / {rounds:0}
+stat.start.line: start
+stat.change.line: moved {change:3}
+stat.change.blank: moved —
+stat.moving.line: still moving
+stat.settled.line: stopped
+stat.notyet.line: not split yet
+stat.rows.ask: stat.reads.line | stat.start.line | stat.change.blank | stat.notyet.line
+stat.rows.round: stat.reads.line | stat.round.line | stat.change.line | stat.moving.line
+stat.rows.settled: stat.reads.line | stat.round.line | stat.change.line | stat.settled.line
+
+# ═══ Which sentences a tick says: one stage per line.
+say.ask: nar=nar.ask | stat=stat.rows.ask
+say.even: nar=nar.even | stat=stat.rows.round
+say.round: nar=nar.round | stat=stat.rows.round
+say.settled.alone: nar=nar.settled.alone | stat=stat.rows.settled
+say.settled.moved: nar=nar.settled.moved | stat=stat.rows.settled
+
+# Every tick of this screen is one estimate, so all five stages fold into one
+# phase.
+stage.phase: ask=estimate | even=estimate | round=estimate | settled.alone=estimate | settled.moved=estimate
+
+# ═══ Narration. A run of isoforms is glued from the two `members` / `counted`
+# templates; a sentence quotes the run rather than joining it.
+nar.ask: {question}
+nar.even: round {round:0}: all three start equal, so every read is split evenly among the isoforms that fit it, then counted - {biggest} {prev:2} → {now:2}. That is the even split.
+nar.round: round {round:0}: split again by the abundances from the round before and count - {counts} reads; {biggest} {prev:2} → {now:2}.
+nar.settled.alone: settled after {rounds:0} rounds: {list}. No read is shared, so the even split was the answer all along; this only computed it.
+nar.settled.moved: settled after {rounds:0} rounds (the last one moved only {change:3}): {list}. The even split still said {even} - the shared reads went where the unique ones were.
+
+members.first: {who} {amount:2}
+members.next: , {who} {amount:2}
+counted.first: {who} {amount:1}
+counted.next: , {who} {amount:1}
+
+# ═══ The specimens' questions and names: one key per `--example` id.
+question.quant-shared: Twelve reads fall on three isoforms of one gene; how many does each carry?
+question.quant-clean: If every read fits one isoform, is there still anything to guess?
+example.quant-shared: three isoforms, twelve reads
+example.quant-clean: every read fits one isoform

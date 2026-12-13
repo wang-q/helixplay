@@ -1,0 +1,71 @@
+# quant：转录本定量。标题、图里的静态字、统计面板、阶段表与讲义。
+# 句子的洞由 quant.rs 每拍交上来的数填：{name} 两位小数，{name:0} 整数，
+# {name:3} 三位小数；键名与 copy.en.txt 一一对应。
+
+name: 转录本定量
+subtitle: read 分给转录本
+tagline: 不知道谁多，就一轮轮把份额挪过去
+
+handout.1: 二代测序只给出短 read，不给出这条 read 来自哪个转录本。落在共享外显子上的 read，对所有包含该外显子的转录本都成立。
+handout.2: 两个未知量互相制约：不知丰度则无法分配 read，不知 read 归属则无法估计丰度。做法是交替进行——按当前丰度把每条 read 分配下去，再按分配结果重算丰度（EM 算法）。
+handout.3: 第一轮从三条等量出发，得到的是平均分配：看似合理，但它不会把共享的 read 转给独有外显子更多的转录本。此后每轮只移动少量份额，直至不再变化。
+
+# ═══ 图里的静态字。中文标签走正文字体，数字与转录本名走等宽。
+head.read: read 位置
+head.copies: 条数
+head.fits: 可解释
+total: 合计
+table_note: 格子是这条 read 分给该转录本的比例
+
+iso_head: 转录本
+len_head: 长度
+abundance_head: 丰度
+even_head: 平均分
+change_head: 变化
+bar_note: 条上的数是这个转录本的丰度，条的长度就按它画
+
+# ═══ 转录本的三支墨：每条写「哪个名字配哪个颜色」。
+# 场景按转录本自己的 id 查这一行，所以加一条转录本只要在这里加一项。
+ink.isoform: A = accent | B = warm | C = gap
+
+# ═══ 统计面板四行。开场那拍「变化」与「按轮」都还没有数，写另一张表。
+stat.reads.line: read {total:0}
+stat.round.line: 轮 {round:0} / {rounds:0}
+stat.start.line: 开始
+stat.change.line: 变化 {change:3}
+stat.change.blank: 变化 —
+stat.moving.line: 还在动
+stat.settled.line: 已经不动了
+stat.notyet.line: 还没分
+stat.rows.ask: stat.reads.line | stat.start.line | stat.change.blank | stat.notyet.line
+stat.rows.round: stat.reads.line | stat.round.line | stat.change.line | stat.moving.line
+stat.rows.settled: stat.reads.line | stat.round.line | stat.change.line | stat.settled.line
+
+# ═══ 每拍说哪几句：一个阶段一行，值是上面某个键。
+say.ask: nar=nar.ask | stat=stat.rows.ask
+say.even: nar=nar.even | stat=stat.rows.round
+say.round: nar=nar.round | stat=stat.rows.round
+say.settled.alone: nar=nar.settled.alone | stat=stat.rows.settled
+say.settled.moved: nar=nar.settled.moved | stat=stat.rows.settled
+
+# 相位：这一屏每拍都在估一遍，所以五个阶段都是 estimate。
+stage.phase: ask=estimate | even=estimate | round=estimate | settled.alone=estimate | settled.moved=estimate
+
+# ═══ 旁白。一串转录本的写法由 `members` / `counted` 两副模板粘成。
+nar.ask: {question}
+nar.even: 第 {round:0} 轮：三条一样多，每条 read 平均分给能解释它的转录本，再数一遍——{biggest} {prev:2} → {now:2}。这一步就是平均分。
+nar.round: 第 {round:0} 轮：拿上一轮的丰度再分一遍、再数一遍，数出 {counts} 条——{biggest} {prev:2} → {now:2}。
+nar.settled.alone: {rounds:0} 轮后不动了：{list}。没有共享 read 时平均分本来就是答案，这里只是把它算了出来。
+nar.settled.moved: {rounds:0} 轮后不动了（这一轮只挪 {change:3}）：{list}。平均分给的还是 {even}——共享 read 挪给独有 read 多的那一个了。
+
+# 一串「名字 + 丰度」：分隔符在 next 的行首，句子引用这一串而不自己拼接。
+members.first: {who} {amount:2}
+members.next: 、{who} {amount:2}
+counted.first: {who} {amount:1}
+counted.next: 、{who} {amount:1}
+
+# ═══ 样例的问句与名字：键是 `--example` 的 id。
+question.quant-shared: 十二条 read 落在一个基因的三个转录本上，每个各占多少？
+question.quant-clean: 如果每条 read 只落在一个转录本里，还需要一轮轮地猜吗？
+example.quant-shared: 三个转录本，十二条 read
+example.quant-clean: 每条 read 各认一个

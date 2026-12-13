@@ -1064,13 +1064,11 @@ impl Plugin for ViewPlugin {
             (
                 tree::sync.run_if(in_tree),
                 crate::scene_reel::play,
-                matrix::sync.run_if(in_matrix),
                 nj::sync.run_if(in_nj),
                 fitch::sync.run_if(in_fitch),
                 cluster::sync.run_if(in_cluster),
                 taxonomy::sync.run_if(in_taxonomy),
                 sketch::sync.run_if(in_sketch),
-                motif::sync.run_if(in_motif),
                 rna::sync.run_if(in_rna),
             )
                 .in_set(Frame::Paint),
@@ -1086,15 +1084,9 @@ impl Plugin for ViewPlugin {
         .add_systems(
             Update,
             (
-                chain::sync.run_if(in_chain),
-                wave::sync.run_if(in_wave),
-                bwt::sync.run_if(in_bwt),
                 automaton::sync.run_if(in_automaton),
-                hmm::sync.run_if(in_hmm),
-                quant::sync.run_if(in_quant),
                 dispersion::sync.run_if(in_dispersion),
                 permutation::sync.run_if(in_permutation),
-                phase::sync.run_if(in_phase),
             )
                 .in_set(Frame::Paint),
         )
@@ -1211,34 +1203,9 @@ fn in_cluster(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Cluster
 }
 
-/// True while the chain-of-hits screen is open.
-fn in_chain(demo: Res<Demo>) -> bool {
-    demo.scene() == Scene::Chain
-}
-
-/// True while the wavefront screen is open.
-fn in_wave(demo: Res<Demo>) -> bool {
-    demo.scene() == Scene::Wave
-}
-
-/// True while the Burrows-Wheeler square is open.
-fn in_bwt(demo: Res<Demo>) -> bool {
-    demo.scene() == Scene::Bwt
-}
-
 /// True while the pattern trie is open.
 fn in_automaton(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Automaton
-}
-
-/// True while the hidden-state grid is open.
-fn in_hmm(demo: Res<Demo>) -> bool {
-    demo.scene() == Scene::Hmm
-}
-
-/// True while the quantification screen is open.
-fn in_quant(demo: Res<Demo>) -> bool {
-    demo.scene() == Scene::Quant
 }
 
 /// True while the repeat table is open.
@@ -1251,25 +1218,9 @@ fn in_permutation(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Permutation
 }
 
-/// True while the genotype table and its split panel are open.
-/// True while the phasing screen is open.
-fn in_phase(demo: Res<Demo>) -> bool {
-    demo.scene() == Scene::Phase
-}
-
-/// True while the counted table is open.
-fn in_matrix(demo: Res<Demo>) -> bool {
-    demo.scene() == Scene::Matrix
-}
-
 /// True while the partial order graph is open.
 fn in_poa(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Poa
-}
-
-/// True while the shared-motif search is open.
-fn in_motif(demo: Res<Demo>) -> bool {
-    demo.scene() == Scene::Motif
 }
 
 /// True while the assembly graph is open.

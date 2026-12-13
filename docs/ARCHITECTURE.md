@@ -738,8 +738,8 @@ crates/helixplay-app/src/
                 表头三色、位点括号、沿行下沿的跳线、格子与光标在
                 `assets/scenes/splice/figure.hxs`，句子、阶段表与面板在同一个目录的
                 `copy.*.txt`
-    bwt.rs      轮转方阵（左栏两列：起点与行号）、染蓝的末列、候选区间的行底色、
-                右栏两行 `Occ` 计数与新区间、末拍的命中位置
+    bwt.rs      方阵、两列数字、区间行底色、`Occ` 计数与命中位置全在
+                `assets/scenes/bwt/figure.hxs`，句子、阶段表与面板在 `copy.*.txt`
     automaton.rs 模式树（按层排的节点与边上字母）、橙色失败指针、文本行与命中竖线、
                 右栏六个模式的次数、末拍三行账
     net.rs      参考轴 + 三层条带（每层一行、左侧 `L1..L3`）、条中间的深色缝、底部"没进 net"
@@ -752,10 +752,10 @@ crates/helixplay-app/src/
     kmer.rs     每拍的字母、命中标记与索引行；两条条带、种子下划线、每窗口一根短横与
                 四档 k/容错的按钮都在 `assets/scenes/kmer/figure.hxs` 与同目录文案里
     dotplot.rs  两轴字母 + 方格矩阵（点 / 段 / 延伸后的色块）、矩阵下的字幕；按钮换种子长度
-    chain.rs    带刻度的坐标纸、每个块一根 45° 斜条（长度 = 碱基数）、先竖后横的虚线阶梯、
-                右栏两条链的账与候选前驱
-    wave.rs     带碱基字母的编辑距离网格、波前扫过的每一格亮一个方块（暖色 = 这一波）、
-                末拍的折线路径（绿 = 匹配、橙 = 编辑）、右栏的对角线与最远点
+    chain.rs    坐标纸、每个块一条斜线、虚线阶梯、右栏两条链的账与候选前驱都在
+                `assets/scenes/chain/figure.hxs`，句子、阶段表与面板在 `copy.*.txt`
+    wave.rs     带碱基字母的网格、每波亮起的方块、末拍折线与右栏都在
+                `assets/scenes/wave/figure.hxs`，句子、阶段表与面板在 `copy.*.txt`
     rna.rs      碱基行、按长度递增的区间括号、候选虚线弧与选中实线弧、两个分支行
     digest.rs   一拍一张静帧（`scene_reel`，`still = Still::of(compile(...))`）。资产在
                 `assets/scenes/digest/`：`figure.hxs` 自己算轴的两端、片段格距、三条横带与
@@ -765,7 +765,8 @@ crates/helixplay-app/src/
                 页脚在 `assets/scenes/reversal/figure.hxs`，句子与阶段表在 `copy.*.txt`
     sbh.rs      节点横排（按走法首次遇到排序）、前向弧在上 / 回边弧在下、串逐字长出来；
                 骨架画法压成每段一条线（回边段绕到下方）、只有岔口带框
-    motif.rs    三条序列的碱基行（当前窗口高亮）、4 行 × l 列的计数表（每列最大值点亮）、分数线
+    motif.rs    序列行、窗口高亮、计数表与分数线都在 `assets/scenes/motif/figure.hxs`，
+                句子、阶段表与面板在 `copy.*.txt`
     cluster.rs  散点与坐标刻度、中心环与编号、分配淡线与位移箭头、右侧误差阶梯
     sketch.rs   碱基色带与放大成一格的 12 个字母、五行的哈希分位点云、阈值线与刻度、
                 四个换算块与箭头、3×3 距离矩阵
@@ -778,21 +779,24 @@ crates/helixplay-app/src/
     spectrum.rs 二倍体那一屏：名字、讲义、五个样例、`Diploid` 读法（半深当第一处标注）；
                 直方图的算数与三个滑块在 scene_spectrum.rs（`Plot<R>`），柱、网格、编号、
                 六条标注与底下一句都在 assets/scenes/spectrum/figure.hxs
-    hmm.rs      上排字母、两行分数格、每格一条来源箭头、末拍从右往左走出的判定带
+    hmm.rs      字母行、分数格、来源箭头与判定带都在 `assets/scenes/hmm/figure.hxs`
+                （`FigureCaption`，页脚带也是图自己的句子），台词在 `copy.*.txt`
     evalue.rs   整张图在 assets/scenes/evalue/figure.hxs：二十根对数柱（灰 = 偶然够得着、
                 蓝 = 够不着）、《观测》标签骑在观测分数的竖线上、压在柱上的两根虚线
                 （观测分数 / 显著线）、十的每一级、分数行、两个轴名，连版面（3:2、整块居中、
                 标签沟槽）都是图的 `let`；这里只剩每根柱的原始数与颜色、库大小滑块。
                 图下不印结论行——"差几分"由旁白那一句说
-    quant.rs    read 表（位置 / 条数 / 可解释 / 每个转录本一列份额）、合计行、
-                三条按外显子拼的条带与丰度条、条尾的读数、平均分对照行
+    quant.rs    read 表、合计行、转录本列的丰度条与读数、平均分都在
+                `assets/scenes/quant/figure.hxs`，句子、阶段表与面板在 `copy.*.txt`
     fdr.rs      图在 assets/scenes/fdr/figure.hxs：二十行（名次 / 检验 / p / 轴上的点 /
                 真假）、两条竖门槛、一条随名次升起的斜线、收下的前缀块、当前名次的高亮带、
                 下方三行；这里只剩排序（第 k 名是哪一条）与每一行的颜色
     phred.rs    五列堆叠（字母 + 两位数 + 下沿短横）、参考行、共识行与候选变异标记、
                 右栏四根后验条与"数票 / 证据"对照
-    phase.rs    两行单倍型格（未定相写 `?`）、位点列与块条、每条 read 一条横线
-                带读数方块、右侧块清单
+    phase.rs    两行单倍型格、位点列与块条、每条 read 一条横线、右侧块清单都在
+                `assets/scenes/phase/figure.hxs`，句子、阶段表与面板在 `copy.*.txt`
+    matrix.rs   整张 22×22 格与右栏读数都在 `assets/scenes/matrix/figure.hxs`（整页高，
+                收尾句画在格的下面），句子、阶段表与面板在 `copy.*.txt`
     blosum.rs   一拍一张静帧（`scene_reel`，`still = Still::of(compile(...))`）。资产在
                 `assets/scenes/blosum/`：`figure.hxs` 自己算两块的位置与三条页脚基线，
                 `copy.*.txt` 带句子、阶段表与五行的读数卡。左栏 6×10 的字母块（当前列

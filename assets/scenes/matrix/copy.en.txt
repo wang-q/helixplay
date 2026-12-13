@@ -1,0 +1,62 @@
+# Substitution matrix — scene copy (English)
+#
+# One key per line: `key: text`; `#` starts a comment, blank lines are ignored.
+# `handout.N` are the handout paragraphs, shown in numeric order. The keys must
+# match copy.zh.txt one for one (a test compares them).
+
+name: Substitution matrix
+subtitle: Substitution matrix · a score per cell
+tagline: Substitution costs are counted: R/K scores positive, C/W negative
+
+handout.1: Score the same alignment with +1 for identical and -1 for different, reading the letters alone. R to K swaps one basic residue for another and the protein usually still works; R to W usually does not. A scoring matrix writes that down: R/K is +3, C/W is -8.
+handout.2: Looking only at identical versus different goes wrong: it scores this alignment at -3, where the matrix gives 14. The difference lies in the cells for different-but-similar pairs, which a flat score punishes alike.
+handout.3: The same grid: the last row and column are gaps, and the diagonal is always the largest entry in its row. Every cell of an alignment looks the table up once, and the score is their sum. The numbers are counted, not chosen; how, on the next screen.
+
+# A specimen's name and question: the key is the specimen id (`--example`).
+example.matrix-swaps: Protein · two kept, one broken
+example.matrix-gap: Protein · one residue short
+question.matrix-swaps: Why does R to K score positive and R to W negative on the same pair?
+question.matrix-gap: With one residue missing, how often is the gap row and column read?
+
+# The two names of the price-list dial on the control bar.
+knob.table: table
+value.flat: flat +1/-1
+
+# The readout: one prompt, the four verdicts counted, the total, the flat
+# comparison, and the closing line.
+prompt: every column reads one cell on the left
+read.total: total {total:0}
+read.flat: flat scoring {naive:tally}
+caption: the table chose this alignment; filling the grid is the align screen's job
+
+# The four verdicts, and the two templates that glue them into one line (the
+# separator lives at the head of the second).
+verdict.same: same
+verdict.kept: same family
+verdict.broken: across families
+verdict.gap: a gap
+verdict.first: {label} {count:0}
+verdict.next:  · {label} {count:0}
+
+# The column scores as the narration lists them: the space lives at the head of
+# the second template.
+lookup.first: {score:tally}
+lookup.next:  {score:tally}
+
+# The statistics panel: the open table, the columns, the total, the flat rule.
+stat.table: table {table_name}
+stat.columns: columns {columns:0}
+stat.rows: stat.table | stat.columns | read.total | read.flat
+
+# Narration: under PAM250 the comparison is worth saying; under the flat rule
+# the two totals are the same number, so it is said once.
+nar.read: look up {list} = {total:0}; flat scoring gives {naive:tally}
+nar.flat: look up {list} = {total:0}
+
+# Which lines each stage says. This screen has one kind of tick, and the data
+# falls into one of two names.
+say.read: nar=nar.read | stat=stat.rows
+say.read.flat: nar=nar.flat | stat=stat.rows
+
+# Phase: this screen is only reading the table.
+stage.phase: read=scan | read.flat=scan

@@ -1,0 +1,98 @@
+// 共同 motif：三条序列、一张 profile 表、表下一排柱子、一句得分。
+//
+// 版面在这里算：格宽与行距、表在序列下面多远、柱子的最大高度与底座、四档字号。
+// 场景交上来的只有这一拍的事实——每格的字母与三种墨（当前窗口、末拍选中的窗口）、
+// 表里每个碱基每个位置的频数与"是不是这一列的最大值"、每列最高频数、得分——
+// 没有一个坐标，也没有一个拼好的句子。
+//
+// 颜色由画它的这几句自己挑：格子是 `bg` 朝 `match` / `warm` / `neutral` 混，
+// 表格是 `bg` 朝 `warm` 混或朝 `neutral` 混两档；浓淡写在这几句里，场景只交 0/1。
+
+// ═══ 尺寸：这一屏的形状。改这里就是改这张图。
+let seq_gap = 3;                 // 一行里两个格子的间隙
+let row_step = 76;               // 序列行距
+let block_gap = 38;              // 序列与表之间
+let header_gap = 26;             // 表头上方那一行
+let prof_h = 40;                 // 表格高
+let prof_step = 46;              // 表格列距与行距
+let prof_gap = 6;                // 表格底色比格子窄多少
+let bar_band = 46;               // 表与得分之间给柱子的带
+let bar_max = 26;                // 一列柱子的最高
+let bar_floor = 18;              // 柱子底座离得分线多远
+let bar_share = 0.5;             // 柱宽占一列几成
+let letter_rung = 0.38;          // 序列字母相对格宽
+let digit_rung = 0.34;           // 表里数字相对列距
+let header_size = 13;            // 列号
+let name_size = 14;              // 序列名
+let score_size = 22;             // 得分那一句
+
+// ═══ 版面：整摞在页心居中，格子大小受页宽约束。
+let seats = $( max( $width, 1 ) );
+let room = $( max( $page_right - $page_left - 280, 240 ) );
+let cell_w = $( clamp( ( $room - ( $seats - 1 ) * $seq_gap ) / $seats, 26, 68 ) );
+let cell_h = $( $cell_w * 0.92 );
+let run_w = $( $seats * $cell_w + ( $seats - 1 ) * $seq_gap );
+let block_h = $( $sequences * $row_step + $block_gap + $header_gap + $n_bases * $prof_step + $bar_band + 44 );
+let center_x = $( ( $page_left + $page_right ) / 2 );
+let center_y = $( ( $page_bottom + $page_top ) / 2 );
+let top = $( $center_y + $block_h / 2 );
+let first_x = $( $center_x - $run_w / 2 + $cell_w / 2 );
+let first_y = $( $top - $cell_h / 2 );
+let table_y = $( $top - $sequences * $row_step - $block_gap - $header_gap - $prof_h / 2 );
+let prof_x0 = $( $center_x - $motif_w * $prof_step / 2 + $prof_step / 2 );
+let prof_cell_w = $( $prof_step - $prof_gap );
+let score_y = $( $table_y - $n_bases * $prof_step - $bar_band );
+let bar_base = $( $score_y + $bar_floor );
+let bar_w = $( ( $prof_step - $prof_gap ) * $bar_share );
+let header_y = $( $table_y + $prof_h / 2 + $header_gap * 0.6 );
+let label_x = $( $prof_x0 - $prof_cell_w / 2 - 18 );
+let seq_label_x = $( $first_x - $cell_w / 2 - 12 );
+let letter_size = $( clamp( $cell_w * $letter_rung, 13, 26 ) );
+let digit_size = $( clamp( $prof_step * $digit_rung, 11, 19 ) );
+let shelf_half = $( $motif_w * $prof_step / 2 );
+
+// ═══ 序列名：s 加行号，贴在每行左端之外。
+let seq_y = $( $first_y - $seqrows:row * $row_step ) for $seqrows;
+text ($seq_label_x, $seq_y) $seqrows:num decimals=0 prefix="s" anchor=mid_east size=$name_size mono color=text_dim;
+
+// ═══ 序列：一格一块底、一个字母。底色看这一格在不在当前窗口里、末拍是不是选中的那一扇。
+let cell_x = $( $first_x + $cells:slot * ( $cell_w + $seq_gap ) ) for $cells;
+let cell_y = $( $first_y - $cells:row * $row_step ) for $cells;
+rect ($( $cell_x - $cell_w / 2 ), $( $cell_y - $cell_h / 2 ))
+     ($( $cell_x + $cell_w / 2 ), $( $cell_y + $cell_h / 2 ))
+     fill=pick( $cells:champion > 0, mix( bg, match, 0.34 ),
+                pick( $cells:inside > 0, mix( bg, warm, 0.26 ), mix( bg, neutral, 0.75 ) ) );
+text ($cell_x, $cell_y) $cells:letter anchor=center size=$letter_size mono color=text;
+
+// ═══ 列号：表上一行，从一个数起（`headers` 自己带 `num`）。
+let head_x = $( $prof_x0 + $headers:column * $prof_step ) for $headers;
+text ($head_x, $header_y) $headers:num decimals=0 anchor=center size=$header_size mono color=text_dim;
+
+// ═══ 四个碱基的行名，贴在表左缘之外。
+let base_y = $( $table_y - $bases:base * $prof_step ) for $bases;
+text ($label_x, $base_y) $bases:letter anchor=mid_east size=$digit_size mono color=text_secondary;
+
+// ═══ 表：每个碱基每个位置一格。这一列的最大值亮一档，没见过的碱基压暗。
+let pc_x = $( $prof_x0 + $profile:column * $prof_step ) for $profile;
+let pc_y = $( $table_y - $profile:base * $prof_step ) for $profile;
+rect ($( $pc_x - $prof_cell_w / 2 ), $( $pc_y - $prof_h / 2 ))
+     ($( $pc_x + $prof_cell_w / 2 ), $( $pc_y + $prof_h / 2 ))
+     fill=pick( $profile:top > 0, mix( bg, warm, 0.30 ),
+                pick( $profile:count > 0, mix( bg, neutral, 0.9 ), mix( bg, neutral, 0.45 ) ) );
+text ($pc_x, $pc_y) $profile:count decimals=0 anchor=center size=$digit_size mono
+     color=pick( $profile:top > 0, text, pick( $profile:count > 0, text_secondary, text_dim ) );
+
+// ═══ 表下那条底线，与每一列一根柱子：柱高是这一列最大频数占行数的几成。
+rect ($( $center_x - $shelf_half ), $( $bar_base - 0.6 ))
+     ($( $center_x + $shelf_half ), $( $bar_base + 0.6 ))
+     fill=text_dim@0.3;
+let bar_x = $( $prof_x0 + $bars:column * $prof_step ) for $bars;
+let bar_top = $( $bar_base + max( 2, $bar_max * $bars:tallest / max( $sequences, 1 ) ) ) for $bars;
+rect ($( $bar_x - $bar_w / 2 ), $bar_base)
+     ($( $bar_x + $bar_w / 2 ), $bar_top)
+     fill=pick( $bars:tallest >= $sequences, match,
+                pick( $bars:tallest > 0, warm, text_dim@0.35 ) );
+
+// ═══ 得分：一条记录，开场那一拍没有，整句因此不画。数字与单位由文案文件写。
+text ($center_x, $score_y) $copy:score_line anchor=center size=$score_size
+     color=pick( $scores:champion > 0, match, text );

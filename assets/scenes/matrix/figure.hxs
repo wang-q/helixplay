@@ -1,0 +1,115 @@
+// 打分矩阵：左边一张 22×22 的分数网格，右边一段逐列比对与读数。
+//
+// 全屏一张图，版面也由这张图算：`let` 把页的槽位化成格宽、右栏的几条基线与
+// 页脚三句的位置。场景交上来的只有这一拍的数据——每格的分数与"是不是空位"、
+// 抬头的字母与"用没用上"、每列的残基与分数、被读到的格子、以及几个总数。
+// 这里没有一个坐标来自 Rust。
+//
+// 格底按分数自身归一化：中性色朝"正"或"负"那边混，调和量是分数除以那一侧的
+// 极值（正分与负分各有自己的满格，§211）。空位那一行、那一列是常数底色
+// `unfilled`：它不是一个判据，是表格的底色。
+//
+// 这一屏没有页脚带（`Template::Figure`）：二十二行格子要占满整页。收尾那句
+// 因此写进这张图，跟着画面走，三条基线由页底自己往上数（LESSONS §213）。
+
+layer 0;
+
+// ═══ 版面的常数：改这里就是改这张图的形状。
+let block_pad = 9;
+let panel_gap = 38;
+let strip_tag = 40;
+let strip_step = 52;
+let strip_row = 32;
+let strip_score = 62;
+let rule_gap = 46;
+let verdict_gap = 84;
+let prompt_gap = 124;
+let glyph = 20;
+let score_size = 13;
+let tag_size = 13;
+let prompt_size = 16;
+let verdict_size = 15;
+let total_size = 20;
+let flat_size = 14;
+let caption_size = 13;
+
+// ═══ 网格：整块占满安全区的高度，格宽由行数定（行数是场景交的 `$block`）。
+let cell = $( clamp( ( $page_top - $page_bottom - 18 ) / $block, 12, 26 ) );
+let grid_left = $page_left;
+let grid_top = $( $page_top - $block_pad );
+let chip = $( $cell * 0.94 );
+let body = $( clamp( $cell * 0.40, 9, 14 ) );
+let head_size = $( clamp( $cell * 0.46, 10, 16 ) );
+let panel_x = $( $grid_left + $block * $cell + $panel_gap );
+
+// ═══ 右栏的几条基线：列分数落在页心下方，两行残基再往下，读数在它们上面。
+let mid_y = $( ( $page_bottom + $page_top ) / 2 );
+let score_y = $( $mid_y - 10 );
+let align_y = $( $score_y + $strip_score );
+let rule_y = $( $align_y + $rule_gap );
+let verdict_y = $( $align_y + $verdict_gap );
+let prompt_y = $( $align_y + $prompt_gap );
+
+// ═══ 页脚三句：这一屏没有页脚带，三条基线由页底往上数。常数与
+// `layout.rs` 的带子一致，因为这几句原本就落在带子上（§213）。
+let canvas_pad = 16;
+let foot_inset = 150;
+let foot_pitch = 64;
+let caption_y = $( $page_bottom - $canvas_pad + $foot_inset );
+let flat_y = $( $caption_y + $foot_pitch );
+let total_y = $( $flat_y + $foot_pitch );
+
+// ═══ 每格与每个抬头的中心：由行号、列号算出，不交一个坐标。
+let cell_x = $( $grid_left + ( $cells:col + 0.5 ) * $cell ) for $cells;
+let cell_y = $( $grid_top - ( $cells:row + 0.5 ) * $cell ) for $cells;
+let head_x = $( $grid_left + ( $heads:col + 0.5 ) * $cell ) for $heads;
+let head_y = $( $grid_top - ( $heads:row + 0.5 ) * $cell ) for $heads;
+
+// 一格一色：空位那一条线是 `unfilled`；其余按分数自身归一化，正负各有满格。
+let heat_pos = $( $cells:value / max( $span_pos, 1 ) ) for $cells;
+let heat_neg = $( -$cells:value / max( $span_neg, 1 ) ) for $cells;
+
+rect ($( $cell_x - $chip / 2 ), $( $cell_y - $chip / 2 ))
+     ($( $cell_x + $chip / 2 ), $( $cell_y + $chip / 2 ))
+     fill=pick( $cells:gap > 0, unfilled,
+                pick( $cells:value >= 0,
+                      mix( neutral, positive, $heat_pos ),
+                      mix( neutral, negative, $heat_neg ) ) );
+text ($cell_x, $cell_y) $cells:value anchor=center size=$body mono
+     color=pick( $cells:value >= 0, text, text_dim ) decimals=0;
+
+// 抬头：二十个残基加一个空位，一行在上、一列在左；这一条用上的那一行/列点亮。
+text ($head_x, $head_y) $heads:letter anchor=center size=$head_size mono
+     color=pick( $heads:lit > 0, warm, accent );
+
+// 被这一条比对读到的格子：一个暖色的方框。一列一格，一套就是整个故事。
+let frame_x = $( $grid_left + ( $frames:col + 0.5 ) * $cell ) for $frames;
+let frame_y = $( $grid_top - ( $frames:row + 0.5 ) * $cell ) for $frames;
+let frame_half = $( ( $chip + 4 ) / 2 );
+rect ($( $frame_x - $frame_half ), $( $frame_y - $frame_half ))
+     ($( $frame_x + $frame_half ), $( $frame_y + $frame_half ))
+     stroke=warm width=2;
+
+// 逐列比对：两行残基、每列一个分数。空位那一侧淡下去，负分用 `miss`。
+let strip_x = $( $panel_x + $strip_tag + $strip_step * ( $lookups:index + 0.5 ) ) for $lookups;
+text ($strip_x, $align_y) $lookups:a anchor=center size=$glyph mono
+     color=pick( $lookups:a_gap > 0, text_dim, text );
+text ($strip_x, $( $align_y - $strip_row )) $lookups:b anchor=center size=$glyph mono
+     color=pick( $lookups:b_gap > 0, text_dim, text );
+text ($strip_x, $score_y) $lookups:score format=tally anchor=center size=$score_size mono
+     color=pick( $lookups:neg > 0, miss, text_secondary );
+
+// `A` / `B` 两条肽的名字，与两行残基齐高。
+text ($( $panel_x + 8 ), $align_y) "A" anchor=mid_west size=$tag_size mono color=text_dim;
+text ($( $panel_x + 8 ), $( $align_y - $strip_row )) "B" anchor=mid_west size=$tag_size mono color=text_dim;
+
+// 一条细线：上面是"查哪一格"，下面是"值多少"。
+let rule_w = $( $strip_tag + $strip_step * $columns );
+line ($panel_x, $rule_y) ($( $panel_x + $rule_w ), $rule_y) stroke=border width=1;
+
+// 读数：提示、四种判决的计数、累计、统一打分的对照、收尾那一句。
+text ($panel_x, $prompt_y) $copy:prompt anchor=mid_west size=$prompt_size color=text_dim;
+text ($panel_x, $verdict_y) $verdict anchor=mid_west size=$verdict_size color=text_secondary;
+text ($panel_x, $total_y) $copy:read_total anchor=mid_west size=$total_size color=text;
+text ($panel_x, $flat_y) $copy:read_flat anchor=mid_west size=$flat_size color=text_dim;
+text ($panel_x, $caption_y) $copy:caption anchor=mid_west size=$caption_size color=text_dim;

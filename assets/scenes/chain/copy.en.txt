@@ -1,0 +1,104 @@
+# Colinear chaining — scene copy (English)
+#
+# One key per line: `key: text`; `#` starts a comment, blank lines are ignored.
+# `handout.N` is a paragraph of the handout card, shown in numeric order. Keys
+# must match copy.zh.txt one for one (`cargo test` compares them).
+# After editing, run `py -3 tools/make_font_subset.py`: the embedded font is
+# subset from these files.
+#
+# Four stages, one `say.<stage>` line each: heading, three priced rows, the
+# narration and the statistics panel all read that line by name. The figure
+# draws the data and these sentences; the spoken rows are filled by `copy::say`.
+
+name: Colinear chaining
+subtitle: Blocks into chains
+tagline: Choosing the best colinear chain from a set of hits
+
+# ---- the four stages ------------------------------------------------------
+
+say.ask: head=head.ways | greedy=price.greedy.empty | best=price.best.empty | band=price.band.empty | nar=nar.ask | stat=stat.rows.ask
+say.greedy: head=head.greedy | greedy=price.greedy | best=price.best.empty | band=price.band.empty | nar=nar.greedy | stat=stat.rows.greedy
+say.choose: head=head.best | greedy=price.greedy | best=price.best | band=price.band.empty | nar=nar.choose | stat=stat.rows.choose
+say.verdict: head=head.net | greedy=price.greedy | best=price.best | band=price.band | nar=nar.verdict | stat=stat.rows.choose
+
+# The two greedy steps are the greedy phase; the other three are the best chain.
+stage.phase: ask=best | greedy=greedy | choose=best | verdict=best
+
+# ---- the column's heading and three priced rows ---------------------------
+
+head.ways: Two ways to chain
+head.greedy: Greedy
+head.best: Best per block
+head.net: The two nets
+
+# How many blocks, what they score, what the gaps cost, what is left.
+price.greedy: greedy {greedy_count:0} blocks · {greedy_gross:0} - {greedy_cost:0} = {greedy_net:0}
+price.greedy.empty: greedy —
+price.best: best {best_count:0} blocks · {best_gross:0} - {best_cost:0} = {best_net:0}
+price.best.empty: best —
+price.band: repeat band {band_count:0} blocks · {band_gross:0} - {band_cost:0} = {band_net:0}
+price.band.empty: repeat band —
+
+# ---- static words on the screen -------------------------------------------
+
+query: query
+target: target
+legend: dashes: the gap a join has to pay
+block.label: {letter} {score:0}
+
+# ---- the script: one line per stage ---------------------------------------
+
+nar.ask: {question} · {blocks:0} blocks · which joins pay?
+nar.greedy: {letter} {score:0} points · {detail}
+nar.choose: {letter} · {detail}
+nar.verdict: greedy {greedy_signed} · best {best_signed}
+
+# A sentence quoted inside another: the scene picks it by the data and hands it
+# in as `{detail}`.
+nar.after: after {prev}, jump {jump:0} bases
+note.start: start
+note.refused: does not fit
+note.jump: jump {jump:0} bases
+note.net: net {greedy_net:0}
+note.span: {letter} · q {q0:0}-{q1:0} · t {t0:0}-{t1:0}
+note.candidates: {letter} · {candidates:0} predecessors
+note.no_pred: {letter} · no predecessor
+cand.head: {candidates:0} predecessors
+cand.none: no predecessor
+cand.plus: {pred} → +{cand_total:0} pts
+cand.minus: {pred} → {cand_total:0} pts
+cand.next.plus:  · {pred} → +{cand_total:0} pts
+cand.next.minus:  · {pred} → {cand_total:0} pts
+
+# The three working lines: the opening, one greedy step, one chain step, the
+# closing comparison.
+note.ask.blocks: {blocks:0} blocks · grid {grid:0}
+note.ask.watch: Greedy joins first, then the best chain per block: where do they differ?
+note.best_line: best {best_count:0} blocks
+note.greedy_line: greedy {greedy_count:0} blocks
+note.apart.plus: apart +{apart:0} pts
+note.apart.minus: apart {apart:0} pts
+
+# A signed number: a plus for the positive ones, a minus carries its own.
+sign.plus: +{value:0} pts
+sign.minus: {value:0} pts
+
+# ---- panel: four rows, the list picked by the stage -----------------------
+
+stat.blocks: blocks {blocks:0} · grid {grid:0}
+stat.band: repeat band {second_count:0} blocks · {second_gross:0} - {second_cost:0} = {second_net:0}
+stat.rows.ask: stat.blocks | price.greedy.empty | price.best.empty | stat.band
+stat.rows.greedy: stat.blocks | price.greedy | price.best.empty | stat.band
+stat.rows.choose: stat.blocks | price.greedy | price.best | stat.band
+
+# ---- specimen: its question and its name, keyed by the `--example` id ------
+
+example.chain-repeat: diagonal + repeat
+question.chain-repeat: Seven blocks: how do they make a chain?
+
+# ---- handout: four paragraphs --------------------------------------------
+
+handout.1: A dot plot does not hand back a string of aligned letters but a set of blocks, each a stretch where the two sequences look alike. A genome pair yields millions, mostly repeats. What we want is the run that keeps the same order on both axes without crossing: one colinear chain.
+handout.2: The direct approach is greedy by score: take blocks from the top and append whatever fits the chain's end. Score and the gap a join must cross are two different things, and the bill is settled only after the join.
+handout.3: The correct recurrence asks, for each block, the best chain ending there: its own score, plus one predecessor's best chain, minus the gap penalty between them, maximised over every legal predecessor — one that comes earlier on both axes and does not cross.
+handout.4: Here greedy takes the highest-scoring hit, which sits on a repeat; the only hit it can reach is the last one, and the join spans 44 cells. The chained answer stays on the main diagonal and nets 46 over four hits.

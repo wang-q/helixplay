@@ -24,7 +24,7 @@ frames: frame | orf | reading
 fst: gst | differentiation | population
 hwe: hardy-weinberg | wahlund | inbreeding
 lambda: scoring-system | nats
-ld: linkage-disequilibrium | disequilibrium | haplotype
+ld: linkage-disequilibrium | disequilibrium
 linkage: recombination | haldane | lod | chiasma
 magic: twenty | history
 microbe: bacteria | bacterium | haploid | coli
@@ -38,6 +38,14 @@ reversal: reversals | rearrangement | sorting
 cover: lander | waterman | sequencing | shotgun
 splice: intron | exon
 kmer: k-mer | seed | seeds
+hmm: viterbi | markov | hidden-markov
+motif: pattern | pwm
+bwt: fm | fm-index | burrows-wheeler
+matrix: pam | pam250 | substitution
+wave: wavefront | wfa | myers | editgraph
+quant: em | abundance | rnaseq | rsem
+phase: phasing | haplotype | diploid | whatshap
+chain: chaining | axtchain | synteny | blocks
 
 # `karlin` 只归 `evalue`。两屏都想要这个词（Karlin–Altschul 的 E 值与 λ 是一篇
 # 文章里的两个数），而 `--scene karlin` 一直落在 `evalue` 上——`META` 里它在前。

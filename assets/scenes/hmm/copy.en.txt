@@ -1,0 +1,64 @@
+name: Hidden Markov
+subtitle: HMM · the state you cannot see
+tagline: A hidden state, recovered from a run of evidence
+heading: two hypotheses, one column of evidence
+legend: the strip below is the verdict, lit column by column on the way back
+
+# ═══ The two hidden states, named the way the example names them
+state.fair: fair
+state.loaded: loaded
+state.back: back
+state.island: island
+
+# ═══ The opening line; `question` is the one sentence the core dump always prints
+opening.hmm-casino: Only the rolls are visible: which stretches switched to the loaded die?
+opening.hmm-cpg: Within this stretch, which cells mark the start and end of the island?
+question.hmm-casino: which rolls came from the loaded die?
+question.hmm-cpg: where does the island start and end?
+example.hmm-casino: A switched die
+example.hmm-cpg: CpG island (23 bp)
+
+# ═══ What a predecessor is called: nothing on the first column, a name after it
+origin: either start
+from.state: from {state}
+
+# ═══ One spoken line per tick
+nar.ask: {opening} {question}
+nar.fill: column {column:0} {symbol}: {best_state} {best_score:1}（{best_from}）; {other_state} {other_score:1}（{other_from}） -> {best_state}
+nar.back: walk back: column {column:0} goes to {state}, from {source}
+nar.summary: the whole path: {runs}; score {score:1}
+
+# ═══ One run per state, the first without a separator
+run.first: {name} {start:0}-{end:0}
+run.next: , {name} {start:0}-{end:0}
+
+# ═══ The short line under the picture
+strip.ask: two hypotheses, one column of evidence: each column takes the larger and records where it came from
+strip.fill: each column keeps two numbers: the best log-likelihood of the prefix ending in the fair die or in the loaded die
+strip.back: trace back from the last column; the arrows are the call
+strip.last: the arrows are the call
+
+# ═══ Four panel rows every tick; the score becomes a number only at the end
+stat.symbols.line: observations {columns:0}
+stat.read.line: read {filled:0}/{columns:0}
+stat.column.line: column {filled:0}  {d0:1} / {d1:1}
+stat.column.none: column 0
+stat.score.line: score {score:1}
+stat.score.blank: score —
+
+stat.rows.empty: stat.symbols.line | stat.read.line | stat.column.none | stat.score.blank
+stat.rows.early: stat.symbols.line | stat.read.line | stat.column.line | stat.score.blank
+stat.rows: stat.symbols.line | stat.read.line | stat.column.line | stat.score.line
+
+# ═══ Which parts each stage says
+say.ask: nar=nar.ask | strip=strip.ask | stat=stat.rows.empty
+say.fill: nar=nar.fill | strip=strip.fill | stat=stat.rows.early
+say.back: nar=nar.back | strip=strip.back | stat=stat.rows.early
+say.back.last: nar=nar.summary | strip=strip.last | stat=stat.rows
+
+# ═══ Which phase each stage falls in
+stage.phase: ask=fill | fill=fill | back=trace | back.last=trace
+
+handout.1: A genome carries no annotation, only letters. Deciding whether a stretch is a CpG island or a gene is like watching dice rolls and guessing when the dealer switched to a loaded die: assume a set of hidden states and ask which state path most likely produced these letters.
+handout.2: The direct approach counts: many G means a GC-rich region, many CG an island. But a single G proves nothing, and switching state has a cost; a threshold has no such cost, so its boundary is set by hand.
+handout.3: Each column keeps two numbers: the best log-likelihood of the prefix ending in the fair die or in the loaded die. Take the larger, record where it came from, and trace back from the last column; the arrows are the call. Values closer to zero are better.

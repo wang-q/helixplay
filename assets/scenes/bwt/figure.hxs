@@ -1,0 +1,106 @@
+// BWT: the sorted rotations, their last column and the band it feeds.
+//
+// The file owns the whole picture. `let` turns the page's slots into the square,
+// its two number columns, the pattern row and the five panel lines; the scene
+// hands over the cells, the rows, the pattern letters and the numbers. No
+// coordinate arrives from Rust.
+//
+// A cell's background is a state, not a colour: `hit`, `banded`, `counting`
+// and `last` are flags from the scene, and `pick`/`mix` below turn them into
+// ink. The same holds for the pattern letters, whose `current`/`done` flags pick
+// between accent, dim and the full ink of a letter not read yet. The panel is
+// always six text runs; the lines a tick does not say are set at `size=0`, so
+// the pool never changes shape between beats.
+
+// ═══ The page: one square, two number columns, the panel beside it.
+let board_top = $( $head - 24 );
+let span = $( max( $n, 1 ) );
+let cell = $( clamp( ( $board_top - ( $page_bottom + 70 ) ) / $span, 12, 40 ) );
+let text = $( clamp( $cell * 0.44, 9, 17 ) );
+let square = $( $cell * $span );
+let indent = $( $cell * 2.1 );
+let panel_gap = 64;
+let panel_w = 340;
+let whole = $( $indent + $square + $panel_gap + $panel_w );
+let center_x = $( ( $page_left + $page_right ) * 0.5 );
+let left = $( $center_x - $whole * 0.5 + $indent );
+let panel_x = $( $left + $square + $panel_gap );
+let half = $( 0.47 * $cell );
+let mark_x = $( $left - 0.34 * $cell );
+let mark_h = $( 0.35 * $cell );
+let row_x = $( $left - 0.92 * $cell );
+let start_x = $( $left - 1.75 * $cell );
+let last_col_x = $( $left + ( $n - 0.5 ) * $cell );
+let header_y = $( $board_top + 0.34 * $cell );
+let caption_y = $( $board_top - $square - 0.7 * $cell - $ui_ascent * $text * 0.85 );
+
+// ═══ The pattern row: the label, one letter per column, the underline under
+// the letter being read.
+let pat_step = $( 0.78 * $cell );
+let pat_y = $( $board_top - 0.5 * $cell );
+let hint_y = $( $board_top - 1.35 * $cell );
+let pat_x = $( $panel_x + 84 + $pat_step * ( $pat:index + 0.5 ) ) for $pat;
+let pat_cur_x = item( $pat_x, $pat_current );
+
+// ═══ The panel's five lines, measured in cells down from the square's top.
+let big = $( $text * 1.25 );
+let slot0_y = $( $board_top - 2.9 * $cell );
+let slot1_y = $( $board_top - 4.3 * $cell );
+let slot2_y = $( $board_top - 5.2 * $cell );
+let slot3_y = $( $board_top - 6.9 * $cell );
+let slot4_y = $( $board_top - 8.0 * $cell );
+
+// ═══ The square: one background per cell, then its letter.
+let cell_x = $( $left + ( $cells:col + 0.5 ) * $cell ) for $cells;
+let cell_y = $( $board_top - ( $cells:row + 0.5 ) * $cell ) for $cells;
+rect ($( $cell_x - $half ), $( $cell_y - $half )) ($( $cell_x + $half ), $( $cell_y + $half ))
+     fill=pick(
+         $cells:hit > 0,
+         mix( unfilled, warm, 0.42 ),
+         pick(
+             $cells:banded > 0,
+             mix( unfilled, positive, 0.55 ),
+             pick(
+                 $cells:counting > 0,
+                 mix( unfilled, warm, 0.28 ),
+                 pick( $cells:last > 0, mix( unfilled, accent, 0.10 ), unfilled )
+             )
+         )
+     );
+text ($cell_x, $cell_y) $cells:letter size=$text mono anchor=center
+     color=pick(
+         $cells:hit > 0,
+         text,
+         pick( $cells:last > 0, accent, pick( $cells:banded > 0, text, text_secondary ) )
+     );
+
+// ═══ The two number columns: the row's coordinate, and where it starts in the
+// text; a hit marks the row whose rotation starts there.
+let row_y = $( $board_top - ( $rows:row + 0.5 ) * $cell ) for $rows;
+rect ($( $mark_x - 1.5 ), $( $row_y - $mark_h )) ($( $mark_x + 1.5 ), $( $row_y + $mark_h ))
+     fill=warm opacity=$rows:hit;
+text ($row_x, $row_y) $rows:row size=$( $text * 0.78 ) mono anchor=center color=text_dim decimals=0;
+text ($start_x, $row_y) $rows:start size=$( $text * 0.72 ) mono anchor=center
+     color=pick( $rows:hit > 0, warm, text_dim ) decimals=0;
+
+// ═══ The heading over the last column and the caption under the square.
+text ($last_col_x, $header_y) $copy:last_column size=$( $text * 0.80 ) anchor=base color=accent;
+text ($( $left + $square * 0.5 ), $caption_y) $copy:caption size=$( $text * 0.85 ) anchor=base color=text_dim;
+
+// ═══ The pattern row and the sentence saying which end is read first.
+text ($panel_x, $pat_y) $copy:pattern size=$( $text * 1.1 ) anchor=mid_west color=text_secondary;
+text ($pat_x, $pat_y) $pat:letter size=$( $text * 1.5 ) mono anchor=center
+     color=pick( $pat:current > 0, accent, pick( $pat:done > 0, text_dim, text ) );
+line ($( $pat_cur_x - 0.36 * $cell ), $( $pat_y - 0.72 * $cell ))
+     ($( $pat_cur_x + 0.36 * $cell ), $( $pat_y - 0.72 * $cell ))
+     stroke=accent width=2 opacity=$reading;
+text ($panel_x, $hint_y) $copy:read_backwards size=$( $text * 0.85 ) anchor=mid_west color=text_dim;
+
+// ═══ The panel: band, the two counts, then the answer or the new band.
+text ($panel_x, $slot0_y) $copy:panel_band size=$big anchor=mid_west color=warm;
+text ($panel_x, $slot1_y) $copy:panel_occ_lo size=$( $text * $reading ) anchor=mid_west color=text_secondary;
+text ($panel_x, $slot2_y) $copy:panel_occ_hi size=$( $text * $reading ) anchor=mid_west color=text_secondary;
+text ($panel_x, $slot3_y) $copy:panel_answer size=$( $text * $answered ) anchor=mid_west
+     color=pick( $answered > 0, match, text_secondary );
+text ($panel_x, $slot3_y) $copy:panel_arrow size=$( $text * $reading ) anchor=mid_west color=text_secondary;
+text ($panel_x, $slot4_y) $copy:panel_positions size=$( $text * $answered ) anchor=mid_west color=text_secondary;
