@@ -1,0 +1,52 @@
+# 曼哈顿游客 —— 场景文案（中文）
+#
+# 一行一个键：`键: 文本`；`#` 开头是注释，空行忽略。`handout.N` 是讲义的段落，
+# 按编号顺序显示。键必须与 copy.en.txt 一一对应（`cargo test` 会比对）。
+# 改完文案跑一次 `py -3 tools/make_font_subset.py`：内嵌字体是从这里取字的。
+#
+# 这一屏的每一句都在这张表里。`say.<阶段>` 说哪一拍说哪句——`nar=` 是旁白，
+# `stat=` 是面板的五行；`stage.phase` 说这个阶段算哪一相（填表 / 回溯）。
+
+name: 曼哈顿游客
+subtitle: 曼哈顿游客 · 取最大
+tagline: 网格上的最长路：贪心只比较相邻一步
+
+question: 每个路口最多能捡多少？只取决于上方与左方两个来源
+done: 回到起点：这条路线拿到的景点最多  最优 {best:0} · 贪心 {greedy:0}
+
+# 填表的一步：路口坐标、两个候选、胜出的方向。候选串由两副模板拼成，
+# 分隔符写在 `options.next` 的行首。
+nar.fill: S[{row:0}][{col:0}]  max({options}) = {value:0}（{chosen}）
+# 回溯的一步：走到的路口、它从哪个邻居来、路上捡到多少。
+nar.trace: 回溯  ({back_row:0},{back_col:0})  ← {from}（+{delta:0}）
+
+# 句子里的几个词；它们也是 `{chosen}` / `{from}` 的值。
+word.up: 上
+word.left: 左
+word.start: 起点
+
+options.first: {from} {base:0}+{edge:0}={score:0}
+options.next:  · {from} {base:0}+{edge:0}={score:0}
+
+# 面板五行：网格大小、光标处的路口、两条走法的总分、已填几格。
+stat.grid.line: 网格 {rows:0}×{cols:0}
+stat.cell.line: S[{row:0}][{col:0}] = {value:0}
+stat.best.line: 最优 {best:0}
+stat.greedy.line: 贪心 {greedy:0}
+stat.filled.line: 已填 {filled:0}/{fill_n:0}
+stat.rows: stat.grid.line | stat.cell.line | stat.best.line | stat.greedy.line | stat.filled.line
+
+say.fill.open: nar=question | stat=stat.rows
+say.fill.step: nar=nar.fill | stat=stat.rows
+say.trace.step: nar=nar.trace | stat=stat.rows
+say.trace.done: nar=done | stat=stat.rows
+
+stage.phase: fill.open=fill | fill.step=fill | trace.step=trace | trace.done=trace
+
+# 标本的名字（标题下面那一行），按 `--example` 的 id 取。
+example.tour-lecture: 3×3 贪心 8 最优 10
+example.tour-wide: 4×3 街道更多
+
+handout.1: 从左上走到右下，只允许向东或向南。格中的数不是最短距离，而是到达该格时最多能取得多少：S[i][j] = max(上邻 + 南向街道, 左邻 + 东向街道)。
+handout.2: 暖色实线为回溯得到的最优路径，红色虚线为贪心路径——每步只选当前较大的街道。贪心在起点取得 8 分，此后无法再取得下方的两个 5。
+handout.3: 这张网格在后续出现两次：编辑距离与序列比对把边上的数字换成 +1 或 -1，网格与走法不变。

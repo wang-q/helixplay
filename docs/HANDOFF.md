@@ -2,10 +2,10 @@
 
 五十一屏、十类、每屏一张讲义卡；`fmt` / `clippy --locked -D warnings` / `cargo test --workspace` 全绿。
 三条轴各在各的位置：**讲义走完**（`REFERENCE.md` §2.15）；**版式走完**（五十一屏各在 `META` 里
-声明一种 `Template`，场景只拿槽位，`LAYOUT.md` §2）；**场景资产 24 / 51**。
+声明一种 `Template`，场景只拿槽位，`LAYOUT.md` §2）；**场景资产 25 / 51**。
 
 **依赖的是已发布的 `helixlang` 0.2.0**（crates.io，2026-12-13；`helixplay-app` 写
-`helixlang = "0.2.0"`，**不带 `path`**）。按发布包编出来的 429 张 SVG 与**重出后的基线**
+`helixlang = "0.2.0"`，**不带 `path`**）。按发布包编出来的整条时间轴与**重出后的基线**
 逐字节相同（2026-12-13 核过；旧基线在 `shots/after-011`），所以"依赖发布版"不是让步。0.1.x
 换了 IR 的口径（`fill` 是 `Paint`、`dash` 是
 `Dash`、箭头是 `tips` 的叠放、`anchor=` 是十五个方位词），那一轮已对齐完。**0.2.0 本仓源码零改动
@@ -17,13 +17,13 @@
 `font-family` / `font-weight` 两属性，几何一个字节没动**（2026-12-13 逐文件核过）；基线已按
 这一版重出。族名重复是上游的一处小疣：栈本来就以它开头。
 
-**已进资产的二十四屏**：`align` `blosum` `change` `codon` `digest` `dnds` `dotplot` `dp` `edit`
+**已进资产的二十五屏**：`align` `blosum` `change` `codon` `digest` `dnds` `dotplot` `dp` `edit`
 `evalue` `fdr` `frames` `fst` `hwe` `lambda` `ld` `linkage` `magic` `microbe` `msa` `net`
-`phred` `profile` `spectrum`。它们各有 `assets/scenes/<名>/`（`figure.hxs` + `copy.{zh,en}.txt`；`microbe` 借
+`phred` `profile` `spectrum` `tour`。它们各有 `assets/scenes/<名>/`（`figure.hxs` + `copy.{zh,en}.txt`；`microbe` 借
 `spectrum` 的图与文案，`spectrum` 与 `microbe` 共用一个引擎、各一个 `impl Model`；`dp` 与
 `align` 借 `edit` 的图，各写自己的文案与袋子——三个屏一台表，见 `scene_grid.rs`）。
-二十四屏全是 `Model` + 胶片，`paint` 一行不写，屏自己的状态就是它的那一跑（`Params` +
-`trace`，旋钮一动重建）。`--scene` 的拼法在 `assets/scenes/aliases.txt`，这二十四屏的 `.rs`
+二十五屏全是 `Model` + 胶片，`paint` 一行不写，屏自己的状态就是它的那一跑（`Params` +
+`trace`，旋钮一动重建）。`--scene` 的拼法在 `assets/scenes/aliases.txt`，这二十五屏的 `.rs`
 里没有散文。
 
 **已封的五条口**（要改先读括号里的节）：
@@ -38,7 +38,7 @@
   （§200、§202、§205）。
 - **一数一名**；"还没有这个数"是一张少一行的表，不是空串（§159、§210）。
 
-**没动的**：其余二十七屏仍是 `Driver` 那一代（`draw` + `sync` + 枚举），没有 `Model`、没有资产
+**没动的**：其余二十六屏仍是 `Driver` 那一代（`draw` + `sync` + 枚举），没有 `Model`、没有资产
 目录。用户暂不开新屏，也不让顺手动它们。
 
 **离屏运行一律静默**：`--screenshot` / `--stills` 隐藏窗口、不抢焦点，判据收在
@@ -74,9 +74,9 @@
 半宽由 `geom` 给、`arc` 按弦闭）都在 `helixlang` 的 `HANDOFF.md` 与 `HELIXLANG.md` §3.1 /
 §10；这里只记"本仓用到了哪一条"，要动先读那两边。
 
-**明确的空白**：二十七屏的文案、图、拼法都还没搬：`automaton` `bwt` `chain` `cluster`
+**明确的空白**：二十六屏的文案、图、拼法都还没搬：`automaton` `bwt` `chain` `cluster`
 `coalescent` `cover` `dispersion` `fitch` `hmm` `kmer` `likelihood` `matrix` `motif` `nj`
-`permutation` `phase` `poa` `quant` `reversal` `rna` `sbh` `sketch` `splice` `taxonomy` `tour`
+`permutation` `phase` `poa` `quant` `reversal` `rna` `sbh` `sketch` `splice` `taxonomy`
 `tree` `wave`。同族成对的已经搬空（表格三屏、`spectrum`/`microbe`、`profile`/`msa`），下一批
 要么挑一对**共用一个核心类型**的屏（`tree`/`nj`、`fitch`/`likelihood` 共用距离矩阵或树；
 `bwt`/`automaton` 共用索引的两种读法），要么先接受第一屏要现造样板；`sketch` / `dispersion` /

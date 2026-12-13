@@ -1,0 +1,58 @@
+# Manhattan tourist -- scene copy (English)
+#
+# One key per line: `key: text`; `#` starts a comment and blank lines are
+# ignored. `handout.N` are the handout's paragraphs, shown in numeric order.
+# The keys must match copy.zh.txt one for one (a test compares them).
+# After editing, run `py -3 tools/make_font_subset.py`: the embedded font is
+# cut down to the characters used here.
+#
+# Every sentence on this screen is in this file. `say.<stage>` says which line a
+# tick says -- `nar=` is the narration, `stat=` the five rows of the panel --
+# and `stage.phase` folds the stage into a phase (fill / trace).
+
+name: Manhattan tourist
+subtitle: Manhattan tourist · max path
+tagline: Longest path on a grid: greedy compares one step at a time
+
+question: The most collectable at each corner? It depends only on the two neighbours above and left
+done: back at the source: this route collects the most attractions  best {best:0} · greedy {greedy:0}
+
+# One fill step: the vertex, its candidates and the neighbour that won. The
+# candidate list is glued from two templates; the separator is written at the
+# head of `options.next`.
+nar.fill: S[{row:0}][{col:0}]  max({options}) = {value:0} ({chosen})
+# One traceback step: the vertex reached, the neighbour it came from, and the
+# street it collected on the way.
+nar.trace: backtrack  ({back_row:0},{back_col:0})  ← {from} (+{delta:0})
+
+# The words the sentences quote; they are also what `{chosen}` / `{from}` hold.
+word.up: up
+word.left: left
+word.start: source
+
+options.first: {from} {base:0}+{edge:0}={score:0}
+options.next:  · {from} {base:0}+{edge:0}={score:0}
+
+# Five panel rows: the grid's size, the vertex under the cursor, both totals,
+# and how much of the grid is filled.
+stat.grid.line: grid {rows:0}×{cols:0}
+stat.cell.line: S[{row:0}][{col:0}] = {value:0}
+stat.best.line: best {best:0}
+stat.greedy.line: greedy {greedy:0}
+stat.filled.line: filled {filled:0}/{fill_n:0}
+stat.rows: stat.grid.line | stat.cell.line | stat.best.line | stat.greedy.line | stat.filled.line
+
+say.fill.open: nar=question | stat=stat.rows
+say.fill.step: nar=nar.fill | stat=stat.rows
+say.trace.step: nar=nar.trace | stat=stat.rows
+say.trace.done: nar=done | stat=stat.rows
+
+stage.phase: fill.open=fill | fill.step=fill | trace.step=trace | trace.done=trace
+
+# The specimen's name under the title, keyed by the `--example` id.
+example.tour-lecture: 3×3, greedy 8 vs 10
+example.tour-wide: 4×3, more streets
+
+handout.1: Walk from the top left to the bottom right, east or south only. The number in a cell is not a shortest distance but the most that can be collected on the way: S[i][j] = max(above + south street, left + east street).
+handout.2: The warm line is the traceback of the optimum; the red dashed line is greedy, which takes the larger street at each step. Greedy collects 8 at the start and never reaches the two 5s below.
+handout.3: The same grid returns twice: edit distance and alignment replace the street numbers with +1 and -1, and the grid and the walks are unchanged.

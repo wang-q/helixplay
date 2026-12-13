@@ -727,7 +727,9 @@ crates/helixplay-app/src/
     magic.rs    20 列 × 3 行的分组表、每组一个 Gizmos 框、末拍按真实氨基酸上色
     change.rs   金额行、线下横线（候选 / 回溯共用一处）、硬币托盘；整屏是一拍一张静帧
                 （`scene_reel`，见 §5）
-    tour.rs     街道与权重、路口分数、最优实线与贪心虚线
+    tour.rs     网格的每拍数字：哪些路口已填、每条街的权重与是否选中、两个候选与两条走法。
+                街道与权重、路口底与分数、虚线与光圈在 `assets/scenes/tour/figure.hxs`，
+                句子、阶段表与五行面板在同一个目录的 `copy.*.txt`
     dp.rs       小表格的统计与三段旁白（绘制走 table.rs）
     edit.rs     编辑距离每一拍的那几个数：填到哪、光标在哪个格、从哪个邻居退过来、格子混
                 什么色。格、光标、回溯圈、候选线与路径段在 `assets/scenes/edit/figure.hxs`，

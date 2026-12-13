@@ -31,7 +31,7 @@
 
 use helixplay_core::{
     align, blosum, change, codon, digest, dnds, dotplot, evalue, fdr, frames, fst, hwe,
-    lambda, ld, linkage, msa, net, phred, profile, spectrum,
+    lambda, ld, linkage, msa, net, phred, profile, spectrum, tour,
 };
 
 use crate::copy;
@@ -159,6 +159,10 @@ named_by_the_data!(&'static blosum::Example, &blosum::EXAMPLES);
 named_by_the_data!(change::CoinExample, change::EXAMPLES);
 
 named_by_the_data!(digest::DigestExample, digest::EXAMPLES);
+
+// A specimen of this screen is a grid and its two sets of street weights, and
+// what it is called under the title is prose.
+named_by_the_copy!(tour::TourExample, tour::EXAMPLES, "tour");
 
 // A search is a query and a library: what it is called under the title is
 // prose, so the names are the copy file's.
@@ -344,6 +348,7 @@ mod tests {
         let mut ids = Vec::new();
         every_specimen_names_itself::<&'static blosum::Example>(&mut ids);
         every_specimen_names_itself::<change::CoinExample>(&mut ids);
+        every_specimen_names_itself::<tour::TourExample>(&mut ids);
         every_specimen_names_itself::<codon::Codon>(&mut ids);
         every_specimen_names_itself::<digest::DigestExample>(&mut ids);
         every_specimen_names_itself::<evalue::Example>(&mut ids);

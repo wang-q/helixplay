@@ -1065,7 +1065,6 @@ impl Plugin for ViewPlugin {
             (
                 tree::sync.run_if(in_tree),
                 crate::scene_reel::play,
-                tour::sync.run_if(in_tour),
                 kmer::sync.run_if(in_kmer),
                 matrix::sync.run_if(in_matrix),
                 nj::sync.run_if(in_nj),
@@ -1299,11 +1298,6 @@ fn in_reversal(demo: Res<Demo>) -> bool {
 /// True while the assembly graph is open.
 fn in_sbh(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Sbh
-}
-
-/// True while the tourist grid is open.
-fn in_tour(demo: Res<Demo>) -> bool {
-    demo.scene() == Scene::Tour
 }
 
 /// True while the RNA fold is open.

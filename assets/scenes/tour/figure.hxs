@@ -1,0 +1,92 @@
+// 曼哈顿游客：一张带权网格、两条走法、一个正在填的路口。
+//
+// The file owns the whole picture. `let` turns the page's slots into a step, a
+// box and three type sizes; per tick the scene hands over only what the walk
+// knows — which vertices are filled, each street's weight, the two candidates
+// of the vertex being written, both routes — and no coordinate at all.
+//
+// Order is the picture's: streets, then their weights, then the vertices with
+// their scores, then the greedy route (so the optimum lands on top of it), the
+// two candidates and the ring around the vertex under the cursor. A still is
+// drawn in source order, so nothing needs a depth.
+
+// ═══ 版面：页的槽位化成步距、方框与三种字号。
+// 上下的余量留给最后一行的街道权重，所以步距按"行数 + 0.36"分高度，而不是行数。
+let margin = 46;
+let avail_w = max( $page_right - $page_left - 2 * $margin, 120 );
+let avail_h = max( $page_top - $page_bottom - 2 * $margin, 120 );
+let step_x = $( $avail_w / max( $cols - 1, 1 ) );
+let step_y = $( $avail_h / max( $rows - 1 + 0.36, 1 ) );
+let step = clamp( min( $step_x, $step_y ), 64, 200 );
+let grid_w = $( ( $cols - 1 ) * $step );
+let grid_h = $( ( $rows - 1 ) * $step );
+let mid_x = $( ( $page_left + $page_right ) / 2 );
+let mid_y = $( ( $page_bottom + $page_top ) / 2 );
+let source_x = $( $mid_x - $grid_w / 2 );
+let source_y = $( $mid_y + $grid_h / 2 );
+let box_size = $( clamp( $step * 0.34, 26, 56 ) );
+let half = $( $box_size * 0.5 );
+let score_size = $( clamp( $box_size * 0.38, 10, 17 ) );
+let weight_size = $( clamp( $step * 0.12, 9, 13 ) );
+
+// ═══ 街：横的向东，竖的向南。权重挂在半格处；这一拍选中的那条变暖，
+// 负的权重用"没走对"的红。三种情形由这一句挑。
+let e_x = $( $source_x + $east:col * $step ) for $east;
+let e_y = $( $source_y - $east:row * $step ) for $east;
+line ($e_x, $e_y) ($( $e_x + $step ), $e_y) stroke=text_dim opacity=0.28 width=2;
+text ($( $e_x + $step * 0.5 ), $( $e_y + $step * 0.11 )) $east:weight
+     anchor=center mono size=$weight_size decimals=0
+     color=pick( $east:chosen > 0, warm, pick( $east:weight < 0, miss, text_dim ) );
+
+let s_x = $( $source_x + $south:col * $step ) for $south;
+let s_y = $( $source_y - $south:row * $step ) for $south;
+line ($s_x, $s_y) ($s_x, $( $s_y - $step )) stroke=text_dim opacity=0.28 width=2;
+text ($( $s_x + $step * 0.11 ), $( $s_y - $step * 0.5 )) $south:weight
+     anchor=center mono size=$weight_size decimals=0
+     color=pick( $south:chosen > 0, warm, pick( $south:weight < 0, miss, text_dim ) );
+
+// ═══ 路口：一格的底按它的分数朝"正"或"负"调，还没轮到的那格写常数底
+// `unfilled`；分数是当前位置的那一格，字是暖的。
+let v_x = $( $source_x + $cells:col * $step ) for $cells;
+let v_y = $( $source_y - $cells:row * $step ) for $cells;
+let heat = $( $cells:score / max( $span, 1 ) ) for $cells;
+rect ($( $v_x - $half ), $( $v_y - $half )) ($( $v_x + $half ), $( $v_y + $half ))
+     fill=pick( $cells:filled > 0,
+                pick( $cells:score >= 0,
+                      mix( neutral, positive, $heat ),
+                      mix( neutral, negative, -$heat ) ),
+                unfilled );
+text ($v_x, $v_y) $cells:value anchor=center mono size=$score_size decimals=0
+     color=pick( $cells:cursor > 0, warm, pick( $cells:filled > 0, text, text_dim ) );
+
+// ═══ 两条走法。贪心先画，最优路径压在上面：重合处实线赢，虚线说的只是
+// "只比较相邻一步会怎么走"。
+let g_x1 = $( $source_x + $greedy_segs:c1 * $step ) for $greedy_segs;
+let g_y1 = $( $source_y - $greedy_segs:r1 * $step ) for $greedy_segs;
+let g_x2 = $( $source_x + $greedy_segs:c2 * $step ) for $greedy_segs;
+let g_y2 = $( $source_y - $greedy_segs:r2 * $step ) for $greedy_segs;
+line ($g_x1, $g_y1) ($g_x2, $g_y2) stroke=miss width=2 dash=12,9;
+
+let p_x1 = $( $source_x + $path:c1 * $step ) for $path;
+let p_y1 = $( $source_y - $path:r1 * $step ) for $path;
+let p_x2 = $( $source_x + $path:c2 * $step ) for $path;
+let p_y2 = $( $source_y - $path:r2 * $step ) for $path;
+line ($p_x1, $p_y1) ($p_x2, $p_y2) stroke=warm width=2.2;
+
+// ═══ 正在填的那一格的两个候选：赢的一支带箭头，输的淡成一道影子。
+let a_x1 = $( $source_x + $arrows:c1 * $step ) for $arrows;
+let a_y1 = $( $source_y - $arrows:r1 * $step ) for $arrows;
+let a_x2 = $( $source_x + $arrows:c2 * $step ) for $arrows;
+let a_y2 = $( $source_y - $arrows:r2 * $step ) for $arrows;
+line ($a_x1, $a_y1) ($a_x2, $a_y2) stroke=accent width=1.6 arrow=end;
+
+let l_x1 = $( $source_x + $losers:c1 * $step ) for $losers;
+let l_y1 = $( $source_y - $losers:r1 * $step ) for $losers;
+let l_x2 = $( $source_x + $losers:c2 * $step ) for $losers;
+let l_y2 = $( $source_y - $losers:r2 * $step ) for $losers;
+line ($l_x1, $l_y1) ($l_x2, $l_y2) stroke=accent opacity=0.16 width=1.6;
+
+// ═══ 光标：填表时套在正在算的那一格，回溯时跟着走到下一个路口。
+let r_x = $( $source_x + $ring:col * $step ) for $ring;
+let r_y = $( $source_y - $ring:row * $step ) for $ring;
+circle ($r_x, $r_y) r=$( $box_size * 0.62 ) stroke=warm width=1.6;
