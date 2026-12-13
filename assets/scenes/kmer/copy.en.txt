@@ -1,0 +1,41 @@
+name: k-mer seeds
+subtitle: k-mer seeds · screen, then align
+tagline: Find candidates with k letters, then align only there
+
+question: Which positions in two long sequences are really worth aligning cell by cell?
+
+index.title: index
+
+legend.seed.exact: underline: the reference has this slice too
+legend.seed.tolerant: underline: the reference has this slice too; cyan is one letter off
+legend.window: tick: every window of the read, hit or missed
+
+knob.k: k
+knob.value.exact: {k:0}
+knob.value.tolerant: {k:0} tol 1
+
+say.result.exact: nar=nar.exact | stat=stat.rows.exact
+say.result.tolerant: nar=nar.tolerant | stat=stat.rows.tolerant
+stage.phase: result.exact=scan | result.tolerant=scan
+
+stat.rows.exact: stat.k.exact | stat.index.line | stat.windows.line | stat.seeds.exact | stat.cost.line
+stat.rows.tolerant: stat.k.tolerant | stat.index.line | stat.windows.line | stat.seeds.tolerant | stat.cost.line
+stat.k.exact: k {k:0} · exact
+stat.k.tolerant: k {k:0} · tol 1
+stat.index.line: index {index_n:0}/{target_n:0}
+stat.windows.line: windows {windows:0}
+stat.seeds.exact: seeds {hits:0}/{windows:0}
+stat.seeds.tolerant: seeds {hits:0}+{extra:0}/{windows:0}
+stat.cost.line: {lookups:0} lookups / {cells:0} cells
+
+nar.exact: only these spots are worth aligning cell by cell; the rest is never computed: {windows:0} windows, {seeds:0} seeded
+nar.tolerant: every window seeds now: tolerance wins back the missed ones and adds a few that land elsewhere: {windows:0} windows, {seeds:0} seeded
+
+example.kmer-read: One read
+example.kmer-sloppy: One off
+example.kmer-short: Short k
+
+handout.1: Aligning two long sequences cell by cell costs the product of their lengths. Most of those cells are nowhere near a plausible alignment and can be ruled out cheaply first.
+handout.2: The method: cut the reference into overlapping k-mers and build the index on the right; then look up every window of the read, and call each hit a seed.
+handout.3: The index matches exactly k letters, so one wrong letter finds nothing. Tolerance does not come from rescanning the reference but from looking up every single-letter variant of the window.
+handout.4: Tolerating one mismatch costs: at k=4 each window goes from one lookup to thirteen. The dial offers four values of k, and the same read yields 5, 7, 3 and 7 seeds.

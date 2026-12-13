@@ -178,7 +178,31 @@ struct Source {
 /// Every scene that has moved out of its Rust file. Adding a row is the whole
 /// cost of moving the next one; the scene then asks for
 /// `Phrase::asset(dir, "name")` instead of writing the words.
-static SOURCES: [Source; 25] = [
+static SOURCES: [Source; 29] = [
+    Source {
+        scene: Scene::Reversal,
+        dir: "reversal",
+        zh: include_str!("../../../assets/scenes/reversal/copy.zh.txt"),
+        en: include_str!("../../../assets/scenes/reversal/copy.en.txt"),
+    },
+    Source {
+        scene: Scene::Cover,
+        dir: "cover",
+        zh: include_str!("../../../assets/scenes/cover/copy.zh.txt"),
+        en: include_str!("../../../assets/scenes/cover/copy.en.txt"),
+    },
+    Source {
+        scene: Scene::Splice,
+        dir: "splice",
+        zh: include_str!("../../../assets/scenes/splice/copy.zh.txt"),
+        en: include_str!("../../../assets/scenes/splice/copy.en.txt"),
+    },
+    Source {
+        scene: Scene::Kmer,
+        dir: "kmer",
+        zh: include_str!("../../../assets/scenes/kmer/copy.zh.txt"),
+        en: include_str!("../../../assets/scenes/kmer/copy.en.txt"),
+    },
     Source {
         scene: Scene::Tour,
         dir: "tour",

@@ -1,0 +1,42 @@
+name: Sorting by reversals
+subtitle: Sorting by reversals · one span at a time
+tagline: Flip a genome back to 1 2 3…: how few moves will do?
+mode: strategy
+knob.strategy: strategy
+strategy.greedy: greedy
+strategy.optimal: shortest
+question.reversal-lecture: One reversal flips one stretch: fewest steps back to 1 2 3 ...? Fixing block by block is rarely fewest
+question.reversal-pairs: One reversal flips one stretch: fewest steps back to 1 2 3 ...? Fixing block by block is rarely fewest
+question.reversal-long: One reversal flips one stretch: fewest steps back to 1 2 3 ...? Fixing block by block is rarely fewest
+example.reversal-lecture: The lecture's genome: five flips, or two
+example.reversal-pairs: Three swapped neighbours
+example.reversal-long: Seven blocks, two descending runs
+row.first: {item:0}
+row.next:  {item:0}
+bracket: rho({rho_from:0},{rho_to:0})
+strip.ask: start · breakpoints {breaks:0}
+note.ask: best {best:0}
+strip.flip: breakpoints {before:0}→{after:0}
+note.flip: flip this span {rho_from:0}..{rho_to:0}
+note.stuck: this flip removed no breakpoint at all
+note.done: sorted · moves {steps:0} · best {best:0}
+nar.ask: {question}   {row}   breakpoints {breaks:0}
+nar.flip: flip this span   rho({rho_from:0},{rho_to:0})   breakpoints {before:0} -> {after:0}
+nar.flip.stuck: flip this span   rho({rho_from:0},{rho_to:0})   breakpoints {before:0} -> {after:0}   this flip removed no breakpoint at all
+nar.done: flip this span   rho({rho_from:0},{rho_to:0})   breakpoints {before:0} -> {after:0}   sorted; the same row with other flips would have taken fewer moves   moves {steps:0} best {best:0}
+nar.done.stuck: flip this span   rho({rho_from:0},{rho_to:0})   breakpoints {before:0} -> {after:0}   this flip removed no breakpoint at all   sorted; the same row with other flips would have taken fewer moves   moves {steps:0} best {best:0}
+say.ask: strip=strip.ask | note=note.ask | nar=nar.ask | stat=stat.rows
+say.flip: strip=strip.flip | note=note.flip | nar=nar.flip | stat=stat.rows
+say.wasted: strip=strip.flip | note=note.stuck | nar=nar.flip.stuck | stat=stat.rows
+say.done: strip=strip.flip | note=note.done | nar=nar.done | stat=stat.rows
+say.donewasted: strip=strip.flip | note=note.done | nar=nar.done.stuck | stat=stat.rows
+stat.rows: stat.strategy | stat.moves | stat.best | stat.breaks | stat.home
+stat.strategy: {mode} {strategy}
+stat.moves: moves {moves:0}/{steps:0}
+stat.best: best {best:0}
+stat.breaks: breakpoints {breaks:0}
+stat.home: in place {home:0}/{count:0}
+stage.phase: ask=sort | flip=sort | wasted=sort | done=sort | donewasted=sort
+handout.1: A genome can be written as a list of numbers, and one reversal flips a stretch end for end. The question is how few reversals return it to 1 2 3 ..., and the direct approach fixes one block at a time.
+handout.2: The direct approach brings 1 to the front, then 2 to the second place, and so on. Every step is legal, yet 6 1 2 3 4 5 takes five of them where two whole-list reversals take two.
+handout.3: Red lines mark breakpoints, where adjacent blocks are not consecutive numbers. One reversal removes at most two, so the optimum is at least half the breakpoint count. Greedy removes none in its first three steps; the optimum removes two each time.

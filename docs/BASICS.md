@@ -3089,7 +3089,7 @@ VanLiere 与 Rosenberg 把这个上限摊开统计过：两个位点的频率各
 | 右上「空洞」 | `Step::holes()` | 同上 |
 | 回溯连线 | `AlignTrace::path`，按 tick 逐格显示 | `revealed_path()` |
 | 结果两行 | `AlignTrace::columns` | `revealed_columns()` |
-| 表头左上角的 `-` | 空前缀，行列表头都从它数起 | `AlignLayout::col_label(0)` |
+| 表头左上角的 `-` | 空前缀，行列表头都从它数起 | `assets/scenes/edit/figure.hxs`（第 0 列） |
 | 结果中间的 `\|` | `Column::is_match()` 为真的列 | `core/src/align.rs` |
 | 剪接表里每格的分数 | `SpliceTrace::value`，四个候选记在 `Step` 里 | `core/src/splice.rs` 的 `trace()` |
 | 暖色的 `GT` 与 `AG` | 基因组里每一个 `Site`（`GT` 起、`AG` 止） | `sites()`、`scene/splice.rs` 的 `header_tone` |

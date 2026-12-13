@@ -30,8 +30,9 @@
 //! the scenes appear in the gallery.
 
 use helixplay_core::{
-    align, blosum, change, codon, digest, dnds, dotplot, evalue, fdr, frames, fst, hwe,
-    lambda, ld, linkage, msa, net, phred, profile, spectrum, tour,
+    align, blosum, change, codon, cover, digest, dnds, dotplot, evalue, fdr, frames,
+    fst, hwe, kmer, lambda, ld, linkage, msa, net, phred, profile, reversal, spectrum,
+    splice, tour,
 };
 
 use crate::copy;
@@ -163,6 +164,19 @@ named_by_the_data!(digest::DigestExample, digest::EXAMPLES);
 // A specimen of this screen is a grid and its two sets of street weights, and
 // what it is called under the title is prose.
 named_by_the_copy!(tour::TourExample, tour::EXAMPLES, "tour");
+
+// A specimen here is a permutation and the flip rule it is sorted under; what
+// it is called under the title is prose.
+named_by_the_copy!(reversal::ReversalExample, reversal::EXAMPLES, "reversal");
+
+// A specimen is a genome and the depth it is read at; the name is prose.
+named_by_the_copy!(&'static cover::Example, cover::EXAMPLES, "cover");
+
+// A specimen is a pair of sequences; the name is prose.
+named_by_the_copy!(splice::Example, splice::EXAMPLES, "splice");
+
+// A specimen is a read, a target and a k; the name is prose.
+named_by_the_copy!(kmer::KmerExample, kmer::EXAMPLES, "kmer");
 
 // A search is a query and a library: what it is called under the title is
 // prose, so the names are the copy file's.
@@ -349,6 +363,10 @@ mod tests {
         every_specimen_names_itself::<&'static blosum::Example>(&mut ids);
         every_specimen_names_itself::<change::CoinExample>(&mut ids);
         every_specimen_names_itself::<tour::TourExample>(&mut ids);
+        every_specimen_names_itself::<reversal::ReversalExample>(&mut ids);
+        every_specimen_names_itself::<&'static cover::Example>(&mut ids);
+        every_specimen_names_itself::<splice::Example>(&mut ids);
+        every_specimen_names_itself::<kmer::KmerExample>(&mut ids);
         every_specimen_names_itself::<codon::Codon>(&mut ids);
         every_specimen_names_itself::<digest::DigestExample>(&mut ids);
         every_specimen_names_itself::<evalue::Example>(&mut ids);

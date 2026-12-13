@@ -1,0 +1,85 @@
+# 剪接联配 —— 场景文案（中文）
+#
+# 一行一个键：`键: 文本`；`#` 开头是注释，空行忽略。`handout.N` 是讲义的段落，
+# 按编号顺序显示。键必须与 copy.en.txt 一一对应（`cargo test` 会比对）。
+#
+# 这一屏的每一句都在这张表里。`say.<阶段>` 说哪一拍说哪句——`nar=` 是页脚那行旁白，
+# `stat=` 是面板的四行；`stage.phase` 说这个阶段算哪一相。
+
+name: 剪接联配
+subtitle: 剪接联配 · 逐格回放
+tagline: 内含子不是空位：GT 到 AG 才是路
+
+# 标本自己的问句，按 `--example` 的 id 取。
+question.splice-two-exons: 一段 16 个字母的 cDNA，为什么普通比对只找回 9 个？
+
+# 一句话怎么称呼一个格子：`D` 是"距离"的首字母，方括号里是行与列。
+cell: D[{row:0}][{col:0}]
+
+say.ask: nar=nar.ask | stat=stat.fill
+say.fill.border: nar=nar.fill.border | stat=stat.fill
+say.fill.cell: nar=nar.fill.cell | stat=stat.fill
+say.fill.cell.try: nar=nar.fill.cell.try | stat=stat.fill
+say.back: nar=nar.back | stat=stat.back.none
+say.back.some: nar=nar.back | stat=stat.back.some
+say.back.jump: nar=nar.back.jump | stat=stat.back.some
+say.done.plain: nar=nar.done.plain | stat=stat.back.none
+say.done.splice: nar=nar.done.splice | stat=stat.back.some
+
+stage.phase: ask=fill | fill.border=fill | fill.cell=fill | fill.cell.try=fill | back=trace | back.some=trace | back.jump=trace | done.plain=trace | done.splice=trace
+
+# 开场问句。
+nar.ask: cDNA 里两段外显子相邻，基因组里却隔着一整段内含子：什么动作能跨过去？
+
+# 填表：边界格只有起点，里面的格子把三个候选（剪接模型下再多一个）都报出来。
+nar.fill.border: {cell}  {start}
+nar.fill.cell: {cell}  {diag} {d:0} · {up} {u:0} · {left} {l:0}  →  {direction} {value:0}（{reason}）
+nar.fill.cell.try: {cell}  {diag} {d:0} · {up} {u:0} · {left} {l:0} · {jump} {jv:0}（{site}）  →  {direction} {value:0}（{reason}）
+
+# 回溯：从哪个邻居来，或者一次剪接跳过了多少字母。
+nar.back: {back} {cell}  ← {direction}（{reason}）
+nar.back.jump: {back} {cell}  ← {jump}（{site}，{skip} {jump_skipped:0} {letters}）
+
+# 收尾：普通比对的失败就是这一屏的教训，所以它指向那个按钮。
+nar.done.plain: 停在这里：第二段外显子没被比上。把「模型」按到剪接，再跑一次
+nar.done.splice: 一次剪接把两段外显子接回 cDNA：{total:0} 个字母全找回来了
+
+# 句子里那几个词。它们是句子的一部分（模板用 `{up}` 这样引用），所以也在文件里。
+word.diag: 对角
+word.up: 上
+word.left: 左
+word.jump: 跳
+word.back: 回溯
+word.site: GT→AG，付 1
+word.skip: 跳过
+word.letters: 字母
+word.start: 起点：还没开始比，0 分
+
+reason.same: 相同
+reason.sub: 错配
+reason.gap: 空位
+reason.restart: 重启
+reason.skip: 跳过 {jump_skipped:0} 字母
+
+# 两种模型，以及控制条上那个按钮的名字。
+model.plain: 普通比对
+model.splice: 剪接
+knob.model: 模型
+
+# 面板四行：填表时印当前最高分，回溯时印最终得分与走过的剪接。
+stat.model: {model}
+stat.best: 当前最高 {score:0}
+stat.score: 得分 {score:0}
+stat.cover: cDNA 覆盖 {covered:0} / {total:0}
+stat.jumps.none: 剪接 0 次
+stat.jumps.some: 剪接 {jumps:0} 次 · 跳过 {skipped:0} 字母
+stat.fill: stat.model | stat.best | stat.cover | stat.jumps.none
+stat.back.none: stat.model | stat.score | stat.cover | stat.jumps.none
+stat.back.some: stat.model | stat.score | stat.cover | stat.jumps.some
+
+# 标本的名字（标题下面那一行），按 `--example` 的 id 取。
+example.splice-two-exons: 两段外显子
+
+handout.1: 基因在基因组中被内含子分隔，转录后拼接为 cDNA。把 cDNA 比对回基因组，才能确定外显子的位置——注释与剪接位点变异的判读都由此开始。
+handout.2: 普通比对按列计算空位罚分。内含子按长度计罚，实际长度可达数千碱基，因此局部比对往往只报告最长的一段外显子，其余外显子要另列；BLAST 的最高分命中通常只是一段，不是整个基因。
+handout.3: 剪接联配多一种步骤：由 GT 直接跳到 AG，只付一次固定罚分，与中间长度无关。约束来自序列本身，不来自打分表。控制条的模型在两幕之间切换。

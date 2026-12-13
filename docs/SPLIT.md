@@ -56,9 +56,9 @@
   边界的前提。规模：3 个字段、23 处 `Label { .. }` 构造、13 处读。**另一处过缝的是
   `layout::Frame` 里的 `Rect`**（S0 一并换掉；`Frame` 是内容要读的槽位，见 §3），所以缝上不止
   一个字段。
-- **平移量**：已迁 24 屏 14 007 行、`Vec2` 54 处、`Color` **0** 处；未迁 27 屏 27 527 行、
-  `Vec2` 750 处、`Color` 110 处（整词；`ColorMaterial` 不算。`table.rs` 的 18 处已除外，它是
-  `splice` 的几何，不是屏）。
+- **平移量**（2026-12-05 的量；如今已迁 29 屏）：已迁屏 14 007 行、`Vec2` 54 处、`Color`
+  **0** 处；未迁屏 27 527 行、`Vec2` 750 处、`Color` 110 处（整词；`ColorMaterial` 不算。
+  `table.rs` 的 18 处已随 `splice` 迁移整份删除）。
   **颜色已经不在迁移的路上**（§209–§212 封的口），所以这 110 处不是"要搬到内容层"，而是
   "迁这一屏时删掉"。
 - **已迁的屏也还在穿缝**：`dnds` / `evalue` / `ld` / `linkage` / `phred` 五屏直接调
@@ -164,9 +164,8 @@ helixlang::Face`（目标三个变体，`textgfx` 只有两个：`Serif` 能说�
 - `theme::group_name` / `group_step` 搬进内容层（`codon` / `magic` 在用）：它们产出的是名字与
   档数，不是颜色——不搬，验收里 `theme::` 零命中就永远达不到。
 
-**验收**：`grep -rn "ink::\|textgfx::\|theme::\|Color\b" crates/helixplay-app/src/scene --exclude=table.rs --exclude=mod.rs`
-零命中（`table.rs` 的 18 处是 `splice` 与三张表共用的网格，随它一起走；`mod.rs` 的
-`Color` 是宿主的版式覆盖层，两者都不算某一屏的账）；
+**验收**：`grep -rn "ink::\|textgfx::\|theme::\|Color\b" crates/helixplay-app/src/scene --exclude=mod.rs`
+零命中（`mod.rs` 的 `Color` 是宿主的版式覆盖层，不算某一屏的账）；
 `Vec2` 还剩三类（`click(point)` 的入参、`codon` 的轮盘中心与 `hit`、`evalue` 的 `window`，外加
 各屏测试里搭 `Frame` 的几行）——要等 S2 才拔得掉，S1 不追；旧的 429 张逐字节不变，新屏没有
 字节基线，按 `LESSONS.md` §208 挑 6–8 个关键拍与迁移前的截图比形状。**这一步不追"零
@@ -174,7 +173,7 @@ helixlang::Face`（目标三个变体，`textgfx` 只有两个：`Serif` 能说�
 才算拔掉，别在半路改两次。
 
 **已知的坑**：`sketch` / `dispersion` / `taxonomy` 三屏行数最大且**没有可抄的样板**，一动手要
-现造一套；`splice` 借 `AlignLayout` 的几何，但跳步与 cDNA 条各有画法，等于再开一张图。
+现造一套；`splice` 已迁（表几何进了它自己的图），其余没有邻居的屏仍要先开一张图。
 
 ### S2 提 `helixplay-bevy`
 

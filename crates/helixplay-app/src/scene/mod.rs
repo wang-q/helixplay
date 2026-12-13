@@ -62,7 +62,6 @@ pub mod sbh;
 pub mod sketch;
 pub mod spectrum;
 pub mod splice;
-pub mod table;
 pub mod taxonomy;
 pub mod tour;
 pub mod tree;
@@ -1065,7 +1064,6 @@ impl Plugin for ViewPlugin {
             (
                 tree::sync.run_if(in_tree),
                 crate::scene_reel::play,
-                kmer::sync.run_if(in_kmer),
                 matrix::sync.run_if(in_matrix),
                 nj::sync.run_if(in_nj),
                 fitch::sync.run_if(in_fitch),
@@ -1078,11 +1076,7 @@ impl Plugin for ViewPlugin {
                 .in_set(Frame::Paint),
         )
         // Bevy's tuple limit is twenty systems, so the tail gets its own block.
-        .add_systems(
-            Update,
-            (reversal::sync.run_if(in_reversal), sbh::sync.run_if(in_sbh))
-                .in_set(Frame::Paint),
-        )
+        .add_systems(Update, sbh::sync.run_if(in_sbh).in_set(Frame::Paint))
         .add_systems(
             Update,
             (poa::sync_table, poa::sync_graph, poa::sync_draw)
@@ -1094,7 +1088,6 @@ impl Plugin for ViewPlugin {
             (
                 chain::sync.run_if(in_chain),
                 wave::sync.run_if(in_wave),
-                splice::sync.run_if(in_splice),
                 bwt::sync.run_if(in_bwt),
                 automaton::sync.run_if(in_automaton),
                 hmm::sync.run_if(in_hmm),
@@ -1109,7 +1102,6 @@ impl Plugin for ViewPlugin {
         .add_systems(
             Update,
             (
-                cover::sync.run_if(in_cover),
                 coalescent::sync.run_if(in_coalescent),
                 likelihood::sync.run_if(in_likelihood),
             )
@@ -1219,11 +1211,6 @@ fn in_cluster(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Cluster
 }
 
-/// True while the k-mer strips are open.
-fn in_kmer(demo: Res<Demo>) -> bool {
-    demo.scene() == Scene::Kmer
-}
-
 /// True while the chain-of-hits screen is open.
 fn in_chain(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Chain
@@ -1232,11 +1219,6 @@ fn in_chain(demo: Res<Demo>) -> bool {
 /// True while the wavefront screen is open.
 fn in_wave(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Wave
-}
-
-/// True while the spliced-alignment table is open.
-fn in_splice(demo: Res<Demo>) -> bool {
-    demo.scene() == Scene::Splice
 }
 
 /// True while the Burrows-Wheeler square is open.
@@ -1290,11 +1272,6 @@ fn in_motif(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Motif
 }
 
-/// True while the reversal row is open.
-fn in_reversal(demo: Res<Demo>) -> bool {
-    demo.scene() == Scene::Reversal
-}
-
 /// True while the assembly graph is open.
 fn in_sbh(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Sbh
@@ -1303,10 +1280,6 @@ fn in_sbh(demo: Res<Demo>) -> bool {
 /// True while the RNA fold is open.
 fn in_rna(demo: Res<Demo>) -> bool {
     demo.scene() == Scene::Rna
-}
-
-fn in_cover(demo: Res<Demo>) -> bool {
-    demo.scene() == Scene::Cover
 }
 
 /// True while the genealogy is open.

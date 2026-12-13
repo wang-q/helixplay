@@ -1,0 +1,149 @@
+// 剪接联配：一张分数网格、两条结果行，以及一次沿行下沿跨过内含子的跳。
+//
+// 场景交来的只有数：每个格子的分数与填没填、两条表头、结果行的每个字母、
+// 光标与回溯走过的格、几条普通路线、要画的那一次剪接（起点与落点两列），
+// 以及内含子在表头上的两条边。版面、颜色、一条线落在哪，都是这一页的算数。
+
+// 网格下面留出两条结果行的位置，结果行的高度在每张表上都一样。
+let result_room = 96;
+let result_inset = 62;
+let result_step = 27;
+
+// 网格居中在结果行以上的空间里，而不是整页：短表因此坐在自己的地盘中间。
+let avail_w = $( max( $page_right - $page_left, 120 ) );
+let avail_h = $( max( $page_top - $page_bottom - $result_room, 120 ) );
+let across = $( $avail_w / ( $cols + 2 ) );
+let down = $( $avail_h / ( $rows + 2 ) );
+let side = $( clamp( min( $across, $down ), 20, 110 ) );
+let inset = $( $side * 0.46 );
+let body = $( clamp( $side * 0.40, 10, 18 ) );
+let head_size = $( $body * 1.05 );
+let glyph = $( $body * 1.15 );
+let tag_size = $( $body * 0.85 );
+
+let block_w = $( ( $cols + 1 ) * $side );
+let block_h = $( ( $rows + 1 ) * $side );
+let mid = $( ( $page_bottom + $result_room + $page_top ) / 2 );
+let origin_x = $( ( $page_left + $page_right ) / 2 - $block_w / 2 );
+let origin_y = $( $mid + $block_h / 2 );
+let result_top = $( $page_bottom + $result_inset );
+
+// 一格一个矩形一个数。还没写到的格子印一个空串，宽度为零、仍占着自己那一格，
+// 于是列的边始终是直的。底色是中性色朝"正"或"负"那边调，调和量是这一格的
+// 分数除以那一侧的极值；字色三档：正分亮、零分暗、错配再淡一档。
+let cell_l = $( $origin_x + ( $cells:col + 1.5 ) * $side - $inset ) for $cells;
+let cell_r = $( $origin_x + ( $cells:col + 1.5 ) * $side + $inset ) for $cells;
+let cell_b = $( $origin_y - ( $cells:row + 1.5 ) * $side - $inset ) for $cells;
+let cell_t = $( $origin_y - ( $cells:row + 1.5 ) * $side + $inset ) for $cells;
+let cell_x = $( $origin_x + ( $cells:col + 1.5 ) * $side ) for $cells;
+let cell_base = $( $origin_y - ( $cells:row + 1.5 ) * $side - $mono_half * $body ) for $cells;
+let heat_pos = $( $cells:score / max( $span_pos, 1 ) ) for $cells;
+let heat_neg = $( -$cells:score / max( $span_neg, 1 ) ) for $cells;
+
+rect ($cell_l, $cell_b) ($cell_r, $cell_t)
+     fill=pick( $cells:filled > 0,
+                pick( $cells:score >= 0,
+                      mix( neutral, positive, $heat_pos ),
+                      mix( neutral, negative, $heat_neg ) ),
+                unfilled );
+text ($cell_x, $cell_base) $cells:value anchor=base mono size=$body
+     color=pick( $cells:filled > 0,
+                 pick( $cells:score > 0, text,
+                       pick( $cells:score == 0, text_dim, text_secondary ) ),
+                 text )
+     decimals=0;
+
+// 两条表头都从空前缀数起，角落那个格子印结果行里表示空位的 `-`。
+// 基因组这一行按字母上色：GT 与 AG 两对暖色，中间那段内含子暗色，外显子用强调色。
+// 没有它们，这一屏就只是第二张比对表。
+let head_y = $( $origin_y - 0.5 * $side - $mono_half * $head_size );
+text ($( $origin_x + 1.5 * $side ), $head_y) "-" anchor=base mono size=$head_size color=text_dim;
+
+let col_x = $( $origin_x + ( $i + 1.5 ) * $side ) for $head_cols;
+text ($col_x, $head_y) $head_cols:letter anchor=base mono size=$head_size
+     color=pick( $head_cols:site > 0, warm, pick( $head_cols:intron > 0, text_dim, accent ) );
+
+let row_x = $( $origin_x + 0.5 * $side );
+let row_y = $( $origin_y - ( $i + 1.5 ) * $side - $mono_half * $head_size ) for $head_rows;
+text ($row_x, $row_y) $head_rows:letter anchor=base mono size=$head_size color=accent;
+
+// 内含子：表头上方一道括线，把两对暖色之间那段暗色读成一整块被跳过的基因组。
+let site_y = $( $origin_y + 7 );
+let site_x1 = $( $origin_x + ( $sites:c1 + 1.5 ) * $side ) for $sites;
+let site_x2 = $( $origin_x + ( $sites:c2 + 1.5 ) * $side ) for $sites;
+line ($site_x1, $( $site_y - 4 )) ($site_x1, $site_y) stroke=warm width=1.45;
+line ($site_x1, $site_y) ($site_x2, $site_y) stroke=warm width=1.45;
+line ($site_x2, $site_y) ($site_x2, $( $site_y - 4 )) stroke=warm width=1.45;
+
+// 结果两行，按整块宽度居中，不按格子数居中：剪接只占一列，位置对得上表头。
+// 一次剪接印 `..`，两种空位印 `-`；还没回溯到的列印空串，宽度为零。
+let result_mid = $( ( $page_left + $page_right ) / 2 + $side / 2 );
+let result_w = $( $glyph_count * $side );
+let result_start = $( $result_mid - $result_w / 2 + $side / 2 );
+let glyph_x = $( $result_start + ( $i - 1 ) * $side ) for $aligned;
+let bottom_top = $( $result_top - $result_step );
+text ($glyph_x, $result_top) $aligned:top anchor=base mono size=$glyph
+     color=pick( $aligned:revealed > 0,
+                 pick( $aligned:jump > 0, warm,
+                       pick( $aligned:gap > 0, gap,
+                             pick( $aligned:match > 0, match, miss ) ) ),
+                 text );
+text ($glyph_x, $bottom_top) $aligned:bottom anchor=base mono size=$glyph
+     color=pick( $aligned:revealed > 0,
+                 pick( $aligned:jump > 0, warm,
+                       pick( $aligned:gap > 0, gap,
+                             pick( $aligned:match > 0, match, miss ) ) ),
+                 text );
+
+// `c` 与 `g` 说明哪一行是 cDNA、哪一行是基因组；它们和结果行一起出现。
+let tag_x = $( $result_start - $side * 0.95 );
+text ($tag_x, $result_top) $tag_top anchor=base mono size=$tag_size color=text_dim;
+text ($tag_x, $bottom_top) $tag_bottom anchor=base mono size=$tag_size color=text_dim;
+
+// 光标框与回溯圆圈，哪一个不该出现就交一个空的小表：零个记号就是没有记号。
+let cur_x = $( $origin_x + ( $cur_col + 1.5 ) * $side ) for $cur_col;
+let cur_y = $( $origin_y - ( $cur_row + 1.5 ) * $side ) for $cur_col;
+let cur_half = $( ( $side * 0.92 + 5 ) / 2 );
+rect ($( $cur_x - $cur_half ), $( $cur_y - $cur_half )) ($( $cur_x + $cur_half ), $( $cur_y + $cur_half )) stroke=accent width=2;
+
+let ring_x = $( $origin_x + ( $ring_col + 1.5 ) * $side ) for $ring_col;
+let ring_y = $( $origin_y - ( $ring_row + 1.5 ) * $side ) for $ring_col;
+circle ($ring_x, $ring_y) r=$( $side * 0.34 ) stroke=warm width=1.45;
+
+// 正在写的那一格的三条普通路线：赢家带箭头，输家淡色。
+let win1_x = $( $origin_x + ( $win:c1 + 1.5 ) * $side ) for $win;
+let win1_y = $( $origin_y - ( $win:r1 + 1.5 ) * $side ) for $win;
+let win2_x = $( $origin_x + ( $win:c2 + 1.5 ) * $side ) for $win;
+let win2_y = $( $origin_y - ( $win:r2 + 1.5 ) * $side ) for $win;
+line ($win1_x, $win1_y) ($win2_x, $win2_y) stroke=accent width=1.45 arrow=end;
+
+let lose1_x = $( $origin_x + ( $lose:c1 + 1.5 ) * $side ) for $lose;
+let lose1_y = $( $origin_y - ( $lose:r1 + 1.5 ) * $side ) for $lose;
+let lose2_x = $( $origin_x + ( $lose:c2 + 1.5 ) * $side ) for $lose;
+let lose2_y = $( $origin_y - ( $lose:r2 + 1.5 ) * $side ) for $lose;
+line ($lose1_x, $lose1_y) ($lose2_x, $lose2_y) stroke=track width=1.45;
+
+// 剪接这一步画在**那一行的下沿**：从起始格下来、沿格子下边界横过去、再升进落点格。
+// 一条跨十几列的直线会压掉一整排数字；沿边线走，数字都留在原处。
+// 同一写法用在两处：填表时的候选（赢了是强调色），与回溯走过的那一跳（暖色）。
+let try_x1 = $( $origin_x + ( $jump_try:c1 + 1.5 ) * $side ) for $jump_try;
+let try_x2 = $( $origin_x + ( $jump_try:c2 + 1.5 ) * $side ) for $jump_try;
+let try_y = $( $origin_y - ( $jump_try:row + 1.5 ) * $side ) for $jump_try;
+let try_low = $( $try_y - $side * 0.46 ) for $jump_try;
+line ($try_x1, $try_y) ($try_x1, $try_low) stroke=pick( $jump_try:won > 0, accent, track ) width=1.45;
+line ($try_x1, $try_low) ($try_x2, $try_low) stroke=pick( $jump_try:won > 0, accent, track ) width=1.45;
+line ($try_x2, $try_low) ($try_x2, $try_y) stroke=pick( $jump_try:won > 0, accent, track ) width=1.45;
+
+let seg1_x = $( $origin_x + ( $segments:c1 + 1.5 ) * $side ) for $segments;
+let seg1_y = $( $origin_y - ( $segments:r1 + 1.5 ) * $side ) for $segments;
+let seg2_x = $( $origin_x + ( $segments:c2 + 1.5 ) * $side ) for $segments;
+let seg2_y = $( $origin_y - ( $segments:r2 + 1.5 ) * $side ) for $segments;
+line ($seg1_x, $seg1_y) ($seg2_x, $seg2_y) stroke=warm width=1.45;
+
+let jump1_x = $( $origin_x + ( $path_jumps:c1 + 1.5 ) * $side ) for $path_jumps;
+let jump2_x = $( $origin_x + ( $path_jumps:c2 + 1.5 ) * $side ) for $path_jumps;
+let jump_y = $( $origin_y - ( $path_jumps:row + 1.5 ) * $side ) for $path_jumps;
+let jump_low = $( $jump_y - $side * 0.46 ) for $path_jumps;
+line ($jump1_x, $jump_y) ($jump1_x, $jump_low) stroke=warm width=1.45;
+line ($jump1_x, $jump_low) ($jump2_x, $jump_low) stroke=warm width=1.45;
+line ($jump2_x, $jump_low) ($jump2_x, $jump_y) stroke=warm width=1.45;

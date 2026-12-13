@@ -1,0 +1,58 @@
+# 测序覆盖：标题、版面词、阶段表、统计面板、讲义与全部句子。
+# 句子里的 {name} 由 cover.rs 每拍交上来的数填：`{name}` 两位小数，`{name:.2}` 固定两位，
+# `{name:0}` 整数；键名与 copy.en.txt 一一对应。
+
+name: 测序覆盖
+subtitle: 撒多少条才看得全
+tagline: 1 倍测序只看到三分之二
+
+handout.1: 前面各节假定 read 已经在手上。read 来自测序：基因组被随机打断成小段，读出一端的若干碱基。六条这样的小段合计等于基因组长度，即 1x 覆盖。
+handout.2: 常见的错误是把平均覆盖度当作每个位置都读到了。起点是随机的，同一位置可能被多次覆盖，也可能一次也没有；覆盖数服从泊松分布。1x 深度下约 37% 的位置一次也未读到。
+handout.3: 需要多深？3x 缺失 5%，5x 缺失 0.7%，8 到 10x 才稳定。项目里常报的 30x 即令 e 的负 c 次方小到可以忽略的深度。
+
+# 画面上那一行抬头，以及三条带的左边缘。
+heading: {genome:0} 个碱基的基因组，{total:0} 条 read，每条 {read_len:0} 个碱基
+band.read: read
+band.genome: 基因组
+band.depth: 深度
+
+# 每拍说哪几句：一个阶段一行，值是上面某个键。`strip` 是算式那行，
+# `nar` 是旁白，`stat` 是统计面板。
+say.ask: strip=strip.ask | nar=nar.ask | stat=stat.rows
+say.land: strip=strip.land | nar=nar.land | stat=stat.rows
+say.report: strip=strip.report | nar=nar.report | stat=stat.rows
+
+# 相位：起点摊开的那几拍与数完的那一拍。
+stage.phase: ask=spread | land=spread | report=seen
+
+strip.ask: {total:0} 条 × {read_len:0} 个碱基 = {volume:0} 个碱基，正好是这条基因组的 {fold:0} 倍
+strip.land: 第 {land_no:0} 条落在 {land_from:0}..{land_to:0}；已撒 {reads:0} 条，深度 {depth:.2} 倍
+strip.report: 覆盖 {covered:0}/{genome:0} = {share:.1}%，随机模型 {model:.1}%
+
+# 脚下那句：还没有 read、一处不缺、或者把空洞列出来。列出来的那句用两副模板拼，
+# 分隔符写在 next 的行首。
+note.ask: 还没有一条 read 落地，每一处都还没读过
+note.full: 每一处都至少读到一次
+note.gaps: {spans} 一次也没读到
+gaps.first: {from:0}..{to:0}
+gaps.next: 、{from:0}..{to:0}
+
+nar.ask: {question}
+nar.land: 已盖 {covered:0}/{genome:0}，还有 {holes:0} 个碱基一次也没读到
+nar.report: 起点是随机的：挤在一起的地方重叠，空出来的地方就一直空着
+
+# 只在末拍出现的收尾句。
+closing: 深度是平均，覆盖是每一处：{depth:0} 倍不是一遍
+
+# 统计面板：四行，标签与值在同一句里；行的次序就是这里的次序。
+stat.reads.line: read {reads:0}/{total:0}
+stat.depth.line: 深度 {depth:.2}
+stat.covered.line: 覆盖 {covered:0}/{genome:0}
+stat.unseen.line: 空洞 {holes:0}
+stat.rows: stat.reads.line | stat.depth.line | stat.covered.line | stat.unseen.line
+
+# 样例自己的问句与名字：键是样例的 id，与 `--example` 同一个。
+question.cover-thin: 六条 read 正好是这个基因组的 1 倍——每一处都看到了吗？
+question.cover-deep: 三倍的测序量，还漏得掉吗？
+example.cover-thin: 1 倍测序
+example.cover-deep: 3 倍测序

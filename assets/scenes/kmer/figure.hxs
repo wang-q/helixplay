@@ -1,0 +1,86 @@
+// k-mer seeding: two strips of letters and the index beside them.
+//
+// The file owns the whole picture. `let` turns the page's slots into the
+// advance between letters, the height of the strips and the pitch of the index
+// list; per strip position the scene hands over only the letter, and per window
+// only whether the lookup hit. No coordinate arrives from Rust.
+//
+// The reference strip is marked twice: a bar under every target position a seed
+// covers, and the letter itself takes the seed's ink. The read strip carries one
+// bar per window, so a window that found nothing still shows as a dim mark. The
+// index is the second column, printed in the mono face one k-mer per row.
+//
+// A position is seeded when `covered` is one; the bar keeps its geometry and
+// sets its opacity to zero when it is not, so the pool of marks never changes
+// size.
+
+// ═══ The page's numbers: the strips, the gutter, the index column.
+let name_gutter = 92;
+let index_w = 116;
+let col_gap = 70;
+let max_advance = 36;
+let min_advance = 8;
+let strip_gap = 76;
+let block_tall = 180;
+
+let seats = $( max( max( $target_n, $query_n ), 1 ) );
+let avail = $( max( $page_right - $page_left - $name_gutter - $index_w - $col_gap, $seats * $min_advance ) );
+let advance = $( min( $avail / $seats, $max_advance ) );
+let text = $( clamp( $advance * 0.62, 10, 22 ) );
+let name_size = $( $text * 0.72 );
+let legend_size = $( $text * 0.62 );
+let title_size = $( $text * 0.70 );
+let index_size = $( $text * 0.78 );
+let bar_half = $( $advance * 0.40 );
+let bar_dy = $( $text * 0.72 );
+
+let run = $( $target_n * $advance );
+let group = $( $name_gutter + $run + $col_gap + $index_w );
+let center_x = $( ( $page_left + $page_right ) * 0.5 );
+let first = $( $center_x - $group * 0.5 + $name_gutter + $advance * 0.5 );
+let index_x = $( $first + $run - $advance * 0.5 + $col_gap );
+let label_x = $( $first - 14 );
+
+// ═══ Heights: the two strips and their legend are one block, centred on the
+// same line as the index list.
+let middle = $( ( $page_bottom + $page_top ) * 0.5 );
+let target_y = $( $middle + $block_tall * 0.5 - 11 );
+let query_y = $( $target_y - $strip_gap );
+let legend_y = $( $query_y - 62 );
+let target_bar_y = $( $target_y - $bar_dy );
+let window_bar_y = $( $query_y - $bar_dy );
+let index_step = $( clamp( ( $page_top - $page_bottom - 120 ) / max( $index_n, 1 ), 13, 22 ) );
+let index_y = $( $middle + ( max( $index_n, 1 ) - 1 ) * $index_step * 0.5 );
+let title_y = $( $index_y + $index_step * 1.2 );
+
+// ═══ Positions along the strips and down the list.
+let target_x = $( $first + $target:pos * $advance ) for $target;
+let query_x = $( $first + $query:pos * $advance ) for $query;
+let window_x = $( $first + $marks:pos * $advance ) for $marks;
+let index_row_y = $( $index_y - $index:row * $index_step ) for $index;
+let index_count_x = $( $index_x + $k * $mono_advance * $index_size + 12 ) for $index;
+
+// ═══ The bars: a target position lit by a seed, a window hit or missed.
+line ($( $target_x - $bar_half ), $target_bar_y) ($( $target_x + $bar_half ), $target_bar_y)
+     stroke=pick( $target:exact > 0, match, accent ) opacity=$target:covered width=2;
+line ($( $window_x - $bar_half ), $window_bar_y) ($( $window_x + $bar_half ), $window_bar_y)
+     stroke=pick( $marks:exact > 0, match, pick( $marks:near > 0, accent, gap ) ) width=2;
+
+// ═══ The two record names hang off the left of residue 0.
+text ($label_x, $target_y) $target_name size=$name_size anchor=mid_east color=text_dim;
+text ($label_x, $query_y) $query_name size=$name_size anchor=mid_east color=text_secondary;
+
+// ═══ The strips themselves: mono, one letter per position.
+text ($target_x, $target_y) $target:letter size=$text mono anchor=center
+     color=pick( $target:exact > 0, match, pick( $target:near > 0, accent, text_secondary ) );
+text ($query_x, $query_y) $query:letter size=$text mono anchor=center color=text_secondary;
+
+// ═══ What a mark means. The first line is the data's choice: the strict pass
+// and the tolerant one read their own sentence from the copy file.
+text ($label_x, $legend_y) $lines[$legend_key]:text size=$legend_size anchor=mid_west color=text_dim;
+text ($label_x, $( $legend_y - 24 )) $copy:legend_window size=$legend_size anchor=mid_west color=text_dim;
+
+// ═══ The index: one k-mer per row, its occurrences in the column to the right.
+text ($index_x, $title_y) $copy:index_title size=$title_size anchor=mid_west color=text_dim;
+text ($index_x, $index_row_y) $index:kmer size=$index_size mono anchor=mid_west color=text_secondary;
+text ($index_count_x, $index_row_y) $index:count size=$index_size mono anchor=mid_west color=text_secondary decimals=0;

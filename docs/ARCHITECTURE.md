@@ -718,7 +718,6 @@ crates/helixplay-app/src/
   scene/
     mod.rs      注册表：Scene / Category / Phase、Driver 契约、Demo 资源、
                 重建系统、ViewPlugin、共享几何常量
-    table.rs    三张表共用的网格绘制 + 表格词汇 + 表格旁白
     codon.rs    轮盘：文案与几何都在 `assets/scenes/codon/`（`copy.*.txt` 的键、
                 `figure.hxs` 的半径、每一格的两个角、每块字的字号与转向）；这里剩
                 轮盘的中心与半径（点击拾取读这一对数）、每块的色与字（核心的名字）、
@@ -730,13 +729,15 @@ crates/helixplay-app/src/
     tour.rs     网格的每拍数字：哪些路口已填、每条街的权重与是否选中、两个候选与两条走法。
                 街道与权重、路口底与分数、虚线与光圈在 `assets/scenes/tour/figure.hxs`，
                 句子、阶段表与五行面板在同一个目录的 `copy.*.txt`
-    dp.rs       小表格的统计与三段旁白（绘制走 table.rs）
+    dp.rs       小表格的统计与三段旁白（绘制走 `assets/scenes/edit/figure.hxs`）
     edit.rs     编辑距离每一拍的那几个数：填到哪、光标在哪个格、从哪个邻居退过来、格子混
                 什么色。格、光标、回溯圈、候选线与路径段在 `assets/scenes/edit/figure.hxs`，
                 词、面板四行与阶段表在同一个目录的 `copy.*.txt`
     align.rs    全局 / 前缀 / 局部打分、模式与空位价目环、仿射旁白与统计
-    splice.rs   剪接表：表头按外显子 / 内含子 / 位点分三色、位点括号、沿行下沿的跳线、
-                结果行的 `..`、模型按钮（普通 / 剪接两幕）
+    splice.rs   剪接表的每拍数字：填到哪、哪些格是候选、跳点、两条结果行与面板。
+                表头三色、位点括号、沿行下沿的跳线、格子与光标在
+                `assets/scenes/splice/figure.hxs`，句子、阶段表与面板在同一个目录的
+                `copy.*.txt`
     bwt.rs      轮转方阵（左栏两列：起点与行号）、染蓝的末列、候选区间的行底色、
                 右栏两行 `Occ` 计数与新区间、末拍的命中位置
     automaton.rs 模式树（按层排的节点与边上字母）、橙色失败指针、文本行与命中竖线、
@@ -748,7 +749,8 @@ crates/helixplay-app/src/
     likelihood.rs 四叶一棵树（粗枝 = 走得快）、内部节点旁一对部分似然、根上的概率、
                 右栏两列账与本行合计、末句的两个答案
     msa.rs      比对块：行名、逐列扫、保守列方框
-    kmer.rs     k-mer 索引表、两条条带、种子下划线与每窗口一根短横；按钮换四档（窗口长度与容错）
+    kmer.rs     每拍的字母、命中标记与索引行；两条条带、种子下划线、每窗口一根短横与
+                四档 k/容错的按钮都在 `assets/scenes/kmer/figure.hxs` 与同目录文案里
     dotplot.rs  两轴字母 + 方格矩阵（点 / 段 / 延伸后的色块）、矩阵下的字幕；按钮换种子长度
     chain.rs    带刻度的坐标纸、每个块一根 45° 斜条（长度 = 碱基数）、先竖后横的虚线阶梯、
                 右栏两条链的账与候选前驱
@@ -759,7 +761,8 @@ crates/helixplay-app/src/
                 `assets/scenes/digest/`：`figure.hxs` 自己算轴的两端、片段格距、三条横带与
                 两行页脚的基线，`copy.*.txt` 带句子、阶段表与五行的读数卡。数轴、每个位点
                 欠的括号（实线与虚线各一张表）、片段筹码（划掉而非消失）、缺一格的空槽
-    reversal.rs 方块行、断点红标与相邻绿线、翻转括号、断点计数行
+    reversal.rs 每拍翻转的区间、断点与就位标记、四行账；方块行、红标、绿线、翻转括号与
+                页脚在 `assets/scenes/reversal/figure.hxs`，句子与阶段表在 `copy.*.txt`
     sbh.rs      节点横排（按走法首次遇到排序）、前向弧在上 / 回边弧在下、串逐字长出来；
                 骨架画法压成每段一条线（回边段绕到下方）、只有岔口带框
     motif.rs    三条序列的碱基行（当前窗口高亮）、4 行 × l 列的计数表（每列最大值点亮）、分数线
@@ -801,8 +804,8 @@ crates/helixplay-app/src/
                 与卡下那行五档价目。左：4×18 的字母块（当前列一条亮带）+ 两行 query
                 （改动的字母染色）；右：当前列的残基卡（票数条 / 票数 / 价目）与两条
                 query 的落点标记；卡下五档价目、两行总分条、三行：算式、说明、末句
-    cover.rs    上：每条 read 一条横条（最新一条暖色）；中：36 个碱基格
-                （洞染红）；下：逐位深度柱与位置标尺；再下三行：算式、空洞、末句
+    cover.rs    每条 read 的横条、36 个碱基格、逐位深度柱与三行页脚都在
+                `assets/scenes/cover/figure.hxs`；这里只剩每拍的条、格、柱与四个数
     dnds.rs     一拍一张静帧（`scene_reel`，`still = Still::of(compile(...))`）。资产在
                 `assets/scenes/dnds/`：`figure.hxs` 自己算版面（序列带四行、带子、卡片、
                 账本、三行页脚），`copy.*.txt` 带句子与阶段表。这里只剩这一拍的事实
@@ -938,8 +941,8 @@ votes=… | note=… | belief=… | result=…`），**没写的槽位就是这�
 - 公式走 `mathgfx`（`app/src/mathgfx.rs`）：排版与逐项坐标出自 `helixlang`，屏上是一个
   mesh（分式线、框、轮廓）加**每个字形一个 `Text2d`**。定位一律按**基线**，不按包围盒
   中心——分式的分母会往下探，按中心对齐就会和旁边的字错开半行。
-- 布局全是纯函数（`AlignLayout` / `TreeLayout` / `Wheel`），窗口尺寸变化时重算，
-  不把像素写死。
+- 布局全是纯函数（`TreeLayout` / `Wheel`），窗口尺寸变化时重算，不把像素写死；表屏与条带屏
+  的格子与行距已经写进各自的 `figure.hxs` 的 `let`。
 - **版式（`app/src/layout.rs`）先定版式，再给槽位。** 一屏先在 `META` 里声明一种 `Template`，
   `Frame::of(window, template)` 切出 `main` / `rail` / `foot`，场景只决定槽**里面**怎么排——
   八列、行距、哪个数靠右——那才是这一屏的样子。判据：一个坐标两个场景会写出不同的值，
@@ -958,10 +961,10 @@ votes=… | note=… | belief=… | result=…`），**没写的槽位就是这�
     现在场景拿到的是一块已经切好的矩形；宽窗口只把矩形加宽，不会重新定义比例。
     `FigureSidebar` 只有一个客户（`phred`）；左边那一栏（图例在前、图在后）没有版式——`codon`
     试过，轮子是内切圆，跟着槽心右移就压上统计面板。
-  - **表下那两行是答案，不是表格的一部分。** `AlignLayout::compute(&Frame, 行, 列)` 把格子
-    居中在 `main` 里，结果行按 `main.min.y + 62` 定位，于是四种表尺寸、四个场景的结果行落在
-    同一高度。旧写法按窗口底算，格子其实顶出过安全区 11 px（`--outline` 一看就看见），
-    而且小表把答案推得离底很远。
+  - **表下那两行是答案，不是表格的一部分。** 表屏的格子居中与结果行定位已经写进
+    `assets/scenes/edit/figure.hxs` 的 `let`（`splice` 在自己的图里同一套做法），于是四种表
+    尺寸、四个场景的结果行落在同一高度。旧写法按窗口底算，格子其实顶出过安全区 11 px
+    （`--outline` 一看就看见），而且小表把答案推得离底很远。
   - 边距与节距是常数，不随窗口缩放：窗口变大给画面更多地方，不给字更大的字号。
     `--outline` 画槽的边框（橙 `main`、绿 `rail`、粉基线），量的时候用；参考线只画两端
     44 px，整屏线会压在字上看成删除线。
@@ -999,8 +1002,8 @@ votes=… | note=… | belief=… | result=…`），**没写的槽位就是这�
   共用的那张表已经不是 Rust 画的了：它是 `assets/scenes/edit/figure.hxs`，三屏只交一袋数
   （`scene_grid`），所以 `table::sync` 与 `Driver::table` 一起删了。空格子写调色板名
   `unfilled`（`theme::UNFILLED` 是那个数的唯一主人），格底由图的 `pick` + `mix` 挑
-  （§211、§212）。`splice` 是唯一还在 Rust 里逐格摆放的表屏，它只借 `table.rs` 的几何
-  （`frame_of` + `AlignLayout`），绘制是自己的（跳步、cDNA 条各有各的画法）。
+  （§211、§212）。`splice` 随后也进了资产：表格几何、跳线与结果行在
+  `assets/scenes/splice/figure.hxs`，`table.rs` 因此在它之后整份删除。
 - 单元格数值颜色按**正负分别归一化**，否则全局比对（大量负分）会糊成一片红。
 - 覆盖层（帮助卡、画廊）必须带半透明遮罩，否则背后的亮字会透上来；画廊还要
   `GlobalZIndex`，否则会被后建的 HUD 节点压住。
@@ -1238,6 +1241,9 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
 ## 7. 新增一个演示（清单）
 
 以"k-mer 谱"为例，按顺序做。整个场景只落在**两个新文件**里，其余都是注册：
+
+> `kmer` 本身已经迁到 `Model` + 资产；下面写的是旧 `Driver` 路径。新屏优先照
+> `docs/SPLIT.md` 写成一条胶片，只有判不迁的屏才走这条路。
 
 1. `core/kmer.rs`：轨迹类型（有序状态 + 终态快照）、构造函数、`EXAMPLES` 与 `trace()`，
    边界测试同文件。

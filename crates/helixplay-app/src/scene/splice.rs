@@ -6,426 +6,407 @@
 //! sequences — plain (gaps priced per column, which answers with a single exon)
 //! and splice (the jump, which finds both). `GT` and `AG` are coloured in the
 //! header at all times: without them this is just a second alignment table.
+//!
+//! The picture is `assets/scenes/splice/figure.hxs`, the words and the stage
+//! table are the copy files beside it; what is left here is this screen's panel,
+//! its one button and the sentence each tick says.
 
-use bevy::prelude::*;
-use helixplay_core::splice::{self, Model, SpliceTrace};
+use helixlang::{Record, Var, Vars, record};
+use helixplay_core::splice::{self, Move, SpliceTrace};
 
-use crate::cli::Options;
+use crate::copy;
+use crate::layout::{Frame, Template};
 use crate::loc::{Lang, Phrase};
-use crate::playback::Playback;
-use crate::scene::table::{self, AlignLayout};
-use crate::scene::{BuildCtx, Demo, Driver, Knob, Meta, Phase, Scene, ViewMarker};
-use crate::theme;
+use crate::scene::{Category, Knob, Meta, Scene, ViewMarker};
+use crate::scene_figure;
+use crate::scene_story::{Model, Pool, Story, plan_is_the_page, runs};
 
-/// What the gallery and the subtitle call this scene.
-pub static META: Meta = Meta {
-    scene: Scene::Splice,
-    name: Phrase::new("剪接联配", "Spliced alignment"),
-    subtitle: Phrase::new("剪接联配 · 逐格回放", "Spliced alignment · cell by cell"),
-    tagline: Phrase::new(
-        "内含子不是空位：GT 到 AG 才是路",
-        "An intron is a jump between GT and AG, not a gap",
-    ),
-    template: crate::layout::Template::Figure,
-    category: crate::scene::Category::Pairwise,
-    aliases: &["splice", "intron", "exon"],
-    handout: &[HANDOUT_1, HANDOUT_2, HANDOUT_3],
-};
+/// This screen's copy and figure directory, `assets/scenes/splice/`.
+const DIR: &str = "splice";
+
+/// A full-width grid with a footer band under it.
+const PAGE: Template = Template::Figure;
 
 /// Bar knob: which moves the table offers.
-const MODEL_LABEL: Phrase = Phrase::new("模型", "model");
-/// Gaps priced per column, no jump.
-const PLAIN: Phrase = Phrase::new("普通比对", "plain");
-/// The same moves plus the splice.
-const SPLICE: Phrase = Phrase::new("剪接", "splice");
-/// Best score so far during the fill.
-const RUNNING_BEST: Phrase = Phrase::new("当前最高", "best so far");
-/// Final score.
-const SCORE: Phrase = Phrase::new("得分", "score");
-/// cDNA letters the path accounts for.
-const COVER: Phrase = Phrase::new("cDNA 覆盖", "cDNA covered");
-/// Splices taken.
-const JUMPS: Phrase = Phrase::new("剪接", "splices");
-/// Genome letters the splices skipped.
-const SKIPPED: Phrase = Phrase::new("跳过", "skipped");
-/// Unit after a letter count.
-const LETTERS: Phrase = Phrase::new("字母", "letters");
-/// Unit after a splice count.
-const TIMES: Phrase = Phrase::new("次", "times");
-/// The question the screen answers, said before any cell is filled.
-const OPENING: Phrase = Phrase::new(
-    "cDNA 里两段外显子相邻，基因组里却隔着一整段内含子：什么动作能跨过去？",
-    "Two exons adjacent in the cDNA sit an intron apart in the genome: what move crosses it?",
-);
-/// Border cells of a local table.
-const START: Phrase =
-    Phrase::new("起点：还没开始比，0 分", "start: nothing aligned yet, 0");
-/// Fill-phase directions.
-const DIAG: Phrase = Phrase::new("对角", "diag");
-const UP: Phrase = Phrase::new("上", "up");
-const LEFT: Phrase = Phrase::new("左", "left");
-const JUMP: Phrase = Phrase::new("跳", "jump");
-/// Why a candidate won.
-const SAME: Phrase = Phrase::new("相同", "same");
-const SUB: Phrase = Phrase::new("错配", "mismatch");
-const GAP_COL: Phrase = Phrase::new("空位", "gap");
-const SPLICE_SITE: Phrase = Phrase::new("GT→AG，付 1", "GT→AG, pays 1");
-const RESTART: Phrase = Phrase::new("重启", "restart");
-/// Traceback phrases.
-const BACK: Phrase = Phrase::new("回溯", "backtrack");
-/// Closing sentences for the two models: the plain one names the button that
-/// fixes it, because the failure is the lesson.
-const DONE_PLAIN: Phrase = Phrase::new(
-    "停在这里：第二段外显子没被比上。把「模型」按到剪接，再跑一次",
-    "it stops here: the second exon was never aligned. Press the model button to splice and run it again",
-);
-const DONE_SPLICE: Phrase = Phrase::new(
-    "一次剪接把两段外显子接回 cDNA：16 个字母全找回来了",
-    "one splice joins both exons: all 16 letters are back on the cDNA",
-);
+const MODEL_LABEL: Phrase = Phrase::asset(DIR, "knob.model");
 
-const HANDOUT_1: Phrase = Phrase::new(
-    "基因在基因组中被内含子分隔，转录后拼接为 cDNA。把 cDNA 比对回基因组，才能确定外显子的位置——注释与剪接位点变异的判读都由此开始。",
-    "A gene is interrupted by introns and spliced into cDNA after transcription. Aligning that cDNA back to the genome is how exon boundaries are located, and where annotation and splice-site variant calling begin.",
-);
-const HANDOUT_2: Phrase = Phrase::new(
-    "普通比对按列计算空位罚分。内含子按长度计罚，实际长度可达数千碱基，因此局部比对往往只报告最长的一段外显子，其余外显子要另列；BLAST 的最高分命中通常只是一段，不是整个基因。",
-    "Ordinary alignment charges gaps by the column, and an intron can be thousands of bases long, so local alignment usually reports the longest exon alone and leaves the rest to separate hits. BLAST's best hit is usually a segment, not a gene.",
-);
-const HANDOUT_3: Phrase = Phrase::new(
-    "剪接联配多一种步骤：由 GT 直接跳到 AG，只付一次固定罚分，与中间长度无关。约束来自序列本身，不来自打分表。控制条的模型在两幕之间切换。",
-    "Splice alignment adds one move: jump from GT to AG for a single fixed cost, whatever lies between. The constraint comes from the sequence, not from the matrix. The dial switches between the two models.",
-);
+/// What the gallery and the subtitle call this scene.
+pub static META: Meta = Meta::of(DIR, Scene::Splice, Category::Pairwise, PAGE);
 
-/// Which example and model are on screen.
-pub struct State {
-    index: usize,
-    model: Model,
-    trace: SpliceTrace,
-    layout: AlignLayout,
-    window: Vec2,
-    revision: u64,
-}
+/// What this screen offers and how it says it.
+pub struct Splice;
 
-impl State {
-    /// Opens on the plain model: the wrong answer first, the fix one press away.
-    pub fn new(_options: &Options) -> Self {
-        let index = 0;
-        let model = Model::Plain;
-        let trace = splice::trace(&splice::EXAMPLES[index], model);
-        let window = Vec2::new(1600.0, 900.0);
-        let layout =
-            AlignLayout::compute(&table::frame_of(window), trace.rows, trace.cols);
-        Self {
-            index,
-            model,
-            trace,
-            layout,
-            window,
-            revision: 0,
-        }
+/// The open specimen and its run.
+pub type State = Story<Splice>;
+
+impl Model for Splice {
+    type Trace = SpliceTrace;
+    type Example = splice::Example;
+    plan_is_the_page!(Frame);
+
+    const SCENE: Scene = Scene::Splice;
+    /// Every mark is `assets/scenes/splice/figure.hxs`.
+    const FIGURE: Option<(&'static str, ViewMarker)> = Some((DIR, ViewMarker::Splice));
+    /// A cell may print a blank, but a tick carries the same marks as the next:
+    /// every list is the table's or the result's, and both are fixed per run.
+    const POOL: Pool = Pool::Same;
+    /// One cell is one number in a grid already on screen.
+    const SPEED: f32 = 4.0;
+
+    runs!(
+        |example| splice::trace(example, splice::Model::Plain),
+        |trace| trace.timeline_len()
+    );
+
+    /// A chosen model outlives `E`: the next specimen is read under the model
+    /// the old trace carried.
+    fn retrace(example: &'static Self::Example, previous: &Self::Trace) -> Self::Trace {
+        splice::trace(example, previous.model)
     }
 
-    /// Current example.
-    fn example(&self) -> &'static splice::Example {
-        &splice::EXAMPLES[self.index]
-    }
-
-    /// Rebuilds the table after the example or the model changed.
-    fn rebuild(&mut self) {
-        self.trace = splice::trace(self.example(), self.model);
-        self.layout = AlignLayout::compute(
-            &table::frame_of(self.window),
-            self.trace.rows,
-            self.trace.cols,
-        );
-        self.revision += 1;
-    }
-
-    /// cDNA letters and splices the revealed path accounts for.
-    fn revealed(&self, tick: usize) -> (usize, usize, usize) {
-        let columns = &self.trace.columns[..self.trace.revealed_columns(tick)];
-        let covered = columns.iter().filter(|c| c.cdna.is_some()).count();
-        let jumps = columns.iter().filter(|c| c.is_jump()).count();
-        let skipped: usize = columns
-            .iter()
-            .filter(|c| c.is_jump())
-            .map(|c| c.jump - 4)
-            .sum();
-        (covered, jumps, skipped)
-    }
-}
-
-impl Driver for State {
-    fn scene(&self) -> Scene {
-        Scene::Splice
-    }
-
-    fn speed(&self) -> f32 {
-        // One cell is one number in a grid that is already on screen: the same
-        // tempo the wavefront screen uses.
-        4.0
-    }
-
-    fn timeline_len(&self) -> usize {
-        self.trace.timeline_len()
-    }
-
-    fn phase(&self, tick: usize) -> Phase {
-        if tick < self.trace.fill_steps() {
-            Phase::Fill
-        } else {
-            Phase::Trace
-        }
-    }
-
-    fn stats(&self, tick: usize, lang: Lang) -> Vec<String> {
-        let model = match self.model {
-            Model::Plain => PLAIN.get(lang).to_owned(),
-            Model::Splice => SPLICE.get(lang).to_owned(),
-        };
-        let (label, score) = if tick < self.trace.fill_steps() {
-            (RUNNING_BEST.get(lang), self.trace.running_best(tick))
-        } else {
-            (SCORE.get(lang), self.trace.best_score)
-        };
-        let (covered, jumps, skipped) = self.revealed(tick);
-        let total = self.trace.cdna.len();
-        let mut lines = vec![
-            model,
-            format!("{label} {score}"),
-            format!("{} {covered} / {total}", COVER.get(lang)),
-        ];
-        if jumps == 0 {
-            lines.push(format!("{} 0 {}", JUMPS.get(lang), TIMES.get(lang)));
-        } else {
-            lines.push(format!(
-                "{} {jumps} {} · {} {skipped} {}",
-                JUMPS.get(lang),
-                TIMES.get(lang),
-                SKIPPED.get(lang),
-                LETTERS.get(lang)
-            ));
-        }
-        lines
-    }
-
-    fn narration(&self, tick: usize, lang: Lang) -> String {
-        if tick == 0 {
-            return OPENING.get(lang).to_owned();
-        }
-        let trace = &self.trace;
+    /// Which sentence this tick says: the opening question, a border or an
+    /// inside cell the fill is writing (with or without a splice candidate), a
+    /// cell the traceback walks (a splice or an ordinary move), and the closing
+    /// line for each model.
+    ///
+    /// The traceback's two cases that differ only in the panel's last row are
+    /// named apart — `back` and `back.some` — because a row that names the
+    /// splices read so far must appear as soon as one has been revealed.
+    fn stage(trace: &SpliceTrace, tick: usize) -> Option<&'static str> {
         let fill = trace.fill_steps();
+        if tick == 0 && fill > 0 {
+            return Some("ask");
+        }
         if tick + 1 >= trace.timeline_len() {
-            return match self.model {
-                Model::Plain => DONE_PLAIN.get(lang),
-                Model::Splice => DONE_SPLICE.get(lang),
-            }
-            .to_owned();
+            return Some(if trace.is_plain() {
+                "done.plain"
+            } else {
+                "done.splice"
+            });
         }
         if tick < fill {
-            return fill_line(trace, tick, lang);
+            let step = trace.steps.get(tick);
+            if step.is_some_and(|step| step.from == Move::Border) {
+                return Some("fill.border");
+            }
+            return Some(if step.is_some_and(|step| step.jump.is_some()) {
+                "fill.cell.try"
+            } else {
+                "fill.cell"
+            });
         }
-        back_line(trace, tick, lang)
-    }
-
-    fn example_name(&self, lang: Lang) -> String {
-        match lang {
-            Lang::Zh => self.example().zh.to_owned(),
-            Lang::En => self.example().en.to_owned(),
+        let from = trace
+            .path
+            .get(tick - fill)
+            .map(|&(row, col)| trace.from_of(row, col));
+        if matches!(from, Some(Move::Jump(_))) {
+            return Some("back.jump");
         }
+        let (_, jumps, _) = revealed(trace, tick);
+        Some(if jumps > 0 { "back.some" } else { "back" })
     }
 
-    fn revision(&self) -> u64 {
-        self.revision
-    }
-
-    fn example_count(&self) -> usize {
-        splice::EXAMPLES.len()
-    }
-
-    fn example_index(&self) -> usize {
-        self.index
-    }
-
-    fn next_example(&mut self) {
-        self.index = (self.index + 1) % splice::EXAMPLES.len();
-        self.rebuild();
-    }
-
-    fn knobs(&self, lang: Lang) -> Vec<Knob> {
-        let value = match self.model {
-            Model::Plain => PLAIN.get(lang),
-            Model::Splice => SPLICE.get(lang),
+    /// The walk's numbers, one record per cell, and the words its sentences
+    /// quote.
+    ///
+    /// The grid — every cell, both headers, the two result rows, the cursor, the
+    /// path, the splice line under a row and the three ordinary routes into a
+    /// cell — is `figure.hxs`'s; what is this screen's is the panel (the best
+    /// score, the letters covered, the splices taken) and the numbers the
+    /// sentences name. No colour leaves this function.
+    fn facts(story: &Story<Self>, tick: usize, lang: Lang, vars: &mut Vars) {
+        let trace = &story.trace;
+        let fill = trace.fill_steps();
+        let current = if tick < fill {
+            trace.cell_of(tick)
+        } else {
+            trace.revealed_path(tick).last().copied()
         };
+        let step = trace.steps.get(tick.min(fill.saturating_sub(1)));
+
+        scene_figure::num(vars, "rows", trace.rows as f64);
+        scene_figure::num(vars, "cols", trace.cols as f64);
+        scene_figure::text(
+            vars,
+            "model",
+            copy::case(DIR, "model", model_key(trace.model), lang),
+        );
+
+        // The words a sentence quotes, whether this tick says them or not: a
+        // template that names one is a key the file resolved.
+        for key in [
+            "diag", "up", "left", "jump", "back", "site", "skip", "letters", "start",
+        ] {
+            scene_figure::text(vars, key, copy::case(DIR, "word", key, lang));
+        }
+
+        if let Some((row, col)) = current {
+            scene_figure::num(vars, "row", row as f64);
+            scene_figure::num(vars, "col", col as f64);
+            let cell = copy::say(DIR, "cell", lang, vars);
+            scene_figure::text(vars, "cell", &cell);
+            scene_figure::num(vars, "value", f64::from(trace.value(row, col)));
+            let from = if tick < fill {
+                step.map(|step| step.from)
+            } else {
+                Some(trace.from_of(row, col))
+            };
+            if let Some(from) = from {
+                let direction = direction_key(from, tick < fill);
+                scene_figure::text(
+                    vars,
+                    "direction",
+                    copy::case(DIR, "word", direction, lang),
+                );
+                let reason = reason_text(trace, from, row, col, lang, vars);
+                scene_figure::text(vars, "reason", &reason);
+            }
+        }
+
+        if tick < fill
+            && let Some(step) = step
+        {
+            scene_figure::num(vars, "d", f64::from(step.diag));
+            scene_figure::num(vars, "u", f64::from(step.up));
+            scene_figure::num(vars, "l", f64::from(step.left));
+            if let Some((_, value)) = step.jump {
+                scene_figure::num(vars, "jv", f64::from(value));
+            }
+        }
+
+        let (covered, jumps, skipped) = revealed(trace, tick);
+        let score = if tick < fill {
+            trace.running_best(tick)
+        } else {
+            trace.best_score
+        };
+        for (name, value) in [
+            ("score", f64::from(score)),
+            ("covered", covered as f64),
+            ("total", trace.cdna.len() as f64),
+            ("jumps", jumps as f64),
+            ("skipped", skipped as f64),
+        ] {
+            scene_figure::num(vars, name, value);
+        }
+
+        let (positive, negative) = spans(trace);
+        scene_figure::num(vars, "span_pos", f64::from(positive));
+        scene_figure::num(vars, "span_neg", f64::from(negative));
+        scene_figure::num(vars, "glyph_count", trace.columns.len() as f64);
+
+        let cells: Vec<Record> = (0..trace.rows)
+            .flat_map(|row| (0..trace.cols).map(move |col| (row, col)))
+            .map(|(row, col)| {
+                let filled = trace.step_of(row, col) <= tick;
+                let score = trace.value(row, col);
+                record([
+                    ("row", Var::Num(row as f64)),
+                    ("col", Var::Num(col as f64)),
+                    (
+                        "value",
+                        if filled {
+                            Var::Num(f64::from(score))
+                        } else {
+                            Var::Text(String::new())
+                        },
+                    ),
+                    ("score", Var::Num(f64::from(score))),
+                    ("filled", scene_figure::flag(filled)),
+                ])
+            })
+            .collect();
+        vars.insert("cells".to_owned(), Var::Records(cells));
+
+        let head_cols: Vec<Record> = (1..trace.cols)
+            .map(|col| {
+                let (site, intron) = header_flags(trace, col);
+                record([
+                    (
+                        "letter",
+                        Var::Text((trace.genome.residue(col - 1) as char).to_string()),
+                    ),
+                    ("site", scene_figure::flag(site)),
+                    ("intron", scene_figure::flag(intron)),
+                ])
+            })
+            .collect();
+        vars.insert("head_cols".to_owned(), Var::Records(head_cols));
+
+        let head_rows: Vec<Record> = (1..trace.rows)
+            .map(|row| {
+                record([(
+                    "letter",
+                    Var::Text((trace.cdna.residue(row - 1) as char).to_string()),
+                )])
+            })
+            .collect();
+        vars.insert("head_rows".to_owned(), Var::Records(head_rows));
+
+        let reached = trace.revealed_columns(tick);
+        let aligned: Vec<Record> = (0..trace.columns.len())
+            .map(|index| {
+                let column = trace.columns[index];
+                let revealed = index < reached;
+                let glyph = |line: usize| {
+                    if !revealed {
+                        Var::Text(String::new())
+                    } else if column.is_jump() {
+                        Var::Text("..".to_owned())
+                    } else if line == 0 {
+                        Var::Text(column.cdna_char().to_string())
+                    } else {
+                        Var::Text(column.genome_char().to_string())
+                    }
+                };
+                record([
+                    ("top", glyph(0)),
+                    ("bottom", glyph(1)),
+                    ("revealed", scene_figure::flag(revealed)),
+                    ("jump", scene_figure::flag(revealed && column.is_jump())),
+                    ("gap", scene_figure::flag(revealed && column.is_gap())),
+                    ("match", scene_figure::flag(revealed && column.is_match())),
+                ])
+            })
+            .collect();
+        vars.insert("aligned".to_owned(), Var::Records(aligned));
+        scene_figure::text(vars, "tag_top", if reached > 0 { "c" } else { "" });
+        scene_figure::text(vars, "tag_bottom", if reached > 0 { "g" } else { "" });
+
+        let (mut segments, mut path_jumps) = (Vec::new(), Vec::new());
+        for pair in trace.revealed_path(tick).windows(2) {
+            let (from, to) = (pair[0], pair[1]);
+            match trace.from_of(to.0, to.1) {
+                Move::Jump(start) => path_jumps.push(record([
+                    ("row", Var::Num(to.0 as f64)),
+                    ("c1", Var::Num(start as f64)),
+                    ("c2", Var::Num(to.1 as f64)),
+                ])),
+                _ => segments.push(record([
+                    ("r1", Var::Num(from.0 as f64)),
+                    ("c1", Var::Num(from.1 as f64)),
+                    ("r2", Var::Num(to.0 as f64)),
+                    ("c2", Var::Num(to.1 as f64)),
+                ])),
+            }
+        }
+        vars.insert("segments".to_owned(), Var::Records(segments));
+        vars.insert("path_jumps".to_owned(), Var::Records(path_jumps));
+
+        let (mut win, mut lose, mut jump_try) = (Vec::new(), Vec::new(), Vec::new());
+        if tick < fill
+            && let Some(step) = step
+            && step.from != Move::Border
+        {
+            let routes = [
+                (
+                    Move::Diag,
+                    step.row.wrapping_sub(1),
+                    step.col.wrapping_sub(1),
+                ),
+                (Move::Up, step.row.wrapping_sub(1), step.col),
+                (Move::Left, step.row, step.col.wrapping_sub(1)),
+            ];
+            for (kind, row, col) in routes {
+                if row >= trace.rows || col >= trace.cols {
+                    continue;
+                }
+                let route = record([
+                    ("r1", Var::Num(row as f64)),
+                    ("c1", Var::Num(col as f64)),
+                    ("r2", Var::Num(step.row as f64)),
+                    ("c2", Var::Num(step.col as f64)),
+                ]);
+                if step.from == kind {
+                    win.push(route);
+                } else {
+                    lose.push(route);
+                }
+            }
+            if let Some((start, _)) = step.jump {
+                jump_try.push(record([
+                    ("row", Var::Num(step.row as f64)),
+                    ("c1", Var::Num(start as f64)),
+                    ("c2", Var::Num(step.col as f64)),
+                    (
+                        "won",
+                        scene_figure::flag(matches!(step.from, Move::Jump(_))),
+                    ),
+                ]));
+            }
+        }
+        vars.insert("win".to_owned(), Var::Records(win));
+        vars.insert("lose".to_owned(), Var::Records(lose));
+        vars.insert("jump_try".to_owned(), Var::Records(jump_try));
+
+        let sites: Vec<Record> = trace
+            .sites
+            .iter()
+            .map(|site| {
+                record([
+                    ("c1", Var::Num(site.start as f64)),
+                    ("c2", Var::Num((site.end + 2) as f64)),
+                ])
+            })
+            .collect();
+        vars.insert("sites".to_owned(), Var::Records(sites));
+
+        let cursor = |cell: Option<(usize, usize)>| match cell {
+            Some((row, col)) => (vec![row as f32], vec![col as f32]),
+            None => (Vec::new(), Vec::new()),
+        };
+        let (cur_row, cur_col) = cursor(current);
+        vars.insert("cur_row".to_owned(), Var::Nums(cur_row));
+        vars.insert("cur_col".to_owned(), Var::Nums(cur_col));
+        let (ring_row, ring_col) = if tick >= fill {
+            cursor(current)
+        } else {
+            cursor(None)
+        };
+        vars.insert("ring_row".to_owned(), Var::Nums(ring_row));
+        vars.insert("ring_col".to_owned(), Var::Nums(ring_col));
+    }
+
+    /// The one button: which moves the table offers.
+    fn knobs(story: &Story<Self>, lang: Lang) -> Vec<Knob> {
+        let value = copy::case(DIR, "model", model_key(story.trace.model), lang);
         vec![Knob::new(MODEL_LABEL, value)]
     }
 
-    fn turn(&mut self, index: usize) {
+    /// The other model, and the run recomputed under it.
+    fn turn(story: &mut Story<Self>, index: usize) {
         if index != 0 {
             return;
         }
-        self.model = self.model.next();
-        self.rebuild();
-    }
-
-    fn select_example(&mut self, id: &str) -> bool {
-        let Some(index) = splice::EXAMPLES.iter().position(|entry| entry.id == id)
-        else {
-            return false;
-        };
-        self.index = index;
-        self.rebuild();
-        true
-    }
-
-    fn build(&mut self, ctx: &mut BuildCtx) {
-        self.window = ctx.window;
-        self.layout = AlignLayout::compute(
-            &table::frame_of(self.window),
-            self.trace.rows,
-            self.trace.cols,
-        );
-        draw(ctx, self);
-    }
-
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
+        let model = story.trace.model.next();
+        let example = story.example();
+        story.trace = splice::trace(example, model);
     }
 }
 
-/// One line of commentary while the table fills.
-fn fill_line(trace: &SpliceTrace, tick: usize, lang: Lang) -> String {
-    let Some(step) = trace.steps.get(tick) else {
-        return String::new();
-    };
-    let cell = format!("D[{}][{}]", step.row, step.col);
-    if step.from == splice::Move::Border {
-        return format!("{cell}  {}", START.get(lang));
-    }
-    let jump = match step.jump {
-        Some((_, value)) => {
-            format!(" · {} {value}（{}）", JUMP.get(lang), SPLICE_SITE.get(lang))
-        }
-        None => String::new(),
-    };
-    // The winning move, said once: a jump names what it skipped instead of
-    // repeating the site it already listed as a candidate.
-    let reason = match step.from {
-        splice::Move::Jump(start) => format!(
-            "{} {} {}",
-            SKIPPED.get(lang),
-            step.col - start - 4,
-            LETTERS.get(lang)
-        ),
-        from => reason_of(trace, from, step.row, step.col)
-            .get(lang)
-            .to_owned(),
-    };
-    let direction = match step.from {
-        splice::Move::Diag => DIAG,
-        splice::Move::Jump(_) => JUMP,
-        splice::Move::Up => UP,
-        splice::Move::Left => LEFT,
-        splice::Move::Border | splice::Move::Zero => START,
-    };
-    format!(
-        "{cell}  {} {} · {} {} · {} {}{jump}  →  {} {}（{}）",
-        DIAG.get(lang),
-        step.diag,
-        UP.get(lang),
-        step.up,
-        LEFT.get(lang),
-        step.left,
-        direction.get(lang),
-        step.value,
-        reason,
-    )
-}
-
-/// One line of commentary while the traceback walks.
-fn back_line(trace: &SpliceTrace, tick: usize, lang: Lang) -> String {
-    let Some(&(row, col)) = trace.revealed_path(tick).last() else {
-        return String::new();
-    };
-    let cell = format!("D[{row}][{col}]");
-    let back = BACK.get(lang);
-    match trace.from_of(row, col) {
-        splice::Move::Jump(start) => format!(
-            "{back} {cell}  ← {}（{}，{} {} {}）",
-            JUMP.get(lang),
-            SPLICE_SITE.get(lang),
-            SKIPPED.get(lang),
-            col - start - 4,
-            LETTERS.get(lang)
-        ),
-        from => format!(
-            "{back} {cell}  ← {}（{}）",
-            direction_of(from).get(lang),
-            reason_of(trace, from, row, col).get(lang)
-        ),
+/// The copy file's word for a model.
+fn model_key(model: splice::Model) -> &'static str {
+    match model {
+        splice::Model::Plain => "plain",
+        splice::Model::Splice => "splice",
     }
 }
 
-/// Which candidate moved the path into a cell.
-fn direction_of(from: splice::Move) -> Phrase {
-    match from {
-        splice::Move::Diag | splice::Move::Border | splice::Move::Zero => DIAG,
-        splice::Move::Jump(_) => JUMP,
-        splice::Move::Up => UP,
-        splice::Move::Left => LEFT,
-    }
+/// cDNA letters, splices and skipped letters the revealed path accounts for.
+fn revealed(trace: &SpliceTrace, tick: usize) -> (usize, usize, usize) {
+    let columns = &trace.columns[..trace.revealed_columns(tick)];
+    let covered = columns
+        .iter()
+        .filter(|column| column.cdna.is_some())
+        .count();
+    let jumps = columns.iter().filter(|column| column.is_jump()).count();
+    let skipped = columns
+        .iter()
+        .filter(|column| column.is_jump())
+        .map(|column| column.jump - 4)
+        .sum();
+    (covered, jumps, skipped)
 }
-
-/// What the move into a cell did.
-fn reason_of(trace: &SpliceTrace, from: splice::Move, row: usize, col: usize) -> Phrase {
-    match from {
-        splice::Move::Diag => {
-            if trace.cdna.residue(row - 1) == trace.genome.residue(col - 1) {
-                SAME
-            } else {
-                SUB
-            }
-        }
-        splice::Move::Jump(_) => SPLICE_SITE,
-        splice::Move::Up | splice::Move::Left => GAP_COL,
-        splice::Move::Zero => RESTART,
-        splice::Move::Border => START,
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Drawing
-// ---------------------------------------------------------------------------
-
-/// A drawable rectangle: a score cell, or one edge of the cursor frame.
-#[derive(Component)]
-pub enum Shape {
-    /// Score cell at `(row, col)`.
-    Cell { row: usize, col: usize },
-    /// Cursor frame edge: 0 top, 1 bottom, 2 left, 3 right.
-    Edge(u8),
-}
-
-/// A text element that follows the replay.
-#[derive(Component)]
-pub enum Part {
-    /// Number inside a score cell.
-    CellText { row: usize, col: usize },
-    /// One residue of the result; `line` 0 is the cDNA, 1 the genome.
-    Glyph { index: usize, line: usize },
-    /// `c` or `g` in the gutter, naming which row is which.
-    RowTag { line: usize },
-}
-
-/// Shadow of cells the fill has not reached.
-const UNFILLED: Color = theme::UNFILLED;
-/// Cell fill inset, so the grid reads as a grid.
-const INSET: f32 = 0.92;
-/// How far below a row's centre the splice line runs, so it clears the numbers.
-const JUMP_DROP: f32 = 0.46;
-/// Faint colour for the candidates that lost.
-const LOSER: Color = Color::srgba(0.45, 0.85, 1.0, 0.16);
 
 /// Largest positive and negative magnitude, used to colour cells by sign.
 fn spans(trace: &SpliceTrace) -> (i32, i32) {
@@ -438,9 +419,9 @@ fn spans(trace: &SpliceTrace) -> (i32, i32) {
     (positive, negative)
 }
 
-/// Header tone for genome column `col` (1-based): the two site pairs are warm,
-/// the intron between them is dim, exons keep the accent.
-fn header_tone(trace: &SpliceTrace, col: usize) -> Color {
+/// Header flags for genome column `col` (1-based): the two site pairs are warm,
+/// the intron between them dim, exons accent.
+fn header_flags(trace: &SpliceTrace, col: usize) -> (bool, bool) {
     let index = col - 1;
     for site in &trace.sites {
         if index == site.start
@@ -448,423 +429,99 @@ fn header_tone(trace: &SpliceTrace, col: usize) -> Color {
             || index == site.end
             || index == site.end + 1
         {
-            return theme::WARM;
+            return (true, false);
         }
         if index > site.start && index < site.end + 2 {
-            return theme::TEXT_DIM;
+            return (false, true);
         }
     }
-    theme::ACCENT
+    (false, false)
 }
 
-/// Spawns every entity of the table.
-fn draw(ctx: &mut BuildCtx, state: &State) {
-    let trace = &state.trace;
-    let layout = state.layout;
-    let mono = ctx.mono;
-    let commands = &mut *ctx.commands;
-    let size = Vec2::splat(layout.cell * INSET);
-
-    for row in 0..layout.rows {
-        for col in 0..layout.cols {
-            let center = layout.cell_center(row, col);
-            commands.spawn((
-                Sprite::from_color(UNFILLED, size),
-                Transform::from_xyz(center.x, center.y, 0.0),
-                Shape::Cell { row, col },
-                ViewMarker::Splice,
-            ));
-            commands.spawn((
-                Text2d::new(""),
-                TextFont {
-                    font: mono.clone().into(),
-                    font_size: layout.text.into(),
-                    ..default()
-                },
-                TextColor(theme::TEXT),
-                Transform::from_xyz(center.x, center.y, 1.0),
-                Part::CellText { row, col },
-                ViewMarker::Splice,
-            ));
-        }
-    }
-
-    // Both headers count from the empty prefix; the corner carries the `-` the
-    // result rows use for a gap.
-    let corner = layout.col_label(0);
-    commands.spawn((
-        Text2d::new("-"),
-        TextFont {
-            font: mono.clone().into(),
-            font_size: (layout.text * 1.05).into(),
-            ..default()
-        },
-        TextColor(theme::TEXT_DIM),
-        Transform::from_xyz(corner.x, corner.y, 1.0),
-        ViewMarker::Splice,
-    ));
-
-    for col in 1..layout.cols {
-        let label = layout.col_label(col);
-        commands.spawn((
-            Text2d::new((trace.genome.residue(col - 1) as char).to_string()),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: (layout.text * 1.05).into(),
-                ..default()
-            },
-            TextColor(header_tone(trace, col)),
-            Transform::from_xyz(label.x, label.y, 1.0),
-            ViewMarker::Splice,
-        ));
-    }
-    for row in 1..layout.rows {
-        let label = layout.row_label(row);
-        commands.spawn((
-            Text2d::new((trace.cdna.residue(row - 1) as char).to_string()),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: (layout.text * 1.05).into(),
-                ..default()
-            },
-            TextColor(theme::ACCENT),
-            Transform::from_xyz(label.x, label.y, 1.0),
-            ViewMarker::Splice,
-        ));
-    }
-
-    for side in 0..4u8 {
-        commands.spawn((
-            Sprite::from_color(theme::ACCENT, Vec2::splat(2.0)),
-            Transform::from_xyz(0.0, 0.0, 2.0),
-            Shape::Edge(side),
-            ViewMarker::Splice,
-        ));
-    }
-
-    for index in 0..trace.columns.len() {
-        for line in 0..2usize {
-            commands.spawn((
-                Text2d::new(""),
-                TextFont {
-                    font: mono.clone().into(),
-                    font_size: (layout.text * 1.15).into(),
-                    ..default()
-                },
-                TextColor(theme::TEXT),
-                Transform::from_xyz(0.0, 0.0, 1.0),
-                Part::Glyph { index, line },
-                Visibility::Hidden,
-                ViewMarker::Splice,
-            ));
-        }
-    }
-    for line in 0..2usize {
-        commands.spawn((
-            Text2d::new(if line == 0 { "c" } else { "g" }),
-            TextFont {
-                font: mono.clone().into(),
-                font_size: (layout.text * 0.85).into(),
-                ..default()
-            },
-            TextColor(theme::TEXT_DIM),
-            Transform::from_xyz(0.0, 0.0, 1.0),
-            Part::RowTag { line },
-            Visibility::Hidden,
-            ViewMarker::Splice,
-        ));
+/// The word a sentence calls the move that reached a cell.
+///
+/// The fill and the traceback say the same move differently at the start: while
+/// filling, a zero cell is still the table's start; walking back, it is the
+/// diagonal the path takes.
+fn direction_key(from: Move, filling: bool) -> &'static str {
+    match (from, filling) {
+        (Move::Zero, true) | (Move::Border, true) => "start",
+        (Move::Diag, _) | (Move::Zero, false) | (Move::Border, false) => "diag",
+        (Move::Jump(_), _) => "jump",
+        (Move::Up, _) => "up",
+        (Move::Left, _) => "left",
     }
 }
 
-/// Points of the splice line: out of the starting cell, along the bottom edge
-/// of its row, and back up into the landing cell.
-fn jump_points(layout: &AlignLayout, row: usize, from: usize, to: usize) -> [Vec2; 4] {
-    let start = layout.cell_center(row, from);
-    let end = layout.cell_center(row, to);
-    let low = start.y - layout.cell * JUMP_DROP;
-    [start, Vec2::new(start.x, low), Vec2::new(end.x, low), end]
-}
-
-/// Repaints cells, cursor, path and result rows for the current tick.
-pub fn sync(
-    demo: Res<Demo>,
-    playback: Res<Playback>,
-    mut gizmos: Gizmos,
-    mut shapes: Query<(&Shape, &mut Sprite, &mut Transform)>,
-    mut parts: Query<
-        (
-            &Part,
-            &mut Text2d,
-            &mut TextColor,
-            &mut Transform,
-            &mut Visibility,
-        ),
-        Without<Shape>,
-    >,
-) {
-    let Some(state) = demo.driver::<State>() else {
-        return;
-    };
-    let trace = &state.trace;
-    let layout = state.layout;
-    let tick = playback.tick();
-    let fill = trace.fill_steps();
-    let (positive, negative) = spans(trace);
-    let shown = trace.revealed_columns(tick);
-    let current = if tick < fill {
-        trace.cell_of(tick)
-    } else {
-        trace.revealed_path(tick).last().copied()
-    };
-
-    for (shape, mut sprite, mut transform) in &mut shapes {
-        match *shape {
-            Shape::Cell { row, col } => {
-                sprite.color = if trace.step_of(row, col) <= tick {
-                    let value = trace.value(row, col);
-                    theme::score_color(
-                        value,
-                        if value >= 0 { positive } else { negative },
-                    )
-                } else {
-                    UNFILLED
-                };
-                let center = layout.cell_center(row, col);
-                transform.translation.x = center.x;
-                transform.translation.y = center.y;
-            }
-            Shape::Edge(side) => match current {
-                Some((row, col)) => {
-                    let center = layout.cell_center(row, col);
-                    let half = (layout.cell * INSET + 5.0) * 0.5;
-                    let (dx, dy, size) = match side {
-                        0 => (0.0, half, Vec2::new(half * 2.0, 2.0)),
-                        1 => (0.0, -half, Vec2::new(half * 2.0, 2.0)),
-                        2 => (-half, 0.0, Vec2::new(2.0, half * 2.0)),
-                        _ => (half, 0.0, Vec2::new(2.0, half * 2.0)),
-                    };
-                    transform.translation.x = center.x + dx;
-                    transform.translation.y = center.y + dy;
-                    sprite.custom_size = Some(size);
-                    sprite.color = theme::ACCENT;
-                }
-                None => sprite.color = Color::NONE,
-            },
-        }
-    }
-
-    for (part, mut text, mut color, mut transform, mut visibility) in &mut parts {
-        match *part {
-            Part::CellText { row, col } => {
-                let filled = trace.step_of(row, col) <= tick;
-                let wanted = if filled {
-                    trace.value(row, col).to_string()
-                } else {
-                    String::new()
-                };
-                if text.0 != wanted {
-                    text.0 = wanted;
-                }
-                // Cells the local floor keeps at zero are the table's blank
-                // space, not results: dimming them keeps the path readable.
-                let value = trace.value(row, col);
-                let tone = if value > 0 {
-                    theme::TEXT
-                } else if value == 0 {
-                    theme::TEXT_DIM
-                } else {
-                    theme::TEXT_SECONDARY
-                };
-                if color.0 != tone {
-                    color.0 = tone;
-                }
-            }
-            Part::Glyph { index, line } => {
-                if index < shown {
-                    let column = trace.columns[index];
-                    let wanted = if column.is_jump() {
-                        "..".to_owned()
-                    } else if line == 0 {
-                        column.cdna_char().to_string()
-                    } else {
-                        column.genome_char().to_string()
-                    };
-                    if text.0 != wanted {
-                        text.0 = wanted;
-                    }
-                    color.0 = if column.is_jump() {
-                        theme::WARM
-                    } else if column.is_gap() {
-                        theme::GAP
-                    } else if column.is_match() {
-                        theme::MATCH
-                    } else {
-                        theme::MISS
-                    };
-                    let total = trace.columns.len();
-                    let pos = layout.result_cell(index, total, line);
-                    transform.translation.x = pos.x;
-                    transform.translation.y = pos.y;
-                    *visibility = Visibility::Visible;
-                } else {
-                    *visibility = Visibility::Hidden;
-                }
-            }
-            Part::RowTag { line } => {
-                if shown > 0 {
-                    let total = trace.columns.len();
-                    let first = layout.result_cell(0, total, line);
-                    transform.translation.x = first.x - layout.cell * 0.95;
-                    transform.translation.y = first.y;
-                    *visibility = Visibility::Visible;
-                } else {
-                    *visibility = Visibility::Hidden;
-                }
-            }
-        }
-    }
-
-    // The intron: a bracket over the header, so the dim stretch between the
-    // two warm pairs reads as one piece of skipped genome.
-    for site in &trace.sites {
-        let left = layout.cell_center(0, site.start);
-        let right = layout.cell_center(0, site.end + 2);
-        let y = layout.origin.y + 7.0;
-        gizmos.line_2d(
-            Vec2::new(left.x, y - 4.0),
-            Vec2::new(left.x, y),
-            theme::WARM,
-        );
-        gizmos.line_2d(Vec2::new(left.x, y), Vec2::new(right.x, y), theme::WARM);
-        gizmos.line_2d(
-            Vec2::new(right.x, y),
-            Vec2::new(right.x, y - 4.0),
-            theme::WARM,
-        );
-    }
-
-    // Path down to the current cell. A splice leaves its row and runs along
-    // the boundary under it, so the long line never crosses a number.
-    let path = trace.revealed_path(tick);
-    for pair in path.windows(2) {
-        let (to, from) = (pair[1], pair[0]);
-        if let splice::Move::Jump(start) = trace.from_of(to.0, to.1) {
-            let points = jump_points(&layout, to.0, start, to.1);
-            for leg in points.windows(2) {
-                gizmos.line_2d(leg[0], leg[1], theme::WARM);
-            }
-        } else {
-            gizmos.line_2d(
-                layout.cell_center(from.0, from.1),
-                layout.cell_center(to.0, to.1),
-                theme::WARM,
-            );
-        }
-    }
-    if tick >= fill
-        && let Some((row, col)) = current
-    {
-        gizmos
-            .circle_2d(
-                layout.cell_center(row, col),
-                layout.cell * 0.34,
-                theme::WARM,
-            )
-            .resolution(28);
-    }
-
-    // Candidates for the cell being filled: losers faint, the winner bright.
-    if tick < fill && trace.steps[tick].from != splice::Move::Border {
-        let step = &trace.steps[tick];
-        let center = layout.cell_center(step.row, step.col);
-        let routes = [
-            (
-                splice::Move::Diag,
-                step.row.wrapping_sub(1),
-                step.col.wrapping_sub(1),
-            ),
-            (splice::Move::Up, step.row.wrapping_sub(1), step.col),
-            (splice::Move::Left, step.row, step.col.wrapping_sub(1)),
-        ];
-        for (kind, row, col) in routes {
-            if row >= trace.rows || col >= trace.cols {
-                continue;
-            }
-            let start = layout.cell_center(row, col);
-            if step.from == kind {
-                gizmos.arrow_2d(start, center, theme::ACCENT);
+/// What the move into a cell did, as a sentence.
+fn reason_text(
+    trace: &SpliceTrace,
+    from: Move,
+    row: usize,
+    col: usize,
+    lang: Lang,
+    vars: &mut Vars,
+) -> String {
+    match from {
+        Move::Diag => {
+            let key = if trace.cdna.residue(row - 1) == trace.genome.residue(col - 1) {
+                "same"
             } else {
-                gizmos.line_2d(start, center, LOSER);
-            }
-        }
-        if let Some((start, _)) = step.jump {
-            let points = jump_points(&layout, step.row, start, step.col);
-            let tone = if matches!(step.from, splice::Move::Jump(_)) {
-                theme::ACCENT
-            } else {
-                LOSER
+                "sub"
             };
-            for leg in points.windows(2) {
-                gizmos.line_2d(leg[0], leg[1], tone);
-            }
+            copy::case(DIR, "reason", key, lang).to_owned()
         }
+        Move::Jump(start) => {
+            scene_figure::num(vars, "jump_skipped", (col - start - 4) as f64);
+            copy::say(DIR, "reason.skip", lang, vars)
+        }
+        Move::Up | Move::Left => copy::case(DIR, "reason", "gap", lang).to_owned(),
+        Move::Zero => copy::case(DIR, "reason", "restart", lang).to_owned(),
+        Move::Border => copy::case(DIR, "word", "start", lang).to_owned(),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::scene::Demo;
 
-    fn demo() -> Demo {
-        Demo::new(&Options {
-            scene: Some("splice".to_owned()),
-            ..Default::default()
-        })
-    }
+    use crate::cli::Options;
+    use crate::figure_check::{labels_of, number_of};
+    use crate::scene::Driver;
 
-    fn last(demo: &Demo) -> Vec<String> {
-        demo.stats(demo.timeline_len() - 1, Lang::Zh)
+    fn state() -> State {
+        State::new(&Options::default())
     }
 
     #[test]
-    fn the_screen_opens_on_the_plain_model() {
-        let demo = demo();
-        let first = demo.stats(0, Lang::Zh);
-        assert_eq!(first[0], "普通比对");
-        assert_eq!(demo.knobs(Lang::Zh)[0].value, "普通比对");
+    fn the_shell_holds() {
+        crate::figure_check::audit::<Splice>();
     }
 
     #[test]
-    fn the_button_adds_the_splice_and_the_second_exon() {
-        let mut demo = demo();
-        assert_eq!(last(&demo)[2], "cDNA 覆盖 9 / 16");
-        demo.turn(0);
-        assert_eq!(demo.knobs(Lang::Zh)[0].value, "剪接");
-        let end = last(&demo);
-        assert_eq!(end[2], "cDNA 覆盖 16 / 16");
-        assert!(end[3].contains("剪接 1 次"), "{end:?}");
-        assert!(end[3].contains("跳过 12 字母"), "{end:?}");
-        demo.turn(0);
-        assert_eq!(demo.knobs(Lang::Zh)[0].value, "普通比对");
+    fn the_panel_counts_the_path_and_the_splice() {
+        let plain = state();
+        let last = plain.timeline_len() - 1;
+        let vars = Splice::vars(&plain, last, Lang::Zh);
+        assert_eq!(number_of(&vars, "covered"), 9.0);
+        assert_eq!(number_of(&vars, "total"), 16.0);
+        assert_eq!(number_of(&vars, "jumps"), 0.0);
+
+        let mut state = state();
+        state.turn(0);
+        let last = state.timeline_len() - 1;
+        let vars = Splice::vars(&state, last, Lang::Zh);
+        assert_eq!(number_of(&vars, "covered"), 16.0);
+        assert_eq!(number_of(&vars, "jumps"), 1.0);
+        assert_eq!(number_of(&vars, "skipped"), 12.0);
+        assert_eq!(state.stats(last, Lang::Zh).len(), 4);
     }
 
     #[test]
-    fn the_narration_names_the_jump_when_it_happens() {
-        let mut demo = demo();
-        demo.turn(0);
-        // The jump is the twenty-sixth path cell: nine pairs, the jump, then
-        // the second exon.
-        let tick = demo.timeline_len() - 1 - 7;
-        let line = demo.narration(tick, Lang::Zh);
-        assert!(line.contains("跳"), "{line}");
-        assert!(line.contains("跳过 12"), "{line}");
-    }
-
-    #[test]
-    fn the_closing_line_of_the_plain_model_points_at_the_button() {
-        let demo = demo();
-        let line = demo.narration(demo.timeline_len() - 1, Lang::Zh);
-        assert!(line.contains("模型"), "{line}");
+    fn the_picture_changes_with_the_tick() {
+        let state = state();
+        let first = Splice::still(&state, 0, Lang::Zh);
+        let last = Splice::still(&state, state.timeline_len() - 1, Lang::Zh);
+        assert_ne!(labels_of(&first), labels_of(&last));
     }
 }

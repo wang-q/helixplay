@@ -1,0 +1,76 @@
+// 测序覆盖：一条基因组、每个碱基一根深度条、每条 read 一条横带，三行页脚。
+//
+// 全屏一张图，版面也是这张图算的。场景交上来的是这一拍的事实——基因组多长、
+// 撒了几条、每条多长、每个碱基被读过几次、每条 read 从哪起——和三条列表：
+// 每碱基一条记录、每条 read 一条、每个刻度一条。没有一个坐标，也没有一个颜色：
+// 底色、深度条的深浅、横带的暖冷都由画它的那一句按调色板的名字挑。
+
+layer 0;
+
+// ═══ 版面：三条带与页脚的关系。改这里就是改这张图。
+let text = 15;
+let small = 12;
+let note_size = $( $text * 0.93 );
+let gutter = 56;
+let label_gap = 16;
+let unit = 14;
+let base_h = 20;
+// 基因组那一行从名字栏右边一格开始，宽度全给它：三十六个碱基摊满页面。
+let row_left = $( $page_left + $gutter + $label_gap );
+let label_x = $( $row_left - $label_gap );
+let usable = $( max( $page_right - $row_left - 20, 120 ) );
+let step = $( $usable / ( $genome + 0.5 ) );
+let base_left = $( $row_left + $step * 0.5 );
+let base_w = $( min( $step * 0.85, 34 ) );
+let bar_w = $( min( $step * 0.70, 28 ) );
+// 从页底往上摆：刻度行、六格深度、再一格空当给最高的那根条。
+let mark_y = $( $page_bottom + 16 );
+let bar_top = $( $mark_y + 6 * $unit + 18 );
+let base_y = $( $bar_top + 16 );
+let block_b = $( $base_y - $base_h * 0.5 );
+let block_t = $( $base_y + $base_h * 0.5 );
+let read_bottom = $( $base_y + 26 );
+let room = $( max( $head - 30 - $read_bottom, 40 ) );
+let read_gap = $( clamp( $room / max( $total - 1, 1 ), 8, 34 ) );
+let read_h = $( clamp( $read_gap * 0.5, 4, 10 ) );
+let read_mid = $( $read_bottom + ( $total - 1 ) * $read_gap * 0.5 );
+
+// ═══ 抬头：这份数据是什么。三个数由这一句自己印。
+text ($label_x, $head) $copy:heading anchor=base_west size=$text color=text_secondary;
+
+// ═══ 三条带的名字，右对齐在自己的栏里：read 带取它的中线，基因组取那一行，
+// 深度取条顶往下不到一格的位置。
+text ($label_x, $read_mid) $copy:band_read anchor=mid_east size=$small color=text_dim;
+text ($label_x, $base_y) $copy:band_genome anchor=mid_east size=$small color=text_dim;
+text ($label_x, $( $bar_top - 0.6 * $unit )) $copy:band_depth anchor=mid_east size=$small color=text_dim;
+
+// ═══ 基因组那一行：一格一个碱基。没人读过的格子是空洞的颜色，读过的压得很淡。
+let base_x = $( $base_left + $bases:index * $step ) for $bases;
+rect ($( $base_x - $base_w * 0.5 ), $block_b) ($( $base_x + $base_w * 0.5 ), $block_t)
+     fill=pick( $bases:depth > 0, mix( text_dim, bg, 0.80 ), mix( miss, bg, 0.45 ) );
+
+// ═══ 深度条：每格一格，高是这一格被读的次数。越深越实，没读过的那格不画。
+let bar_bottom = $( $bar_top - max( $bases:depth * $unit, 0.6 ) ) for $bases;
+let bar_fade = $( clamp( 0.65 - 0.11 * min( $bases:depth, 6 ), 0, 1 ) ) for $bases;
+rect ($( $base_x - $bar_w * 0.5 ), $bar_bottom) ($( $base_x + $bar_w * 0.5 ), $bar_top)
+     fill=pick( $bases:depth > 0, mix( accent, bg, $bar_fade ), none );
+
+// ═══ 刻度：每十个碱基一个数，写在条下面的那一行。
+let mark_x = $( $base_left + $marks:index * $step ) for $marks;
+text ($mark_x, $mark_y) $marks:index anchor=base mono size=$small color=text_dim decimals=0;
+
+// ═══ read 带：每条一条横带，盖住它落下的那几个碱基。落下的一瞬是暖的，
+// 之前落下的是一道淡蓝；还没落下的不画。
+let strip_cx = $( $base_left + ( $strips:start + ( $strips:len - 1 ) * 0.5 ) * $step ) for $strips;
+let strip_w = $( $strips:len * $step - 4 ) for $strips;
+let strip_y = $( $read_bottom + ( $i - 1 ) * $read_gap ) for $strips;
+let strip_b = $( $strip_y - $read_h * 0.5 ) for $strips;
+let strip_t = $( $strip_y + $read_h * 0.5 ) for $strips;
+rect ($( $strip_cx - $strip_w * 0.5 ), $strip_b) ($( $strip_cx + $strip_w * 0.5 ), $strip_t)
+     fill=pick( $strips:shown > 0, pick( $strips:newest > 0, warm@0.85, mix( accent, bg, 0.72 ) ), none );
+
+// ═══ 页脚三行：这一拍的算式、空洞那句、末拍才有的收尾。空串零宽，"还没有"
+// 不必另开一个开关。
+text ($label_x, $foot_strip) $says[$stage]:strip size=$text color=text_secondary;
+text ($label_x, $foot_note) $note size=$note_size color=text_dim;
+text ($label_x, $foot_closing) $closing size=$note_size color=text_dim;

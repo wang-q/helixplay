@@ -1,0 +1,41 @@
+name: k-mer 种子
+subtitle: k-mer 种子 · 先筛后比
+tagline: 先用 k 个字找候选，只在候选处细比
+
+question: 两条长序列里，哪些位置真的值得逐格比对？
+
+index.title: 索引表
+
+legend.seed.exact: 下划线：这一段 ref 里也有
+legend.seed.tolerant: 下划线：这一段 ref 里也有；青色是差一位的
+legend.window: 短横：read 的每个窗口，查到了没有
+
+knob.k: k
+knob.value.exact: {k:0}
+knob.value.tolerant: {k:0} 容错 1
+
+say.result.exact: nar=nar.exact | stat=stat.rows.exact
+say.result.tolerant: nar=nar.tolerant | stat=stat.rows.tolerant
+stage.phase: result.exact=scan | result.tolerant=scan
+
+stat.rows.exact: stat.k.exact | stat.index.line | stat.windows.line | stat.seeds.exact | stat.cost.line
+stat.rows.tolerant: stat.k.tolerant | stat.index.line | stat.windows.line | stat.seeds.tolerant | stat.cost.line
+stat.k.exact: k {k:0} · 严格
+stat.k.tolerant: k {k:0} · 容错 1
+stat.index.line: 索引 {index_n:0}/{target_n:0}
+stat.windows.line: 窗口 {windows:0}
+stat.seeds.exact: 种子 {hits:0}/{windows:0}
+stat.seeds.tolerant: 种子 {hits:0}+{extra:0}/{windows:0}
+stat.cost.line: 查表 {lookups:0} 次 / 逐格 {cells:0}
+
+nar.exact: 只有这几个位置值得逐格比对，其余格子根本不用算：{windows:0} 个窗口里 {seeds:0} 个成了种子
+nar.tolerant: 每个窗口都成了种子：容错补回漏掉的，也多出落在别处的：{windows:0} 个窗口里 {seeds:0} 个成了种子
+
+example.kmer-read: 一段读长
+example.kmer-sloppy: 差一位
+example.kmer-short: 短 k
+
+handout.1: 两条长序列逐格比对的格数为长度之积。绝大多数格离任何合理比对都很远，可以先用很小的代价排除。
+handout.2: 做法：把参考序列切成重叠的 k-mer，建成右侧的索引表；再用读长的每个窗口查表，命中的位置称为种子。
+handout.3: 索引只匹配完全相同的 k 个字母，错一个字母即查不到。容错不靠重扫参考序列，而是把窗口的每个单字母变体都查一遍。
+handout.4: 容错一位的代价：k=4 时每个窗口由 1 次查询变为 13 次。控制条的 k 有四档，同一段读长分别查出 5、7、3、7 个种子。

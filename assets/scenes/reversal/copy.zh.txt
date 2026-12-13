@@ -1,0 +1,42 @@
+name: 反转排序
+subtitle: 反转排序 · 一次翻一段
+tagline: 把基因组翻回 1 2 3…，最少几步
+mode: 翻法
+knob.strategy: 翻法
+strategy.greedy: 贪心
+strategy.optimal: 最优
+question.reversal-lecture: 一次反转一段，最少几步排回 1 2 3…？逐位修常常不是最少
+question.reversal-pairs: 一次反转一段，最少几步排回 1 2 3…？逐位修常常不是最少
+question.reversal-long: 一次反转一段，最少几步排回 1 2 3…？逐位修常常不是最少
+example.reversal-lecture: 课上那条：贪心五步，最优两步
+example.reversal-pairs: 三对倒着的邻居
+example.reversal-long: 七块，两段下行
+row.first: {item:0}
+row.next:  {item:0}
+bracket: rho({rho_from:0},{rho_to:0})
+strip.ask: 起点 · 断点 {breaks:0}
+note.ask: 最优 {best:0}
+strip.flip: 断点 {before:0}→{after:0}
+note.flip: 把这一段翻过来 {rho_from:0}..{rho_to:0}
+note.stuck: 这一步一个断点也没消掉
+note.done: 排好了 · 步数 {steps:0} · 最优 {best:0}
+nar.ask: {question}   {row}   断点 {breaks:0}
+nar.flip: 把这一段翻过来   rho({rho_from:0},{rho_to:0})   断点 {before:0} -> {after:0}
+nar.flip.stuck: 把这一段翻过来   rho({rho_from:0},{rho_to:0})   断点 {before:0} -> {after:0}   这一步一个断点也没消掉
+nar.done: 把这一段翻过来   rho({rho_from:0},{rho_to:0})   断点 {before:0} -> {after:0}   排好了；同样这一行，换个翻法能少走几步   步数 {steps:0} 最优 {best:0}
+nar.done.stuck: 把这一段翻过来   rho({rho_from:0},{rho_to:0})   断点 {before:0} -> {after:0}   这一步一个断点也没消掉   排好了；同样这一行，换个翻法能少走几步   步数 {steps:0} 最优 {best:0}
+say.ask: strip=strip.ask | note=note.ask | nar=nar.ask | stat=stat.rows
+say.flip: strip=strip.flip | note=note.flip | nar=nar.flip | stat=stat.rows
+say.wasted: strip=strip.flip | note=note.stuck | nar=nar.flip.stuck | stat=stat.rows
+say.done: strip=strip.flip | note=note.done | nar=nar.done | stat=stat.rows
+say.donewasted: strip=strip.flip | note=note.done | nar=nar.done.stuck | stat=stat.rows
+stat.rows: stat.strategy | stat.moves | stat.best | stat.breaks | stat.home
+stat.strategy: {mode} {strategy}
+stat.moves: 步数 {moves:0}/{steps:0}
+stat.best: 最优 {best:0}
+stat.breaks: 断点 {breaks:0}
+stat.home: 就位 {home:0}/{count:0}
+stage.phase: ask=sort | flip=sort | wasted=sort | done=sort | donewasted=sort
+handout.1: 基因组可以写成一串编号。一次反转把其中一段整体倒置。问题是至少反转几次才能得到 1 2 3 …，而最直接的做法是逐个归位。
+handout.2: 最直接的做法：把 1 翻到最前，再把 2 翻到第二位，依次归位。每步都正确，但 6 1 2 3 4 5 需要五步，而整体翻转两次只需两步。
+handout.3: 红线标出断点：相邻两块编号不相邻的位置。一次反转最多消除两个断点，故步数不少于断点数的一半。贪心的前三步一个断点也未消除，最优解每步消除两个。

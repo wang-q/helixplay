@@ -209,7 +209,23 @@ struct Source {
 ///
 /// Adding a row is the whole cost of moving the next one; the scene then draws
 /// through `scene_figure::compile` / `Still::of` instead of spawning its own shapes.
-static SOURCES: [Source; 22] = [
+static SOURCES: [Source; 26] = [
+    Source {
+        dir: "reversal",
+        src: include_str!("../../../assets/scenes/reversal/figure.hxs"),
+    },
+    Source {
+        dir: "cover",
+        src: include_str!("../../../assets/scenes/cover/figure.hxs"),
+    },
+    Source {
+        dir: "splice",
+        src: include_str!("../../../assets/scenes/splice/figure.hxs"),
+    },
+    Source {
+        dir: "kmer",
+        src: include_str!("../../../assets/scenes/kmer/figure.hxs"),
+    },
     Source {
         dir: "tour",
         src: include_str!("../../../assets/scenes/tour/figure.hxs"),

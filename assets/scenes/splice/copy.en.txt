@@ -1,0 +1,90 @@
+# Spliced alignment -- scene copy (English)
+#
+# One key per line: `key: text`; `#` starts a comment and blank lines are
+# ignored. `handout.N` are the handout's paragraphs, shown in numeric order.
+# The keys must match copy.zh.txt one for one (a test compares them).
+#
+# Every sentence this screen says is in this table. `say.<stage>` says which
+# line a tick says -- `nar=` is the narration under the drawing, `stat=` the
+# panel's four rows -- and `stage.phase` says which phase that stage counts as.
+
+name: Spliced alignment
+subtitle: Spliced alignment · cell by cell
+tagline: An intron is a jump between GT and AG, not a gap
+
+# The specimen's own question, keyed by its `--example` id.
+question.splice-two-exons: A 16-letter cDNA loses the second exon to plain alignment; why?
+
+# How a sentence names a cell: `D` for distance, the row and the column bracketed.
+cell: D[{row:0}][{col:0}]
+
+say.ask: nar=nar.ask | stat=stat.fill
+say.fill.border: nar=nar.fill.border | stat=stat.fill
+say.fill.cell: nar=nar.fill.cell | stat=stat.fill
+say.fill.cell.try: nar=nar.fill.cell.try | stat=stat.fill
+say.back: nar=nar.back | stat=stat.back.none
+say.back.some: nar=nar.back | stat=stat.back.some
+say.back.jump: nar=nar.back.jump | stat=stat.back.some
+say.done.plain: nar=nar.done.plain | stat=stat.back.none
+say.done.splice: nar=nar.done.splice | stat=stat.back.some
+
+stage.phase: ask=fill | fill.border=fill | fill.cell=fill | fill.cell.try=fill | back=trace | back.some=trace | back.jump=trace | done.plain=trace | done.splice=trace
+
+# The opening question.
+nar.ask: Two exons adjacent in the cDNA sit an intron apart in the genome: what move crosses it?
+
+# The fill: a border cell has just the start, an inside cell reports all three
+# candidates (and a fourth under the splice model).
+nar.fill.border: {cell}  {start}
+nar.fill.cell: {cell}  {diag} {d:0} · {up} {u:0} · {left} {l:0}  →  {direction} {value:0}（{reason}）
+nar.fill.cell.try: {cell}  {diag} {d:0} · {up} {u:0} · {left} {l:0} · {jump} {jv:0}（{site}）  →  {direction} {value:0}（{reason}）
+
+# The traceback: which neighbour it came from, or how many letters a splice skipped.
+nar.back: {back} {cell}  ← {direction}（{reason}）
+nar.back.jump: {back} {cell}  ← {jump}（{site}，{skip} {jump_skipped:0} {letters}）
+
+# The closing line: the plain model's failure is the lesson, so it names the button.
+nar.done.plain: it stops here: the second exon was never aligned. Press the model button to splice and run it again
+nar.done.splice: one splice joins both exons: all {total:0} letters are back on the cDNA
+
+# The words a sentence quotes. They are part of the sentence (the templates
+# name them as `{up}`), so they live in the file too.
+word.diag: diag
+word.up: up
+word.left: left
+word.jump: jump
+word.back: backtrack
+word.site: GT→AG, pays 1
+word.skip: skipped
+word.letters: letters
+word.start: start: nothing aligned yet, 0
+
+reason.same: same
+reason.sub: mismatch
+reason.gap: gap
+reason.restart: restart
+reason.skip: skipped {jump_skipped:0} letters
+
+# The two models, and the name of the button on the bar.
+model.plain: plain
+model.splice: splice
+knob.model: model
+
+# The panel's four rows: the best so far while the table fills, then the final
+# score and the splices walked.
+stat.model: {model}
+stat.best: best so far {score:0}
+stat.score: score {score:0}
+stat.cover: cDNA covered {covered:0} / {total:0}
+stat.jumps.none: splices 0 times
+stat.jumps.some: splices {jumps:0} · skipped {skipped:0} letters
+stat.fill: stat.model | stat.best | stat.cover | stat.jumps.none
+stat.back.none: stat.model | stat.score | stat.cover | stat.jumps.none
+stat.back.some: stat.model | stat.score | stat.cover | stat.jumps.some
+
+# The specimen's name under the title, keyed by its `--example` id.
+example.splice-two-exons: Two exons
+
+handout.1: A gene is interrupted by introns and spliced into cDNA after transcription. Aligning that cDNA back to the genome is how exon boundaries are located, and where annotation and splice-site variant calling begin.
+handout.2: Ordinary alignment charges gaps by the column, and an intron can be thousands of bases long, so local alignment usually reports the longest exon alone and leaves the rest to separate hits. BLAST's best hit is usually a segment, not a gene.
+handout.3: Splice alignment adds one move: jump from GT to AG for a single fixed cost, whatever lies between. The constraint comes from the sequence, not from the matrix. The dial switches between the two models.

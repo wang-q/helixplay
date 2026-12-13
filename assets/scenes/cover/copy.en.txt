@@ -1,0 +1,56 @@
+# Coverage: title, page words, stage table, statistics panel, handout and every sentence.
+# The {name} holes are filled from the numbers cover.rs hands over each tick:
+# `{name}` two places, `{name:.2}` exactly two, `{name:0}` a whole number; the keys
+# match copy.zh.txt one for one.
+
+name: Coverage
+subtitle: how many reads see it all
+tagline: one fold sees only two thirds
+
+handout.1: Earlier screens assume the reads exist. Sequencing breaks the genome at random and reads a stretch from one end; six such reads whose lengths add up to the genome give 1x coverage.
+handout.2: The usual error takes average coverage to mean every position was read. Starts are random, so a position may be covered many times or never; the count is Poisson. At 1x, about 37% of the genome is not read at all.
+handout.3: How deep is enough? 3x misses 5%, 5x misses 0.7%, and 8 to 10x is steady. The 30x a project reports is simply the depth at which e to the minus c is negligible.
+
+# The heading over the bands, and the three band names in the left gutter.
+heading: a genome of {genome:0} bases, {total:0} reads of {read_len:0}
+band.read: read
+band.genome: genome
+band.depth: depth
+
+# Which sentence each stage says: the arithmetic line, the narration, the panel.
+say.ask: strip=strip.ask | nar=nar.ask | stat=stat.rows
+say.land: strip=strip.land | nar=nar.land | stat=stat.rows
+say.report: strip=strip.report | nar=nar.report | stat=stat.rows
+
+stage.phase: ask=spread | land=spread | report=seen
+
+strip.ask: {total:0} reads x {read_len:0} bases = {volume:0} bases, exactly {fold:0} copy of this genome
+strip.land: read {land_no:0} landed on {land_from:0}..{land_to:0}; {reads:0} down, depth {depth:.2}
+strip.report: covered {covered:0}/{genome:0} = {share:.1}%, random model {model:.1}%
+
+# The note under the arithmetic: nothing has landed, nothing is missing, or the
+# gaps are listed. The list is glued from two templates, the separator at the
+# head of `next`.
+note.ask: no read has landed yet, so nothing has been read
+note.full: every base was read at least once
+note.gaps: {spans} were never read
+gaps.first: {from:0}..{to:0}
+gaps.next:  and {from:0}..{to:0}
+
+nar.ask: {question}
+nar.land: {covered:0} of {genome:0} bases seen, {holes:0} still untouched
+nar.report: starts are random: the bunched ones overlap, and the gaps stay empty
+
+# The closing line, printed once the run is counted.
+closing: depth is an average, coverage is every base: {depth:0} fold is not one pass
+
+stat.reads.line: reads {reads:0}/{total:0}
+stat.depth.line: depth {depth:.2}
+stat.covered.line: covered {covered:0}/{genome:0}
+stat.unseen.line: unseen {holes:0}
+stat.rows: stat.reads.line | stat.depth.line | stat.covered.line | stat.unseen.line
+
+question.cover-thin: Six reads are exactly one copy of this genome - was every base seen?
+question.cover-deep: Three covers of the genome - can anything still be missed?
+example.cover-thin: one fold
+example.cover-deep: three fold

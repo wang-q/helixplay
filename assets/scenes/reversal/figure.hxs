@@ -1,0 +1,51 @@
+// A row of numbered blocks, a breakpoint tick under every gap that is not an
+// adjacency, a bracket over the span a flip turns, and the two readings on the
+// footer. Every coordinate is this file's; the scene hands data only.
+
+let n = $( max( $count, 1 ) );
+let row_span = $( clamp( ( $page_right - $page_left ) * 0.72, 360, 1080 ) );
+let step = $( min( $row_span / $n, 150 ) );
+let side = $( clamp( $step * 0.8, 32, 120 ) );
+let half = $( $side / 2 );
+let text_size = $( clamp( $side * 0.42, 16, 34 ) );
+let label_size = $( clamp( $text_size * 0.62, 12, 18 ) );
+let rise = 26;
+let pad = 16;
+let drop = 12;
+let tail = 14;
+let above = $( $half + $rise + $pad + $label_size );
+let below = $( $half + $drop + $tail );
+let lane_y = $( ( $head + $foot_note ) / 2 + ( $below - $above ) / 2 );
+let origin_x = $( ( $page_left + $page_right ) / 2 - ( $n - 1 ) * $step / 2 );
+let break_y = $( $lane_y - $half - $drop );
+let bracket_y = $( $lane_y + $half + $rise );
+
+// One outline and one number per block. Warm is "this block just moved",
+// match is "already in its own slot", dim is everything else.
+let block_x = $( $origin_x + ( $i - 1 ) * $step ) for $blocks;
+rect ($( $block_x - $half ), $( $lane_y - $half )) ($( $block_x + $half ), $( $lane_y + $half ))
+     stroke=pick( $blocks:in_span > 0, warm, pick( $blocks:in_place > 0, match, text_dim ) )
+     width=1.6;
+text ($block_x, $lane_y) $blocks:value anchor=center mono size=$text_size decimals=0
+     color=pick( $blocks:in_span > 0, warm, pick( $blocks:in_place > 0, match, text ) );
+
+// Gap `at` sits before block `at`; the last gap sits after the row.
+let break_x = $( $origin_x + ( $break_marks:at - 0.5 ) * $step ) for $break_marks;
+line ($break_x, $break_y) ($break_x, $( $break_y - $tail )) stroke=miss width=1.6;
+
+let join_x = $( $origin_x + ( $join_marks:at - 0.5 ) * $step ) for $join_marks;
+line ($( $join_x - $step * 0.2 ), $lane_y) ($( $join_x + $step * 0.2 ), $lane_y) stroke=match width=1.6;
+
+// The flip, as a bracket over the span it turns around. No step means no
+// bracket; the label stays a run so the pool does not change.
+let span1_x = $( $origin_x + $span:from * $step ) for $span;
+let span2_x = $( $origin_x + $span:to * $step ) for $span;
+line ($span1_x, $bracket_y) ($span2_x, $bracket_y) stroke=warm width=1.6;
+line ($span1_x, $bracket_y) ($span1_x, $( $bracket_y - 10 )) stroke=warm width=1.6;
+line ($span2_x, $bracket_y) ($span2_x, $( $bracket_y - 10 )) stroke=warm width=1.6;
+
+let bracket_mid = $( $origin_x + ( $rho_from + $rho_to - 2 ) * $step / 2 );
+text ($bracket_mid, $( $bracket_y + $pad )) $bracket anchor=center mono size=$label_size color=warm;
+
+text ($page_left, $foot_strip) $says[$stage]:strip size=$label_size color=text_secondary;
+text ($page_left, $foot_note) $says[$stage]:note size=$label_size color=text_dim;
