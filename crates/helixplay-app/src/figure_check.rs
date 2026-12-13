@@ -21,7 +21,8 @@
 //! its frequency says, a card showing the row under the cursor. Those are the
 //! screen's claims, not the template's.
 
-use helixlang::{Figure, Item, P, Record, Var, Vars};
+use helixlang::ir::{FillRule, Join};
+use helixlang::{Cap, Cut, Face, Figure, Item, P, Paint, Record, Style, Var, Vars};
 
 use crate::copy;
 use crate::layout::Frame;
@@ -154,6 +155,12 @@ pub fn audit<M: Model>() {
                     !still.items.is_empty() || !still.labels.is_empty(),
                     "{id}: a blank page at {tick}"
                 );
+                // Every still is drawn twice — SVG by the writer, pixels by the
+                // mesh and text pipelines — and the backend cannot yet draw a
+                // handful of what the language can. Until `docs/DEBT.md` pays
+                // D2–D5 and D7, a screen that reaches for one of them would draw
+                // one picture to the SVG and another to the window, silently.
+                reject_stand_ins(&still, id, tick);
             }
         }
         // Every mark of every tick sits on the page it was handed. One wrong
@@ -170,6 +177,81 @@ pub fn audit<M: Model>() {
         Pool::Same => same_pool::<M>(),
         Pool::Pinned(slots) => pinned_pool::<M>(slots),
     }
+}
+
+/// Panics if a still reaches for a mark the Bevy backend only approximates.
+///
+/// The language draws all of these — the SVG and PDF writers honour them — but
+/// the mesh and text pipelines flatten, drop or ignore them, so the window would
+/// disagree with the file without saying so. `docs/DEBT.md` D2–D5 and D7 are
+/// those gaps; until they are paid, the shell refuses a screen that uses one
+/// rather than letting it through quietly.
+fn reject_stand_ins(still: &Still, id: &str, tick: usize) {
+    for label in &still.labels {
+        assert!(
+            label.face != Face::Serif,
+            "{id} tick {tick}: `Serif` is drawn in the UI face (DEBT D4)"
+        );
+        assert!(
+            label.cut == Cut::Plain,
+            "{id} tick {tick}: `cut` is accepted but not drawn (DEBT D5)"
+        );
+    }
+    for item in &still.items {
+        reject_item(item, id, tick);
+    }
+}
+
+/// One mark: a clip window (D3), a style the backend only approximates (D2, D7),
+/// or a path whose holes a solid fill would close (D7).
+fn reject_item(item: &Item, id: &str, tick: usize) {
+    if let Item::Path { subpaths, .. } = item {
+        assert!(
+            subpaths.len() <= 1,
+            "{id} tick {tick}: a multi-subpath fill is filled solid (DEBT D7)"
+        );
+    }
+    if matches!(item, Item::Clip { .. }) {
+        panic!("{id} tick {tick}: `clip` is dropped, not honoured (DEBT D3)");
+    }
+    if let Some(style) = item.style() {
+        reject_style(style, id, tick);
+    }
+}
+
+/// A style the mesh pipeline cannot draw as written: a non-solid fill (D2), and
+/// the stroke decorations it ignores (D7).
+fn reject_style(style: &Style, id: &str, tick: usize) {
+    if let Some(paint) = &style.fill {
+        assert!(
+            matches!(paint, Paint::Solid(_)),
+            "{id} tick {tick}: a non-solid fill is flattened to its midpoint colour (DEBT D2)"
+        );
+    }
+    assert!(
+        style.double.is_none(),
+        "{id} tick {tick}: `double` is accepted but not drawn (DEBT D7)"
+    );
+    assert!(
+        style.fading.is_none(),
+        "{id} tick {tick}: `fading` is accepted but not drawn (DEBT D7)"
+    );
+    assert!(
+        style.fillrule == FillRule::NonZero,
+        "{id} tick {tick}: `fillrule` is accepted but not honoured (DEBT D7)"
+    );
+    assert!(
+        style.cap != Cap::Rect,
+        "{id} tick {tick}: `cap=rect` is drawn as a butt end (DEBT D7)"
+    );
+    assert!(
+        style.join == Join::Miter,
+        "{id} tick {tick}: a non-miter join is drawn square (DEBT D7)"
+    );
+    assert!(
+        (style.miterlimit - 10.0).abs() <= f32::EPSILON,
+        "{id} tick {tick}: `miterlimit` is accepted but not honoured (DEBT D7)"
+    );
 }
 
 /// Every mark of every still inside `frame`'s safe area, give or take `slack`.
