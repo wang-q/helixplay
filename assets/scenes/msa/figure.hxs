@@ -46,22 +46,22 @@ let cell_y = $( $block_top - ( $cells:row + 0.5 ) * $side ) for $cells;
 rect ($( $cell_x - $cell_half ), $( $cell_y - $cell_half ))
      ($( $cell_x + $cell_half ), $( $cell_y + $cell_half ))
      fill=pick( $cells:filled > 0, neutral@0.85, none );
-text ($cell_x, $cell_y) $cells:glyph anchor=c valign=middle size=$body mono
+text ($cell_x, $cell_y) $cells:glyph anchor=center size=$body mono
      color=pick( $cells:dim > 0, text_dim,
                  pick( $cells:gap > 0, gap,
                        pick( $cells:same > 0, match, text ) ) );
 
 // ═══ 行名：并进来的行比没并的亮一档，刚并的那两行是暖色。
 let name_y = $( $block_top - ( $names:row + 0.5 ) * $side ) for $names;
-text ($name_x, $name_y) $names:name anchor=w valign=middle size=$name_size mono
+text ($name_x, $name_y) $names:name anchor=mid_west size=$name_size mono
      color=pick( $names:newest > 0, warm,
                  pick( $names:merged > 0, text_secondary, text_dim ) );
 
 // ═══ 保守标记：全同的列一颗星，其余一个间隔点，还没念到的列不写。
 // 行名那条里给它一个抬头，跟行名同一条基线。
-text ($name_x, $mark_y) $copy:mark_row anchor=w valign=middle size=$name_size color=text_dim;
+text ($name_x, $mark_y) $copy:mark_row anchor=mid_west size=$name_size color=text_dim;
 let mark_x = $( $block_left + ( $marks:col + 0.5 ) * $side ) for $marks;
-text ($mark_x, $mark_y) $marks:glyph anchor=c valign=middle size=$mark_size
+text ($mark_x, $mark_y) $marks:glyph anchor=center size=$mark_size
      color=pick( $marks:same > 0, match, text_dim );
 
 // ═══ 正在念的那一列：一只框，不是一个半透明的带——带子会盖住它指着的那几个字母。

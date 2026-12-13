@@ -90,39 +90,39 @@ line ($rule_l, $rule_y) ($rule_r, $rule_y) stroke=text_dim@0.3 width=1.5;
 
 // 位点号：这一列在参考上的位置。数按自己那一位印（`decimals=0`），不预先拼成字。
 text ($( $col_left + ( $i - 1 ) * $col_gap ), $head)
-     $pos_label decimals=0 mono anchor=c size=$small color=text_dim;
+     $pos_label decimals=0 mono anchor=base size=$small color=text_dim;
 
 // 参考行：read 被比对的对象。
 text ($( $col_left + ( $i - 1 ) * $col_gap ), $ref_line)
-     $ref_label mono anchor=c size=$small color=text_secondary;
-text ($label_x, $ref_line) $copy:reference anchor=e size=$ref_size color=text_dim;
+     $ref_label mono anchor=base size=$small color=text_secondary;
+text ($label_x, $ref_line) $copy:reference anchor=base_east size=$ref_size color=text_dim;
 
 // 每一行 read 的编号，右对齐在它的第一格左端，与那一行的字同一条基线。
 text ($label_x, $( $band_top - ( $i - 1 ) * $read_gap - $mono_half * $number ))
-     $read_id mono anchor=e size=$id_size color=text_secondary;
+     $read_id mono anchor=base_east size=$id_size color=text_secondary;
 
 // 共识行左边的名字。
-text ($label_x, $consensus_line) $copy:consensus anchor=e size=$label_size color=text_dim;
+text ($label_x, $consensus_line) $copy:consensus anchor=base_east size=$label_size color=text_dim;
 
 // 两行图注：一行在共识行下面，一行在概率条下面。
-text ($label_x, $caption_line) $copy:call_caption anchor=w size=$tiny color=text_dim;
-text ($panel_left, $caption_line) $copy:bar_caption anchor=w size=$tiny color=text_dim;
+text ($label_x, $caption_line) $copy:call_caption anchor=base_west size=$tiny color=text_dim;
+text ($panel_left, $caption_line) $copy:bar_caption anchor=base_west size=$tiny color=text_dim;
 
 // 右栏：这一位点是什么、判成了什么、错在哪、数票会说什么。抬头是文案里那
 // 一行（`第 {pos:0} 位 · 参考 {ref}`），两个洞由同一袋数填。
-text ($panel_left, $head) $copy:heading anchor=w size=$heading_size color=text_dim;
-text ($panel_left, $verdict_line) $verdict anchor=w size=$verdict_size color=text;
-text ($panel_left, $quality_line) $quality anchor=w size=$quality_size color=text_secondary;
-text ($panel_left, $vote_line) $votes anchor=w size=$rail_size color=$vote_ink;
-text ($panel_left, $note_line) $note anchor=w size=$rail_size color=$note_ink;
+text ($panel_left, $head) $copy:heading anchor=base_west size=$heading_size color=text_dim;
+text ($panel_left, $verdict_line) $verdict anchor=base_west size=$verdict_size color=text;
+text ($panel_left, $quality_line) $quality anchor=base_west size=$quality_size color=text_secondary;
+text ($panel_left, $vote_line) $votes anchor=base_west size=$rail_size color=$vote_ink;
+text ($panel_left, $note_line) $note anchor=base_west size=$rail_size color=$note_ink;
 
 // 四条概率条各自属于哪个碱基，右对齐在轨道左边。标签就是那个碱基自己的色相。
 text ($rail_left, $( $bar_y - $mono_half * $bar_size ))
-     $bars:label mono anchor=e size=$bar_size color=$bars:tint;
+     $bars:label mono anchor=base_east size=$bar_size color=$bars:tint;
 
 // 条右端的概率，与轨道留最后 70 px 的距离。两位小数，尾零按全站的规矩掉。
 text ($( $panel_left + $bar_w + 12 ), $( $bar_y - $mono_half * $bar_size ))
-     $bars:share decimals=2 mono anchor=w size=$bar_value_size color=text_secondary;
+     $bars:share decimals=2 mono anchor=base_west size=$bar_value_size color=text_secondary;
 
 layer 1;
 
@@ -152,16 +152,16 @@ rect ($( $col_left + ( $cells:site - 1 ) * $col_gap
 // Q，整数，所以 `decimals=0`，不是先拼成字再交上来。
 text ($( $col_left + ( $cells:site - 1 ) * $col_gap - 24 ),
       $( $band_top - ( $cells:read - 1 ) * $read_gap - $mono_half * $number ))
-     $cells:letter mono anchor=c size=$number
+     $cells:letter mono anchor=base size=$number
      color=pick( $cells:folded > 0, mix( $cells:tint, text, 0.35 ), $cells:tint@0.45 );
 text ($( $col_left + ( $cells:site - 1 ) * $col_gap + 22 ),
       $( $band_top - ( $cells:read - 1 ) * $read_gap - $mono_half * $number ))
-     $cells:q decimals=0 mono anchor=c size=$( $small * 0.9 )
+     $cells:q decimals=0 mono anchor=base size=$( $small * 0.9 )
      color=pick( $cells:folded > 0, text_secondary, text_dim@0.35 );
 
 // 共识：每一列这一拍判成什么，没判出来的是问号。
 text ($( $col_left + ( $i - 1 ) * $col_gap ), $consensus_line)
-     $consensus_letter mono anchor=c size=$consensus_size color=$consensus_ink;
+     $consensus_letter mono anchor=base size=$consensus_size color=$consensus_ink;
 
 // 共识与参考不一致的位点，在字母下面画一条短横。没有这样的位点时这一条
 // 是空的：零份的语句不展开成任何东西。

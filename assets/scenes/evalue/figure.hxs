@@ -59,48 +59,48 @@ line ($axis_l, $base) ($axis_r, $base) stroke=gap width=2;
 // two ends — the ends the scene measures the bars against, not two more numbers.
 let y_m12 = $( $base + $height * ( -12 - $log_min ) / $log_span );
 line ($left, $y_m12) ($right, $y_m12) stroke=#6675942e width=2;
-text ($gutter_x, $( $y_m12 - $mono_half * $text )) "1e-12" mono anchor=e size=$text color=text_dim;
+text ($gutter_x, $( $y_m12 - $mono_half * $text )) "1e-12" mono anchor=base_east size=$text color=text_dim;
 let y_m9 = $( $base + $height * ( -9 - $log_min ) / $log_span );
 line ($left, $y_m9) ($right, $y_m9) stroke=#6675942e width=2;
-text ($gutter_x, $( $y_m9 - $mono_half * $text )) "1e-9" mono anchor=e size=$text color=text_dim;
+text ($gutter_x, $( $y_m9 - $mono_half * $text )) "1e-9" mono anchor=base_east size=$text color=text_dim;
 let y_m6 = $( $base + $height * ( -6 - $log_min ) / $log_span );
 line ($left, $y_m6) ($right, $y_m6) stroke=#6675942e width=2;
-text ($gutter_x, $( $y_m6 - $mono_half * $text )) "1e-6" mono anchor=e size=$text color=text_dim;
+text ($gutter_x, $( $y_m6 - $mono_half * $text )) "1e-6" mono anchor=base_east size=$text color=text_dim;
 let y_m3 = $( $base + $height * ( -3 - $log_min ) / $log_span );
 line ($left, $y_m3) ($right, $y_m3) stroke=#6675942e width=2;
-text ($gutter_x, $( $y_m3 - $mono_half * $text )) "1e-3" mono anchor=e size=$text color=text_dim;
+text ($gutter_x, $( $y_m3 - $mono_half * $text )) "1e-3" mono anchor=base_east size=$text color=text_dim;
 let y_0 = $( $base + $height * ( 0 - $log_min ) / $log_span );
 line ($left, $y_0) ($right, $y_0) stroke=#6675942e width=2;
-text ($gutter_x, $( $y_0 - $mono_half * $text )) "1" mono anchor=e size=$text color=text_dim;
+text ($gutter_x, $( $y_0 - $mono_half * $text )) "1" mono anchor=base_east size=$text color=text_dim;
 let y_3 = $( $base + $height * ( 3 - $log_min ) / $log_span );
 line ($left, $y_3) ($right, $y_3) stroke=#6675942e width=2;
-text ($gutter_x, $( $y_3 - $mono_half * $text )) "1e3" mono anchor=e size=$text color=text_dim;
+text ($gutter_x, $( $y_3 - $mono_half * $text )) "1e3" mono anchor=base_east size=$text color=text_dim;
 let y_6 = $( $base + $height * ( 6 - $log_min ) / $log_span );
 line ($left, $y_6) ($right, $y_6) stroke=#6675942e width=2;
-text ($gutter_x, $( $y_6 - $mono_half * $text )) "1e6" mono anchor=e size=$text color=text_dim;
+text ($gutter_x, $( $y_6 - $mono_half * $text )) "1e6" mono anchor=base_east size=$text color=text_dim;
 let y_9 = $( $base + $height * ( 9 - $log_min ) / $log_span );
 line ($left, $y_9) ($right, $y_9) stroke=#6675942e width=2;
-text ($gutter_x, $( $y_9 - $mono_half * $text )) "1e9" mono anchor=e size=$text color=text_dim;
+text ($gutter_x, $( $y_9 - $mono_half * $text )) "1e9" mono anchor=base_east size=$text color=text_dim;
 
 // The score row. One number per boundary the columns share; the right end
 // carries the axis's name instead, since a number there would hang off the plot.
 let x_16 = $( $left + $column * ( 16 - $first ) / $bin );
-text ($x_16, $tick_line) "16" mono anchor=c size=$text color=text_secondary;
+text ($x_16, $tick_line) "16" mono anchor=base size=$text color=text_secondary;
 let x_24 = $( $left + $column * ( 24 - $first ) / $bin );
-text ($x_24, $tick_line) "24" mono anchor=c size=$text color=text_secondary;
+text ($x_24, $tick_line) "24" mono anchor=base size=$text color=text_secondary;
 let x_32 = $( $left + $column * ( 32 - $first ) / $bin );
-text ($x_32, $tick_line) "32" mono anchor=c size=$text color=text_secondary;
+text ($x_32, $tick_line) "32" mono anchor=base size=$text color=text_secondary;
 let x_40 = $( $left + $column * ( 40 - $first ) / $bin );
-text ($x_40, $tick_line) "40" mono anchor=c size=$text color=text_secondary;
-text ($right, $tick_line) $copy:axis_x anchor=e size=$text color=text_dim;
+text ($x_40, $tick_line) "40" mono anchor=base size=$text color=text_secondary;
+text ($right, $tick_line) $copy:axis_x anchor=base_east size=$text color=text_dim;
 
 // There is no rotated type in this app, so the vertical axis is named over the
 // plot the way a figure's caption is.
-text ($axis_name_x, $caption_line) $copy:axis_y anchor=w size=$text color=text_dim;
+text ($axis_name_x, $caption_line) $copy:axis_y anchor=base_west size=$text color=text_dim;
 
 // The cut's label, at the quiet end of its rule: the right side is stubs at the
 // floor, so a label there sits on nothing.
-text ($cut_x, $cut_line) $cut_label anchor=e size=$text color=warm;
+text ($cut_x, $cut_line) $cut_label anchor=base_east size=$text color=warm;
 
 layer 1;
 
@@ -123,4 +123,4 @@ line ($rule_l, $cut_y) ($rule_r, $cut_y) stroke=warm width=1.4 dash=16,12;
 // dial, which is why the scene recompiles this file as the dial turns — and the
 // label on it moves with it, for the same reason.
 line ($mark_x, $base) ($mark_x, $plot_top) stroke=accent width=1.4 dash=12,9;
-text ($mark_x, $( $base + $height - 2 )) $observed_label anchor=c size=$text color=accent;
+text ($mark_x, $( $base + $height - 2 )) $observed_label anchor=base size=$text color=accent;

@@ -56,20 +56,20 @@ rect ($cell_l, $cell_b) ($cell_r, $cell_t)
                       mix( neutral, positive, $heat_pos ),
                       mix( neutral, negative, $heat_neg ) ),
                 unfilled );
-text ($cell_x, $cell_base) $cells:value anchor=c mono size=$body
+text ($cell_x, $cell_base) $cells:value anchor=base mono size=$body
      color=pick( $cells:filled > 0 && $cells:score < 0, text_dim, text ) decimals=0;
 
 // Both headers count from the empty prefix, so the corner carries the same `-`
 // the result rows use; textbooks write the headers as `-ABBA`.
 let head_y = $( $origin_y - 0.5 * $side - $mono_half * $head_size );
-text ($( $origin_x + 1.5 * $side ), $head_y) "-" anchor=c mono size=$head_size color=text_dim;
+text ($( $origin_x + 1.5 * $side ), $head_y) "-" anchor=base mono size=$head_size color=text_dim;
 
 let col_x = $( $origin_x + ( $i + 1.5 ) * $side ) for $head_cols;
-text ($col_x, $head_y) $head_cols:letter anchor=c mono size=$head_size color=pick( $head_cols:cursor > 0, warm, accent );
+text ($col_x, $head_y) $head_cols:letter anchor=base mono size=$head_size color=pick( $head_cols:cursor > 0, warm, accent );
 
 let row_x = $( $origin_x + 0.5 * $side );
 let row_y = $( $origin_y - ( $i + 1.5 ) * $side - $mono_half * $head_size ) for $head_rows;
-text ($row_x, $row_y) $head_rows:letter anchor=c mono size=$head_size color=pick( $head_rows:cursor > 0, warm, accent );
+text ($row_x, $row_y) $head_rows:letter anchor=base mono size=$head_size color=pick( $head_rows:cursor > 0, warm, accent );
 
 // The two aligned rows and the rule between them, all three walking one table:
 // a column the traceback has not reached yet holds blank glyphs, which take no
@@ -89,18 +89,18 @@ let bar_base = $( $result_top - $result_step / 2 );
 // rows rather than named once: gap, match, miss, and plain while the column is
 // still empty.
 text ($glyph_x, $result_top)
-     $aligned:top anchor=c mono size=$glyph
+     $aligned:top anchor=base mono size=$glyph
      color=pick( $aligned:revealed > 0, pick( $aligned:gap > 0, gap, pick( $aligned:match > 0, match, miss ) ), text );
 text ($glyph_x, $bottom_base)
-     $aligned:bottom anchor=c mono size=$glyph
+     $aligned:bottom anchor=base mono size=$glyph
      color=pick( $aligned:revealed > 0, pick( $aligned:gap > 0, gap, pick( $aligned:match > 0, match, miss ) ), text );
-text ($glyph_x, $bar_base) $aligned:bar anchor=c mono size=$bar_size color=text_dim;
+text ($glyph_x, $bar_base) $aligned:bar anchor=base mono size=$bar_size color=text_dim;
 
 // `A` and `B` name which sequence each row came from; they wait for the first
 // traced column, like the rows themselves.
 let tag_x = $( $result_start - $side * 0.95 );
-text ($tag_x, $result_top) $tag_top anchor=c mono size=$tag_size color=text_dim;
-text ($tag_x, $( $result_top - $result_step )) $tag_bottom anchor=c mono size=$tag_size color=text_dim;
+text ($tag_x, $result_top) $tag_top anchor=base mono size=$tag_size color=text_dim;
+text ($tag_x, $( $result_top - $result_step )) $tag_bottom anchor=base mono size=$tag_size color=text_dim;
 
 // The cursor frame and the ring the traceback draws, both absent outside their
 // phase: a zero-length run is the absence of the mark, not a flag to test.

@@ -38,7 +38,8 @@
 - `crates/helixplay-core`：**纯算法，不依赖 Bevy**。序列、打分、比对、距离、聚类、内置样例。
   能在这个 crate 里测的东西不要放到 UI 里测。离线轨迹工具是这一包的 `examples/trace.rs`，
   它只用 `clap` 这条 dev-dependency，`[dependencies]` 仍然是空的。
-- `helixlang`（独立 git 仓，检出在本仓旁边 `../helixlang`）：**图形语言，不依赖 Bevy，也不依赖
+- `helixlang`（独立 git 仓，检出在本仓旁边 `../helixlang`；已发布 0.1.1 在 crates.io，
+  `helixplay-app` 声明 `version = "0.1.1"` + `path`）：**图形语言，不依赖 Bevy，也不依赖
   本仓**。DSL 解析、IR、SVG 写出端、`math` 那一条到排版引擎的桥（`ratex`），外加命令行 `hxs`
   （`.hxs` → `.svg` / `.html`）。规格在它自己仓的 `docs/HELIXLANG.md`，改语法先改它；本仓
   `docs/HELIXLANG.md` 只是一页跳转说明。名字里没有 `helixplay` 是故意的：这套东西是通用的，
@@ -47,6 +48,8 @@
   改语法或改 `svg.rs` 之后在那一仓先跑 `cargo test`：`tests/golden/` 里是逐字节基准
   （一张管布局 `tree.hxs`、一张管写出端 `primer.hxs`），变了会指到第一个不同的行。确认是有意
   的改动才用 `hxs` 重出那一份，别手改；新样例没配基准会被集合相等那条测试拦下。
+  **发版之后改 IR 是破坏性改动**：一侧换了口径（`Paint`、`Dash`、`tips`、`anchor=`），另一侧
+  当天就会红；先定版本再动。
 - `crates/helixplay-app`：Bevy 2D 视图、HUD、输入、时间段回放、截图。只做"怎么显示"。
 
 **边界判据**：能不能在没有窗口、没有 GPU 的情况下断言它对不对。能，就属于 core 或 helixlang。

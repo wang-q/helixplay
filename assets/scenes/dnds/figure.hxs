@@ -104,65 +104,65 @@ rect ($( $cursor_x - $band_width / 2 ), $( $band_y - $band_height / 2 )) ($( $cu
 
 // ═══ 四十五个碱基，两个物种各一行：红字是两个序列不同，走过的是次强调，还没读到
 // 的是暗字。一个碱基一条语句，因为它自己的颜色与字都不一样。
-text ($base_x, $ref_y) $cells:ref size=$base_size mono anchor=c valign=middle color=pick( $cells:diff > 0, warm, pick( $cells:walked > 0, text_secondary, text_dim ) );
-text ($base_x, $var_y) $cells:var size=$base_size mono anchor=c valign=middle color=pick( $cells:diff > 0, warm, pick( $cells:walked > 0, text_secondary, text_dim ) );
+text ($base_x, $ref_y) $cells:ref size=$base_size mono anchor=center color=pick( $cells:diff > 0, warm, pick( $cells:walked > 0, text_secondary, text_dim ) );
+text ($base_x, $var_y) $cells:var size=$base_size mono anchor=center color=pick( $cells:diff > 0, warm, pick( $cells:walked > 0, text_secondary, text_dim ) );
 
 // 每个密码子的酸，以及每五个一个编号。编号没轮到的项交空串，零宽。
-text ($codon_x, $acid_y) $codon_rows:acid size=$acid_size mono anchor=c valign=middle color=pick( $codon_rows:changed > 0, warm, pick( $codon_rows:walked > 0, text_secondary, text_dim ) );
-text ($codon_x, $index_y) $codon_rows:index size=$index_size mono anchor=c valign=middle color=text_dim@0.7;
+text ($codon_x, $acid_y) $codon_rows:acid size=$acid_size mono anchor=center color=pick( $codon_rows:changed > 0, warm, pick( $codon_rows:walked > 0, text_secondary, text_dim ) );
+text ($codon_x, $index_y) $codon_rows:index size=$index_size mono anchor=center color=text_dim@0.7;
 
 // ═══ 带子下面那句图例：两个颜色各是什么意思。这一句每拍都一样，读文案。
-text ($legend_x, $head_y) $copy:legend size=$legend_size valign=middle color=text_dim;
+text ($legend_x, $head_y) $copy:legend size=$legend_size anchor=mid_west color=text_dim;
 
 // ═══ 卡片：抬头、两个物种的名字、两个三联体、中间一个箭头、两个酸。
 // 还没有读出密码子时 `$card` 是空的，这些语句全部消失，只剩抬头那一句。
-text ($card_x, $head_y) $says[$stage]:card size=$head_size valign=middle color=text_dim;
-text ($card_x, $label_y) $card_first size=$card_label_size valign=middle color=text_dim@0.8;
-text ($( $card_x + $codon_gap_x ), $label_y) $card_second size=$card_label_size valign=middle color=text_dim@0.8;
-text ($card_x, $codon_y) $card_ref size=$codon_size mono valign=middle color=text;
-text ($( $card_x + $codon_gap_x / 2 + 4 ), $( $codon_y + 6 )) $card_arrow size=$arrow_size mono anchor=c valign=middle color=text_dim;
-text ($( $card_x + $codon_gap_x ), $codon_y) $card_var size=$codon_size mono valign=middle color=text;
-text ($card_x, $card_acid_y) $card_acid_ref size=$acid_card_size mono valign=middle color=text_secondary;
-text ($( $card_x + $codon_gap_x ), $card_acid_y) $card_acid_var size=$acid_card_size mono valign=middle color=pick( $changed > 0, warm, text_secondary );
+text ($card_x, $head_y) $says[$stage]:card size=$head_size anchor=mid_west color=text_dim;
+text ($card_x, $label_y) $card_first size=$card_label_size anchor=mid_west color=text_dim@0.8;
+text ($( $card_x + $codon_gap_x ), $label_y) $card_second size=$card_label_size anchor=mid_west color=text_dim@0.8;
+text ($card_x, $codon_y) $card_ref size=$codon_size mono anchor=mid_west color=text;
+text ($( $card_x + $codon_gap_x / 2 + 4 ), $( $codon_y + 6 )) $card_arrow size=$arrow_size mono anchor=center color=text_dim;
+text ($( $card_x + $codon_gap_x ), $codon_y) $card_var size=$codon_size mono anchor=mid_west color=text;
+text ($card_x, $card_acid_y) $card_acid_ref size=$acid_card_size mono anchor=mid_west color=text_secondary;
+text ($( $card_x + $codon_gap_x ), $card_acid_y) $card_acid_var size=$acid_card_size mono anchor=mid_west color=pick( $changed > 0, warm, text_secondary );
 
 // 位点那一行把两个密码子各自的值都写出来：变过的密码子自己另有一个同义位点数，
 // 所以除数取两个的平均。
-text ($card_x, $sites_y) $sites_line size=$sites_size valign=middle color=text_secondary;
+text ($card_x, $sites_y) $sites_line size=$sites_size anchor=mid_west color=text_secondary;
 
 // 两类变化：同义一支 green、非同义一支红；一个是零就压暗（这一格没有东西可加）。
-text ($card_x, $split_y) $split_syn size=$split_size valign=middle color=pick( $split_syn_value > 0, match, text_dim );
-text ($( $card_x + $split_x ), $split_y) $split_non size=$split_size valign=middle color=pick( $split_non_value > 0, miss, text_dim );
+text ($card_x, $split_y) $split_syn size=$split_size anchor=mid_west color=pick( $split_syn_value > 0, match, text_dim );
+text ($( $card_x + $split_x ), $split_y) $split_non size=$split_size anchor=mid_west color=pick( $split_non_value > 0, miss, text_dim );
 
 // 两条路径：这一处变化按哪种顺序发生，各自记几个同义、几个非同义。三条以上
 // 只画一条，其余说"取平均"。
-text ($card_x, $( $path_y - ( $i - 1 ) * $path_gap )) $paths:line size=$path_size valign=middle color=text_dim;
+text ($card_x, $( $path_y - ( $i - 1 ) * $path_gap )) $paths:line size=$path_size anchor=mid_west color=text_dim;
 
 // ═══ 账本：抬头一句（记到第几个），两个列头，一条横线，两行两格。
 // 抬头只说走到第几个——总数在统计面板里，写在抬头里就会压到"位点"这两个字上。
-text ($ledger_x, $head_y) $says[$stage]:ledger size=$head_size valign=middle color=text_dim;
-text ($site_x, $ledger_head_y) $copy:sites_head size=$ledger_head_size anchor=c valign=middle color=text_dim;
-text ($change_x, $ledger_head_y) $copy:changes_head size=$ledger_head_size anchor=c valign=middle color=text_dim;
+text ($ledger_x, $head_y) $says[$stage]:ledger size=$head_size anchor=mid_west color=text_dim;
+text ($site_x, $ledger_head_y) $copy:sites_head size=$ledger_head_size anchor=center color=text_dim;
+text ($change_x, $ledger_head_y) $copy:changes_head size=$ledger_head_size anchor=center color=text_dim;
 // 横线要盖过最宽的那一格（五个字符的 36.83），不是只用列心加一点。
 rect ($ledger_x, $( $ledger_rule_y - 0.6 )) ($( $change_x + $cell_width_half ), $( $ledger_rule_y + 0.6 )) fill=text_dim@0.35;
 
-text ($ledger_x, $ledger_top) $copy:row_syn size=$row_name_size valign=middle color=text_secondary;
-text ($ledger_x, $( $ledger_top - $ledger_gap )) $copy:row_non size=$row_name_size valign=middle color=text_secondary;
-text ($site_x, $ledger_top) $cell_syn_sites fixed=2 size=$cell_size mono anchor=c valign=middle color=text;
-text ($change_x, $ledger_top) $cell_syn_changes fixed=2 size=$cell_size mono anchor=c valign=middle color=match;
-text ($site_x, $( $ledger_top - $ledger_gap )) $cell_non_sites fixed=2 size=$cell_size mono anchor=c valign=middle color=text;
-text ($change_x, $( $ledger_top - $ledger_gap )) $cell_non_changes fixed=2 size=$cell_size mono anchor=c valign=middle color=warm;
+text ($ledger_x, $ledger_top) $copy:row_syn size=$row_name_size anchor=mid_west color=text_secondary;
+text ($ledger_x, $( $ledger_top - $ledger_gap )) $copy:row_non size=$row_name_size anchor=mid_west color=text_secondary;
+text ($site_x, $ledger_top) $cell_syn_sites fixed=2 size=$cell_size mono anchor=center color=text;
+text ($change_x, $ledger_top) $cell_syn_changes fixed=2 size=$cell_size mono anchor=center color=match;
+text ($site_x, $( $ledger_top - $ledger_gap )) $cell_non_sites fixed=2 size=$cell_size mono anchor=center color=text;
+text ($change_x, $( $ledger_top - $ledger_gap )) $cell_non_changes fixed=2 size=$cell_size mono anchor=center color=warm;
 
 // 四格加起来等于整条序列的位点数——这是账本唯一一次自检。
-text ($ledger_x, $sum_y) $sum_line size=$sum_size valign=middle color=text_dim;
+text ($ledger_x, $sum_y) $sum_line size=$sum_size anchor=mid_west color=text_dim;
 
 // 三个读数：两个比例、两个距离、一个比值。前两行在各自的拍出现，第三行只在末拍；
 // 没有时场景交空串。
-text ($ledger_x, $proportion_y) $proportion size=$ratio_size mono valign=middle color=text_secondary;
-text ($ledger_x, $distance_y) $distance size=$ratio_size mono valign=middle color=text_secondary;
-text ($ledger_x, $omega_y) $omega size=$omega_size mono valign=middle color=accent;
-text ($( $ledger_x + 250 ), $omega_y) $lines[$verdict_key]:text size=$( $verdict_size * $report ) valign=middle color=accent;
+text ($ledger_x, $proportion_y) $proportion size=$ratio_size mono anchor=mid_west color=text_secondary;
+text ($ledger_x, $distance_y) $distance size=$ratio_size mono anchor=mid_west color=text_secondary;
+text ($ledger_x, $omega_y) $omega size=$omega_size mono anchor=mid_west color=accent;
+text ($( $ledger_x + 250 ), $omega_y) $lines[$verdict_key]:text size=$( $verdict_size * $report ) anchor=mid_west color=accent;
 
 // ═══ 页脚三行：按密码子数的那一行（只有末拍有）、图注、末拍的收尾。
-text ($page_left, $foot_strip) $naive_line size=$naive_size valign=middle color=warm;
-text ($page_left, $foot_note) $says[$stage]:note size=$foot_size valign=middle color=text_secondary;
-text ($page_left, $foot_closing) $closing size=$foot_size valign=middle color=text_dim;
+text ($page_left, $foot_strip) $naive_line size=$naive_size anchor=mid_west color=warm;
+text ($page_left, $foot_note) $says[$stage]:note size=$foot_size anchor=mid_west color=text_secondary;
+text ($page_left, $foot_closing) $closing size=$foot_size anchor=mid_west color=text_dim;

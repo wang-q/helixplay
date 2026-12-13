@@ -44,12 +44,12 @@ let queue_y = $( $page_bottom + 80 );
 // ═══ 参考轴与它的刻度：每十格一个刻痕、一个数。
 line ($left, $axis_y) ($( $left + $width ), $axis_y) stroke=text_dim width=2;
 line ($( $left + $unit * $ticks:base ), $( $axis_y - 11 )) ($( $left + $unit * $ticks:base ), $( $axis_y - 3 )) stroke=text_dim width=1.5;
-text ($( $left + $unit * $ticks:base ), $( $axis_y - 20 )) $ticks:base decimals=0 size=$axis_size mono anchor=c color=text_dim;
-text ($left, $( $axis_y + 20 )) $copy:reference size=$small anchor=w color=text_secondary;
+text ($( $left + $unit * $ticks:base ), $( $axis_y - 20 )) $ticks:base decimals=0 size=$axis_size mono anchor=base color=text_dim;
+text ($left, $( $axis_y + 20 )) $copy:reference size=$small anchor=base_west color=text_secondary;
 
 // ═══ 三层：一条淡线是这一层的底，左边一个 `L1..L3`。走到过这一层的标签亮一档。
 line ($left, $( $axis_y - $level_gap - $row_pitch * $nests:level + $row_pitch - 26 )) ($( $left + $width ), $( $axis_y - $level_gap - $row_pitch * $nests:level + $row_pitch - 26 )) stroke=#738cb31a width=1;
-text ($( $left - 14 ), $( $axis_y - $level_gap - $row_pitch * $nests:level + $row_pitch )) $nests:level decimals=0 prefix="L" size=$level_size mono anchor=e valign=middle color=$nests:ink;
+text ($( $left - 14 ), $( $axis_y - $level_gap - $row_pitch * $nests:level + $row_pitch )) $nests:level decimals=0 prefix="L" size=$level_size mono anchor=mid_east color=$nests:ink;
 
 // ═══ 落进去的链：整段的底，加上段内每一块。块的右端留一条缝，就是它自己中间
 // 那一截空位；缝露出的是底，读起来正好比块淡一档。
@@ -57,27 +57,27 @@ rect ($( $left + $unit * $fills:t0 ), $( $axis_y - $level_gap - $row_pitch * $fi
 // 名字放不放得下，是本图的事：条宽算得出来（一格几个像素），字的宽只有字体
 // 知道——`width` 读字体表，不拿字数乘字号估。放不下时字号给 0，那一条在 SVG
 // 里是零号字，看不见。场景只管把名字交上来（§215）。
-text ($( $left + $unit * $fills:lt0 / 2 + $unit * $fills:lt1 / 2 ), $( $axis_y - $level_gap - $row_pitch * $fills:level + $row_pitch + $bar / 2 + 6 )) $fills:label size=$( $bar_size * ( width( $fills:label, $bar_size ) + 8 <= $unit * ( $fills:lt1 - $fills:lt0 ) ) ) mono anchor=c color=text_secondary;
+text ($( $left + $unit * $fills:lt0 / 2 + $unit * $fills:lt1 / 2 ), $( $axis_y - $level_gap - $row_pitch * $fills:level + $row_pitch + $bar / 2 + 6 )) $fills:label size=$( $bar_size * ( width( $fills:label, $bar_size ) + 8 <= $unit * ( $fills:lt1 - $fills:lt0 ) ) ) mono anchor=base color=text_secondary;
 rect ($( $left + $unit * $blocks:t0 ), $( $axis_y - $level_gap - $row_pitch * $blocks:level + $row_pitch - $bar / 2 )) ($( $left + $unit * $blocks:t0 + max( $unit * $blocks:t1 - $unit * $blocks:t0 - 6, 2 ) ), $( $axis_y - $level_gap - $row_pitch * $blocks:level + $row_pitch + $bar / 2 )) fill=mix( bg, $blocks:group, 0.88 );
 
 // ═══ 被拒的链：它想要的那一段，底下那一行，以及它的名字。
 rect ($( $left + $unit * $rejects:t0 ), $( $reject_y - 6 )) ($( $left + $unit * $rejects:t0 + max( $unit * $rejects:t1 - $unit * $rejects:t0, 2 ) ), $( $reject_y + 6 )) fill=mix( bg, miss, 0.55 );
-text ($( $left + $unit * $rejects:t1 + 8 ), $reject_y) $rejects:id size=$mono_size mono anchor=w valign=middle color=miss;
-text ($( $left - 14 ), $reject_y) $copy:not_in_net size=$small anchor=e valign=middle color=miss;
+text ($( $left + $unit * $rejects:t1 + 8 ), $reject_y) $rejects:id size=$mono_size mono anchor=mid_west color=miss;
+text ($( $left - 14 ), $reject_y) $copy:not_in_net size=$small anchor=mid_east color=miss;
 
 // ═══ 这一拍还空着的地方。一个词，接着是那串空位：列表从词的右边起，起点是词的宽
 // （`width` 读字体表），加一条缝——不是拿字数乘字号估出来的。
-text ($left, $spaces_y) $copy:spaces size=$small anchor=w valign=middle color=text_dim;
-text ($( $left + width( $copy:spaces, $small ) + $word_gap ), $spaces_y) $spaces_list size=$mono_size mono anchor=w valign=middle color=text_secondary;
+text ($left, $spaces_y) $copy:spaces size=$small anchor=mid_west color=text_dim;
+text ($( $left + width( $copy:spaces, $small ) + $word_gap ), $spaces_y) $spaces_list size=$mono_size mono anchor=mid_west color=text_secondary;
 
 // ═══ 队尾：一条参考语下一块芯片，颜色说的是它现在的处境。
-text ($left, $( $queue_y + 25 )) $copy:queue size=$level_size anchor=w color=text_dim;
+text ($left, $( $queue_y + 25 )) $copy:queue size=$level_size anchor=base_west color=text_dim;
 rect ($( $left + $chips:index * $chip_pitch ), $( $queue_y - $chip_h / 2 )) ($( $left + $chips:index * $chip_pitch + $chip_w ), $( $queue_y + $chip_h / 2 )) fill=pick( $chips:current > 0, mix( bg, accent, 0.62 ),
      pick( $chips:rejected > 0, mix( bg, miss, 0.32 ),
      pick( $chips:placed > 0, mix( bg, $chips:group, 0.34 ),
                                #1f2636 ) ) );
-text ($( $left + $chips:index * $chip_pitch + $chip_w / 2 ), $queue_y) $chips:label size=$chip_size mono anchor=c valign=middle color=pick( $chips:current > 0, text,
+text ($( $left + $chips:index * $chip_pitch + $chip_w / 2 ), $queue_y) $chips:label size=$chip_size mono anchor=center color=pick( $chips:current > 0, text,
      pick( $chips:rejected > 0, miss, text_secondary ) );
 
 // ═══ 一行说明，页左，压在队列上面。
-text ($left, $caption_y) $copy:caption size=$small anchor=w color=text_dim;
+text ($left, $caption_y) $copy:caption size=$small anchor=base_west color=text_dim;

@@ -56,11 +56,11 @@ rect ( $( $origin_x + $cells:class * $col - $cell_w / 2 ),
 // 密码子：单独一格时居中，残基那一行出现后这一对上移 —— `settled` 是这一拍的数。
 text ( $( $origin_x + $cells:class * $col ),
        $( $origin_y - $cells:shift * $row_step + $cells:settled * $cell_h * 0.14 ) )
-     $cells:word mono anchor=c valign=middle size=$word color=$cells:ink;
+     $cells:word mono anchor=center size=$word color=$cells:ink;
 
 text ( $( $origin_x + $cells:class * $col ),
        $( $origin_y - $cells:shift * $row_step - $cell_h * 0.20 ) )
-     $cells:residue mono anchor=c valign=middle size=$residue color=$cells:ink;
+     $cells:residue mono anchor=center size=$residue color=$cells:ink;
 
 // ═══ 四个自指的：一行，居中在网格下面。
 rect ( $( $loner_x + $loners:slot * $col - $cell_w / 2 ),
@@ -74,11 +74,11 @@ rect ( $( $loner_x + $loners:slot * $col - $cell_w / 2 ),
 
 text ( $( $loner_x + $loners:slot * $col ),
        $( $loner_y + $loners:settled * $cell_h * 0.14 ) )
-     $loners:word mono anchor=c valign=middle size=$word color=$loners:ink;
+     $loners:word mono anchor=center size=$word color=$loners:ink;
 
 text ( $( $loner_x + $loners:slot * $col ),
        $( $loner_y - $cell_h * 0.20 ) )
-     $loners:residue mono anchor=c valign=middle size=$residue color=$loners:ink;
+     $loners:residue mono anchor=center size=$residue color=$loners:ink;
 
 // ═══ 二十个类别框：第三步起出现，一圈围住这一类的三格。
 rect ( $( $origin_x + $braces:class * $col - $cell_w / 2 - 3 ),
@@ -88,4 +88,4 @@ rect ( $( $origin_x + $braces:class * $col - $cell_w / 2 - 3 ),
      stroke=mix( bg, accent, 0.78 ) width=$brace_w;
 
 // ═══ 网格下面那一句：说的正是自指那一排为什么单独放着。
-text ( $( $loner_x + 1.5 * $col ), $note_y ) $note anchor=c valign=middle size=$note_size color=text_dim;
+text ( $( $loner_x + 1.5 * $col ), $note_y ) $note anchor=center size=$note_size color=text_dim;

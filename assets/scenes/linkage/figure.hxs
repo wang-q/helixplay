@@ -35,8 +35,8 @@ let glyph_width = $( ( $glyph_right - $glyph_left ) * 0.5 );
 let bar_span = $( $glyph_right - $glyph_left );
 
 // ═══ 两个抬头：左边这一张图，右边那一摞算式。
-text ($page_left, $head) $copy:head size=$( $text * 1.15 ) anchor=w color=text_dim;
-text ($step_x, $head) $copy:step_head size=$small anchor=w color=text_dim;
+text ($page_left, $head) $copy:head size=$( $text * 1.15 ) anchor=base_west color=text_dim;
+text ($step_x, $head) $copy:step_head size=$small anchor=base_west color=text_dim;
 
 // ═══ 游标：光标停在哪一类上，那一行就垫一层。先画，字压在它上面。
 let cursor_y = $( $row_top - $cursor_row * $row_pitch );
@@ -50,11 +50,11 @@ rect ($glyph_left, $( $chrome_y - 4 )) ($glyph_right, $( $chrome_y + 4 )) fill=g
 
 let locus_x = $( $glyph_left + $bar_span * ( $i - 1 ) * 0.5 ) for $loci;
 line ($locus_x, $( $chrome_y - 9 )) ($locus_x, $( $chrome_y + 9 )) stroke=text_secondary width=2;
-text ($locus_x, $( $chrome_y + 28 )) $loci size=$( $text * 1.1 ) mono anchor=c valign=middle color=text_secondary;
+text ($locus_x, $( $chrome_y + 28 )) $loci size=$( $text * 1.1 ) mono anchor=center color=text_secondary;
 
 // ═══ 两个区间的名字：落在相邻两个位点的正中间。
 let interval_x = $( $glyph_left + $bar_span * ( $i - 0.5 ) * 0.5 ) for $intervals;
-text ($interval_x, $interval_y) $intervals size=$small anchor=c valign=middle color=text_dim;
+text ($interval_x, $interval_y) $intervals size=$small anchor=center color=text_dim;
 
 // ═══ 菱形：每十个配子里的一个交叉，均匀铺在这一段里。十一是转过四十五度之后
 // 的边长，顶点到中心因此是 11 / √2 ≈ 7.78——用四个点闭合折线画，不必套一个转
@@ -64,14 +64,14 @@ line ($( $glyph_left + $bar_span * $marks:at * 0.5 ), $( $chrome_y + 25.78 )) ($
 // ═══ 四类配子：名字、两段、计数。两段合起来就是上面那条染色体。
 rect ($( $glyph_left + $glyph_width * ( $segments:interval + 0.5 ) - $glyph_width * 0.5 + 3 ), $( $row_top - $segments:class * $row_pitch - 4.5 )) ($( $glyph_left + $glyph_width * ( $segments:interval + 1 ) - 3 ), $( $row_top - $segments:class * $row_pitch + 4.5 )) fill=pick( $segments:counted < 1, gap@0.18, pick( $segments:lit > 0, warm, gap@0.55 ) );
 
-text ($page_left, $( $row_top - ( $i - 1 ) * $row_pitch )) $classes:name size=$small anchor=w valign=middle color=pick( $classes:cursor > 0, text, pick( $classes:counted > 0, text_secondary, text_dim ) );
-text ($count_x, $( $row_top - $counts:class * $row_pitch )) $counts:count decimals=0 size=$text mono anchor=e valign=middle color=pick( $counts:cursor > 0, text, text_secondary );
+text ($page_left, $( $row_top - ( $i - 1 ) * $row_pitch )) $classes:name size=$small anchor=mid_west color=pick( $classes:cursor > 0, text, pick( $classes:counted > 0, text_secondary, text_dim ) );
+text ($count_x, $( $row_top - $counts:class * $row_pitch )) $counts:count decimals=0 size=$text mono anchor=mid_east color=pick( $counts:cursor > 0, text, text_secondary );
 
 // ═══ 推导六行：一行一步，还没走到的那一步是零项，整条语句就不在。
-text ($step_x, $( $step_top - ( $i - 1 ) * $step_pitch )) $steps:text size=$text anchor=w color=pick( $steps:current > 0, text, pick( $steps:haldane > 0, accent, text_secondary ) );
+text ($step_x, $( $step_top - ( $i - 1 ) * $step_pitch )) $steps:text size=$text anchor=base_west color=pick( $steps:current > 0, text, pick( $steps:haldane > 0, accent, text_secondary ) );
 
 // ═══ 页脚三行：算式、一句注、一句收束。收束只在末拍有字（颜色比另两行亮一档，
 // 那是"这就是答案"的那一档），其余是空串（零宽，左边界还是齐的）。
-text ($page_left, $foot_strip) $strip size=$( $text * 1.08 ) anchor=w color=text_secondary;
-text ($page_left, $foot_note) $note size=$text anchor=w color=text_dim;
-text ($page_left, $foot_closing) $closing size=$text anchor=w color=text_secondary;
+text ($page_left, $foot_strip) $strip size=$( $text * 1.08 ) anchor=base_west color=text_secondary;
+text ($page_left, $foot_note) $note size=$text anchor=base_west color=text_dim;
+text ($page_left, $foot_closing) $closing size=$text anchor=base_west color=text_secondary;

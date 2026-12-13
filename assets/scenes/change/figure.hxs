@@ -50,7 +50,7 @@ let caption_size = 11.5;
 
 // 三处标记不按盒子居中，按各自那一条的字心摆：金额在上沿，f(n) 在中线偏上
 // 两像素，硬币在右下角。
-text ($center, $( $origin_y + $cell_h * 0.5 + 26 )) $copy:caption anchor=c size=$caption_size valign=middle color=text_secondary;
+text ($center, $( $origin_y + $cell_h * 0.5 + 26 )) $copy:caption anchor=center size=$caption_size color=text_secondary;
 
 // ═══ 一格：金额在上、f(n) 在中、右下是那枚硬币。
 let cell_cx = $( $origin_x + ( $cells:amount - floor( $cells:amount / $per_row ) * $per_row ) * ( $cell_w + $gap ) ) for $cells;
@@ -72,24 +72,24 @@ rect ($box_l, $box_b) ($box_r, $box_t)
                 mix( mix( neutral, positive, $heat ), warm, $wash ),
                 unfilled );
 
-text ($cell_cx, $( $cell_cy + $cell_h * 0.34 )) $cells:amount anchor=c mono size=$amount_size
-     valign=middle color=pick( $cells:known > 0, text_secondary, text_dim ) decimals=0;
-text ($cell_cx, $( $cell_cy - 2 )) $cells:value anchor=c mono size=$best_size
-     valign=middle color=pick( $cells:heavy > 0, warm, pick( $cells:known > 0, text, text_dim ) ) decimals=0;
+text ($cell_cx, $( $cell_cy + $cell_h * 0.34 )) $cells:amount anchor=center mono size=$amount_size
+     color=pick( $cells:known > 0, text_secondary, text_dim ) decimals=0;
+text ($cell_cx, $( $cell_cy - 2 )) $cells:value anchor=center mono size=$best_size
+     color=pick( $cells:heavy > 0, warm, pick( $cells:known > 0, text, text_dim ) ) decimals=0;
 
 // 那一枚硬币写在右下角：算的时候是"再加一枚"，回溯的时候是"最后用掉的是它"，
 // 所以同一条语句写两次，一次带加号，另一次的那份是零宽的空串。
 let badge_x = $( $cell_cx + $cell_w * 0.30 ) for $cells;
 let badge_y = $( $cell_cy - $cell_h * 0.30 ) for $cells;
-text ($badge_x, $badge_y) $cells:plus anchor=c mono size=$badge_size valign=middle color=warm prefix="+" decimals=0;
-text ($badge_x, $badge_y) $cells:badge anchor=c mono size=$badge_size valign=middle color=warm decimals=0;
+text ($badge_x, $badge_y) $cells:plus anchor=center mono size=$badge_size color=warm prefix="+" decimals=0;
+text ($badge_x, $badge_y) $cells:badge anchor=center mono size=$badge_size color=warm decimals=0;
 
 // ═══ 盘：回溯露出的每一枚是一圈，值写在圈里。整盘按中间对称摊开。
 let tray_w = $( ( $path_n - 1 ) * $coin_spacing );
 let tray_x = $( $center - $tray_w * 0.5 + ( $i - 1 ) * $coin_spacing ) for $tray;
 
 circle ($tray_x, $tray_y) r=$coin_radius stroke=pick( $tray:warm > 0, warm, accent ) width=$ladder;
-text ($tray_x, $tray_y) $tray:coin anchor=c mono size=$badge_size valign=middle
+text ($tray_x, $tray_y) $tray:coin anchor=center mono size=$badge_size
      color=pick( $tray:warm > 0, warm, text ) decimals=0;
 
 // ═══ 梯子：线之下的一级是"这个金额由一个小一些的金额凑出来"。

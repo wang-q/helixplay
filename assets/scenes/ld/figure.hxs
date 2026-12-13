@@ -49,41 +49,41 @@ let one_y = $( $plot_y + $plot_h );
 
 // ═══ 表的抬头与行列标签。带空格的几句（`table_note` / `formula` /
 // `formula_head` / `point_note`）走 `Var::Text`，图里不会把它们切成词。
-text ($page_left, $note_y) $table_note size=$( $small * 1.15 ) anchor=w valign=middle color=text_dim;
+text ($page_left, $note_y) $table_note size=$( $small * 1.15 ) anchor=mid_west color=text_dim;
 
 let column_x = $( $cell_x0 + ( $i - 1 ) * $cell_pitch ) for $columns;
 let row_letter_y = $( $row_top - ( $i - 1 ) * $row_gap ) for $rows;
-text ($column_x, $head_y) $columns size=$text anchor=c valign=middle color=text_secondary;
-text ($page_left, $row_letter_y) $rows size=$text anchor=c valign=middle color=text_secondary;
+text ($column_x, $head_y) $columns size=$text anchor=center color=text_secondary;
+text ($page_left, $row_letter_y) $rows size=$text anchor=center color=text_secondary;
 
 // ═══ 四格：一行"计数   份额"。位置由格号推：`col` 往右一格，`row` 往下一行。
 let cell_x = $( $cell_x0 + $cells:col * $cell_pitch ) for $cells;
 let cell_y = $( $row_top - $cells:row * $row_gap ) for $cells;
-text ($cell_x, $cell_y) $cells:line size=$text mono anchor=c valign=middle color=text;
+text ($cell_x, $cell_y) $cells:line size=$text mono anchor=center color=text;
 
 // ═══ 两个边缘频率：位点一的在右上（与第一行同高），位点二的在下（两列中间）。
-text ($row_edge_x, $row_top) $edge_a size=$small mono anchor=w valign=middle color=text_dim;
-text ($cell_mid, $col_edge_y) $edge_b size=$small mono anchor=c valign=middle color=text_dim;
+text ($row_edge_x, $row_top) $edge_a size=$small mono anchor=mid_west color=text_dim;
+text ($cell_mid, $col_edge_y) $edge_b size=$small mono anchor=center color=text_dim;
 
 // ═══ 公式栏：抬头、公式、算式、D。D 比别的字大一号，是这个减法的答案。
-text ($formula_x, $head) $formula_head size=$small anchor=w valign=middle color=text_dim;
-text ($formula_x, $( $head - 36 )) $formula size=$text mono anchor=w valign=middle color=text_secondary;
-text ($formula_x, $( $head - 74 )) $worked size=$text mono anchor=w valign=middle color=text_secondary;
-text ($formula_x, $( $head - 118 )) $residual_text size=$( $text * 1.3 ) mono anchor=w valign=middle color=warm;
+text ($formula_x, $head) $formula_head size=$small anchor=mid_west color=text_dim;
+text ($formula_x, $( $head - 36 )) $formula size=$text mono anchor=mid_west color=text_secondary;
+text ($formula_x, $( $head - 74 )) $worked size=$text mono anchor=mid_west color=text_secondary;
+text ($formula_x, $( $head - 118 )) $residual_text size=$( $text * 1.3 ) mono anchor=mid_west color=warm;
 
 // ═══ 两个读数：r² 与它的上限。上限到顶时是暖色，没到顶是次要色。
-text ($ratio_x, $head) $copy:ratio_head size=$small anchor=w valign=middle color=text_dim;
-text ($ratio_x, $( $head - 40 )) $ratio_text size=$( $text * 1.5 ) mono anchor=w valign=middle color=accent;
-text ($ceiling_x, $head) $copy:ceiling_head size=$small anchor=w valign=middle color=text_dim;
-text ($ceiling_x, $( $head - 38 )) $ceiling_text size=$( $text * 1.2 ) mono anchor=w valign=middle color=pick( $ceiling_full > 0, warm, text_secondary );
+text ($ratio_x, $head) $copy:ratio_head size=$small anchor=mid_west color=text_dim;
+text ($ratio_x, $( $head - 40 )) $ratio_text size=$( $text * 1.5 ) mono anchor=mid_west color=accent;
+text ($ceiling_x, $head) $copy:ceiling_head size=$small anchor=mid_west color=text_dim;
+text ($ceiling_x, $( $head - 38 )) $ceiling_text size=$( $text * 1.2 ) mono anchor=mid_west color=pick( $ceiling_full > 0, warm, text_secondary );
 
 // ═══ 曲线：底板、竖轴、两个刻度、轴名。
 line ($plot_x, $plot_y) ($( $plot_x + $plot_w ), $plot_y) stroke=gap@0.35 width=1.4;
 line ($plot_x, $plot_y) ($plot_x, $( $one_y + 16 )) stroke=gap@0.35 width=1.4;
-text ($( $plot_x - 10 ), $plot_y) "0" size=$small mono anchor=e valign=middle color=text_dim;
-text ($( $plot_x - 10 ), $one_y) "1" size=$small mono anchor=e valign=middle color=text_dim;
-text ($plot_x, $point_note_y) $point_note size=$small anchor=w valign=middle color=text_dim;
-text ($( $plot_x + $plot_w ), $( $plot_y - 20 )) $copy:axis_x size=$small mono anchor=e valign=middle color=text_dim;
+text ($( $plot_x - 10 ), $plot_y) "0" size=$small mono anchor=mid_east color=text_dim;
+text ($( $plot_x - 10 ), $one_y) "1" size=$small mono anchor=mid_east color=text_dim;
+text ($plot_x, $point_note_y) $point_note size=$small anchor=mid_west color=text_dim;
+text ($( $plot_x + $plot_w ), $( $plot_y - 20 )) $copy:axis_x size=$small mono anchor=mid_east color=text_dim;
 
 // 一百二十段：每段从自己的 p_B 走到下一个，两端的 r² 是场景算好的。上限还没算
 // 出来时整条曲线是淡的——这是墨色变，不是画不画。
@@ -103,6 +103,6 @@ rect ($( $dot_x - 6 ), $( $dot_y - 6 )) ($( $dot_x + 6 ), $( $dot_y + 6 )) fill=
 
 // ═══ 页脚三行：算式、一句注、一句收束。后两行有些拍没有字（空串零宽，左边界
 // 还是齐的）；算式在比值算出来之前是空的。
-text ($page_left, $foot_strip) $strip size=$small mono anchor=w valign=middle color=text;
-text ($page_left, $foot_note) $note size=$small anchor=w valign=middle color=text_secondary;
-text ($page_left, $foot_closing) $closing size=$small anchor=w valign=middle color=accent;
+text ($page_left, $foot_strip) $strip size=$small mono anchor=mid_west color=text;
+text ($page_left, $foot_note) $note size=$small anchor=mid_west color=text_secondary;
+text ($page_left, $foot_closing) $closing size=$small anchor=mid_west color=accent;

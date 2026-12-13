@@ -4,6 +4,14 @@
 三条轴各在各的位置：**讲义走完**（`REFERENCE.md` §2.15）；**版式走完**（五十一屏各在 `META` 里
 声明一种 `Template`，场景只拿槽位，`LAYOUT.md` §2）；**场景资产 24 / 51**。
 
+**依赖的是已发布的 `helixlang` 0.1.1**（crates.io；`helixplay-app` 写 `version = "0.1.1"`，
+`path` 仍指旁边检出）。0.1.0 换了 IR 的口径：`Style` 的 `fill` 是 `Paint`、`dash` 是
+`Dash` 结构、`Text` 带 `cut` / `text_length`、`Item` 多 `Path` / `Ellipse` / `Clip`、`Face` 多
+`Serif`，箭头变成 `tips` 的叠放；二十四屏的 `anchor=c|e|w` + `valign=middle` 已按新表重写成
+十五个方位词。0.1.1 只做一件事：`tips::shortening` 公开成契约，`ink` 不再抄那份和。**发布包的
+`src/` 与旁边检出的 `src/` 逐文件一致**（2026-12-13 核过），差别只在版本号、`CHANGELOG` 的小节
+标题与 `README` 的一行——所以 `path` 与 crates.io 编出来的是同一份。
+
 **已进资产的二十四屏**：`align` `blosum` `change` `codon` `digest` `dnds` `dotplot` `dp` `edit`
 `evalue` `fdr` `frames` `fst` `hwe` `lambda` `ld` `linkage` `magic` `microbe` `msa` `net`
 `phred` `profile` `spectrum`。它们各有 `assets/scenes/<名>/`（`figure.hxs` + `copy.{zh,en}.txt`；`microbe` 借
@@ -129,7 +137,20 @@
 ## 3. 已知问题
 
 每屏自己的不变式写在 `scene/<名>.rs` 的注释与测试名里（时间轴的形状在 `ARCHITECTURE.md` §3.7，
-算法口在 `BASICS.md`）。这里只留**跨屏、下一轮会踩**的：
+算法口在 `BASICS.md`）。这里只留**跨屏、下一轮会踩**的。0.1.1 对齐留下的**替身**
+（非单色填充压平、`Clip` 无遮罩、`Serif` 与 `cut=` 无字体）另起一页
+[`DEBT.md`](DEBT.md)，还完一条删一条：
+
+- **`anchor=` 是十五个词，旧的三字母缩写与 `valign=` 都没了**：`w` = `base_west`（基线左端），
+  `west` = 左边中点，两者差半个行盒；`c` + `valign=middle` 才是 `center`。写旧词时编译器报错并
+  给出该写的那个词，照着改。
+- **箭头由 `tips::seats` 定位，不是画在路径末端**：编译器已把每条带头的路径按"头遮住的墨"缩短
+  （填充头只缩一笔宽那么长，不是整个头的长度），`ink` 调公开的 `tips::shortening` 把同一笔还给
+  末端；`style.heads` 的叠放、`tips=` 与头形也都走这一条。手搭的 `Item` 没有缩短过，加头会多出
+  一笔 `cut`。
+- **网格只认一种颜色**：`Paint` 里非单色的五种（shade / radial / ball / pattern / fade）在
+  `ink::flat` 取中点色；`Clip` 画成它的图元（mesh 没有遮罩）；`Serif` 与 `cut=` 没有字体，按
+  UI 正体画，位置仍用布局量出的 `text_length`。
 
 - **颜色槽要 `Var::Word`，不要 `Var::Text`。** `fill=` 只认调色板名字或 `#rrggbbaa`，
   `Var::Text` 替换后带引号，报"键 `fill` 要一个颜色"。

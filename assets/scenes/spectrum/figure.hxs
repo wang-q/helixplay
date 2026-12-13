@@ -93,21 +93,21 @@ line ($guess_x2, $base) ($guess_x2, $guess_top) stroke=$guess_2:ink width=2 dash
 line ($guess_x3, $base) ($guess_x3, $guess_top) stroke=$guess_3:ink width=2 dash=9,7;
 
 // 十的每级写在左边，与它的线同一行。
-text ($gutter, $grid_y) $rung_no mono anchor=e size=11 color=text_dim prefix="1e" decimals=0 valign=middle;
+text ($gutter, $grid_y) $rung_no mono anchor=mid_east size=11 color=text_dim prefix="1e" decimals=0 ;
 
 // 每十列下一个编号，这样数轴不用一列一列数。
-text ($tick_x, $( $base - 10 )) $tick_no mono anchor=c size=$tick_size color=text_secondary decimals=0;
+text ($tick_x, $( $base - 10 )) $tick_no mono anchor=base size=$tick_size color=text_secondary decimals=0;
 
 // 竖轴自己报名。横轴由下面的编号说。
-text ($axis_name_x, $axis_name_y) $copy:axis_y anchor=w size=13 color=text_dim;
+text ($axis_name_x, $axis_name_y) $copy:axis_y anchor=base_west size=13 color=text_dim;
 
 // 六条标记上的字：哪一条是哪一个，是场景按数排好交来的。
-text ($mark_x1, $label_row) $mark_1:label anchor=c size=12.5 color=$mark_1:ink valign=middle;
-text ($mark_x2, $label_row) $mark_2:label anchor=c size=12.5 color=$mark_2:ink valign=middle;
-text ($mark_x3, $label_row) $mark_3:label anchor=c size=12.5 color=$mark_3:ink valign=middle;
-text ($guess_x1, $guess_row) $guess_1:label anchor=c size=12.5 color=$guess_1:ink valign=middle;
-text ($guess_x2, $guess_row) $guess_2:label anchor=c size=12.5 color=$guess_2:ink valign=middle;
-text ($guess_x3, $guess_row) $guess_3:label anchor=c size=12.5 color=$guess_3:ink valign=middle;
+text ($mark_x1, $label_row) $mark_1:label anchor=center size=12.5 color=$mark_1:ink ;
+text ($mark_x2, $label_row) $mark_2:label anchor=center size=12.5 color=$mark_2:ink ;
+text ($mark_x3, $label_row) $mark_3:label anchor=center size=12.5 color=$mark_3:ink ;
+text ($guess_x1, $guess_row) $guess_1:label anchor=center size=12.5 color=$guess_1:ink ;
+text ($guess_x2, $guess_row) $guess_2:label anchor=center size=12.5 color=$guess_2:ink ;
+text ($guess_x3, $guess_row) $guess_3:label anchor=center size=12.5 color=$guess_3:ink ;
 
 layer 1;
 

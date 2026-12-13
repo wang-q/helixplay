@@ -10,12 +10,23 @@
 //! figure's `Text` and `Math` items are skipped by [`mesh`]; scenes that want
 //! labels spawn `Text2d` themselves, which is what every scene already does.
 //!
+//! Two things a flat vertex mesh cannot say are flattened, not dropped: a fill
+//! that is not one colour (a shade, a radial ramp, a ball, a pattern, a fade)
+//! is drawn in the colour it shows at its middle ([`flat`]), and a `Clip` is
+//! drawn as its items with its window ignored. Arrow tips are the one place the
+//! mesh still reads geometry from the library: the compiler pulls each end back
+//! by the ink its tips cover, so [`tips`] is asked to hang them where the path
+//! used to end.
+//!
 //! Colours arrive as sRGB and are converted to linear once, at the vertex.
 
 use bevy::asset::RenderAssetUsages;
 use bevy::mesh::{Indices, Mesh, PrimitiveTopology};
 use bevy::prelude::*;
-use helixlang::{Arrow, Cap, Figure, Item, P, Rgba, Style, geom};
+use helixlang::{
+    Arrow, Cap, Figure, Item, P, Paint, Rgba, Style, Tip, TipFill, TipKind, geom,
+    ir::Dash, tips,
+};
 
 use crate::textgfx::Face;
 
@@ -87,7 +98,7 @@ pub fn stroke(color: Color, width: f32) -> Style {
 /// A filled style, in the theme's colours.
 pub fn fill(color: Color) -> Style {
     Style {
-        fill: Some(tone(color)),
+        fill: Some(Paint::Solid(tone(color))),
         ..Style::default()
     }
 }
@@ -124,7 +135,21 @@ pub fn face(face: helixlang::Face) -> Face {
     match face {
         helixlang::Face::Ui => Face::Ui,
         helixlang::Face::Mono => Face::Mono,
+        // The app embeds no serif face. A serif run keeps the positions its
+        // layout measured — that is what `text_length` is for — and is drawn
+        // in the UI face rather than not at all.
+        helixlang::Face::Serif => Face::Ui,
     }
+}
+
+/// The one colour a paint shows halfway across.
+///
+/// A mesh carries one colour per vertex and nothing else, so a ramp, a ball, a
+/// pattern or a fade is flattened here rather than lost: the middle is the
+/// colour such a shape reads as at a glance. A solid is itself, which is every
+/// fill this project's figures write.
+fn flat(paint: Paint) -> Rgba {
+    paint.at(0.5)
 }
 
 // ---------------------------------------------------------------------------
@@ -176,47 +201,26 @@ impl Verts {
 
 fn draw(v: &mut Verts, item: &Item) {
     match item {
-        Item::Line { closed, style, .. } => {
-            let Some(shape) = geom::resolve(item) else {
-                return;
-            };
-            let pts = sample(&shape);
-            if *closed && let Some(fill) = style.fill {
-                polygon(v, &pts, fill);
-            }
-            if let Some(color) = style.stroke {
-                path(v, &pts, *closed, color, style);
-            }
-            heads(v, &shape, style);
+        Item::Line { style, .. } => shape(v, item, style, false),
+        // A curve or an arc is filled with the chord between its ends, as SVG
+        // fills it: the region needs no closing statement in the figure.
+        Item::Curve { style, .. } | Item::Arc { style, .. } => {
+            shape(v, item, style, true)
         }
-        Item::Curve { style, .. } => {
-            let Some(shape) = geom::resolve(item) else {
-                return;
-            };
-            let pts = sample(&shape);
-            if let Some(fill) = style.fill {
-                polygon(v, &pts, fill);
-            }
-            if let Some(color) = style.stroke {
-                path(v, &pts, false, color, style);
-            }
-            heads(v, &shape, style);
+        Item::Ellipse { style, .. } => shape(v, item, style, false),
+        // A path of several subpaths is inked one subpath at a time: a single
+        // fan across all of them would bridge the gap the pen lifts over.
+        Item::Path { subpaths, style } if subpaths.len() == 1 => {
+            shape(v, item, style, false)
         }
-        Item::Arc { style, .. } => {
-            let Some(shape) = geom::resolve(item) else {
-                return;
-            };
-            let pts = sample(&shape);
-            if let Some(fill) = style.fill {
-                // The chord between the two ends closes it, as in SVG: the
-                // region is a circular segment, which is convex, so the fan is
-                // exact. A sector is a `wedge`.
-                polygon(v, &pts, fill);
+        Item::Path { subpaths, style } => {
+            for sub in subpaths {
+                let one = Item::Path {
+                    subpaths: vec![sub.clone()],
+                    style: *style,
+                };
+                shape(v, &one, style, false);
             }
-            if let Some(color) = style.stroke {
-                path(v, &pts, false, color, style);
-            }
-            heads(v, &shape, style);
         }
         Item::Wedge {
             center,
@@ -230,12 +234,13 @@ fn draw(v: &mut Verts, item: &Item) {
             // end would fill the hole in the middle, which is the one part of
             // this shape that must stay empty. Both arcs are sampled along the
             // same sweep, so index `i` of each is the same ray: that is also
-            // what makes the strip valid.
-            let span = (to - from).rem_euclid(360.0);
+            // what makes the strip valid. The span is signed — a negative one
+            // runs clockwise — and `to` is already `from + span`.
+            let span = to - from;
             let outside = arc_points(*center, *outer, *from, span);
             let inside = arc_points(*center, *inner, *from, span);
             if let Some(fill) = style.fill {
-                strip(v, &outside, &inside, fill);
+                strip(v, &outside, &inside, flat(fill));
             }
             if let Some(color) = style.stroke {
                 let mut outline = outside;
@@ -251,7 +256,7 @@ fn draw(v: &mut Verts, item: &Item) {
         } => {
             let pts = rect_points(*min, *max, *radius);
             if let Some(fill) = style.fill {
-                polygon(v, &pts, fill);
+                polygon(v, &pts, flat(fill));
             }
             if let Some(color) = style.stroke {
                 path(v, &pts, true, color, style);
@@ -260,7 +265,7 @@ fn draw(v: &mut Verts, item: &Item) {
         Item::Circle { center, r, style } => {
             let pts = circle_points(*center, *r, CIRCLE_STEPS);
             if let Some(fill) = style.fill {
-                polygon(v, &pts, fill);
+                polygon(v, &pts, flat(fill));
             }
             if let Some(color) = style.stroke {
                 ring(v, &pts, color, style.width);
@@ -274,6 +279,7 @@ fn draw(v: &mut Verts, item: &Item) {
         } => {
             let color = style
                 .fill
+                .map(flat)
                 .or(style.stroke)
                 .unwrap_or(Rgba::rgb(0.45, 0.85, 1.0));
             polygon(v, &circle_points(*pos, DOT_RADIUS, 12), color);
@@ -281,7 +287,35 @@ fn draw(v: &mut Verts, item: &Item) {
         // No geometry: the text pipeline owns glyphs, and a formula has no
         // outline in the IR yet (see the module note).
         Item::Text { .. } | Item::Math { .. } | Item::Point { dot: false, .. } => {}
+        // A mesh has no mask. The window a `clip` describes is dropped and its
+        // items are drawn whole: showing too much is closer to the figure than
+        // showing a hole where the content is.
+        Item::Clip { items, .. } => {
+            for item in items {
+                draw(v, item);
+            }
+        }
     }
+}
+
+/// Fills and strokes one resolvable item, tips included.
+///
+/// `fills_open` says an open path is still a region — true for the two shapes
+/// whose fill closes with the chord, false where a fill means `closed`.
+fn shape(v: &mut Verts, item: &Item, style: &Style, fills_open: bool) {
+    let Some(shape) = geom::resolve(item) else {
+        return;
+    };
+    let pts = sample(&shape);
+    if let Some(fill) = style.fill
+        && (fills_open || shape.closed)
+    {
+        polygon(v, &pts, flat(fill));
+    }
+    if let Some(color) = style.stroke {
+        path(v, &pts, shape.closed, color, style);
+    }
+    tips(v, &shape, style);
 }
 
 /// Fills a polygon by fanning from its first point. Rectangles, rounded
@@ -321,7 +355,7 @@ fn strip(v: &mut Verts, outside: &[P], inside: &[P], color: Rgba) {
 fn path(v: &mut Verts, pts: &[P], closed: bool, color: Rgba, style: &Style) {
     let width = style.width.max(0.3);
     let runs = match style.dash {
-        Some((on, off)) => chop(pts, closed, on, off),
+        Some(dash) => chop(pts, closed, dash),
         None => {
             let mut one = pts.to_vec();
             if closed && one.len() > 1 {
@@ -386,10 +420,13 @@ fn ring(v: &mut Verts, pts: &[P], color: Rgba, width: f32) {
     }
 }
 
-/// Cuts a polyline into dashes. `on` and `off` are lengths in logical pixels;
-/// a walk that starts and ends exactly on a dash boundary yields one fewer run.
-fn chop(pts: &[P], closed: bool, on: f32, off: f32) -> Vec<Vec<P>> {
-    let (on, off) = (on.max(0.1), off.max(0.1));
+/// Cuts a polyline into dashes. The parts are lengths in logical pixels,
+/// alternating drawn and empty, and the pattern repeats; a walk that starts and
+/// ends exactly on a boundary yields one fewer run.
+fn chop(pts: &[P], closed: bool, dash: Dash) -> Vec<Vec<P>> {
+    // `Dash` keeps an even number of parts and refuses an empty list, so the
+    // alternation below never meets two drawn runs in a row.
+    let parts: Vec<f32> = dash.parts().iter().map(|part| part.max(0.1)).collect();
     let mut walk = pts.to_vec();
     if closed && walk.len() > 1 {
         walk.push(walk[0]);
@@ -397,7 +434,8 @@ fn chop(pts: &[P], closed: bool, on: f32, off: f32) -> Vec<Vec<P>> {
     let mut runs = Vec::new();
     let mut current: Vec<P> = Vec::new();
     let mut drawing = true;
-    let mut left = on;
+    let mut at = 0;
+    let mut left = parts[0];
     for pair in walk.windows(2) {
         let (a, b) = (pair[0], pair[1]);
         let (dx, dy) = (b.x - a.x, b.y - a.y);
@@ -426,7 +464,8 @@ fn chop(pts: &[P], closed: bool, on: f32, off: f32) -> Vec<Vec<P>> {
                     current.clear();
                 }
                 drawing = !drawing;
-                left = if drawing { on } else { off };
+                at = (at + 1) % parts.len();
+                left = parts[at];
             }
         }
     }
@@ -436,49 +475,119 @@ fn chop(pts: &[P], closed: bool, on: f32, off: f32) -> Vec<Vec<P>> {
     runs
 }
 
-/// Arrow heads, aimed along the path's own tangent at each end.
+/// Arrow tips, aimed and seated by the same layer the SVG writer reads.
 ///
-/// The direction comes from [`geom`], the same layer the SVG writer reads, so
-/// the two channels agree on where a head points. Screen coordinates are the
-/// IR's own (y up): nothing is flipped here.
-fn heads(v: &mut Verts, path: &geom::Path, style: &Style) {
-    let Some(color) = style.stroke.or(style.fill) else {
+/// The compiler pulls each end of a path back by the ink its tips cover, so a
+/// tip has to be put back where the path *used to* end: [`tips::shortening`]
+/// is that distance and [`tips::seats`] hangs the whole stack from it. Screen
+/// coordinates are the IR's own (y up): nothing is flipped here.
+fn tips(v: &mut Verts, path: &geom::Path, style: &Style) {
+    if matches!(style.arrow, Arrow::No) {
         return;
-    };
+    }
+    let total = geom::length(path);
+    if !style.heads_drawn(total) {
+        return;
+    }
     let Some(ends) = geom::arrow_ends(path) else {
         return;
     };
-    let size = geom::head_len(style.width);
+    let (start, end) = if total > 0.0 {
+        tips::shortening(&style.heads, style.arrow, style.width)
+    } else {
+        (0.0, 0.0)
+    };
     if matches!(style.arrow, Arrow::End | Arrow::Both) {
-        v.triangle_head(ends.end.tip, base(ends.end, size), size, color);
+        stack(v, path, ends.end, Arrow::End, end, style);
     }
     if matches!(style.arrow, Arrow::Start | Arrow::Both) {
-        v.triangle_head(ends.start.tip, base(ends.start, size), size, color);
+        stack(v, path, ends.start, Arrow::Start, start, style);
     }
 }
 
-/// Where a head of this size starts, given its tip and the direction it points.
-fn base(end: geom::End, size: f32) -> P {
-    P::new(end.tip.x - end.dir.0 * size, end.tip.y - end.dir.1 * size)
+/// One end's tips, outermost first.
+fn stack(
+    v: &mut Verts,
+    path: &geom::Path,
+    end: geom::End,
+    which: Arrow,
+    cut: f32,
+    style: &Style,
+) {
+    for (tip, seat) in tips::seats(path, end, which, cut, style) {
+        draw_tip(v, &tip, seat, style);
+    }
 }
 
-impl Verts {
-    /// A solid triangle pointing at `tip`, `size` long, aimed away from `from`.
-    fn triangle_head(&mut self, tip: P, from: P, size: f32, color: Rgba) {
-        let (dx, dy) = (tip.x - from.x, tip.y - from.y);
-        let len = (dx * dx + dy * dy).sqrt();
-        if len < 1e-4 {
-            return;
+/// One tip: its outline filled and its pen drawn, if it has either.
+fn draw_tip(v: &mut Verts, tip: &Tip, seat: tips::Seat, style: &Style) {
+    if tip.kind == TipKind::Space {
+        return;
+    }
+    let pieces = pieces(&tips::placed(tip, seat, style));
+    if pieces.is_empty() {
+        return;
+    }
+    if tips::solid(tip)
+        && let Some(color) = tip_colour(tip, style)
+    {
+        for (pts, _) in &pieces {
+            polygon(v, pts, color);
         }
-        let (ux, uy) = (dx / len, dy / len);
-        let base = P::new(tip.x - ux * size, tip.y - uy * size);
-        let half = size * geom::ARROW_HEAD_HALF;
-        let i = [
-            self.push(tip, color),
-            self.push(P::new(base.x - uy * half, base.y + ux * half), color),
-            self.push(P::new(base.x + uy * half, base.y - ux * half), color),
-        ];
-        self.tri(i[0], i[1], i[2]);
+    }
+    if let Some(pen) = tips::pen(tip, style) {
+        let color = tip
+            .ink
+            .or(style.stroke)
+            .or_else(|| style.fill.map(flat))
+            .unwrap_or(Rgba::rgb(0.0, 0.0, 0.0));
+        let mut pen_style = *style;
+        pen_style.width = pen;
+        pen_style.dash = None;
+        pen_style.cap = if tip.cap_round { Cap::Round } else { Cap::Butt };
+        for (pts, closed) in &pieces {
+            path(v, pts, *closed, color, &pen_style);
+        }
+    }
+}
+
+/// A tip's commands as polylines: each `Move` starts a piece, `Close` marks it
+/// closed, and a cubic is cut into the same pieces the strokes use.
+fn pieces(cmds: &[tips::Placed]) -> Vec<(Vec<P>, bool)> {
+    let mut out: Vec<(Vec<P>, bool)> = Vec::new();
+    for cmd in cmds {
+        match *cmd {
+            tips::Placed::Move(p) => out.push((vec![p], false)),
+            tips::Placed::Line(p) => {
+                if let Some(current) = out.last_mut() {
+                    current.0.push(p);
+                }
+            }
+            tips::Placed::Curve(c1, c2, to) => {
+                if let Some(current) = out.last_mut() {
+                    let from = current.0.last().copied().unwrap_or(c1);
+                    current
+                        .0
+                        .extend(flatten(from, c1, c2, to).into_iter().skip(1));
+                }
+            }
+            tips::Placed::Close => {
+                if let Some(current) = out.last_mut() {
+                    current.1 = true;
+                }
+            }
+        }
+    }
+    out
+}
+
+/// What fills a tip: its own colour, the path's stroke, or the path's fill.
+fn tip_colour(tip: &Tip, style: &Style) -> Option<Rgba> {
+    match tip.fill {
+        TipFill::Open => None,
+        TipFill::Colour(color) => Some(color),
+        TipFill::Ink => tip.ink.or(style.stroke).or_else(|| style.fill.map(flat)),
+        TipFill::Path => style.fill.map(flat).or(style.stroke),
     }
 }
 
@@ -695,7 +804,9 @@ mod tests {
                 size: 12.0,
                 color: Rgba::rgb(1.0, 1.0, 1.0),
                 face: helixlang::Face::Ui,
+                cut: helixlang::Cut::Plain,
                 rotate: 0.0,
+                text_length: None,
             },
             Item::Math {
                 pos: P::new(0.0, 0.0),
@@ -731,7 +842,7 @@ mod tests {
             pts: vec![P::new(0.0, 0.0), P::new(100.0, 0.0)],
             closed: false,
             style: Style {
-                dash: Some((10.0, 10.0)),
+                dash: Some(Dash::of(&[10.0, 10.0]).expect("two parts")),
                 ..stroke(Color::WHITE, 2.0)
             },
         }]);
@@ -740,79 +851,167 @@ mod tests {
         assert_eq!(indices(&mesh), 5 * 6);
     }
 
+    /// A pattern of more than two parts is walked part by part, not read as
+    /// one drawn run and one gap: `dash=12,4,2,4` is a dash-dot.
     #[test]
-    fn the_triangle_head_points_past_the_last_vertex() {
+    fn a_three_part_pattern_is_walked_part_by_part() {
         let fig = figure(vec![Item::Line {
-            pts: vec![P::new(0.0, 0.0), P::new(40.0, 0.0)],
+            pts: vec![P::new(0.0, 0.0), P::new(60.0, 0.0)],
             closed: false,
             style: Style {
-                arrow: Arrow::End,
-                ..stroke(Color::WHITE, 1.0)
+                dash: Some(Dash::of(&[10.0, 10.0, 10.0, 10.0]).expect("four parts")),
+                ..stroke(Color::WHITE, 2.0)
             },
         }]);
-        let mesh = mesh(&fig);
-        let xs: Vec<f32> = positions(&mesh).iter().map(|p| p[0]).collect();
-        assert!(xs.iter().any(|x| (*x - 40.0).abs() < 1e-6), "{xs:?}");
+        // Ten-pixel runs of ink and gaps alternating for 60 px: three runs.
+        assert_eq!(indices(&mesh(&fig)), 3 * 6);
     }
 
+    /// An ellipse is its own shape, not a circle with two radii: a point on it
+    /// is inside its box and on its curve.
     #[test]
-    fn a_curve_head_points_where_the_geometry_says() {
-        // The `bend` of `figures/primer.hxs`. Its end tangent is 40.6° off the
-        // chord, which is the whole reason heads read `geom` now: the old
-        // last-two-samples direction was 2.44° off and the SVG writer 40.6°.
+    fn an_ellipse_stays_inside_its_own_box() {
+        let fig = figure(vec![Item::Ellipse {
+            center: P::new(10.0, -4.0),
+            rx: 20.0,
+            ry: 6.0,
+            style: fill(Color::WHITE),
+        }]);
+        let mesh = mesh(&fig);
+        for p in positions(&mesh) {
+            assert!((p[0] - 10.0).abs() <= 20.0 + 1e-3, "{p:?}");
+            assert!((p[1] + 4.0).abs() <= 6.0 + 1e-3, "{p:?}");
+        }
+        // Something reached each of the four extremes.
+        let xs: Vec<f32> = positions(&mesh).iter().map(|p| p[0]).collect();
+        assert!(xs.iter().any(|x| (x - 30.0).abs() < 1e-3), "{xs:?}");
+        assert!(xs.iter().any(|x| (x + 10.0).abs() < 1e-3), "{xs:?}");
+    }
+
+    /// A mesh has no mask, so a clip is flattened to its items rather than
+    /// dropped: a picture that clips loses its window, not its content.
+    #[test]
+    fn a_clip_draws_the_items_it_holds() {
+        let fig = figure(vec![Item::Clip {
+            region: Box::new(Item::Rect {
+                min: P::new(0.0, 0.0),
+                max: P::new(10.0, 10.0),
+                radius: 0.0,
+                style: Style::default(),
+            }),
+            items: vec![Item::Rect {
+                min: P::new(0.0, 0.0),
+                max: P::new(10.0, 10.0),
+                radius: 0.0,
+                style: fill(Color::WHITE),
+            }],
+        }]);
+        assert_eq!(indices(&mesh(&fig)), 2 * 3, "one quad, two triangles");
+    }
+
+    /// A paint that is not one colour is drawn in the colour it shows halfway:
+    /// a ramp is flattened, not skipped.
+    #[test]
+    fn a_gradient_is_flattened_to_its_middle() {
+        let ramp = Paint::Shade {
+            top: Rgba::rgb(0.0, 0.0, 0.0),
+            bottom: Rgba::rgb(1.0, 1.0, 1.0),
+            angle: 0.0,
+        };
+        assert!((flat(ramp).r - 0.5).abs() < 1e-6, "{}", flat(ramp).r);
+    }
+
+    /// The compiler hands over a line already shortened by the ink its head
+    /// covers, so the head is put back where the path used to end. For a filled
+    /// tip that is where the head is one stroke wide — not its whole length,
+    /// since the head hides the rest of the line itself.
+    #[test]
+    fn an_arrow_point_sits_where_the_path_used_to_end() {
+        let style = Style {
+            arrow: Arrow::End,
+            ..stroke(Color::WHITE, 1.0)
+        };
+        let cut = tips::shortening(&style.heads, style.arrow, style.width).1;
+        assert!(cut > 0.0, "a filled head makes room for its ink");
+        // What the compiler would hand over: a line whose end is `cut` short.
+        let fig = figure(vec![Item::Line {
+            pts: vec![P::new(0.0, 0.0), P::new(40.0 - cut, 0.0)],
+            closed: false,
+            style,
+        }]);
+        let xs: Vec<f32> = positions(&mesh(&fig)).iter().map(|p| p[0]).collect();
+        let far = xs.iter().copied().fold(f32::MIN, f32::max);
+        assert!((far - 40.0).abs() < 1e-3, "arrow point at {far}, wanted 40");
+    }
+
+    /// The head of a curve is seated by [`tips`] — the same layer the SVG
+    /// writer reads — and the `bend` of `figures/primer.hxs` ends 40.6° off its
+    /// chord, so a head placed on the chord would sit somewhere else entirely.
+    #[test]
+    fn a_curve_head_sits_where_the_tip_layer_puts_it() {
+        let style = Style {
+            arrow: Arrow::End,
+            ..stroke(Color::WHITE, 1.6)
+        };
         let item = Item::Curve {
             p0: P::new(88.0, 20.0),
             c1: P::new(125.333_33, 52.0),
             c2: P::new(162.666_67, 52.0),
             p3: P::new(200.0, 20.0),
-            style: Style {
-                arrow: Arrow::End,
-                ..stroke(Color::WHITE, 1.6)
-            },
+            style,
         };
         let shape = geom::resolve(&item).expect("a curve resolves");
-        let want = geom::arrow_ends(&shape).expect("two ends").end.dir;
+        let end = geom::arrow_ends(&shape).expect("two ends").end;
+        let cut = tips::shortening(&style.heads, style.arrow, style.width).1;
+        let (_, seat) = tips::seats(&shape, end, Arrow::End, cut, &style)
+            .into_iter()
+            .next()
+            .expect("one default tip");
         let pts = positions(&mesh(&figure(vec![item])));
-        let n = pts.len();
-        assert!(n >= 3, "a stroke and a head have vertices");
-        let tip = P::new(pts[n - 3][0], pts[n - 3][1]);
-        let (l, r) = (
-            P::new(pts[n - 2][0], pts[n - 2][1]),
-            P::new(pts[n - 1][0], pts[n - 1][1]),
+        assert!(
+            pts.iter()
+                .any(|p| (p[0] - seat.at.x).hypot(p[1] - seat.at.y) < 1e-3),
+            "no vertex at the seat {:?}",
+            seat.at
         );
-        // `triangle_head` pushes the tip first, then the two base corners.
-        let mid = P::new((l.x + r.x) * 0.5, (l.y + r.y) * 0.5);
-        let (dx, dy) = (tip.x - mid.x, tip.y - mid.y);
-        let len = dx.hypot(dy);
-        let dot = (dx / len) * want.0 + (dy / len) * want.1;
-        assert!(dot > 0.999, "head direction {dot} vs tangent {want:?}");
     }
 
     /// A cubic whose start has neither a derivative nor a chord (`c1 == p0`,
-    /// `p3 == p0`) still gets a head along `c2 - c1`. Before `geom` learned the
-    /// next term, the head collapsed onto its own tip and drew nothing.
+    /// `p3 == p0`) still gets a head that is a shape rather than a point: both
+    /// ends have a direction, and both tips carry a triangle's width.
     #[test]
     fn a_looping_curve_head_is_not_collapsed() {
+        let style = Style {
+            arrow: Arrow::Both,
+            ..stroke(Color::WHITE, 1.6)
+        };
         let item = Item::Curve {
             p0: P::new(0.0, 0.0),
             c1: P::new(0.0, 0.0),
             c2: P::new(100.0, 100.0),
             p3: P::new(0.0, 0.0),
-            style: Style {
-                arrow: Arrow::Both,
-                ..stroke(Color::WHITE, 1.6)
-            },
+            style,
         };
-        let pts = positions(&mesh(&figure(vec![item])));
-        assert!(pts.len() >= 6, "two heads have six vertices: {}", pts.len());
-        for first in [pts.len() - 6, pts.len() - 3] {
-            let tip = P::new(pts[first][0], pts[first][1]);
-            let mid = P::new(
-                (pts[first + 1][0] + pts[first + 2][0]) * 0.5,
-                (pts[first + 1][1] + pts[first + 2][1]) * 0.5,
-            );
-            let len = (tip.x - mid.x).hypot(tip.y - mid.y);
-            assert!(len > 1.0, "collapsed head: {tip:?} vs {mid:?}");
+        let path = geom::resolve(&item).expect("a curve resolves");
+        let ends = geom::arrow_ends(&path).expect("two ends");
+        let (start, end) = tips::shortening(&style.heads, style.arrow, style.width);
+        for (end, which, cut) in [
+            (ends.start, Arrow::Start, start),
+            (ends.end, Arrow::End, end),
+        ] {
+            let (tip, seat) = tips::seats(&path, end, which, cut, &style)
+                .into_iter()
+                .next()
+                .expect("one default tip");
+            let drawn = pieces(&tips::placed(&tip, seat, &style));
+            let pts = &drawn[0].0;
+            // The outline starts at the tip; a head that collapsed onto it has
+            // every other vertex in the same spot.
+            let spread = pts
+                .iter()
+                .map(|p| (p.x - pts[0].x).hypot(p.y - pts[0].y))
+                .fold(0.0, f32::max);
+            assert!(spread > 1.0, "collapsed head: {pts:?}");
         }
     }
 

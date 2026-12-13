@@ -59,6 +59,11 @@ pub struct Label {
     pub anchor: Anchor,
     /// How far the run is turned, in degrees, about the middle of its box.
     pub rotate: f32,
+    /// Which cut of the face it was measured in: the app draws every cut in
+    /// the regular one, but the width the layout used has to travel with it.
+    pub cut: helixlang::Cut,
+    /// The width the layout measured, when another colour follows on the line.
+    pub text_length: Option<f32>,
 }
 
 impl Default for Label {
@@ -71,6 +76,8 @@ impl Default for Label {
             at: Vec2::ZERO,
             anchor: Anchor::Center,
             rotate: 0.0,
+            cut: helixlang::Cut::Plain,
+            text_length: None,
         }
     }
 }
@@ -104,7 +111,9 @@ impl Still {
                     size,
                     color,
                     face,
+                    cut,
                     rotate,
+                    text_length,
                 } => still.labels.push(Label {
                     text,
                     face: ink::face(face),
@@ -113,6 +122,8 @@ impl Still {
                     at: Vec2::new(pos.x, pos.y),
                     anchor,
                     rotate,
+                    cut,
+                    text_length,
                 }),
                 mark => still.items.push(mark),
             }
@@ -136,7 +147,9 @@ impl Still {
                 size: label.size,
                 color: ink::tone(label.color),
                 face: ink::ir_face(label.face),
+                cut: label.cut,
                 rotate: label.rotate,
+                text_length: label.text_length,
             });
         }
         helixlang::figure_of_with(items, crate::ui_font::face())
@@ -371,7 +384,9 @@ mod tests {
                     size: 16.0,
                     color: ink::tone(Color::WHITE),
                     face: ink::ir_face(Face::Mono),
+                    cut: helixlang::Cut::Plain,
                     rotate: 0.0,
+                    text_length: None,
                 },
             ],
             crate::ui_font::face(),

@@ -20,7 +20,7 @@ use bevy::mesh::Mesh2d;
 use bevy::prelude::*;
 use bevy::sprite::Anchor as SpriteAnchor;
 use bevy::sprite_render::{ColorMaterial, MeshMaterial2d};
-use helixlang::ir::{Anchor, Figure, Item, MathPart, P, Style};
+use helixlang::ir::{Anchor, Figure, Item, MathPart, P, Paint, Style};
 
 use crate::ink;
 use crate::scene::{BuildCtx, ViewMarker};
@@ -224,7 +224,7 @@ fn place(ctx: &mut BuildCtx, parts: &[MathPart], origin: Vec2, marker: ViewMarke
                     max: at(spot.x + width, spot.y + half),
                     radius: 0.0,
                     style: Style {
-                        fill: Some(*color),
+                        fill: Some(Paint::Solid(*color)),
                         ..Style::default()
                     },
                 });
@@ -239,7 +239,7 @@ fn place(ctx: &mut BuildCtx, parts: &[MathPart], origin: Vec2, marker: ViewMarke
                     max: at(spot.x + size.x, spot.y + size.y),
                     radius: 0.0,
                     style: Style {
-                        fill: Some(*color),
+                        fill: Some(Paint::Solid(*color)),
                         ..Style::default()
                     },
                 });

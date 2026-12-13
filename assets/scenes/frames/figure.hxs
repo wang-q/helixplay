@@ -69,9 +69,9 @@ let label_y_f = $y0 - $labels_f:row * $row_pitch for $labels_f;
 rect ($fwd_band_l, $fwd_band_t) ($fwd_band_r, $fwd_band_b) stroke=warm width=1.45;
 line ($fwd_box_l, $fwd_box_t) ($fwd_box_r, $fwd_box_t) ($fwd_box_r, $fwd_box_b) ($fwd_box_l, $fwd_box_b) close stroke=$fwd_box:ink width=1.45;
 line ($fwd_mark_l, $fwd_mark_y) ($fwd_mark_r, $fwd_mark_y) stroke=$fwd_mark:ink width=1.45;
-text ($fwd_x, $fwd_y) $fwd:letter size=$letter_size mono anchor=c valign=middle color=$fwd:ink;
-text ($fwd_acid_x, $fwd_acid_y) $fwd_acid:acid size=$acid_size mono anchor=c valign=middle color=$fwd_acid:ink;
-text ($label_x, $label_y_f) $labels_f:label size=$label_size mono anchor=e valign=middle color=$labels_f:ink;
+text ($fwd_x, $fwd_y) $fwd:letter size=$letter_size mono anchor=center color=$fwd:ink;
+text ($fwd_acid_x, $fwd_acid_y) $fwd_acid:acid size=$acid_size mono anchor=center color=$fwd_acid:ink;
+text ($label_x, $label_y_f) $labels_f:label size=$label_size mono anchor=mid_east color=$labels_f:ink;
 
 // ═══ 反向三行：同一套形状，只是从 `$y3` 往下数。
 let rev_y = $y3 - $rev:row * $row_pitch for $rev;
@@ -95,10 +95,10 @@ let label_y_r = $y3 - $labels_r:row * $row_pitch for $labels_r;
 rect ($rev_band_l, $rev_band_t) ($rev_band_r, $rev_band_b) stroke=warm width=1.45;
 line ($rev_box_l, $rev_box_t) ($rev_box_r, $rev_box_t) ($rev_box_r, $rev_box_b) ($rev_box_l, $rev_box_b) close stroke=$rev_box:ink width=1.45;
 line ($rev_mark_l, $rev_mark_y) ($rev_mark_r, $rev_mark_y) stroke=$rev_mark:ink width=1.45;
-text ($rev_x, $rev_y) $rev:letter size=$letter_size mono anchor=c valign=middle color=$rev:ink;
-text ($rev_acid_x, $rev_acid_y) $rev_acid:acid size=$acid_size mono anchor=c valign=middle color=$rev_acid:ink;
-text ($label_x, $label_y_r) $labels_r:label size=$label_size mono anchor=e valign=middle color=$labels_r:ink;
+text ($rev_x, $rev_y) $rev:letter size=$letter_size mono anchor=center color=$rev:ink;
+text ($rev_acid_x, $rev_acid_y) $rev_acid:acid size=$acid_size mono anchor=center color=$rev_acid:ink;
+text ($label_x, $label_y_r) $labels_r:label size=$label_size mono anchor=mid_east color=$labels_r:ink;
 
 // ═══ 两条链的抬头：与行的标签同一条左线。
-text ($label_x, $hy0) $copy:forward size=$header_size anchor=w valign=middle color=text_dim;
-text ($label_x, $hy1) $copy:reverse size=$header_size anchor=w valign=middle color=text_dim;
+text ($label_x, $hy0) $copy:forward size=$header_size anchor=mid_west color=text_dim;
+text ($label_x, $hy1) $copy:reverse size=$header_size anchor=mid_west color=text_dim;

@@ -59,7 +59,7 @@ wedge center=($cx, $cy) inner=$r3_in outer=$r3_out from=$( 90 - ( ( $span_start 
 
 // ═══ 每一圈的字母：一圈一条语句，中线、字号、转向都由这一页算。
 //
-// 字放在槽的中线上，`anchor=c valign=middle` 让那一点就是它自己那个盒子的中心；
+// 字放在槽的中线上，`anchor=center` 让那一点就是它自己那个盒子的中心；
 // `rotate=` 绕盒子中心转，所以转过之后仍落在槽的中间（HELIXLANG §2.12）。
 // 只有第一圈正立，其余三圈顺着半径读：过了九点半径指向左边，字会倒过来，
 // 于是左半边再翻半圈——`floor( $b / 180 )` 问的就是"在哪半边"。
@@ -91,13 +91,13 @@ let t2 = $( 90 - $b2 + 180 * floor( $b2 / 180 ) ) for $b2;
 let t3 = $( 90 - $b3 + 180 * floor( $b3 / 180 ) ) for $b3;
 
 text ($( $cx + sin( $b0 ) * $l0 ), $( $cy + cos( $b0 ) * $l0 ))
-     $label0 mono anchor=c valign=middle size=$z0 color=pick( $lit0 > 0, #080a0f, text );
+     $label0 mono anchor=center size=$z0 color=pick( $lit0 > 0, #080a0f, text );
 text ($( $cx + sin( $b1 ) * $l1 ), $( $cy + cos( $b1 ) * $l1 ))
-     $label1 mono anchor=c valign=middle size=$z1 color=pick( $lit1 > 0, #080a0f, text ) rotate=$t1;
+     $label1 mono anchor=center size=$z1 color=pick( $lit1 > 0, #080a0f, text ) rotate=$t1;
 text ($( $cx + sin( $b2 ) * $l2 ), $( $cy + cos( $b2 ) * $l2 ))
-     $label2 mono anchor=c valign=middle size=$z2 color=pick( $lit2 > 0, #080a0f, text ) rotate=$t2;
+     $label2 mono anchor=center size=$z2 color=pick( $lit2 > 0, #080a0f, text ) rotate=$t2;
 text ($( $cx + sin( $b3 ) * $l3 ), $( $cy + cos( $b3 ) * $l3 ))
-     $label3 mono anchor=c valign=middle size=$z3 color=pick( $lit3 > 0, #080a0f, text ) rotate=$t3;
+     $label3 mono anchor=center size=$z3 color=pick( $lit3 > 0, #080a0f, text ) rotate=$t3;
 
 // The key: one heading, then five rows of swatch, class letter and family name.
 // A row is `$key`: a hue the wheel's palette names, and two keys into the copy
@@ -129,7 +129,7 @@ let key_top = $( $cy + $key_row * $key_rows * 0.5 );
 // row count is the table's, not a number written beside it.
 let key_at = $( $key_top - $key_row * $i ) for $key;
 
-text ($key_left, $( $key_top - $ui_half * $key_title_size )) $copy:family anchor=w size=$key_title_size color=text_dim;
+text ($key_left, $( $key_top - $ui_half * $key_title_size )) $copy:family anchor=base_west size=$key_title_size color=text_dim;
 rect ($key_left, $( $key_at - $key_swatch / 2 )) ($( $key_left + $key_swatch ), $( $key_at + $key_swatch / 2 )) fill=mix( $key:own, bg, 0.35 );
-text ($( $key_left + $key_swatch / 2 ), $( $key_at - $ui_half * $key_mark_size )) $lines[$key:mark]:text anchor=c size=$key_mark_size color=bg;
-text ($( $key_left + $key_swatch + $key_gap ), $( $key_at - $ui_half * $key_label_size )) $lines[$key:name]:text anchor=w size=$key_label_size color=text_secondary;
+text ($( $key_left + $key_swatch / 2 ), $( $key_at - $ui_half * $key_mark_size )) $lines[$key:mark]:text anchor=base size=$key_mark_size color=bg;
+text ($( $key_left + $key_swatch + $key_gap ), $( $key_at - $ui_half * $key_label_size )) $lines[$key:name]:text anchor=base_west size=$key_label_size color=text_secondary;

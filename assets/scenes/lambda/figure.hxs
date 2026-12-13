@@ -57,31 +57,31 @@ let bracket_head_y = $( $bracket_y + 30 );
 let one_y = $( $plot_y + ( 1 - $f_low ) / ( $f_high - $f_low ) * $plot_h );
 
 // ═══ 页题
-text ($heading_x, $head) $copy:heading size=$( $text * 1.15 ) anchor=w valign=middle color=text_dim;
+text ($heading_x, $head) $copy:heading size=$( $text * 1.15 ) anchor=mid_west color=text_dim;
 
 // ═══ 十六格：底色是这一格的状态（轮到它、算过了、还没轮到），分数在正中。
 // 位置由格号推：`col` 决定往右多少，`row` 决定往下多少，两头的 2 是格与格之间
 // 的缝。
 rect ($( $grid_left + $cells:col * $cell_side + 2 ), $( $grid_top - ( $cells:row + 1 ) * $cell_side + 2 )) ($( $grid_left + ( $cells:col + 1 ) * $cell_side - 2 ), $( $grid_top - $cells:row * $cell_side - 2 )) fill=pick( $cells:now > 0, accent@0.30, pick( $cells:done > 0, warm@0.14, gap@0.16 ) );
-text ($( $grid_left + ( $cells:col + 0.5 ) * $cell_side ), $( $grid_top - ( $cells:row + 0.5 ) * $cell_side )) $cells:score format=tally size=$( $text * 1.1 ) mono anchor=c valign=middle color=pick( $cells:now > 0, text, pick( $cells:pair > 0, text_secondary, text_dim ) );
+text ($( $grid_left + ( $cells:col + 0.5 ) * $cell_side ), $( $grid_top - ( $cells:row + 0.5 ) * $cell_side )) $cells:score format=tally size=$( $text * 1.1 ) mono anchor=center color=pick( $cells:now > 0, text, pick( $cells:pair > 0, text_secondary, text_dim ) );
 
 // 四个字母：一列在网格上面，一列在网格左边。同一个字母两处，两处都等宽。
 let letter_x = $( $grid_left + ( $i - 0.5 ) * $cell_side ) for $letters;
 let row_letter_y = $( $grid_top - ( $i - 0.5 ) * $cell_side ) for $letters;
-text ($letter_x, $letter_y) $letters size=$small mono anchor=c valign=middle color=text_dim;
-text ($row_letter_x, $row_letter_y) $letters size=$small mono anchor=e valign=middle color=text_dim;
+text ($letter_x, $letter_y) $letters size=$small mono anchor=center color=text_dim;
+text ($row_letter_x, $row_letter_y) $letters size=$small mono anchor=mid_east color=text_dim;
 
 // ═══ 网格下面：期望分数的抬头与累加到现在的那个数。负数和正数两种墨。
-text ($grid_left, $sum_head_y) $copy:sum_head size=$small anchor=w valign=middle color=text_dim;
-text ($grid_left, $sum_y) $sum format=num size=$( $text * 1.3 ) mono anchor=w valign=middle color=pick( $sum < 0, accent, warm );
+text ($grid_left, $sum_head_y) $copy:sum_head size=$small anchor=mid_west color=text_dim;
+text ($grid_left, $sum_y) $sum format=num size=$( $text * 1.3 ) mono anchor=mid_west color=pick( $sum < 0, accent, warm );
 
 // ═══ 曲线：底板、一那条线、两个刻度、轴名。
 line ($plot_x, $plot_y) ($( $plot_x + $plot_w ), $plot_y) stroke=gap@0.35 width=1.4;
 line ($plot_x, $one_y) ($( $plot_x + $plot_w ), $one_y) stroke=gap@0.8 width=1.6;
-text ($( $plot_x - 10 ), $one_y) "1" size=$small mono anchor=e valign=middle color=text_dim;
-text ($plot_x, $tick_y) "0" size=$small mono anchor=c valign=middle color=text_dim;
-text ($( $plot_x + $plot_w ), $tick_y) "2" size=$small mono anchor=c valign=middle color=text_dim;
-text ($( $plot_x + $plot_w + 26 ), $tick_y) $copy:axis_x size=$small anchor=w valign=middle color=text_dim;
+text ($( $plot_x - 10 ), $one_y) "1" size=$small mono anchor=mid_east color=text_dim;
+text ($plot_x, $tick_y) "0" size=$small mono anchor=center color=text_dim;
+text ($( $plot_x + $plot_w ), $tick_y) "2" size=$small mono anchor=center color=text_dim;
+text ($( $plot_x + $plot_w + 26 ), $tick_y) $copy:axis_x size=$small anchor=mid_west color=text_dim;
 
 // 九十六段：每段从自己的 λ 走到下一个，两端的 f 是场景算好的值。两头都落在框里才画，
 // 一头出了框整段收掉——这里没有裁切，画出去会压住轴上那两个刻度和曲线底下的读数。
@@ -100,19 +100,19 @@ group at=($( $plot_x + $exact / $axis_max * $plot_w ), $one_y) rotate=45 {
 }
 
 // ═══ 代数栏：抬头、四行、二分那一块。
-text ($alg_x, $alg_head_y) $copy:alg_head size=$small anchor=w valign=middle color=text_dim;
+text ($alg_x, $alg_head_y) $copy:alg_head size=$small anchor=mid_west color=text_dim;
 let alg_line_y = $( $alg_top - ( $i - 1 ) * $alg_gap ) for $algebra;
-text ($alg_x, $alg_line_y) $algebra:text size=$text anchor=w valign=middle color=pick( $algebra:lead > 0, text, pick( $algebra:found > 0, accent, text_secondary ) );
+text ($alg_x, $alg_line_y) $algebra:text size=$text anchor=mid_west color=pick( $algebra:lead > 0, text, pick( $algebra:found > 0, accent, text_secondary ) );
 
 // 二分那一块：抬头只在有区间时有，读数本身是等宽的一行（只装 ASCII）。
-text ($alg_x, $bracket_head_y) $copy:bracket_head size=$( $small * $bracket_has ) anchor=w valign=middle color=text_dim;
-text ($alg_x, $bracket_y) $bracket size=$text mono anchor=w valign=middle color=text;
+text ($alg_x, $bracket_head_y) $copy:bracket_head size=$( $small * $bracket_has ) anchor=mid_west color=text_dim;
+text ($alg_x, $bracket_y) $bracket size=$text mono anchor=mid_west color=text;
 
 // ═══ 曲线底下的读数：这一拍图在做什么。
-text ($plot_x, $read_y) $says[$stage]:read size=$( $small * 1.05 ) anchor=w valign=middle color=text_secondary;
+text ($plot_x, $read_y) $says[$stage]:read size=$( $small * 1.05 ) anchor=mid_west color=text_secondary;
 
 // ═══ 页脚三行：一段话、一句注、一句收束。收束那行只在末拍有字，其余是空串
 // （空串零宽，左边界还是齐的）。
-text ($heading_x, $foot_strip) $says[$stage]:strip size=$( $text * 1.08 ) anchor=w valign=middle color=text_secondary;
-text ($heading_x, $foot_note) $says[$stage]:note size=$text anchor=w valign=middle color=text_dim;
-text ($heading_x, $foot_closing) $closing size=$text anchor=w valign=middle color=text_dim;
+text ($heading_x, $foot_strip) $says[$stage]:strip size=$( $text * 1.08 ) anchor=mid_west color=text_secondary;
+text ($heading_x, $foot_note) $says[$stage]:note size=$text anchor=mid_west color=text_dim;
+text ($heading_x, $foot_closing) $closing size=$text anchor=mid_west color=text_dim;

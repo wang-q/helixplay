@@ -187,40 +187,75 @@ pub fn marks_on_the_page(stills: &[Still], frame: &Frame, slack: f32) {
     let (min, max) = (frame.safe.min, frame.safe.max);
     for (tick, still) in stills.iter().enumerate() {
         for item in &still.items {
-            if !inked(item) {
-                continue;
+            mark_on_the_page(item, min, max, slack, tick);
+        }
+    }
+}
+
+/// One mark, or every mark a clip holds, against the page.
+fn mark_on_the_page(item: &Item, min: Vec2, max: Vec2, slack: f32, tick: usize) {
+    if !inked(item) {
+        return;
+    }
+    match item {
+        Item::Rect {
+            min: left,
+            max: right,
+            ..
+        } => {
+            inside(*left, min, max, slack, tick);
+            inside(*right, min, max, slack, tick);
+        }
+        Item::Circle { center, r, .. } | Item::Arc { center, r, .. } => {
+            outside_by(center, *r, min, max, slack, tick);
+        }
+        Item::Wedge { center, outer, .. } => {
+            outside_by(center, *outer, min, max, slack, tick)
+        }
+        Item::Ellipse { center, rx, ry, .. } => {
+            inside(P::new(center.x - rx, center.y - ry), min, max, slack, tick);
+            inside(P::new(center.x + rx, center.y + ry), min, max, slack, tick);
+        }
+        Item::Line { pts, .. } => {
+            for point in pts {
+                inside(*point, min, max, slack, tick);
             }
-            match item {
-                Item::Rect {
-                    min: left,
-                    max: right,
-                    ..
-                } => {
-                    inside(*left, min, max, slack, tick);
-                    inside(*right, min, max, slack, tick);
-                }
-                Item::Circle { center, r, .. } | Item::Arc { center, r, .. } => {
-                    outside_by(center, *r, min, max, slack, tick);
-                }
-                Item::Wedge { center, outer, .. } => {
-                    outside_by(center, *outer, min, max, slack, tick)
-                }
-                Item::Line { pts, .. } => {
-                    for point in pts {
-                        inside(*point, min, max, slack, tick);
+        }
+        Item::Curve { p0, c1, c2, p3, .. } => {
+            for point in [p0, c1, c2, p3] {
+                inside(*point, min, max, slack, tick);
+            }
+        }
+        // A path walks every subpath; the pen lifting between two is not a
+        // straight edge, so the ends are what the page has to hold.
+        Item::Path { subpaths, .. } => {
+            for sub in subpaths {
+                inside(sub.start, min, max, slack, tick);
+                for seg in &sub.segs {
+                    match seg {
+                        helixlang::ir::Seg::Line(to) => {
+                            inside(*to, min, max, slack, tick)
+                        }
+                        helixlang::ir::Seg::Curve { c1, c2, to } => {
+                            for point in [c1, c2, to] {
+                                inside(*point, min, max, slack, tick);
+                            }
+                        }
                     }
                 }
-                Item::Curve { p0, c1, c2, p3, .. } => {
-                    for point in [p0, c1, c2, p3] {
-                        inside(*point, min, max, slack, tick);
-                    }
-                }
-                Item::Math { pos, .. } | Item::Point { pos, .. } => {
-                    inside(*pos, min, max, slack, tick);
-                }
-                // Text is not a mark: `Still::of` moves every run to `labels`,
-                // and a run's width is the font's business, not the page's.
-                Item::Text { .. } => {}
+            }
+        }
+        Item::Math { pos, .. } | Item::Point { pos, .. } => {
+            inside(*pos, min, max, slack, tick);
+        }
+        // Text is not a mark: `Still::of` moves every run to `labels`, and a
+        // run's width is the font's business, not the page's.
+        Item::Text { .. } => {}
+        // A clip is a window: the marks the page has to hold are the ones
+        // shown through it.
+        Item::Clip { items, .. } => {
+            for item in items {
+                mark_on_the_page(item, min, max, slack, tick);
             }
         }
     }
@@ -241,14 +276,18 @@ fn inked(item: &Item) -> bool {
         | Item::Wedge { style, .. }
         | Item::Rect { style, .. }
         | Item::Circle { style, .. }
+        | Item::Ellipse { style, .. }
+        | Item::Path { style, .. }
         | Item::Point { style, .. } => style,
         // A formula is drawn as it stands: its `MathStyle` carries no opacity,
         // and `Still` keeps it as a mark.
         Item::Math { .. } => return true,
         Item::Text { .. } => return false,
+        // The window draws nothing itself; its ink is the ink of what it holds.
+        Item::Clip { items, .. } => return items.iter().any(inked),
     };
     style.stroke.is_some_and(|ink| ink.a > 0.0)
-        || style.fill.is_some_and(|ink| ink.a > 0.0)
+        || style.fill.is_some_and(|paint| paint.at(0.5).a > 0.0)
 }
 
 /// A point has to be inside the page, grown by `slack`.

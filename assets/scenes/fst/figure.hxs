@@ -65,19 +65,19 @@ let ledger_rows = count( $ledger );
 let count_y = $( $ledger_row_y - ( $ledger_rows - 1 ) * 30 - 20 );
 
 // ═══ 图题与两列的名字。
-text ($( $page_left - 4 ), $head) $copy:heading size=$heading_size valign=middle color=text_dim;
-text ($bar1_x, $axis_y) $copy:sample_one size=$small valign=middle color=text_dim;
-text ($bar2_x, $axis_y) $copy:sample_two size=$small valign=middle color=text_dim;
-text ($gap_x, $axis_y) $copy:head_gap size=$small anchor=e valign=middle color=text_dim;
-text ($split_x, $axis_y) $copy:head_split size=$small anchor=e valign=middle color=text_dim;
+text ($( $page_left - 4 ), $head) $copy:heading size=$heading_size anchor=mid_west color=text_dim;
+text ($bar1_x, $axis_y) $copy:sample_one size=$small anchor=mid_west color=text_dim;
+text ($bar2_x, $axis_y) $copy:sample_two size=$small anchor=mid_west color=text_dim;
+text ($gap_x, $axis_y) $copy:head_gap size=$small anchor=mid_east color=text_dim;
+text ($split_x, $axis_y) $copy:head_split size=$small anchor=mid_east color=text_dim;
 
 // ═══ 频率尺：0.0 靠左端、0.5 居中、1.0 靠右端，两条柱各一组。
-text ($bar1_x, $ruler_y) "0.0" size=$ruler_size mono anchor=w valign=middle color=text_dim@0.75;
-text ($bar2_x, $ruler_y) "0.0" size=$ruler_size mono anchor=w valign=middle color=text_dim@0.75;
-text ($( $bar1_x + $bar_w * 0.5 ), $ruler_y) "0.5" size=$ruler_size mono anchor=c valign=middle color=text_dim@0.75;
-text ($( $bar2_x + $bar_w * 0.5 ), $ruler_y) "0.5" size=$ruler_size mono anchor=c valign=middle color=text_dim@0.75;
-text ($( $bar1_x + $bar_w ), $ruler_y) "1.0" size=$ruler_size mono anchor=e valign=middle color=text_dim@0.75;
-text ($( $bar2_x + $bar_w ), $ruler_y) "1.0" size=$ruler_size mono anchor=e valign=middle color=text_dim@0.75;
+text ($bar1_x, $ruler_y) "0.0" size=$ruler_size mono anchor=mid_west color=text_dim@0.75;
+text ($bar2_x, $ruler_y) "0.0" size=$ruler_size mono anchor=mid_west color=text_dim@0.75;
+text ($( $bar1_x + $bar_w * 0.5 ), $ruler_y) "0.5" size=$ruler_size mono anchor=center color=text_dim@0.75;
+text ($( $bar2_x + $bar_w * 0.5 ), $ruler_y) "0.5" size=$ruler_size mono anchor=center color=text_dim@0.75;
+text ($( $bar1_x + $bar_w ), $ruler_y) "1.0" size=$ruler_size mono anchor=mid_east color=text_dim@0.75;
+text ($( $bar2_x + $bar_w ), $ruler_y) "1.0" size=$ruler_size mono anchor=mid_east color=text_dim@0.75;
 
 // ═══ 游标带：位点下那一行，从标签列左边一点到份额列右边一点。
 rect ($( $page_left - 25 ), $( $top_y - ( $band_index - 1 ) * $row_gap - $row_gap / 2 )) ($( $page_right + 1 ), $( $top_y - ( $band_index - 1 ) * $row_gap + $row_gap / 2 )) fill=accent@0.09;
@@ -96,21 +96,21 @@ line ($( $bar1_x + $bar_w * $loci:p1 ), $( $row_y + 5 )) ($( $bar2_x + $bar_w * 
 // ═══ 十二行：位点名、频率差、这一位点归给分子的那一份。三个数由这三句自己印
 // ——几位小数、前面加什么，都写在这一句上；份额没走到时交上来的是空串，空串零宽，
 // 右边界因此还是齐的。
-text ($page_left, $row_y) $loci:name decimals=0 pad=2 prefix="L" size=$small mono anchor=w valign=middle color=$loci:name_ink;
-text ($gap_x, $row_y) $loci:freq_gap decimals=2 size=$small mono anchor=e valign=middle color=$loci:gap_ink;
-text ($split_x, $row_y) $loci:between decimals=2 prefix="+" size=$small mono anchor=e valign=middle color=$loci:split_ink;
+text ($page_left, $row_y) $loci:name decimals=0 pad=2 prefix="L" size=$small mono anchor=mid_west color=$loci:name_ink;
+text ($gap_x, $row_y) $loci:freq_gap decimals=2 size=$small mono anchor=mid_east color=$loci:gap_ink;
+text ($split_x, $row_y) $loci:between decimals=2 prefix="+" size=$small mono anchor=mid_east color=$loci:split_ink;
 
 // ═══ 读数卡：抬头一句，六行名字与六个数，数靠右栏的右边界。
-text ($rail_left, $card_head_y) $says[$stage]:card size=$head_size valign=middle color=text_secondary;
-text ($rail_left, $( $card_y - ( $i - 1 ) * 30 )) $card:label size=$small anchor=w valign=middle color=text_dim;
-text ($rail_right, $( $card_y - ( $i - 1 ) * 30 )) $card:value decimals=2 size=$text mono anchor=e valign=middle color=$card:ink;
+text ($rail_left, $card_head_y) $says[$stage]:card size=$head_size anchor=mid_west color=text_secondary;
+text ($rail_left, $( $card_y - ( $i - 1 ) * 30 )) $card:label size=$small anchor=mid_west color=text_dim;
+text ($rail_right, $( $card_y - ( $i - 1 ) * 30 )) $card:value decimals=2 size=$text mono anchor=mid_east color=$card:ink;
 
 // ═══ 账：两个总和，以及已经数掉的位点数。末行那句是文案文件里的静态键，
 // 图自己读它（洞由这一拍的数填），场景不必再把它搬进袋子。
-text ($rail_left, $ledger_y) $copy:ledger_head size=$head_size valign=middle color=text_dim;
-text ($rail_left, $( $ledger_row_y - ( $i - 1 ) * 30 )) $ledger:label size=$small anchor=w valign=middle color=text_dim;
-text ($rail_right, $( $ledger_row_y - ( $i - 1 ) * 30 )) $ledger:value decimals=2 size=$text mono anchor=e valign=middle color=$ledger:ink;
-text ($rail_left, $count_y) $copy:stat_counted_line size=$small valign=middle color=text_dim;
+text ($rail_left, $ledger_y) $copy:ledger_head size=$head_size anchor=mid_west color=text_dim;
+text ($rail_left, $( $ledger_row_y - ( $i - 1 ) * 30 )) $ledger:label size=$small anchor=mid_west color=text_dim;
+text ($rail_right, $( $ledger_row_y - ( $i - 1 ) * 30 )) $ledger:value decimals=2 size=$text mono anchor=mid_east color=$ledger:ink;
+text ($rail_left, $count_y) $copy:stat_counted_line size=$small anchor=mid_west color=text_dim;
 
 // ═══ 页脚三行：算式、注、只在末拍出现的那句比较。三行由这张图摆，基线与画面同一摞。
 // 前两句是这一拍的台词（`say.<阶段>`）；末句不属于任何阶段——两种读法哪一句由数据挑，

@@ -16,8 +16,10 @@ path = "src/main.rs"
 bevy.workspace = true
 clap.workspace = true
 helixplay-core.workspace = true
-# A separate repository next door: the figure language, its CLI and its tests.
-helixlang = { path = "../../../helixlang" }
+# A separate repository next door and a published crate: the figure language,
+# its CLI and its tests. The version is the release this tree is written
+# against; the path is how the two are checked out side by side.
+helixlang = { version = "0.1.1", path = "../../../helixlang" }
 
 [dev-dependencies]
 # Parses and validates the WGSL sources in `cargo test`; it is the same front end

@@ -70,7 +70,7 @@ let b_left = $( $origin_x + $bars:from * $scale ) for $bars;
 let b_right = $( $origin_x + $bars:to * $scale ) for $bars;
 let b_x = $( min( $b_left, $b_right ) + 5 ) for $bars;
 let b_y = $( $bar_y + $bars:row * $bar_step + 10 ) for $bars;
-text ($b_x, $b_y) $bars:value decimals=0 size=$bar_size mono anchor=w valign=middle color=pick( $bars:kind < 1, accent, pick( $bars:kind < 2, miss, gap ) );
+text ($b_x, $b_y) $bars:value decimals=0 size=$bar_size mono anchor=mid_west color=pick( $bars:kind < 1, accent, pick( $bars:kind < 2, miss, gap ) );
 
 // ═══ 位点：轴上一个小脚、一个圈、一个数。圈是描边不是实心——旧屏的
 // `circle_2d` 画的本来就是一圈线。刚放上去的那个用强调色，数跟着它变。
@@ -78,17 +78,17 @@ text ($b_x, $b_y) $bars:value decimals=0 size=$bar_size mono anchor=w valign=mid
 let t_x = $( $origin_x + $ticks:at * $scale ) for $ticks;
 line ($t_x, $line_y) ($t_x, $( $line_y + 14 )) stroke=pick( $ticks:newest > 0, accent, match ) width=1;
 circle ($t_x, $line_y) r=4 stroke=pick( $ticks:newest > 0, accent, match ) width=1;
-text ($t_x, $label_y) $ticks:value decimals=0 size=$text mono anchor=c valign=middle color=pick( $ticks:newest > 0, accent, text_secondary );
+text ($t_x, $label_y) $ticks:value decimals=0 size=$text mono anchor=center color=pick( $ticks:newest > 0, accent, text_secondary );
 
 // ═══ 候选，当它还没上链：画成断开的短竖，免得读成已经成立的位点。
 let c_x = $( $origin_x + $cand:at * $scale ) for $cand;
 line ($c_x, $line_y) ($c_x, $( $line_y + 7 )) stroke=pick( $cand:pruned > 0, miss, gap ) width=1;
 line ($c_x, $( $line_y + 11 )) ($c_x, $( $line_y + 18 )) stroke=pick( $cand:pruned > 0, miss, gap ) width=1;
-text ($c_x, $label_y) $cand:value decimals=0 size=$text mono anchor=c valign=middle color=warm;
+text ($c_x, $label_y) $cand:value decimals=0 size=$text mono anchor=center color=warm;
 
 // ═══ 片段这一行：付掉的不画框、只把字压暗，所以整行不会在读者眼皮下移动。
 let k_x = $( $chip_x0 + $chips:index * $slot ) for $chips;
-text ($k_x, $chip_y) $chips:value decimals=0 size=$chip_size mono anchor=c valign=middle color=pick( $chips:lit > 0, accent, pick( $chips:spent > 0, text_dim, text_secondary ) );
+text ($k_x, $chip_y) $chips:value decimals=0 size=$chip_size mono anchor=center color=pick( $chips:lit > 0, accent, pick( $chips:spent > 0, text_dim, text_secondary ) );
 
 let bx0 = $( $chip_x0 + $boxes:index * $slot - $chip_w / 2 ) for $boxes;
 rect ($bx0, $( $chip_y - $chip_h / 2 )) ($( $bx0 + $chip_w ), $( $chip_y + $chip_h / 2 )) stroke=gap width=1;
@@ -96,9 +96,9 @@ rect ($bx0, $( $chip_y - $chip_h / 2 )) ($( $bx0 + $chip_w ), $( $chip_y + $chip
 // ═══ 缺的那个长度：最后一格之后的空槽，上方写上是哪个长度。
 let m_x0 = $( $chip_x0 + $miss:index * $slot - $chip_w / 2 ) for $miss;
 rect ($m_x0, $( $chip_y - $chip_h / 2 )) ($( $m_x0 + $chip_w ), $( $chip_y + $chip_h / 2 )) stroke=miss width=1;
-text ($( $m_x0 + $chip_w / 2 ), $( $chip_y + 28 )) $miss:text size=$gap_size anchor=e color=miss;
+text ($( $m_x0 + $chip_w / 2 ), $( $chip_y + 28 )) $miss:text size=$gap_size anchor=base_east color=miss;
 
 // ═══ 图下两行：判语紧贴图，池子的状态在它下面一条。两行都从轴的左端起笔，
-// 不写 `valign`——旧屏落的也是基线。
+// 不写 `anchor=`——默认落在基线左端，与旧屏一致。
 text ($origin_x, $foot_strip) $caption0 size=$caption_size color=text_secondary;
 text ($origin_x, $foot_note) $caption1 size=$caption_size color=text_dim;

@@ -46,16 +46,16 @@ rect ($( $cell_x - $half ), $( $cell_y - $half ))
 // ═══ 两条轴：查询序列竖在左，目标序列横在上，墨都是一档暗。
 let query_x = $( $first_x - $half - 14 ) for $query_letters;
 let query_y = $( $first_y - $query_letters:row * $step ) for $query_letters;
-text ($query_x, $query_y) $query_letters:letter anchor=e valign=middle size=$letter mono color=text_dim;
+text ($query_x, $query_y) $query_letters:letter anchor=mid_east size=$letter mono color=text_dim;
 
 let target_x = $( $first_x + $target_letters:col * $step ) for $target_letters;
 let target_y = $( $first_y + $half + 15 ) for $target_letters;
-text ($target_x, $target_y) $target_letters:letter anchor=c valign=middle size=$letter mono color=text_dim;
+text ($target_x, $target_y) $target_letters:letter anchor=center size=$letter mono color=text_dim;
 
 // ═══ 格下那条：这一拍做了什么。末拍换成"最好的一段"的墨（旧屏最后一拍是 `MATCH`）。
 // 句子按阶段名自己取——`$says[$stage]:cap`，行有几条、每条说什么，是文案文件的。
 // 基线落在带子中间（旧屏 `Run::draw` 收的就是基线，不是中线）：这一条比别的低 6 点。
 let cap_x = $( $first_x - $half );
 let cap_y = $( $page_bottom + $caption_band / 2 );
-text ($cap_x, $cap_y) $says[$stage]:cap anchor=w size=$caption_size
+text ($cap_x, $cap_y) $says[$stage]:cap anchor=base_west size=$caption_size
      color=pick( $final > 0, match, text_secondary );
