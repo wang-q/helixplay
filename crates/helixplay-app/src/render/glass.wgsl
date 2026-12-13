@@ -1,4 +1,6 @@
 // Frosted-glass composite for the HUD panels.
+// Ported from the reference implementation (starwhirl); the pipeline this app
+// changes, and why, is in `glass.rs`.
 //
 // Runs after tonemapping and before the UI pass. Pixels inside a panel's
 // rounded rectangle are replaced with the downsampled backdrop; the UI then

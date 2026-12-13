@@ -1,4 +1,6 @@
 // Downsamples the tonemapped scene for the frosted-glass backdrop.
+// Ported from the reference implementation (starwhirl); the pipeline this app
+// changes, and why, is in `glass.rs`.
 //
 // Nine bilinear taps spaced four source pixels apart average a 12x12 area into
 // one texel; the composite pass then upsamples this texture with a linear
