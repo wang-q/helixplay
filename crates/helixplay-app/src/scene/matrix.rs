@@ -19,7 +19,7 @@ use helixplay_core::matrix::{
 };
 
 use crate::cli::Options;
-use crate::layout::{Frame, Template};
+use crate::layout::{Frame, Slot, Template};
 use crate::loc::{Lang, Phrase};
 use crate::scene::{
     BuildCtx, Category, Demo, Driver, Knob, Meta, Phase, Scene, ViewMarker,

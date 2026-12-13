@@ -15,7 +15,7 @@ use helixlang::Anchor;
 use helixplay_core::cluster::{self, Action, ClusterTrace, Point};
 
 use crate::cli::Options;
-use crate::layout::{Frame, Template};
+use crate::layout::{Frame, Slot, Template};
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
 use crate::scene::{

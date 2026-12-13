@@ -18,7 +18,7 @@ use helixplay_core::codon::{Base, Codon, Group, codon_count, spans};
 use crate::cli::Options;
 use crate::copy;
 use crate::figure::Style;
-use crate::layout::{Frame, Template};
+use crate::layout::{Frame, Slot, Template};
 use crate::loc::{Lang, Phrase};
 use crate::scene::{Knob, Meta, Scene, ViewMarker};
 use crate::scene_figure;

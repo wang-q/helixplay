@@ -13,6 +13,7 @@ use helixlang::Anchor;
 use helixplay_core::fitch::{self, DOWN, LEAVES, NODES, ROOT, Stage, Trace, trace};
 
 use crate::cli::Options;
+use crate::layout::Slot;
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Demo, Driver, Meta, Phase, Scene, ViewMarker};

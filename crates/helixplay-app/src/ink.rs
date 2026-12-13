@@ -28,8 +28,6 @@ use helixlang::{
     ir::Dash, tips,
 };
 
-use crate::textgfx::Face;
-
 /// A cubic Bézier is cut into this many straight pieces. Twelve is enough at
 /// the widths we draw: the error at a 200 px chord is under a tenth of a pixel.
 const CURVE_STEPS: usize = 12;
@@ -120,26 +118,6 @@ pub fn tone(color: Color) -> Rgba {
 /// plays, a label the SVG writer prints — needs them in the app's type.
 pub fn paint(color: Rgba) -> Color {
     Color::srgba(color.r, color.g, color.b, color.a)
-}
-
-/// The IR's face from the app's.
-pub fn ir_face(face: Face) -> helixlang::Face {
-    match face {
-        Face::Ui => helixlang::Face::Ui,
-        Face::Mono => helixlang::Face::Mono,
-    }
-}
-
-/// The app's face from the IR's.
-pub fn face(face: helixlang::Face) -> Face {
-    match face {
-        helixlang::Face::Ui => Face::Ui,
-        helixlang::Face::Mono => Face::Mono,
-        // The app embeds no serif face. A serif run keeps the positions its
-        // layout measured — that is what `text_length` is for — and is drawn
-        // in the UI face rather than not at all.
-        helixlang::Face::Serif => Face::Ui,
-    }
 }
 
 /// The one colour a paint shows halfway across.

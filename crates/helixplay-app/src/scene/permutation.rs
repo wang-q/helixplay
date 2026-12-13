@@ -17,7 +17,7 @@ use helixlang::Anchor;
 use helixplay_core::permutation::{self, DRAWS, Example, GROUP, Stage};
 
 use crate::cli::Options;
-use crate::layout::{Frame, Template};
+use crate::layout::{Frame, Slot, Template};
 use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};

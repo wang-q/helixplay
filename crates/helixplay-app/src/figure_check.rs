@@ -21,7 +21,6 @@
 //! its frequency says, a card showing the row under the cursor. Those are the
 //! screen's claims, not the template's.
 
-use bevy::math::Vec2;
 use helixlang::{Figure, Item, P, Record, Var, Vars};
 
 use crate::copy;
@@ -68,7 +67,7 @@ pub fn audit<M: Model>() {
     // The window every screen opens at, laid out on the screen's own template:
     // the same frame the story cuts its plan from, so the marks checked here are
     // the marks the reader sees.
-    let frame = Frame::of(Vec2::new(1600.0, 900.0), M::template());
+    let frame = Frame::of_size(P::new(1600.0, 900.0), M::template());
     // The three phrases under the title are the file's too. A key the file
     // forgot is a panic on the first frame rather than a compile error, so the
     // screen that moved its words out has them looked up here.
@@ -193,7 +192,7 @@ pub fn marks_on_the_page(stills: &[Still], frame: &Frame, slack: f32) {
 }
 
 /// One mark, or every mark a clip holds, against the page.
-fn mark_on_the_page(item: &Item, min: Vec2, max: Vec2, slack: f32, tick: usize) {
+fn mark_on_the_page(item: &Item, min: P, max: P, slack: f32, tick: usize) {
     if !inked(item) {
         return;
     }
@@ -291,7 +290,7 @@ fn inked(item: &Item) -> bool {
 }
 
 /// A point has to be inside the page, grown by `slack`.
-fn inside(point: P, min: Vec2, max: Vec2, slack: f32, tick: usize) {
+fn inside(point: P, min: P, max: P, slack: f32, tick: usize) {
     assert!(
         point.x >= min.x - slack
             && point.x <= max.x + slack
@@ -309,7 +308,7 @@ fn inside(point: P, min: Vec2, max: Vec2, slack: f32, tick: usize) {
 
 /// A shape with a radius is inside when its box is: one centre and one width,
 /// instead of four edges to keep in step.
-fn outside_by(center: &P, r: f32, min: Vec2, max: Vec2, slack: f32, tick: usize) {
+fn outside_by(center: &P, r: f32, min: P, max: P, slack: f32, tick: usize) {
     let corner = P::new(center.x - r, center.y - r);
     let far = P::new(center.x + r, center.y + r);
     inside(corner, min, max, slack, tick);

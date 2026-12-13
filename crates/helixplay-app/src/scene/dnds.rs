@@ -730,8 +730,12 @@ mod tests {
                 .filter(same_line)
                 .max_by(|a, b| a.at.x.total_cmp(&b.at.x))
                 .expect("the ledger's heading");
-            let head_right =
-                head.at.x + crate::textgfx::width(&head.text, head.face, head.size);
+            let head_right = head.at.x
+                + crate::textgfx::width(
+                    &head.text,
+                    crate::textgfx::Face::of(head.face),
+                    head.size,
+                );
             let heads = still
                 .labels
                 .iter()
@@ -742,8 +746,11 @@ mod tests {
             for column in still.labels.iter().filter(|label| {
                 label.anchor == Anchor::Center && (label.at.y - line).abs() < 2.0
             }) {
-                let half =
-                    crate::textgfx::width(&column.text, column.face, column.size) * 0.5;
+                let half = crate::textgfx::width(
+                    &column.text,
+                    crate::textgfx::Face::of(column.face),
+                    column.size,
+                ) * 0.5;
                 let left = column.at.x - half;
                 assert!(
                     head_right + CLEARANCE <= left,

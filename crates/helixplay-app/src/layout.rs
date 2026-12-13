@@ -57,8 +57,9 @@
 //! rather than growing by a fraction: a taller window lets a screenshot-style
 //! slide climb one step.
 
-use bevy::math::{Rect, Vec2};
+use bevy::math::Vec2;
 use bevy::prelude::Resource;
+use helixlang::{Bounds, P};
 
 /// Whether the frame is drawn over the scene, from `--outline`.
 #[derive(Resource, Clone, Copy, Debug, Default)]
@@ -226,30 +227,52 @@ pub struct Frame {
     /// Which template this frame was cut from.
     pub template: Template,
     /// Everything the scene may draw in: inside the margins, clear of the HUD.
-    pub safe: Rect,
+    pub safe: Bounds,
     /// Baseline of the first heading.
     pub head: f32,
     /// The picture or the table — the only body slot there is. Stops above the
     /// footer when the template keeps one, runs to the bottom when it does not.
-    pub main: Rect,
+    pub main: Bounds,
     /// The narrow column, right of [`Frame::main`]. `None` for a one-slot
     /// template, and for a window too narrow to split.
-    pub rail: Option<Rect>,
+    pub rail: Option<Bounds>,
     /// The three baselines the template keeps room for.
     pub foot: Foot,
 }
 
+/// A box from two corners, ordered low-to-high.
+///
+/// Two corners can arrive swapped when the window is smaller than the margins
+/// it is measured against (a body that would start above the safe area's top).
+/// Bevy's `Rect::new` ordered them this way and the tests lean on it, so a slot
+/// is never handed out with `min` above `max`.
+fn bounds(x0: f32, y0: f32, x1: f32, y1: f32) -> Bounds {
+    Bounds {
+        min: P::new(x0.min(x1), y0.min(y1)),
+        max: P::new(x0.max(x1), y0.max(y1)),
+    }
+}
+
 impl Frame {
     /// Cuts `window` into the slots `template` calls for.
+    ///
+    /// The host's window size arrives as a [`Vec2`]; the frame itself holds the
+    /// neutral [`P`], so a content screen reads the same slots whether they came
+    /// from a window or a test fixture ([`Frame::of_size`]).
     pub fn of(window: Vec2, template: Template) -> Self {
-        let half = window * 0.5;
-        let min = Vec2::new(-half.x + MARGIN_X, -half.y + MARGIN_BOTTOM);
-        let max = Vec2::new(half.x - MARGIN_X, half.y - MARGIN_TOP);
-        // A window too small to hold the margins still has to yield a positive
-        // area: every consumer divides by these widths.
+        Self::of_size(P::new(window.x, window.y), template)
+    }
+
+    /// Cuts a window given as a neutral [`P`] into the slots `template` calls
+    /// for. A window too small to hold the margins still has to yield a positive
+    /// area: every consumer divides by these widths.
+    pub fn of_size(window: P, template: Template) -> Self {
+        let half = P::new(window.x * 0.5, window.y * 0.5);
+        let min = P::new(-half.x + MARGIN_X, -half.y + MARGIN_BOTTOM);
+        let max = P::new(half.x - MARGIN_X, half.y - MARGIN_TOP);
         let w = (max.x - min.x).max(1.0);
         let h = (max.y - min.y).max(1.0);
-        let safe = Rect::new(min.x, min.y, min.x + w, min.y + h);
+        let safe = bounds(min.x, min.y, min.x + w, min.y + h);
 
         // The footer is anchored to the bottom of the safe area and built
         // upwards, so a scene that writes more under its picture never has to
@@ -269,9 +292,9 @@ impl Frame {
         // read as a different margin. A template with a footer band takes the full
         // height above the arithmetic line instead.
         let body = if template.reserves_foot() {
-            Rect::new(safe.min.x, strip + FOOT_GAP, safe.max.x, safe.max.y)
+            bounds(safe.min.x, strip + FOOT_GAP, safe.max.x, safe.max.y)
         } else {
-            Rect::new(
+            bounds(
                 safe.min.x,
                 safe.min.y + CANVAS_PAD,
                 safe.max.x,
@@ -282,8 +305,9 @@ impl Frame {
         let (main, rail) = match template.columns() {
             None => (body, None),
             Some((left_share, _)) => {
-                let left = body.width() * left_share;
-                let right = body.width() - left - RAIL_GAP;
+                let width = body.max.x - body.min.x;
+                let left = width * left_share;
+                let right = width - left - RAIL_GAP;
                 // Below the width where either column can hold its content,
                 // the template becomes a single column. Squeezing a table into
                 // 200 px hides the very thing the split was for.
@@ -291,8 +315,8 @@ impl Frame {
                     (body, None)
                 } else {
                     (
-                        Rect::new(body.min.x, body.min.y, body.min.x + left, body.max.y),
-                        Some(Rect::new(
+                        bounds(body.min.x, body.min.y, body.min.x + left, body.max.y),
+                        Some(bounds(
                             body.max.x - right,
                             body.min.y,
                             body.max.x,
@@ -334,12 +358,54 @@ impl Frame {
     }
 }
 
+/// The three readings a screen takes off a slot: how wide it is, how tall, and
+/// where its middle is.
+///
+/// `helixlang::Bounds` carries the corners; these are the same phrases the
+/// fifty-one screens already say (`main.width()`, `canvas.center().y`), kept in
+/// one place rather than re-derived inline at every call site. A slot is stored
+/// as the neutral [`Bounds`] — no Bevy type — and this is only how a screen
+/// reads it.
+pub trait Slot {
+    /// Width, `max.x − min.x`.
+    fn width(&self) -> f32;
+    /// Height, `max.y − min.y`.
+    fn height(&self) -> f32;
+    /// The middle of the box.
+    fn center(&self) -> Vec2;
+}
+
+impl Slot for Bounds {
+    fn width(&self) -> f32 {
+        self.max.x - self.min.x
+    }
+
+    fn height(&self) -> f32 {
+        self.max.y - self.min.y
+    }
+
+    fn center(&self) -> Vec2 {
+        Vec2::new(
+            (self.min.x + self.max.x) * 0.5,
+            (self.min.y + self.max.y) * 0.5,
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn window() -> Vec2 {
         Vec2::new(1600.0, 900.0)
+    }
+
+    fn width(rect: Bounds) -> f32 {
+        rect.max.x - rect.min.x
+    }
+
+    fn height(rect: Bounds) -> f32 {
+        rect.max.y - rect.min.y
     }
 
     /// Every template shares one left edge, one heading, one footer seat.
@@ -412,7 +478,7 @@ mod tests {
         assert_eq!(closed.main.max.y, closed.safe.max.y);
         assert!(closed.has_foot());
         // The band the footer takes is real: the picture loses it.
-        assert!(closed.main.height() < open.main.height());
+        assert!(height(closed.main) < height(open.main));
     }
 
     /// The split templates hand out two slots with a gap between them, wide one
@@ -428,7 +494,7 @@ mod tests {
         assert_eq!(rail.max.y, split.main.max.y);
         // Two thirds to the picture, a third to the column, minus the gap.
         assert!(
-            (split.main.width() / (split.main.width() + rail.width()) - 2.0 / 3.0).abs()
+            (width(split.main) / (width(split.main) + width(rail)) - 2.0 / 3.0).abs()
                 < 0.02
         );
     }
@@ -440,9 +506,9 @@ mod tests {
         let frame = Frame::of(window(), Template::TableSidebar);
         let rail = frame.rail.expect("a table-and-rail has a column");
         assert!(
-            (frame.main.width() - 1540.0 * 0.72).abs() < 1e-3,
+            (width(frame.main) - 1540.0 * 0.72).abs() < 1e-3,
             "{}",
-            frame.main.width()
+            width(frame.main)
         );
         assert_eq!(rail.min.y, frame.main.min.y);
         assert_eq!(rail.max.x, frame.safe.max.x);
@@ -464,9 +530,9 @@ mod tests {
     #[test]
     fn a_window_smaller_than_its_margins_still_has_an_area() {
         let frame = Frame::of(Vec2::new(80.0, 60.0), Template::TableSidebar);
-        assert!(frame.safe.width() >= 1.0);
-        assert!(frame.safe.height() >= 1.0);
-        assert!(frame.main.height() > 0.0);
+        assert!(width(frame.safe) >= 1.0);
+        assert!(height(frame.safe) >= 1.0);
+        assert!(height(frame.main) > 0.0);
     }
 
     /// A wider window widens the picture, never the type.
@@ -474,7 +540,7 @@ mod tests {
     fn a_wide_window_widens_the_picture_not_the_type() {
         let small = Frame::of(Vec2::new(1200.0, 700.0), Template::TableSidebar);
         let large = Frame::of(Vec2::new(2000.0, 1200.0), Template::TableSidebar);
-        assert!(large.main.width() > small.main.width());
+        assert!(width(large.main) > width(small.main));
         // The footer moves with the window's bottom edge, the head with its
         // top; neither is a fraction of the height. A taller window pushes the
         // closing line *down*, which is a smaller y.

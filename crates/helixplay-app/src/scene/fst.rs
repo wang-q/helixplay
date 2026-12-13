@@ -224,6 +224,7 @@ fn locus_row(locus: fst::Locus, row: usize, walked: bool, ink: &'static str) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::layout::Slot;
 
     use crate::figure_check::{number_of, rects_of, text_of};
 

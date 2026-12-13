@@ -1177,14 +1177,15 @@ fn ticks(gizmos: &mut Gizmos, frame: &crate::layout::Frame, y: f32, color: Color
 }
 
 /// One rectangle, closed.
-fn box_2d(gizmos: &mut Gizmos, rect: bevy::math::Rect, color: Color) {
+fn box_2d(gizmos: &mut Gizmos, rect: helixlang::Bounds, color: Color) {
+    let (min, max) = (rect.min, rect.max);
     gizmos.linestrip_2d(
         [
-            rect.min,
-            Vec2::new(rect.max.x, rect.min.y),
-            rect.max,
-            Vec2::new(rect.min.x, rect.max.y),
-            rect.min,
+            Vec2::new(min.x, min.y),
+            Vec2::new(max.x, min.y),
+            Vec2::new(max.x, max.y),
+            Vec2::new(min.x, max.y),
+            Vec2::new(min.x, min.y),
         ],
         color,
     );

@@ -609,8 +609,11 @@ mod tests {
                         &Linkage::vars(&state, tick, lang),
                     ));
                     for label in &still.labels {
-                        let width =
-                            crate::textgfx::width(&label.text, label.face, label.size);
+                        let width = crate::textgfx::width(
+                            &label.text,
+                            crate::textgfx::Face::of(label.face),
+                            label.size,
+                        );
                         let right = match label.anchor {
                             helixlang::Anchor::West => label.at.x + width,
                             helixlang::Anchor::Center => label.at.x + width * 0.5,

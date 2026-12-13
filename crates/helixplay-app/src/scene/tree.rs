@@ -11,7 +11,7 @@ use helixlang::Anchor;
 use helixplay_core::tree::{DistanceModel, EXAMPLES, Linkage, TreeTrace};
 
 use crate::cli::Options;
-use crate::layout::{Frame, Steps, Template};
+use crate::layout::{Frame, Slot, Steps, Template};
 use crate::loc::{Lang, Loc, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Demo, Driver, Knob, Meta, Phase, Scene, ViewMarker};

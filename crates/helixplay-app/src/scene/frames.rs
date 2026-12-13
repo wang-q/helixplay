@@ -277,6 +277,7 @@ fn mark_of(codon: &Codon) -> Option<Mark> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::layout::Slot;
 
     use crate::Demo;
     use crate::cli::Options;

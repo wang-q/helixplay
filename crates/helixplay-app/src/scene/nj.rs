@@ -15,6 +15,7 @@ use helixplay_core::tree::DistanceModel;
 
 use crate::cli::Options;
 use crate::ink;
+use crate::layout::Slot;
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Demo, Driver, Knob, Meta, Phase, Scene, ViewMarker};

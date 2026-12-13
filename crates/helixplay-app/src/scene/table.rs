@@ -9,7 +9,7 @@
 
 use bevy::prelude::*;
 
-use crate::layout::{Frame, Template};
+use crate::layout::{Frame, Slot, Template};
 
 /// A table fills the width: the grid is the picture.
 const PAGE: Template = Template::Figure;

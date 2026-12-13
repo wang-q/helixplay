@@ -485,7 +485,12 @@ mod tests {
             .iter()
             .filter(|label| label.text.parse::<f32>().is_ok())
             .map(|label| {
-                label.at.x + crate::textgfx::width(&label.text, label.face, label.size)
+                label.at.x
+                    + crate::textgfx::width(
+                        &label.text,
+                        crate::textgfx::Face::of(label.face),
+                        label.size,
+                    )
             })
             .fold(f32::NEG_INFINITY, f32::max);
         assert!(values_end <= rail.max.x, "{values_end}");

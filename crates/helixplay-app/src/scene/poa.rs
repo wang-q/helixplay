@@ -16,7 +16,7 @@ use helixlang::Anchor;
 use helixplay_core::poa::{self, EXAMPLES, Move, PoaGraph, PoaTrace, WalkStep};
 
 use crate::cli::Options;
-use crate::layout::{Frame, Template};
+use crate::layout::{Frame, Slot, Template};
 use crate::loc::{Lang, Phrase};
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Category, Demo, Driver, Meta, Phase, Scene, ViewMarker};

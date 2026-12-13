@@ -29,13 +29,13 @@
 use bevy::app::AppExit;
 use bevy::prelude::*;
 use bevy::sprite_render::{AlphaMode2d, MeshMaterial2d};
-use helixlang::{Anchor, Item, P, svg};
+use helixlang::{Anchor, Item, P, Rgba, svg};
 
 use crate::cli::Options;
 use crate::ink;
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Demo, UiFont, ViewMarker};
-use crate::textgfx::{self, Face};
+use crate::textgfx;
 
 /// Depth of the mesh. Text runs sit at `1.0` (`textgfx::Run::draw`), so one
 /// number puts the words over the marks.
@@ -47,14 +47,14 @@ const INK_Z: f32 = 0.0;
 pub struct Label {
     /// The string, empty for "not on this tick".
     pub text: String,
-    /// Face.
-    pub face: Face,
+    /// Face, as the IR spells it — the app draws `Serif` in the UI face.
+    pub face: helixlang::Face,
     /// Font size in logical pixels.
     pub size: f32,
-    /// Colour.
-    pub color: Color,
-    /// Baseline point, on the anchor edge.
-    pub at: Vec2,
+    /// Colour, in the IR's own sRGB.
+    pub color: Rgba,
+    /// Baseline point, on the anchor edge, in the IR's y-up coordinates.
+    pub at: P,
     /// Which horizontal edge `at` refers to.
     pub anchor: Anchor,
     /// How far the run is turned, in degrees, about the middle of its box.
@@ -70,10 +70,10 @@ impl Default for Label {
     fn default() -> Self {
         Self {
             text: String::new(),
-            face: Face::Ui,
+            face: helixlang::Face::Ui,
             size: 12.0,
-            color: Color::WHITE,
-            at: Vec2::ZERO,
+            color: Rgba::rgb(1.0, 1.0, 1.0),
+            at: P::new(0.0, 0.0),
             anchor: Anchor::Center,
             rotate: 0.0,
             cut: helixlang::Cut::Plain,
@@ -116,10 +116,10 @@ impl Still {
                     text_length,
                 } => still.labels.push(Label {
                     text,
-                    face: ink::face(face),
+                    face,
                     size,
-                    color: ink::paint(color),
-                    at: Vec2::new(pos.x, pos.y),
+                    color,
+                    at: pos,
                     anchor,
                     rotate,
                     cut,
@@ -141,12 +141,12 @@ impl Still {
         let mut items = self.items.clone();
         for label in &self.labels {
             items.push(Item::Text {
-                pos: P::new(label.at.x, label.at.y),
+                pos: label.at,
                 anchor: label.anchor,
                 text: label.text.clone(),
                 size: label.size,
-                color: ink::tone(label.color),
-                face: ink::ir_face(label.face),
+                color: label.color,
+                face: label.face,
                 cut: label.cut,
                 rotate: label.rotate,
                 text_length: label.text_length,
@@ -221,9 +221,19 @@ pub fn mount(ctx: &mut BuildCtx, stills: Vec<Still>, marker: ViewMarker) {
     ));
 
     for (index, seed) in seeds.iter().enumerate() {
-        textgfx::Run::new(&seed.text, seed.face, seed.size, seed.color)
-            .turned(seed.rotate)
-            .draw(ctx, seed.at, seed.anchor, (Slot(index), marker));
+        textgfx::Run::new(
+            &seed.text,
+            textgfx::Face::of(seed.face),
+            seed.size,
+            ink::paint(seed.color),
+        )
+        .turned(seed.rotate)
+        .draw(
+            ctx,
+            Vec2::new(seed.at.x, seed.at.y),
+            seed.anchor,
+            (Slot(index), marker),
+        );
     }
 }
 
@@ -273,17 +283,19 @@ pub fn play(
         if text.0 != label.text {
             text.0.clone_from(&label.text);
         }
-        if color.0 != label.color {
-            color.0 = label.color;
+        let ink_color = ink::paint(label.color);
+        if color.0 != ink_color {
+            color.0 = ink_color;
         }
         // The slot is a pool entry, not a label: which label it holds changes
         // with the tick, and so does its face and its size. A slot seeded from
         // a codon at 46 px that now holds a sentence would otherwise set that
         // sentence in Fira Mono at 46 px — and Fira Mono has no CJK glyphs, so
         // the words come out as empty boxes.
-        let handle = match label.face {
-            Face::Ui => font.text.clone(),
-            Face::Mono => font.mono.clone(),
+        let face = textgfx::Face::of(label.face);
+        let handle = match face {
+            textgfx::Face::Ui => font.text.clone(),
+            textgfx::Face::Mono => font.mono.clone(),
         };
         let handle = FontSource::from(handle);
         if font_of.font != handle {
@@ -296,8 +308,8 @@ pub fn play(
         textgfx::pose(
             &mut transform,
             &text.0,
-            label.face,
-            label.at,
+            face,
+            Vec2::new(label.at.x, label.at.y),
             label.anchor,
             label.size,
             label.rotate,
@@ -382,8 +394,8 @@ mod tests {
                     anchor: Anchor::East,
                     text: "12".to_owned(),
                     size: 16.0,
-                    color: ink::tone(Color::WHITE),
-                    face: ink::ir_face(Face::Mono),
+                    color: Rgba::rgb(1.0, 1.0, 1.0),
+                    face: helixlang::Face::Mono,
                     cut: helixlang::Cut::Plain,
                     rotate: 0.0,
                     text_length: None,
@@ -395,7 +407,7 @@ mod tests {
         assert_eq!(still.items.len(), 1, "text is not a mark");
         let label = &still.labels[0];
         assert_eq!(label.text, "12");
-        assert_eq!(label.at, Vec2::new(3.0, 4.0));
+        assert_eq!(label.at, P::new(3.0, 4.0));
         assert_eq!(label.anchor, Anchor::East);
         assert_eq!(label.size, 16.0);
     }

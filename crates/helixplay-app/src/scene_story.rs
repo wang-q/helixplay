@@ -692,6 +692,7 @@ impl<M: Model> Driver for Story<M> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::layout::Slot;
 
     /// The smallest possible screen: no drawing, one example, one tick.
     struct One;
