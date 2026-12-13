@@ -38,13 +38,20 @@
 - `crates/helixplay-core`：**纯算法，不依赖 Bevy**。序列、打分、比对、距离、聚类、内置样例。
   能在这个 crate 里测的东西不要放到 UI 里测。离线轨迹工具是这一包的 `examples/trace.rs`，
   它只用 `clap` 这条 dev-dependency，`[dependencies]` 仍然是空的。
-- `helixlang`（独立 git 仓，检出在本仓旁边 `../helixlang`；已发布 0.1.1 在 crates.io，
-  `helixplay-app` 声明 `version = "0.1.1"` + `path`）：**图形语言，不依赖 Bevy，也不依赖
-  本仓**。DSL 解析、IR、SVG 写出端、`math` 那一条到排版引擎的桥（`ratex`），外加命令行 `hxs`
-  （`.hxs` → `.svg` / `.html`）。规格在它自己仓的 `docs/HELIXLANG.md`，改语法先改它；本仓
-  `docs/HELIXLANG.md` 只是一页跳转说明。名字里没有 `helixplay` 是故意的：这套东西是通用的，
-  本项目的 51 屏只是第一个用户，别往里加"场景""crate 内约定"这类只对这里有意义的规则。
-  依赖只有排版引擎、`ttf-parser` 与 `clap`（后者只在 `cli` 特性下、只给 `hxs` 用）。
+- `helixlang`（独立 git 仓，检出在本仓旁边 `../helixlang`；已发布 0.2.0 在 crates.io，
+  `helixplay-app` 写 `helixlang = "0.2.0"`，**不带 `path`**）：**图形语言，不依赖 Bevy，也不依赖
+  本仓**。DSL 解析、IR、SVG / HTML / PDF 写出端、`math` 那一条到排版引擎的桥（`ratex`），外加
+  命令行 `hxs`（`.hxs` → `.svg` / `.html` / `.pdf`）。规格在它自己仓的 `docs/HELIXLANG.md`，
+  改语法先改它；本仓 `docs/HELIXLANG.md` 只是一页跳转说明。**本仓按发布包编**（`Cargo.lock`
+  带 source 与 checksum）：要拿旁边检出里还没发版的改动，临时用
+  `cargo test --config 'patch.crates-io.helixlang.path="../helixlang"'`（`build` / `run` 同理），
+  **用完不带 `--config` 再跑一次 `cargo check`** 让它把 `Cargo.lock` 改回 registry 条目——带路径
+  条目的 lock 不许提交。写回 `path` 等于把"这仓自己能编"换成"这台机器能编"。
+  名字里没有 `helixplay` 是故意的：这套东西是通用的，本项目的 51 屏只是第一个用户，别往里加
+  "场景""crate 内约定"这类只对这里有意义的规则。
+  依赖只有排版引擎、`ttf-parser`、`pdf-writer`、`subsetter`（PDF 端嵌字与子集）与 `clap`
+  （后者只在 `cli` 特性下、只给 `hxs` 用）；**PDF 那两件不是可选的**，本仓不用 PDF 也得编它们，
+  `Cargo.lock` 里那两条也不许手删——删了 `--locked` 直接报 lock 待更新，不带就整段长回来。
   改语法或改 `svg.rs` 之后在那一仓先跑 `cargo test`：`tests/golden/` 里是逐字节基准
   （一张管布局 `tree.hxs`、一张管写出端 `primer.hxs`），变了会指到第一个不同的行。确认是有意
   的改动才用 `hxs` 重出那一份，别手改；新样例没配基准会被集合相等那条测试拦下。
@@ -489,7 +496,8 @@ trunk serve                                                  # 网页版热重�
 - 只写一处：架构决策与目录归属在 `docs/ARCHITECTURE.md`，运行与操作在 `README.md`，
   教学内容（编辑距离 / 动态规划）在 `docs/BASICS.md`，参考文献与章节映射在
   `docs/REFERENCE.md`，**当前状态与下一轮优先级在 `docs/HANDOFF.md`**，`docs/STATUS.md`
-  只是一次性交付快照（不再滚），踩过的坑与验收判据在 `docs/LESSONS.md`，本文件只写规则。
+  只是一次性交付快照（不再滚），踩过的坑与验收判据在 `docs/LESSONS.md`，**内容与后端分家的
+  次序与验收在 `docs/SPLIT.md`**，本文件只写规则。
 - 修完一个"看起来能跑但结果是错的"缺陷、或量出一条新判据之后，往 `docs/LESSONS.md` 加一条：
   **只写判据**——下次该怎么做，必要时加一句"错了会怎样"，**不超过三句**。症状与根因各一句，
   具体数字留给测试（张数、像素差、三闸门计数属 `HANDOFF.md`，迁移经过属 `git log`）。

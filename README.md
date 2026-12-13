@@ -823,7 +823,7 @@ python tools/make_font_subset.py
 ```text
 crates/helixplay-core/   纯算法：序列、打分、比对、距离、聚类、分类树、sketch、内置样例
   examples/trace.rs      离线工具：轨迹转文本（cargo run -p helixplay-core --example trace）
-../helixlang/             独立仓（图形语言，0.1.1 已发布）：DSL → IR → SVG、公式排版、树的布局、命令行 hxs
+../helixlang/             独立仓（图形语言，0.2.0 已发布）：DSL → IR → SVG / HTML / PDF、公式排版、树的布局、命令行 hxs
 crates/helixplay-app/    Bevy 2D 视图、HUD、输入、回放
 web/                     Trunk 的网页壳（canvas、引导、静态服务器）
 assets/fonts/            内嵌的 Noto Sans SC 子集（等宽的 Fira Mono 来自 Bevy，无单独文件）

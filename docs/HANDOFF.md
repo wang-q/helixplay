@@ -1,16 +1,21 @@
 ## 0. 一句话状态
 
-五十一屏、十类、每屏一张讲义卡；`fmt` / `clippy -D warnings` / `cargo test --workspace` 全绿。
+五十一屏、十类、每屏一张讲义卡；`fmt` / `clippy --locked -D warnings` / `cargo test --workspace` 全绿。
 三条轴各在各的位置：**讲义走完**（`REFERENCE.md` §2.15）；**版式走完**（五十一屏各在 `META` 里
 声明一种 `Template`，场景只拿槽位，`LAYOUT.md` §2）；**场景资产 24 / 51**。
 
-**依赖的是已发布的 `helixlang` 0.1.1**（crates.io；`helixplay-app` 写 `version = "0.1.1"`，
-`path` 仍指旁边检出）。0.1.0 换了 IR 的口径：`Style` 的 `fill` 是 `Paint`、`dash` 是
-`Dash` 结构、`Text` 带 `cut` / `text_length`、`Item` 多 `Path` / `Ellipse` / `Clip`、`Face` 多
-`Serif`，箭头变成 `tips` 的叠放；二十四屏的 `anchor=c|e|w` + `valign=middle` 已按新表重写成
-十五个方位词。0.1.1 只做一件事：`tips::shortening` 公开成契约，`ink` 不再抄那份和。**发布包的
-`src/` 与旁边检出的 `src/` 逐文件一致**（2026-12-13 核过），差别只在版本号、`CHANGELOG` 的小节
-标题与 `README` 的一行——所以 `path` 与 crates.io 编出来的是同一份。
+**依赖的是已发布的 `helixlang` 0.2.0**（crates.io，2026-12-13；`helixplay-app` 写
+`helixlang = "0.2.0"`，**不带 `path`**）。按发布包编出来的 429 张 SVG 与**重出后的基线**
+逐字节相同（2026-12-13 核过；旧基线在 `shots/after-011`），所以"依赖发布版"不是让步。0.1.x
+换了 IR 的口径（`fill` 是 `Paint`、`dash` 是
+`Dash`、箭头是 `tips` 的叠放、`anchor=` 是十五个方位词），那一轮已对齐完。**0.2.0 本仓源码零改动
+通过**（`cargo check` / `--all-targets` 干净）：它加的是 PDF 写出端（`pdf::to_pdf`，`hxs --pdf`）、
+按 cut 的字体（`Font::with_bold` / `with_italic`）与顺时针弧的修正，**IR 的公开面只多一个 `pdf`
+模块**。唯一看得见的变化在 SVG 的字节：写出端现在把调用方字体的族名放在字体栈前面、并写出它的
+字重，所以 `--stills` 里的字跑成了 `font-family="Noto Sans SC, Noto Sans SC, …"` +
+`font-weight="100"`（本仓量字用的是 Thin 子集）。**相对旧基线，429 张里 259 张变，差异只在
+`font-family` / `font-weight` 两属性，几何一个字节没动**（2026-12-13 逐文件核过）；基线已按
+这一版重出。族名重复是上游的一处小疣：栈本来就以它开头。
 
 **已进资产的二十四屏**：`align` `blosum` `change` `codon` `digest` `dnds` `dotplot` `dp` `edit`
 `evalue` `fdr` `frames` `fst` `hwe` `lambda` `ld` `linkage` `magic` `microbe` `msa` `net`
@@ -41,10 +46,14 @@
 
 ## 1. 下一轮从这里开始
 
-接手先读四份：`AGENTS.md`（硬规则与文档维护）→ 本文 → `LESSONS.md` §160、§190–§203、
-§209–§221（最近两批立的判据）→ `ARCHITECTURE.md` §3.7（时间轴的形状）。
+接手先读五份：`AGENTS.md`（硬规则与文档维护）→ 本文 → `LESSONS.md` §160、§190–§203、
+§209–§221（最近两批立的判据）→ `ARCHITECTURE.md` §3.7（时间轴的形状）→ `DEBT.md`
+（D2–D5、D7 的替身与 D6 的护栏）。
 
-**三条候选，都等用户点头**：
+**S0 之后、S1 之前先做 D6**：它是 `figure_check::audit` 里的一遍扫描，小，且必须在 S1 迁屏之前就位——
+迁进来的屏越多，静默替身越容易混进去。它不进 S1 的验收，但 S1 的第一屏之前要绿。
+
+**四条候选，都等用户点头**：
 
 1. **把剩下的屏从 `Driver` 迁到 `Model` + 胶片**（主线）。**排法按"同族里已有样板"，不按文件
    行数**：行数最大的 `sketch` / `dispersion` / `taxonomy` 恰好没有可抄的样板，一动手就要现造
@@ -56,15 +65,22 @@
    交付时跑；`dist-web/` 落后几屏是常态。
 3. **继续补 DSL**：下一个对象是"袋子自建"的屏。`evalue` 已并成 `Model::vars` 一条；
    同类还有 `wave` 的 `numbers(state, …)`，迁它时一起并掉。
+4. **内容 / 后端分家**：次序与验收写在 `docs/SPLIT.md`（S0–S5）。**S0 与 S1 现在就能做**
+   （S0 之后、S1 之前先做 D6）——S0 先把 `Still` / `Label` 与 `Frame` 里的类型换成 IR（`--stills`
+   429 张逐字节能给证明），S1 是第 1 条剩下的屏。**PDF 不做本仓的出货口**（没有消费者，
+   `SPLIT.md` §4 第三条），只在测试里当第二个消费者。
 
 **上游的进度记在那边**：路径层、`arrow` 的图元限制、弧的三条规则（跨度不足一圈、箭头尺寸与
 半宽由 `geom` 给、`arc` 按弦闭）都在 `helixlang` 的 `HANDOFF.md` 与 `HELIXLANG.md` §3.1 /
 §10；这里只记"本仓用到了哪一条"，要动先读那两边。
 
-**明确的空白**：二十七屏的文案、图、拼法都还没搬。同族成对的已经搬空（表格三屏、
-`spectrum`/`microbe`、`profile`/`msa`），下一批要么挑一对**共用一个核心类型**的屏（`tree`/`nj`、
-`bwt`/`automaton` 这种：一张图两条读法），要么先接受第一屏要现造样板。网页包与 `docs/img`
-都不每轮更新。
+**明确的空白**：二十七屏的文案、图、拼法都还没搬：`automaton` `bwt` `chain` `cluster`
+`coalescent` `cover` `dispersion` `fitch` `hmm` `kmer` `likelihood` `matrix` `motif` `nj`
+`permutation` `phase` `poa` `quant` `reversal` `rna` `sbh` `sketch` `splice` `taxonomy` `tour`
+`tree` `wave`。同族成对的已经搬空（表格三屏、`spectrum`/`microbe`、`profile`/`msa`），下一批
+要么挑一对**共用一个核心类型**的屏（`tree`/`nj`、`fitch`/`likelihood` 共用距离矩阵或树；
+`bwt`/`automaton` 共用索引的两种读法），要么先接受第一屏要现造样板；`sketch` / `dispersion` /
+`taxonomy` 三屏最大且没有可抄的样板，留到有样板之后。网页包与 `docs/img` 都不每轮更新。
 
 **明确不做**（每条只留一句理由，经过在 `git log`；重开前先读这一句）：
 
@@ -107,7 +123,7 @@
 ## 2. 开工步骤
 
 1. `git status --short` 应为空。不为空先 `git diff --stat`，把该提交的与实验性的分开。
-2. 三条闸门：`cargo fmt --all --check`、`cargo clippy --workspace --all-targets -- -D warnings`、
+2. 三条闸门：`cargo fmt --all --check`、`cargo clippy --locked --workspace --all-targets -- -D warnings`、
    `cargo test --workspace`。
 3. **全量静帧比基线**（搬展示类改动时这是最快的判据）：
    ```bash
@@ -125,8 +141,9 @@
 6. **搬一屏**：先量 `画 / 内容 / 版面 / 脚手架` 各多少行 → 文案进 `copy.{zh,en}.txt` +
    `copy.rs` 的 `SOURCES` 加一行 → 图进 `figure.hxs`（版面是它自己的 `let`）→ 台词与面板行序进
    文案（`say.<阶段>` / `card.rows`）→ 重跑字体子集 → `--stills` 与改前逐字节比（改前没胶片就按
-  §208 挑 6–8 个关键拍看形状，别拍全）→ 三闸。
-   一屏一提交。**新接的屏先问"它的袋子走 `Model::vars` 吗"**——测试不该有自己的一套袋子（§221）。
+   §208 挑 6–8 个关键拍看形状，别拍全）→ 三闸。
+   一屏一提交。**新接的屏先问"它的袋子走 `Model::vars` 吗"**——测试不该有自己的一套袋子（§221）；
+   迁进来的第一屏先过 D6 的扫描，替身在 `audit` 里报错，不等眼睛。
 7. 收尾：三闸重跑 → 改本文（**先删已完成项、再写新空白**；不记过程、不记会涨的计数）→
    `git add -An .` 预览再 `git add -A`；提交信息英文。真有新判据才动 `LESSONS.md`：一条
    ≤3 句，挂到同义条目下，不新开节。
@@ -134,8 +151,8 @@
 ## 3. 已知问题
 
 每屏自己的不变式写在 `scene/<名>.rs` 的注释与测试名里（时间轴的形状在 `ARCHITECTURE.md` §3.7，
-算法口在 `BASICS.md`）。这里只留**跨屏、下一轮会踩**的。0.1.1 对齐留下的**替身**
-（非单色填充压平、`Clip` 无遮罩、`Serif` 与 `cut=` 无字体）另起一页
+算法口在 `BASICS.md`）。这里只留**跨屏、下一轮会踩**的。0.2.0 之后**只剩 Bevy 端的替身**
+（D2–D5、D7；PDF 那边都画得出），记在另一页
 [`DEBT.md`](DEBT.md)，还完一条删一条：
 
 - **`anchor=` 是十五个词，旧的三字母缩写与 `valign=` 都没了**：`w` = `base_west`（基线左端），
@@ -145,9 +162,9 @@
   （填充头只缩一笔宽那么长，不是整个头的长度），`ink` 调公开的 `tips::shortening` 把同一笔还给
   末端；`style.heads` 的叠放、`tips=` 与头形也都走这一条。手搭的 `Item` 没有缩短过，加头会多出
   一笔 `cut`。
-- **网格只认一种颜色**：`Paint` 里非单色的五种（shade / radial / ball / pattern / fade）在
-  `ink::flat` 取中点色；`Clip` 画成它的图元（mesh 没有遮罩）；`Serif` 与 `cut=` 没有字体，按
-  UI 正体画，位置仍用布局量出的 `text_length`。
+- **静默替身（D2–D5、D7）**：非单色填充、`Clip`（窗口不裁，夹在里面的字还根本不画）、`Serif`
+  与 `cut=`、`double` / `fading` / `fillrule` / `join` / `cap=rect` 都"画得出但不报错"；清单、
+  成本与验收在 [`DEBT.md`](DEBT.md)，护栏是 D6，S1 之前做。
 
 - **颜色槽要 `Var::Word`，不要 `Var::Text`。** `fill=` 只认调色板名字或 `#rrggbbaa`，
   `Var::Text` 替换后带引号，报"键 `fill` 要一个颜色"。
