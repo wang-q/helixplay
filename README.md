@@ -540,7 +540,6 @@ cargo run -p helixplay-app -- --scene tree --windowed    # 直接打开树场景
 | `--windowed` | 窗口模式 |
 | `--width / --height` | 窗口尺寸（逻辑像素），截图时有用 |
 | `--screenshot <path>` | 截一帧 PNG 后退出（窗口是隐藏的：不盖桌面、不抢焦点） |
-| `--stills <DIR>` | 把这一屏整条时间轴一格一张写成 SVG 后退出（`<屏名>-00.svg`…），翻一遍比逐拍截图快。只在走胶片的屏上有（`change`、`fst`）；带 `<text>`，只给人看，读不回来 |
 | `--help-card` | 启动就打开帮助卡 |
 | `--handout` | 启动就打开讲义卡（等同开机按 `T`；截图用） |
 | `--no-hud` | 启动就隐藏 HUD，只留画面（等于按了 Tab） |
@@ -807,7 +806,14 @@ wasm-bindgen 丢掉 `target_features` 段，Trunk 于是跳过 wasm-opt。想再
 ```bash
 cargo test --workspace        # 算法 + 布局 + 文案 + 着色器校验，全部不需要 GPU
 cargo run -p helixplay-app -- --screenshot shots/a.png --tick 45 --scene align
+cargo run -p helixplay-stills -- --out shots/stills            # 五十一屏整条时间轴 → SVG
+cargo run -p helixplay-stills -- --scene fst --lang en --out shots/fst
 ```
+
+`helixplay-stills` 把一屏（或全部五十一屏）整条时间轴写成 SVG：读场景名、一跑、把每拍的中立
+`Figure` 写成 `<屏名>-00.svg`…。它不链接 Bevy，所以没有显卡的机器也能出整条时间轴；窗口尺寸默认
+`1600×900`（与查看器一致），`--width` / `--height` 可改。SVG 带 `<text>`，只给人看、
+读不回来。
 
 改了界面文案、场景文案或图里的字（新增汉字或符号）后要重跑字体子集（它扫本仓源码与
 `assets/scenes/**/*.{txt,hxs}`，写出 `assets/fonts/NotoSansSC-subset.ttf`；图语言内置的
@@ -826,6 +832,7 @@ crates/helixplay-core/   纯算法：序列、打分、比对、距离、聚类�
 ../helixlang/             独立仓（图形语言，0.2.0 已发布）：DSL → IR → SVG / HTML / PDF、公式排版、树的布局、命令行 hxs
 crates/helixplay-scenes/ 内容：五十一屏、文案、版式槽位、META 与 Screen（零 Bevy、零 clap）
 crates/helixplay-bevy/   Bevy 后端：中立图元 → mesh / 文字、胶片（reel）
+crates/helixplay-stills/ 无窗口批量出图：每拍一张 SVG（不链接 Bevy、不需要 GPU）
 crates/helixplay-app/    宿主：窗口、HUD、画廊、输入、回放、截图
 web/                     Trunk 的网页壳（canvas、引导、静态服务器）
 assets/fonts/            内嵌的 Noto Sans SC 子集（等宽的 Fira Mono 来自 Bevy，无单独文件）

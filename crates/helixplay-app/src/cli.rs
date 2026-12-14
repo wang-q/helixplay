@@ -27,13 +27,6 @@ pub struct Options {
     /// Seconds of animation to run before the screenshot fires.
     #[arg(long, default_value_t = 3.0)]
     pub capture_at: f32,
-    /// Write every still of this screen as an SVG into `DIR`, then exit.
-    ///
-    /// The picture on the glass is one still per tick; this hands the same
-    /// images over as files, so a whole timeline can be read in a browser
-    /// instead of stepped through with the arrow keys.
-    #[arg(long, value_name = "DIR")]
-    pub stills: Option<PathBuf>,
     /// Scene id from the gallery, e.g. `poa`, `microbe` or `dp`.
     #[arg(long)]
     pub scene: Option<String>,
@@ -108,7 +101,6 @@ impl Default for Options {
             windowed: true,
             screenshot: None,
             capture_at: 3.0,
-            stills: None,
             scene: None,
             example: None,
             turn: Vec::new(),
@@ -165,13 +157,15 @@ impl Options {
         }
     }
 
-    /// True when the run writes files instead of showing a picture. Both the
-    /// PNG capture and the SVG stills are background work: neither may paint
-    /// over the screen or take the keyboard from whatever the user is doing.
-    /// A window that starts hidden still renders, so the files come out the
-    /// same as they would with the picture on.
+    /// True when the run writes a file instead of showing a picture.
+    ///
+    /// A PNG capture is background work: it may not paint over the screen or
+    /// take the keyboard from whatever the user is doing. A window that starts
+    /// hidden still renders, so the file comes out the same as it would with the
+    /// picture on. SVG stills do not need the window at all — they are written
+    /// by the `helixplay-stills` binary, which links no renderer.
     pub fn writes_files(&self) -> bool {
-        self.screenshot.is_some() || self.stills.is_some()
+        self.screenshot.is_some()
     }
 }
 

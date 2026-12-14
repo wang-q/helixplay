@@ -163,17 +163,11 @@ impl Still {
 /// behind would be a picture of a screen that is no longer open.
 #[derive(Component)]
 pub struct Cel {
+    /// The strip, in tick order: one still per replayable state.
     stills: Vec<Still>,
     /// Index of the still the mesh and the pool are currently showing;
     /// `usize::MAX` before the first play, so tick zero is not skipped.
     shown: usize,
-}
-
-impl Cel {
-    /// The whole strip, in tick order — what a host writes to files.
-    pub fn stills(&self) -> &[Still] {
-        &self.stills
-    }
 }
 
 /// Which slot of the text pool this entity is.

@@ -65,6 +65,8 @@
 - `crates/helixplay-bevy`：**Bevy 后端，只认 `helixlang::Figure`**。`ink` / `textgfx` /
   `ui_font` / `reel`（`Still` / `mount` / `play`）。它不认识 `Model`、`META`、文案与 `core`；
   `cargo tree -p helixplay-bevy` 里出现 `helixplay-core` 或 `helixplay-scenes` 就是走错了层。
+- `crates/helixplay-stills`：**无窗口的批量出口**。内容 → 每拍一张 `Figure` → `svg::to_svg`；
+  不链接 Bevy，没有显卡的机器也能跑。它不产生应用逻辑，不要在里加场景判断。
 - `crates/helixplay-app`：Bevy 2D 视图、HUD、输入、时间段回放、截图。只做"怎么显示"。
 
 **边界判据**：能不能在没有窗口、没有 GPU 的情况下断言它对不对。能，就属于 core、helixlang
@@ -227,8 +229,11 @@
   `text` 那五个手画方法 2026-12-07 已删（§199）：十九屏的图都在文件里，留着手画等于留一条
   "同一张图两种写法"的路。建 `ColorMaterial` 一律带
   `alpha_mode: AlphaMode2d::Blend`（默认不透明，会把 alpha 抹成 1）。老的屏照旧，迁一屏算一屏，
-  判据与账见 `LESSONS.md` §144、§145。`--stills DIR` 把整条时间轴写成 SVG。
-- `scene/mod.rs` 只有注册表与共享件：`Scene` 枚举、`Driver` 契约、`Demo` 资源、重建系统。"走一遍"那份在 `src/scene_story.rs`（`Model` +
+  判据与账见 `LESSONS.md` §144、§145。`cargo run -p helixplay-stills -- --out DIR` 把整条时间轴
+  写成 SVG（无窗口、无 GPU；见下面的常用命令）。
+- 内容层的 `crates/helixplay-scenes/src/scene/mod.rs` 只有注册表与共享件：`META`、`Screen` 契约、
+  `Opening`、`Knob`、`Catalog`（五十一屏的 `Box<dyn Screen>`）；宿主那半边在
+  `crates/helixplay-app/src/scene/mod.rs`（`Demo(Catalog)` 资源、`ViewMarker`、重建系统）。"走一遍"那份在 `crates/helixplay-scenes/src/scene_story.rs`（`Model` +
   `Story<M>`，同构的屏不必再手写 `State` 的五个字段与十二个 `Driver` 答案，样例 `fst`、
   `hwe`、`blosum`、`lambda`、`phred`）；相位那一个词在 `src/scene_phase.rs`（枚举、HUD 的标签、
   文案里 `stage.phase` 的拼写，一张表 `PHASES` 说了算）；样例"叫什么"在 `src/scene_specimen.rs`
@@ -324,11 +329,11 @@
 - 截图不是每轮改动的必修课：只有改动真的动了画面（布局、着色、文案上屏、新场景）且需要
   核对时才拍，一张能说明问题就够；纯逻辑、文档、测试改动不必截图。用户没要求时不要
   "顺手重拍全部"，也不做多尺寸、多时点的对照——默认窗口就是唯一的验收尺寸。
-- 写文件的运行是后台活动，不能抢用户的焦点：`--screenshot` 和 `--stills` 启动的窗口都用
+- 写文件的运行是后台活动，不能抢用户的焦点：`--screenshot` 启动的窗口用
   `focused: false` 创建（winit `with_active(false)`），窗口会渲染但不激活。别把这条改回默认，
   也别用"先激活再截"的办法——那会在用户打字时把键盘夺走。**判断只准问
   `Options::writes_files()`**：新增一种"写完就退出"的模式时先把它加进去，别再抄一遍
-  `screenshot.is_none()`（`--stills` 就是这样漏掉、抢过一次焦点，见 `LESSONS.md` §155）。
+  `screenshot.is_none()`。**SVG 不走这条路**：整条时间轴由 `helixplay-stills` 出，它没有窗口。
 
 ## 输入与交互
 
@@ -456,24 +461,26 @@
 - **构图先用数字判断，再决定要不要读图**：`py -3 tools/shot_stats.py ink|bands|sides <png>`
   给内容外框、边距与横竖分带墨迹占比，`diff a.png b.png` 报两张图的差异范围。"整体飘在上方"
   "文字贴边""两块叠一起"这类问题看数字就能定；人工读图只留给数字说不清的事，一次最多 1–2 张。
-- `--screenshot` 与 `--stills` 的窗口都是**隐藏**的（`visible: false`，由
-  `Options::writes_files()` 决定）：渲染照常、出图逐像素不变，但不盖桌面、不抢焦点、
-  不进任务栏。别为了"看得见"把它改回可见——那样每拍一张就往用户眼前糊一屏。
+- `--screenshot` 的窗口是**隐藏**的（`visible: false`，由 `Options::writes_files()` 决定）：
+  渲染照常、出图逐像素不变，但不盖桌面、不抢焦点、不进任务栏。别为了"看得见"把它改回可见。
+  `helixplay-stills` 连窗口都没有：内容 → `Figure` → SVG，这条链上没有任何 GPU 类型。
 - `cargo test --workspace` 全绿才算完成。
 
 ## 常用命令
 
 **静帧、截图、日常验证一律用 debug**（`cargo build` / `cargo run -p helixplay-app`）：`--release`
 一次几分钟，只有编网页包（`build_wasm.ps1 -Release`）、量体积、或这一批要交出去时才值。
-`--stills` 出的是 SVG，与 profile 无关；`--screenshot` 的 PNG 换一个 profile 就有亚像素抖动，
-所以逐字节比的是前者（`docs/LESSONS.md` §208）。**改前没挂胶片的屏**（`--stills` 报
-`mounts no reel`）比不了字节，就挑 6–8 个关键拍看形状，别把整条时间轴拍一遍（§208）。
+`helixplay-stills` 出的是 SVG，与 profile 无关；`--screenshot` 的 PNG 换一个 profile 就有亚像素抖动，
+所以逐字节比的是前者（`docs/LESSONS.md` §208）。**改前没挂胶片的屏**比不了字节，
+就挑 6–8 个关键拍看形状，别把整条时间轴拍一遍（§208）。
 
 ```bash
 cargo run -p helixplay-app                                  # 打开查看器
 cargo run -p helixplay-app -- --windowed --scene tree        # 树场景，窗口模式
 cargo run -p helixplay-app -- --screenshot shots/a.png --tick 45 --scene align
 cargo run -p helixplay-app -- --screenshot shots/b.png --tick 45 --scene align --turn 1 --example dna-indel
+cargo run -p helixplay-stills -- --out shots/stills                     # 五十一屏整条时间轴 → SVG
+cargo run -p helixplay-stills -- --scene fst --lang en --out shots/fst   # 一屏、英文
 cargo run -p helixplay-app -- --scene dp --windowed             # 动态规划（最小表）
 cargo run -p helixplay-app -- --scene change --windowed          # 找零问题（一维 DP）
 cargo run -p helixplay-app -- --scene tour --windowed            # 曼哈顿游客（网格最长路）

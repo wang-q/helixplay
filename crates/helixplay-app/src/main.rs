@@ -17,7 +17,6 @@ mod loc;
 mod playback;
 mod render;
 mod scene;
-mod scene_dump;
 mod theme;
 
 use cli::Options;
@@ -120,7 +119,6 @@ fn main() -> AppExit {
     add_input_systems(&mut app);
     app.add_systems(Update, advance.in_set(Frame::Advance))
         .add_systems(Update, codon_click.in_set(Frame::Input))
-        .add_systems(Update, scene_dump::dump.after(Frame::Paint))
         .add_systems(Update, scene::paint_outline.after(Frame::Paint));
 
     if let Some(capture) = capture {
@@ -175,11 +173,6 @@ fn window(options: &Options) -> Window {
         // a 1600x900 rectangle over whatever the user is looking at. Hiding it
         // keeps the surface alive (Bevy renders hidden windows) while nothing
         // appears on screen and nothing can take focus.
-        //
-        // This covers `--stills` as well as `--screenshot`. The stills loop
-        // never draws to the glass, but it used to open a window anyway and
-        // pull the keyboard away mid-sentence, which is worse than a rectangle:
-        // the reader loses their place in another window.
         visible: !quiet,
         focused: !quiet,
         present_mode: PresentMode::AutoVsync,
@@ -544,10 +537,6 @@ mod tests {
     /// the window is what stops the rectangle from appearing; `focused` alone
     /// still shows it. The rendered pixels are identical either way, so the
     /// capture does not care.
-    ///
-    /// `--stills` is held to the same rule even though it never draws to the
-    /// glass: opening a window for it used to pull focus away from the user's
-    /// editor for the whole run, which is the loudest possible way to be quiet.
     #[test]
     fn runs_that_write_files_stay_hidden_and_unfocused() {
         use clap::Parser;
@@ -557,17 +546,8 @@ mod tests {
         let options = Options::parse_from(["helixplay", "--screenshot", "shots/a.png"]);
         assert!(!window(&options).visible);
         assert!(!window(&options).focused);
-        let stills = Options::parse_from(["helixplay", "--stills", "shots/stills"]);
         assert!(
-            !window(&stills).visible,
-            "--stills must not paint over the screen"
-        );
-        assert!(
-            !window(&stills).focused,
-            "--stills must not take the keyboard"
-        );
-        assert!(
-            matches!(window(&stills).mode, WindowMode::Windowed),
+            matches!(window(&options).mode, WindowMode::Windowed),
             "a hidden window still needs a fixed logical size"
         );
         let plain = Options::parse_from(["helixplay", "--windowed"]);

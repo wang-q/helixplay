@@ -21,9 +21,10 @@
 **四层已经各归其位**（S2，2026-12-14）：`helixplay-core`（算法，无依赖）、`helixplay-scenes`
 （内容：五十一屏 + `META` / `Screen` / `Catalog`，零 Bevy、零 `clap`）、`helixplay-bevy`
 （`ink` / `textgfx` / `ui_font` / `reel`，只认 `helixlang::Figure`）、`helixplay-app`（窗口、
-HUD、画廊、输入、`scene_dump`）。屏 id 就是 `assets/scenes/` 的目录名，`Scene` 枚举已退，
-`Model::FIGURE` 只写目录，宿主的 `ViewMarker` 是一个单元 `Component`。**S3 是下一步**：把
-`--stills` 的循环提成无窗口的批量工具（`SPLIT.md` §5 S3），S4 清算替身与跨后端一致性。
+HUD、画廊、输入、截图）。屏 id 就是 `assets/scenes/` 的目录名，`Scene` 枚举已退，
+`Model::FIGURE` 只写目录，宿主的 `ViewMarker` 是一个单元 `Component`。**S3 已完**（2026-12-14）：
+`helixplay-stills` 用 `scenes` + `helixlang` 出整条时间轴（1607 张与旧 `--stills` 逐字节相同），
+宿主那条开隐藏窗口的 `--stills` 已删。**下一段是 S4**：跨后端一致性与替身清算。
 
 **已进资产的五十一屏**：`align` `automaton` `blosum` `bwt` `chain` `change` `cluster`
 `coalescent` `codon` `cover` `digest` `dispersion` `dnds` `dotplot` `dp` `edit` `evalue` `fdr`
@@ -52,8 +53,8 @@ HUD、画廊、输入、`scene_dump`）。屏 id 就是 `assets/scenes/` 的目�
 **没动的**：没有。五十一屏都已迁完，`Driver` 已退成内容层的 `Screen`（`Screen` 只交
 `Figure`，宿主负责挂上屏幕）。
 
-**离屏运行一律静默**：`--screenshot` / `--stills` 隐藏窗口、不抢焦点，判据收在
-`Options::writes_files()`；加第三种写文件的运行时要接上它（§155）。
+**离屏运行一律静默**：`--screenshot` 隐藏窗口、不抢焦点，判据收在
+`Options::writes_files()`；SVG 不走这条路——`helixplay-stills` 没有窗口（§155）。
 
 ## 1. 下一轮从这里开始
 
@@ -62,9 +63,9 @@ HUD、画廊、输入、`scene_dump`）。屏 id 就是 `assets/scenes/` 的目�
 （D2–D5、D7 的替身；D6 护栏已做）。
 
 **D6 护栏已就位**（`figure_check::audit` 的 `reject_stand_ins`，2026-12-13）：D2–D5、D7 的替身
-一旦出现在任何一屏的任一拍，`audit` 当场报错并指出编号。S0（中立化）、S1（迁屏）与 S2
-（`helixplay-bevy` + `helixplay-scenes` 分家，2026-12-14）都已完，**下一段是 S3**：
-`--stills` 的无窗口批量出口。
+一旦出现在任何一屏的任一拍，`audit` 当场报错并指出编号。S0（中立化）、S1（迁屏）、S2
+（`helixplay-bevy` + `helixplay-scenes` 分家）与 S3（`helixplay-stills`，2026-12-14）都已完，
+**下一段是 S4**：跨后端一致性与替身清算。
 
 **三条候选，都等用户点头**：
 
@@ -72,9 +73,9 @@ HUD、画廊、输入、`scene_dump`）。屏 id 就是 `assets/scenes/` 的目�
    交付时跑；`dist-web/` 落后几屏是常态。
 2. **继续补 DSL**：下一个对象是"袋子自建"的屏。`evalue` 与 `wave` 都已并成
    `Model::vars` / `Model::facts` 一条；剩下的屏里若出现新的自建袋子，改它时一起并掉。
-3. **内容 / 后端分家**：次序与验收写在 `docs/SPLIT.md`（S0–S5）。**S2 已完**（2026-12-14）：
-   `helixplay-bevy` 与 `helixplay-scenes` 都已立，`helixplay-app` 只剩宿主；下一步是 S3
-   （`--stills` 的批量工具，无窗口、无 GPU）。S0（中立化）、S1（迁屏）与 D6（护栏）都已完。
+3. **内容 / 后端分家**：次序与验收写在 `docs/SPLIT.md`（S0–S5）。**S2、S3 已完**（2026-12-14）：
+   `helixplay-bevy`、`helixplay-scenes` 与 `helixplay-stills` 都已立，`helixplay-app` 只剩宿主；
+   下一步是 S4（跨后端一致性与 D2–D5、D7 的清算）。S0（中立化）、S1（迁屏）与 D6（护栏）都已完。
    **PDF 不做本仓的出货口**（没有消费者，`SPLIT.md` §4 第三条），只在测试里当第二个消费者。
 
 **上游的进度记在那边**：路径层、`arrow` 的图元限制、弧的三条规则（跨度不足一圈、箭头尺寸与

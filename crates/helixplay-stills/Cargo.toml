@@ -1,0 +1,17 @@
+[package]
+name = "helixplay-stills"
+description = "Writes every still of every screen as SVG, without a window or a GPU"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+
+[[bin]]
+name = "helixplay-stills"
+path = "src/main.rs"
+
+[dependencies]
+helixlang.workspace = true
+helixplay-scenes.workspace = true

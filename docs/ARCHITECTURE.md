@@ -25,6 +25,7 @@
 | `helixlang`（独立仓 `../helixlang`） | `ratex`、`ttf-parser`、`pdf-writer`、`clap`（仅 `cli`，本仓关闭） | 图形语言的解析、IR、SVG / HTML / PDF 写出、公式桥、树的布局（Newick）、命令行 `hxs` | 是（等渲染端接上） |
 | `helixplay-scenes` | `core`、`helixlang` | 五十一屏：样例、轨迹到图的 `Vars`、文案、版式槽位、`META` 与 `Screen` 契约 | 是 |
 | `helixplay-bevy` | `bevy`、`helixlang` | 中立图元 → mesh / 文字：`ink`、`textgfx`、`ui_font`、`reel` | 是 |
+| `helixplay-stills` | `scenes`、`helixlang` | 无窗口批量出 SVG：每拍一张 `Figure` → `svg::to_svg` | 否（工具） |
 | `helixplay-app` | `bevy`、`core`、`helixlang`、`helixplay-scenes`、`helixplay-bevy` | 2D 视图、HUD、输入、回放时钟、截图 | 是 |
 
 `core` 不依赖 Bevy 是硬约束：物理/算法的正确性不能靠"跑起来看看"。
@@ -973,6 +974,11 @@ votes=… | note=… | belief=… | result=…`），**没写的槽位就是这�
 **不搬位置，搬内容。** 想知道 `fst` 说了什么、长什么样，翻 `assets/scenes/fst/` 三个文件；
 `fst.rs` 里剩下的只有"这一拍是哪个阶段、算出了什么"——挑哪一句已经在 `say.<阶段>` 那张表里。
 
+crates/helixplay-stills/src/main.rs
+              无窗口批量出口：参数（`--out` / `--scene` / `--lang` / `--width` / `--height`）、
+              逐屏 `prepare` + 逐拍 `figure` → `svg::to_svg`。文字写在记号之后（查看器把字画在
+              mesh 之上），整份 `Figure` 由 `figure_of_with` 重建，这样与旧的 `--stills` 逐字节相同
+
 crates/helixplay-app/src/
   main.rs       CLI 装配、窗口、相机、键盘动作、时钟、截图
   keymap.rs     键位表：`Action`、`ROWS`（`KeyCode` → 动作 + 文案）、`pressed`
@@ -989,9 +995,6 @@ crates/helixplay-app/src/
   render/       毛玻璃 pass
   scene/mod.rs  宿主那半边：`Demo(Catalog)` 资源、`ViewMarker`、`ViewPlugin`、重建
                 （`prepare` 一次，再逐拍 `figure` → `Still`）、`--outline`、加载字体
-  scene_dump.rs `--stills DIR` 把整条时间轴写成 SVG；胶片本身在 `helixplay-bevy`，这里只写文件。
-                场景只写 `fn still(...) -> Figure`，四个手画方法 2026-12-07 删了（§199）——
-                图都在 `figure.hxs` 里，留着手画就是留一条"同一张图两种写法"的路
 
 ## 5. 渲染
 
@@ -1043,13 +1046,14 @@ crates/helixplay-app/src/
   同一份数据里——播放系统只按 tick 取一张，一个 mesh 覆盖资产、文字池按槽位改写。`sync`、
   `Part` / `Shape` 命名表、`rebind` / `reletter` / `fingerprint` 全都不需要了。判据一句话：
   **每拍都要重新决定的东西，就整张重画**；只出现一次的东西（HUD、运输条、标题）仍归共享层。
-  `change` 的实现因此从 728 行降到 599 行。`Still` 是数据，所以 `--stills DIR` 能把整条时间轴
-  写成 SVG，一条时间轴翻一遍比逐拍截图快——这是"图是数据"的实测用处。
+  `change` 的实现因此从 728 行降到 599 行。`Still` / `Figure` 是数据，所以
+  `helixplay-stills` 能把整条时间轴写成 SVG，一条时间轴翻一遍比逐拍截图快——这是"图是数据"的
+  实测用处。
 - **图全在文件里的屏，`paint` 是框架的，不是场景的。** `Model` 里声明
-  `const FIGURE: Option<(&str, ViewMarker)>` 就等于说"这一屏的每个记号、每个字都来自
-  `assets/scenes/<目录>/figure.hxs`"，默认 `paint` 逐拍编译、整条挂上胶片（`fst` 是第一个，
-  实现段因此没有一行绘制代码）。同一件事还有一整套**检查**归外壳（`app/src/figure_check.rs`，
-  只在测试里编译）：`audit` 查样例名、标题三句、阶段名、剧本行、旁白、统计与整条时间轴的
+  `const FIGURE: Option<&'static str>` 就等于说"这一屏的每个记号、每个字都来自
+  `assets/scenes/<目录>/figure.hxs`"，`Story::figure` 逐拍编译、宿主把整条挂上胶片（`fst` 是第一个，
+  实现段因此没有一行绘制代码）。同一件事还有一整套**检查**归内容层
+  （`crates/helixplay-scenes/src/figure_check.rs`，只在测试里编译）：`audit` 查样例名、标题三句、阶段名、剧本行、旁白、统计与整条时间轴的
   编译，**并且逐 specimen 查记号不出页**（`marks_on_the_page`，越界量是 `Model::SLACK` 的
   一条声明），文字池按屏的 `Model::POOL` 声明查（`Grows` /
   `Same` / `Pinned(n)`）——因为这些都是"图"的规矩，每屏都欠它一遍，抄到场景测试里只会各抄
@@ -1057,15 +1061,14 @@ crates/helixplay-app/src/
   `number_of` / `text_of` / `rects_of` …）同处。
   搬的时候**别把 `Gizmos` 带进去**：及时模式每帧重画，正是"一拍一张"的反面，零散线要变成
   `Item::Line`，箭头用 `style.arrow = Arrow::End`。
-  两屏两种来路：画在 Rust 里的（`change`）手写 `Still`；图已经在 `assets/scenes/<dir>/figure.hxs`
-  里的（`fst`）只写 `Still::of(scene_figure::compile(dir, &vars(tick)))`——一拍一张就是"对每一拍
-  编译一次"，`reletter` 那套按槽位认字的东西随之消失。`fst` 的条、斜线、游标带也搬进了文件
-  （序列端点 + 算好的 `#rrggbbaa`），所以它连 `draw` 都不剩。建材质一律
+  五十一屏都只有一条来路：内容交 `Figure`（`scene_figure::compile(dir, &vars(tick))`），
+  宿主 `Still::of` 拆出文字、整条挂上胶片——一拍一张就是"对每一拍编译一次"，`reletter`
+  那套按槽位认字的东西随之消失。`fst` 的条、斜线、游标带也搬进了文件（序列端点 + 算好的
+  `#rrggbbaa`），所以它连 `draw` 都不剩。建材质一律
   `alpha_mode: AlphaMode2d::Blend`：默认的 `from_color(WHITE)` 不透明，会把 alpha 抹成 1。
-- 每个 `sync` 用 `run_if` 绑定到自己的场景。没有门控的系统会拿默认几何去画别人的场景
-  ——开发中真的发生过：比对场景上出现了一整棵树的枝条。三张表格屏（`edit` / `dp` / `align`）
-  共用的那张表已经不是 Rust 画的了：它是 `assets/scenes/edit/figure.hxs`，三屏只交一袋数
-  （`scene_grid`），所以 `table::sync` 与 `Driver::table` 一起删了。空格子写调色板名
+- **没有逐部件的 `sync` 了**：每拍整张重画，实体随胶片挂载、随重建清掉（`ViewMarker`），
+  所以旧规则"每个 `sync` 用 `run_if` 绑到自己的场景"不再需要。三张表格屏（`edit` / `dp` / `align`）
+  共用的那张表是 `assets/scenes/edit/figure.hxs`，三屏只交一袋数（`scene_grid`）。空格子写调色板名
   `unfilled`（`theme::UNFILLED` 是那个数的唯一主人），格底由图的 `pick` + `mix` 挑
   （§211、§212）。`splice` 随后也进了资产：表格几何、跳线与结果行在
   `assets/scenes/splice/figure.hxs`，`table.rs` 因此在它之后整份删除。

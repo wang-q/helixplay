@@ -129,7 +129,7 @@
 
 ## 5. 次序
 
-六段，每段都有能跑的命令当验收。**S0、S1、D6、S2 已完（2026-12-14），下一段是 S3**。
+六段，每段都有能跑的命令当验收。**S0、S1、D6、S2、S3 已完（2026-12-14），下一段是 S4**。
 
 ### S0 中立化 `Still` / `Label`（已完，2026-12-13）
 
@@ -182,18 +182,20 @@
 
 **风险（已处理）**：`scene_reel::dump` 里"写文件"那几行留在宿主，写出端没有跟着 Bevy 进口。
 
-### S3 `helixplay-stills`
+### S3 `helixplay-stills`（已完，2026-12-14）
 
-**改什么**：把 `--stills` 那段循环提成无窗口的 bin/example：读场景名 → 一跑 → `Vec<Figure>` →
-`svg::to_svg` → 写文件。渲染测试仍留在 `helixplay-scenes`（`figure_check::audit` 属于内容层），
-不跟着出图工具搬。**它要等 S2 把 `Options` 收口**（不然"一跑"要从哪儿开口命令行），
-这一段自己不解决那件事。
+**已做**：新 crate `crates/helixplay-stills`（依赖 `scenes` + `helixlang`，不链接 Bevy）：读
+`--scene`（可重复，认拼法）/ `--lang` / `--width` / `--height` / `--out`，逐屏 `prepare`、
+逐拍 `figure`，写成 `<屏名>-00.svg`…。宿主那条 `--stills`（开隐藏窗口等胶片）**整条退掉**：
+`Options::stills`、`scene_dump` 系统与 `Cel::stills()` 都删了，`Options::writes_files()` 现在
+只表示 `--screenshot`——出 SVG 不再需要窗口。
 
-**验收**：S2 之后，**一台没有 GPU 的机器**上产出 51 屏的全部 SVG。旧屏 **429 张与今天基线
-逐字节相同**；S1 新迁的十四屏没有字节基线，按迁移前的截图逐屏留一份关键拍对照，不假装字节相等。
+**验收已过**：对 51 屏各跑一遍旧 `--stills` 作基线（1607 张），再用新工具跑一遍，**1607 张
+逐字节相同**（含 `change`、`align`、`fst`、`spectrum` 等六屏单独核过）。文字仍写在记号之后
+（查看器把字画在 mesh 之上），`Figure` 由 `figure_of_with` 重建，所以与旧输出同字节。
+在一台没有显卡的机器上，这条链只剩 `scenes` + `helixlang`。
 
-**为什么它值得单独一段**：能出 SVG 就证明"内容 → 中立 `Figure`"这条路不依赖后端——**窗口、GPU、
-Bevy 插件哪一个都不在链上**。PDF 那条在测试里跑（S4），本来也不需要窗口，但它不是出货口。
+渲染测试仍留在 `helixplay-scenes`（`figure_check::audit` 属于内容层），没跟着出图工具搬。
 
 ### S4 跨后端一致性与替身清算
 

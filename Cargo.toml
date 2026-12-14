@@ -3,6 +3,7 @@ members = [
     "crates/helixplay-core",
     "crates/helixplay-scenes",
     "crates/helixplay-bevy",
+    "crates/helixplay-stills",
     "crates/helixplay-app",
 ]
 resolver = "3"
