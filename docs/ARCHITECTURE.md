@@ -23,7 +23,7 @@
 | --- | --- | --- | --- |
 | `helixplay-core` | 无 | 序列、打分、比对、距离、聚类、内置样例 | 是（编译进去） |
 | `helixlang`（独立仓 `../helixlang`） | `ratex`、`ttf-parser`、`clap`（仅 `cli`） | 图形语言的解析、IR、SVG 写出、公式桥、树的布局（Newick）、命令行 `hxs` | 是（等渲染端接上） |
-| `helixplay-bevy` | `bevy`、`helixlang` | 中立图元 → mesh / 文字：`ink`、`textgfx`、`ui_font` 已搬入，胶片随后（S2） | 是 |
+| `helixplay-bevy` | `bevy`、`helixlang` | 中立图元 → mesh / 文字：`ink`、`textgfx`、`ui_font`、`reel` 已搬入 | 是 |
 | `helixplay-app` | `bevy`、`core`、`helixlang`、`helixplay-bevy` | 2D 视图、HUD、输入、回放时钟、截图 | 是 |
 
 `core` 不依赖 Bevy 是硬约束：物理/算法的正确性不能靠"跑起来看看"。
@@ -683,8 +683,11 @@ crates/helixplay-core/examples/trace.rs   离线工具：把任一场景的轨�
 crates/helixplay-bevy/src/
   ink.rs        Bevy 后端的第一块：中立 `Item` 列表 → 一个 `Mesh`（S2 进行中）
   textgfx.rs    一条字：字体、字号、朝向、锚点 → `Text2d`
-  ui_font.rs    内嵌的 Noto 子集与两套面（中文 / 等宽）
-                `scene_reel` 随后搬入
+  ui_font.rs    内嵌的 Noto 子集与两套面（中文 / 等宽）、`UiFont` 资源
+  reel.rs       一屏一条胶片：`Still` / `Label`、`mount`（整条时间轴一次算完，一个 mesh +
+                一池文字实体）、`play`（按 tick 取一张，覆盖 mesh 资产、改写文字槽位）。
+                内容层交 `helixlang::Figure`，`Still::of` 拆出句子；场景不再有 `sync`、
+                `Part` / `Shape` 命名表（判据见 `LESSONS.md` §144、§145）
 
 crates/helixplay-app/src/
   main.rs       CLI 装配、窗口、相机、键盘动作、时钟、截图
@@ -704,15 +707,9 @@ crates/helixplay-app/src/
                 2026-12-07 起 `draw` / `rebind` / `fingerprint` 已删，见 `LESSONS.md` §192）
                 （场景的形状不在这里读：一格多宽、列距、行距都是一屏 `figure.hxs` 的
                 `let`，2026-12-06 起 `layout.txt` 与 `scene_layout.rs` 已撤，见 `LESSONS.md` §167）
-  scene_reel.rs 一屏一条胶片：`Still`（一拍一张的画 = `helixlang::Item` 的记 + `Label` 的句子）、
-                `Still::of(figure)`（把 `figure.hxs` 编译出来的一整张图拆成这两半）、`mount`
-                （整条时间轴一次算完，一个 mesh + 一池文字实体）、`play`（按 tick 取一张，覆盖
-                mesh 资产、改写文字槽位）、`dump`（`--stills DIR` 把整条时间轴写成 SVG）。
-                场景只写 `fn still(...) -> Still`，不再有 `sync`、`Part` / `Shape` 命名表
-                （样例 `change` 手画、`fst` 从文件来；判据见 `LESSONS.md` §144、§145）。
-                `Still::of` 是唯一入口：`rect` / `ring` / `line` / `arrow` / `text` 五个手画方法
-                2026-12-07 删了（§199）——二十屏的图都在 `figure.hxs` 里，留着手画就是留一条
-                "同一张图两种写法"的路
+  scene_dump.rs `--stills DIR` 把整条时间轴写成 SVG；胶片本身在 `helixplay-bevy`，这里只写文件。
+                场景只写 `fn still(...) -> Figure`，四个手画方法 2026-12-07 删了（§199）——
+                图都在 `figure.hxs` 里，留着手画就是留一条"同一张图两种写法"的路
   scene_spectrum.rs 两个 k-mer 频谱屏共用的算术：`Plot<R>`（run、三个滑块、一袋数、
                 `figure.hxs` 的编译）与 `Reading`（场景 id、样例表、深度下限、第一处标注、
                 图例用哪一句）。`microbe` 与 `spectrum` 各自实现读法、各持一个 `Plot<R>`；
@@ -736,7 +733,7 @@ crates/helixplay-app/src/
                 `assets/scenes/magic/figure.hxs`，句子、阶段表与面板在 `copy.*.txt`；
                 这里只剩每拍的分组与结局
     change.rs   金额行、线下横线（候选 / 回溯共用一处）、硬币托盘；整屏是一拍一张静帧
-                （`scene_reel`，见 §5）
+                （`reel`，见 §5）
     tour.rs     网格的每拍数字：哪些路口已填、每条街的权重与是否选中、两个候选与两条走法。
                 街道与权重、路口底与分数、虚线与光圈在 `assets/scenes/tour/figure.hxs`，
                 句子、阶段表与五行面板在同一个目录的 `copy.*.txt`
@@ -753,25 +750,25 @@ crates/helixplay-app/src/
                 `copy.*.txt`
     bwt.rs      方阵、两列数字、区间行底色、`Occ` 计数与命中位置全在
                 `assets/scenes/bwt/figure.hxs`，句子、阶段表与面板在 `copy.*.txt`
-    automaton.rs 一拍一张静帧（`scene_reel`，`still = Still::of(compile(...))`）。资产在
+    automaton.rs 一拍一张静帧（`reel`，`still = Still::of(compile(...))`）。资产在
                 `assets/scenes/automaton/`：`figure.hxs` 自己算按层排的模式树、失败指针、
                 文本行与命中竖线、右栏六个模式的次数与末拍三行账；`copy.*.txt` 带句子、
                 阶段表与面板。这里只剩每拍的命中位置与计数
     net.rs      参考轴 + 三层条带（每层一行、左侧 `L1..L3`）、条中间的深色缝、底部"没进 net"
                 行与按分数排队的 chip 行、空位清单都在 `assets/scenes/net/figure.hxs`，
                 句子、阶段表与面板在 `copy.*.txt`；这里只剩每拍的链与排序
-    tree.rs     一拍一张静帧（`scene_reel`，`still = Still::of(compile(...))`）。资产在
+    tree.rs     一拍一张静帧（`reel`，`still = Still::of(compile(...))`）。资产在
                 `assets/scenes/tree/`：`figure.hxs` 自己算距离矩阵热力图、树枝与叶标签的
                 版面，`copy.*.txt` 带句子、阶段表与面板；这里只剩距离模型与合并规则两个
                 按钮、每拍的矩阵与合并顺序
-    nj.rs       一拍一张静帧（`scene_reel`）。资产在 `assets/scenes/nj/`：`figure.hxs` 自己算
+    nj.rs       一拍一张静帧（`reel`）。资产在 `assets/scenes/nj/`：`figure.hxs` 自己算
                 下三角矩阵 + 行和、phylogram（矩阵退场后铺满整幅）的版面，`copy.*.txt`
                 带句子、阶段表与面板；这里只剩距离模型按钮与每拍的两根新枝
-    likelihood.rs 一拍一张静帧（`scene_reel`）。资产在 `assets/scenes/likelihood/`：
+    likelihood.rs 一拍一张静帧（`reel`）。资产在 `assets/scenes/likelihood/`：
                 `figure.hxs` 自己算四叶一棵树（粗枝 = 走得快）、内部节点旁一对部分似然、
                 根上的概率、右栏两列账与本行合计与末句的版面；`copy.*.txt` 带句子、阶段表
                 与面板。这里只剩每拍的部分似然数与将要算的节点
-    fitch.rs    一拍一张静帧（`scene_reel`）。资产在 `assets/scenes/fitch/`：`figure.hxs`
+    fitch.rs    一拍一张静帧（`reel`）。资产在 `assets/scenes/fitch/`：`figure.hxs`
                 自己算树、每个节点的集合与已定字母、当前节点的候选，`copy.*.txt` 带句子、
                 阶段表与面板；这里只剩每拍的工作节点与集合运算
     msa.rs      比对块的行名、逐列扫与保守列方框都在 `assets/scenes/msa/figure.hxs`，
@@ -785,33 +782,33 @@ crates/helixplay-app/src/
                 `assets/scenes/chain/figure.hxs`，句子、阶段表与面板在 `copy.*.txt`
     wave.rs     带碱基字母的网格、每波亮起的方块、末拍折线与右栏都在
                 `assets/scenes/wave/figure.hxs`，句子、阶段表与面板在 `copy.*.txt`
-    rna.rs      一拍一张静帧（`scene_reel`）。资产在 `assets/scenes/rna/`：`figure.hxs` 自己算
+    rna.rs      一拍一张静帧（`reel`）。资产在 `assets/scenes/rna/`：`figure.hxs` 自己算
                 碱基行、按长度递增的区间括号、候选虚线弧与选中实线弧、两个分支行的版面；
                 `copy.*.txt` 带句子、阶段表与面板。这里只剩每拍的区间、候选与计分目标按钮
-    digest.rs   一拍一张静帧（`scene_reel`，`still = Still::of(compile(...))`）。资产在
+    digest.rs   一拍一张静帧（`reel`，`still = Still::of(compile(...))`）。资产在
                 `assets/scenes/digest/`：`figure.hxs` 自己算轴的两端、片段格距、三条横带与
                 两行页脚的基线，`copy.*.txt` 带句子、阶段表与五行的读数卡。数轴、每个位点
                 欠的括号（实线与虚线各一张表）、片段筹码（划掉而非消失）、缺一格的空槽
     reversal.rs 每拍翻转的区间、断点与就位标记、四行账；方块行、红标、绿线、翻转括号与
                 页脚在 `assets/scenes/reversal/figure.hxs`，句子与阶段表在 `copy.*.txt`
-    sbh.rs      一拍一张静帧（`scene_reel`）。资产在 `assets/scenes/sbh/`：`figure.hxs` 自己算
+    sbh.rs      一拍一张静帧（`reel`）。资产在 `assets/scenes/sbh/`：`figure.hxs` 自己算
                 节点横排（按走法首次遇到排序）、前向弧在上 / 回边弧在下、逐字长出的串与
                 骨架（每段一条线、回边段绕到下方、只有岔口带框）的版面；`copy.*.txt`
                 带句子、阶段表与三个按钮。这里只剩每拍的槽位与已走过的边
     motif.rs    序列行、窗口高亮、计数表与分数线都在 `assets/scenes/motif/figure.hxs`，
                 句子、阶段表与面板在 `copy.*.txt`
-    cluster.rs  一拍一张静帧（`scene_reel`）。资产在 `assets/scenes/cluster/`：`figure.hxs`
+    cluster.rs  一拍一张静帧（`reel`）。资产在 `assets/scenes/cluster/`：`figure.hxs`
                 自己算散点与坐标刻度、中心环与编号、分配淡线与位移箭头、右侧误差阶梯的
                 版面；`copy.*.txt` 带句子、阶段表与 `k` 按钮。这里只剩每拍的点、中心与误差
-    sketch.rs   一拍一张静帧（`scene_reel`）。资产在 `assets/scenes/sketch/`：`figure.hxs`
+    sketch.rs   一拍一张静帧（`reel`）。资产在 `assets/scenes/sketch/`：`figure.hxs`
                 自己算碱基色带与放大成一格的 12 个字母、五行的哈希分位点云、阈值线与刻度、
                 四个换算块与箭头、3×3 距离矩阵；`copy.*.txt` 带句子、阶段表与面板。这里只剩
                 每拍的分位与距离
-    taxonomy.rs 一拍一张静帧（`scene_reel`）。资产在 `assets/scenes/taxonomy/`：`figure.hxs`
+    taxonomy.rs 一拍一张静帧（`reel`）。资产在 `assets/scenes/taxonomy/`：`figure.hxs`
                 自己算左→右的树（横轴 = 屏上深度）、叉点名与等级小字、左对齐的叶名、
                 横切的圈与刻度尺、收链时那条暖色边；`copy.*.txt` 带句子、阶段表与面板。
                 这里只剩每拍走到哪个祖先与收了几条链
-    poa.rs      一拍一张静帧（`scene_reel`）。资产在 `assets/scenes/poa/`：`figure.hxs` 自己算
+    poa.rs      一拍一张静帧（`reel`）。资产在 `assets/scenes/poa/`：`figure.hxs` 自己算
                 表 + 表上方按列对齐的节点链（分叉加一圈）、写入后铺满的图与边权、挂在节点
                 下方的共识线；`copy.*.txt` 带句子、阶段表与面板。这里只剩每拍的格、路径与图
     microbe.rs  单倍体那一屏：名字与四段正文（`assets/scenes/microbe/`）、`Haploid` 读法
@@ -838,12 +835,12 @@ crates/helixplay-app/src/
                 `assets/scenes/phase/figure.hxs`，句子、阶段表与面板在 `copy.*.txt`
     matrix.rs   整张 22×22 格与右栏读数都在 `assets/scenes/matrix/figure.hxs`（整页高，
                 收尾句画在格的下面），句子、阶段表与面板在 `copy.*.txt`
-    blosum.rs   一拍一张静帧（`scene_reel`，`still = Still::of(compile(...))`）。资产在
+    blosum.rs   一拍一张静帧（`reel`，`still = Still::of(compile(...))`）。资产在
                 `assets/scenes/blosum/`：`figure.hxs` 自己算两块的位置与三条页脚基线，
                 `copy.*.txt` 带句子、阶段表与五行的读数卡。左栏 6×10 的字母块（当前列
                 一条亮带）、右栏 4×4 的格子（计数 / 份额 / 分数三副面孔，各是一张表，
                 每拍只有一张有项）、下方三行：算式、说明、末句
-    profile.rs  一拍一张静帧（`scene_reel`，`still = Still::of(compile(...))`）。资产在
+    profile.rs  一拍一张静帧（`reel`，`still = Still::of(compile(...))`）。资产在
                 `assets/scenes/profile/`：`figure.hxs` 自己算块的两种格距、从右边缘量起的
                 卡片宽度、两条柱子的长度与四档字号，`copy.*.txt` 带句子、阶段表、四行读数卡
                 与卡下那行五档价目。左：4×18 的字母块（当前列一条亮带）+ 两行 query
@@ -851,7 +848,7 @@ crates/helixplay-app/src/
                 query 的落点标记；卡下五档价目、两行总分条、三行：算式、说明、末句
     cover.rs    每条 read 的横条、36 个碱基格、逐位深度柱与三行页脚都在
                 `assets/scenes/cover/figure.hxs`；这里只剩每拍的条、格、柱与四个数
-    dnds.rs     一拍一张静帧（`scene_reel`，`still = Still::of(compile(...))`）。资产在
+    dnds.rs     一拍一张静帧（`reel`，`still = Still::of(compile(...))`）。资产在
                 `assets/scenes/dnds/`：`figure.hxs` 自己算版面（序列带四行、带子、卡片、
                 账本、三行页脚），`copy.*.txt` 带句子与阶段表。这里只剩这一拍的事实
                 （两行碱基、每个密码子的酸与编号、游标、六个数）与带情形的阶段名
@@ -859,16 +856,16 @@ crates/helixplay-app/src/
                 上：两行碱基与一行氨基酸（不同的位染红、当前密码子一条窄带）；
                 左：当前密码子的卡片（两个三联体、两个氨基酸、位点算式、两条顺序）；
                 右：4 格账本、`S + N` 验算、pS/pN、dS/dN、`dN/dS` 与「按密码子数」对照
-    fst.rs      一拍一张静帧（`scene_reel`，`still = Still::of(compile(...))`）。这一屏的
+    fst.rs      一拍一张静帧（`reel`，`still = Still::of(compile(...))`）。这一屏的
                 资产在 `assets/scenes/fst/`：`figure.hxs` 自己算版面，`copy.*.txt` 带句子
                 与读数卡的行序（§4 末"一屏的东西放哪儿"）：
                 左：两列频率横条（每行一条，右端是 `p`）+ 中间连线；
                 右：当前位点的六个数字与两行账本；下三行：除法、说明、末句
-    coalescent.rs 一拍一张静帧（`scene_reel`）。资产在 `assets/scenes/coalescent/`：
+    coalescent.rs 一拍一张静帧（`reel`）。资产在 `assets/scenes/coalescent/`：
                 `figure.hxs` 自己算倒着长的一棵树（横线 = 合并、竖线 = 一段谱系）、右栏每次
                 合并的等待与可选对数、底行两次报账与末句；`copy.*.txt` 带句子、阶段表与面板。
                 这里只剩每拍的合并与等待
-    dispersion.rs 一拍一张静帧（`scene_reel`）。资产在 `assets/scenes/dispersion/`：
+    dispersion.rs 一拍一张静帧（`reel`）。资产在 `assets/scenes/dispersion/`：
                 `figure.hxs` 自己算六行的计数表（两组各三个重复）、右上的均值方差图（点 /
                 `V = m` 线 / `m + φm²` 曲线）、右栏五个累加与判语、下三行；`copy.*.txt`
                 带句子、阶段表与面板。这里只剩每拍的计数与累加
@@ -878,11 +875,11 @@ crates/helixplay-app/src/
                 一个菱形（闭合折线）、两段区间；中：四类配子的双段条与计数；右：六行演算
                 （到第几行是数据，零项就不画）；下三行。场景交的只有这一拍的数与九种情形名
                 （`estimate.*` / `convert.*` / `report.*`，§187）
-    permutation.rs 一拍一张静帧（`scene_reel`）。资产在 `assets/scenes/permutation/`：
+    permutation.rs 一拍一张静帧（`reel`）。资产在 `assets/scenes/permutation/`：
                 `figure.hxs` 自己算上（两行十二个数与它们的和、差）、中（一条条带，每次洗牌
                 一个点、观察值一条竖线）、右（五行账）与下三行的版面；`copy.*.txt` 带句子、
                 阶段表与面板。这里只剩每拍的差、计数与规范化后的份额
-    hwe.rs       一拍一张静帧（`scene_reel`，`still = Still::of(compile(...))`）。资产在
+    hwe.rs       一拍一张静帧（`reel`，`still = Still::of(compile(...))`）。资产在
                 `assets/scenes/hwe/`：`figure.hxs` 自己算列边、行距、右栏两段与三行页脚的
                 基线，`copy.*.txt` 带句子、阶段表与四张读数卡（按拍 × 有没有亚群交叉）。
                 上：三行基因型表（AA / Aa / aa / 期望 Aa / 少掉）与一行频率说明；右上：
@@ -1023,7 +1020,7 @@ votes=… | note=… | belief=… | result=…`），**没写的槽位就是这�
   - 版式数量按客户算。曾经想加"左右等重"，`nj` 一迁就发现矩阵与树是一块内容，硬拆会拉开
     四百像素空白——没有客户的版式不是预留，是一个没人维护的默认值。`--scene` 加新屏时先问
     "几块、谁宽谁窄、底下要不要三行"，再选版式。
-- **一屏也可以切成一条胶片（`app/src/scene_reel.rs`，样例 `change`、`fst`）。** 不摆实体再逐拍改，
+- **一屏也可以切成一条胶片（`crates/helixplay-bevy/src/reel.rs`，样例 `fst`）。** 不摆实体再逐拍改，
   而是 `paint` 时把整条时间轴算成 `Vec<Still>`——一拍一张：记（`Item`）和句子（`Label`）都在
   同一份数据里——播放系统只按 tick 取一张，一个 mesh 覆盖资产、文字池按槽位改写。`sync`、
   `Part` / `Shape` 命名表、`rebind` / `reletter` / `fingerprint` 全都不需要了。判据一句话：
@@ -1072,7 +1069,7 @@ votes=… | note=… | belief=… | result=…`），**没写的槽位就是这�
   到 1092 px 宽时，只靠 alpha 变淡的线会直接消失。
 
 z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精灵之上）。走胶片的屏没有逐件的
-深度可言：一张静帧是一个 mesh（`scene_reel::INK_Z = 0`），先后就是 `Still` 里的顺序，文字仍在
+深度可言：一张静帧是一个 mesh（`reel::INK_Z = 0`），先后就是 `Still` 里的顺序，文字仍在
 1.0。
 
 ## 6. HUD 与本地化
@@ -1131,9 +1128,9 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
   `sync` 删了；字体不算"交上去"的东西——`$mono_half` 这些名字由 `helixlang` 自己从图的
   字体字节里量好（`Font`，§173）；`phred` 更彻底一层——
   一堆图里每一格的填色、格底那条短横、四条概率条**每拍都变**，它们照样在文件里。变了怎么办？
-  **整条时间轴在 `build` 里一次算完**：`paint` 逐拍 `compile` 出一张 `Still`（`Item` 的记 +
-  一句一句话的 `Label`），`scene_reel::mount` 收下整条胶片，拨一步只换 mesh 资产与文字池
-  （§192，`scene_reel.rs` 的 `play`）。旧的"`sync` 每拍重编、`rebind` 就地
+  **整条时间轴在 `build` 里一次算完**：`paint` 逐拍 `compile` 出一张 `Figure`（内容层），
+  后端 `Still::of` 把句子拆出来，`reel::mount` 收下整条胶片，拨一步只换 mesh 资产与文字池
+  （§192，`reel.rs` 的 `play`）。旧的"`sync` 每拍重编、`rebind` 就地
   覆盖、`fingerprint` 判该不该重编"那条路已经删了。**"半拍重绘"到此绝迹**（2026-12-07）：
   `digest` 是最后一屏有 `Model` 又有 `paint` + `sync` 的（也是最后一屏用 `Gizmos` 的），
   收掉之后 `scene/` 里没有一个 `sync` 是给"有 `Model` 的屏"补笔画的（`LESSONS.md` §197）；

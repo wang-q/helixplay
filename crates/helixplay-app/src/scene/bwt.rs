@@ -326,7 +326,10 @@ mod tests {
         let n = Index::build(story.example().text).len();
         let first = Bwt::still(&story, 0, Lang::Zh);
         let last = Bwt::still(&story, story.timeline_len() - 1, Lang::Zh);
-        assert_eq!(first.labels.len(), last.labels.len());
+        assert_eq!(
+            figure_check::texts_in(&first).len(),
+            figure_check::texts_in(&last).len()
+        );
         assert_ne!(
             figure_check::labels_of(&first),
             figure_check::labels_of(&last)

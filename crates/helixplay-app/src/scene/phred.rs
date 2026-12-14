@@ -360,7 +360,6 @@ mod tests {
     use crate::cli::Options;
     use crate::scene::Demo;
     use crate::scene::Driver;
-    use crate::scene_reel::Still;
 
     /// The shell's claims: every tick lands in a stage the file has a line
     /// for, and the drawing compiles.
@@ -385,7 +384,7 @@ mod tests {
 
     /// The cells: everything a hundred pixels wide, which is the file's one
     /// flat size (`let cell_w = 100`). A gauge is narrower, a bar is a share.
-    fn cells(still: &Still) -> Vec<(f32, f32, f32, f32)> {
+    fn cells(still: &helixlang::Figure) -> Vec<(f32, f32, f32, f32)> {
         rects_of(still)
             .into_iter()
             .filter(|r| (r.2 - r.0 - 100.0).abs() < 1e-2)
@@ -393,7 +392,7 @@ mod tests {
     }
 
     /// The centre heights of the cells' rows, top first.
-    fn row_centres(still: &Still) -> Vec<f32> {
+    fn row_centres(still: &helixlang::Figure) -> Vec<f32> {
         let mut centres: Vec<f32> =
             cells(still).iter().map(|r| (r.1 + r.3) * 0.5).collect();
         centres.sort_by(|a, b| b.partial_cmp(a).expect("a page has a top"));
@@ -436,10 +435,9 @@ mod tests {
                 // And the caption, the lowest word of the picture, stays on the
                 // page.
                 let page = state.plan.main;
-                let caption = still
-                    .labels
+                let caption = crate::figure_check::runs_of(&still)
                     .iter()
-                    .map(|label| label.at.y)
+                    .map(|run| run.at.y)
                     .fold(f32::INFINITY, f32::min);
                 assert!(caption > page.min.y, "{} at {tick}: {caption}", example.id);
             }
@@ -480,17 +478,13 @@ mod tests {
         let still = Phred::still(&state, 0, Lang::Zh);
 
         // `0.00` is the widest reading, printed just past the track.
-        let values_end = still
-            .labels
+        let values_end = crate::figure_check::runs_of(&still)
             .iter()
-            .filter(|label| label.text.parse::<f32>().is_ok())
-            .map(|label| {
-                label.at.x
+            .filter(|run| run.text.parse::<f32>().is_ok())
+            .map(|run| {
+                run.at.x
                     + crate::figure_check::text_width(
-                        &label.text,
-                        label.face,
-                        label.cut,
-                        label.size,
+                        run.text, run.face, run.cut, run.size,
                     )
             })
             .fold(f32::NEG_INFINITY, f32::max);
@@ -818,11 +812,7 @@ mod tests {
         let state = State::new(&Options::default());
         let end = state.timeline_len() - 1;
         let words = |tick: usize| -> Vec<String> {
-            Phred::still(&state, tick, Lang::Zh)
-                .labels
-                .into_iter()
-                .map(|label| label.text)
-                .collect()
+            crate::figure_check::labels_of(&Phred::still(&state, tick, Lang::Zh))
         };
         assert_ne!(words(0), words(end));
         assert_eq!(words(0), words(0));

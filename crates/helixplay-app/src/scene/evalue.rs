@@ -526,7 +526,7 @@ mod tests {
         for height in [900.0, 1080.0] {
             let frame = Frame::of(Vec2::new(height * 16.0 / 9.0, height), PAGE);
             let laid = at(state(), height);
-            let drawn = crate::scene_reel::Still::of(still(&laid, Lang::Zh));
+            let drawn = still(&laid, Lang::Zh);
             figure_check::marks_on_the_page(&[drawn], &frame, 0.0);
         }
     }

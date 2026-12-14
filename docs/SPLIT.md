@@ -158,9 +158,14 @@
 
 ### S2 提 `helixplay-bevy`（进行中，2026-12-14）
 
-**已做**：`ink`、`textgfx`、`ui_font` 搬进 `crates/helixplay-bevy`，对外是
-`helixplay_bevy::{ink, textgfx, ui_font}` 与 `Ctx`；app 只依赖这个 crate，`crates/helixplay-bevy`
-的依赖表是 `bevy` + `helixlang`。胶片（`scene_reel`）仍在 app。
+**已做**（2026-12-14）：`ink`、`textgfx`、`ui_font` 与胶片搬进 `crates/helixplay-bevy`，
+对外是 `helixplay_bevy::{ink, textgfx, ui_font, reel}` 与 `Ctx`；app 只依赖这个 crate，
+`crates/helixplay-bevy` 的依赖表是 `bevy` + `helixlang`，`src/` 里没有 `Model`、`crate::scene`、
+`copy`、`layout`。胶片改名 `reel`：`Still` / `Label` / `Cel` / `mount` / `play` 跟后端走，
+`play` 只认一个 `reel::Clock`（宿主给 `Playback` 实现），`mount` 收 `Ctx` 与一个标记 bundle；
+`UiFont` 也进了 `ui_font`。`--stills` 写文件那几行留在 app 的 `scene_dump`。内容只交
+`helixlang::Figure`：`Model::still` 返回 `Figure`，`figure_check` 的探针改读 `Item` /
+`Item::Text`。**`helixplay-scenes` 尚未建立**，`Meta` / `Options` / `Vec2` 的归属仍是后面的活。
 
 **改什么**：`ink` + `textgfx` + `scene_reel` 搬成 crate，依赖表只留 `helixlang` 与
 `bevy`。**`scene_reel` 要拆成两半**：`Still` / `Label` / `mount` / `play` 跟后端走（`dump`

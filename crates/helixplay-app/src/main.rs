@@ -21,10 +21,10 @@ mod loc;
 mod playback;
 mod render;
 mod scene;
+mod scene_dump;
 mod scene_figure;
 mod scene_grid;
 mod scene_phase;
-mod scene_reel;
 mod scene_script;
 mod scene_specimen;
 mod scene_spectrum;
@@ -131,7 +131,7 @@ fn main() -> AppExit {
     add_input_systems(&mut app);
     app.add_systems(Update, advance.in_set(Frame::Advance))
         .add_systems(Update, codon_click.in_set(Frame::Input))
-        .add_systems(Update, scene_reel::dump.after(Frame::Paint))
+        .add_systems(Update, scene_dump::dump.after(Frame::Paint))
         .add_systems(Update, scene::paint_outline.after(Frame::Paint));
 
     if let Some(capture) = capture {

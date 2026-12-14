@@ -46,7 +46,7 @@ impl Face {
     /// The face to draw an IR face with.
     ///
     /// The app embeds no serif, so a `Serif` run is set in the UI face. The
-    /// layout has already measured it as a serif — the width travels on the
+    /// figure has already measured it as a serif — the width travels on the
     /// label's `text_length` — so only the drawn face differs; the positions do
     /// not move.
     pub fn of(face: helixlang::Face) -> Self {

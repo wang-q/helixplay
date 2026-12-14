@@ -405,7 +405,8 @@ mod tests {
                 "tick {tick}"
             );
             assert_eq!(
-                Tour::still(&state, tick, Lang::Zh).labels.len(),
+                crate::figure_check::labels_of(&Tour::still(&state, tick, Lang::Zh))
+                    .len(),
                 runs,
                 "tick {tick}"
             );

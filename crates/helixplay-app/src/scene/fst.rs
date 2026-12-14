@@ -231,8 +231,8 @@ mod tests {
     use helixplay_core::fst::EXAMPLES;
 
     use crate::scene::{Driver, Phase};
-    use crate::scene_reel::Still;
     use crate::scene_script;
+    use helixlang::Figure;
 
     /// The shell's claims: every tick lands in a stage the file has a line
     /// for, and the drawing compiles.
@@ -260,7 +260,7 @@ mod tests {
 
     /// The two columns of bars: everything ten pixels tall. The cursor band is
     /// a row high, so it is not in here.
-    fn bars(still: &Still) -> Vec<(f32, f32, f32, f32)> {
+    fn bars(still: &Figure) -> Vec<(f32, f32, f32, f32)> {
         rects_of(still)
             .into_iter()
             .filter(|r| (r.3 - r.1 - 10.0).abs() < 1e-3)
@@ -268,12 +268,12 @@ mod tests {
     }
 
     /// How far a bar reaches at frequency one — the longest thing in the stage.
-    fn bar_width(still: &Still) -> f32 {
+    fn bar_width(still: &Figure) -> f32 {
         bars(still).iter().map(|r| r.2 - r.0).fold(0.0, f32::max)
     }
 
     /// The full-length rails, one per row of both columns.
-    fn tracks(still: &Still) -> Vec<(f32, f32, f32, f32)> {
+    fn tracks(still: &Figure) -> Vec<(f32, f32, f32, f32)> {
         let width = bar_width(still);
         bars(still)
             .into_iter()
@@ -283,7 +283,7 @@ mod tests {
 
     /// The centre of every row, in order down the page. The first column's
     /// rails sit on the row itself; the second column's are ten pixels lower.
-    fn row_centres(still: &Still) -> Vec<f32> {
+    fn row_centres(still: &Figure) -> Vec<f32> {
         let tracks = tracks(still);
         let left = tracks.iter().map(|r| r.0).fold(f32::INFINITY, f32::min);
         let mut centres: Vec<f32> = tracks
@@ -331,10 +331,9 @@ mod tests {
             // The column headers stand 34 px above the first row, and the
             // lowest word on the page is the closing sentence.
             let top = row_centres(&still)[0] + 34.0;
-            let bottom = still
-                .labels
+            let bottom = crate::figure_check::runs_of(&still)
                 .iter()
-                .map(|label| label.at.y)
+                .map(|run| run.at.y)
                 .fold(f32::INFINITY, f32::min);
             let above = (state.plan.head - 8.0) - top;
             let below = bottom - state.plan.main.min.y;

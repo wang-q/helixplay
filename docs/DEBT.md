@@ -84,7 +84,7 @@ S0 之后 `Serif` 在类型上已经走得通，这一条只剩一份字体与�
 
 ### D5 `Cut::Bold/Italic` 收到但不画
 
-**现状**：`scene_reel::Label` 带 `cut` 并原样回写给 SVG（`Still` 往返不丢），文本管线**不读**
+**现状**：`reel::Label` 带 `cut` 并原样回写给 SVG（`Still` 往返不丢），文本管线**不读**
 它——一个 `cut=bold` 的字仍是正体。
 
 **要做的（择一）**：

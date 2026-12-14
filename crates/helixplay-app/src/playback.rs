@@ -43,6 +43,13 @@ impl Default for Playback {
     }
 }
 
+/// The backend's reel reads the tick through this trait.
+impl helixplay_bevy::reel::Clock for Playback {
+    fn tick(&self) -> usize {
+        Playback::tick(self)
+    }
+}
+
 impl Playback {
     /// A clock on the first state, paused, at `speed` steps per second.
     pub fn opening(speed: f32) -> Self {

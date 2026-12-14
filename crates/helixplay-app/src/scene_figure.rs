@@ -22,23 +22,24 @@
 //!
 //! A file may name layers (`layer 0; layer 1; …`). Each becomes its own mesh,
 //! because a mesh has one depth and a rule that has to sit over the bars cannot
-//! share theirs. The file says which marks belong together; `Still::of` lays
-//! them down in source order, because what the drawing shares the screen with
-//! is the scene's knowledge and nobody else's.
+//! share theirs. The file says which marks belong together; the host's ink layer
+//! lays them down in source order, because what the drawing shares the screen
+//! with is the scene's knowledge and nobody else's.
 //!
 //! A figure that changes with the run — a bar chart whose bars follow a dial —
 //! is not rewritten into Rust for it: the scene recompiles the file with fresh
-//! numbers and hands the result to `Still::of`. A label whose text is a
+//! numbers and hands the result to the host's ink layer. A label whose text is a
 //! `$name` therefore changes by recompiling the file, exactly like a bar
 //! whose length is one: the scene supplies the values, and the drawing says
 //! where they sit. What a scene still places itself is the text it does not
 //! want in the picture at all — a readout on a panel.
 //!
 //! A screen whose whole picture moves every tick can go further and hand every
-//! compiled figure to `scene_reel` instead: `Still::of(figure)` takes the
-//! recompile out of the frame loop entirely, because the tick already picked
-//! the picture (`fst` does this). Then nobody has to find a label again after a
-//! recompile, which is why there is no slot bookkeeping here anymore.
+//! compiled figure to the host's reel instead: the ink layer splits its runs
+//! out of the marks, and the recompile leaves the frame loop entirely, because
+//! the tick already picked the picture (`fst` does this). Then nobody has to
+//! find a label again after a recompile, which is why there is no slot
+//! bookkeeping here anymore.
 //!
 //! A screen that keeps readings beside its drawing — a card, a ledger — does not
 //! build those either: [`panel`] reads the row list from the copy file and prints
@@ -230,7 +231,8 @@ struct Source {
 /// Every scene that has moved its drawing out of Rust.
 ///
 /// Adding a row is the whole cost of moving the next one; the scene then draws
-/// through `scene_figure::compile` / `Still::of` instead of spawning its own shapes.
+/// through `scene_figure::compile` to the host's ink layer instead of spawning
+/// its own shapes.
 static SOURCES: [Source; 48] = [
     Source {
         dir: "reversal",

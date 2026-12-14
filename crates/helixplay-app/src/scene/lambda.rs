@@ -579,13 +579,9 @@ mod tests {
     fn the_picture_is_one_file() {
         let state = State::at(0);
         let still = Lambda::still(&state, 0, Lang::Zh);
-        assert!(!still.labels.is_empty(), "nothing to print");
-        let words: Vec<&str> = still
-            .labels
-            .iter()
-            .map(|label| label.text.as_str())
-            .collect();
-        assert!(words.contains(&"A"), "{words:?}");
+        let words = crate::figure_check::labels_of(&still);
+        assert!(!words.is_empty(), "nothing to print");
+        assert!(words.iter().any(|word| word == "A"), "{words:?}");
         assert!(
             words.iter().any(|word| word.contains("4×4")),
             "the heading is not in the figure: {words:?}"

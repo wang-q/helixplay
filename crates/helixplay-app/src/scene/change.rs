@@ -287,7 +287,6 @@ mod tests {
     use crate::cli::Options;
     use crate::figure_check::{number_of, text_of};
     use crate::scene::{Demo, Driver};
-    use crate::scene_reel::Still;
 
     /// The shell's claims: every tick lands in a stage the file has a line
     /// for, and the drawing compiles.
@@ -307,10 +306,6 @@ mod tests {
     /// The picture of one tick, compiled from the file the way the viewer does.
     fn figure(story: &State, tick: usize, lang: Lang) -> Figure {
         scene_figure::compile(DIR, &Change::vars(story, tick, lang))
-    }
-
-    fn still(story: &State, tick: usize, lang: Lang) -> Still {
-        Still::of(figure(story, tick, lang))
     }
 
     fn count_of<F: Fn(&Item) -> bool>(figure: &Figure, what: F) -> usize {
@@ -385,7 +380,7 @@ mod tests {
             );
             // Three marks per box and the legend above the row.
             assert!(
-                still(&story, tick, Lang::Zh).labels.len() > boxes * 3,
+                crate::figure_check::labels_of(&figure).len() > boxes * 3,
                 "tick {tick}"
             );
         }
@@ -411,10 +406,9 @@ mod tests {
         );
         // Each ring's value is written inside it, so the tray has that many
         // numbers on the last tick.
-        let written = still(&story, last, Lang::Zh)
-            .labels
+        let written = crate::figure_check::labels_of(&figure(&story, last, Lang::Zh))
             .iter()
-            .filter(|label| label.text.chars().all(|c| c.is_ascii_digit()))
+            .filter(|text| text.chars().all(|c| c.is_ascii_digit()))
             .count();
         assert!(written >= story.trace.path.len());
     }
@@ -426,11 +420,7 @@ mod tests {
         let story = State::at(0);
         let last = story.timeline_len() - 1;
         let words = |tick: usize| -> Vec<String> {
-            still(&story, tick, Lang::Zh)
-                .labels
-                .iter()
-                .map(|label| label.text.clone())
-                .collect()
+            crate::figure_check::labels_of(&figure(&story, tick, Lang::Zh))
         };
         assert_ne!(words(1), words(2));
         assert_ne!(words(0), words(last));
@@ -495,7 +485,7 @@ mod tests {
             let frame = Frame::of(Vec2::new(height * 16.0 / 9.0, height), PAGE);
             let mut vars = Change::vars(&story, 0, Lang::Zh);
             scene_figure::page(&frame, &mut vars);
-            let drawn = crate::scene_reel::Still::of(scene_figure::compile(DIR, &vars));
+            let drawn = scene_figure::compile(DIR, &vars);
             crate::figure_check::marks_on_the_page(&[drawn], &frame, 0.0);
         }
     }

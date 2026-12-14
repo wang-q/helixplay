@@ -1039,17 +1039,7 @@ pub enum ViewMarker {
     Likelihood,
 }
 
-/// Embedded fonts: proportional for prose, monospaced for residues and numbers.
-#[derive(Resource, Clone)]
-pub struct UiFont {
-    /// Handle to the subset font built by `tools/make_font_subset.py`.
-    pub text: Handle<Font>,
-    /// Bevy's built-in Fira Mono subset, the default handle. Every printable
-    /// ASCII character is 600 units wide, so letters in a column line up and a
-    /// `-` occupies as much room as an `A`. Only for pure-ASCII content: it has
-    /// no CJK glyphs.
-    pub mono: Handle<Font>,
-}
+pub use helixplay_bevy::ui_font::UiFont;
 
 /// What the scene entities were last built for.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1071,7 +1061,10 @@ impl Plugin for ViewPlugin {
             (load_font, configure_gizmos).in_set(Startup::Assets),
         )
         .add_systems(Update, rebuild.in_set(Frame::Build))
-        .add_systems(Update, crate::scene_reel::play.in_set(Frame::Paint));
+        .add_systems(
+            Update,
+            helixplay_bevy::reel::play::<crate::playback::Playback>.in_set(Frame::Paint),
+        );
     }
 }
 

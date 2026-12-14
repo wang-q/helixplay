@@ -47,7 +47,7 @@ use crate::copy;
 use crate::layout::{Frame, Template};
 use crate::loc::Lang;
 use crate::scene_figure;
-use crate::scene_reel::{self, Still};
+use helixplay_bevy::reel::{self, Still};
 
 use crate::scene::{BuildCtx, Driver, Knob, Phase, Scene, ViewMarker};
 use crate::scene_specimen::Specimen;
@@ -433,9 +433,9 @@ pub trait Model: Sized + 'static {
 
     /// One tick's whole picture, exactly as [`Model::paint`] compiles it.
     #[cfg(test)]
-    fn still(story: &Story<Self>, tick: usize, lang: Lang) -> Still {
+    fn still(story: &Story<Self>, tick: usize, lang: Lang) -> Figure {
         let (dir, _) = Self::FIGURE.expect("this screen has no figure to compile");
-        Still::of(scene_figure::compile(dir, &Self::vars(story, tick, lang)))
+        scene_figure::compile(dir, &Self::vars(story, tick, lang))
     }
 
     /// Builds the picture for the current window.
@@ -461,7 +461,7 @@ pub trait Model: Sized + 'static {
             Self::absorb(&mut story.plan, tick, &figure);
             stills.push(Still::of(figure));
         }
-        scene_reel::mount(ctx, stills, marker);
+        reel::mount(&mut ctx.bevy(), stills, marker);
     }
 }
 

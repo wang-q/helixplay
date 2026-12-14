@@ -22,13 +22,14 @@
 //! screen's claims, not the template's.
 
 use helixlang::ir::{FillRule, Join};
-use helixlang::{Cap, Cut, Face, Figure, Item, P, Paint, Record, Style, Var, Vars};
+use helixlang::{
+    Anchor, Cap, Cut, Face, Figure, Item, P, Paint, Record, Style, Var, Vars,
+};
 
 use crate::copy;
 use crate::layout::Frame;
 use crate::loc::Lang;
 use crate::scene::Driver;
-use crate::scene_reel::Still;
 use crate::scene_script;
 use crate::scene_story::{Model, Pool, Story};
 
@@ -145,17 +146,14 @@ pub fn audit<M: Model>() {
                 );
                 // The drawing itself: every sentence the stage names renders,
                 // and no number is missing from the bag.
-                let still = M::still(&story, tick, lang);
-                assert!(
-                    !still.items.is_empty() || !still.labels.is_empty(),
-                    "{id}: a blank page at {tick}"
-                );
+                let figure = M::still(&story, tick, lang);
+                assert!(!figure.items.is_empty(), "{id}: a blank page at {tick}");
                 // Every still is drawn twice — SVG by the writer, pixels by the
                 // mesh and text pipelines — and the backend cannot yet draw a
                 // handful of what the language can. Until `docs/DEBT.md` pays
                 // D2–D5 and D7, a screen that reaches for one of them would draw
                 // one picture to the SVG and another to the window, silently.
-                reject_stand_ins(&still, id, tick);
+                reject_stand_ins(&figure, id, tick);
             }
         }
         // Every mark of every tick sits on the page it was handed. One wrong
@@ -181,18 +179,18 @@ pub fn audit<M: Model>() {
 /// disagree with the file without saying so. `docs/DEBT.md` D2–D5 and D7 are
 /// those gaps; until they are paid, the shell refuses a screen that uses one
 /// rather than letting it through quietly.
-fn reject_stand_ins(still: &Still, id: &str, tick: usize) {
-    for label in &still.labels {
-        assert!(
-            label.face != Face::Serif,
-            "{id} tick {tick}: `Serif` is drawn in the UI face (DEBT D4)"
-        );
-        assert!(
-            label.cut == Cut::Plain,
-            "{id} tick {tick}: `cut` is accepted but not drawn (DEBT D5)"
-        );
-    }
-    for item in &still.items {
+fn reject_stand_ins(figure: &Figure, id: &str, tick: usize) {
+    for item in &figure.items {
+        if let Item::Text { face, cut, .. } = item {
+            assert!(
+                *face != Face::Serif,
+                "{id} tick {tick}: `Serif` is drawn in the UI face (DEBT D4)"
+            );
+            assert!(
+                *cut == Cut::Plain,
+                "{id} tick {tick}: `cut` is accepted but not drawn (DEBT D5)"
+            );
+        }
         reject_item(item, id, tick);
     }
 }
@@ -268,10 +266,10 @@ pub fn text_width(text: &str, face: Face, cut: Cut, size: f32) -> f32 {
 /// A mark with no ink is not a mark ([`inked`]): a figure may keep the geometry
 /// it means to hide, and `lambda` does — the segments of its curve that leave
 /// the box are drawn with `opacity` 0 rather than left out.
-pub fn marks_on_the_page(stills: &[Still], frame: &Frame, slack: f32) {
+pub fn marks_on_the_page(figures: &[Figure], frame: &Frame, slack: f32) {
     let (min, max) = (frame.safe.min, frame.safe.max);
-    for (tick, still) in stills.iter().enumerate() {
-        for item in &still.items {
+    for (tick, figure) in figures.iter().enumerate() {
+        for item in &figure.items {
             mark_on_the_page(item, min, max, slack, tick);
         }
     }
@@ -333,8 +331,8 @@ fn mark_on_the_page(item: &Item, min: P, max: P, slack: f32, tick: usize) {
         Item::Math { pos, .. } | Item::Point { pos, .. } => {
             inside(*pos, min, max, slack, tick);
         }
-        // Text is not a mark: `Still::of` moves every run to `labels`, and a
-        // run's width is the font's business, not the page's.
+        // Text is not a mark: a run's width is the font's business, not the
+        // page's.
         Item::Text { .. } => {}
         // A clip is a window: the marks the page has to hold are the ones
         // shown through it.
@@ -454,15 +452,15 @@ pub fn first_text(vars: &Vars, name: &str) -> String {
 }
 
 /// Every still of a specimen's timeline, in the order the reel holds them.
-pub fn stills_of<M: Model>(story: &Story<M>) -> Vec<Still> {
+pub fn stills_of<M: Model>(story: &Story<M>) -> Vec<Figure> {
     (0..story.timeline_len())
         .map(|tick| M::still(story, tick, Lang::Zh))
         .collect()
 }
 
-/// Every rectangle in a still, as `(left, bottom, right, top)`.
-pub fn rects_of(still: &Still) -> Vec<(f32, f32, f32, f32)> {
-    still
+/// Every rectangle in a figure, as `(left, bottom, right, top)`.
+pub fn rects_of(figure: &Figure) -> Vec<(f32, f32, f32, f32)> {
+    figure
         .items
         .iter()
         .filter_map(|item| match item {
@@ -472,17 +470,58 @@ pub fn rects_of(still: &Still) -> Vec<(f32, f32, f32, f32)> {
         .collect()
 }
 
-/// Every text run of a still, in the order the file draws them.
-pub fn labels_of(still: &Still) -> Vec<String> {
-    still
-        .labels
+/// One text run of a compiled figure, as a screen's test reads it.
+pub struct Run<'a> {
+    /// The string.
+    pub text: &'a str,
+    /// Baseline point, on the anchor edge.
+    pub at: P,
+    /// Which horizontal edge `at` refers to.
+    pub anchor: Anchor,
+    /// Font size in logical pixels.
+    pub size: f32,
+    /// Face, as the IR spells it.
+    pub face: Face,
+    /// Which cut of the face it was measured in.
+    pub cut: Cut,
+}
+
+/// Every text run of a compiled figure, in the order the file draws them.
+pub fn runs_of(figure: &Figure) -> Vec<Run<'_>> {
+    figure
+        .items
         .iter()
-        .map(|label| label.text.clone())
+        .filter_map(|item| match item {
+            Item::Text {
+                pos,
+                anchor,
+                text,
+                size,
+                face,
+                cut,
+                ..
+            } => Some(Run {
+                text,
+                at: *pos,
+                anchor: *anchor,
+                size: *size,
+                face: *face,
+                cut: *cut,
+            }),
+            _ => None,
+        })
         .collect()
 }
 
-/// Every text run of a compiled figure, in the order the file draws them —
-/// the same list [`labels_of`] gives once the still has taken them apart.
+/// Every text run of a compiled figure, as its own line.
+pub fn labels_of(figure: &Figure) -> Vec<String> {
+    runs_of(figure)
+        .into_iter()
+        .map(|run| run.text.to_owned())
+        .collect()
+}
+
+/// Every text run of a compiled figure, in the order the file draws them.
 pub fn texts_in(figure: &Figure) -> Vec<&str> {
     figure
         .items
@@ -506,12 +545,12 @@ pub fn texts_in(figure: &Figure) -> Vec<&str> {
 pub fn same_pool<M: Model>() {
     for index in 0..M::examples().len() {
         let story = Story::<M>::at(index);
-        let stills: Vec<Still> = (0..story.timeline_len())
+        let figures: Vec<Figure> = (0..story.timeline_len())
             .flat_map(|tick| {
                 [Lang::Zh, Lang::En].map(|lang| M::still(&story, tick, lang))
             })
             .collect();
-        slot_count(&stills);
+        slot_count(&figures);
     }
 }
 
@@ -520,12 +559,12 @@ pub fn pinned_pool<M: Model>(slots: usize) {
     same_pool::<M>();
     for index in 0..M::examples().len() {
         let story = Story::<M>::at(index);
-        let stills: Vec<Still> = (0..story.timeline_len())
+        let figures: Vec<Figure> = (0..story.timeline_len())
             .flat_map(|tick| {
                 [Lang::Zh, Lang::En].map(|lang| M::still(&story, tick, lang))
             })
             .collect();
-        let count = slot_count(&stills);
+        let count = slot_count(&figures);
         assert_eq!(
             slots,
             count,
@@ -539,10 +578,10 @@ pub fn pinned_pool<M: Model>(slots: usize) {
 ///
 /// The number is returned so a screen can pin what it expects; the check that
 /// matters is that no tick disagrees with another.
-pub fn slot_count(stills: &[Still]) -> usize {
-    let mut counts = stills.iter().map(|still| still.labels.len());
+pub fn slot_count(figures: &[Figure]) -> usize {
+    let mut counts = figures.iter().map(|figure| texts_in(figure).len());
     let first = counts.next().expect("a screen has at least one tick");
-    for (tick, count) in stills.iter().map(|s| s.labels.len()).enumerate() {
+    for (tick, count) in figures.iter().map(|f| texts_in(f).len()).enumerate() {
         assert_eq!(
             count, first,
             "tick {tick} has {count} text slots; the pool is indexed by position"

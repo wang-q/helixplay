@@ -499,8 +499,16 @@ mod tests {
         let state = State::at(0);
         let ask = Sketch::still(&state, 0, Lang::Zh);
         let cut = Sketch::still(&state, 1, Lang::Zh);
-        assert!(ask.labels.first().is_some_and(|label| label.size > 0.0));
-        assert!(cut.labels.first().is_some_and(|label| label.size == 0.0));
+        assert!(
+            crate::figure_check::runs_of(&ask)
+                .first()
+                .is_some_and(|run| run.size > 0.0)
+        );
+        assert!(
+            crate::figure_check::runs_of(&cut)
+                .first()
+                .is_some_and(|run| run.size == 0.0)
+        );
         let shared = labels_of(&Sketch::still(&state, 1, Lang::Zh));
         let differs = labels_of(&Sketch::still(&state, 2, Lang::Zh));
         assert_ne!(shared, differs, "window 1 breaks the k-mer");

@@ -709,43 +709,41 @@ mod tests {
             let state = State::at(0);
             let last = state.trace.timeline_len() - 1;
             let still = Dnds::still(&state, last, lang);
+            let runs = crate::figure_check::runs_of(&still);
             // 那一行：右栏里最靠上的居中字（两个列头），与同高、靠左起头的
             // 那句抬头。图例也带中点，所以认位置而不是认字。y 朝上，所以最靠
             // 上的一行是最大的那一个。
-            let line = still
-                .labels
+            let line = runs
                 .iter()
-                .filter(|label| label.anchor == Anchor::Center && label.at.x > COLUMN_X)
-                .map(|label| label.at.y)
+                .filter(|run| run.anchor == Anchor::Center && run.at.x > COLUMN_X)
+                .map(|run| run.at.y)
                 .max_by(f32::total_cmp)
                 .expect("the column heads");
             let same_line =
-                |label: &&crate::scene_reel::Label| (label.at.y - line).abs() < 2.0;
+                |run: &&crate::figure_check::Run| (run.at.y - line).abs() < 2.0;
             // 这一行上靠左起头的有三句：图例、卡片抬头、账本抬头。账本的
             // 那一句在最右边（它起于栏的左边界）。
-            let head = still
-                .labels
+            let head = runs
                 .iter()
-                .filter(|label| label.anchor == Anchor::West)
+                .filter(|run| run.anchor == Anchor::West)
                 .filter(same_line)
                 .max_by(|a, b| a.at.x.total_cmp(&b.at.x))
                 .expect("the ledger's heading");
             let head_right = head.at.x
                 + crate::figure_check::text_width(
-                    &head.text, head.face, head.cut, head.size,
+                    head.text, head.face, head.cut, head.size,
                 );
-            let heads = still
-                .labels
+            let heads = runs
                 .iter()
-                .filter(|label| label.anchor == Anchor::Center)
+                .filter(|run| run.anchor == Anchor::Center)
                 .filter(same_line)
                 .count();
             assert_eq!(heads, 2, "{lang:?}");
-            for column in still.labels.iter().filter(|label| {
-                label.anchor == Anchor::Center && (label.at.y - line).abs() < 2.0
+            for column in runs.iter().filter(|run| {
+                run.anchor == Anchor::Center && (run.at.y - line).abs() < 2.0
             }) {
                 let half = crate::figure_check::text_width(
-                    &column.text,
+                    column.text,
                     column.face,
                     column.cut,
                     column.size,
@@ -769,7 +767,7 @@ mod tests {
     fn the_picture_is_one_file() {
         let state = State::at(0);
         let still = Dnds::still(&state, 0, Lang::Zh);
-        let texts = still.labels.len();
+        let texts = crate::figure_check::runs_of(&still).len();
         // Forty-five bases twice, fifteen amino acids, the ordinals, the legend,
         // the two headings and the ledger's own labels.
         assert!(texts > 100, "{texts}");

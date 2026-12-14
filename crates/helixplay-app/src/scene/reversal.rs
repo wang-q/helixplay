@@ -243,11 +243,7 @@ mod tests {
     fn the_picture_follows_the_tick() {
         let story = State::at(0);
         let words = |tick: usize| -> Vec<String> {
-            Reversal::still(&story, tick, Lang::Zh)
-                .labels
-                .into_iter()
-                .map(|label| label.text)
-                .collect()
+            crate::figure_check::labels_of(&Reversal::still(&story, tick, Lang::Zh))
         };
         assert_ne!(words(0), words(1));
         assert_ne!(words(1), words(2));

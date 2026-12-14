@@ -25,18 +25,17 @@
 //! is as long as the still that uses the most runs; a still with fewer hides the
 //! rest, which is how "this label only exists while the traceback runs" is
 //! spelled.
+//!
+//! The content layer hands over [`helixlang::Figure`]; [`Still::of`] splits the
+//! runs out of the marks. A host that writes files (`--stills`) asks
+//! [`Still::figure`] for the picture back.
 
-use bevy::app::AppExit;
 use bevy::prelude::*;
 use bevy::sprite_render::{AlphaMode2d, MeshMaterial2d};
-use helixlang::{Anchor, Item, P, Rgba, svg};
+use helixlang::{Anchor, Item, P, Rgba};
 
-use crate::cli::Options;
-use crate::playback::Playback;
-use crate::scene::{BuildCtx, Demo, UiFont, ViewMarker};
-use helixplay_bevy::ink;
-use helixplay_bevy::textgfx;
-use helixplay_bevy::ui_font;
+use crate::ui_font::UiFont;
+use crate::{ink, textgfx};
 
 /// Depth of the mesh. Text runs sit at `1.0` (`textgfx::Run::draw`), so one
 /// number puts the words over the marks.
@@ -61,9 +60,9 @@ pub struct Label {
     /// How far the run is turned, in degrees, about the middle of its box.
     pub rotate: f32,
     /// Which cut of the face it was measured in: the app draws every cut in
-    /// the regular one, but the width the layout used has to travel with it.
+    /// the regular one, but the width the figure used has to travel with it.
     pub cut: helixlang::Cut,
-    /// The width the layout measured, when another colour follows on the line.
+    /// The width the figure measured, when another colour follows on the line.
     pub text_length: Option<f32>,
 }
 
@@ -153,7 +152,7 @@ impl Still {
                 text_length: label.text_length,
             });
         }
-        helixlang::figure_of_with(items, ui_font::face())
+        helixlang::figure_of_with(items, crate::ui_font::face())
     }
 }
 
@@ -170,25 +169,44 @@ pub struct Cel {
     shown: usize,
 }
 
+impl Cel {
+    /// The whole strip, in tick order — what a host writes to files.
+    pub fn stills(&self) -> &[Still] {
+        &self.stills
+    }
+}
+
 /// Which slot of the text pool this entity is.
 #[derive(Component)]
 pub struct Slot(usize);
+
+/// Where the player is in the strip.
+///
+/// The backend does not know the host's clock, only that it can say which tick
+/// is up: `Playback` implements this, and so could another host's.
+pub trait Clock: Resource {
+    /// Integer state to show.
+    fn tick(&self) -> usize;
+}
 
 /// Spawns the whole reel: one mesh for the marks, one text entity per slot.
 ///
 /// Called from a scene's `paint` — the scene has just built every still, so the
 /// tallest still sets the pool's length. Entities are tagged with `marker` so
 /// the rebuild system takes them away with the rest of the screen.
-pub fn mount(ctx: &mut BuildCtx, stills: Vec<Still>, marker: ViewMarker) {
-    let mut gfx = ctx.bevy();
+pub fn mount<B: Bundle + Clone>(
+    ctx: &mut crate::Ctx<'_, '_, '_>,
+    stills: Vec<Still>,
+    marker: B,
+) {
     let items = stills.first().map_or(&[][..], |still| &still.items[..]);
-    let geometry = gfx.meshes.add(ink::mesh_of(items));
+    let geometry = ctx.meshes.add(ink::mesh_of(items));
     // A still's colours carry their own alpha — a track is the accent at 16%,
     // not a darker accent — so the material has to blend. The default
     // `from_color(WHITE)` is opaque and drops every alpha channel to one
     // (`LESSONS.md` §139): a track painted that way is a solid bar, and a
     // cursor band at 9% becomes a slab over the row it marks.
-    let material = gfx.materials.add(ColorMaterial {
+    let material = ctx.materials.add(ColorMaterial {
         color: Color::WHITE,
         alpha_mode: AlphaMode2d::Blend,
         ..default()
@@ -211,17 +229,6 @@ pub fn mount(ctx: &mut BuildCtx, stills: Vec<Still>, marker: ViewMarker) {
         })
         .collect();
 
-    gfx.commands.spawn((
-        Mesh2d(geometry),
-        MeshMaterial2d(material),
-        Transform::from_xyz(0.0, 0.0, INK_Z),
-        Cel {
-            stills,
-            shown: usize::MAX,
-        },
-        marker,
-    ));
-
     for (index, seed) in seeds.iter().enumerate() {
         textgfx::Run::new(
             &seed.text,
@@ -231,20 +238,31 @@ pub fn mount(ctx: &mut BuildCtx, stills: Vec<Still>, marker: ViewMarker) {
         )
         .turned(seed.rotate)
         .draw(
-            &mut gfx,
+            ctx,
             Vec2::new(seed.at.x, seed.at.y),
             seed.anchor,
-            (Slot(index), marker),
+            (Slot(index), marker.clone()),
         );
     }
+
+    ctx.commands.spawn((
+        Mesh2d(geometry),
+        MeshMaterial2d(material),
+        Transform::from_xyz(0.0, 0.0, INK_Z),
+        Cel {
+            stills,
+            shown: usize::MAX,
+        },
+        marker,
+    ));
 }
 
 /// Shows the still for the current tick: one mesh repaint, one pass over the
 /// text pool. Nothing else runs, and a replay that has not moved costs one
 /// comparison.
 #[allow(clippy::type_complexity)]
-pub fn play(
-    playback: Res<Playback>,
+pub fn play<C: Clock>(
+    clock: Res<C>,
     font: Res<UiFont>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut cels: Query<(&mut Cel, &mut Mesh2d)>,
@@ -266,7 +284,7 @@ pub fn play(
     if cel.stills.is_empty() {
         return;
     }
-    let tick = playback.tick().min(cel.stills.len() - 1);
+    let tick = clock.tick().min(cel.stills.len() - 1);
     if cel.shown == tick {
         return;
     }
@@ -319,64 +337,6 @@ pub fn play(
     }
 }
 
-/// How many frames `dump` waits for the reel before calling a screen still-less.
-/// The cel is spawned while the scene builds, so two frames is already generous;
-/// a few more cost nothing and keep a slow first build from being called empty.
-const GRACE_FRAMES: u8 = 4;
-
-/// Writes every still of the open screen into `--stills DIR`, then exits.
-///
-/// A review tool, not part of the viewer: the whole point of a reel is that the
-/// timeline is a list of pictures, and this prints that list so it can be read
-/// in a browser, diffed, or put in a handout.
-pub fn dump(
-    options: Option<Res<Options>>,
-    demo: Res<Demo>,
-    cels: Query<&Cel>,
-    mut written: Local<bool>,
-    mut waited: Local<u8>,
-    mut exit: MessageWriter<AppExit>,
-) {
-    if *written {
-        return;
-    }
-    let Some(dir) = options.as_ref().and_then(|options| options.stills.clone()) else {
-        return;
-    };
-    let Ok(cel) = cels.single() else {
-        // A screen that draws its own board has no reel, so there is nothing to
-        // dump — and a hidden window waiting for a cel that will never come is
-        // an invisible hang. Give the build a few frames to spawn one, then say
-        // so and leave.
-        *waited += 1;
-        if *waited >= GRACE_FRAMES {
-            warn!(
-                "--stills: {} mounts no reel, so it has no stills to write",
-                demo.scene().meta().slug()
-            );
-            *written = true;
-            exit.write(AppExit::error());
-        }
-        return;
-    };
-    *written = true;
-
-    if let Err(error) = std::fs::create_dir_all(&dir) {
-        warn!("--stills: cannot make {}: {error}", dir.display());
-        exit.write(AppExit::error());
-        return;
-    }
-    let slug = demo.scene().meta().slug();
-    for (index, still) in cel.stills.iter().enumerate() {
-        let path = dir.join(format!("{slug}-{index:02}.svg"));
-        if let Err(error) = std::fs::write(&path, svg::to_svg(&still.figure())) {
-            warn!("--stills: cannot write {}: {error}", path.display());
-        }
-    }
-    info!("--stills: {} stills in {}", cel.stills.len(), dir.display());
-    exit.write(AppExit::Success);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -406,7 +366,7 @@ mod tests {
                     text_length: None,
                 },
             ],
-            ui_font::face(),
+            crate::ui_font::face(),
         );
         let still = Still::of(figure);
         assert_eq!(still.items.len(), 1, "text is not a mark");

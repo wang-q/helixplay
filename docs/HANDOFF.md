@@ -54,8 +54,8 @@
 
 **D6 护栏已就位**（`figure_check::audit` 的 `reject_stand_ins`，2026-12-13）：D2–D5、D7 的替身
 一旦出现在任何一屏的任一拍，`audit` 当场报错并指出编号。S0 中立化（2026-12-13）与 S1 迁屏
-也已完，**下一段是 S2**：`ink` / `textgfx` / `ui_font` 已进 `crates/helixplay-bevy`（2026-12-14），
-只剩胶片还在 app。
+也已完，**下一段是 S2**：`ink` / `textgfx` / `ui_font` 与胶片（`reel`）已进
+`crates/helixplay-bevy`（2026-12-14），后端 crate 这一半完成；接着是 `helixplay-scenes`。
 
 **三条候选，都等用户点头**：
 
@@ -63,8 +63,8 @@
    交付时跑；`dist-web/` 落后几屏是常态。
 2. **继续补 DSL**：下一个对象是"袋子自建"的屏。`evalue` 与 `wave` 都已并成
    `Model::vars` / `Model::facts` 一条；剩下的屏里若出现新的自建袋子，改它时一起并掉。
-3. **内容 / 后端分家**：次序与验收写在 `docs/SPLIT.md`（S0–S5）。**S2 已开工**——`ink` / `textgfx` /
-   `ui_font` 已搬进 `helixplay-bevy`（2026-12-14），下一步把胶片收进去，再把 51 屏与文案拆成
+3. **内容 / 后端分家**：次序与验收写在 `docs/SPLIT.md`（S0–S5）。**S2 后半**——`ink` / `textgfx` /
+   `ui_font` / `reel` 都已在 `helixplay-bevy`（2026-12-14），下一步把 51 屏与文案拆成
    `helixplay-scenes`；S0（中立化）、S1（迁屏）与 D6（护栏）都已完。**PDF 不做本仓的出货口**
    （没有消费者，`SPLIT.md` §4 第三条），只在测试里当第二个消费者。
 

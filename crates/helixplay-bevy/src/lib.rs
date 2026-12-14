@@ -6,6 +6,7 @@
 use bevy::prelude::*;
 
 pub mod ink;
+pub mod reel;
 pub mod textgfx;
 pub mod ui_font;
 

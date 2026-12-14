@@ -372,7 +372,6 @@ mod tests {
     use helixplay_core::linkage::EXAMPLES;
 
     use crate::scene::Driver;
-    use crate::scene_reel::Still;
 
     /// The shell's claims: every tick lands in a stage the file has a line
     /// for, and the drawing compiles.
@@ -585,11 +584,9 @@ mod tests {
     fn the_picture_is_one_file() {
         let state = State::at(0);
         let last = state.trace.timeline_len() - 1;
-        let still = Still::of(scene_figure::compile(
-            DIR,
-            &Linkage::vars(&state, last, Lang::Zh),
-        ));
-        assert!(still.labels.len() > 20, "{}", still.labels.len());
+        let still = scene_figure::compile(DIR, &Linkage::vars(&state, last, Lang::Zh));
+        let runs = crate::figure_check::runs_of(&still);
+        assert!(runs.len() > 20, "{}", runs.len());
         let bars = still
             .items
             .iter()
@@ -616,27 +613,22 @@ mod tests {
             let state = State::at(index);
             for tick in 0..state.trace.timeline_len() {
                 for lang in [Lang::Zh, Lang::En] {
-                    let still = Still::of(scene_figure::compile(
-                        DIR,
-                        &Linkage::vars(&state, tick, lang),
-                    ));
-                    for label in &still.labels {
+                    let still =
+                        scene_figure::compile(DIR, &Linkage::vars(&state, tick, lang));
+                    for run in crate::figure_check::runs_of(&still) {
                         let width = crate::figure_check::text_width(
-                            &label.text,
-                            label.face,
-                            label.cut,
-                            label.size,
+                            run.text, run.face, run.cut, run.size,
                         );
-                        let right = match label.anchor {
-                            helixlang::Anchor::West => label.at.x + width,
-                            helixlang::Anchor::Center => label.at.x + width * 0.5,
-                            helixlang::Anchor::East => label.at.x,
+                        let right = match run.anchor {
+                            helixlang::Anchor::West => run.at.x + width,
+                            helixlang::Anchor::Center => run.at.x + width * 0.5,
+                            helixlang::Anchor::East => run.at.x,
                         };
                         assert!(
                             right <= page_right,
                             "{} ({lang:?}) tick {tick}: `{}` ends at {right:.1}",
                             example.id,
-                            label.text
+                            run.text
                         );
                     }
                 }

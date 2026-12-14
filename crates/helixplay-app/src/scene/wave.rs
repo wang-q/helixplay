@@ -332,7 +332,7 @@ mod tests {
         assert_ne!(labels_of(&mid), labels_of(&end));
         // The path adds one line per run at the end; the grid's lines are the
         // same on every tick.
-        let lines = |still: &crate::scene_reel::Still| {
+        let lines = |still: &helixlang::Figure| {
             still
                 .items
                 .iter()
