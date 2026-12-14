@@ -3,44 +3,26 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>HelixPlay · 静态演示</title>
+    <title>HelixPlay · 逐帧演示</title>
     <link rel="stylesheet" href="style.css" />
     <link rel="stylesheet" href="offline.css" />
+    <script src="theme.js"></script>
   </head>
   <body class="offline">
     <header class="masthead">
       <div class="brand">
-        <span class="mark" aria-hidden="true"></span>
         <div>
           <h1>HelixPlay</h1>
           <p data-i18n="tagline"></p>
         </div>
       </div>
       <div class="tools">
-        <a class="ghost" href="index.html" data-i18n="interactive"></a>
+        <button id="theme" type="button" aria-label="Toggle theme">☾</button>
         <button id="lang" type="button" aria-label="Switch language">EN</button>
       </div>
     </header>
 
-    <main id="viewer">
-      <div class="stage">
-        <button id="prev" class="arrow" type="button" aria-label="Previous">←</button>
-        <figure>
-          <div id="media"></div>
-          <figcaption id="caption"></figcaption>
-        </figure>
-        <button id="next" class="arrow" type="button" aria-label="Next">→</button>
-      </div>
-
-      <div class="bar">
-        <span id="section"></span>
-        <span id="progress"></span>
-        <button id="play" type="button"></button>
-      </div>
-
-      <article id="detail"></article>
-      <p class="hint" data-i18n="hint"></p>
-    </main>
+    <main id="viewer"></main>
 
     <footer>
       <span data-i18n="foot"></span>

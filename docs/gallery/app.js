@@ -8,7 +8,6 @@
       search: "筛选",
       foot: "五十一屏 · 十类 · 中英双语",
       source: "源码与讲义",
-      static: "静态版",
       count: (n) => `${n} 屏`,
       open: "打开演示",
       empty: "没有匹配的屏",
@@ -19,13 +18,21 @@
       search: "Filter",
       foot: "51 screens · 10 sections · bilingual",
       source: "Source & handouts",
-      static: "Static view",
       count: (n) => `${n} screens`,
       open: "Open demo",
       empty: "No matching screens",
       handout: "Handout",
     },
   };
+
+  // Cards preview a mid-timeline frame straight from the timeline itself, so
+  // the light and dark colourways share one asset instead of two JPEG copies.
+  function thumbPath(scene) {
+    const dir =
+      document.documentElement.dataset.theme === "dark" ? "frames" : "frames-light";
+    const tick = String(scene.thumbTick).padStart(2, "0");
+    return `${dir}/${scene.id}-${tick}.svg`;
+  }
 
   function t(key, ...args) {
     const v = UI[state.lang][key];
@@ -60,14 +67,14 @@
     const s = scene[state.lang];
     const a = document.createElement("a");
     a.className = "card";
-    a.href = `app/?scene=${encodeURIComponent(scene.id)}`;
+    a.href = `offline.html?scene=${encodeURIComponent(scene.id)}`;
     a.setAttribute("aria-label", `${s.name} — ${t("open")}`);
 
     const media = document.createElement("div");
     media.className = "thumb";
-    if (scene.thumb) {
+    if (scene.thumbTick !== null && scene.thumbTick !== undefined) {
       const img = document.createElement("img");
-      img.src = scene.thumb;
+      img.src = thumbPath(scene);
       img.alt = s.name;
       img.loading = "lazy";
       media.appendChild(img);
@@ -159,6 +166,8 @@
     state.q = e.target.value.trim();
     render();
   });
+  // Card previews come from one of two colourway timelines, so re-render.
+  document.addEventListener("themechange", render);
 
   render();
 })();

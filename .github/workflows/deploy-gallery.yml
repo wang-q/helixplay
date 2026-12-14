@@ -1,37 +1,25 @@
-# Rebuilds the browser bundle and commits it under docs/gallery/app/ so GitHub
-# Pages can serve the portal at /helixplay/gallery/ and the wasm at .../app/.
-# Set Pages source to branch master, folder /docs in the repository settings.
-name: Publish gallery
+# Code-quality gates only. The gallery itself is pure static files under
+# docs/gallery/ (HTML/CSS/JS/SVG), served by GitHub Pages from master /docs —
+# no build step and no wasm bundle to publish.
+name: Check
 
 on:
   push:
     branches: [master]
+  pull_request:
   workflow_dispatch:
 
-# GITHUB_TOKEN pushes do not re-trigger runs; [skip ci] on the bundle commit
-# is a second guard. Cancel superseded runs so only the latest bundle lands.
-concurrency:
-  group: gallery-publish
-  cancel-in-progress: true
-
-permissions:
-  contents: write
-
 jobs:
-  publish:
+  check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Rust 1.97.1 with wasm target
+      - name: Install Rust 1.97.1
         uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.97.1
-          targets: wasm32-unknown-unknown
           components: rustfmt, clippy
-
-      - name: Install Trunk
-        run: cargo install trunk --locked
 
       - name: Check formatting
         run: cargo fmt --all --check
@@ -41,28 +29,3 @@ jobs:
 
       - name: Test
         run: cargo test --workspace
-
-      - name: Build browser bundle into docs/gallery/app
-        run: trunk build --release --dist docs/gallery/app --public-url /helixplay/gallery/app/
-
-      - name: Report transfer sizes
-        run: |
-          echo "docs/gallery/app:"
-          for f in docs/gallery/app/*; do
-            [ -f "$f" ] || continue
-            raw=$(stat -c %s "$f")
-            gz=$(gzip -c "$f" | wc -c)
-            printf '  %-28s %10d  (%d gzip)\n' "$(basename "$f")" "$raw" "$gz"
-          done
-
-      - name: Commit bundle
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/gallery
-          if git diff --cached --quiet; then
-            echo "No bundle changes."
-          else
-            git commit -m "chore: rebuild gallery bundle [skip ci]"
-            git push
-          fi
