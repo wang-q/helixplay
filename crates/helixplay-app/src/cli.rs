@@ -1,7 +1,8 @@
 //! Command line options.
 //!
-//! The browser build has no `argv` and takes the defaults; URL parameters are
-//! deliberately not parsed, so the web build always opens the first scene.
+//! The browser build has no `argv` and takes the defaults. A `?scene=` deep
+//! link is replayed as gallery keystrokes by `web/index.html`; Rust itself
+//! still parses no URL, so this crate learns nothing about the link.
 
 use std::path::PathBuf;
 

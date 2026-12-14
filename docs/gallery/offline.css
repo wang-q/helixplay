@@ -1,0 +1,100 @@
+/* Static fallback viewer: no wasm, no WebGPU, one representative frame per
+ * screen. Reuses the portal palette and typography from style.css. */
+
+body.offline main { max-width: 1080px; }
+
+.stage {
+  display: grid;
+  grid-template-columns: 52px 1fr 52px;
+  gap: 14px;
+  align-items: center;
+}
+
+.arrow {
+  width: 52px;
+  height: 52px;
+  color: var(--accent);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  font: 22px/1 inherit;
+  cursor: pointer;
+}
+
+.arrow:hover { border-color: var(--accent); background: #1b242d; }
+
+figure { margin: 0; }
+
+#media {
+  aspect-ratio: 16 / 9;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: #0a0e12;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+#media img { width: 100%; height: 100%; object-fit: contain; }
+
+#media .placeholder {
+  font-size: 32px;
+  color: var(--line);
+}
+
+figcaption {
+  margin-top: 8px;
+  color: var(--dim);
+  font-size: 12px;
+  text-align: center;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 16px 0 8px;
+  padding: 8px 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  font-size: 13px;
+}
+
+.bar span:first-child { color: var(--accent); }
+
+#progress {
+  margin-left: auto;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+
+#play {
+  padding: 4px 12px;
+  color: var(--accent-ink);
+  background: var(--accent);
+  border: 0;
+  border-radius: 6px;
+  font: 600 12px/1.6 inherit;
+  cursor: pointer;
+}
+
+#detail { padding: 10px 2px 0; }
+
+#detail h2 { margin: 0 0 4px; font-size: 22px; font-weight: 600; }
+#detail .subtitle { font-size: 14px; }
+#detail .tagline { margin-top: 10px; font-size: 14px; color: var(--ink); }
+#detail .handout { margin-top: 14px; }
+#detail .handout p { margin: 0 0 8px; }
+
+.hint {
+  margin-top: 20px;
+  color: var(--dim);
+  font-size: 12px;
+  text-align: center;
+}
+
+@media (max-width: 640px) {
+  .stage { grid-template-columns: 40px 1fr 40px; gap: 8px; }
+  .arrow { width: 40px; height: 40px; font-size: 18px; }
+}
