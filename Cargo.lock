@@ -3103,8 +3103,17 @@ dependencies = [
  "bevy",
  "clap",
  "helixlang",
+ "helixplay-bevy",
  "helixplay-core",
  "naga",
+]
+
+[[package]]
+name = "helixplay-bevy"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "helixlang",
 ]
 
 [[package]]

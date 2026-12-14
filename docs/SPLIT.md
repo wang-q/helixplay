@@ -129,25 +129,12 @@
 
 ## 5. 次序
 
-六段，每段都有能跑的命令当验收。**S1（迁屏）与 D6（护栏）已完（2026-12-14），S0 现在就能做，
-S2 起等 S0 完**。
+六段，每段都有能跑的命令当验收。**S0（2026-12-13）、S1 与 D6（2026-12-14）已完，S2 已开工**。
 
-### S0 中立化 `Still` / `Label`
+### S0 中立化 `Still` / `Label`（已完，2026-12-13）
 
-**改什么**：`Label.color: Color → helixlang::Rgba`、`Label.at: Vec2 → helixlang::P`（`P` 也是
-`{x, y} f32`，y 朝上，与版式同向，换类型不改数字）、`Label.face: textgfx::Face →
-helixlang::Face`（目标三个变体，`textgfx` 只有两个：`Serif` 能说了但画不出，那是 D4）。两头
-`ink::face` / `ir_face` 的转换随之变成恒等，`textgfx` 自己把 `Serif` 落到 UI 面。顺带把
-`figure_check` 的 `bevy::math::Vec2` 与 `layout::Frame` 的 `Rect` 一并收口——`Frame` 是内容要
-读的东西，不该由 Bevy 定义：换成 `helixlang::Bounds`（`{min, max}` 两个 `P`，与 `Rect` 同形，
-`Rect` 的 `width()` / `height()` 逐处改）。**`Frame` 不是 `Resource`**（`layout.rs` 里 derive 它
-的是 `Outline(bool)`），所以这一步只换字段类型，不动 ECS。
-
-**别顺手**：这几个字段只许换成"一对数 / 一个 sRGB / 上游的 `Face`"，不许在这一步引入新的包装
-类型。
-
-**验收**：`--scene <名> --stills shots/<批次>/<名>` 各屏 **SVG 与基线逐字节相同**；
-三闸（`fmt` / `clippy --locked -D warnings` / `cargo test --workspace`）绿。跑不下去说明换错了语义。
+**已做**（`993f32e`）：`Still` / `Label` 的颜色、点、面已是 `helixlang::Rgba` / `P` / `Face`；
+`Frame` 的三个槽位已是 `helixlang::Bounds`。验收已过：各屏 `--stills` 与基线逐字节相同，三闸绿。
 
 ### S1 迁移屏幕（已完，2026-12-14）
 
@@ -169,7 +156,10 @@ helixlang::Face`（目标三个变体，`textgfx` 只有两个：`Serif` 能说�
 不变，新屏没有字节基线，按 `LESSONS.md` §208 挑 6–8 个关键拍与迁移前的截图比形状。**这一步
 不追"零 `use bevy`"**——`crate::scene::{…}` 那几行要等 S2 把表搬走才算拔掉，别在半路改两次。
 
-### S2 提 `helixplay-bevy`
+### S2 提 `helixplay-bevy`（进行中，2026-12-14）
+
+**已做**：`ink` 搬进 `crates/helixplay-bevy`，对外是 `helixplay_bevy::ink`；app 只依赖这个 crate，
+`crates/helixplay-bevy` 的依赖表是 `bevy` + `helixlang`。`textgfx` 与胶片仍在 app。
 
 **改什么**：`ink` + `textgfx` + `scene_reel` 搬成 crate，依赖表只留 `helixlang` 与
 `bevy`。**`scene_reel` 要拆成两半**：`Still` / `Label` / `mount` / `play` 跟后端走（`dump`

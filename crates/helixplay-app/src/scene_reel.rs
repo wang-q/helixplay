@@ -32,10 +32,10 @@ use bevy::sprite_render::{AlphaMode2d, MeshMaterial2d};
 use helixlang::{Anchor, Item, P, Rgba, svg};
 
 use crate::cli::Options;
-use crate::ink;
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Demo, UiFont, ViewMarker};
 use crate::textgfx;
+use helixplay_bevy::ink;
 
 /// Depth of the mesh. Text runs sit at `1.0` (`textgfx::Run::draw`), so one
 /// number puts the words over the marks.
@@ -387,7 +387,10 @@ mod tests {
                     min: P::new(0.0, 0.0),
                     max: P::new(10.0, 4.0),
                     radius: 0.0,
-                    style: ink::fill(Color::WHITE),
+                    style: helixlang::Style {
+                        fill: Some(helixlang::Paint::Solid(Rgba::rgb(1.0, 1.0, 1.0))),
+                        ..helixlang::Style::default()
+                    },
                 },
                 Item::Text {
                     pos: P::new(3.0, 4.0),

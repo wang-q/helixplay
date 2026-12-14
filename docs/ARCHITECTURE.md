@@ -23,7 +23,8 @@
 | --- | --- | --- | --- |
 | `helixplay-core` | 无 | 序列、打分、比对、距离、聚类、内置样例 | 是（编译进去） |
 | `helixlang`（独立仓 `../helixlang`） | `ratex`、`ttf-parser`、`clap`（仅 `cli`） | 图形语言的解析、IR、SVG 写出、公式桥、树的布局（Newick）、命令行 `hxs` | 是（等渲染端接上） |
-| `helixplay-app` | `bevy`、`core`、`helixlang` | 2D 视图、HUD、输入、回放时钟、截图 | 是 |
+| `helixplay-bevy` | `bevy`、`helixlang` | 中立图元 → mesh / 文字：`ink` 已搬入，`textgfx` 与胶片随后（S2） | 是 |
+| `helixplay-app` | `bevy`、`core`、`helixlang`、`helixplay-bevy` | 2D 视图、HUD、输入、回放时钟、截图 | 是 |
 
 `core` 不依赖 Bevy 是硬约束：物理/算法的正确性不能靠"跑起来看看"。
 
@@ -679,6 +680,10 @@ crates/helixplay-core/src/
 
 crates/helixplay-core/examples/trace.rs   离线工具：把任一场景的轨迹打成文本
 
+crates/helixplay-bevy/src/
+  ink.rs        Bevy 后端的第一块：中立 `Item` 列表 → 一个 `Mesh`（S2 进行中；
+                `textgfx` 与 `scene_reel` 随后搬入）
+
 crates/helixplay-app/src/
   main.rs       CLI 装配、窗口、相机、键盘动作、时钟、截图
   keymap.rs     键位表：`Action`、`ROWS`（`KeyCode` → 动作 + 文案）、`pressed`
@@ -978,7 +983,7 @@ votes=… | note=… | belief=… | result=…`），**没写的槽位就是这�
 
 - 矩形（单元格、节点）用 `Sprite`；带弧边的填充（密码子轮的扇区）与**成组的矢量图**
   用 `Mesh2d` + `MeshMaterial2d<ColorMaterial>`；零散线、箭头用 `Gizmos`；文字用 `Text2d`。
-- 成组的图走 `ink`（`app/src/ink.rs`）：一个 `Figure` 顶点色 mesh，一张图一个实体一次
+- 成组的图走 `ink`（`crates/helixplay-bevy/src/ink.rs`）：一个 `Figure` 顶点色 mesh，一张图一个实体一次
   draw call，换图只覆盖资产（`repaint_of` 按切片覆盖）。`taxonomy` 的树是第一个用户；
   规矩是"几何成组就进 `ink`，零散一两根调试线可以留着 `Gizmos`"。带层（`layer`）的图
   一层一个实体——mesh 只有一个深度，这是层存在的理由。

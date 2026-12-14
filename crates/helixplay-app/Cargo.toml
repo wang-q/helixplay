@@ -16,10 +16,8 @@ path = "src/main.rs"
 bevy.workspace = true
 clap.workspace = true
 helixplay-core.workspace = true
-# A separate repository and a published crate: the figure language, its CLI
-# and its tests. The version is the release this tree is written against; no
-# `path`, so the tree builds from crates.io rather than this machine's checkout.
-helixlang = "0.2.0"
+helixplay-bevy = { path = "../helixplay-bevy" }
+helixlang.workspace = true
 
 [dev-dependencies]
 # Parses and validates the WGSL sources in `cargo test`; it is the same front end

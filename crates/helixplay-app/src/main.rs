@@ -14,7 +14,6 @@ mod figure;
 mod figure_check;
 mod gallery;
 mod hud;
-mod ink;
 mod keymap;
 mod knobs;
 mod layout;
