@@ -274,7 +274,7 @@ window.GALLERY = {
     "pam250",
     "substitution"
    ],
-   "thumb": null,
+   "thumb": "thumbs/matrix.jpg",
    "zh": {
     "name": "打分矩阵",
     "subtitle": "打分矩阵 · 一格一个数",
@@ -559,7 +559,7 @@ window.GALLERY = {
     "synteny",
     "blocks"
    ],
-   "thumb": null,
+   "thumb": "thumbs/chain.jpg",
    "zh": {
     "name": "共线性链",
     "subtitle": "共线性链 · 接谁最优",
@@ -624,7 +624,7 @@ window.GALLERY = {
     "myers",
     "editgraph"
    ],
-   "thumb": null,
+   "thumb": "thumbs/wave.jpg",
    "zh": {
     "name": "波前",
     "subtitle": "按编辑次数走 · 不比填到第几行",
@@ -657,7 +657,7 @@ window.GALLERY = {
     "mapping",
     "restriction"
    ],
-   "thumb": null,
+   "thumb": "thumbs/digest.jpg",
    "zh": {
     "name": "部分酶切图谱",
     "subtitle": "部分酶切 · 从片段长度倒推切点",
@@ -688,7 +688,7 @@ window.GALLERY = {
     "rearrangement",
     "sorting"
    ],
-   "thumb": null,
+   "thumb": "thumbs/reversal.jpg",
    "zh": {
     "name": "反转排序",
     "subtitle": "反转排序 · 一次翻一段",
@@ -752,7 +752,7 @@ window.GALLERY = {
     "fracminhash",
     "dist"
    ],
-   "thumb": null,
+   "thumb": "thumbs/sketch.jpg",
    "zh": {
     "name": "sketch 距离",
     "subtitle": "不用比对 · 只数 k-mer",
@@ -909,7 +909,7 @@ window.GALLERY = {
     "k-means",
     "clustering"
    ],
-   "thumb": null,
+   "thumb": "thumbs/cluster.jpg",
    "zh": {
     "name": "k 均值聚类",
     "subtitle": "分配到不动 · 一拍半步",
@@ -940,7 +940,7 @@ window.GALLERY = {
     "lineage",
     "lca"
    ],
-   "thumb": null,
+   "thumb": "thumbs/taxonomy.jpg",
    "zh": {
     "name": "分类树",
     "subtitle": "分类树 · 一条线到一棵树",
@@ -1067,7 +1067,7 @@ window.GALLERY = {
     "structure",
     "energy"
    ],
-   "thumb": null,
+   "thumb": "thumbs/rna.jpg",
    "zh": {
     "name": "RNA 二级结构",
     "subtitle": "RNA 二级结构 · 弧线不许相交",
