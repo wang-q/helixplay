@@ -939,6 +939,20 @@ fn wheel_lines(
 mod tests {
     use super::*;
 
+    /// The categories in `META` order, one heading apiece.
+    ///
+    /// The drawer builds its rows by the same walk, so this is a reading of the
+    /// content table, not a second list to keep in step.
+    fn sections() -> Vec<Category> {
+        let mut order: Vec<Category> = Vec::new();
+        for meta in META {
+            if order.last() != Some(&meta.category) {
+                order.push(meta.category);
+            }
+        }
+        order
+    }
+
     #[test]
     fn the_list_starts_with_the_genetic_code_heading() {
         assert_eq!(rows()[0], Row::Heading(Category::GeneticCode));
@@ -963,25 +977,11 @@ mod tests {
             .copied()
             .filter(|row| matches!(row, Row::Heading(_)))
             .collect();
-        assert_eq!(
-            headings,
-            vec![
-                Row::Heading(Category::GeneticCode),
-                Row::Heading(Category::Basics),
-                Row::Heading(Category::Pairwise),
-                Row::Heading(Category::Mapping),
-                Row::Heading(Category::Phylogeny),
-                Row::Heading(Category::Multiple),
-                Row::Heading(Category::Survey),
-                Row::Heading(Category::Probability),
-                Row::Heading(Category::Variation),
-                Row::Heading(Category::Population),
-            ]
-        );
-        // One heading per section: a category split in two would list twice.
-        for pair in headings.windows(2) {
-            assert_ne!(pair[0], pair[1]);
-        }
+        // The expectation is walked from `META`, not listed: a new category is
+        // a row in that table, and this test is what proves the drawer needs
+        // nothing else (`SPLIT.md` §5 S5).
+        let want: Vec<Row> = sections().into_iter().map(Row::Heading).collect();
+        assert_eq!(headings, want);
     }
 
     #[test]
@@ -1001,7 +1001,7 @@ mod tests {
         );
         assert_eq!(
             content_height(open),
-            HEADING_HEIGHT * 10.0 + ROW_HEIGHT * 3.0
+            HEADING_HEIGHT * sections().len() as f32 + ROW_HEIGHT * 3.0
         );
     }
 

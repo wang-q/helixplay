@@ -71,8 +71,9 @@ HUD、画廊、输入、截图）。屏 id 就是 `assets/scenes/` 的目录名�
 **D6 护栏已就位**（`figure_check::audit` 的 `reject_stand_ins`，2026-12-13；2026-12-14 随
 D2/D3/D7 的偿还收窄）：`Pattern`、`Serif`、非 `Plain` 的 `cut`、非矩形 `clip`、多子路径非零绕数
 填充，一旦出现在任何一屏的任一拍，`audit` 当场报错并指出编号。S0（中立化）、S1（迁屏）、S2
-（`helixplay-bevy` + `helixplay-scenes` 分家）、S3（`helixplay-stills`）与 S4（跨后端一致性 +
-替身清算）都已完（2026-12-14）。**S4 剩下的 D4/D5 要新字体文件**，等用户定来源与许可证。
+（`helixplay-bevy` + `helixplay-scenes` 分家）、S3（`helixplay-stills`）、S4（跨后端一致性 +
+替身清算）与 S5（类别是数据：两处手抄的类别表改成从 `META` 走，子类别与目录明确不做）都已完
+（2026-12-14）。**S4 剩下的 D4/D5 要新字体文件**，等用户定来源与许可证。
 
 **三条候选，都等用户点头**：
 
@@ -80,9 +81,10 @@ D2/D3/D7 的偿还收窄）：`Pattern`、`Serif`、非 `Plain` 的 `cut`、非�
    交付时跑；`dist-web/` 落后几屏是常态。
 2. **继续补 DSL**：下一个对象是"袋子自建"的屏。`evalue` 与 `wave` 都已并成
    `Model::vars` / `Model::facts` 一条；剩下的屏里若出现新的自建袋子，改它时一起并掉。
-3. **内容 / 后端分家**：次序与验收写在 `docs/SPLIT.md`（S0–S5）。**S1–S4 已完**（2026-12-14）：
+3. **内容 / 后端分家**：次序与验收写在 `docs/SPLIT.md`（S0–S5）。**S1–S5 已完**（2026-12-14）：
    `helixplay-bevy`、`helixplay-scenes` 与 `helixplay-stills` 都已立，`helixplay-app` 只剩宿主；
-   S4 的替身已还到只剩 D4/D5（要新字体文件）。S0（中立化）与 D6（护栏）都已完。
+   S4 的替身已还到只剩 D4/D5（要新字体文件），S5 把两处手抄的类别表改成从 `META` 走。
+   S0（中立化）与 D6（护栏）都已完。
    **PDF 不做本仓的出货口**（没有消费者，`SPLIT.md` §4 第三条），只在测试里当第二个消费者。
 
 **上游的进度记在那边**：路径层、`arrow` 的图元限制、弧的三条规则（跨度不足一圈、箭头尺寸与

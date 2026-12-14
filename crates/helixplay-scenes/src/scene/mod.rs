@@ -933,67 +933,28 @@ mod tests {
         assert_eq!(energy.stats(0, Lang::En)[0], "goal energy · kcal/mol");
     }
 
+    /// The gallery inserts a heading wherever the category changes, so the
+    /// categories have to come in blocks: one that reappears after another
+    /// would print its heading twice.
+    ///
+    /// This is the whole of "a category is data" (`SPLIT.md` §5 S5): the order
+    /// is [`META`]'s, there is no second list to keep in step, and moving a
+    /// screen into a new category edits that screen's row and nothing here.
     #[test]
-    fn the_gallery_groups_scenes_into_sections() {
-        // The gallery inserts a heading wherever the section changes, so this
-        // list is also the check that no section is split in two.
-        let sections: Vec<Category> = META.iter().map(|meta| meta.category).collect();
-        assert_eq!(
-            sections,
-            vec![
-                Category::GeneticCode,
-                Category::GeneticCode,
-                Category::GeneticCode,
-                Category::Basics,
-                Category::Basics,
-                Category::Pairwise,
-                Category::Pairwise,
-                Category::Pairwise,
-                Category::Pairwise,
-                Category::Pairwise,
-                Category::Pairwise,
-                Category::Pairwise,
-                Category::Pairwise,
-                Category::Pairwise,
-                Category::Pairwise,
-                Category::Pairwise,
-                Category::Pairwise,
-                Category::Pairwise,
-                Category::Pairwise,
-                Category::Mapping,
-                Category::Mapping,
-                Category::Mapping,
-                Category::Phylogeny,
-                Category::Phylogeny,
-                Category::Phylogeny,
-                Category::Phylogeny,
-                Category::Phylogeny,
-                Category::Phylogeny,
-                Category::Phylogeny,
-                Category::Multiple,
-                Category::Multiple,
-                Category::Multiple,
-                Category::Multiple,
-                Category::Survey,
-                Category::Survey,
-                Category::Survey,
-                Category::Probability,
-                Category::Probability,
-                Category::Probability,
-                Category::Probability,
-                Category::Probability,
-                Category::Probability,
-                Category::Probability,
-                Category::Variation,
-                Category::Variation,
-                Category::Variation,
-                Category::Population,
-                Category::Population,
-                Category::Population,
-                Category::Population,
-                Category::Population,
-            ]
-        );
+    fn the_gallery_groups_scenes_into_blocks() {
+        let mut ended: Vec<Category> = Vec::new();
+        let mut current = META[0].category;
+        for meta in &META[1..] {
+            if meta.category != current {
+                ended.push(current);
+                assert!(
+                    !ended.contains(&meta.category),
+                    "{:?} is split in two; the gallery would print its heading twice",
+                    meta.category
+                );
+                current = meta.category;
+            }
+        }
     }
 
     #[test]
