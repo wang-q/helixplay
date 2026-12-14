@@ -249,6 +249,15 @@ fn reject_style(style: &Style, id: &str, tick: usize) {
     );
 }
 
+/// Width of a run in the face its figure measured it with, in logical pixels.
+///
+/// The layout's own arithmetic: the embedded face's advances, no kerning. A
+/// screen's test that asks "does this line fit" asks about the drawing, so the
+/// number must not come from the backend's text table.
+pub fn text_width(text: &str, face: Face, cut: Cut, size: f32) -> f32 {
+    face.width(crate::ui_font::face(), cut, text, size)
+}
+
 /// Every mark of every still inside `frame`'s safe area, give or take `slack`.
 ///
 /// Slack is for the deliberate overhangs — a cursor band that runs a little past

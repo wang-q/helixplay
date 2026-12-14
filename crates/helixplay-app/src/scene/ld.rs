@@ -577,9 +577,10 @@ mod tests {
                 let still =
                     Still::of(scene_figure::compile(DIR, &Ld::vars(&state, last, lang)));
                 for label in &still.labels {
-                    let width = crate::textgfx::width(
+                    let width = crate::figure_check::text_width(
                         &label.text,
-                        crate::textgfx::Face::of(label.face),
+                        label.face,
+                        label.cut,
                         label.size,
                     );
                     let right = match label.anchor {

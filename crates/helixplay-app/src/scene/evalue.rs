@@ -286,7 +286,6 @@ mod tests {
     use crate::cli::Options;
     use crate::figure_check::{self, texts_in};
     use crate::scene::Driver;
-    use crate::textgfx::{self, Face};
 
     fn state() -> State {
         Story::new(&Options::default())
@@ -628,7 +627,12 @@ mod tests {
                 .expect("the axis");
             let base = axis.y;
             let left = axis.x + 14.0;
-            let widest = textgfx::width("1e-12", Face::Mono, text);
+            let widest = figure_check::text_width(
+                "1e-12",
+                helixlang::Face::Mono,
+                helixlang::Cut::Plain,
+                text,
+            );
             // The label is printed from the block's left edge, which sits a
             // whole gutter left of the plot.
             assert!(left - widest >= frame.main.min.x, "{height}");

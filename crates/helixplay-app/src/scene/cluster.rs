@@ -25,7 +25,6 @@ use crate::loc::{Lang, Phrase};
 use crate::scene::{Category, Knob, Meta, Scene, ViewMarker};
 use crate::scene_figure;
 use crate::scene_story::{Model, Pool, Story, plan_is_the_page, runs};
-use crate::theme;
 
 /// This screen's copy directory, `assets/scenes/cluster/`.
 const DIR: &str = "cluster";
@@ -41,7 +40,7 @@ const K_LABEL: Phrase = Phrase::asset(DIR, "knob.k");
 
 /// One family hue per centre. The old screen's four hues set the count, and
 /// `KS` never asks for more than four.
-const FAMILIES: [Group; theme::CLUSTER_COLORS.len()] =
+const FAMILIES: [Group; 4] =
     [Group::Nonpolar, Group::Polar, Group::Acidic, Group::Basic];
 
 /// What this screen offers and how it says it.
@@ -243,8 +242,8 @@ impl Model for Cluster {
 /// colour leaves this file as a number.
 fn family(index: usize) -> (&'static str, f64) {
     (
-        theme::group_name(FAMILIES[index % FAMILIES.len()]),
-        f64::from(theme::group_step(index)),
+        scene_figure::group_name(FAMILIES[index % FAMILIES.len()]),
+        f64::from(scene_figure::group_step(index)),
     )
 }
 

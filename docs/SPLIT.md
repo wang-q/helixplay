@@ -129,8 +129,8 @@
 
 ## 5. 次序
 
-六段，每段都有能跑的命令当验收。**S0 与 S1 现在就能做（S1 前先做 `DEBT.md` 的 D6），S2 起等
-S1 完**。
+六段，每段都有能跑的命令当验收。**S1（迁屏）与 D6（护栏）已完（2026-12-14），S0 现在就能做，
+S2 起等 S0 完**。
 
 ### S0 中立化 `Still` / `Label`
 
@@ -149,31 +149,25 @@ helixlang::Face`（目标三个变体，`textgfx` 只有两个：`Serif` 能说�
 **验收**：`--scene <名> --stills shots/<批次>/<名>` 各屏 **SVG 与基线逐字节相同**；
 三闸（`fmt` / `clippy --locked -D warnings` / `cargo test --workspace`）绿。跑不下去说明换错了语义。
 
-### S1 迁完剩下的 27 屏
+### S1 迁移屏幕（已完，2026-12-14）
 
-**改什么**：一屏一屏从 `Driver` 迁到 `Model` + 胶片，顺序按**同族里已有样板**（不是按文件行数，
-`HANDOFF.md` §1 与 `LESSONS.md` §146 同一条判据）。**S0 之后、第一屏之前先做 D6 护栏**：迁进来的屏一旦
-碰到 D2–D5、D7 的替身，`audit` 当场报错。顺手清掉四件穿缝的：
-- 五屏的 `textgfx::width` → 图里 `width( … )`（§207；另外八屏随迁移消失）；
-- `nj` / `taxonomy` 的 `ink::mesh` → 一条 `figure.hxs`；
-- `theme.rs` 的抄本逐屏退掉（名字交给图，值只留 `helixlang` 那一份）。**它不会因此消失**：
-  `hud` / `gallery` / `knobs` / `main` 还在用它十一个常数，那份是宿主自己的调色板，跟宿主走
-  （S2）；S1 只管到场景里零命中。
-  那份"每个调色板名字都等于这个文件的常数"的对账测试**跟着抄本一起删**；删之前先确认 app 只剩
-  一个入口（`palette::get` → `Color`），否则只是把对账对象换成了一个没人查的。
-- `theme::group_name` / `group_step` 搬进内容层（`codon` / `magic` 在用）：它们产出的是名字与
-  档数，不是颜色——不搬，验收里 `theme::` 零命中就永远达不到。
+**已做**：五十一屏从 `Driver` 迁到 `Model` + 胶片，`paint` 一行不写。顺手清掉四件穿缝的：
+
+- 五屏测试里的 `textgfx::width` → `figure_check::text_width`（中立字体度量，测试不再借后端
+  量字）；`nj` / `taxonomy` 的 `ink::mesh` → 一条 `figure.hxs`（随迁移消失）；
+- `theme.rs` 的抄本逐屏退掉（名字交给图，值只留 `helixlang` 那一份），但"每个调色板名字都
+  等于这个文件的常数"的对账测试保留——图仍按名字取色，漂移只有它能发现。`theme` 自己继续
+  服务 `hud` / `gallery` / `knobs` / `main` 的那十一个常数，跟宿主走（S2）；
+- `group_name` / `group_step` 搬进 `scene_figure`（`cluster` / `codon` / `magic` 在用）：
+  它们产出的是名字与档数，不是颜色；`cluster` 的族数不再借 `theme::CLUSTER_COLORS.len()`
+  （那个宿主常量已删）。
 
 **验收**：`grep -rn "ink::\|textgfx::\|theme::\|Color\b" crates/helixplay-app/src/scene --exclude=mod.rs`
-零命中（`mod.rs` 的 `Color` 是宿主的版式覆盖层，不算某一屏的账）；
+零命中（2026-12-14 核过；`mod.rs` 的 `Color` 是宿主的版式覆盖层，不算某一屏的账）；
 `Vec2` 还剩三类（`click(point)` 的入参、`codon` 的轮盘中心与 `hit`、`evalue` 的 `window`，外加
-各屏测试里搭 `Frame` 的几行）——要等 S2 才拔得掉，S1 不追；旧的 429 张逐字节不变，新屏没有
-字节基线，按 `LESSONS.md` §208 挑 6–8 个关键拍与迁移前的截图比形状。**这一步不追"零
-`use bevy`"**——`crate::scene::{…}` 那几行要等 S2 把表搬走
-才算拔掉，别在半路改两次。
-
-**已知的坑**：`sketch` / `dispersion` / `taxonomy` 三屏行数最大且**没有可抄的样板**，一动手要
-现造一套；`splice` 已迁（表几何进了它自己的图），其余没有邻居的屏仍要先开一张图。
+各屏测试里搭 `Frame` 的几行）——要等 S2 才拔得掉，S1 不追；旧屏的 429 张 `--stills` 逐字节
+不变，新屏没有字节基线，按 `LESSONS.md` §208 挑 6–8 个关键拍与迁移前的截图比形状。**这一步
+不追"零 `use bevy`"**——`crate::scene::{…}` 那几行要等 S2 把表搬走才算拔掉，别在半路改两次。
 
 ### S2 提 `helixplay-bevy`
 
@@ -204,7 +198,7 @@ helixlang::Face`（目标三个变体，`textgfx` 只有两个：`Serif` 能说�
 保留一层 object-safe 的 `Screen`（现在的 `Driver` 收窄成它：数据方法 + `still -> Figure`；
 `click` 的坐标换成 `helixlang::P`），`Story<M>` 是它唯一的实现；`Demo` 仍存 51 个
 `Box<dyn Screen>`。**`build` 不再进 `Screen`**：宿主按 `still` 统一挂，没有逐屏的 `build`
-分支。`--scene` 的拼法：已搬的 24 屏在 `assets/scenes/aliases.txt`，未搬的在 `Meta.aliases`；
+分支。`--scene` 的拼法：五十一屏都在 `assets/scenes/aliases.txt`，`Meta.aliases` 已空；
 两者都随内容走，`Scene` 枚举只是这些表的第二次抄写，可以退掉；但退掉的是枚举，不是这层擦除。
 
 **`Options` 是这一刀的第二个堵点**：42 屏提到它（40 个文件 `use crate::cli::Options`），
@@ -233,8 +227,8 @@ helixlang::Face`（目标三个变体，`textgfx` 只有两个：`Serif` 能说�
 不跟着出图工具搬。**它要等 S2 把 `Options` 收口**（不然"一跑"要从哪儿开口命令行），
 这一段自己不解决那件事。
 
-**验收**：S2 之后，**一台没有 GPU 的机器**上产出 51 屏的全部 SVG。已进资产的 24 屏 **429 张与今天基线
-逐字节相同**；S1 新迁的 27 屏没有字节基线，按迁移前的截图逐屏留一份关键拍对照，不假装字节相等。
+**验收**：S2 之后，**一台没有 GPU 的机器**上产出 51 屏的全部 SVG。旧屏 **429 张与今天基线
+逐字节相同**；S1 新迁的十四屏没有字节基线，按迁移前的截图逐屏留一份关键拍对照，不假装字节相等。
 
 **为什么它值得单独一段**：能出 SVG 就证明"内容 → 中立 `Figure`"这条路不依赖后端——**窗口、GPU、
 Bevy 插件哪一个都不在链上**。PDF 那条在测试里跑（S4），本来也不需要窗口，但它不是出货口。

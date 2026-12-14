@@ -23,9 +23,9 @@ use crate::copy;
 use crate::layout::{Frame, Template};
 use crate::loc::Lang;
 use crate::scene::{Category, Meta, Scene, ViewMarker};
+use crate::scene_figure;
 use crate::scene_specimen::One;
 use crate::scene_story::{Model, Story, plan_is_the_page, runs};
-use crate::theme;
 
 /// Three bands of the argument on one grid, nothing in a rail: one picture
 /// across the canvas.
@@ -239,8 +239,14 @@ fn cell(
         // The family's hue travels as its palette name and the step as the
         // number `mix` takes; the brightness is the figure's, one `pick` per
         // state (`LESSONS.md` §212).
-        ("own", Var::Word(theme::group_name(acid.group()).to_owned())),
-        ("step", Var::Num(f64::from(theme::group_step(acid.index())))),
+        (
+            "own",
+            Var::Word(scene_figure::group_name(acid.group()).to_owned()),
+        ),
+        (
+            "step",
+            Var::Num(f64::from(scene_figure::group_step(acid.index()))),
+        ),
         ("blank", crate::scene_figure::flag(blank)),
         ("chosen", crate::scene_figure::flag(grown && chosen)),
         ("out", crate::scene_figure::flag(grown && !chosen)),

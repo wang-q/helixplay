@@ -486,9 +486,10 @@ mod tests {
             .filter(|label| label.text.parse::<f32>().is_ok())
             .map(|label| {
                 label.at.x
-                    + crate::textgfx::width(
+                    + crate::figure_check::text_width(
                         &label.text,
-                        crate::textgfx::Face::of(label.face),
+                        label.face,
+                        label.cut,
                         label.size,
                     )
             })

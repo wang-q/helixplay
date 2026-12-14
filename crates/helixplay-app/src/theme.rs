@@ -1,7 +1,6 @@
 //! Palette and colour helpers shared by the scene views and the HUD.
 
 use bevy::prelude::*;
-use helixplay_core::codon::Group;
 
 /// Scene background.
 pub const BG: Color = Color::srgb(0.016, 0.024, 0.039);
@@ -86,15 +85,6 @@ pub const BASE_COLORS: [Color; 4] = [
     Color::srgb(0.95, 0.60, 0.30),
     Color::srgb(0.35, 0.80, 0.52),
 ];
-/// Cluster colours, one per centre: four hues far enough apart to read as
-/// separate groups at a dot's size, and none of them the warm tone the centre
-/// arrows use.
-pub const CLUSTER_COLORS: [Color; 4] = [
-    Color::srgb(0.45, 0.85, 1.0),
-    Color::srgb(0.42, 0.95, 0.68),
-    Color::srgb(0.95, 0.55, 0.85),
-    Color::srgb(0.98, 0.86, 0.38),
-];
 /// Hydrophobic side chain.
 ///
 /// Read by the drift test only: the figures name it, and the name needs a number.
@@ -121,31 +111,6 @@ pub const GROUP_BASIC: Color = Color::srgb(0.56, 0.56, 0.96);
 /// (`lift`), so the only reader here is the drift test.
 #[allow(dead_code)]
 pub const LIFT: Color = Color::srgb(0.98, 0.99, 1.0);
-
-/// The figure's name for a class colour, before a family's step is mixed in.
-///
-/// The name is the palette's and the numbers are [`GROUP_NONPOLAR`] and its
-/// neighbours; the drift test keeps the two sides in step. A figure says a
-/// family's colour as `mix( 名字, lift, 档 * 0.12 )` — the same arithmetic
-/// [`group_color`] used to do here, with the step count coming from the scene
-/// (`LESSONS.md` §211).
-pub fn group_name(group: Group) -> &'static str {
-    match group {
-        Group::Nonpolar => "group_nonpolar",
-        Group::Polar => "group_polar",
-        Group::Acidic => "group_acidic",
-        Group::Basic => "group_basic",
-        // A stop codon's class colour is the shared "this one does not match"
-        // red, the same name the rest of the app paints it with.
-        Group::Stop => "miss",
-    }
-}
-
-/// Which of its class's three steps a family sits on, wrapped: families hold
-/// between one and nine members.
-pub fn group_step(index: usize) -> f32 {
-    (index % 3) as f32
-}
 
 /// Converts a perceptual (sRGB-space) alpha into the alpha Bevy's linear UI
 /// blending expects, so a translucent tint matches the reference art.

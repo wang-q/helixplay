@@ -203,7 +203,10 @@ impl Model for CodonWheel {
             .into_iter()
             .map(|group| {
                 helixlang::record([
-                    ("own", Var::Word(crate::theme::group_name(group).to_owned())),
+                    (
+                        "own",
+                        Var::Word(crate::scene_figure::group_name(group).to_owned()),
+                    ),
                     ("name", Var::Word(copy::key_of("family", group.key()))),
                     ("mark", Var::Word(copy::key_of("mark", group.key()))),
                 ])
@@ -975,7 +978,7 @@ fn own_name(ring: usize, slot: usize) -> &'static str {
     const BASE_TONES: [&str; 4] = ["base_u", "base_c", "base_a", "base_g"];
     match ring {
         0..=2 => BASE_TONES[slot % 4],
-        _ => crate::theme::group_name(Codon::from_index(slot).amino().group()),
+        _ => crate::scene_figure::group_name(Codon::from_index(slot).amino().group()),
     }
 }
 

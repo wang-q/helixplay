@@ -56,6 +56,7 @@
 //! label added here without rerunning that script shows up as gaps.
 
 use helixlang::{Figure, Record, Var, Vars};
+use helixplay_core::codon::Group;
 
 use crate::copy;
 use crate::layout::Frame;
@@ -133,6 +134,27 @@ pub fn word(vars: &mut Vars, name: &str, value: &str) {
 /// *whether* is not deciding *what it looks like* — the ink is the statement's.
 pub fn flag(holds: bool) -> Var {
     Var::Num(if holds { 1.0 } else { 0.0 })
+}
+
+/// The palette's name for a codon family's class colour.
+///
+/// The figure mixes the step in itself (`mix( 名字, lift, 档 * 0.12 )`); a scene
+/// hands over the name and the number, never a colour.
+pub fn group_name(group: Group) -> &'static str {
+    match group {
+        Group::Nonpolar => "group_nonpolar",
+        Group::Polar => "group_polar",
+        Group::Acidic => "group_acidic",
+        Group::Basic => "group_basic",
+        // A stop codon is drawn in the shared "this one does not match" red.
+        Group::Stop => "miss",
+    }
+}
+
+/// Which of its class's three steps a family sits on, wrapped: families hold
+/// between one and nine members.
+pub fn group_step(index: usize) -> f32 {
+    (index % 3) as f32
 }
 
 /// A panel of readings: the copy file names the rows, the bag holds the values.

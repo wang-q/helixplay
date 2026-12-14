@@ -532,7 +532,12 @@ mod tests {
                 .flat_map(|lang| {
                     steps(&Linkage::bag(&state, last, lang)).into_iter().map(
                         move |line| {
-                            crate::textgfx::width(&line, crate::textgfx::Face::Ui, 20.0)
+                            crate::figure_check::text_width(
+                                &line,
+                                helixlang::Face::Ui,
+                                helixlang::Cut::Plain,
+                                20.0,
+                            )
                         },
                     )
                 })
@@ -558,7 +563,14 @@ mod tests {
         let widest = CLASS_KEYS
             .iter()
             .flat_map(|key| [Lang::Zh, Lang::En].map(|lang| word(DIR, key, lang)))
-            .map(|name| crate::textgfx::width(&name, crate::textgfx::Face::Ui, 15.0))
+            .map(|name| {
+                crate::figure_check::text_width(
+                    &name,
+                    helixlang::Face::Ui,
+                    helixlang::Cut::Plain,
+                    15.0,
+                )
+            })
             .fold(0.0_f32, f32::max);
         assert!(
             figure.number("page_left").is_none(),
@@ -609,9 +621,10 @@ mod tests {
                         &Linkage::vars(&state, tick, lang),
                     ));
                     for label in &still.labels {
-                        let width = crate::textgfx::width(
+                        let width = crate::figure_check::text_width(
                             &label.text,
-                            crate::textgfx::Face::of(label.face),
+                            label.face,
+                            label.cut,
                             label.size,
                         );
                         let right = match label.anchor {
