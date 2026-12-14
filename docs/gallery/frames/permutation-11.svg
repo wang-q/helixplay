@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-770.6 -310.76 1540.6 506.76" width="1540.6" height="506.7555">
+<rect x="-323.71" y="-8.8" width="8.32" height="24.8" rx="0" fill="#73d9ff4d"/>
+<rect x="-300.61" y="-8.8" width="8.32" height="24.8" rx="0" fill="#8594b32e"/>
+<rect x="-277.51" y="-58.4" width="8.32" height="74.4" rx="0" fill="#8594b32e"/>
+<rect x="-254.41" y="-8.8" width="8.32" height="24.8" rx="0" fill="#8594b32e"/>
+<rect x="-208.21" y="-8.8" width="8.32" height="24.8" rx="0" fill="#8594b32e"/>
+<rect x="-138.91" y="-33.6" width="8.32" height="49.6" rx="0" fill="#8594b32e"/>
+<rect x="-69.61" y="-8.8" width="8.32" height="24.8" rx="0" fill="#8594b32e"/>
+<rect x="161.39" y="-8.8" width="8.32" height="24.8" rx="0" fill="#8594b32e"/>
+<path d="M -770 18 L 338.8 18" fill="none" stroke="#8594b373" stroke-width="1.2" stroke-miterlimit="10"/>
+<path d="M -215.6 20 L -215.6 -112" fill="none" stroke="#8594b38c" stroke-width="1.4" stroke-miterlimit="10"/>
+<path d="M 304.15 16 L 304.15 -126" fill="none" stroke="#73d9ffb8" stroke-width="2" stroke-miterlimit="10"/>
+<circle cx="165.55" cy="3.6" r="5.4" fill="#b8c4db8c"/>
+<circle cx="-250.25" cy="3.6" r="5.4" fill="#b8c4db8c"/>
+<circle cx="-134.75" cy="3.6" r="5.4" fill="#b8c4db8c"/>
+<circle cx="-204.05" cy="3.6" r="5.4" fill="#b8c4db8c"/>
+<circle cx="-65.45" cy="3.6" r="5.4" fill="#b8c4db8c"/>
+<circle cx="-273.35" cy="3.6" r="5.4" fill="#b8c4db8c"/>
+<circle cx="-134.75" cy="-21.2" r="5.4" fill="#b8c4db8c"/>
+<circle cx="-273.35" cy="-21.2" r="5.4" fill="#b8c4db8c"/>
+<circle cx="-296.45" cy="3.6" r="5.4" fill="#b8c4db8c"/>
+<circle cx="-273.35" cy="-46" r="5.4" fill="#b8c4db8c"/>
+<circle cx="-319.55" cy="3.6" r="5.4" fill="#73d9ff"/>
+<circle cx="-88.55" cy="3.6" r="5.4" fill="#b8c4db00"/>
+<circle cx="-458.15" cy="3.6" r="5.4" fill="#b8c4db00"/>
+<circle cx="-157.85" cy="3.6" r="5.4" fill="#b8c4db00"/>
+<circle cx="-157.85" cy="-21.2" r="5.4" fill="#b8c4db00"/>
+<circle cx="-157.85" cy="-46" r="5.4" fill="#b8c4db00"/>
+<circle cx="-273.35" cy="-70.8" r="5.4" fill="#b8c4db00"/>
+<circle cx="-342.65" cy="3.6" r="5.4" fill="#b8c4db00"/>
+<circle cx="-227.15" cy="3.6" r="5.4" fill="#b8c4db00"/>
+<circle cx="-227.15" cy="-21.2" r="5.4" fill="#b8c4db00"/>
+<circle cx="-157.85" cy="-70.8" r="5.4" fill="#b8c4db00"/>
+<circle cx="-227.15" cy="-46" r="5.4" fill="#b8c4db00"/>
+<circle cx="-134.75" cy="-46" r="5.4" fill="#b8c4db00"/>
+<circle cx="-273.35" cy="-95.6" r="5.4" fill="#b8c4db00"/>
+<text x="-770" y="-287.76" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="23" font-weight="100" fill="#808ca6" text-anchor="start">这十二个数，还能怎么分</text>
+<text x="338.8" y="-289.93" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="15" font-weight="100" fill="#808ca6" text-anchor="end">把标签重发 24 次，每次得到的一个差</text>
+<text x="378.8" y="-289.93" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="15" font-weight="100" fill="#808ca6" text-anchor="start">数出来的</text>
+<text x="-770" y="-245.93" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="15" font-weight="100" fill="#808ca6" text-anchor="start">对照</text>
+<text x="-770" y="-201.93" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="15" font-weight="100" fill="#808ca6" text-anchor="start">处理</text>
+<text x="-674" y="-245.32" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="20" fill="#f2f7ff" text-anchor="end">12</text>
+<text x="-674" y="-201.32" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="20" fill="#f2f7ff" text-anchor="end">19</text>
+<text x="-620" y="-245.32" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="20" fill="#f2f7ff" text-anchor="end">14</text>
+<text x="-620" y="-201.32" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="20" fill="#f2f7ff" text-anchor="end">21</text>
+<text x="-566" y="-245.32" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="20" fill="#f2f7ff" text-anchor="end">15</text>
+<text x="-566" y="-201.32" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="20" fill="#f2f7ff" text-anchor="end">22</text>
+<text x="-512" y="-245.32" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="20" fill="#f2f7ff" text-anchor="end">16</text>
+<text x="-512" y="-201.32" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="20" fill="#f2f7ff" text-anchor="end">23</text>
+<text x="-458" y="-245.32" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="20" fill="#f2f7ff" text-anchor="end">17</text>
+<text x="-458" y="-201.32" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="20" fill="#f2f7ff" text-anchor="end">25</text>
+<text x="-404" y="-245.32" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="20" fill="#f2f7ff" text-anchor="end">18</text>
+<text x="-404" y="-201.32" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="20" fill="#f2f7ff" text-anchor="end">27</text>
+<text x="-370" y="-245.93" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="15" font-weight="100" fill="#808ca6" text-anchor="end">和</text>
+<text x="-370" y="-201.93" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="15" font-weight="100" fill="#808ca6" text-anchor="end">和</text>
+<text x="-314" y="-245.32" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="20" fill="#f2f7ff" text-anchor="end">92</text>
+<text x="-314" y="-201.32" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="20" fill="#f2f7ff" text-anchor="end">137</text>
+<text x="-770" y="-156.57" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="20" font-weight="100" fill="#73d9ff" text-anchor="start">差 = 137 − 92 = -9</text>
+<text x="-770" y="45.51" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="15" fill="#808ca6" text-anchor="start">-48</text>
+<text x="-215.6" y="47.03" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="15" fill="#808ca6" text-anchor="middle">0</text>
+<text x="338.8" y="45.51" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="15" fill="#808ca6" text-anchor="end">+48</text>
+<text x="304.15" y="-118" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="15" font-weight="100" fill="#73d9ffcc" text-anchor="middle">观察值</text>
+<text x="378.8" y="-209.93" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="15" font-weight="100" fill="#808ca6" text-anchor="start">洗牌</text>
+<text x="378.8" y="-177.93" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="15" font-weight="100" fill="#808ca6" text-anchor="start">追上的</text>
+<text x="378.8" y="-145.93" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="15" font-weight="100" fill="#808ca6" text-anchor="start">k / B</text>
+<text x="378.8" y="-113.93" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="15" font-weight="100" fill="#808ca6" text-anchor="start">(k+1)/(B+1)</text>
+<text x="378.8" y="-81.93" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="15" font-weight="100" fill="#808ca6" text-anchor="start">全部 924 种</text>
+<text x="770" y="-209.32" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="20" fill="#f2f7ff" text-anchor="end">24</text>
+<text x="770" y="-177.32" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="20" fill="#f2f7ff" text-anchor="end">0</text>
+</svg>

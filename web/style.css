@@ -53,3 +53,11 @@ body {
   line-height: 1.7;
   color: #c9d4e4;
 }
+
+#unsupported a {
+  padding: 0.5rem 1rem;
+  color: #05070d;
+  background: #4fd1c5;
+  border-radius: 0.4rem;
+  text-decoration: none;
+}

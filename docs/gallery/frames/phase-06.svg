@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-674 -311 1320.31 594" width="1320.312" height="594">
+<rect x="-642.5" y="-311" width="85" height="34" rx="0" fill="#73d9ff4d"/>
+<rect x="-642.5" y="-263" width="85" height="34" rx="0" fill="#ffb8614d"/>
+<rect x="-472.5" y="-311" width="85" height="34" rx="0" fill="#73d9ff4d"/>
+<rect x="-472.5" y="-263" width="85" height="34" rx="0" fill="#ffb8614d"/>
+<rect x="-302.5" y="-311" width="85" height="34" rx="0" fill="#73d9ff4d"/>
+<rect x="-302.5" y="-263" width="85" height="34" rx="0" fill="#ffb8614d"/>
+<rect x="-132.5" y="-311" width="85" height="34" rx="0" fill="#73d9ff4d"/>
+<rect x="-132.5" y="-263" width="85" height="34" rx="0" fill="#ffb8614d"/>
+<rect x="37.5" y="-311" width="85" height="34" rx="0" fill="#73d9ff4d"/>
+<rect x="37.5" y="-263" width="85" height="34" rx="0" fill="#ffb8614d"/>
+<rect x="207.5" y="-311" width="85" height="34" rx="0" fill="#73d9ff4d"/>
+<rect x="207.5" y="-263" width="85" height="34" rx="0" fill="#ffb8614d"/>
+<rect x="377.5" y="-311" width="85" height="34" rx="0" fill="#73d9ff4d"/>
+<rect x="377.5" y="-263" width="85" height="34" rx="0" fill="#ffb8614d"/>
+<path d="M -671.4 -204 L 491.4 -204" fill="none" stroke="#808ca659" stroke-width="1.5" stroke-miterlimit="10"/>
+<rect x="-657.8" y="-128" width="795.6" height="12" rx="0" fill="#73d9ffb8"/>
+<rect x="192.2" y="-128" width="285.6" height="12" rx="0" fill="#6bf2adb8"/>
+<path d="M -600 -76 L -430 -76" fill="none" stroke="#73d9ffbf" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M -430 -18.33 L -260 -18.33" fill="none" stroke="#73d9ffbf" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M -260 39.33 L -90 39.33" fill="none" stroke="#73d9ffbf" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M -90 97 L 80 97" fill="none" stroke="#73d9ffbf" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M 250 154.67 L 420 154.67" fill="none" stroke="#73d9ffbf" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M -430 212.33 L -90 212.33" fill="none" stroke="#ffb861bf" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M -260 270 L -90 270" fill="none" stroke="#808ca61f" stroke-width="2" stroke-miterlimit="10"/>
+<rect x="-613" y="-89" width="26" height="26" rx="0" fill="#73d9ff"/>
+<rect x="-443" y="-89" width="26" height="26" rx="0" fill="#73d9ff"/>
+<rect x="-443" y="-31.33" width="26" height="26" rx="0" fill="#73d9ff"/>
+<rect x="-273" y="-31.33" width="26" height="26" rx="0" fill="#73d9ff"/>
+<rect x="-273" y="26.33" width="26" height="26" rx="0" fill="#73d9ff"/>
+<rect x="-103" y="26.33" width="26" height="26" rx="0" fill="#73d9ff"/>
+<rect x="-103" y="84" width="26" height="26" rx="0" fill="#73d9ff"/>
+<rect x="67" y="84" width="26" height="26" rx="0" fill="#73d9ff"/>
+<rect x="237" y="141.67" width="26" height="26" rx="0" fill="#73d9ff"/>
+<rect x="407" y="141.67" width="26" height="26" rx="0" fill="#73d9ff"/>
+<rect x="-443" y="199.33" width="26" height="26" rx="0" fill="#ffb861"/>
+<rect x="-273" y="199.33" width="26" height="26" rx="0" fill="#ffb861"/>
+<rect x="-103" y="199.33" width="26" height="26" rx="0" fill="#ffb861"/>
+<rect x="-273" y="257" width="26" height="26" rx="0" fill="#13182159"/>
+<rect x="-103" y="257" width="26" height="26" rx="0" fill="#13182159"/>
+<text x="-674" y="-290.32" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="15.75" fill="#73d9ff" text-anchor="start">H0</text>
+<text x="-674" y="-242.32" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="15.75" fill="#ffb861" text-anchor="start">H1</text>
+<text x="-600" y="-288.3" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17" fill="#04060a" text-anchor="middle">A</text>
+<text x="-600" y="-240.3" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17" fill="#04060a" text-anchor="middle">G</text>
+<text x="-430" y="-288.3" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17" fill="#04060a" text-anchor="middle">A</text>
+<text x="-430" y="-240.3" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17" fill="#04060a" text-anchor="middle">G</text>
+<text x="-260" y="-288.3" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17" fill="#04060a" text-anchor="middle">G</text>
+<text x="-260" y="-240.3" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17" fill="#04060a" text-anchor="middle">A</text>
+<text x="-90" y="-288.3" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17" fill="#04060a" text-anchor="middle">G</text>
+<text x="-90" y="-240.3" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17" fill="#04060a" text-anchor="middle">A</text>
+<text x="80" y="-288.3" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17" fill="#04060a" text-anchor="middle">A</text>
+<text x="80" y="-240.3" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17" fill="#04060a" text-anchor="middle">G</text>
+<text x="250" y="-288.3" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17" fill="#04060a" text-anchor="middle">A</text>
+<text x="250" y="-240.3" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17" fill="#04060a" text-anchor="middle">G</text>
+<text x="420" y="-288.3" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17" fill="#04060a" text-anchor="middle">G</text>
+<text x="420" y="-240.3" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17" fill="#04060a" text-anchor="middle">A</text>
+<text x="-600" y="-169.98" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12" fill="#b8c4db" text-anchor="middle">v0</text>
+<text x="-430" y="-169.98" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12" fill="#b8c4db" text-anchor="middle">v1</text>
+<text x="-260" y="-169.98" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12" fill="#b8c4db" text-anchor="middle">v2</text>
+<text x="-90" y="-169.98" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12" fill="#b8c4db" text-anchor="middle">v3</text>
+<text x="80" y="-169.98" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12" fill="#b8c4db" text-anchor="middle">v4</text>
+<text x="250" y="-169.98" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12" fill="#b8c4db" text-anchor="middle">v5</text>
+<text x="420" y="-169.98" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12" fill="#b8c4db" text-anchor="middle">v6</text>
+<text x="-600" y="-148.38" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="10.8" fill="#808ca6" text-anchor="middle">120</text>
+<text x="-430" y="-148.38" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="10.8" fill="#808ca6" text-anchor="middle">240</text>
+<text x="-260" y="-148.38" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="10.8" fill="#808ca6" text-anchor="middle">360</text>
+<text x="-90" y="-148.38" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="10.8" fill="#808ca6" text-anchor="middle">480</text>
+<text x="80" y="-148.38" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="10.8" fill="#808ca6" text-anchor="middle">600</text>
+<text x="250" y="-148.38" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="10.8" fill="#808ca6" text-anchor="middle">720</text>
+<text x="420" y="-148.38" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="10.8" fill="#808ca6" text-anchor="middle">840</text>
+<text x="-674" y="-73.05" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12.6" fill="#b8c4db" text-anchor="start">R1</text>
+<text x="-674" y="-15.39" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12.6" fill="#b8c4db" text-anchor="start">R2</text>
+<text x="-674" y="42.28" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12.6" fill="#b8c4db" text-anchor="start">R3</text>
+<text x="-674" y="99.95" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12.6" fill="#b8c4db" text-anchor="start">R4</text>
+<text x="-674" y="157.61" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12.6" fill="#b8c4db" text-anchor="start">R5</text>
+<text x="-674" y="215.28" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12.6" fill="#b8c4db" text-anchor="start">R6</text>
+<text x="-674" y="272.95" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12.6" fill="#b8c4db" text-anchor="start">R7</text>
+<text x="-600" y="-71.58" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="13.2" fill="#04060a" text-anchor="middle">A</text>
+<text x="-430" y="-71.58" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="13.2" fill="#04060a" text-anchor="middle">A</text>
+<text x="-430" y="-13.91" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="13.2" fill="#04060a" text-anchor="middle">A</text>
+<text x="-260" y="-13.91" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="13.2" fill="#04060a" text-anchor="middle">G</text>
+<text x="-260" y="43.76" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="13.2" fill="#04060a" text-anchor="middle">G</text>
+<text x="-90" y="43.76" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="13.2" fill="#04060a" text-anchor="middle">G</text>
+<text x="-90" y="101.42" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="13.2" fill="#04060a" text-anchor="middle">G</text>
+<text x="80" y="101.42" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="13.2" fill="#04060a" text-anchor="middle">A</text>
+<text x="250" y="159.09" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="13.2" fill="#04060a" text-anchor="middle">A</text>
+<text x="420" y="159.09" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="13.2" fill="#04060a" text-anchor="middle">G</text>
+<text x="-430" y="216.76" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="13.2" fill="#04060a" text-anchor="middle">G</text>
+<text x="-260" y="216.76" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="13.2" fill="#04060a" text-anchor="middle">A</text>
+<text x="-90" y="216.76" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="13.2" fill="#04060a" text-anchor="middle">A</text>
+<text x="-260" y="274.42" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="13.2" fill="#808ca659" text-anchor="middle">G</text>
+<text x="-90" y="274.42" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="13.2" fill="#808ca659" text-anchor="middle">A</text>
+<text x="520" y="-106.54" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="12.75" font-weight="100" fill="#808ca6" text-anchor="start">定相块</text>
+<text x="520" y="-72.13" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="14.25" font-weight="100" fill="#73d9ff" text-anchor="start">块 1  v0–v4  5 个位点</text>
+<text x="520" y="-34.13" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="14.25" font-weight="100" fill="#6bf2ad" text-anchor="start">块 2  v5–v6  2 个位点</text>
+<text x="520" y="3.87" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="14.25" font-weight="100" fill="#808ca6" text-anchor="start"></text>
+<text x="520" y="41.87" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="14.25" font-weight="100" fill="#808ca6" text-anchor="start"></text>
+<text x="520" y="79.87" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="14.25" font-weight="100" fill="#808ca6" text-anchor="start"></text>
+<text x="520" y="117.87" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="14.25" font-weight="100" fill="#808ca6" text-anchor="start"></text>
+<text x="520" y="155.87" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="14.25" font-weight="100" fill="#808ca6" text-anchor="start"></text>
+</svg>

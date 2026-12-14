@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>HelixPlay · 逐帧演示</title>
+    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="offline.css" />
+    <script src="theme.js"></script>
+  </head>
+  <body class="offline">
+    <header class="masthead">
+      <div class="brand">
+        <div>
+          <h1>HelixPlay</h1>
+          <p data-i18n="tagline"></p>
+        </div>
+      </div>
+      <div class="tools">
+        <button id="theme" type="button" aria-label="Toggle theme">☾</button>
+        <button id="lang" type="button" aria-label="Switch language">EN</button>
+      </div>
+    </header>
+
+    <main id="viewer"></main>
+
+    <footer>
+      <span data-i18n="foot"></span>
+      <a href="https://github.com/wang-q/helixplay" data-i18n="source"></a>
+    </footer>
+
+    <script src="data.js"></script>
+    <script src="offline.js"></script>
+  </body>
+</html>

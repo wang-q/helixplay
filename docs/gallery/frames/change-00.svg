@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-694.28 -109.9 1388.56 117.38" width="1388.56" height="117.380005">
+<rect x="-694.28" y="-73.48" width="108.56" height="80.96" rx="0" fill="#989f78"/>
+<rect x="-566.28" y="-73.48" width="108.56" height="80.96" rx="0" fill="#0b0e12"/>
+<rect x="-438.28" y="-73.48" width="108.56" height="80.96" rx="0" fill="#0b0e12"/>
+<rect x="-310.28" y="-73.48" width="108.56" height="80.96" rx="0" fill="#0b0e12"/>
+<rect x="-182.28" y="-73.48" width="108.56" height="80.96" rx="0" fill="#0b0e12"/>
+<rect x="-54.28" y="-73.48" width="108.56" height="80.96" rx="0" fill="#0b0e12"/>
+<rect x="73.72" y="-73.48" width="108.56" height="80.96" rx="0" fill="#0b0e12"/>
+<rect x="201.72" y="-73.48" width="108.56" height="80.96" rx="0" fill="#0b0e12"/>
+<rect x="329.72" y="-73.48" width="108.56" height="80.96" rx="0" fill="#0b0e12"/>
+<rect x="457.72" y="-73.48" width="108.56" height="80.96" rx="0" fill="#0b0e12"/>
+<rect x="585.72" y="-73.48" width="108.56" height="80.96" rx="0" fill="#0b0e12"/>
+<text x="0" y="-98.4" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="11.5" font-weight="100" fill="#b8c4db" text-anchor="middle">每格左上角是金额 n，中间是 f(n)，右下 +c 是最后用掉的那枚硬币</text>
+<text x="-640" y="-59.23" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="11" fill="#b8c4db" text-anchor="middle">0</text>
+<text x="-512" y="-59.23" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="11" fill="#808ca6" text-anchor="middle">1</text>
+<text x="-384" y="-59.23" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="11" fill="#808ca6" text-anchor="middle">2</text>
+<text x="-256" y="-59.23" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="11" fill="#808ca6" text-anchor="middle">3</text>
+<text x="-128" y="-59.23" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="11" fill="#808ca6" text-anchor="middle">4</text>
+<text x="0" y="-59.23" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="11" fill="#808ca6" text-anchor="middle">5</text>
+<text x="128" y="-59.23" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="11" fill="#808ca6" text-anchor="middle">6</text>
+<text x="256" y="-59.23" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="11" fill="#808ca6" text-anchor="middle">7</text>
+<text x="384" y="-59.23" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="11" fill="#808ca6" text-anchor="middle">8</text>
+<text x="512" y="-59.23" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="11" fill="#808ca6" text-anchor="middle">9</text>
+<text x="640" y="-59.23" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="11" fill="#808ca6" text-anchor="middle">10</text>
+<text x="-640" y="-22.96" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="24" fill="#f2f7ff" text-anchor="middle">0</text>
+<text x="-512" y="-22.96" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="24" fill="#808ca6" text-anchor="middle"></text>
+<text x="-384" y="-22.96" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="24" fill="#808ca6" text-anchor="middle"></text>
+<text x="-256" y="-22.96" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="24" fill="#808ca6" text-anchor="middle"></text>
+<text x="-128" y="-22.96" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="24" fill="#808ca6" text-anchor="middle"></text>
+<text x="0" y="-22.96" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="24" fill="#808ca6" text-anchor="middle"></text>
+<text x="128" y="-22.96" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="24" fill="#808ca6" text-anchor="middle"></text>
+<text x="256" y="-22.96" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="24" fill="#808ca6" text-anchor="middle"></text>
+<text x="384" y="-22.96" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="24" fill="#808ca6" text-anchor="middle"></text>
+<text x="512" y="-22.96" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="24" fill="#808ca6" text-anchor="middle"></text>
+<text x="640" y="-22.96" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="24" fill="#808ca6" text-anchor="middle"></text>
+<text x="-604.6" y="-2.58" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12" fill="#ffb861" text-anchor="middle"></text>
+<text x="-476.6" y="-2.58" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12" fill="#ffb861" text-anchor="middle"></text>
+<text x="-348.6" y="-2.58" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12" fill="#ffb861" text-anchor="middle"></text>
+<text x="-220.6" y="-2.58" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12" fill="#ffb861" text-anchor="middle"></text>
+<text x="-92.6" y="-2.58" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12" fill="#ffb861" text-anchor="middle"></text>
+<text x="35.4" y="-2.58" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12" fill="#ffb861" text-anchor="middle"></text>
+<text x="163.4" y="-2.58" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12" fill="#ffb861" text-anchor="middle"></text>
+<text x="291.4" y="-2.58" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12" fill="#ffb861" text-anchor="middle"></text>
+<text x="419.4" y="-2.58" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12" fill="#ffb861" text-anchor="middle"></text>
+<text x="547.4" y="-2.58" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12" fill="#ffb861" text-anchor="middle"></text>
+<text x="675.4" y="-2.58" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12" fill="#ffb861" text-anchor="middle"></text>
+<text x="-604.6" y="-2.58" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12" fill="#ffb861" text-anchor="middle"></text>
+<text x="-476.6" y="-2.58" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12" fill="#ffb861" text-anchor="middle"></text>
+<text x="-348.6" y="-2.58" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12" fill="#ffb861" text-anchor="middle"></text>
+<text x="-220.6" y="-2.58" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12" fill="#ffb861" text-anchor="middle"></text>
+<text x="-92.6" y="-2.58" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12" fill="#ffb861" text-anchor="middle"></text>
+<text x="35.4" y="-2.58" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12" fill="#ffb861" text-anchor="middle"></text>
+<text x="163.4" y="-2.58" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12" fill="#ffb861" text-anchor="middle"></text>
+<text x="291.4" y="-2.58" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12" fill="#ffb861" text-anchor="middle"></text>
+<text x="419.4" y="-2.58" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12" fill="#ffb861" text-anchor="middle"></text>
+<text x="547.4" y="-2.58" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12" fill="#ffb861" text-anchor="middle"></text>
+<text x="675.4" y="-2.58" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12" fill="#ffb861" text-anchor="middle"></text>
+</svg>

@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-770 -310.05 1229.05 508.84" width="1229.05" height="508.83997">
+<path d="M -283.03 2 L -283.03 -12.94" fill="none"/>
+<path d="M -134.46 -12.94 L -134.46 -36.42" fill="none"/>
+<path d="M -431.6 2 L -431.6 -42.82" fill="none"/>
+<path d="M -283.03 -42.82 L -283.03 -83.38" fill="none"/>
+<path d="M -357.31 2 L -357.31 -96.18" fill="none"/>
+<path d="M -283.03 -96.18 L -283.03 -162.35" fill="none"/>
+<path d="M -97.31 -83.38 L -97.31 -252" fill="none"/>
+<path d="M 14.11 2 L 14.11 -12.94" fill="none"/>
+<path d="M -60.17 2 L -60.17 -36.42" fill="none"/>
+<path d="M -134.46 2 L -134.46 -42.82" fill="none"/>
+<path d="M 88.4 2 L 88.4 -83.38" fill="none"/>
+<path d="M -208.74 2 L -208.74 -96.18" fill="none"/>
+<path d="M -97.31 -36.42 L -97.31 -162.35" fill="none"/>
+<path d="M -190.17 -162.35 L -190.17 -252" fill="none"/>
+<path d="M -283.03 -12.94 L 14.11 -12.94" fill="none"/>
+<path d="M -134.46 -36.42 L -60.17 -36.42" fill="none"/>
+<path d="M -431.6 -42.82 L -134.46 -42.82" fill="none"/>
+<path d="M -283.03 -83.38 L 88.4 -83.38" fill="none"/>
+<path d="M -357.31 -96.18 L -208.74 -96.18" fill="none"/>
+<path d="M -283.03 -162.35 L -97.31 -162.35" fill="none"/>
+<path d="M -97.31 -252 L -190.17 -252" fill="none"/>
+<circle cx="-134.46" cy="-12.94" r="5" fill="none"/>
+<circle cx="-97.31" cy="-36.42" r="5" fill="none"/>
+<circle cx="-283.03" cy="-42.82" r="5" fill="none"/>
+<circle cx="-97.31" cy="-83.38" r="5" fill="none"/>
+<circle cx="-283.03" cy="-96.18" r="5" fill="none"/>
+<circle cx="-190.17" cy="-162.35" r="5" fill="none"/>
+<circle cx="-143.74" cy="-252" r="5" fill="none"/>
+<circle cx="-431.6" cy="2" r="4" fill="#e8ecf2"/>
+<circle cx="-357.31" cy="2" r="4" fill="#e8ecf2"/>
+<circle cx="-283.03" cy="2" r="4" fill="#e8ecf2"/>
+<circle cx="-208.74" cy="2" r="4" fill="#e8ecf2"/>
+<circle cx="-134.46" cy="2" r="4" fill="#e8ecf2"/>
+<circle cx="-60.17" cy="2" r="4" fill="#e8ecf2"/>
+<circle cx="14.11" cy="2" r="4" fill="#e8ecf2"/>
+<circle cx="88.4" cy="2" r="4" fill="#e8ecf2"/>
+<text x="-770" y="-294" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="16.05" font-weight="100" fill="#606c80" text-anchor="start">谱系树</text>
+<text x="378.8" y="-294" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="16.05" font-weight="100" fill="#606c80" text-anchor="start">每一次合并</text>
+<text x="-770" y="-248.46" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="13.05" font-weight="100" fill="#606c80" text-anchor="start">往回 1.19N</text>
+<text x="-770" y="9.54" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="13.05" font-weight="100" fill="#606c80" text-anchor="start">现在</text>
+<text x="-431.6" y="28" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17" fill="#485468" text-anchor="middle">S1</text>
+<text x="-357.31" y="28" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17" fill="#485468" text-anchor="middle">S2</text>
+<text x="-283.03" y="28" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17" fill="#485468" text-anchor="middle">S3</text>
+<text x="-208.74" y="28" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17" fill="#485468" text-anchor="middle">S4</text>
+<text x="-134.46" y="28" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17" fill="#485468" text-anchor="middle">S5</text>
+<text x="-60.17" y="28" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17" fill="#485468" text-anchor="middle">S6</text>
+<text x="14.11" y="28" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17" fill="#485468" text-anchor="middle">S7</text>
+<text x="88.4" y="28" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17" fill="#485468" text-anchor="middle">S8</text>
+<text x="-770" y="68" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="16.2" font-weight="100" fill="#485468" text-anchor="start">8 条谱系 7 次合并：深度 1.19N，总枝长 4.47N；期望 1.75N 与 5.19N</text>
+<text x="-770" y="132" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="13.95" font-weight="100" fill="#606c80" text-anchor="start">越早合并越快：8 条谱系有 28 对可选，最后只剩 1 对，所以那一步等得最久</text>
+<text x="-770" y="196" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="13.95" font-weight="100" fill="#606c80" text-anchor="start"></text>
+</svg>

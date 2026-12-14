@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-774 -309.92 1199.6 514.88" width="1199.605" height="514.8762">
+<rect x="-728" y="-244" width="48" height="48" rx="0" fill="#b0640c24"/>
+<rect x="-676" y="-244" width="48" height="48" rx="0" fill="#b0640c24"/>
+<rect x="-624" y="-244" width="48" height="48" rx="0" fill="#0d74a44d"/>
+<rect x="-572" y="-244" width="48" height="48" rx="0" fill="#808ca029"/>
+<rect x="-728" y="-192" width="48" height="48" rx="0" fill="#808ca029"/>
+<rect x="-676" y="-192" width="48" height="48" rx="0" fill="#808ca029"/>
+<rect x="-624" y="-192" width="48" height="48" rx="0" fill="#808ca029"/>
+<rect x="-572" y="-192" width="48" height="48" rx="0" fill="#808ca029"/>
+<rect x="-728" y="-140" width="48" height="48" rx="0" fill="#808ca029"/>
+<rect x="-676" y="-140" width="48" height="48" rx="0" fill="#808ca029"/>
+<rect x="-624" y="-140" width="48" height="48" rx="0" fill="#808ca029"/>
+<rect x="-572" y="-140" width="48" height="48" rx="0" fill="#808ca029"/>
+<rect x="-728" y="-88" width="48" height="48" rx="0" fill="#808ca029"/>
+<rect x="-676" y="-88" width="48" height="48" rx="0" fill="#808ca029"/>
+<rect x="-624" y="-88" width="48" height="48" rx="0" fill="#808ca029"/>
+<rect x="-572" y="-88" width="48" height="48" rx="0" fill="#808ca029"/>
+<path d="M -440 -42 L 170 -42" fill="none" stroke="#808ca059" stroke-width="1.4" stroke-miterlimit="10"/>
+<path d="M -440 -82 L 170 -82" fill="none" stroke="#808ca0cc" stroke-width="1.6" stroke-miterlimit="10"/>
+<path d="M -440 -32 L -440 -32" fill="none" stroke="#0d74a400" stroke-width="5" stroke-miterlimit="10"/>
+<path d="M -440 -42 L -440 118" fill="none" stroke="#0d74a400" stroke-width="1.6" stroke-miterlimit="10"/>
+<path d="M -104.92 -74.22 L -97.15 -82 L -104.92 -89.78 L -112.7 -82 Z" fill="#1a202c00"/>
+<text x="-774" y="-288.07" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="21.85" font-weight="100" fill="#606c80" text-anchor="start">一张 4×4 的得分表</text>
+<text x="-704" y="-213" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="20.9" fill="#485468" text-anchor="middle">+1</text>
+<text x="-652" y="-213" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="20.9" fill="#606c80" text-anchor="middle">-1</text>
+<text x="-600" y="-213" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="20.9" fill="#1a202c" text-anchor="middle">-1</text>
+<text x="-548" y="-213" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="20.9" fill="#606c80" text-anchor="middle">-1</text>
+<text x="-704" y="-161" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="20.9" fill="#606c80" text-anchor="middle">-1</text>
+<text x="-652" y="-161" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="20.9" fill="#485468" text-anchor="middle">+1</text>
+<text x="-600" y="-161" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="20.9" fill="#606c80" text-anchor="middle">-1</text>
+<text x="-548" y="-161" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="20.9" fill="#606c80" text-anchor="middle">-1</text>
+<text x="-704" y="-109" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="20.9" fill="#606c80" text-anchor="middle">-1</text>
+<text x="-652" y="-109" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="20.9" fill="#606c80" text-anchor="middle">-1</text>
+<text x="-600" y="-109" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="20.9" fill="#485468" text-anchor="middle">+1</text>
+<text x="-548" y="-109" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="20.9" fill="#606c80" text-anchor="middle">-1</text>
+<text x="-704" y="-57" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="20.9" fill="#606c80" text-anchor="middle">-1</text>
+<text x="-652" y="-57" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="20.9" fill="#606c80" text-anchor="middle">-1</text>
+<text x="-600" y="-57" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="20.9" fill="#606c80" text-anchor="middle">-1</text>
+<text x="-548" y="-57" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="20.9" fill="#485468" text-anchor="middle">+1</text>
+<text x="-704" y="-254.98" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="15" fill="#606c80" text-anchor="middle">A</text>
+<text x="-652" y="-254.98" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="15" fill="#606c80" text-anchor="middle">C</text>
+<text x="-600" y="-254.98" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="15" fill="#606c80" text-anchor="middle">G</text>
+<text x="-548" y="-254.98" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="15" fill="#606c80" text-anchor="middle">T</text>
+<text x="-752" y="-216.49" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="15" fill="#606c80" text-anchor="end">A</text>
+<text x="-752" y="-164.49" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="15" fill="#606c80" text-anchor="end">C</text>
+<text x="-752" y="-112.49" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="15" fill="#606c80" text-anchor="end">G</text>
+<text x="-752" y="-60.49" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="15" fill="#606c80" text-anchor="end">T</text>
+<text x="-730" y="-15.93" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="15" font-weight="100" fill="#606c80" text-anchor="start">期望分数</text>
+<text x="-730" y="15.77" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="24.7" fill="#0d74a4" text-anchor="start">-0.0625</text>
+<text x="-450" y="-78.49" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="15" fill="#606c80" text-anchor="end">1</text>
+<text x="-440" y="-8.98" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="15" fill="#606c80" text-anchor="middle">0</text>
+<text x="170" y="-8.98" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="15" fill="#606c80" text-anchor="middle">2</text>
+<text x="196" y="-9.93" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="15" font-weight="100" fill="#606c80" text-anchor="start">λ</text>
+<text x="230" y="-275.93" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="15" font-weight="100" fill="#606c80" text-anchor="start">纸上也能算</text>
+<text x="230" y="-236.84" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="19" font-weight="100" fill="#1a202c" text-anchor="start">f(λ) = 0.25e^λ + 0.75e^-λ</text>
+<text x="230" y="-196.84" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="19" font-weight="100" fill="#485468" text-anchor="start"></text>
+<text x="230" y="-156.84" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="19" font-weight="100" fill="#485468" text-anchor="start"></text>
+<text x="230" y="-116.84" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="19" font-weight="100" fill="#485468" text-anchor="start"></text>
+<text x="230" y="-47.56" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="19" fill="#1a202c" text-anchor="start"></text>
+<text x="-440" y="14.28" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="15.75" font-weight="100" fill="#485468" text-anchor="start">这一格加 -0.0625，Σ 到 -0.0625</text>
+<text x="-774" y="73.57" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="20.52" font-weight="100" fill="#485468" text-anchor="start">四个字母一样常见，所以每格的权重都是 1/16，只有分数在变</text>
+<text x="-774" y="137.16" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="19" font-weight="100" fill="#606c80" text-anchor="start">16 格全加完是 -0.5，这就是曲线在 0 处的斜率</text>
+<text x="-774" y="201.16" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="19" font-weight="100" fill="#606c80" text-anchor="start"></text>
+</svg>

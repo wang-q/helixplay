@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-452.63 -216.62 917.11 420.18" width="917.1124" height="420.17743">
+<path d="M -421.4 -55.16 L -392.6 -55.16" fill="none" stroke="#0d74a400" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M -385.4 -55.16 L -356.6 -55.16" fill="none" stroke="#0d74a400" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M -349.4 -55.16 L -320.6 -55.16" fill="none" stroke="#0d74a400" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M -313.4 -55.16 L -284.6 -55.16" fill="none" stroke="#0d74a400" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M -277.4 -55.16 L -248.6 -55.16" fill="none" stroke="#0d74a400" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M -241.4 -55.16 L -212.6 -55.16" fill="none" stroke="#0d8a4e" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M -205.4 -55.16 L -176.6 -55.16" fill="none" stroke="#0d8a4e" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M -169.4 -55.16 L -140.6 -55.16" fill="none" stroke="#0d8a4e" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M -133.4 -55.16 L -104.6 -55.16" fill="none" stroke="#0d8a4e" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M -97.4 -55.16 L -68.6 -55.16" fill="none" stroke="#0d8a4e" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M -61.4 -55.16 L -32.6 -55.16" fill="none" stroke="#0d8a4e" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M -25.4 -55.16 L 3.4 -55.16" fill="none" stroke="#0d8a4e" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M 10.6 -55.16 L 39.4 -55.16" fill="none" stroke="#0d8a4e" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M 46.6 -55.16 L 75.4 -55.16" fill="none" stroke="#0d8a4e" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M 82.6 -55.16 L 111.4 -55.16" fill="none" stroke="#0d74a400" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M 118.6 -55.16 L 147.4 -55.16" fill="none" stroke="#0d74a400" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M 154.6 -55.16 L 183.4 -55.16" fill="none" stroke="#0d74a400" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M 190.6 -55.16 L 219.4 -55.16" fill="none" stroke="#0d74a400" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M 226.6 -55.16 L 255.4 -55.16" fill="none" stroke="#0d74a400" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M 262.6 -55.16 L 291.4 -55.16" fill="none" stroke="#0d74a400" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M 298.6 -55.16 L 327.4 -55.16" fill="none" stroke="#0d74a400" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M -421.4 20.84 L -392.6 20.84" fill="none" stroke="#0d8a4e" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M -385.4 20.84 L -356.6 20.84" fill="none" stroke="#0d8a4e" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M -349.4 20.84 L -320.6 20.84" fill="none" stroke="#0d8a4e" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M -313.4 20.84 L -284.6 20.84" fill="none" stroke="#0d8a4e" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M -277.4 20.84 L -248.6 20.84" fill="none" stroke="#808ca0" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M -241.4 20.84 L -212.6 20.84" fill="none" stroke="#808ca0" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M -205.4 20.84 L -176.6 20.84" fill="none" stroke="#0d8a4e" stroke-width="2" stroke-miterlimit="10"/>
+<text x="-421" y="-66.7" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="15.84" font-weight="100" fill="#606c80" text-anchor="end">ref</text>
+<text x="-421" y="9.3" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="15.84" font-weight="100" fill="#485468" text-anchor="end">read</text>
+<text x="-407" y="-63.63" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="22" fill="#485468" text-anchor="middle">A</text>
+<text x="-371" y="-63.63" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="22" fill="#485468" text-anchor="middle">C</text>
+<text x="-335" y="-63.63" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="22" fill="#485468" text-anchor="middle">G</text>
+<text x="-299" y="-63.63" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="22" fill="#485468" text-anchor="middle">T</text>
+<text x="-263" y="-63.63" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="22" fill="#485468" text-anchor="middle">T</text>
+<text x="-227" y="-63.63" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="22" fill="#0d8a4e" text-anchor="middle">G</text>
+<text x="-191" y="-63.63" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="22" fill="#0d8a4e" text-anchor="middle">C</text>
+<text x="-155" y="-63.63" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="22" fill="#0d8a4e" text-anchor="middle">A</text>
+<text x="-119" y="-63.63" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="22" fill="#0d8a4e" text-anchor="middle">G</text>
+<text x="-83" y="-63.63" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="22" fill="#0d8a4e" text-anchor="middle">A</text>
+<text x="-47" y="-63.63" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="22" fill="#0d8a4e" text-anchor="middle">T</text>
+<text x="-11" y="-63.63" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="22" fill="#0d8a4e" text-anchor="middle">T</text>
+<text x="25" y="-63.63" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="22" fill="#0d8a4e" text-anchor="middle">A</text>
+<text x="61" y="-63.63" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="22" fill="#0d8a4e" text-anchor="middle">C</text>
+<text x="97" y="-63.63" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="22" fill="#485468" text-anchor="middle">A</text>
+<text x="133" y="-63.63" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="22" fill="#485468" text-anchor="middle">G</text>
+<text x="169" y="-63.63" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="22" fill="#485468" text-anchor="middle">G</text>
+<text x="205" y="-63.63" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="22" fill="#485468" text-anchor="middle">C</text>
+<text x="241" y="-63.63" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="22" fill="#485468" text-anchor="middle">T</text>
+<text x="277" y="-63.63" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="22" fill="#485468" text-anchor="middle">A</text>
+<text x="313" y="-63.63" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="22" fill="#485468" text-anchor="middle">A</text>
+<text x="-407" y="12.37" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="22" fill="#485468" text-anchor="middle">G</text>
+<text x="-371" y="12.37" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="22" fill="#485468" text-anchor="middle">C</text>
+<text x="-335" y="12.37" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="22" fill="#485468" text-anchor="middle">A</text>
+<text x="-299" y="12.37" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="22" fill="#485468" text-anchor="middle">G</text>
+<text x="-263" y="12.37" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="22" fill="#485468" text-anchor="middle">A</text>
+<text x="-227" y="12.37" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="22" fill="#485468" text-anchor="middle">T</text>
+<text x="-191" y="12.37" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="22" fill="#485468" text-anchor="middle">T</text>
+<text x="-155" y="12.37" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="22" fill="#485468" text-anchor="middle">T</text>
+<text x="-119" y="12.37" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="22" fill="#485468" text-anchor="middle">A</text>
+<text x="-83" y="12.37" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="22" fill="#485468" text-anchor="middle">C</text>
+<text x="-421" y="70.7" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="13.64" font-weight="100" fill="#606c80" text-anchor="start">下划线：这一段 ref 里也有</text>
+<text x="-421" y="94.7" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="13.64" font-weight="100" fill="#606c80" text-anchor="start">短横：read 的每个窗口，查到了没有</text>
+<text x="401" y="-201.22" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="15.4" font-weight="100" fill="#606c80" text-anchor="start">索引表</text>
+<text x="401" y="-174.99" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17.16" fill="#485468" text-anchor="start">ACGT</text>
+<text x="401" y="-152.99" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17.16" fill="#485468" text-anchor="start">CGTT</text>
+<text x="401" y="-130.99" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17.16" fill="#485468" text-anchor="start">GTTG</text>
+<text x="401" y="-108.99" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17.16" fill="#485468" text-anchor="start">TTGC</text>
+<text x="401" y="-86.99" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17.16" fill="#485468" text-anchor="start">TGCA</text>
+<text x="401" y="-64.99" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17.16" fill="#485468" text-anchor="start">GCAG</text>
+<text x="401" y="-42.99" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17.16" fill="#485468" text-anchor="start">CAGA</text>
+<text x="401" y="-20.99" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17.16" fill="#485468" text-anchor="start">AGAT</text>
+<text x="401" y="1.01" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17.16" fill="#485468" text-anchor="start">GATT</text>
+<text x="401" y="23.01" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17.16" fill="#485468" text-anchor="start">ATTA</text>
+<text x="401" y="45.01" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17.16" fill="#485468" text-anchor="start">TTAC</text>
+<text x="401" y="67.01" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17.16" fill="#485468" text-anchor="start">TACA</text>
+<text x="401" y="89.01" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17.16" fill="#485468" text-anchor="start">ACAG</text>
+<text x="401" y="111.01" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17.16" fill="#485468" text-anchor="start">CAGG</text>
+<text x="401" y="133.01" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17.16" fill="#485468" text-anchor="start">AGGC</text>
+<text x="401" y="155.01" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17.16" fill="#485468" text-anchor="start">GGCT</text>
+<text x="401" y="177.01" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17.16" fill="#485468" text-anchor="start">GCTA</text>
+<text x="401" y="199.01" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17.16" fill="#485468" text-anchor="start">CTAA</text>
+<text x="454.18" y="-174.99" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17.16" fill="#485468" text-anchor="start">1</text>
+<text x="454.18" y="-152.99" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17.16" fill="#485468" text-anchor="start">1</text>
+<text x="454.18" y="-130.99" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17.16" fill="#485468" text-anchor="start">1</text>
+<text x="454.18" y="-108.99" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17.16" fill="#485468" text-anchor="start">1</text>
+<text x="454.18" y="-86.99" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17.16" fill="#485468" text-anchor="start">1</text>
+<text x="454.18" y="-64.99" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17.16" fill="#485468" text-anchor="start">1</text>
+<text x="454.18" y="-42.99" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17.16" fill="#485468" text-anchor="start">1</text>
+<text x="454.18" y="-20.99" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17.16" fill="#485468" text-anchor="start">1</text>
+<text x="454.18" y="1.01" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17.16" fill="#485468" text-anchor="start">1</text>
+<text x="454.18" y="23.01" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17.16" fill="#485468" text-anchor="start">1</text>
+<text x="454.18" y="45.01" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17.16" fill="#485468" text-anchor="start">1</text>
+<text x="454.18" y="67.01" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17.16" fill="#485468" text-anchor="start">1</text>
+<text x="454.18" y="89.01" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17.16" fill="#485468" text-anchor="start">1</text>
+<text x="454.18" y="111.01" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17.16" fill="#485468" text-anchor="start">1</text>
+<text x="454.18" y="133.01" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17.16" fill="#485468" text-anchor="start">1</text>
+<text x="454.18" y="155.01" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17.16" fill="#485468" text-anchor="start">1</text>
+<text x="454.18" y="177.01" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17.16" fill="#485468" text-anchor="start">1</text>
+<text x="454.18" y="199.01" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17.16" fill="#485468" text-anchor="start">1</text>
+</svg>

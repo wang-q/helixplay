@@ -512,7 +512,7 @@ trunk serve                                                  # 网页版热重�
 ## 文档维护
 
 - 只写一处：架构决策与目录归属在 `docs/ARCHITECTURE.md`，运行与操作在 `README.md`，
-  教学内容（编辑距离 / 动态规划）在 `docs/BASICS.md`，参考文献与章节映射在
+  逐屏说明、配图与内置样例表在 `docs/SCENES.md`（README 只留截图墙与分类表），教学内容（编辑距离 / 动态规划）在 `docs/BASICS.md`，参考文献与章节映射在
   `docs/REFERENCE.md`，**当前状态与下一轮优先级在 `docs/HANDOFF.md`**，`docs/STATUS.md`
   只是一次性交付快照（不再滚），踩过的坑与验收判据在 `docs/LESSONS.md`，后端画不出什么、
   护栏拦什么在 `docs/ARCHITECTURE.md` §8.1，本文件只写规则。

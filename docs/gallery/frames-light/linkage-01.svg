@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-770 -317 925 517" width="925" height="517">
+<rect x="-770" y="-175" width="836" height="50" rx="0" fill="#0d74a417"/>
+<rect x="-660" y="-247" width="328" height="26" rx="0" fill="#0d74a400"/>
+<rect x="-332" y="-247" width="328" height="26" rx="0" fill="#0d74a400"/>
+<rect x="-660" y="-238" width="656" height="8" rx="0" fill="#808ca073"/>
+<path d="M -660 -225 L -660 -243" fill="none" stroke="#485468" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M -332 -225 L -332 -243" fill="none" stroke="#485468" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M -4 -225 L -4 -243" fill="none" stroke="#485468" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M -605.33 -259.78 L -597.55 -252 L -605.33 -244.22 L -613.11 -252 Z" fill="#b0640c73"/>
+<path d="M -496 -259.78 L -488.22 -252 L -496 -244.22 L -503.78 -252 Z" fill="#b0640c73"/>
+<path d="M -386.67 -259.78 L -378.89 -252 L -386.67 -244.22 L -394.45 -252 Z" fill="#b0640c73"/>
+<path d="M -277.33 -259.78 L -269.55 -252 L -277.33 -244.22 L -285.11 -252 Z" fill="#b0640c73"/>
+<path d="M -168 -259.78 L -160.22 -252 L -168 -244.22 L -175.78 -252 Z" fill="#b0640c73"/>
+<path d="M -58.67 -259.78 L -50.89 -252 L -58.67 -244.22 L -66.45 -252 Z" fill="#b0640c73"/>
+<rect x="-657" y="-154.5" width="322" height="9" rx="0" fill="#808ca08c"/>
+<rect x="-329" y="-154.5" width="322" height="9" rx="0" fill="#808ca08c"/>
+<rect x="-657" y="-104.5" width="322" height="9" rx="0" fill="#808ca02e"/>
+<rect x="-329" y="-104.5" width="322" height="9" rx="0" fill="#808ca02e"/>
+<rect x="-657" y="-54.5" width="322" height="9" rx="0" fill="#808ca02e"/>
+<rect x="-329" y="-54.5" width="322" height="9" rx="0" fill="#808ca02e"/>
+<rect x="-657" y="-4.5" width="322" height="9" rx="0" fill="#808ca02e"/>
+<rect x="-329" y="-4.5" width="322" height="9" rx="0" fill="#808ca02e"/>
+<text x="-770" y="-294" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="23" font-weight="100" fill="#606c80" text-anchor="start">一条染色体，三个位点</text>
+<text x="110" y="-294" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="15" font-weight="100" fill="#606c80" text-anchor="start">算下来</text>
+<text x="-660" y="-254.63" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="22" fill="#485468" text-anchor="middle">A</text>
+<text x="-332" y="-254.63" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="22" fill="#485468" text-anchor="middle">B</text>
+<text x="-4" y="-254.63" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="22" fill="#485468" text-anchor="middle">C</text>
+<text x="-496" y="-192" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="15" font-weight="100" fill="#606c80" text-anchor="middle">区间一</text>
+<text x="-168" y="-192" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="15" font-weight="100" fill="#606c80" text-anchor="middle">区间二</text>
+<text x="-770" y="-145.93" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="15" font-weight="100" fill="#1a202c" text-anchor="start">非重组</text>
+<text x="-770" y="-95.93" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="15" font-weight="100" fill="#606c80" text-anchor="start">左段重组</text>
+<text x="-770" y="-45.93" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="15" font-weight="100" fill="#606c80" text-anchor="start">右段重组</text>
+<text x="-770" y="4.07" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="15" font-weight="100" fill="#606c80" text-anchor="start">双交换</text>
+<text x="50" y="-145.32" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="20" fill="#1a202c" text-anchor="end">49</text>
+<text x="-770" y="68" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="21.6" font-weight="100" fill="#485468" text-anchor="start">哪一段里发生了交叉，这一段就算重组；两段都有的就是双交换</text>
+<text x="-770" y="132" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="20" font-weight="100" fill="#606c80" text-anchor="start">菱形是每十个配子里的交叉数，与左边那一列数对得上</text>
+<text x="-770" y="196" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="20" font-weight="100" fill="#485468" text-anchor="start"></text>
+</svg>

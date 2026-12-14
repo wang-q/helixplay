@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="320" viewBox="0 0 1200 320" role="img" aria-labelledby="title desc">
+  <title id="title">项目结构：记录每一步，再把每一步画出来</title>
+  <desc id="desc">helixplay-core 中的算法按顺序保存每一步；helixplay-scenes 把每一步画成图，解说文字和统计数字也由记录的数据算出；同一套画面用于桌面程序、网页版和无需 GPU 的 SVG 导出。</desc>
+
+  <defs>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
+    </style>
+    <marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M0,1 L9,5 L0,9 z" fill="#f5a54a"/>
+    </marker>
+  </defs>
+
+  <rect width="1200" height="320" rx="24" fill="#05060a"/>
+  <rect x="0.5" y="0.5" width="1199" height="319" rx="23.5" fill="none" stroke="#1b202b"/>
+
+  <!-- 1. algorithm -> trace -->
+  <g id="core" transform="translate(56 64)">
+    <rect width="290" height="192" rx="14" fill="#0e1219" stroke="#262d3a"/>
+    <text x="24" y="44" class="sans" font-size="24" font-weight="700" fill="#e9edf3">记录每一步</text>
+    <text x="24" y="76" class="mono" font-size="18" fill="#71d2f5">helixplay-core</text>
+    <text x="24" y="122" class="sans" font-size="18" fill="#9aa3b5">算法按顺序保存每一步，</text>
+    <text x="24" y="148" class="sans" font-size="18" fill="#9aa3b5">不依赖 Bevy，也不需要 GPU；</text>
+    <text x="24" y="174" class="sans" font-size="18" fill="#9aa3b5">trace 可以打印成文本</text>
+  </g>
+
+  <!-- tick strip: the trace is consumed one tick at a time -->
+  <g id="ticks">
+    <rect x="364" y="132" width="16" height="16" rx="3" fill="#2593a8"/>
+    <rect x="386" y="132" width="16" height="16" rx="3" fill="#2593a8"/>
+    <rect x="408" y="132" width="16" height="16" rx="3" fill="#2593a8"/>
+    <rect x="430" y="132" width="16" height="16" rx="3" fill="#141821" stroke="#2f3746"/>
+    <text x="405" y="122" class="sans" font-size="18" fill="#8c95a6" text-anchor="middle">逐步</text>
+    <line x1="352" y1="168" x2="462" y2="168" stroke="#f5a54a" stroke-width="2.5" marker-end="url(#tip)"/>
+  </g>
+
+  <!-- 2. trace -> one figure per tick -->
+  <g id="scenes" transform="translate(474 64)">
+    <rect width="300" height="192" rx="14" fill="#0e1219" stroke="#262d3a"/>
+    <text x="24" y="44" class="sans" font-size="24" font-weight="700" fill="#e9edf3">把每一步画成图</text>
+    <text x="24" y="76" class="mono" font-size="18" fill="#71d2f5">helixplay-scenes</text>
+    <text x="24" y="122" class="sans" font-size="18" fill="#9aa3b5">解说文字和统计数字</text>
+    <text x="24" y="148" class="sans" font-size="18" fill="#9aa3b5">都由记录的数据算出；</text>
+    <text x="24" y="174" class="sans" font-size="18" fill="#9aa3b5">画面用 helixlang 描述</text>
+  </g>
+
+  <!-- fan-out -->
+  <g id="fan" fill="none" stroke="#f5a54a" stroke-width="2.5">
+    <path d="M774,160 C820,160 820,82 862,82" marker-end="url(#tip)"/>
+    <path d="M774,160 L862,160" marker-end="url(#tip)"/>
+    <path d="M774,160 C820,160 820,238 862,238" marker-end="url(#tip)"/>
+  </g>
+
+  <!-- 3. outlets -->
+  <g id="outlets">
+    <g transform="translate(872 48)">
+      <rect width="272" height="68" rx="12" fill="#0e1219" stroke="#262d3a"/>
+      <text x="20" y="30" class="sans" font-size="20" font-weight="700" fill="#e9edf3">桌面查看器</text>
+      <text x="20" y="54" class="mono" font-size="18" fill="#71d2f5">helixplay-app</text>
+    </g>
+    <g transform="translate(872 126)">
+      <rect width="272" height="68" rx="12" fill="#0e1219" stroke="#262d3a"/>
+      <text x="20" y="30" class="sans" font-size="20" font-weight="700" fill="#e9edf3">网页版</text>
+      <text x="20" y="54" class="mono" font-size="18" fill="#71d2f5">wasm · WebGPU</text>
+    </g>
+    <g transform="translate(872 204)">
+      <rect width="272" height="68" rx="12" fill="#0e1219" stroke="#262d3a"/>
+      <text x="20" y="30" class="sans" font-size="20" font-weight="700" fill="#e9edf3">SVG 静帧（无 GPU）</text>
+      <text x="20" y="54" class="mono" font-size="18" fill="#71d2f5">helixplay-stills</text>
+    </g>
+  </g>
+</svg>

@@ -51,4 +51,7 @@ opt-level = 3
 lto = "thin"
 codegen-units = 1
 panic = "abort"
-strip = "symbols"
+# `strip = "symbols"` made wasm-bindgen drop the target_features section, so
+# Trunk skipped wasm-opt (README §网页版). Removing it lets the gallery bundle
+# run through `data-wasm-opt="z"`; the desktop release binary keeps its symbols.
+# Both transfer sizes are printed by the gallery workflow on every build.

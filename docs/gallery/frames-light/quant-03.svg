@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-770 -128.93 1540 356.94" width="1540" height="356.93912">
+<rect x="300.8" y="-64" width="245.2" height="12" rx="0" fill="#0d74a429"/>
+<rect x="300.8" y="6" width="245.2" height="12" rx="0" fill="#0d74a429"/>
+<rect x="300.8" y="76" width="245.2" height="12" rx="0" fill="#0d74a429"/>
+<rect x="300.8" y="-64" width="121.94" height="12" rx="0" fill="#0d74a4"/>
+<rect x="300.8" y="6" width="45.8" height="12" rx="0" fill="#b0640c"/>
+<rect x="300.8" y="76" width="77.46" height="12" rx="0" fill="#808ca0"/>
+<text x="-770" y="-113.93" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="15" font-weight="100" fill="#606c80" text-anchor="start">read 位置</text>
+<text x="-620" y="-112" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="15" font-weight="100" fill="#606c80" text-anchor="middle">条数</text>
+<text x="-538" y="-112" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="15" font-weight="100" fill="#606c80" text-anchor="middle">可解释</text>
+<text x="-410" y="-112.97" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="15" fill="#0d74a4" text-anchor="middle">A</text>
+<text x="-306" y="-112.97" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="15" fill="#b0640c" text-anchor="middle">B</text>
+<text x="-202" y="-112.97" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="15" fill="#808ca0" text-anchor="middle">C</text>
+<text x="-770" y="-74.49" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="15" fill="#485468" text-anchor="start">E1|E2</text>
+<text x="-770" y="-30.49" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="15" fill="#485468" text-anchor="start">E1|E3</text>
+<text x="-770" y="13.51" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="15" fill="#485468" text-anchor="start">E3|E4</text>
+<text x="-770" y="57.51" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="15" fill="#485468" text-anchor="start">E1</text>
+<text x="-770" y="101.51" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="15" fill="#485468" text-anchor="start">E2</text>
+<text x="-770" y="145.51" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="15" fill="#485468" text-anchor="start">E3</text>
+<text x="-620" y="-73.73" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12.75" fill="#606c80" text-anchor="middle">x2</text>
+<text x="-620" y="-29.73" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12.75" fill="#606c80" text-anchor="middle">x1</text>
+<text x="-620" y="14.27" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12.75" fill="#606c80" text-anchor="middle">x2</text>
+<text x="-620" y="58.27" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12.75" fill="#606c80" text-anchor="middle">x2</text>
+<text x="-620" y="102.27" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12.75" fill="#606c80" text-anchor="middle">x2</text>
+<text x="-620" y="146.27" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12.75" fill="#606c80" text-anchor="middle">x3</text>
+<text x="-538" y="-73.73" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12.75" fill="#606c80" text-anchor="middle">A</text>
+<text x="-538" y="-29.73" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12.75" fill="#606c80" text-anchor="middle">B</text>
+<text x="-538" y="14.27" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12.75" fill="#606c80" text-anchor="middle">C</text>
+<text x="-538" y="58.27" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12.75" fill="#606c80" text-anchor="middle">AB</text>
+<text x="-538" y="102.27" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12.75" fill="#606c80" text-anchor="middle">AC</text>
+<text x="-538" y="146.27" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12.75" fill="#606c80" text-anchor="middle">ABC</text>
+<text x="-410" y="-73.73" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12.75" fill="#0d74a4" text-anchor="middle">1.0</text>
+<text x="-306" y="-73.73" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12.75" fill="#b0640c" text-anchor="middle"></text>
+<text x="-202" y="-73.73" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12.75" fill="#808ca0" text-anchor="middle"></text>
+<text x="-410" y="-29.73" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12.75" fill="#0d74a4" text-anchor="middle"></text>
+<text x="-306" y="-29.73" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12.75" fill="#b0640c" text-anchor="middle">1.0</text>
+<text x="-202" y="-29.73" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12.75" fill="#808ca0" text-anchor="middle"></text>
+<text x="-410" y="14.27" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12.75" fill="#0d74a4" text-anchor="middle"></text>
+<text x="-306" y="14.27" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12.75" fill="#b0640c" text-anchor="middle"></text>
+<text x="-202" y="14.27" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12.75" fill="#808ca0" text-anchor="middle">1.0</text>
+<text x="-410" y="58.27" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12.75" fill="#0d74a4" text-anchor="middle">0.69</text>
+<text x="-306" y="58.27" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12.75" fill="#b0640c" text-anchor="middle">0.31</text>
+<text x="-202" y="58.27" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12.75" fill="#808ca0" text-anchor="middle"></text>
+<text x="-410" y="102.27" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12.75" fill="#0d74a4" text-anchor="middle">0.59</text>
+<text x="-306" y="102.27" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12.75" fill="#b0640c" text-anchor="middle"></text>
+<text x="-202" y="102.27" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12.75" fill="#808ca0" text-anchor="middle">0.41</text>
+<text x="-410" y="146.27" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12.75" fill="#0d74a4" text-anchor="middle">0.47</text>
+<text x="-306" y="146.27" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12.75" fill="#b0640c" text-anchor="middle">0.21</text>
+<text x="-202" y="146.27" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12.75" fill="#808ca0" text-anchor="middle">0.32</text>
+<text x="-770" y="194.07" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="15" font-weight="100" fill="#485468" text-anchor="start">合计</text>
+<text x="-620" y="194.27" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12.75" fill="#606c80" text-anchor="middle">12</text>
+<text x="-410" y="194.27" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12.75" fill="#0d74a4" text-anchor="middle">6.0</text>
+<text x="-306" y="194.27" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12.75" fill="#b0640c" text-anchor="middle">2.2</text>
+<text x="-202" y="194.27" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="12.75" fill="#808ca0" text-anchor="middle">3.8</text>
+<text x="-770" y="225.46" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="12.75" font-weight="100" fill="#606c80" text-anchor="start">格子是这条 read 分给该转录本的比例</text>
+<text x="224.8" y="-113.93" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="15" font-weight="100" fill="#485468" text-anchor="start">转录本</text>
+<text x="250.8" y="-84.54" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="12.75" font-weight="100" fill="#606c80" text-anchor="start">长度</text>
+<text x="560" y="-84.54" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="12.75" font-weight="100" fill="#606c80" text-anchor="end">丰度</text>
+<text x="650" y="-84.54" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="12.75" font-weight="100" fill="#606c80" text-anchor="end">平均分</text>
+<text x="770" y="-84.54" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="12.75" font-weight="100" fill="#606c80" text-anchor="end">变化</text>
+<text x="224.8" y="-53.33" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="20" fill="#0d74a4" text-anchor="start">A</text>
+<text x="224.8" y="16.67" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="20" fill="#b0640c" text-anchor="start">B</text>
+<text x="224.8" y="86.68" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="20" fill="#808ca0" text-anchor="start">C</text>
+<text x="250.8" y="-54.49" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="15" fill="#606c80" text-anchor="start">62</text>
+<text x="250.8" y="15.51" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="15" fill="#606c80" text-anchor="start">41</text>
+<text x="250.8" y="85.51" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="15" fill="#606c80" text-anchor="start">63</text>
+<text x="560" y="-54.49" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="15" fill="#0d74a4" text-anchor="end">0.5</text>
+<text x="560" y="15.51" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="15" fill="#b0640c" text-anchor="end">0.19</text>
+<text x="560" y="85.51" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="15" fill="#808ca0" text-anchor="end">0.32</text>
+<text x="650" y="-54.49" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="15" fill="#606c80" text-anchor="end">0.42</text>
+<text x="650" y="15.51" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="15" fill="#606c80" text-anchor="end">0.25</text>
+<text x="650" y="85.51" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="15" fill="#606c80" text-anchor="end">0.33</text>
+<text x="770" y="-54.49" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="15" fill="#606c80" text-anchor="end">0.03</text>
+<text x="770" y="15.51" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="15" fill="#606c80" text-anchor="end">-0.02</text>
+<text x="770" y="85.51" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="15" fill="#606c80" text-anchor="end">-0.01</text>
+<text x="224.8" y="163.46" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="12.75" font-weight="100" fill="#606c80" text-anchor="start">条上的数是这个转录本的丰度，条的长度就按它画</text>
+</svg>

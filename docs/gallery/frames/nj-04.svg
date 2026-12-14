@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-730.75 -240.84 1422.02 492.8" width="1422.0171" height="492.8">
+<path d="M 337.53 -227 L 666 -227" fill="none" stroke="#808ca6" stroke-width="1.5" stroke-miterlimit="10"/>
+<path d="M 337.53 -70.33 L 666 -70.33" fill="none" stroke="#808ca6" stroke-width="1.5" stroke-miterlimit="10"/>
+<path d="M 9.06 86.33 L 501.77 86.33" fill="none" stroke="#808ca6" stroke-width="1.5" stroke-miterlimit="10"/>
+<path d="M 9.06 -148.67 L 337.53 -148.67" fill="none" stroke="#808ca6" stroke-width="1.5" stroke-miterlimit="10"/>
+<path d="M -730 243 L 9.06 243" fill="none" stroke="#808ca6" stroke-width="1.5" stroke-miterlimit="10"/>
+<path d="M -730 -31.17 L 9.06 -31.17" fill="none" stroke="#808ca6" stroke-width="1.5" stroke-miterlimit="10"/>
+<path d="M 337.53 -227 L 337.53 -70.33" fill="none" stroke="#808ca6" stroke-width="1.5" stroke-miterlimit="10"/>
+<path d="M 9.06 86.33 L 9.06 -148.67" fill="none" stroke="#808ca6" stroke-width="1.5" stroke-miterlimit="10"/>
+<path d="M -730 243 L -730 -31.17" fill="none" stroke="#808ca6" stroke-width="1.5" stroke-miterlimit="10"/>
+<circle cx="666" cy="-227" r="2.5" fill="#73d9ff"/>
+<circle cx="666" cy="-70.33" r="2.5" fill="#73d9ff"/>
+<circle cx="501.77" cy="86.33" r="2.5" fill="#73d9ff"/>
+<circle cx="9.06" cy="243" r="2.5" fill="#73d9ff"/>
+<text x="680" y="-221.84" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="19" font-weight="100" fill="#b8c4db" text-anchor="start">a</text>
+<text x="680" y="-65.17" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="19" font-weight="100" fill="#b8c4db" text-anchor="start">b</text>
+<text x="515.77" y="91.49" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="19" font-weight="100" fill="#b8c4db" text-anchor="start">c</text>
+<text x="23.06" y="248.16" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="19" font-weight="100" fill="#b8c4db" text-anchor="start">d</text>
+</svg>
