@@ -23,6 +23,7 @@
 
 use bevy::prelude::*;
 use bevy::sprite::Anchor as SpriteAnchor;
+use helixlang::Bounds;
 use helixlang::ir::Anchor;
 
 use crate::Ctx;
@@ -119,6 +120,66 @@ pub fn origin(text: &str, face: Face, at: Vec2, anchor: Anchor, size: f32) -> Ve
     // The box hangs *down* from its top edge, so the top sits a baseline above
     // the point we were asked to put the baseline on.
     Vec2::new(at.x - shift, at.y + baseline(face, size))
+}
+
+/// The part of a run a rectangular window lets through, if any.
+///
+/// `Text2d` has no scissor, so a clipped run is cut in *text*: the first stretch
+/// of characters whose glyphs all lie inside the window is drawn where it was
+/// already sitting. A run the window misses vertically is dropped, and a turned
+/// run — whose box is not axis-aligned — is drawn whole when any of it is in.
+pub fn clipped(
+    text: &str,
+    face: Face,
+    size: f32,
+    at: Vec2,
+    anchor: Anchor,
+    rotate: f32,
+    win: Bounds,
+) -> Option<(String, Vec2, Anchor)> {
+    let run = width(text, face, size);
+    let shift = match anchor {
+        Anchor::West => 0.0,
+        Anchor::Center => run * 0.5,
+        Anchor::East => run,
+    };
+    let left = at.x - shift;
+    let top = at.y + baseline(face, size);
+    let bottom = top - LINE_HEIGHT * size;
+    if bottom > win.max.y
+        || top < win.min.y
+        || left > win.max.x
+        || left + run < win.min.x
+    {
+        return None;
+    }
+    if rotate != 0.0 {
+        return Some((text.to_owned(), at, anchor));
+    }
+    let mut x = left;
+    let mut start: Option<(usize, f32)> = None;
+    let mut end = 0usize;
+    let mut inside_before = false;
+    for (i, ch) in text.chars().enumerate() {
+        let advance = face.advance(ch) * size;
+        let inside = x >= win.min.x - 0.01 && x + advance <= win.max.x + 0.01;
+        if inside {
+            if start.is_none() {
+                start = Some((i, x));
+            }
+            end = i + 1;
+            inside_before = true;
+        } else if inside_before {
+            break;
+        }
+        x += advance;
+    }
+    let (from, kept_at) = start?;
+    if end <= from {
+        return None;
+    }
+    let kept: String = text.chars().skip(from).take(end - from).collect();
+    Some((kept, Vec2::new(kept_at, at.y), Anchor::West))
 }
 
 /// A run of text: what it says, and how it is set.
@@ -276,5 +337,63 @@ mod tests {
         // Vertically the anchor does nothing: the baseline stays the baseline.
         assert!((left.y - middle.y).abs() < 1e-6);
         assert!((left.y - (at.y + baseline(Face::Mono, 10.0))).abs() < 1e-4);
+    }
+
+    /// A run is cut to the characters a window holds, and a run the window
+    /// misses is dropped rather than drawn past it.
+    #[test]
+    fn a_clipped_run_keeps_only_what_its_window_holds() {
+        let win = |x0: f32, x1: f32| Bounds {
+            min: helixlang::P::new(x0, -50.0),
+            max: helixlang::P::new(x1, 50.0),
+        };
+        let size = 10.0;
+        let at = Vec2::new(0.0, 0.0);
+        // Six-pixel characters: "abcdef" is 36 wide.
+        let (text, edge, anchor) = clipped(
+            "abcdef",
+            Face::Mono,
+            size,
+            at,
+            Anchor::West,
+            0.0,
+            win(0.0, 12.0),
+        )
+        .expect("two characters fit");
+        assert_eq!(text, "ab");
+        assert_eq!(edge, Vec2::new(0.0, 0.0));
+        assert_eq!(anchor, Anchor::West);
+        // A window that starts mid-run keeps what follows, where it sat.
+        let (text, edge, _) = clipped(
+            "abcdef",
+            Face::Mono,
+            size,
+            at,
+            Anchor::West,
+            0.0,
+            win(6.0, 18.0),
+        )
+        .expect("two characters fit");
+        assert_eq!(text, "bc");
+        assert_eq!(edge.x, 6.0);
+        assert!(
+            clipped(
+                "abcdef",
+                Face::Mono,
+                size,
+                at,
+                Anchor::West,
+                0.0,
+                win(100.0, 200.0)
+            )
+            .is_none()
+        );
+        let below = Bounds {
+            min: helixlang::P::new(0.0, -50.0),
+            max: helixlang::P::new(100.0, -40.0),
+        };
+        assert!(
+            clipped("abcdef", Face::Mono, size, at, Anchor::West, 0.0, below).is_none()
+        );
     }
 }

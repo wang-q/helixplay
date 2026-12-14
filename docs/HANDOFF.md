@@ -24,10 +24,13 @@
 HUD、画廊、输入、截图）。屏 id 就是 `assets/scenes/` 的目录名，`Scene` 枚举已退，
 `Model::FIGURE` 只写目录，宿主的 `ViewMarker` 是一个单元 `Component`。**S3 已完**（2026-12-14）：
 `helixplay-stills` 用 `scenes` + `helixlang` 出整条时间轴（1607 张与旧 `--stills` 逐字节相同），
-宿主那条开隐藏窗口的 `--stills` 已删。**S4 的一半已完**（2026-12-14）：`figure_check::audit`
+宿主那条开隐藏窗口的 `--stills` 已删。**S4 已完**（2026-12-14）：`figure_check::audit`
 把每屏同三拍的 `Figure` 过 SVG 与 PDF 两个写出端，比页数、外框、字体数与字串；同时全拍检查
 `mono_is_ascii`，修好 `net` 与 `dispersion` 两处把中文 / `→` 画进 mono 面的地方（`SPLIT.md`
-§5 S4）。**下一段**：还 `docs/DEBT.md` 里 D2–D5、D7 的替身。
+§5 S4）。同段把 mesh / text 管线上的三条替身还了：非单色填充逐顶点采样（`Pattern` 除外）、
+矩形 `clip` 真裁剪（字按窗口截断）、`double` / `fading` / `evenodd` / `cap=rect` / 三种 `join`
+都按 SVG 的算式画。**只剩 D4（衬线）与 D5（粗斜体）**：两条都要新字体文件，来源与许可证是
+用户的决定，等点头再开。
 
 **已进资产的五十一屏**：`align` `automaton` `blosum` `bwt` `chain` `change` `cluster`
 `coalescent` `codon` `cover` `digest` `dispersion` `dnds` `dotplot` `dp` `edit` `evalue` `fdr`
@@ -62,13 +65,14 @@ HUD、画廊、输入、截图）。屏 id 就是 `assets/scenes/` 的目录名�
 ## 1. 下一轮从这里开始
 
 接手先读五份：`AGENTS.md`（硬规则与文档维护）→ 本文 → `LESSONS.md` §160、§190–§203、
-§209–§221（最近两批立的判据）→ `ARCHITECTURE.md` §3.7（时间轴的形状）→ `DEBT.md`
-（D2–D5、D7 的替身；D6 护栏已做）。
+§209–§223（最近两批立的判据）→ `ARCHITECTURE.md` §3.7（时间轴的形状）→ `DEBT.md`
+（只剩 D4、D5；D6 护栏已做）。
 
-**D6 护栏已就位**（`figure_check::audit` 的 `reject_stand_ins`，2026-12-13）：D2–D5、D7 的替身
-一旦出现在任何一屏的任一拍，`audit` 当场报错并指出编号。S0（中立化）、S1（迁屏）、S2
-（`helixplay-bevy` + `helixplay-scenes` 分家）与 S3（`helixplay-stills`，2026-12-14）都已完，
-**下一段是 S4**：跨后端一致性与替身清算。
+**D6 护栏已就位**（`figure_check::audit` 的 `reject_stand_ins`，2026-12-13；2026-12-14 随
+D2/D3/D7 的偿还收窄）：`Pattern`、`Serif`、非 `Plain` 的 `cut`、非矩形 `clip`、多子路径非零绕数
+填充，一旦出现在任何一屏的任一拍，`audit` 当场报错并指出编号。S0（中立化）、S1（迁屏）、S2
+（`helixplay-bevy` + `helixplay-scenes` 分家）、S3（`helixplay-stills`）与 S4（跨后端一致性 +
+替身清算）都已完（2026-12-14）。**S4 剩下的 D4/D5 要新字体文件**，等用户定来源与许可证。
 
 **三条候选，都等用户点头**：
 
@@ -76,9 +80,9 @@ HUD、画廊、输入、截图）。屏 id 就是 `assets/scenes/` 的目录名�
    交付时跑；`dist-web/` 落后几屏是常态。
 2. **继续补 DSL**：下一个对象是"袋子自建"的屏。`evalue` 与 `wave` 都已并成
    `Model::vars` / `Model::facts` 一条；剩下的屏里若出现新的自建袋子，改它时一起并掉。
-3. **内容 / 后端分家**：次序与验收写在 `docs/SPLIT.md`（S0–S5）。**S2、S3 已完**（2026-12-14）：
+3. **内容 / 后端分家**：次序与验收写在 `docs/SPLIT.md`（S0–S5）。**S1–S4 已完**（2026-12-14）：
    `helixplay-bevy`、`helixplay-scenes` 与 `helixplay-stills` 都已立，`helixplay-app` 只剩宿主；
-   下一步是 S4（跨后端一致性与 D2–D5、D7 的清算）。S0（中立化）、S1（迁屏）与 D6（护栏）都已完。
+   S4 的替身已还到只剩 D4/D5（要新字体文件）。S0（中立化）与 D6（护栏）都已完。
    **PDF 不做本仓的出货口**（没有消费者，`SPLIT.md` §4 第三条），只在测试里当第二个消费者。
 
 **上游的进度记在那边**：路径层、`arrow` 的图元限制、弧的三条规则（跨度不足一圈、箭头尺寸与
@@ -157,9 +161,8 @@ HUD、画廊、输入、截图）。屏 id 就是 `assets/scenes/` 的目录名�
 ## 3. 已知问题
 
 每屏自己的不变式写在 `scene/<名>.rs` 的注释与测试名里（时间轴的形状在 `ARCHITECTURE.md` §3.7，
-算法口在 `BASICS.md`）。这里只留**跨屏、下一轮会踩**的。0.2.0 之后**只剩 Bevy 端的替身**
-（D2–D5、D7；PDF 那边都画得出），记在另一页
-[`DEBT.md`](DEBT.md)，还完一条删一条：
+算法口在 `BASICS.md`）。这里只留**跨屏、下一轮会踩**的。0.2.0 之后**只剩 Bevy 端的字体替身**
+（D4、D5；PDF 那边都画得出），记在另一页 [`DEBT.md`](DEBT.md)，还完一条删一条：
 
 - **`anchor=` 是十五个词，旧的三字母缩写与 `valign=` 都没了**：`w` = `base_west`（基线左端），
   `west` = 左边中点，两者差半个行盒；`c` + `valign=middle` 才是 `center`。写旧词时编译器报错并
@@ -168,9 +171,8 @@ HUD、画廊、输入、截图）。屏 id 就是 `assets/scenes/` 的目录名�
   （填充头只缩一笔宽那么长，不是整个头的长度），`ink` 调公开的 `tips::shortening` 把同一笔还给
   末端；`style.heads` 的叠放、`tips=` 与头形也都走这一条。手搭的 `Item` 没有缩短过，加头会多出
   一笔 `cut`。
-- **静默替身（D2–D5、D7）**：非单色填充、`Clip`（窗口不裁，夹在里面的字还根本不画）、`Serif`
-  与 `cut=`、`double` / `fading` / `fillrule` / `join` / `cap=rect` 都"画得出但不报错"；清单、
-  成本与验收在 [`DEBT.md`](DEBT.md)，护栏是 D6（已做）。
+- **静默替身（D4、D5）**：`Serif` 落到 UI 面、`cut=` 收到不画——两条都要新字体文件；`Pattern`
+  填充仍压成它的墨色（要纹理）。清单、成本与验收在 [`DEBT.md`](DEBT.md)，护栏是 D6（已做）。
 
 - **颜色槽要 `Var::Word`，不要 `Var::Text`。** `fill=` 只认调色板名字或 `#rrggbbaa`，
   `Var::Text` 替换后带引号，报"键 `fill` 要一个颜色"。

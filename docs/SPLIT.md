@@ -129,7 +129,8 @@
 
 ## 5. 次序
 
-六段，每段都有能跑的命令当验收。**S0、S1、D6、S2、S3 已完（2026-12-14），下一段是 S4**。
+六段，每段都有能跑的命令当验收。**S0、S1、D6、S2、S3、S4 已完（2026-12-14）；S4 只剩
+D4/D5 两条要新字体文件的，等字体来源定了再开**。
 
 ### S0 中立化 `Still` / `Label`（已完，2026-12-13）
 
@@ -197,13 +198,26 @@
 
 渲染测试仍留在 `helixplay-scenes`（`figure_check::audit` 属于内容层），没跟着出图工具搬。
 
-### S4 跨后端一致性与替身清算
+### S4 跨后端一致性与替身清算（已完，2026-12-14；D4/D5 另开）
+
+**已做（替身清算，2026-12-14）**：mesh / text 管线还掉三条，依据是 PDF 端的算式：
+
+- **D2**：`ink::Wash` 按顶点取色——线性渐变逐顶点就精确，径向 / 球 / 淡出按 `TRI_EDGE`
+  再切小三角形；`Pattern` 仍压成它的墨色（要 UV 或纹理）；
+- **D3**：矩形 `clip` 是真的裁剪（Sutherland–Hodgman 逐三角形切），`Still::of` 递归把窗口里
+  的 `Text` 提进文字池并带上窗口，`textgfx::clipped` 按字符截断；非矩形窗口仍由护栏拦；
+- **D7**：`double` 两遍描边、`fading` 逐顶点 alpha、`fillrule=evenodd` 扫描线、`cap=rect`、
+  `Miter/Bevel/Round` 三种拐角与 `miterlimit`。
+
+`reject_stand_ins` 随之收窄到只剩 `Pattern`、`Serif`、非 `Plain` 的 `cut`、非矩形窗口与多子路径
+非零绕数填充。**D4（衬线）与 D5（粗斜体）故意没做**：它们要来源与许可证都定下来的新字体文件，
+不是渲染管线的事。
 
 **已做（一致性对账，2026-12-14）**：`figure_check::audit` 每屏抽三拍（首、中、末）× 两语，把同一份
 `Figure` 过 `svg::to_svg` 与 `pdf::to_pdf`（内存里，结果丢掉），比页数、外框（SVG `viewBox` 对
 `Figure.bounds`，PDF `MediaBox` 对 `bounds × PT`）、字体（Type 0 一个 `(face, cut)`、Courier 一个
 等宽 cut，数学字体按名字另算）与字串（SVG 的 `<text>` 逐条解实体，PDF 的 `Tj` 按 `/ToUnicode`
-反查 CID）。PDF 缺字与 Bevy 画不出的分开：前者是**报错**，后者仍是 D2–D5、D7 的静默替身；逐记号
+反查 CID）。PDF 缺字与 Bevy 画不出的分开：前者是**报错**，后者是 D4/D5 的静默替身；逐记号
 对照等上游 `pdf::ops`。
 
 同一轮加了一条**全拍**检查（`mono_is_ascii`）：`mono` 面只收 ASCII——PDF 的 Courier 与 Bevy 的
@@ -212,9 +226,7 @@ Fira Mono 都没有汉字，浏览器却会回退到中文字体，三方各画�
 右栏（`→` 改成 `->`）。第一次全跑 12 屏红，其中十屏只是 PDF 字串扫得不对（literal 字符串的括号与
 八进制转义），不是图错。
 
-- **还 D2–D5、D7**：PDF 是**先到的完整后端**（`Clip`、六种 `Paint`、`Face::Serif`、`Cut` 三种、
-  `double` / `fading` / `fillrule` / `join` 都直接写），所以这些不是语言的洞，是**这套 mesh /
-  text 管线的洞**，一条条按 PDF 的样子还。对照物从今天起就在手边（[`DEBT.md`](DEBT.md)）。
+**验收已过**：三闸绿；`--stills` 的 SVG 逐字节不变（ink 只影响窗口，不影响写出端）。
 
 **发版纪律**：IR 一动就是破坏性改动，一侧换口径另一侧当天就红。先定版本再动（HELIXLANG
 `docs/HELIXLANG.md` 的规矩）。

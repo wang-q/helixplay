@@ -32,7 +32,7 @@
 
 use bevy::prelude::*;
 use bevy::sprite_render::{AlphaMode2d, MeshMaterial2d};
-use helixlang::{Anchor, Item, P, Rgba};
+use helixlang::{Anchor, Bounds, Item, P, Rgba};
 
 use crate::ui_font::UiFont;
 use crate::{ink, textgfx};
@@ -64,6 +64,11 @@ pub struct Label {
     pub cut: helixlang::Cut,
     /// The width the figure measured, when another colour follows on the line.
     pub text_length: Option<f32>,
+    /// The window this run is shown through, when it sits inside a `clip`.
+    ///
+    /// `Text2d` has no scissor, so the window is applied to the *text*: a run
+    /// is cut down to the characters the window holds (`textgfx::clipped`).
+    pub clip: Option<Bounds>,
 }
 
 impl Default for Label {
@@ -78,6 +83,7 @@ impl Default for Label {
             rotate: 0.0,
             cut: helixlang::Cut::Plain,
             text_length: None,
+            clip: None,
         }
     }
 }
@@ -102,7 +108,17 @@ impl Still {
     /// the text pipeline, so a word is not a mark.
     pub fn of(figure: helixlang::Figure) -> Self {
         let mut still = Self::default();
-        for item in figure.items {
+        still.collect(figure.items, None);
+        still
+    }
+
+    /// Takes the words out of a list of items, under the window they sit in.
+    ///
+    /// A `clip` folds everything drawn after it into its own list, text
+    /// included, so the walk has to descend: a run that is dropped there is a
+    /// sentence the SVG keeps and the glass loses.
+    fn collect(&mut self, items: Vec<Item>, clip: Option<Bounds>) {
+        for item in items {
             match item {
                 Item::Text {
                     pos,
@@ -114,7 +130,7 @@ impl Still {
                     cut,
                     rotate,
                     text_length,
-                } => still.labels.push(Label {
+                } => self.labels.push(Label {
                     text,
                     face,
                     size,
@@ -124,11 +140,18 @@ impl Still {
                     rotate,
                     cut,
                     text_length,
+                    clip,
                 }),
-                mark => still.items.push(mark),
+                Item::Clip { region, items } => {
+                    let window = match (clip, window_of(&region)) {
+                        (Some(outer), Some(inner)) => Some(overlap(outer, inner)),
+                        (outer, inner) => outer.or(inner),
+                    };
+                    self.collect(items, window);
+                }
+                mark => self.items.push(mark),
             }
         }
-        still
     }
 
     /// The still as one figure: marks and words in a single list, which is how
@@ -140,7 +163,7 @@ impl Still {
     pub fn figure(&self) -> helixlang::Figure {
         let mut items = self.items.clone();
         for label in &self.labels {
-            items.push(Item::Text {
+            let text = Item::Text {
                 pos: label.at,
                 anchor: label.anchor,
                 text: label.text.clone(),
@@ -150,9 +173,41 @@ impl Still {
                 cut: label.cut,
                 rotate: label.rotate,
                 text_length: label.text_length,
-            });
+            };
+            match label.clip {
+                None => items.push(text),
+                Some(win) => items.push(Item::Clip {
+                    region: Box::new(Item::Rect {
+                        min: win.min,
+                        max: win.max,
+                        radius: 0.0,
+                        style: helixlang::Style::default(),
+                    }),
+                    items: vec![text],
+                }),
+            }
         }
         helixlang::figure_of_with(items, crate::ui_font::face())
+    }
+}
+
+/// The window of a clip's region, when it is the rectangle the back end can
+/// cut to. Any other region is not guessed at.
+fn window_of(item: &Item) -> Option<Bounds> {
+    match item {
+        Item::Rect { min, max, .. } => Some(Bounds {
+            min: P::new(min.x.min(max.x), min.y.min(max.y)),
+            max: P::new(min.x.max(max.x), min.y.max(max.y)),
+        }),
+        _ => None,
+    }
+}
+
+/// The part of two windows that both hold.
+fn overlap(a: Bounds, b: Bounds) -> Bounds {
+    Bounds {
+        min: P::new(a.min.x.max(b.min.x), a.min.y.max(b.min.y)),
+        max: P::new(a.max.x.min(b.max.x), a.max.y.min(b.max.y)),
     }
 }
 
@@ -294,8 +349,33 @@ pub fn play<C: Clock>(
             *visibility = Visibility::Hidden;
             continue;
         };
-        if text.0 != label.text {
-            text.0.clone_from(&label.text);
+        let face = textgfx::Face::of(label.face);
+        // A clipped run is cut down to what its window shows; a run the window
+        // misses is a slot with no label this tick.
+        let (shown, at, anchor) = match label.clip {
+            Some(win) => match textgfx::clipped(
+                &label.text,
+                face,
+                label.size,
+                Vec2::new(label.at.x, label.at.y),
+                label.anchor,
+                label.rotate,
+                win,
+            ) {
+                Some((text, at, anchor)) => (text, at, anchor),
+                None => {
+                    *visibility = Visibility::Hidden;
+                    continue;
+                }
+            },
+            None => (
+                label.text.clone(),
+                Vec2::new(label.at.x, label.at.y),
+                label.anchor,
+            ),
+        };
+        if text.0 != shown {
+            text.0.clone_from(&shown);
         }
         let ink_color = ink::paint(label.color);
         if color.0 != ink_color {
@@ -306,7 +386,6 @@ pub fn play<C: Clock>(
         // a codon at 46 px that now holds a sentence would otherwise set that
         // sentence in Fira Mono at 46 px — and Fira Mono has no CJK glyphs, so
         // the words come out as empty boxes.
-        let face = textgfx::Face::of(label.face);
         let handle = match face {
             textgfx::Face::Ui => font.text.clone(),
             textgfx::Face::Mono => font.mono.clone(),
@@ -323,8 +402,8 @@ pub fn play<C: Clock>(
             &mut transform,
             &text.0,
             face,
-            Vec2::new(label.at.x, label.at.y),
-            label.anchor,
+            at,
+            anchor,
             label.size,
             label.rotate,
         );
@@ -369,5 +448,44 @@ mod tests {
         assert_eq!(label.at, P::new(3.0, 4.0));
         assert_eq!(label.anchor, Anchor::East);
         assert_eq!(label.size, 16.0);
+    }
+
+    /// A word inside a `clip` is a word the glass draws, under that window.
+    /// Before this the nested `Text` was neither a mark nor a label, so the
+    /// sentence the SVG kept was a sentence the window lost.
+    #[test]
+    fn a_clipped_word_is_lifted_with_its_window() {
+        let figure = helixlang::figure_of_with(
+            vec![Item::Clip {
+                region: Box::new(Item::Rect {
+                    min: P::new(0.0, 0.0),
+                    max: P::new(10.0, 4.0),
+                    radius: 0.0,
+                    style: helixlang::Style::default(),
+                }),
+                items: vec![Item::Text {
+                    pos: P::new(0.0, 2.0),
+                    anchor: Anchor::West,
+                    text: "hidden".to_owned(),
+                    size: 8.0,
+                    color: Rgba::rgb(1.0, 1.0, 1.0),
+                    face: helixlang::Face::Ui,
+                    cut: helixlang::Cut::Plain,
+                    rotate: 0.0,
+                    text_length: None,
+                }],
+            }],
+            crate::ui_font::face(),
+        );
+        let still = Still::of(figure);
+        assert!(still.items.is_empty(), "a clip is not a mark of its own");
+        assert_eq!(still.labels.len(), 1);
+        assert_eq!(
+            still.labels[0].clip,
+            Some(Bounds {
+                min: P::new(0.0, 0.0),
+                max: P::new(10.0, 4.0),
+            })
+        );
     }
 }
