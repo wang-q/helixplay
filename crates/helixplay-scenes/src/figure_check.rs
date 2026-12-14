@@ -16,6 +16,10 @@
 //!   number of runs is pinned, a list that arrives with the walk only claims
 //!   it is the same on every tick of a specimen, and a list that grows claims
 //!   nothing.
+//! - **both writers read the figure the same way** ([`writers_agree`]). The
+//!   SVG file and the PDF a second writer makes of the same still must hold the
+//!   same page, the same faces and the same words, or the window and the file
+//!   would disagree silently (`docs/DEBT.md`).
 //!
 //! What stays in a scene's own test module is its arithmetic: a bar ending where
 //! its frequency says, a card showing the row under the cursor. Those are the
@@ -150,6 +154,16 @@ pub fn audit<M: Model>() {
                 // D2–D5 and D7, a screen that reaches for one of them would draw
                 // one picture to the SVG and another to the window, silently.
                 reject_stand_ins(&figure, id, tick);
+                // The mono face is ASCII on the glass and in the PDF, while a
+                // browser's font stack falls back for anything else.
+                mono_is_ascii(&figure.items, id, tick);
+                // The PDF writer is the second consumer that reads the figure
+                // and nothing else, so the two files can be compared as data.
+                // Three ticks per specimen keep the font subsetting — the PDF
+                // writer's cost — off the longest timelines.
+                if tick == 0 || tick + 1 == len || tick == len / 2 {
+                    writers_agree(&figure, id, tick, lang);
+                }
             }
         }
         // Every mark of every tick sits on the page it was handed. One wrong
@@ -165,6 +179,33 @@ pub fn audit<M: Model>() {
         Pool::Grows => {}
         Pool::Same => same_pool::<M>(),
         Pool::Pinned(slots) => pinned_pool::<M>(slots),
+    }
+}
+
+/// Panics if a monospaced run holds a character the face does not have.
+///
+/// The window draws `Mono` in Bevy's Fira Mono subset and the PDF writer in
+/// Courier; neither carries a CJK glyph, so `空位` set in mono is invisible on
+/// the glass and an error in the PDF — while a browser's font stack falls back
+/// and shows it. Three answers to one run is two too many, so the shell refuses
+/// it here rather than letting the screen look different in each.
+fn mono_is_ascii(items: &[Item], id: &str, tick: usize) {
+    for item in items {
+        match item {
+            Item::Text {
+                face: Face::Mono,
+                text,
+                ..
+            } => {
+                if let Some(ch) = text.chars().find(|ch| !ch.is_ascii()) {
+                    panic!(
+                        "{id} tick {tick}: `{ch}` is set in the mono face, which is ASCII-only"
+                    );
+                }
+            }
+            Item::Clip { items, .. } => mono_is_ascii(items, id, tick),
+            _ => {}
+        }
     }
 }
 
@@ -584,4 +625,644 @@ pub fn slot_count(figures: &[Figure]) -> usize {
         );
     }
     first
+}
+
+// ---------------------------------------------------------------------------
+// Two writers, one figure
+// ---------------------------------------------------------------------------
+
+/// Points per logical pixel: the scale `pdf::to_pdf` puts on its page.
+const PT: f32 = 72.0 / 2.54 / 60.0;
+
+/// The same still through both writers that read a figure, compared as data.
+///
+/// A figure is neutral: the SVG writer turns it into a file, the PDF writer
+/// into another, and the mesh and text pipelines into a window. The first two
+/// can be compared here without a GPU — one page each, the same box, the same
+/// faces, and the same words in the same order. A disagreement means one
+/// writer read the figure differently, which is the window and the file
+/// disagreeing in advance.
+///
+/// Per-mark comparison is not here: `pdf::to_pdf` returns bytes, not
+/// operations (`docs/SPLIT.md` §5, S4). What is here catches the two mistakes
+/// that matter — a writer dropping a run and a page sized differently — on
+/// every screen, without writing a file to disk.
+fn writers_agree(figure: &Figure, id: &str, tick: usize, lang: Lang) {
+    let at = format!("{id} tick {tick} ({lang:?})");
+    let svg = helixlang::svg::to_svg(figure);
+    let pdf = helixlang::pdf::to_pdf(figure).unwrap_or_else(|message| {
+        panic!("{at}: the PDF writer refused the figure: {message}")
+    });
+
+    // One page whose box is the picture's. SVG clamps a degenerate box to one
+    // pixel; the PDF writer refuses one, so a valid figure never meets that.
+    let (width, height) = figure.size();
+    let view = svg_view_box(&svg);
+    close(
+        view[0],
+        figure.bounds.min.x,
+        &at,
+        "the SVG viewBox's left edge",
+    );
+    close(
+        view[1],
+        -figure.bounds.max.y,
+        &at,
+        "the SVG viewBox's top edge",
+    );
+    close(view[2], width.max(1.0), &at, "the SVG viewBox's width");
+    close(view[3], height.max(1.0), &at, "the SVG viewBox's height");
+    assert_eq!(svg.matches("<svg ").count(), 1, "{at}: one SVG document");
+    assert_eq!(svg.matches("</svg>").count(), 1, "{at}: one SVG document");
+
+    let read = read_pdf(&pdf, &at);
+    assert_eq!(read.pages, 1, "{at}: one PDF page");
+    close(read.media[2], width * PT, &at, "the PDF page's width");
+    close(read.media[3], height * PT, &at, "the PDF page's height");
+    close(read.media[0], 0.0, &at, "the PDF page's origin");
+    close(read.media[1], 0.0, &at, "the PDF page's origin");
+
+    // The same faces: one embedded font per `(face, cut)` that is not mono, one
+    // Courier per monospaced cut, and one per math face the formula asked for.
+    let mut faces: Vec<(Face, Cut)> = Vec::new();
+    let mut math: Vec<String> = Vec::new();
+    faces_used(&figure.items, &mut faces, &mut math);
+    let mono = faces.iter().filter(|(face, _)| *face == Face::Mono).count();
+    let embedded = faces.len() - mono;
+    assert_eq!(
+        read.embedded,
+        embedded + math.len(),
+        "{at}: the PDF embeds one font per face and cut it was asked for"
+    );
+    assert_eq!(
+        read.mono, mono,
+        "{at}: the PDF carries one Courier entry per monospaced cut"
+    );
+
+    // The same words, in the same order. SVG has one `<text>` per run, blank
+    // ones included (a pool slot with nothing in it is still an element); PDF
+    // has one `Tj` per run and one per math glyph, and skips a blank run.
+    assert_eq!(
+        svg_texts(&svg),
+        drawn(&figure.items, false, true),
+        "{at}: the SVG's words are the figure's runs"
+    );
+    assert_eq!(
+        read.runs,
+        drawn(&figure.items, true, false),
+        "{at}: the PDF's words are the figure's runs"
+    );
+}
+
+/// One number two writers must agree on, within the precision they print.
+fn close(actual: f32, expected: f32, at: &str, what: &str) {
+    assert!(
+        (actual - expected).abs() <= 0.01,
+        "{at}: {what} is {actual}, wanted {expected}"
+    );
+}
+
+/// Every run each writer draws, in drawing order.
+///
+/// A zero-size run is a run the figure means to hide (`net`'s bar labels
+/// multiply their size by a fit test), and both writers skip it. A blank run is
+/// written by SVG as an empty `<text>` and skipped by PDF as an empty `Tj`, so
+/// `blank` says which of the two rules to follow. `math` includes a formula's
+/// glyphs, which only the PDF writer shows as text; the SVG writer draws a
+/// formula as paths.
+fn drawn(items: &[Item], math: bool, blank: bool) -> Vec<String> {
+    let mut out = Vec::new();
+    for item in items {
+        match item {
+            Item::Text { text, size, .. } => {
+                if *size > 0.0 && (blank || !text.is_empty()) {
+                    out.push(text.clone());
+                }
+            }
+            Item::Math { size, parts, .. } if math && *size > 0.0 => {
+                for part in parts {
+                    if let helixlang::ir::MathPart::Glyph {
+                        size: glyph, ch, ..
+                    } = part
+                        && *glyph > 0.0
+                    {
+                        out.push(ch.to_string());
+                    }
+                }
+            }
+            Item::Clip { items, .. } => out.extend(drawn(items, math, blank)),
+            _ => {}
+        }
+    }
+    out
+}
+
+/// Every `(face, cut)` the figure asks a font for, and every math face, in the
+/// order they first appear.
+fn faces_used(items: &[Item], faces: &mut Vec<(Face, Cut)>, math: &mut Vec<String>) {
+    for item in items {
+        match item {
+            Item::Text { face, cut, .. } => {
+                if !faces.contains(&(*face, *cut)) {
+                    faces.push((*face, *cut));
+                }
+            }
+            Item::Math { parts, .. } => {
+                for part in parts {
+                    if let helixlang::ir::MathPart::Glyph { face, .. } = part
+                        && !math.contains(face)
+                    {
+                        math.push(face.clone());
+                    }
+                }
+            }
+            Item::Clip { items, .. } => faces_used(items, faces, math),
+            _ => {}
+        }
+    }
+}
+
+/// The four numbers of an SVG `viewBox`.
+fn svg_view_box(svg: &str) -> [f32; 4] {
+    let key = svg.find("viewBox=\"").expect("an SVG has a viewBox") + "viewBox=\"".len();
+    let end = key + svg[key..].find('"').expect("a viewBox is quoted");
+    let numbers: Vec<f32> = svg[key..end]
+        .split_whitespace()
+        .map(|number| number.parse().expect("a viewBox holds numbers"))
+        .collect();
+    assert_eq!(numbers.len(), 4, "a viewBox has four numbers");
+    [numbers[0], numbers[1], numbers[2], numbers[3]]
+}
+
+/// Every `<text>` element's content, in document order.
+fn svg_texts(svg: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut at = 0;
+    while let Some(open) = svg[at..].find("<text ") {
+        let open = at + open;
+        let Some(tag) = svg[open..].find('>').map(|index| open + index) else {
+            break;
+        };
+        let Some(close) = svg[tag..].find("</text>").map(|index| tag + index) else {
+            break;
+        };
+        out.push(unescape(&svg[tag + 1..close]));
+        at = close + "</text>".len();
+    }
+    out
+}
+
+/// The four escapes the SVG writer makes, undone in one pass.
+fn unescape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut at = 0;
+    while let Some(offset) = text[at..].find('&') {
+        let amp = at + offset;
+        out.push_str(&text[at..amp]);
+        let tail = &text[amp..];
+        let mut matched = false;
+        for (entity, decoded) in [
+            ("&amp;", '&'),
+            ("&lt;", '<'),
+            ("&gt;", '>'),
+            ("&quot;", '"'),
+        ] {
+            if tail.starts_with(entity) {
+                out.push(decoded);
+                at = amp + entity.len();
+                matched = true;
+                break;
+            }
+        }
+        if !matched {
+            out.push('&');
+            at = amp + 1;
+        }
+    }
+    out.push_str(&text[at..]);
+    out
+}
+
+/// What a PDF page says, in the terms the SVG side can answer.
+struct PdfRead {
+    /// Number of pages. A figure is one page, so this is `1` or the writer is
+    /// wrong.
+    pages: usize,
+    /// The page box, in points: `[x, y, width, height]`.
+    media: [f32; 4],
+    /// Fonts with an embedded file (a Type 0 font each).
+    embedded: usize,
+    /// Courier entries (one per monospaced cut, no file).
+    mono: usize,
+    /// Every shown string, in drawing order.
+    runs: Vec<String>,
+}
+
+/// One font the page declares: its character map, or Courier's own encoding.
+struct PdfFace {
+    unicode: Option<std::collections::BTreeMap<u16, String>>,
+}
+
+impl PdfFace {
+    /// The text a `Tj` operand stands for.
+    fn decode(&self, bytes: &[u8], at: &str) -> String {
+        match &self.unicode {
+            Some(map) => {
+                assert!(
+                    bytes.len().is_multiple_of(2),
+                    "{at}: a CID string is two bytes per character"
+                );
+                let mut out = String::new();
+                for pair in bytes.chunks(2) {
+                    let cid = u16::from_be_bytes([pair[0], pair[1]]);
+                    let Some(text) = map.get(&cid) else {
+                        panic!("{at}: the character map has no CID {cid}");
+                    };
+                    out.push_str(text);
+                }
+                out
+            }
+            // Courier carries no map: one byte, one character.
+            None => bytes.iter().map(|byte| *byte as char).collect(),
+        }
+    }
+}
+
+/// The bytes of a `Tj` operand, in either form the writer uses.
+///
+/// `pdf-writer` writes an all-ASCII string as a literal `(...)` with escapes,
+/// and anything with a byte above `0x7f` as a hex `<...>` string — and a CID
+/// is two bytes that are usually both ASCII-range, so most runs are literal.
+fn pdf_string(operand: &[u8]) -> Vec<u8> {
+    match (operand.first(), operand.last()) {
+        (Some(b'<'), Some(b'>')) => hex_bytes(&operand[1..operand.len() - 1]),
+        (Some(b'('), Some(b')')) => literal_bytes(&operand[1..operand.len() - 1]),
+        _ => panic!(
+            "a `Tj` operand is a string, not `{}`",
+            String::from_utf8_lossy(operand)
+        ),
+    }
+}
+
+/// A PDF literal string's bytes, with its escapes undone.
+fn literal_bytes(bytes: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut depth = 0usize;
+    let mut at = 0;
+    while at < bytes.len() {
+        match bytes[at] {
+            b'\\' => {
+                at += 1;
+                let Some(byte) = bytes.get(at).copied() else {
+                    break;
+                };
+                match byte {
+                    b'n' => {
+                        out.push(b'\n');
+                        at += 1;
+                    }
+                    b'r' => {
+                        out.push(b'\r');
+                        at += 1;
+                    }
+                    b't' => {
+                        out.push(b'\t');
+                        at += 1;
+                    }
+                    b'b' => {
+                        out.push(0x08);
+                        at += 1;
+                    }
+                    b'f' => {
+                        out.push(0x0c);
+                        at += 1;
+                    }
+                    b'(' | b')' | b'\\' => {
+                        out.push(byte);
+                        at += 1;
+                    }
+                    b'0'..=b'7' => {
+                        let mut value = 0u32;
+                        let mut digits = 0;
+                        while digits < 3
+                            && let Some(digit @ b'0'..=b'7') = bytes.get(at).copied()
+                        {
+                            value = value * 8 + u32::from(digit - b'0');
+                            at += 1;
+                            digits += 1;
+                        }
+                        out.push(value as u8);
+                    }
+                    other => {
+                        out.push(other);
+                        at += 1;
+                    }
+                }
+            }
+            b'(' => {
+                out.push(b'(');
+                depth += 1;
+                at += 1;
+            }
+            b')' => {
+                if depth == 0 {
+                    break;
+                }
+                out.push(b')');
+                depth -= 1;
+                at += 1;
+            }
+            byte => {
+                out.push(byte);
+                at += 1;
+            }
+        }
+    }
+    out
+}
+
+/// One indirect object's dictionary, and the stream under it when it has one.
+struct RawObject<'a> {
+    id: u32,
+    body: &'a [u8],
+    stream: Option<&'a [u8]>,
+}
+
+/// Reads the page the PDF writer makes of one figure.
+///
+/// The writer leaves its content stream uncompressed and its dictionaries
+/// pretty-printed, so the data the check needs — the page box, the font table,
+/// the text operands — can be taken from the bytes without a PDF reader. That
+/// is enough for "the two writers agree", not for a general parser: no object
+/// streams, no cross-reference parsing, no filters.
+fn read_pdf(bytes: &[u8], at: &str) -> PdfRead {
+    let objects = pdf_objects(bytes);
+    let pages: Vec<&RawObject<'_>> = objects
+        .iter()
+        .filter(|object| {
+            contains(object.body, b"/Type /Page")
+                && !contains(object.body, b"/Type /Pages")
+        })
+        .collect();
+    let Some(page) = pages.first() else {
+        panic!("{at}: the PDF has no page");
+    };
+    let media = pdf_media_box(page.body, at);
+    let contents = pdf_ref(page.body, b"/Contents ")
+        .unwrap_or_else(|| panic!("{at}: the page has no content stream"));
+    let content = objects
+        .iter()
+        .find(|object| object.id == contents)
+        .and_then(|object| object.stream)
+        .unwrap_or_else(|| panic!("{at}: the content stream is missing"));
+
+    // Every font object, by the id the page points at.
+    let mut by_id: Vec<(u32, PdfFace)> = Vec::new();
+    for object in &objects {
+        if contains(object.body, b"/Subtype /Type0") {
+            let unicode = pdf_ref(object.body, b"/ToUnicode ")
+                .and_then(|id| objects.iter().find(|other| other.id == id))
+                .and_then(|object| object.stream)
+                .map(read_cmap);
+            by_id.push((object.id, PdfFace { unicode }));
+        } else if contains(object.body, b"/Subtype /Type1") {
+            by_id.push((object.id, PdfFace { unicode: None }));
+        }
+    }
+    let fonts = pdf_font_resources(page.body);
+    // A resource name to the entry it points at, found once.
+    let font_entry = |name: &str| -> usize {
+        let id = fonts
+            .iter()
+            .find(|(font, _)| font == name)
+            .unwrap_or_else(|| panic!("{at}: the page names no font `{name}`"))
+            .1;
+        by_id
+            .iter()
+            .position(|(other, _)| *other == id)
+            .unwrap_or_else(|| panic!("{at}: font object {id} is not a font"))
+    };
+
+    let mut runs = Vec::new();
+    let mut current: Option<usize> = None;
+    for line in content.split(|byte| *byte == b'\n') {
+        if line.ends_with(b" Tf") {
+            let name = line
+                .strip_prefix(b"/")
+                .and_then(|rest| rest.split(|byte| *byte == b' ').next())
+                .map(|bytes| String::from_utf8_lossy(bytes).into_owned())
+                .unwrap_or_else(|| panic!("{at}: a `Tf` without a font name"));
+            current = Some(font_entry(&name));
+        } else if line.ends_with(b"Tj") {
+            let Some(index) = current else {
+                panic!("{at}: a `Tj` before any `Tf`");
+            };
+            let bytes = pdf_string(&line[..line.len() - b" Tj".len()]);
+            runs.push(by_id[index].1.decode(&bytes, at));
+        }
+    }
+
+    PdfRead {
+        pages: pages.len(),
+        media,
+        embedded: by_id
+            .iter()
+            .filter(|(_, face)| face.unicode.is_some())
+            .count(),
+        mono: by_id
+            .iter()
+            .filter(|(_, face)| face.unicode.is_none())
+            .count(),
+        runs,
+    }
+}
+
+/// Every object in the file, dictionary and stream separated.
+///
+/// The walk trusts the dictionary's `/Length` to step over a stream, which is
+/// the only way to look at dictionaries without mistaking a byte inside an
+/// embedded font for an object header.
+fn pdf_objects(bytes: &[u8]) -> Vec<RawObject<'_>> {
+    let mut out = Vec::new();
+    let mut at = 0;
+    while let Some(header) = find(bytes, b" 0 obj\n", at) {
+        let mut start = header;
+        while start > 0 && bytes[start - 1].is_ascii_digit() {
+            start -= 1;
+        }
+        let id = std::str::from_utf8(&bytes[start..header])
+            .ok()
+            .and_then(|digits| digits.parse().ok())
+            .unwrap_or_else(|| panic!("a PDF object header without a number"));
+        let body = header + b" 0 obj\n".len();
+        // The object's own dictionary closes at column zero; a nested one is
+        // indented by its depth, so this is the outer close.
+        let close = find(bytes, b"\n>>", body).expect("a PDF object has a dictionary");
+        if bytes[close + 3..].starts_with(b"\nstream\n") {
+            let length = pdf_length(&bytes[body..close]);
+            let data = close + 3 + b"\nstream\n".len();
+            out.push(RawObject {
+                id,
+                body: &bytes[body..close],
+                stream: Some(&bytes[data..data + length]),
+            });
+            at = data + length;
+        } else {
+            out.push(RawObject {
+                id,
+                body: &bytes[body..close],
+                stream: None,
+            });
+            at = close;
+        }
+    }
+    out
+}
+
+/// The `/Length` a stream's dictionary declares.
+fn pdf_length(body: &[u8]) -> usize {
+    let key = find(body, b"/Length ", 0).expect("a stream declares its length")
+        + b"/Length ".len();
+    let mut end = key;
+    while end < body.len() && body[end].is_ascii_digit() {
+        end += 1;
+    }
+    std::str::from_utf8(&body[key..end])
+        .ok()
+        .and_then(|digits| digits.parse().ok())
+        .expect("a stream length is a number")
+}
+
+/// The object a `/Key N 0 R` entry points at.
+fn pdf_ref(body: &[u8], key: &[u8]) -> Option<u32> {
+    let at = find(body, key, 0)? + key.len();
+    let mut end = at;
+    while end < body.len() && body[end].is_ascii_digit() {
+        end += 1;
+    }
+    std::str::from_utf8(&body[at..end]).ok()?.parse().ok()
+}
+
+/// The page's `/MediaBox`, as `[x, y, width, height]`.
+fn pdf_media_box(body: &[u8], at: &str) -> [f32; 4] {
+    let key = find(body, b"/MediaBox", 0).unwrap_or_else(|| panic!("{at}: no MediaBox"));
+    let open =
+        key + find(&body[key..], b"[", 0).unwrap_or_else(|| panic!("{at}: no MediaBox"));
+    let close = open
+        + find(&body[open..], b"]", 0).unwrap_or_else(|| panic!("{at}: no MediaBox"));
+    let text =
+        std::str::from_utf8(&body[open + 1..close]).expect("a MediaBox holds numbers");
+    let numbers: Vec<f32> = text
+        .split_whitespace()
+        .map(|number| number.parse().expect("a MediaBox holds numbers"))
+        .collect();
+    assert_eq!(numbers.len(), 4, "{at}: a MediaBox has four numbers");
+    [numbers[0], numbers[1], numbers[2], numbers[3]]
+}
+
+/// Every font the page's resources name, as `(name, object id)`.
+fn pdf_font_resources(body: &[u8]) -> Vec<(String, u32)> {
+    let mut out = Vec::new();
+    let mut at = 0;
+    while let Some(slash) = find(body, b"/F", at) {
+        let mut end = slash + 2;
+        while end < body.len() && body[end].is_ascii_digit() {
+            end += 1;
+        }
+        if end == slash + 2 {
+            at = slash + 2;
+            continue;
+        }
+        let name = String::from_utf8_lossy(&body[slash + 1..end]).into_owned();
+        let mut cursor = end;
+        while cursor < body.len() && body[cursor] == b' ' {
+            cursor += 1;
+        }
+        let mut digits = cursor;
+        while digits < body.len() && body[digits].is_ascii_digit() {
+            digits += 1;
+        }
+        if digits > cursor
+            && body[digits..].starts_with(b" 0 R")
+            && let Ok(id) = std::str::from_utf8(&body[cursor..digits])
+                .unwrap_or("")
+                .parse()
+        {
+            out.push((name, id));
+        }
+        at = end;
+    }
+    out
+}
+
+/// A `/ToUnicode` stream, as `CID → the characters it stands for`.
+fn read_cmap(stream: &[u8]) -> std::collections::BTreeMap<u16, String> {
+    let mut map = std::collections::BTreeMap::new();
+    let mut at = 0;
+    while let Some(begin) = find(stream, b"beginbfchar", at) {
+        let end = find(stream, b"endbfchar", begin).unwrap_or(stream.len());
+        let section = &stream[begin..end];
+        let mut cursor = 0;
+        while let Some(open) = find(section, b"<", cursor) {
+            let Some(close) = find(section, b">", open) else {
+                break;
+            };
+            let Some(next) = find(section, b"<", close) else {
+                break;
+            };
+            let Some(last) = find(section, b">", next) else {
+                break;
+            };
+            let cid = hex_number(&section[open + 1..close]);
+            let mut units = Vec::new();
+            for chunk in section[next + 1..last].chunks(4) {
+                units.push(hex_number(chunk));
+            }
+            let text: String = char::decode_utf16(units)
+                .map(|unit| unit.unwrap_or('\u{fffd}'))
+                .collect();
+            map.insert(cid, text);
+            cursor = last + 1;
+        }
+        at = end;
+    }
+    map
+}
+
+/// A four-digit hex number, as the character maps spell CIDs.
+fn hex_number(bytes: &[u8]) -> u16 {
+    u16::from_str_radix(std::str::from_utf8(bytes).unwrap_or("0"), 16).unwrap_or(0)
+}
+
+/// A hex string's bytes.
+fn hex_bytes(hex: &[u8]) -> Vec<u8> {
+    assert!(
+        hex.len().is_multiple_of(2),
+        "a hex string holds whole bytes: `{}`",
+        String::from_utf8_lossy(hex)
+    );
+    hex.chunks(2)
+        .map(|pair| {
+            u8::from_str_radix(std::str::from_utf8(pair).unwrap_or("0"), 16)
+                .unwrap_or_else(|_| {
+                    panic!("`{}` is not a hex pair", String::from_utf8_lossy(pair))
+                })
+        })
+        .collect()
+}
+
+/// Whether `haystack` holds `needle`.
+fn contains(haystack: &[u8], needle: &[u8]) -> bool {
+    find(haystack, needle, 0).is_some()
+}
+
+/// Position of `needle` in `haystack` at or after `from`.
+fn find(haystack: &[u8], needle: &[u8], from: usize) -> Option<usize> {
+    if from > haystack.len() || needle.is_empty() {
+        return None;
+    }
+    haystack[from..]
+        .windows(needle.len())
+        .position(|window| window == needle)
+        .map(|index| index + from)
 }

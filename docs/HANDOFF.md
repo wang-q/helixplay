@@ -24,7 +24,10 @@
 HUD、画廊、输入、截图）。屏 id 就是 `assets/scenes/` 的目录名，`Scene` 枚举已退，
 `Model::FIGURE` 只写目录，宿主的 `ViewMarker` 是一个单元 `Component`。**S3 已完**（2026-12-14）：
 `helixplay-stills` 用 `scenes` + `helixlang` 出整条时间轴（1607 张与旧 `--stills` 逐字节相同），
-宿主那条开隐藏窗口的 `--stills` 已删。**下一段是 S4**：跨后端一致性与替身清算。
+宿主那条开隐藏窗口的 `--stills` 已删。**S4 的一半已完**（2026-12-14）：`figure_check::audit`
+把每屏同三拍的 `Figure` 过 SVG 与 PDF 两个写出端，比页数、外框、字体数与字串；同时全拍检查
+`mono_is_ascii`，修好 `net` 与 `dispersion` 两处把中文 / `→` 画进 mono 面的地方（`SPLIT.md`
+§5 S4）。**下一段**：还 `docs/DEBT.md` 里 D2–D5、D7 的替身。
 
 **已进资产的五十一屏**：`align` `automaton` `blosum` `bwt` `chain` `change` `cluster`
 `coalescent` `codon` `cover` `digest` `dispersion` `dnds` `dotplot` `dp` `edit` `evalue` `fdr`

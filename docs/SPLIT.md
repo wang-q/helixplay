@@ -199,15 +199,19 @@
 
 ### S4 跨后端一致性与替身清算
 
-这一段只剩"怎么证明两边都对"。**全部在测试里比，不落盘**（PDF 不做出货口，§4）：
+**已做（一致性对账，2026-12-14）**：`figure_check::audit` 每屏抽三拍（首、中、末）× 两语，把同一份
+`Figure` 过 `svg::to_svg` 与 `pdf::to_pdf`（内存里，结果丢掉），比页数、外框（SVG `viewBox` 对
+`Figure.bounds`，PDF `MediaBox` 对 `bounds × PT`）、字体（Type 0 一个 `(face, cut)`、Courier 一个
+等宽 cut，数学字体按名字另算）与字串（SVG 的 `<text>` 逐条解实体，PDF 的 `Tj` 按 `/ToUnicode`
+反查 CID）。PDF 缺字与 Bevy 画不出的分开：前者是**报错**，后者仍是 D2–D5、D7 的静默替身；逐记号
+对照等上游 `pdf::ops`。
 
-- **一致性样例**：一屏的 `Figure` 走两条路——`svg::to_svg` 与 `pdf::to_pdf`（内存里，结果丢掉），
-  先比页数、字体、字串与外框，**比几何不比像素**；逐记号的对照等 `pdf::ops`（见下）。崩溃与
-  静默降级分开：PDF 端缺字是**报错**（上游已如此），Bevy 端画不出的仍是 D2–D5、D7 的静默替身。
-- **对比的落点**：PDF 没有读回 API，`pdf::to_pdf` 只给字节；要逐记号称重就得解 content stream
-  （0.2.0 未压缩，`q` / `cm` / `re` / `f` / `S` / `BT` / `Tj` 可扫），或请上游加一个 `pdf::ops`。
-  这一步的成本不在"比"，在"从 PDF 里取出可比的东西"：先做 SVG 侧的记号表，PDF 侧只比页数、
-  字体、字串与外框，逐记号等 `pdf::ops`。
+同一轮加了一条**全拍**检查（`mono_is_ascii`）：`mono` 面只收 ASCII——PDF 的 Courier 与 Bevy 的
+Fira Mono 都没有汉字，浏览器却会回退到中文字体，三方各画一种（`LESSONS.md` §50 的判据，此前只是
+劝告）。它抓到并修好两处：`net` 的空位行（中文句子画在 mono 里，中文文案改成 `--`）、`dispersion`
+右栏（`→` 改成 `->`）。第一次全跑 12 屏红，其中十屏只是 PDF 字串扫得不对（literal 字符串的括号与
+八进制转义），不是图错。
+
 - **还 D2–D5、D7**：PDF 是**先到的完整后端**（`Clip`、六种 `Paint`、`Face::Serif`、`Cut` 三种、
   `double` / `fading` / `fillrule` / `join` 都直接写），所以这些不是语言的洞，是**这套 mesh /
   text 管线的洞**，一条条按 PDF 的样子还。对照物从今天起就在手边（[`DEBT.md`](DEBT.md)）。
