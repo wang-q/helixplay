@@ -37,7 +37,8 @@ $end = '9999'
 
 # README images. The align entry stops at tick 48, the last step of the filling
 # phase that the caption calls "填表阶段"; everything else ends at the last frame.
-# Keep this list in step with the `docs/img/` links in README.md.
+# Keep this list in step with the `docs/img/` links in README.md and docs/SCENES.md;
+# afterwards `tools/readme_shots.py` re-crops the README showcase from these files.
 $docs = @(
     @{ File = 'dp.jpg'; Scene = 'dp'; Tick = $end }
     @{ File = 'change.jpg'; Scene = 'change'; Tick = $end }
