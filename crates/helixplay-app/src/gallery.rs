@@ -979,7 +979,7 @@ mod tests {
             .collect();
         // The expectation is walked from `META`, not listed: a new category is
         // a row in that table, and this test is what proves the drawer needs
-        // nothing else (`SPLIT.md` §5 S5).
+        // nothing else.
         let want: Vec<Row> = sections().into_iter().map(Row::Heading).collect();
         assert_eq!(headings, want);
     }

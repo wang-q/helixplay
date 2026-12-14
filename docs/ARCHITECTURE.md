@@ -40,8 +40,8 @@
 反过来，把工具塞进 `app` 当第二个 bin 会让它连 Bevy 一起编，这正是当初分家要避免的。
 
 **分家已经落地**：`helixplay-scenes`（内容，零 Bevy、零 `clap`）与 `helixplay-bevy`（后端，
-只认 `helixlang::Figure`）都已独立，`helixplay-app` 只剩窗口与外壳。次序与验收在
-[`SPLIT.md`](SPLIT.md)；这张表是**现在**的边界，SPLIT 是**次序**的账，两边不一致时以本文为准。
+只认 `helixlang::Figure`）都已独立，`helixplay-app` 只剩窗口与外壳。边界不靠自觉，靠两条
+`cargo tree`（见 `AGENTS.md` 的判据）与 `figure_check::audit` 的护栏。
 
 ## 3. 数据模型
 
@@ -1309,8 +1309,8 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
 
 以"k-mer 谱"为例，按顺序做。整个场景只落在**两个新文件**里，其余都是注册：
 
-> `kmer` 本身已经迁到 `Model` + 资产；下面写的是旧 `Driver` 路径。新屏优先照
-> `docs/SPLIT.md` 写成一条胶片，只有判不迁的屏才走这条路。
+> `kmer` 本身已经迁到 `Model` + 资产；下面写的是旧 `Driver` 路径，留作历史。现在的新屏一律写成
+> 一条胶片（`Model` + `assets/scenes/<目录>/figure.hxs`、`copy.*.txt`），老路径已不存在。
 
 1. `core/kmer.rs`：轨迹类型（有序状态 + 终态快照）、构造函数、`EXAMPLES` 与 `trace()`，
    边界测试同文件。
@@ -1417,6 +1417,27 @@ z 序：单元格 0，文字 1，光标框 2，回溯线用 gizmo（始终在精
 - 画廊没有搜索框和滚动条；列表超长时只靠滚轮和打开时自动居中。
 - 样例都是内置短序列，还不支持导入 FASTA（`parse_fasta` 已实现且测过，但没接到 UI）。
 - 网页版只有键盘，没有触摸或鼠标；手机上能打开但没法推进时间轴。
+
+### 8.1 后端的三个静默替身
+
+`helixlang` 的六种填充、`clip`、`double` / `fading` / `fillrule` / `cap` / `join` 都有 SVG 与
+PDF 的写法，Bevy 这一端也照着画了（`ink::Wash` 逐顶点取色、`ink` 的裁剪与拐角、
+`textgfx::clipped` 按字符截断）。还差三件，都是**用得着才看得见**的：
+
+- `Face::Serif` 落在 UI 面（`textgfx::Face::of`）：位置照布局量出的 `text_length`，只是字形
+  不是衬线；
+- `Cut::Bold` / `Cut::Italic` 收得到、画不出：`reel::Label` 带着它回写给文件，玻璃上是正体；
+- `Paint::Pattern` 压成它的墨色：纹理要 UV，而 mesh 只有位置、颜色与索引。
+
+前两件要**新字体文件**（`assets/fonts/` 现在只有一份 Noto Sans SC 子集，
+`tools/make_font_subset.py` 从 `C:\Windows\Fonts\NotoSansSC-VF.ttf` 取字），来源与许可证定了
+才动；`helixlang` 的 `Font` 已有 `with_bold` / `with_italic`，缺的只是本仓这一侧量宽的 `Font`
+与画字的 `Text2d` 拿同一份。
+
+它们"用到了也不报错"，所以 `figure_check::reject_stand_ins` 在 `audit` 里把守：`Serif`、非
+`Plain` 的 `cut`、`Pattern` 填充都 panic。同一条护栏还拦两件画不准的——非矩形的 `clip` 窗口
+（要布尔运算）与多子路径在非零绕数规则下的填充（逐条填会在共享边上叠两次墨）。**加一类新图元时
+先想它在 mesh 上怎么画，画不出就在这里加一条、在护栏里加一句。**
 
 ## 9. 网页构建与验收
 

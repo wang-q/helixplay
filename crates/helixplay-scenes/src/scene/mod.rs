@@ -937,9 +937,9 @@ mod tests {
     /// categories have to come in blocks: one that reappears after another
     /// would print its heading twice.
     ///
-    /// This is the whole of "a category is data" (`SPLIT.md` §5 S5): the order
-    /// is [`META`]'s, there is no second list to keep in step, and moving a
-    /// screen into a new category edits that screen's row and nothing here.
+    /// This is the whole of "a category is data" (`AGENTS.md`): the order is
+    /// [`META`]'s, there is no second list to keep in step, and moving a screen
+    /// into a new category edits that screen's row and nothing here.
     #[test]
     fn the_gallery_groups_scenes_into_blocks() {
         let mut ended: Vec<Category> = Vec::new();

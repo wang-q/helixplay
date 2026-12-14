@@ -19,7 +19,7 @@
 //! - **both writers read the figure the same way** ([`writers_agree`]). The
 //!   SVG file and the PDF a second writer makes of the same still must hold the
 //!   same page, the same faces and the same words, or the window and the file
-//!   would disagree silently (`docs/DEBT.md`).
+//!   would disagree silently.
 //!
 //! What stays in a scene's own test module is its arithmetic: a bar ending where
 //! its frequency says, a card showing the row under the cursor. Those are the
@@ -148,9 +148,9 @@ pub fn audit<M: Model>() {
                 assert!(!figure.items.is_empty(), "{id}: a blank page at {tick}");
                 // Every still is drawn twice — SVG by the writer, pixels by the
                 // mesh and text pipelines — and the backend cannot yet draw a
-                // handful of what the language can. Until `docs/DEBT.md` pays
-                // D2–D5 and D7, a screen that reaches for one of them would draw
-                // one picture to the SVG and another to the window, silently.
+                // handful of what the language can (`ARCHITECTURE.md` §8.1). A
+                // screen that reaches for one of them would draw one picture to
+                // the SVG and another to the window, silently.
                 reject_stand_ins(&figure, id, tick);
                 // The mono face is ASCII on the glass and in the PDF, while a
                 // browser's font stack falls back for anything else.
@@ -209,10 +209,10 @@ fn mono_is_ascii(items: &[Item], id: &str, tick: usize) {
 
 /// Panics if a still reaches for a mark the Bevy backend cannot draw.
 ///
-/// The mesh now samples six of the seven fills, cuts a rectangular window and
-/// honours the stroke decorations, so the two things it still cannot draw are
-/// the ones left in `docs/DEBT.md`: a `Pattern` (a texture, D2) and `Serif` /
-/// a cut other than `Plain` (two font files, D4 and D5).
+/// The mesh samples six of the seven fills, cuts a rectangular window and
+/// honours the stroke decorations, so the three things it still cannot draw are
+/// the ones listed in `ARCHITECTURE.md` §8.1: a `Pattern` (a texture), `Serif`
+/// and a cut other than `Plain` (two font files).
 fn reject_stand_ins(figure: &Figure, id: &str, tick: usize) {
     for item in &figure.items {
         reject_item(item, id, tick);
@@ -225,17 +225,17 @@ fn reject_item(item: &Item, id: &str, tick: usize) {
         Item::Text { face, cut, .. } => {
             assert!(
                 *face != Face::Serif,
-                "{id} tick {tick}: `Serif` is drawn in the UI face (DEBT D4)"
+                "{id} tick {tick}: `Serif` is drawn in the UI face; use `face=ui`"
             );
             assert!(
                 *cut == Cut::Plain,
-                "{id} tick {tick}: `cut` is accepted but not drawn (DEBT D5)"
+                "{id} tick {tick}: `cut` is accepted but not drawn; use `cut=plain`"
             );
         }
         Item::Clip { region, items } => {
             assert!(
                 matches!(region.as_ref(), Item::Rect { radius, .. } if *radius == 0.0),
-                "{id} tick {tick}: only a rectangular `clip` window is cut (DEBT D3)"
+                "{id} tick {tick}: only a rectangular `clip` window is cut"
             );
             for item in items {
                 reject_item(item, id, tick);
@@ -247,7 +247,7 @@ fn reject_item(item: &Item, id: &str, tick: usize) {
                     || style.fill.is_none()
                     || style.fillrule == FillRule::EvenOdd,
                 "{id} tick {tick}: overlapping subpaths are inked twice under the \
-                 non-zero rule (DEBT D7)"
+                 non-zero rule"
             );
             reject_style(style, id, tick);
         }
@@ -262,7 +262,9 @@ fn reject_item(item: &Item, id: &str, tick: usize) {
 /// A paint the mesh cannot show: a pattern, which needs a texture.
 fn reject_style(style: &Style, id: &str, tick: usize) {
     if let Some(Paint::Pattern { .. }) = &style.fill {
-        panic!("{id} tick {tick}: a pattern needs a texture (DEBT D2)");
+        panic!(
+            "{id} tick {tick}: a pattern needs a texture, which the mesh has no room for"
+        );
     }
 }
 
@@ -626,9 +628,9 @@ const PT: f32 = 72.0 / 2.54 / 60.0;
 /// disagreeing in advance.
 ///
 /// Per-mark comparison is not here: `pdf::to_pdf` returns bytes, not
-/// operations (`docs/SPLIT.md` §5, S4). What is here catches the two mistakes
-/// that matter — a writer dropping a run and a page sized differently — on
-/// every screen, without writing a file to disk.
+/// operations. What is here catches the two mistakes that matter — a writer
+/// dropping a run and a page sized differently — on every screen, without
+/// writing a file to disk.
 fn writers_agree(figure: &Figure, id: &str, tick: usize, lang: Lang) {
     let at = format!("{id} tick {tick} ({lang:?})");
     let svg = helixlang::svg::to_svg(figure);
