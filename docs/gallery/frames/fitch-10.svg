@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-473 -252.5 946 529" width="946" height="529">
+<path d="M -440 187.5 L -440 23.5 L -293.33 23.5" fill="none" stroke="#8594b38c" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M -146.67 187.5 L -146.67 23.5 L -293.33 23.5" fill="none" stroke="#8594b38c" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M 146.67 187.5 L 146.67 23.5 L 293.33 23.5" fill="none" stroke="#8594b38c" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M 440 187.5 L 440 23.5 L 293.33 23.5" fill="none" stroke="#8594b38c" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M -293.33 -34.5 L -293.33 -194.5 L 0 -194.5" fill="none" stroke="#8594b38c" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M 293.33 -34.5 L 293.33 -194.5 L 0 -194.5" fill="none" stroke="#8594b38c" stroke-width="2" stroke-miterlimit="10"/>
+<rect x="-473" y="187.5" width="66" height="50" rx="0" fill="#f2f7ff0d"/>
+<rect x="-179.67" y="187.5" width="66" height="50" rx="0" fill="#f2f7ff0d"/>
+<rect x="113.67" y="187.5" width="66" height="50" rx="0" fill="#f2f7ff0d"/>
+<rect x="407" y="187.5" width="66" height="50" rx="0" fill="#f2f7ff0d"/>
+<rect x="-349.33" y="-34.5" width="112" height="58" rx="0" fill="#f2f7ff0d"/>
+<rect x="237.33" y="-34.5" width="112" height="58" rx="0" fill="#ffb86129"/>
+<rect x="-56" y="-252.5" width="112" height="58" rx="0" fill="#f2f7ff29"/>
+<text x="-440" y="221.21" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="26" fill="#f2994d" text-anchor="middle">A</text>
+<text x="-146.67" y="221.21" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="26" fill="#f2994d" text-anchor="middle">A</text>
+<text x="146.67" y="221.21" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="26" fill="#f2994d" text-anchor="middle">A</text>
+<text x="440" y="221.21" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="26" fill="#59cc85" text-anchor="middle">G</text>
+<text x="-314.62" y="0.11" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="24" fill="#808ca6" text-anchor="start">{</text>
+<text x="-300.22" y="0.11" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="24" fill="#808ca6" text-anchor="start">A</text>
+<text x="-286.45" y="0.11" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="24" fill="#808ca6" text-anchor="start">}</text>
+<text x="261.34" y="0.11" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="24" fill="#808ca6" text-anchor="start">{</text>
+<text x="275.74" y="0.11" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="24" fill="#808ca6" text-anchor="start">A,G</text>
+<text x="310.93" y="0.11" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="24" fill="#808ca6" text-anchor="start">}</text>
+<text x="-6.89" y="-217.89" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="24" fill="#f2f7ff00" text-anchor="start">{</text>
+<text x="-6.89" y="-217.89" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="24" fill="#f2f7ff" text-anchor="start">A</text>
+<text x="6.89" y="-217.89" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="24" fill="#f2f7ff00" text-anchor="start">}</text>
+<text x="-357.33" y="-1.97" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="13" font-weight="100" fill="#808ca6" text-anchor="end">左枝</text>
+<text x="229.33" y="-1.97" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="13" font-weight="100" fill="#808ca6" text-anchor="end">右枝</text>
+<text x="-64" y="-219.97" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="13" font-weight="100" fill="#808ca6" text-anchor="end">根</text>
+<text x="-440" y="273.5" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="15" font-weight="100" fill="#b8c4db" text-anchor="middle">人</text>
+<text x="-146.67" y="273.5" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="15" font-weight="100" fill="#b8c4db" text-anchor="middle">黑猩猩</text>
+<text x="146.67" y="273.5" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="15" font-weight="100" fill="#b8c4db" text-anchor="middle">大猩猩</text>
+<text x="440" y="273.5" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="15" font-weight="100" fill="#b8c4db" text-anchor="middle">猩猩</text>
+</svg>

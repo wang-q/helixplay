@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-770 -317 1313.8 517" width="1313.8" height="517">
+<text x="-770" y="-294" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="23" font-weight="100" fill="#808ca6" text-anchor="start">三种群体，同一个等位频率</text>
+<text x="-770" y="-260" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="15" font-weight="100" fill="#808ca6" text-anchor="start">群体</text>
+<text x="-390" y="-260" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="15" font-weight="100" fill="#808ca6" text-anchor="start">AA</text>
+<text x="-300" y="-260" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="15" font-weight="100" fill="#808ca6" text-anchor="start">Aa</text>
+<text x="-210" y="-260" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="15" font-weight="100" fill="#808ca6" text-anchor="start">aa</text>
+<text x="-50" y="-260" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="15" font-weight="100" fill="#808ca6" text-anchor="end">期望 Aa</text>
+<text x="338.8" y="-260" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="15" font-weight="100" fill="#808ca6" text-anchor="end">少掉</text>
+<text x="-770" y="-208.57" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="20" font-weight="100" fill="#f2f7ff" text-anchor="start">随机交配</text>
+<text x="-770" y="-132.57" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="20" font-weight="100" fill="#f2f7ff" text-anchor="start">近交</text>
+<text x="-770" y="-56.57" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="20" font-weight="100" fill="#f2f7ff" text-anchor="start">两个亚群合并</text>
+<text x="-50" y="-209.32" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="20" fill="#808ca6" text-anchor="end">96</text>
+<text x="-50" y="-133.32" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="20" fill="#808ca6" text-anchor="end">96</text>
+<text x="-50" y="-57.33" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="20" fill="#808ca6" text-anchor="end">96</text>
+<text x="-770" y="-2" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="15" font-weight="100" fill="#808ca6" text-anchor="start">三行的等位频率都是 0.600，所以期望都是 72 : 96 : 32</text>
+<text x="378.8" y="-294" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="15" font-weight="100" fill="#808ca6" text-anchor="start">把最后一行拆开</text>
+<text x="378.8" y="-48" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="15" font-weight="100" fill="#808ca6" text-anchor="start">两个亚群各自都在平衡上</text>
+<text x="-770" y="68" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="20" font-weight="100" fill="#f2f7ff" text-anchor="start"></text>
+<text x="-770" y="132" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="20" font-weight="100" fill="#b8c4db" text-anchor="start"></text>
+<text x="-770" y="196" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="20" font-weight="100" fill="#73d9ff" text-anchor="start"></text>
+</svg>

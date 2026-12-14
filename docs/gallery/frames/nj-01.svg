@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-722 -240.84 1437.27 492.8" width="1437.2671" height="492.8">
+<path d="M 457.06 -227 L 690 -227" fill="none" stroke="#ffb861" stroke-width="1.5" stroke-miterlimit="10"/>
+<path d="M 457.06 -70.33 L 690 -70.33" fill="none" stroke="#ffb861" stroke-width="1.5" stroke-miterlimit="10"/>
+<path d="M 457.06 -227 L 457.06 -70.33" fill="none" stroke="#ffb861" stroke-width="1.5" stroke-miterlimit="10"/>
+<circle cx="690" cy="-227" r="2.5" fill="#73d9ff"/>
+<circle cx="690" cy="-70.33" r="2.5" fill="#73d9ff"/>
+<circle cx="573.53" cy="86.33" r="2.5" fill="#808ca6"/>
+<circle cx="224.12" cy="243" r="2.5" fill="#808ca6"/>
+<text x="-599" y="-35.86" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="15.33" fill="#ffb861" text-anchor="middle">0.100</text>
+<text x="-599" y="18.14" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="15.33" fill="#b8c4db" text-anchor="middle">0.175</text>
+<text x="-545" y="18.14" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="15.33" fill="#b8c4db" text-anchor="middle">0.175</text>
+<text x="-599" y="72.14" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="15.33" fill="#b8c4db" text-anchor="middle">0.325</text>
+<text x="-545" y="72.14" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="15.33" fill="#b8c4db" text-anchor="middle">0.325</text>
+<text x="-491" y="72.14" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="15.33" fill="#b8c4db" text-anchor="middle">0.300</text>
+<text x="-722" y="-89.57" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="20" font-weight="100" fill="#73d9ff" text-anchor="start">a</text>
+<text x="-722" y="-35.57" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="20" font-weight="100" fill="#73d9ff" text-anchor="start">b</text>
+<text x="-722" y="18.43" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="20" font-weight="100" fill="#73d9ff" text-anchor="start">c</text>
+<text x="-722" y="72.43" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="20" font-weight="100" fill="#73d9ff" text-anchor="start">d</text>
+<text x="-384" y="-89.86" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="15.33" fill="#808ca6" text-anchor="middle">0.600</text>
+<text x="-384" y="-35.86" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="15.33" fill="#808ca6" text-anchor="middle">0.600</text>
+<text x="-384" y="18.14" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="15.33" fill="#808ca6" text-anchor="middle">0.650</text>
+<text x="-384" y="72.14" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="15.33" fill="#808ca6" text-anchor="middle">0.950</text>
+<text x="-599" y="-138.28" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="16" font-weight="100" fill="#808ca6" text-anchor="middle">距离</text>
+<text x="-384" y="-138.28" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="16" font-weight="100" fill="#808ca6" text-anchor="middle">行和</text>
+<text x="704" y="-221.84" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="19" font-weight="100" fill="#b8c4db" text-anchor="start">a</text>
+<text x="704" y="-65.17" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="19" font-weight="100" fill="#b8c4db" text-anchor="start">b</text>
+<text x="587.53" y="91.49" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="19" font-weight="100" fill="#808ca6" text-anchor="start">c</text>
+<text x="238.12" y="248.16" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="19" font-weight="100" fill="#808ca6" text-anchor="start">d</text>
+</svg>

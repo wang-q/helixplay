@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-712.6 -223.52 1425.2 358.51" width="1425.2" height="358.51074">
+<path d="M -706 -125 L 706 -125" fill="none" stroke="#808ca6" stroke-width="1" stroke-miterlimit="10"/>
+<path d="M 470.67 -177 L -706 -177" fill="none" stroke="#8594b3" stroke-width="1" stroke-dasharray="6 5" stroke-miterlimit="10"/>
+<path d="M 470.67 -203 L 706 -203" fill="none" stroke="#8594b3" stroke-width="1" stroke-dasharray="6 5" stroke-miterlimit="10"/>
+<path d="M 470.67 -172 L 470.67 -182" fill="none" stroke="#8594b3" stroke-width="1" stroke-miterlimit="10"/>
+<path d="M 470.67 -198 L 470.67 -208" fill="none" stroke="#8594b3" stroke-width="1" stroke-miterlimit="10"/>
+<path d="M -706 -172 L -706 -182" fill="none" stroke="#8594b3" stroke-width="1" stroke-miterlimit="10"/>
+<path d="M 706 -198 L 706 -208" fill="none" stroke="#8594b3" stroke-width="1" stroke-miterlimit="10"/>
+<path d="M -706 -125 L -706 -139" fill="none" stroke="#6bf2ad" stroke-width="1" stroke-miterlimit="10"/>
+<path d="M 706 -125 L 706 -139" fill="none" stroke="#6bf2ad" stroke-width="1" stroke-miterlimit="10"/>
+<circle cx="-706" cy="-125" r="4" fill="none" stroke="#6bf2ad" stroke-width="1" stroke-miterlimit="10"/>
+<circle cx="706" cy="-125" r="4" fill="none" stroke="#6bf2ad" stroke-width="1" stroke-miterlimit="10"/>
+<path d="M 470.67 -125 L 470.67 -132" fill="none" stroke="#8594b3" stroke-width="1" stroke-miterlimit="10"/>
+<path d="M 470.67 -136 L 470.67 -143" fill="none" stroke="#8594b3" stroke-width="1" stroke-miterlimit="10"/>
+<rect x="-227" y="-89" width="58" height="32" rx="0" fill="none" stroke="#8594b3" stroke-width="1" stroke-miterlimit="10"/>
+<rect x="-161" y="-89" width="58" height="32" rx="0" fill="none" stroke="#8594b3" stroke-width="1" stroke-miterlimit="10"/>
+<rect x="-95" y="-89" width="58" height="32" rx="0" fill="none" stroke="#8594b3" stroke-width="1" stroke-miterlimit="10"/>
+<rect x="-29" y="-89" width="58" height="32" rx="0" fill="none" stroke="#8594b3" stroke-width="1" stroke-miterlimit="10"/>
+<rect x="37" y="-89" width="58" height="32" rx="0" fill="none" stroke="#8594b3" stroke-width="1" stroke-miterlimit="10"/>
+<text x="-701" y="-183.49" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="15" fill="#8594b3" text-anchor="start">5</text>
+<text x="475.67" y="-209.49" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="15" fill="#8594b3" text-anchor="start">1</text>
+<text x="-706" y="-143.63" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="22" fill="#b8c4db" text-anchor="middle">0</text>
+<text x="706" y="-143.63" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="22" fill="#b8c4db" text-anchor="middle">6</text>
+<text x="470.67" y="-143.63" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="22" fill="#ffb861" text-anchor="middle">5</text>
+<text x="-198" y="-67.31" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17" fill="#73d9ff" text-anchor="middle">1</text>
+<text x="-132" y="-67.31" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17" fill="#b8c4db" text-anchor="middle">2</text>
+<text x="-66" y="-67.31" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17" fill="#b8c4db" text-anchor="middle">3</text>
+<text x="0" y="-67.31" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17" fill="#b8c4db" text-anchor="middle">4</text>
+<text x="66" y="-67.31" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17" fill="#73d9ff" text-anchor="middle">5</text>
+<text x="132" y="-67.31" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17" fill="#808ca6" text-anchor="middle">6</text>
+<text x="-706" y="68" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="14.96" font-weight="100" fill="#b8c4db" text-anchor="start">撤 5 · 还 1, 5</text>
+<text x="-706" y="132" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="14.96" font-weight="100" fill="#808ca6" text-anchor="start">还剩 5 · 下一个 5</text>
+</svg>

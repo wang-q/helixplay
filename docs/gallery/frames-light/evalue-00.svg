@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-466.77 -314 948.55 618.39" width="948.5499" height="618.39">
+<path d="M -374.77 272.8 L 480.77 272.8" fill="none" stroke="#808ca0" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M -360.77 272.8 L 466.77 272.8" fill="none" stroke="#8f9aad2e" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M -360.77 197.57 L 466.77 197.57" fill="none" stroke="#8f9aad2e" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M -360.77 122.34 L 466.77 122.34" fill="none" stroke="#8f9aad2e" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M -360.77 47.1 L 466.77 47.1" fill="none" stroke="#8f9aad2e" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M -360.77 -28.13 L 466.77 -28.13" fill="none" stroke="#8f9aad2e" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M -360.77 -103.36 L 466.77 -103.36" fill="none" stroke="#8f9aad2e" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M -360.77 -178.59 L 466.77 -178.59" fill="none" stroke="#8f9aad2e" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M -360.77 -253.82 L 466.77 -253.82" fill="none" stroke="#8f9aad2e" stroke-width="2" stroke-miterlimit="10"/>
+<rect x="-354.98" y="-204.83" width="29.79" height="477.63" rx="0" fill="#808ca0"/>
+<rect x="-313.6" y="-174.99" width="29.79" height="447.79" rx="0" fill="#808ca0"/>
+<rect x="-272.23" y="-145.15" width="29.79" height="417.95" rx="0" fill="#808ca0"/>
+<rect x="-230.85" y="-115.3" width="29.79" height="388.1" rx="0" fill="#808ca0"/>
+<rect x="-189.47" y="-85.46" width="29.79" height="358.26" rx="0" fill="#808ca0"/>
+<rect x="-148.09" y="-55.62" width="29.79" height="328.42" rx="0" fill="#808ca0"/>
+<rect x="-106.72" y="-25.78" width="29.79" height="298.58" rx="0" fill="#808ca0"/>
+<rect x="-65.34" y="4.06" width="29.79" height="268.74" rx="0" fill="#808ca0"/>
+<rect x="-23.96" y="33.9" width="29.79" height="238.9" rx="0" fill="#808ca0"/>
+<rect x="17.42" y="63.74" width="29.79" height="209.06" rx="0" fill="#0d74a4"/>
+<rect x="58.79" y="93.58" width="29.79" height="179.22" rx="0" fill="#0d74a4"/>
+<rect x="100.17" y="123.42" width="29.79" height="149.38" rx="0" fill="#0d74a4"/>
+<rect x="141.55" y="153.27" width="29.79" height="119.53" rx="0" fill="#0d74a4"/>
+<rect x="182.93" y="183.11" width="29.79" height="89.69" rx="0" fill="#0d74a4"/>
+<rect x="224.3" y="212.95" width="29.79" height="59.85" rx="0" fill="#0d74a4"/>
+<rect x="265.68" y="242.79" width="29.79" height="30.01" rx="0" fill="#0d74a4"/>
+<rect x="307.06" y="272.2" width="29.79" height="0.6" rx="0" fill="#0d74a4"/>
+<rect x="348.44" y="272.2" width="29.79" height="0.6" rx="0" fill="#0d74a4"/>
+<rect x="389.81" y="272.2" width="29.79" height="0.6" rx="0" fill="#0d74a4"/>
+<rect x="431.19" y="272.2" width="29.79" height="0.6" rx="0" fill="#0d74a4"/>
+<path d="M -372.77 47.1 L 478.77 47.1" fill="none" stroke="#b0640c" stroke-width="1.4" stroke-dasharray="16 12" stroke-miterlimit="10"/>
+<path d="M -29.76 272.8 L -29.76 -278.9" fill="none" stroke="#0d74a4" stroke-width="1.4" stroke-dasharray="12 9" stroke-miterlimit="10"/>
+<text x="-374.77" y="281.51" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="26" fill="#606c80" text-anchor="end">1e-12</text>
+<text x="-374.77" y="206.28" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="26" fill="#606c80" text-anchor="end">1e-9</text>
+<text x="-374.77" y="131.05" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="26" fill="#606c80" text-anchor="end">1e-6</text>
+<text x="-374.77" y="55.81" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="26" fill="#606c80" text-anchor="end">1e-3</text>
+<text x="-374.77" y="-19.42" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="26" fill="#606c80" text-anchor="end">1</text>
+<text x="-374.77" y="-94.65" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="26" fill="#606c80" text-anchor="end">1e3</text>
+<text x="-374.77" y="-169.88" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="26" fill="#606c80" text-anchor="end">1e6</text>
+<text x="-374.77" y="-245.11" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="26" fill="#606c80" text-anchor="end">1e9</text>
+<text x="-195.26" y="297.5" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="26" fill="#485468" text-anchor="middle">16</text>
+<text x="-29.76" y="297.5" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="26" fill="#485468" text-anchor="middle">24</text>
+<text x="135.75" y="297.5" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="26" fill="#485468" text-anchor="middle">32</text>
+<text x="301.26" y="297.5" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="26" fill="#485468" text-anchor="middle">40</text>
+<text x="466.77" y="297.5" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="26" font-weight="100" fill="#606c80" text-anchor="end">分数</text>
+<text x="-466.77" y="-288" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="26" font-weight="100" fill="#606c80" text-anchor="start">偶然命中（对数）</text>
+<text x="462.77" y="43.2" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="26" font-weight="100" fill="#b0640c" text-anchor="end">显著线 0.001</text>
+<text x="-29.76" y="-276.9" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="26" font-weight="100" fill="#0d74a4" text-anchor="middle">观测 24</text>
+</svg>

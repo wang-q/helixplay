@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-235.52 -227.52 463.52 463.52" width="463.52002" height="463.52002">
+<path d="M -200 -192 L 0 -192" fill="none" stroke="#808ca647" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M 0 -192 L 200 -192" fill="none" stroke="#808ca647" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M -200 8 L 0 8" fill="none" stroke="#808ca647" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M 0 8 L 200 8" fill="none" stroke="#808ca647" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M -200 208 L 0 208" fill="none" stroke="#808ca647" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M 0 208 L 200 208" fill="none" stroke="#808ca647" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M -200 -192 L -200 8" fill="none" stroke="#808ca647" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M 0 -192 L 0 8" fill="none" stroke="#808ca647" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M 200 -192 L 200 8" fill="none" stroke="#808ca647" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M -200 8 L -200 208" fill="none" stroke="#808ca647" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M 0 8 L 0 208" fill="none" stroke="#808ca647" stroke-width="2" stroke-miterlimit="10"/>
+<path d="M 200 8 L 200 208" fill="none" stroke="#808ca647" stroke-width="2" stroke-miterlimit="10"/>
+<rect x="-228" y="-220" width="56" height="56" rx="0" fill="#131821"/>
+<rect x="-28" y="-220" width="56" height="56" rx="0" fill="#0b0e12"/>
+<rect x="172" y="-220" width="56" height="56" rx="0" fill="#0b0e12"/>
+<rect x="-228" y="-20" width="56" height="56" rx="0" fill="#0b0e12"/>
+<rect x="-28" y="-20" width="56" height="56" rx="0" fill="#0b0e12"/>
+<rect x="172" y="-20" width="56" height="56" rx="0" fill="#0b0e12"/>
+<rect x="-228" y="180" width="56" height="56" rx="0" fill="#0b0e12"/>
+<rect x="-28" y="180" width="56" height="56" rx="0" fill="#0b0e12"/>
+<rect x="172" y="180" width="56" height="56" rx="0" fill="#0b0e12"/>
+<circle cx="-200" cy="-192" r="34.72" fill="none" stroke="#ffb861" stroke-width="1.6" stroke-miterlimit="10"/>
+<text x="-100" y="-209.65" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="13" fill="#808ca6" text-anchor="middle">8</text>
+<text x="100" y="-209.65" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="13" fill="#808ca6" text-anchor="middle">0</text>
+<text x="-100" y="-9.65" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="13" fill="#808ca6" text-anchor="middle">5</text>
+<text x="100" y="-9.65" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="13" fill="#808ca6" text-anchor="middle">5</text>
+<text x="-100" y="190.35" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="13" fill="#808ca6" text-anchor="middle">0</text>
+<text x="100" y="190.35" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="13" fill="#808ca6" text-anchor="middle">0</text>
+<text x="-178" y="-87.64" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="13" fill="#808ca6" text-anchor="middle">0</text>
+<text x="22" y="-87.64" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="13" fill="#ff8c73" text-anchor="middle">-6</text>
+<text x="222" y="-87.64" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="13" fill="#808ca6" text-anchor="middle">0</text>
+<text x="-178" y="112.36" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="13" fill="#808ca6" text-anchor="middle">0</text>
+<text x="22" y="112.36" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="13" fill="#808ca6" text-anchor="middle">0</text>
+<text x="222" y="112.36" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="13" fill="#808ca6" text-anchor="middle">0</text>
+<text x="-200" y="-186.3" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17" fill="#ffb861" text-anchor="middle">0</text>
+<text x="0" y="-186.3" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17" fill="#808ca6" text-anchor="middle"></text>
+<text x="200" y="-186.3" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17" fill="#808ca6" text-anchor="middle"></text>
+<text x="-200" y="13.69" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17" fill="#808ca6" text-anchor="middle"></text>
+<text x="0" y="13.69" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17" fill="#808ca6" text-anchor="middle"></text>
+<text x="200" y="13.69" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17" fill="#808ca6" text-anchor="middle"></text>
+<text x="-200" y="213.7" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17" fill="#808ca6" text-anchor="middle"></text>
+<text x="0" y="213.7" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17" fill="#808ca6" text-anchor="middle"></text>
+<text x="200" y="213.7" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="17" fill="#808ca6" text-anchor="middle"></text>
+</svg>

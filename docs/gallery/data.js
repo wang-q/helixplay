@@ -60,7 +60,15 @@ window.GALLERY = {
     "genetic-code",
     "code"
    ],
-   "thumb": "thumbs/codon-wheel.png",
+   "thumbTick": 0,
+   "frames": 1,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "读码",
+     "en": "Read"
+    }
+   ],
    "zh": {
     "name": "遗传密码",
     "subtitle": "遗传密码 · 四个圈一个码",
@@ -89,7 +97,15 @@ window.GALLERY = {
     "orf",
     "reading"
    ],
-   "thumb": "thumbs/frames.jpg",
+   "thumbTick": 0,
+   "frames": 1,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "读码",
+     "en": "Read"
+    }
+   ],
    "zh": {
     "name": "六种读框",
     "subtitle": "读框 · 同一段 DNA 六种读法",
@@ -119,7 +135,20 @@ window.GALLERY = {
     "twenty",
     "history"
    ],
-   "thumb": "thumbs/magic.jpg",
+   "thumbTick": 3,
+   "frames": 7,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "计数",
+     "en": "Count"
+    },
+    {
+     "at": 5,
+     "zh": "验证",
+     "en": "Test"
+    }
+   ],
    "zh": {
     "name": "密码的由来",
     "subtitle": "密码史 · 三次推导一次实验",
@@ -149,7 +178,20 @@ window.GALLERY = {
     "coins",
     "coin-change"
    ],
-   "thumb": "thumbs/change.jpg",
+   "thumbTick": 6,
+   "frames": 13,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "填表",
+     "en": "Fill"
+    },
+    {
+     "at": 11,
+     "zh": "回溯",
+     "en": "Traceback"
+    }
+   ],
    "zh": {
     "name": "找零问题",
     "subtitle": "找零问题 · 逐金额递推",
@@ -181,7 +223,20 @@ window.GALLERY = {
     "mtp",
     "manhattan"
    ],
-   "thumb": "thumbs/tour.jpg",
+   "thumbTick": 7,
+   "frames": 14,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "填表",
+     "en": "Fill"
+    },
+    {
+     "at": 9,
+     "zh": "回溯",
+     "en": "Traceback"
+    }
+   ],
    "zh": {
     "name": "曼哈顿游客",
     "subtitle": "曼哈顿游客 · 取最大",
@@ -211,7 +266,20 @@ window.GALLERY = {
     "dynamic",
     "dynamic-programming"
    ],
-   "thumb": "thumbs/dp.jpg",
+   "thumbTick": 12,
+   "frames": 25,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "填表",
+     "en": "Fill"
+    },
+    {
+     "at": 20,
+     "zh": "回溯",
+     "en": "Traceback"
+    }
+   ],
    "zh": {
     "name": "动态规划",
     "subtitle": "动态规划 · 逐格递推",
@@ -241,7 +309,20 @@ window.GALLERY = {
     "edit-distance",
     "levenshtein"
    ],
-   "thumb": "thumbs/edit.jpg",
+   "thumbTick": 36,
+   "frames": 72,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "填表",
+     "en": "Fill"
+    },
+    {
+     "at": 64,
+     "zh": "回溯",
+     "en": "Traceback"
+    }
+   ],
    "zh": {
     "name": "编辑距离",
     "subtitle": "编辑距离 · 单位代价",
@@ -274,7 +355,15 @@ window.GALLERY = {
     "pam250",
     "substitution"
    ],
-   "thumb": "thumbs/matrix.jpg",
+   "thumbTick": 0,
+   "frames": 1,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "扫描",
+     "en": "Scan"
+    }
+   ],
    "zh": {
     "name": "打分矩阵",
     "subtitle": "打分矩阵 · 一格一个数",
@@ -306,7 +395,20 @@ window.GALLERY = {
     "blosum62",
     "scoring"
    ],
-   "thumb": "thumbs/blosum.jpg",
+   "thumbTick": 7,
+   "frames": 14,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "数对",
+     "en": "Count"
+    },
+    {
+     "at": 11,
+     "zh": "算分",
+     "en": "Score"
+    }
+   ],
    "zh": {
     "name": "对数几率",
     "subtitle": "对数几率 · 一格分数怎么算",
@@ -337,7 +439,20 @@ window.GALLERY = {
     "pssm",
     "phmm"
    ],
-   "thumb": "thumbs/profile.jpg",
+   "thumbTick": 19,
+   "frames": 38,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "数对",
+     "en": "Count"
+    },
+    {
+     "at": 19,
+     "zh": "算分",
+     "en": "Score"
+    }
+   ],
    "zh": {
     "name": "位置特异性矩阵",
     "subtitle": "同一个替换，为什么价不一样",
@@ -368,7 +483,20 @@ window.GALLERY = {
     "nw",
     "sw"
    ],
-   "thumb": "thumbs/align.jpg",
+   "thumbTick": 36,
+   "frames": 73,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "填表",
+     "en": "Fill"
+    },
+    {
+     "at": 64,
+     "zh": "回溯",
+     "en": "Traceback"
+    }
+   ],
    "zh": {
     "name": "序列比对",
     "subtitle": "序列比对 · 逐格回放",
@@ -400,7 +528,20 @@ window.GALLERY = {
     "intron",
     "exon"
    ],
-   "thumb": "thumbs/splice.jpg",
+   "thumbTick": 285,
+   "frames": 571,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "填表",
+     "en": "Fill"
+    },
+    {
+     "at": 561,
+     "zh": "回溯",
+     "en": "Traceback"
+    }
+   ],
    "zh": {
     "name": "剪接联配",
     "subtitle": "剪接联配 · 逐格回放",
@@ -431,7 +572,15 @@ window.GALLERY = {
     "seed",
     "seeds"
    ],
-   "thumb": "thumbs/kmer.jpg",
+   "thumbTick": 0,
+   "frames": 1,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "扫描",
+     "en": "Scan"
+    }
+   ],
    "zh": {
     "name": "k-mer 种子",
     "subtitle": "k-mer 种子 · 先筛后比",
@@ -464,7 +613,15 @@ window.GALLERY = {
     "fm-index",
     "burrows-wheeler"
    ],
-   "thumb": "thumbs/bwt.jpg",
+   "thumbTick": 3,
+   "frames": 7,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "缩窄",
+     "en": "Narrow"
+    }
+   ],
    "zh": {
     "name": "BWT 与区间",
     "subtitle": "Burrows–Wheeler · 一个字母一次缩窄",
@@ -495,7 +652,25 @@ window.GALLERY = {
     "trie",
     "multi-pattern"
    ],
-   "thumb": "thumbs/automaton.jpg",
+   "thumbTick": 24,
+   "frames": 49,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "建树",
+     "en": "Build"
+    },
+    {
+     "at": 15,
+     "zh": "连线",
+     "en": "Link"
+    },
+    {
+     "at": 29,
+     "zh": "扫描",
+     "en": "Scan"
+    }
+   ],
    "zh": {
     "name": "多模式匹配",
     "subtitle": "六个模式 · 一趟扫完",
@@ -525,7 +700,25 @@ window.GALLERY = {
     "dot",
     "blast"
    ],
-   "thumb": "thumbs/dotplot.jpg",
+   "thumbTick": 13,
+   "frames": 26,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "搜索",
+     "en": "Search"
+    },
+    {
+     "at": 1,
+     "zh": "扫描",
+     "en": "Scan"
+    },
+    {
+     "at": 21,
+     "zh": "搜索",
+     "en": "Search"
+    }
+   ],
    "zh": {
     "name": "点阵与种子",
     "subtitle": "种子延伸 · 对角线即相似段",
@@ -559,7 +752,25 @@ window.GALLERY = {
     "synteny",
     "blocks"
    ],
-   "thumb": "thumbs/chain.jpg",
+   "thumbTick": 8,
+   "frames": 16,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "逐块",
+     "en": "Best"
+    },
+    {
+     "at": 1,
+     "zh": "贪心",
+     "en": "Greedy"
+    },
+    {
+     "at": 8,
+     "zh": "逐块",
+     "en": "Best"
+    }
+   ],
    "zh": {
     "name": "共线性链",
     "subtitle": "共线性链 · 接谁最优",
@@ -592,7 +803,15 @@ window.GALLERY = {
     "ucsc",
     "hierarchy"
    ],
-   "thumb": "thumbs/net.jpg",
+   "thumbTick": 4,
+   "frames": 8,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "嵌套",
+     "en": "Nest"
+    }
+   ],
    "zh": {
     "name": "net 层级",
     "subtitle": "空位里再放空位 · 比对成一棵树",
@@ -624,7 +843,20 @@ window.GALLERY = {
     "myers",
     "editgraph"
    ],
-   "thumb": "thumbs/wave.jpg",
+   "thumbTick": 3,
+   "frames": 7,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "波前",
+     "en": "Waves"
+    },
+    {
+     "at": 6,
+     "zh": "回溯",
+     "en": "Traceback"
+    }
+   ],
    "zh": {
     "name": "波前",
     "subtitle": "按编辑次数走 · 不比填到第几行",
@@ -657,7 +889,15 @@ window.GALLERY = {
     "mapping",
     "restriction"
    ],
-   "thumb": "thumbs/digest.jpg",
+   "thumbTick": 6,
+   "frames": 13,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "搜索",
+     "en": "Search"
+    }
+   ],
    "zh": {
     "name": "部分酶切图谱",
     "subtitle": "部分酶切 · 从片段长度倒推切点",
@@ -688,7 +928,15 @@ window.GALLERY = {
     "rearrangement",
     "sorting"
    ],
-   "thumb": "thumbs/reversal.jpg",
+   "thumbTick": 3,
+   "frames": 6,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "重排",
+     "en": "Reorder"
+    }
+   ],
    "zh": {
     "name": "反转排序",
     "subtitle": "反转排序 · 一次翻一段",
@@ -719,7 +967,15 @@ window.GALLERY = {
     "euler",
     "reads"
    ],
-   "thumb": "thumbs/sbh.jpg",
+   "thumbTick": 3,
+   "frames": 6,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "拼接",
+     "en": "Assemble"
+    }
+   ],
    "zh": {
     "name": "最短超串",
     "subtitle": "最短超串 · 读串拼回基因组",
@@ -752,7 +1008,30 @@ window.GALLERY = {
     "fracminhash",
     "dist"
    ],
-   "thumb": "thumbs/sketch.jpg",
+   "thumbTick": 8,
+   "frames": 17,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "切 k-mer",
+     "en": "Cut"
+    },
+    {
+     "at": 4,
+     "zh": "抽样",
+     "en": "Sample"
+    },
+    {
+     "at": 9,
+     "zh": "换算",
+     "en": "Convert"
+    },
+    {
+     "at": 13,
+     "zh": "距离表",
+     "en": "Distances"
+    }
+   ],
    "zh": {
     "name": "sketch 距离",
     "subtitle": "不用比对 · 只数 k-mer",
@@ -784,7 +1063,15 @@ window.GALLERY = {
     "phylo",
     "phylogeny"
    ],
-   "thumb": "thumbs/tree.jpg",
+   "thumbTick": 2,
+   "frames": 4,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "聚类",
+     "en": "Merge"
+    }
+   ],
    "zh": {
     "name": "系统发生树",
     "subtitle": "系统发生树 · 逐步聚类",
@@ -817,7 +1104,15 @@ window.GALLERY = {
     "neighbour",
     "neighbor-joining"
    ],
-   "thumb": "thumbs/nj.jpg",
+   "thumbTick": 2,
+   "frames": 5,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "聚类",
+     "en": "Merge"
+    }
+   ],
    "zh": {
     "name": "邻接法",
     "subtitle": "邻接法 · 枝长各算各的",
@@ -847,7 +1142,70 @@ window.GALLERY = {
     "parsimony",
     "cladogram"
    ],
-   "thumb": "thumbs/fitch.jpg",
+   "thumbTick": 19,
+   "frames": 38,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "上行",
+     "en": "Up"
+    },
+    {
+     "at": 4,
+     "zh": "下行",
+     "en": "Down"
+    },
+    {
+     "at": 7,
+     "zh": "上行",
+     "en": "Up"
+    },
+    {
+     "at": 10,
+     "zh": "下行",
+     "en": "Down"
+    },
+    {
+     "at": 13,
+     "zh": "上行",
+     "en": "Up"
+    },
+    {
+     "at": 16,
+     "zh": "下行",
+     "en": "Down"
+    },
+    {
+     "at": 19,
+     "zh": "上行",
+     "en": "Up"
+    },
+    {
+     "at": 22,
+     "zh": "下行",
+     "en": "Down"
+    },
+    {
+     "at": 25,
+     "zh": "上行",
+     "en": "Up"
+    },
+    {
+     "at": 28,
+     "zh": "下行",
+     "en": "Down"
+    },
+    {
+     "at": 31,
+     "zh": "上行",
+     "en": "Up"
+    },
+    {
+     "at": 34,
+     "zh": "下行",
+     "en": "Down"
+    }
+   ],
    "zh": {
     "name": "最大简约",
     "subtitle": "最大简约 · 逐列求最少变更",
@@ -878,7 +1236,20 @@ window.GALLERY = {
     "felsenstein",
     "pruning"
    ],
-   "thumb": "thumbs/likelihood.jpg",
+   "thumbTick": 9,
+   "frames": 18,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "上行",
+     "en": "Up"
+    },
+    {
+     "at": 17,
+     "zh": "算分",
+     "en": "Score"
+    }
+   ],
    "zh": {
     "name": "最大似然",
     "subtitle": "最大似然 · 八个位点两种分组",
@@ -909,7 +1280,60 @@ window.GALLERY = {
     "k-means",
     "clustering"
    ],
-   "thumb": "thumbs/cluster.jpg",
+   "thumbTick": 5,
+   "frames": 10,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "摆中心",
+     "en": "Seed"
+    },
+    {
+     "at": 1,
+     "zh": "分配",
+     "en": "Assign"
+    },
+    {
+     "at": 2,
+     "zh": "重算",
+     "en": "Recentre"
+    },
+    {
+     "at": 3,
+     "zh": "分配",
+     "en": "Assign"
+    },
+    {
+     "at": 4,
+     "zh": "重算",
+     "en": "Recentre"
+    },
+    {
+     "at": 5,
+     "zh": "分配",
+     "en": "Assign"
+    },
+    {
+     "at": 6,
+     "zh": "重算",
+     "en": "Recentre"
+    },
+    {
+     "at": 7,
+     "zh": "分配",
+     "en": "Assign"
+    },
+    {
+     "at": 8,
+     "zh": "重算",
+     "en": "Recentre"
+    },
+    {
+     "at": 9,
+     "zh": "分配",
+     "en": "Assign"
+    }
+   ],
    "zh": {
     "name": "k 均值聚类",
     "subtitle": "分配到不动 · 一拍半步",
@@ -940,7 +1364,30 @@ window.GALLERY = {
     "lineage",
     "lca"
    ],
-   "thumb": "thumbs/taxonomy.jpg",
+   "thumbTick": 17,
+   "frames": 34,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "上行",
+     "en": "Climb"
+    },
+    {
+     "at": 17,
+     "zh": "汇合",
+     "en": "Join"
+    },
+    {
+     "at": 22,
+     "zh": "看等级",
+     "en": "Rank"
+    },
+    {
+     "at": 24,
+     "zh": "剪枝",
+     "en": "Prune"
+    }
+   ],
    "zh": {
     "name": "分类树",
     "subtitle": "分类树 · 一条线到一棵树",
@@ -972,7 +1419,15 @@ window.GALLERY = {
     "pattern",
     "pwm"
    ],
-   "thumb": "thumbs/motif.jpg",
+   "thumbTick": 33,
+   "frames": 66,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "搜索",
+     "en": "Search"
+    }
+   ],
    "zh": {
     "name": "共同 motif",
     "subtitle": "模式发现 · 模式与位置都不知道",
@@ -1002,7 +1457,20 @@ window.GALLERY = {
     "multiple",
     "multi"
    ],
-   "thumb": "thumbs/msa.jpg",
+   "thumbTick": 7,
+   "frames": 15,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "聚类",
+     "en": "Merge"
+    },
+    {
+     "at": 4,
+     "zh": "扫描",
+     "en": "Scan"
+    }
+   ],
    "zh": {
     "name": "多序列比对",
     "subtitle": "多序列比对 · 一次并两块",
@@ -1032,7 +1500,30 @@ window.GALLERY = {
     "order",
     "graph"
    ],
-   "thumb": "thumbs/poa.jpg",
+   "thumbTick": 95,
+   "frames": 190,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "填表",
+     "en": "Fill"
+    },
+    {
+     "at": 145,
+     "zh": "回溯",
+     "en": "Traceback"
+    },
+    {
+     "at": 161,
+     "zh": "插入",
+     "en": "Insert"
+    },
+    {
+     "at": 173,
+     "zh": "共识",
+     "en": "Consensus"
+    }
+   ],
    "zh": {
     "name": "部分顺序比对",
     "subtitle": "多序列比对 · 空位不必选",
@@ -1067,7 +1558,20 @@ window.GALLERY = {
     "structure",
     "energy"
    ],
-   "thumb": "thumbs/rna.jpg",
+   "thumbTick": 9,
+   "frames": 18,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "填表",
+     "en": "Fill"
+    },
+    {
+     "at": 15,
+     "zh": "回溯",
+     "en": "Traceback"
+    }
+   ],
    "zh": {
     "name": "RNA 二级结构",
     "subtitle": "RNA 二级结构 · 弧线不许相交",
@@ -1101,7 +1605,20 @@ window.GALLERY = {
     "sequencing",
     "shotgun"
    ],
-   "thumb": "thumbs/cover.jpg",
+   "thumbTick": 4,
+   "frames": 8,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "落位",
+     "en": "Landing"
+    },
+    {
+     "at": 7,
+     "zh": "清点",
+     "en": "Count"
+    }
+   ],
    "zh": {
     "name": "测序覆盖",
     "subtitle": "撒多少条才看得全",
@@ -1133,7 +1650,15 @@ window.GALLERY = {
     "haploid",
     "coli"
    ],
-   "thumb": "thumbs/microbe.jpg",
+   "thumbTick": 0,
+   "frames": 1,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "扫描",
+     "en": "Scan"
+    }
+   ],
    "zh": {
     "name": "细菌的频谱",
     "subtitle": "一份拷贝 · 两段",
@@ -1168,7 +1693,15 @@ window.GALLERY = {
     "coverage",
     "depth"
    ],
-   "thumb": "thumbs/spectrum.jpg",
+   "thumbTick": 0,
+   "frames": 1,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "扫描",
+     "en": "Scan"
+    }
+   ],
    "zh": {
     "name": "k-mer 频谱",
     "subtitle": "两个拷贝 · 四段",
@@ -1201,7 +1734,20 @@ window.GALLERY = {
     "markov",
     "hidden-markov"
    ],
-   "thumb": "thumbs/hmm.jpg",
+   "thumbTick": 12,
+   "frames": 25,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "填表",
+     "en": "Fill"
+    },
+    {
+     "at": 13,
+     "zh": "回溯",
+     "en": "Traceback"
+    }
+   ],
    "zh": {
     "name": "隐马尔可夫",
     "subtitle": "隐马尔可夫 · 看不见的状态",
@@ -1232,7 +1778,15 @@ window.GALLERY = {
     "significance",
     "karlin"
    ],
-   "thumb": "thumbs/evalue.jpg",
+   "thumbTick": 0,
+   "frames": 1,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "扫描",
+     "en": "Scan"
+    }
+   ],
    "zh": {
     "name": "比对显著性",
     "subtitle": "E 值 · 库越大越不算数",
@@ -1268,7 +1822,20 @@ window.GALLERY = {
     "pvalue",
     "p-values"
    ],
-   "thumb": "thumbs/fdr.jpg",
+   "thumbTick": 11,
+   "frames": 23,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "排队",
+     "en": "Queue"
+    },
+    {
+     "at": 2,
+     "zh": "验证",
+     "en": "Test"
+    }
+   ],
    "zh": {
     "name": "多重检验",
     "subtitle": "一张报告单上有几个是假的",
@@ -1300,7 +1867,15 @@ window.GALLERY = {
     "rnaseq",
     "rsem"
    ],
-   "thumb": "thumbs/quant.jpg",
+   "thumbTick": 4,
+   "frames": 8,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "估计",
+     "en": "Estimate"
+    }
+   ],
    "zh": {
     "name": "转录本定量",
     "subtitle": "read 分给转录本",
@@ -1331,7 +1906,30 @@ window.GALLERY = {
     "negative-binomial",
     "bcv"
    ],
-   "thumb": "thumbs/dispersion.jpg",
+   "thumbTick": 7,
+   "frames": 14,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "验证",
+     "en": "Test"
+    },
+    {
+     "at": 1,
+     "zh": "计数",
+     "en": "Count"
+    },
+    {
+     "at": 7,
+     "zh": "收拢",
+     "en": "Pool"
+    },
+    {
+     "at": 13,
+     "zh": "验证",
+     "en": "Test"
+    }
+   ],
    "zh": {
     "name": "过度离散",
     "subtitle": "过度离散 · 差异多少算差异",
@@ -1361,7 +1959,30 @@ window.GALLERY = {
     "scoring-system",
     "nats"
    ],
-   "thumb": "thumbs/lambda.jpg",
+   "thumbTick": 14,
+   "frames": 29,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "验证",
+     "en": "Test"
+    },
+    {
+     "at": 1,
+     "zh": "算分",
+     "en": "Score"
+    },
+    {
+     "at": 17,
+     "zh": "缩窄",
+     "en": "Narrow"
+    },
+    {
+     "at": 28,
+     "zh": "验证",
+     "en": "Test"
+    }
+   ],
    "zh": {
     "name": "λ 从哪来",
     "subtitle": "一张表能不能用",
@@ -1392,7 +2013,30 @@ window.GALLERY = {
     "shuffle",
     "randomization"
    ],
-   "thumb": "thumbs/permutation.jpg",
+   "thumbTick": 13,
+   "frames": 27,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "验证",
+     "en": "Test"
+    },
+    {
+     "at": 1,
+     "zh": "重发",
+     "en": "Draw"
+    },
+    {
+     "at": 25,
+     "zh": "清点",
+     "en": "Count"
+    },
+    {
+     "at": 26,
+     "zh": "验证",
+     "en": "Test"
+    }
+   ],
    "zh": {
     "name": "置换检验",
     "subtitle": "置换检验 · p 值的分母",
@@ -1424,7 +2068,15 @@ window.GALLERY = {
     "pileup",
     "baseq"
    ],
-   "thumb": "thumbs/phred.jpg",
+   "thumbTick": 4,
+   "frames": 8,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "权衡",
+     "en": "Weigh"
+    }
+   ],
    "zh": {
     "name": "碱基质量",
     "subtitle": "每个字母后面还有一个分数",
@@ -1456,7 +2108,15 @@ window.GALLERY = {
     "diploid",
     "whatshap"
    ],
-   "thumb": "thumbs/phase.jpg",
+   "thumbTick": 4,
+   "frames": 9,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "连线",
+     "en": "Link"
+    }
+   ],
    "zh": {
     "name": "单倍型定相",
     "subtitle": "read 连起位点",
@@ -1487,7 +2147,35 @@ window.GALLERY = {
     "wahlund",
     "inbreeding"
    ],
-   "thumb": "thumbs/hwe.jpg",
+   "thumbTick": 4,
+   "frames": 8,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "验证",
+     "en": "Test"
+    },
+    {
+     "at": 1,
+     "zh": "计数",
+     "en": "Count"
+    },
+    {
+     "at": 2,
+     "zh": "求比",
+     "en": "Ratio"
+    },
+    {
+     "at": 5,
+     "zh": "判同义",
+     "en": "Classify"
+    },
+    {
+     "at": 7,
+     "zh": "验证",
+     "en": "Test"
+    }
+   ],
    "zh": {
     "name": "哈迪–温伯格",
     "subtitle": "哈迪–温伯格 · 杂合子偏少",
@@ -1521,7 +2209,35 @@ window.GALLERY = {
     "selection",
     "nei"
    ],
-   "thumb": "thumbs/dnds.jpg",
+   "thumbTick": 9,
+   "frames": 19,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "验证",
+     "en": "Test"
+    },
+    {
+     "at": 1,
+     "zh": "判同义",
+     "en": "Classify"
+    },
+    {
+     "at": 16,
+     "zh": "算分",
+     "en": "Score"
+    },
+    {
+     "at": 17,
+     "zh": "校正",
+     "en": "Correct"
+    },
+    {
+     "at": 18,
+     "zh": "验证",
+     "en": "Test"
+    }
+   ],
    "zh": {
     "name": "同义与非同义",
     "subtitle": "两个物种的同一段基因差在哪里",
@@ -1552,7 +2268,30 @@ window.GALLERY = {
     "differentiation",
     "population"
    ],
-   "thumb": "thumbs/fst.jpg",
+   "thumbTick": 7,
+   "frames": 15,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "验证",
+     "en": "Test"
+    },
+    {
+     "at": 1,
+     "zh": "数对",
+     "en": "Count"
+    },
+    {
+     "at": 13,
+     "zh": "求比",
+     "en": "Ratio"
+    },
+    {
+     "at": 14,
+     "zh": "验证",
+     "en": "Test"
+    }
+   ],
    "zh": {
     "name": "群体分化",
     "subtitle": "同一个物种分成两群，差了多少",
@@ -1585,7 +2324,15 @@ window.GALLERY = {
     "genealogy",
     "mrca"
    ],
-   "thumb": "thumbs/coalescent.jpg",
+   "thumbTick": 4,
+   "frames": 9,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "回溯",
+     "en": "Traceback"
+    }
+   ],
    "zh": {
     "name": "溯祖过程",
     "subtitle": "溯祖过程 · 八条序列回追",
@@ -1617,7 +2364,35 @@ window.GALLERY = {
     "lod",
     "chiasma"
    ],
-   "thumb": "thumbs/linkage.jpg",
+   "thumbTick": 5,
+   "frames": 11,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "验证",
+     "en": "Test"
+    },
+    {
+     "at": 1,
+     "zh": "计数",
+     "en": "Count"
+    },
+    {
+     "at": 5,
+     "zh": "求比",
+     "en": "Ratio"
+    },
+    {
+     "at": 8,
+     "zh": "换算",
+     "en": "Convert"
+    },
+    {
+     "at": 10,
+     "zh": "验证",
+     "en": "Test"
+    }
+   ],
    "zh": {
     "name": "连锁与重组",
     "subtitle": "两个位点之间隔多远",
@@ -1647,7 +2422,35 @@ window.GALLERY = {
     "linkage-disequilibrium",
     "disequilibrium"
    ],
-   "thumb": "thumbs/ld.jpg",
+   "thumbTick": 3,
+   "frames": 7,
+   "marks": [
+    {
+     "at": 0,
+     "zh": "验证",
+     "en": "Test"
+    },
+    {
+     "at": 1,
+     "zh": "计数",
+     "en": "Count"
+    },
+    {
+     "at": 2,
+     "zh": "求比",
+     "en": "Ratio"
+    },
+    {
+     "at": 4,
+     "zh": "判同义",
+     "en": "Classify"
+    },
+    {
+     "at": 6,
+     "zh": "验证",
+     "en": "Test"
+    }
+   ],
    "zh": {
     "name": "连锁不平衡",
     "subtitle": "连锁不平衡 · r² 的上限",

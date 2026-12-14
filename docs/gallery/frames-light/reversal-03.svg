@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-770 -176.8 1220.8 312.4" width="1220.8" height="312.40002">
+<rect x="-435" y="-124" width="120" height="120" rx="0" fill="none" stroke="#0d8a4e" stroke-width="1.6" stroke-miterlimit="10"/>
+<rect x="-285" y="-124" width="120" height="120" rx="0" fill="none" stroke="#0d8a4e" stroke-width="1.6" stroke-miterlimit="10"/>
+<rect x="-135" y="-124" width="120" height="120" rx="0" fill="none" stroke="#b0640c" stroke-width="1.6" stroke-miterlimit="10"/>
+<rect x="15" y="-124" width="120" height="120" rx="0" fill="none" stroke="#b0640c" stroke-width="1.6" stroke-miterlimit="10"/>
+<rect x="165" y="-124" width="120" height="120" rx="0" fill="none" stroke="#606c80" stroke-width="1.6" stroke-miterlimit="10"/>
+<rect x="315" y="-124" width="120" height="120" rx="0" fill="none" stroke="#606c80" stroke-width="1.6" stroke-miterlimit="10"/>
+<path d="M 0 8 L 0 22" fill="none" stroke="#c43c28" stroke-width="1.6" stroke-miterlimit="10"/>
+<path d="M 150 8 L 150 22" fill="none" stroke="#c43c28" stroke-width="1.6" stroke-miterlimit="10"/>
+<path d="M 450 8 L 450 22" fill="none" stroke="#c43c28" stroke-width="1.6" stroke-miterlimit="10"/>
+<path d="M -480 -64 L -420 -64" fill="none" stroke="#0d8a4e" stroke-width="1.6" stroke-miterlimit="10"/>
+<path d="M -330 -64 L -270 -64" fill="none" stroke="#0d8a4e" stroke-width="1.6" stroke-miterlimit="10"/>
+<path d="M -180 -64 L -120 -64" fill="none" stroke="#0d8a4e" stroke-width="1.6" stroke-miterlimit="10"/>
+<path d="M 270 -64 L 330 -64" fill="none" stroke="#0d8a4e" stroke-width="1.6" stroke-miterlimit="10"/>
+<path d="M -75 -150 L 75 -150" fill="none" stroke="#b0640c" stroke-width="1.6" stroke-miterlimit="10"/>
+<path d="M -75 -150 L -75 -140" fill="none" stroke="#b0640c" stroke-width="1.6" stroke-miterlimit="10"/>
+<path d="M 75 -150 L 75 -140" fill="none" stroke="#b0640c" stroke-width="1.6" stroke-miterlimit="10"/>
+<text x="-375" y="-52.61" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="34" fill="#0d8a4e" text-anchor="middle">1</text>
+<text x="-225" y="-52.61" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="34" fill="#0d8a4e" text-anchor="middle">2</text>
+<text x="-75" y="-52.61" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="34" fill="#b0640c" text-anchor="middle">3</text>
+<text x="75" y="-52.61" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="34" fill="#b0640c" text-anchor="middle">6</text>
+<text x="225" y="-52.61" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="34" fill="#1a202c" text-anchor="middle">4</text>
+<text x="375" y="-52.61" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="34" fill="#1a202c" text-anchor="middle">5</text>
+<text x="0" y="-159.97" font-family="Fira Mono, DejaVu Sans Mono, ui-monospace, monospace" font-size="18" fill="#b0640c" text-anchor="middle">rho(3,4)</text>
+<text x="-770" y="68" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="18" font-weight="100" fill="#485468" text-anchor="start">断点 3→3</text>
+<text x="-770" y="132" font-family="Noto Sans SC, Noto Sans SC, Source Han Sans SC, PingFang SC, Segoe UI, sans-serif" font-size="18" font-weight="100" fill="#606c80" text-anchor="start">这一步一个断点也没消掉</text>
+</svg>
