@@ -487,6 +487,7 @@ impl Scene {
 
 /// What a scene needs to draw itself: the entity commands, the font, and the
 /// two asset stores meshes and materials come from.
+/// One drawing pass's borrows, handed to the back end.
 pub struct BuildCtx<'a, 'w, 's> {
     /// Entity commands owned by the rebuild system.
     pub commands: &'a mut Commands<'w, 's>,
@@ -502,6 +503,19 @@ pub struct BuildCtx<'a, 'w, 's> {
     pub meshes: &'a mut Assets<Mesh>,
     /// Material store for the wheel wedges.
     pub materials: &'a mut Assets<ColorMaterial>,
+}
+
+impl<'a, 'w, 's> BuildCtx<'a, 'w, 's> {
+    /// The same stores, seen by the back end.
+    pub fn bevy(&mut self) -> helixplay_bevy::Ctx<'_, 'w, 's> {
+        helixplay_bevy::Ctx {
+            commands: &mut *self.commands,
+            font: self.font,
+            mono: self.mono,
+            meshes: &mut *self.meshes,
+            materials: &mut *self.materials,
+        }
+    }
 }
 
 /// One button a scene puts in the transport bar.
@@ -1135,7 +1149,7 @@ fn box_2d(gizmos: &mut Gizmos, rect: helixlang::Bounds, color: Color) {
 
 /// Loads the embedded subset font once.
 fn load_font(mut commands: Commands, mut fonts: ResMut<Assets<Font>>) {
-    let text = fonts.add(Font::from_bytes(crate::ui_font::BYTES.to_vec()));
+    let text = fonts.add(Font::from_bytes(helixplay_bevy::ui_font::BYTES.to_vec()));
     // The `default_font` feature inserts Fira Mono at the default asset id, so
     // the default handle already points at it; nothing to add here.
     commands.insert_resource(UiFont {

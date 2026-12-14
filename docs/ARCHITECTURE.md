@@ -23,7 +23,7 @@
 | --- | --- | --- | --- |
 | `helixplay-core` | 无 | 序列、打分、比对、距离、聚类、内置样例 | 是（编译进去） |
 | `helixlang`（独立仓 `../helixlang`） | `ratex`、`ttf-parser`、`clap`（仅 `cli`） | 图形语言的解析、IR、SVG 写出、公式桥、树的布局（Newick）、命令行 `hxs` | 是（等渲染端接上） |
-| `helixplay-bevy` | `bevy`、`helixlang` | 中立图元 → mesh / 文字：`ink` 已搬入，`textgfx` 与胶片随后（S2） | 是 |
+| `helixplay-bevy` | `bevy`、`helixlang` | 中立图元 → mesh / 文字：`ink`、`textgfx`、`ui_font` 已搬入，胶片随后（S2） | 是 |
 | `helixplay-app` | `bevy`、`core`、`helixlang`、`helixplay-bevy` | 2D 视图、HUD、输入、回放时钟、截图 | 是 |
 
 `core` 不依赖 Bevy 是硬约束：物理/算法的正确性不能靠"跑起来看看"。
@@ -681,8 +681,10 @@ crates/helixplay-core/src/
 crates/helixplay-core/examples/trace.rs   离线工具：把任一场景的轨迹打成文本
 
 crates/helixplay-bevy/src/
-  ink.rs        Bevy 后端的第一块：中立 `Item` 列表 → 一个 `Mesh`（S2 进行中；
-                `textgfx` 与 `scene_reel` 随后搬入）
+  ink.rs        Bevy 后端的第一块：中立 `Item` 列表 → 一个 `Mesh`（S2 进行中）
+  textgfx.rs    一条字：字体、字号、朝向、锚点 → `Text2d`
+  ui_font.rs    内嵌的 Noto 子集与两套面（中文 / 等宽）
+                `scene_reel` 随后搬入
 
 crates/helixplay-app/src/
   main.rs       CLI 装配、窗口、相机、键盘动作、时钟、截图

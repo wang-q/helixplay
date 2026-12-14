@@ -255,7 +255,7 @@ fn reject_style(style: &Style, id: &str, tick: usize) {
 /// screen's test that asks "does this line fit" asks about the drawing, so the
 /// number must not come from the backend's text table.
 pub fn text_width(text: &str, face: Face, cut: Cut, size: f32) -> f32 {
-    face.width(crate::ui_font::face(), cut, text, size)
+    face.width(helixplay_bevy::ui_font::face(), cut, text, size)
 }
 
 /// Every mark of every still inside `frame`'s safe area, give or take `slack`.

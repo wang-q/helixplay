@@ -25,7 +25,7 @@ use bevy::prelude::*;
 use bevy::sprite::Anchor as SpriteAnchor;
 use helixlang::ir::Anchor;
 
-use crate::scene::BuildCtx;
+use crate::Ctx;
 
 /// Bevy's default line box, in em (`TextFont::line_height`).
 const LINE_HEIGHT: f32 = 1.2;
@@ -85,7 +85,7 @@ impl Face {
     }
 
     /// The handle the store holds for this face.
-    fn handle(self, ctx: &BuildCtx) -> Handle<Font> {
+    fn handle(self, ctx: &Ctx) -> Handle<Font> {
         match self {
             Face::Ui => ctx.font.clone(),
             Face::Mono => ctx.mono.clone(),
@@ -169,7 +169,7 @@ impl<'a> Run<'a> {
     /// `Part` marker, its `ViewMarker`, or nothing at all (`()`).
     pub fn draw<B: Bundle>(
         &self,
-        ctx: &mut BuildCtx,
+        ctx: &mut Ctx,
         at: Vec2,
         anchor: Anchor,
         extra: B,

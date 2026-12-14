@@ -29,9 +29,7 @@ mod scene_script;
 mod scene_specimen;
 mod scene_spectrum;
 mod scene_story;
-mod textgfx;
 mod theme;
-mod ui_font;
 
 use cli::Options;
 use figure::FigurePlugin;

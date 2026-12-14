@@ -158,8 +158,9 @@
 
 ### S2 提 `helixplay-bevy`（进行中，2026-12-14）
 
-**已做**：`ink` 搬进 `crates/helixplay-bevy`，对外是 `helixplay_bevy::ink`；app 只依赖这个 crate，
-`crates/helixplay-bevy` 的依赖表是 `bevy` + `helixlang`。`textgfx` 与胶片仍在 app。
+**已做**：`ink`、`textgfx`、`ui_font` 搬进 `crates/helixplay-bevy`，对外是
+`helixplay_bevy::{ink, textgfx, ui_font}` 与 `Ctx`；app 只依赖这个 crate，`crates/helixplay-bevy`
+的依赖表是 `bevy` + `helixlang`。胶片（`scene_reel`）仍在 app。
 
 **改什么**：`ink` + `textgfx` + `scene_reel` 搬成 crate，依赖表只留 `helixlang` 与
 `bevy`。**`scene_reel` 要拆成两半**：`Still` / `Label` / `mount` / `play` 跟后端走（`dump`

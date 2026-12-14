@@ -34,8 +34,9 @@ use helixlang::{Anchor, Item, P, Rgba, svg};
 use crate::cli::Options;
 use crate::playback::Playback;
 use crate::scene::{BuildCtx, Demo, UiFont, ViewMarker};
-use crate::textgfx;
 use helixplay_bevy::ink;
+use helixplay_bevy::textgfx;
+use helixplay_bevy::ui_font;
 
 /// Depth of the mesh. Text runs sit at `1.0` (`textgfx::Run::draw`), so one
 /// number puts the words over the marks.
@@ -152,7 +153,7 @@ impl Still {
                 text_length: label.text_length,
             });
         }
-        helixlang::figure_of_with(items, crate::ui_font::face())
+        helixlang::figure_of_with(items, ui_font::face())
     }
 }
 
@@ -179,14 +180,15 @@ pub struct Slot(usize);
 /// tallest still sets the pool's length. Entities are tagged with `marker` so
 /// the rebuild system takes them away with the rest of the screen.
 pub fn mount(ctx: &mut BuildCtx, stills: Vec<Still>, marker: ViewMarker) {
+    let mut gfx = ctx.bevy();
     let items = stills.first().map_or(&[][..], |still| &still.items[..]);
-    let geometry = ctx.meshes.add(ink::mesh_of(items));
+    let geometry = gfx.meshes.add(ink::mesh_of(items));
     // A still's colours carry their own alpha — a track is the accent at 16%,
     // not a darker accent — so the material has to blend. The default
     // `from_color(WHITE)` is opaque and drops every alpha channel to one
     // (`LESSONS.md` §139): a track painted that way is a solid bar, and a
     // cursor band at 9% becomes a slab over the row it marks.
-    let material = ctx.materials.add(ColorMaterial {
+    let material = gfx.materials.add(ColorMaterial {
         color: Color::WHITE,
         alpha_mode: AlphaMode2d::Blend,
         ..default()
@@ -209,7 +211,7 @@ pub fn mount(ctx: &mut BuildCtx, stills: Vec<Still>, marker: ViewMarker) {
         })
         .collect();
 
-    ctx.commands.spawn((
+    gfx.commands.spawn((
         Mesh2d(geometry),
         MeshMaterial2d(material),
         Transform::from_xyz(0.0, 0.0, INK_Z),
@@ -229,7 +231,7 @@ pub fn mount(ctx: &mut BuildCtx, stills: Vec<Still>, marker: ViewMarker) {
         )
         .turned(seed.rotate)
         .draw(
-            ctx,
+            &mut gfx,
             Vec2::new(seed.at.x, seed.at.y),
             seed.anchor,
             (Slot(index), marker),
@@ -404,7 +406,7 @@ mod tests {
                     text_length: None,
                 },
             ],
-            crate::ui_font::face(),
+            ui_font::face(),
         );
         let still = Still::of(figure);
         assert_eq!(still.items.len(), 1, "text is not a mark");

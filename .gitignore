@@ -1,5 +1,6 @@
 # IDE / agent scratch
 .trae
+.trae-html-share-packages
 .workbuddy
 .zed
 .idea

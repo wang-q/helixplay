@@ -533,7 +533,9 @@ fn labels(state: &State, lang: Lang) -> Vec<(String, Vec2, f32, f32)> {
                 text.clone(),
                 Vec2::new(
                     pos.x,
-                    pos.y + helixlang::Face::Mono.half(crate::ui_font::face()) * size,
+                    pos.y
+                        + helixlang::Face::Mono.half(helixplay_bevy::ui_font::face())
+                            * size,
                 ),
                 *size,
                 *rotate,
