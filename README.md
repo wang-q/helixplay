@@ -498,8 +498,8 @@ LOD 3.57 才刚过"够说连锁"那条线：
 先按哪个键才能看到最值得看的那一步。卡片只读，`Esc` 或 `T` 关掉，`G` 换场景，`L` 中英
 切换；换场景后内容是下一个场景的。启动时默认不弹，底部提示行一直写着 `T 讲义`。
 
-五十一屏五十一份，各写在自己那一屏的文件里（`crates/helixplay-app/src/scene/<场景>.rs` 的
-`HANDOUT_n` 常量，中英各一句），按场景排成 2–4 段：密码子两段，十六屏四段（找零问题、编辑距离、
+五十一屏五十一份，各写在自己那一屏的文件里（`crates/helixplay-scenes/src/scene/<场景>.rs` 的
+`Model` 与文案文件的 `handout.N`），按场景排成 2–4 段：密码子两段，十六屏四段（找零问题、编辑距离、
 比对、k-mer 种子、细菌的频谱、k-mer 频谱、点阵与种子、链化、波前、建树、RNA、部分顺序比对、
 分类树、sketch 距离、比对显著性、群体分化），其余三十四屏三段。不设固定小节，
 简单的屏不必凑满四节，难的屏也不会被四个框压成四句。写法照展签与图注的规矩：一段一件
@@ -824,7 +824,9 @@ python tools/make_font_subset.py
 crates/helixplay-core/   纯算法：序列、打分、比对、距离、聚类、分类树、sketch、内置样例
   examples/trace.rs      离线工具：轨迹转文本（cargo run -p helixplay-core --example trace）
 ../helixlang/             独立仓（图形语言，0.2.0 已发布）：DSL → IR → SVG / HTML / PDF、公式排版、树的布局、命令行 hxs
-crates/helixplay-app/    Bevy 2D 视图、HUD、输入、回放
+crates/helixplay-scenes/ 内容：五十一屏、文案、版式槽位、META 与 Screen（零 Bevy、零 clap）
+crates/helixplay-bevy/   Bevy 后端：中立图元 → mesh / 文字、胶片（reel）
+crates/helixplay-app/    宿主：窗口、HUD、画廊、输入、回放、截图
 web/                     Trunk 的网页壳（canvas、引导、静态服务器）
 assets/fonts/            内嵌的 Noto Sans SC 子集（等宽的 Fira Mono 来自 Bevy，无单独文件）
 assets/amino-acids/      20 种氨基酸的平面结构式与三维模型（编译时内嵌）

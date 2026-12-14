@@ -27,18 +27,18 @@
 中立的"（§4 第三条）；要文件的人拿 `--stills` 的 SVG；真非 PDF 不可就调上游 `to_pdf`（可选、可搜），
 **别走 SVG→PDF 转换器**（§4 第一条）。
 
-## 1. 现在住在哪里（2026-12-13 量）
+## 1. 现在住在哪里（S2 之后，2026-12-14 量）
 
-`crates/helixplay-app` 这一个 crate 装了四样东西：
+| 层 | 现在住哪 | 该不该在这 |
+| --- | --- | --- |
+| 语言、IR、SVG / HTML / PDF 写出 | `../helixlang`（仓外，`cli` 特性在本仓关闭） | 已经对了 |
+| 算法 | `crates/helixplay-core` | 已经对了 |
+| **内容** | `crates/helixplay-scenes`（五十一屏、`copy`、`layout`、`META` / `Screen` / `Catalog`） | 已零 Bevy、零 `clap` |
+| **Bevy 后端** | `crates/helixplay-bevy`（`ink`、`textgfx`、`ui_font`、`reel`） | 已只认 `helixlang::Figure` |
+| **宿主** | `crates/helixplay-app`（窗口、HUD、画廊、输入、`scene_dump`） | 只剩"怎么显示" |
 
-| 层 | 现在住哪 | 行数（`wc -l`） | 该不该在这 |
-| --- | --- | --- | --- |
-| 语言、IR、SVG / HTML / PDF 写出 | `../helixlang` | —（已在仓外） | 已经对了 |
-| **Bevy 后端** | `ink.rs`、`textgfx.rs`、`scene_reel.rs` | ≈ 1.7k | 该独立，该被两个宿主共用 |
-| **内容** | `scene/` 43 706，`scene_story.rs` 797、`figure_check.rs` 467、`scene_figure.rs` 342、`scene_grid.rs`、`scene_specimen.rs`、`scene_spectrum.rs`、`copy.rs`、`layout.rs` | ≈ 48k | 该零 Bevy |
-| **宿主** | 窗口、`hud.rs`、`gallery.rs`、`playback.rs`、`keymap.rs`、`knobs.rs`、`cli.rs`、wasm | ≈ 6k | 该只管窗口 |
-
-`helixplay-core`（28 469 行）已经是对的：`[dependencies]` 为空，窗口不该知道它怎么算。
+§2、§3 保留的是**动刀时的量与理由**（2026-12-13 的状态），不再逐条更新；现在住哪看这张表，
+次序与验收看 §5。
 
 ## 2. 缝为什么还没切干净
 
@@ -129,7 +129,7 @@
 
 ## 5. 次序
 
-六段，每段都有能跑的命令当验收。**S0（2026-12-13）、S1 与 D6（2026-12-14）已完，S2 已开工**。
+六段，每段都有能跑的命令当验收。**S0、S1、D6、S2 已完（2026-12-14），下一段是 S3**。
 
 ### S0 中立化 `Still` / `Label`（已完，2026-12-13）
 
@@ -156,65 +156,31 @@
 不变，新屏没有字节基线，按 `LESSONS.md` §208 挑 6–8 个关键拍与迁移前的截图比形状。**这一步
 不追"零 `use bevy`"**——`crate::scene::{…}` 那几行要等 S2 把表搬走才算拔掉，别在半路改两次。
 
-### S2 提 `helixplay-bevy`（进行中，2026-12-14）
+### S2 提 `helixplay-bevy` 与 `helixplay-scenes`（已完，2026-12-14）
 
-**已做**（2026-12-14）：`ink`、`textgfx`、`ui_font` 与胶片搬进 `crates/helixplay-bevy`，
-对外是 `helixplay_bevy::{ink, textgfx, ui_font, reel}` 与 `Ctx`；app 只依赖这个 crate，
-`crates/helixplay-bevy` 的依赖表是 `bevy` + `helixlang`，`src/` 里没有 `Model`、`crate::scene`、
-`copy`、`layout`。胶片改名 `reel`：`Still` / `Label` / `Cel` / `mount` / `play` 跟后端走，
-`play` 只认一个 `reel::Clock`（宿主给 `Playback` 实现），`mount` 收 `Ctx` 与一个标记 bundle；
-`UiFont` 也进了 `ui_font`。`--stills` 写文件那几行留在 app 的 `scene_dump`。内容只交
-`helixlang::Figure`：`Model::still` 返回 `Figure`，`figure_check` 的探针改读 `Item` /
-`Item::Text`。**`helixplay-scenes` 尚未建立**，`Meta` / `Options` / `Vec2` 的归属仍是后面的活。
+**已做**：后端一半先把 `ink`、`textgfx`、`ui_font` 与胶片搬进 `crates/helixplay-bevy`
+（`reel` / `Ctx`，依赖只有 `bevy` + `helixlang`；`--stills` 写文件留在宿主 `scene_dump`）。
+内容一半随后立 `crates/helixplay-scenes`（依赖 `core` + `helixlang`）：五十一屏与
+`copy` / `layout` / `scene_figure` / `scene_grid` / `scene_spectrum` / `scene_story` /
+`scene_script` / `scene_specimen` / `scene_phase` / `figure_check` 全部搬入，`Lang` / `Phrase`
+随内容（`loc::Key` 留宿主），量字用的字体字节进 `font.rs`。
 
-**改什么**：`ink` + `textgfx` + `scene_reel` 搬成 crate，依赖表只留 `helixlang` 与
-`bevy`。**`scene_reel` 要拆成两半**：`Still` / `Label` / `mount` / `play` 跟后端走（`dump`
-里写文件的那几行归 `helixplay-stills`），`BuildCtx` 也跟 `mount` 一起进后端（它全是 Bevy
-句柄；`Frame` / `Lang` 这类内容数据由宿主在调用前算好，不塞进 ctx）。内容层只交
-`helixlang::Figure`；`Model::still` 改成
-`fn still(...) -> Figure`（各屏的
-`Still::of(scene_figure::compile(...))` 因此去掉一层），后端 `mount` 再拆 `Text`。不这样拆，
-`Still` 留在共享位置，内容层就得依赖 `helixplay-bevy`——它对外是"给我 `Figure`，我画"。
-`figure_check` 的探针（文字池、记号）也改读 `Figure` 的 `Item` / `Text`，不再经过 `Still`。
+同一刀里把归属理顺：`Meta` / `Category` / `Template` 随内容，`Meta.scene` 换成 `id`（目录名），
+`Model::SCENE` → `Model::ID`，`Model::FIGURE` 只写目录；`Scene` 枚举退掉，屏 id 就是
+`META` 的目录名（`ENTRY = "change"`，`scene_index` 收 `--scene` 拼法）；`Category::label` /
+`Phase::label` 换成宿主 `loc::category_label` / `phase_label`。`ViewMarker` 收成宿主的一个
+单元 `Component`（没有任何系统按屏分支），`Demo` 变成 `Demo(Catalog)` 并 `Deref`。
+`Options` 换成中立的 `Opening`（`Options::opening` 复制九项），`clap` 留在宿主。
+`Screen` 是 object-safe 的那一层（数据方法 + `prepare(window)` + `figure(tick, lang) -> Figure`），
+`Story<M>` 是唯一实现，`Catalog` 存五十一 个 `Box<dyn Screen>`；`click` / `Frame` / `Slot`
+全部改 `helixlang::P`。工作区把 `helixlang` 的 `default-features` 关掉（`cli` 只给上游 `hxs`），
+否则内容层`cargo tree` 里仍会挂着 `clap`。
 
-同一段里把表的归属理顺：`Meta` / `Category` / `Template` 跟着内容走，但 `Meta` 里的
-`scene: Scene` 要换成不牵枚举的 id / 目录，`Model::SCENE` 同样换成 id / 目录。`ViewMarker`
-**不跟**：它是 Bevy 的 `Component`，后端按标记门控系统；内容层只留"这一屏用哪种版式"这样的数。
-**`Model::FIGURE` 里的 `ViewMarker` 也要拿掉**（内容只写目录，标记由宿主按屏 id 映射），否则
-内容层仍拴着后端类型。
+**验收已过**：`cargo tree -p helixplay-scenes` 无 `bevy`、无 `clap`；`cargo tree -p helixplay-bevy`
+无 `helixplay-core` / `helixplay-scenes`；`grep -rn "use bevy" crates/helixplay-scenes/src` 零命中；
+三闸绿，`--stills` 的字节基线不变。
 
-退掉 `Scene` 之后，屏 id 就是 `Meta` 的目录名（`&'static str`）：`Scene::ENTRY` 换成 `META`
-里 `change` 的那一项（`Demo::new` 的 `unwrap_or` 按目录名找），`Scene::ALL` 的顺序就是
-`META` 的顺序，`Scene::handout` 的“资产还是内联”判断随 `Meta` 进内容。**类别标签另算**：
-`Category::label()` 现在返回宿主 `loc::Key`，不能跟着枚举进内容；改成宿主侧的
-`category_label(Category) -> loc::Key`，并删掉那个固有方法。内容只留类别，`loc` 留在宿主；
-不这样切，`helixplay-scenes` 仍会被 `loc` 拉回宿主。
-
-`Demo` 那张表**不能写成 `Box<dyn Model>`**：`Model: Sized` 且带关联类型，不是 object-safe 的。
-保留一层 object-safe 的 `Screen`（现在的 `Driver` 收窄成它：数据方法 + `still -> Figure`；
-`click` 的坐标换成 `helixlang::P`），`Story<M>` 是它唯一的实现；`Demo` 仍存 51 个
-`Box<dyn Screen>`。**`build` 不再进 `Screen`**：宿主按 `still` 统一挂，没有逐屏的 `build`
-分支。`--scene` 的拼法：五十一屏都在 `assets/scenes/aliases.txt`，`Meta.aliases` 已空；
-两者都随内容走，`Scene` 枚举只是这些表的第二次抄写，可以退掉；但退掉的是枚举，不是这层擦除。
-
-**`Options` 是这一刀的第二个堵点**：42 屏提到它（40 个文件 `use crate::cli::Options`），
-`Model::open` 拿它开场。两条路选一条——把屏真正读的那几项（`figure` / `mode` / `param` /
-`join` / `turn` …）收成一个中立的
-`Opening`，宿主把命令行解析成它；或者让 `Options` 整个跟着内容走（那 `clap` 也进内容层）。判据
-只有一条：`cargo tree -p helixplay-scenes` 里没有 `clap`。
-
-**剩下那几处 `Vec2` 一并换掉**：`click(point)` 的入参由宿主转一次、`codon` 的轮盘中心与 `hit`、
-`evalue` 的 `window`、测试里搭 `Frame` 的那几行，都换成 `helixlang::P`——不换，`helixplay-scenes`
-的 `cargo tree` 里就还挂着 `bevy`，§3 那格判据过不了。
-
-**验收**：`cargo tree -p helixplay-scenes` 里没有 `bevy`、没有 `clap`；`cargo tree -p helixplay-bevy`
-里没有 `helixplay-core`、`helixplay-scenes`；`helixplay-bevy` 的 `src/` 里 `grep` 不到 `Model`、
-`crate::scene`、`copy`、`layout`（`scene_reel` 搬过去时改名 `reel`，否则这条自己就红）；
-反过来 `helixplay-scenes` 的 `src/` 里 `grep -n "use bevy"` 零命中（这一步才追得到，S1 追是
-追不上的）。
-
-**风险**：`scene_reel::dump` 里现在混着"写文件"那几行（`Still::figure()` → `svg::to_svg`）。它们
-属于 `helixplay-stills`，搬的时候一并挪走，别让写出端跟着 Bevy 进口。
+**风险（已处理）**：`scene_reel::dump` 里"写文件"那几行留在宿主，写出端没有跟着 Bevy 进口。
 
 ### S3 `helixplay-stills`
 

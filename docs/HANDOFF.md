@@ -4,8 +4,9 @@
 三条轴各在各的位置：**讲义走完**（`REFERENCE.md` §2.15）；**版式走完**（五十一屏各在 `META` 里
 声明一种 `Template`，场景只拿槽位，`LAYOUT.md` §2）；**场景资产 51 / 51**。
 
-**依赖的是已发布的 `helixlang` 0.2.0**（crates.io，2026-12-13；`helixplay-app` 写
-`helixlang = "0.2.0"`，**不带 `path`**）。按发布包编出来的整条时间轴与**重出后的基线**
+**依赖的是已发布的 `helixlang` 0.2.0**（crates.io，2026-12-13；工作区写
+`helixlang = { version = "0.2.0", default-features = false }`，**不带 `path`**）。它的 `cli`
+特性只给上游的 `hxs`，这里关掉，内容层才不会跟着进 `clap`。按发布包编出来的整条时间轴与**重出后的基线**
 逐字节相同（2026-12-13 核过；旧基线在 `shots/after-011`），所以"依赖发布版"不是让步。0.1.x
 换了 IR 的口径（`fill` 是 `Paint`、`dash` 是
 `Dash`、箭头是 `tips` 的叠放、`anchor=` 是十五个方位词），那一轮已对齐完。**0.2.0 本仓源码零改动
@@ -16,6 +17,13 @@
 `font-weight="100"`（本仓量字用的是 Thin 子集）。**相对旧基线，429 张里 259 张变，差异只在
 `font-family` / `font-weight` 两属性，几何一个字节没动**（2026-12-13 逐文件核过）；基线已按
 这一版重出。族名重复是上游的一处小疣：栈本来就以它开头。
+
+**四层已经各归其位**（S2，2026-12-14）：`helixplay-core`（算法，无依赖）、`helixplay-scenes`
+（内容：五十一屏 + `META` / `Screen` / `Catalog`，零 Bevy、零 `clap`）、`helixplay-bevy`
+（`ink` / `textgfx` / `ui_font` / `reel`，只认 `helixlang::Figure`）、`helixplay-app`（窗口、
+HUD、画廊、输入、`scene_dump`）。屏 id 就是 `assets/scenes/` 的目录名，`Scene` 枚举已退，
+`Model::FIGURE` 只写目录，宿主的 `ViewMarker` 是一个单元 `Component`。**S3 是下一步**：把
+`--stills` 的循环提成无窗口的批量工具（`SPLIT.md` §5 S3），S4 清算替身与跨后端一致性。
 
 **已进资产的五十一屏**：`align` `automaton` `blosum` `bwt` `chain` `change` `cluster`
 `coalescent` `codon` `cover` `digest` `dispersion` `dnds` `dotplot` `dp` `edit` `evalue` `fdr`
@@ -41,7 +49,8 @@
   （§200、§202、§205）。
 - **一数一名**；"还没有这个数"是一张少一行的表，不是空串（§159、§210）。
 
-**没动的**：没有。五十一屏都已迁完，`Driver` 那一代只剩 `scene/mod.rs` 的契约本身。
+**没动的**：没有。五十一屏都已迁完，`Driver` 已退成内容层的 `Screen`（`Screen` 只交
+`Figure`，宿主负责挂上屏幕）。
 
 **离屏运行一律静默**：`--screenshot` / `--stills` 隐藏窗口、不抢焦点，判据收在
 `Options::writes_files()`；加第三种写文件的运行时要接上它（§155）。
@@ -53,9 +62,9 @@
 （D2–D5、D7 的替身；D6 护栏已做）。
 
 **D6 护栏已就位**（`figure_check::audit` 的 `reject_stand_ins`，2026-12-13）：D2–D5、D7 的替身
-一旦出现在任何一屏的任一拍，`audit` 当场报错并指出编号。S0 中立化（2026-12-13）与 S1 迁屏
-也已完，**下一段是 S2**：`ink` / `textgfx` / `ui_font` 与胶片（`reel`）已进
-`crates/helixplay-bevy`（2026-12-14），后端 crate 这一半完成；接着是 `helixplay-scenes`。
+一旦出现在任何一屏的任一拍，`audit` 当场报错并指出编号。S0（中立化）、S1（迁屏）与 S2
+（`helixplay-bevy` + `helixplay-scenes` 分家，2026-12-14）都已完，**下一段是 S3**：
+`--stills` 的无窗口批量出口。
 
 **三条候选，都等用户点头**：
 
@@ -63,10 +72,10 @@
    交付时跑；`dist-web/` 落后几屏是常态。
 2. **继续补 DSL**：下一个对象是"袋子自建"的屏。`evalue` 与 `wave` 都已并成
    `Model::vars` / `Model::facts` 一条；剩下的屏里若出现新的自建袋子，改它时一起并掉。
-3. **内容 / 后端分家**：次序与验收写在 `docs/SPLIT.md`（S0–S5）。**S2 后半**——`ink` / `textgfx` /
-   `ui_font` / `reel` 都已在 `helixplay-bevy`（2026-12-14），下一步把 51 屏与文案拆成
-   `helixplay-scenes`；S0（中立化）、S1（迁屏）与 D6（护栏）都已完。**PDF 不做本仓的出货口**
-   （没有消费者，`SPLIT.md` §4 第三条），只在测试里当第二个消费者。
+3. **内容 / 后端分家**：次序与验收写在 `docs/SPLIT.md`（S0–S5）。**S2 已完**（2026-12-14）：
+   `helixplay-bevy` 与 `helixplay-scenes` 都已立，`helixplay-app` 只剩宿主；下一步是 S3
+   （`--stills` 的批量工具，无窗口、无 GPU）。S0（中立化）、S1（迁屏）与 D6（护栏）都已完。
+   **PDF 不做本仓的出货口**（没有消费者，`SPLIT.md` §4 第三条），只在测试里当第二个消费者。
 
 **上游的进度记在那边**：路径层、`arrow` 的图元限制、弧的三条规则（跨度不足一圈、箭头尺寸与
 半宽由 `geom` 给、`arc` 按弦闭）都在 `helixlang` 的 `HANDOFF.md` 与 `HELIXLANG.md` §3.1 /

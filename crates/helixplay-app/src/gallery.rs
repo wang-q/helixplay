@@ -5,7 +5,7 @@
 //! slides in from the left edge, a header with the wordmark and the scene
 //! count, 34-pixel rows with an accent bar on the selected one, and a footer
 //! that previews the hovered or running scene. The list is built from
-//! `Scene::ALL`, so a new scene shows up without touching this file. One
+//! `"all"`, so a new scene shows up without touching this file. One
 //! section is open at a time — the running scene's, when the drawer opens —
 //! and headings are rows the keyboard can land on, so a collapsed section can
 //! still be opened without a mouse.
@@ -22,8 +22,11 @@ use crate::keymap::{self, Action};
 use crate::loc::{Key, Loc};
 use crate::playback::Playback;
 use crate::render::GlassSurface;
-use crate::scene::UiFont;
-use crate::scene::{Category, Demo, Scene};
+use helixplay_bevy::ui_font::UiFont;
+use helixplay_scenes::scene::{ENTRY, meta_of, scene_index};
+use helixplay_scenes::{Category, META};
+
+use crate::scene::Demo;
 use crate::theme;
 use crate::{Frame, Startup};
 
@@ -106,11 +109,11 @@ pub struct GalleryState {
 
 impl GalleryState {
     /// State that starts with the drawer open, for screenshots.
-    pub fn opened(open: bool, scene: Scene) -> Self {
+    pub fn opened(open: bool, scene: &str) -> Self {
         Self {
             open,
             selected: Selection::Scene(index_of(scene)),
-            expanded: Some(scene.category()),
+            expanded: Some(meta_of(scene).category),
             ..default()
         }
     }
@@ -154,12 +157,12 @@ enum Row {
 fn rows() -> &'static [Row] {
     static ROWS: OnceLock<Vec<Row>> = OnceLock::new();
     ROWS.get_or_init(|| {
-        let mut rows = Vec::with_capacity(Scene::ALL.len() + 3);
+        let mut rows = Vec::with_capacity(META.len() + 3);
         let mut current: Option<Category> = None;
-        for (index, scene) in Scene::ALL.iter().enumerate() {
-            if current != Some(scene.category()) {
-                current = Some(scene.category());
-                rows.push(Row::Heading(scene.category()));
+        for (index, meta) in META.iter().enumerate() {
+            if current != Some(meta.category) {
+                current = Some(meta.category);
+                rows.push(Row::Heading(meta.category));
             }
             rows.push(Row::Scene(index));
         }
@@ -178,7 +181,7 @@ fn row_height(row: Row) -> f32 {
 fn is_visible(row: Row, expanded: Option<Category>) -> bool {
     match row {
         Row::Heading(_) => true,
-        Row::Scene(index) => Some(Scene::ALL[index].category()) == expanded,
+        Row::Scene(index) => Some(META[index].category) == expanded,
     }
 }
 
@@ -196,10 +199,7 @@ fn selectable(expanded: Option<Category>) -> Vec<Selection> {
 
 /// Number of scenes under `category`.
 fn count_in(category: Category) -> usize {
-    Scene::ALL
-        .iter()
-        .filter(|scene| scene.category() == category)
-        .count()
+    META.iter().filter(|meta| meta.category == category).count()
 }
 
 /// Total height of the rows on screen.
@@ -228,12 +228,9 @@ fn offset_of(row: Row, expanded: Option<Category>) -> Option<f32> {
     None
 }
 
-/// Index of `scene` in `Scene::ALL`.
-fn index_of(scene: Scene) -> usize {
-    Scene::ALL
-        .iter()
-        .position(|candidate| *candidate == scene)
-        .unwrap_or(0)
+/// Index of `id` in [`META`].
+fn index_of(id: &str) -> usize {
+    scene_index(Some(id)).unwrap_or_else(|| panic!("no scene is called `{id}`"))
 }
 
 /// Edges of the drawer for a window of `window` logical pixels.
@@ -701,7 +698,7 @@ fn sync(
                 format!(
                     "{} · {} {}",
                     loc.text(Key::GalleryTitle),
-                    Scene::ALL.len(),
+                    META.len(),
                     loc.text(Key::GalleryCount)
                 ),
                 theme::TEXT_DIM,
@@ -722,7 +719,8 @@ fn sync(
                 (
                     format!(
                         "{mark}{} · {}",
-                        loc.text(category.label()).to_uppercase(),
+                        loc.text(crate::loc::category_label(category))
+                            .to_uppercase(),
                         count_in(category)
                     ),
                     base,
@@ -737,11 +735,11 @@ fn sync(
                     theme::TEXT_SECONDARY
                 };
                 // The list and the opening picture have to agree about where to
-                // begin: the app starts on `Scene::ENTRY`, which sits past the
+                // begin: the app starts on `"entry"`, which sits past the
                 // first section, so the row says so instead of leaving the
                 // reader to guess why the drawer opens elsewhere.
-                let mut name = Scene::ALL[index].name().get(loc.lang).to_owned();
-                if Scene::ALL[index] == Scene::ENTRY {
+                let mut name = META[index].name.get(loc.lang).to_owned();
+                if META[index].id == ENTRY {
                     name.push_str(" · ");
                     name.push_str(loc.text(Key::GalleryStart));
                 }
@@ -752,7 +750,7 @@ fn sync(
                     (loc.text(Key::NowPlaying).to_owned(), theme::ACCENT)
                 }
                 Selection::Scene(index) => (
-                    loc.text(Scene::ALL[index].category().label())
+                    loc.text(crate::loc::category_label(META[index].category))
                         .to_uppercase(),
                     theme::WARM,
                 ),
@@ -762,19 +760,19 @@ fn sync(
                 ),
             },
             GalleryText::FooterName => match selected {
-                Selection::Scene(index) => (
-                    Scene::ALL[index].name().get(loc.lang).to_owned(),
+                Selection::Scene(index) => {
+                    (META[index].name.get(loc.lang).to_owned(), theme::TEXT)
+                }
+                Selection::Heading(category) => (
+                    loc.text(crate::loc::category_label(category)).to_owned(),
                     theme::TEXT,
                 ),
-                Selection::Heading(category) => {
-                    (loc.text(category.label()).to_owned(), theme::TEXT)
-                }
             },
             GalleryText::FooterDesc => {
                 let value = if drawer.footer > FOOTER_SHORT {
                     match selected {
                         Selection::Scene(index) => {
-                            Scene::ALL[index].tagline().get(loc.lang).to_owned()
+                            META[index].tagline.get(loc.lang).to_owned()
                         }
                         Selection::Heading(_) => String::new(),
                     }
@@ -832,7 +830,7 @@ pub fn gallery_input(
         if gallery.open {
             let scene = demo.scene();
             gallery.selected = Selection::Scene(index_of(scene));
-            gallery.expanded = Some(scene.category());
+            gallery.expanded = Some(meta_of(scene).category);
             // Reading the list while the clock runs is noise; the caller
             // restarts playback when it opens a scene.
             playback.playing = false;
@@ -856,7 +854,7 @@ pub fn gallery_input(
         match gallery.selected {
             Selection::Heading(category) => gallery.toggle(category),
             Selection::Scene(index) => {
-                demo.set_scene(Scene::ALL[index]);
+                demo.set_scene(META[index].id);
                 playback.enter_scene(demo.speed());
                 gallery.open = false;
             }
@@ -898,7 +896,7 @@ fn click(
         return;
     }
     if let Some(index) = hovered_row(&parts) {
-        demo.set_scene(Scene::ALL[index]);
+        demo.set_scene(META[index].id);
         playback.enter_scene(demo.speed());
         gallery.open = false;
     } else if let Some(category) = hovered_heading(&parts) {
@@ -949,7 +947,7 @@ mod tests {
 
     #[test]
     fn every_scene_gets_exactly_one_row() {
-        let mut seen = vec![0usize; Scene::ALL.len()];
+        let mut seen = vec![0usize; META.len()];
         for row in rows() {
             if let Row::Scene(index) = row {
                 seen[*index] += 1;
@@ -996,7 +994,7 @@ mod tests {
             Some(HEADING_HEIGHT + ROW_HEIGHT)
         );
         // Every other section is shut, so its scenes have no place to scroll to.
-        assert_eq!(offset_of(Row::Scene(Scene::Change.index()), open), None);
+        assert_eq!(offset_of(Row::Scene(index_of("change")), open), None);
         assert_eq!(
             offset_of(Row::Heading(Category::Basics), open),
             Some(HEADING_HEIGHT + 3.0 * ROW_HEIGHT)
@@ -1009,9 +1007,9 @@ mod tests {
 
     #[test]
     fn the_open_section_holds_the_running_scene() {
-        let gallery = GalleryState::opened(false, Scene::Align);
+        let gallery = GalleryState::opened(false, "align");
         assert_eq!(gallery.expanded, Some(Category::Pairwise));
-        assert_eq!(gallery.selected, Selection::Scene(Scene::Align.index()));
+        assert_eq!(gallery.selected, Selection::Scene(index_of("align")));
     }
 
     #[test]
@@ -1022,7 +1020,7 @@ mod tests {
 
     #[test]
     fn toggling_a_heading_shuts_the_open_section() {
-        let mut gallery = GalleryState::opened(true, Scene::Align);
+        let mut gallery = GalleryState::opened(true, "align");
         gallery.toggle(Category::Pairwise);
         assert_eq!(gallery.expanded, None);
         gallery.toggle(Category::Phylogeny);
@@ -1033,7 +1031,7 @@ mod tests {
     fn arrows_skip_the_scenes_of_closed_sections() {
         // Wave is the last pairwise scene; the sections below it are shut, so
         // the next rows are headings, not their scenes.
-        let mut gallery = GalleryState::opened(true, Scene::Wave);
+        let mut gallery = GalleryState::opened(true, "wave");
         assert_eq!(gallery.expanded, Some(Category::Pairwise));
         gallery.move_by(1);
         assert_eq!(gallery.selected, Selection::Heading(Category::Mapping));
@@ -1045,8 +1043,8 @@ mod tests {
 
     #[test]
     fn the_selection_round_trips_through_the_scene_list() {
-        for scene in Scene::ALL {
-            assert_eq!(Scene::ALL[index_of(scene)], scene);
+        for meta in META {
+            assert!(std::ptr::eq(META[index_of(meta.id)], meta));
         }
     }
 
@@ -1092,7 +1090,7 @@ mod tests {
         use crate::loc::Loc;
         use crate::playback::Playback;
         use crate::scene::Demo;
-        use crate::scene::UiFont;
+        use helixplay_bevy::ui_font::UiFont;
 
         let options = Options::parse_from(["helixplay", "--scene", "align"]);
         let mut app = App::new();
@@ -1107,8 +1105,8 @@ mod tests {
             .insert_resource(ButtonInput::<KeyCode>::default())
             .insert_resource(ButtonInput::<MouseButton>::default())
             .insert_resource(AccumulatedMouseScroll::default())
-            .insert_resource(GalleryState::opened(false, Scene::Align))
-            .insert_resource(Demo::new(&options))
+            .insert_resource(GalleryState::opened(false, "align"))
+            .insert_resource(Demo(helixplay_scenes::Catalog::new(&options.opening())))
             .insert_resource(Playback::default())
             // The global keys read these two; the HUD plugin is not part of
             // this app either.

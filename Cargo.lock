@@ -3084,7 +3084,6 @@ version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "54629302a86006bbf0b4c740c04b9e71b9c449ac893a4a45e1a8b313f0dc276a"
 dependencies = [
- "clap",
  "pdf-writer",
  "ratex-font",
  "ratex-katex-fonts",
@@ -3105,6 +3104,7 @@ dependencies = [
  "helixlang",
  "helixplay-bevy",
  "helixplay-core",
+ "helixplay-scenes",
  "naga",
 ]
 
@@ -3121,6 +3121,14 @@ name = "helixplay-core"
 version = "0.1.0"
 dependencies = [
  "clap",
+]
+
+[[package]]
+name = "helixplay-scenes"
+version = "0.1.0"
+dependencies = [
+ "helixlang",
+ "helixplay-core",
 ]
 
 [[package]]

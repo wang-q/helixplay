@@ -1,0 +1,574 @@
+//! A table per column: where the position starts to matter.
+//!
+//! The log-odds screen counts one table for a whole block, and the matrix
+//! screen reads it as if a substitution cost the same wherever it landed. This
+//! screen splits that table into eighteen: one per aligned column, each counted
+//! from its own four residues.
+//!
+//! Two queries carry the lesson. Both change one letter, both keep seventeen of
+//! the eighteen columns, and they come out 2.32 apart: one changes a letter in a
+//! column where all four rows are the same, the other in a column that already
+//! held the new letter. Counting matches scores them the same, which is the
+//! wrong move this screen exists to refuse.
+//!
+//! **The drawing and the words are files** (2026-12-07). `figure.hxs` owns the
+//! block's two pitches, the card measured from the right edge, the two bars and
+//! the four text sizes; the two `copy.*.txt` files own every sentence, which
+//! stage says it, and the price ladder under the card. What is left here is one
+//! tick's arithmetic: which column the card is reading, what it holds, and where
+//! the two queries have got to.
+
+use helixlang::{Record, Var, Vars, record};
+use helixplay_core::profile::{self, Example, QUERIES, ROWS, Stage, Step, Trace};
+
+use crate::copy;
+use crate::layout::{Frame, Template};
+use crate::loc::Lang;
+use crate::scene::{Category, Meta};
+use crate::scene_figure;
+use crate::scene_story::{Model, Story, plan_is_the_page, runs};
+
+/// The block and the card share one wide column; neither is a side panel.
+const PAGE: Template = Template::FigureCaption;
+
+/// Where this screen's words and its drawing live.
+const DIR: &str = "profile";
+
+/// What the gallery and the subtitle call this scene.
+pub static META: Meta = Meta::of(DIR, Category::Pairwise, PAGE);
+
+/// What this screen offers and how it says it.
+///
+/// The walk — which block is open and the rebuild after a switch — belongs to
+/// [`Story`]. This type holds only what `profile` is: the two queries scored
+/// side by side, and the card that follows the column being read.
+pub struct Profile;
+
+/// The open specimen and its run.
+pub type State = Story<Profile>;
+
+impl Model for Profile {
+    type Trace = Trace;
+    type Example = &'static Example;
+    plan_is_the_page!(Frame);
+
+    const ID: &'static str = "profile";
+    const FIGURE: Option<&'static str> = Some(DIR);
+    /// Two states a second: a column at a time reads faster than a walk.
+    const SPEED: f32 = 2.0;
+
+    runs!(|example| profile::trace(example), |trace| trace
+        .timeline_len());
+    /// Four parts of the story, one name each: the block is counted column by
+    /// column, then the queries are scored against it.
+    fn stage(trace: &Trace, tick: usize) -> Option<&'static str> {
+        Some(match trace.step(tick).stage {
+            Stage::Ask => "ask",
+            Stage::Build => "build",
+            Stage::Score => "score",
+            Stage::Report => "report",
+        })
+    }
+
+    /// One tick's facts: the block's letters, the card's rows, and where the two
+    /// queries stand.
+    fn facts(story: &Story<Self>, tick: usize, lang: Lang, vars: &mut Vars) {
+        let trace = &story.trace;
+        let example = story.example();
+        let step = *trace.step(tick);
+        let columns = example.columns();
+
+        // The column the card is reading. Everything on the card — its title,
+        // its rows, the arithmetic under the picture — is about this one column.
+        let card = card_column(example, &step);
+
+        scene_figure::num(vars, "columns", columns as f64);
+        scene_figure::num(vars, "rows", ROWS as f64);
+        scene_figure::num(vars, "built", step.built as f64);
+        scene_figure::num(vars, "scored", step.scored as f64);
+        scene_figure::num(vars, "unchanged", example.unchanged(0) as f64);
+        // How long a bar can get: the best one column can pay, times the
+        // columns. Handed over in bits so the figure divides two of the same
+        // thing.
+        let ceiling =
+            f64::from(profile::price(profile::MAX_VOTES)) * columns as f64 / 100.0;
+        scene_figure::num(vars, "ceiling", ceiling);
+
+        // The card's title: which column it is, or that there is nothing to read
+        // yet. `n` is the screen's own numbering, one-based.
+        let n = card.map_or(0, |column| column + 1);
+        scene_figure::num(vars, "n", n as f64);
+        let title = match card {
+            Some(_) => copy::say(DIR, "card.title", lang, &*vars),
+            None => copy::say(DIR, "card.none", lang, &*vars),
+        };
+        scene_figure::text(vars, "title", &title);
+
+        // The column's own four letters, and the one its four rows carry most:
+        // what the arithmetic under the picture is about.
+        let letters =
+            card.map_or_else(String::new, |column| letters_of(example, column));
+        let (top, votes) = card.map_or((' ', 0), |column| example.residues(column)[0]);
+        scene_figure::num(vars, "top_votes", votes as f64);
+        scene_figure::num(vars, "top_price", f64::from(profile::price(votes)) / 100.0);
+        // What a letter the column never held pays: the negative the card shows
+        // in the alert colour.
+        scene_figure::num(vars, "miss_price", f64::from(profile::price(0)) / 100.0);
+        scene_figure::text(vars, "letters", &letters);
+        scene_figure::text(vars, "top", &top.to_string());
+
+        // The block: four rows of every column. A counted column's letters are
+        // lit; the ones still to come stay dim so the walk reads left to right.
+        let mut block = Vec::with_capacity(ROWS * columns);
+        for column in 0..columns {
+            let lit = step.stage == Stage::Ask || column < step.built;
+            for row in 0..ROWS {
+                block.push(record([
+                    ("column", Var::Num(column as f64)),
+                    ("row", Var::Num(row as f64)),
+                    ("letter", Var::Text(example.letter(row, column).to_string())),
+                    ("lit", scene_figure::flag(lit)),
+                ]));
+            }
+        }
+        vars.insert("block".to_owned(), Var::Records(block));
+
+        // The block's column numbers, one per column, above the letters.
+        let heads: Vec<Record> = (0..columns)
+            .map(|column| {
+                record([
+                    ("column", Var::Num(column as f64)),
+                    ("num", Var::Num((column + 1) as f64)),
+                ])
+            })
+            .collect();
+        vars.insert("heads".to_owned(), Var::Records(heads));
+
+        // The block's row names, down the left edge.
+        let names: Vec<Record> = example
+            .names
+            .iter()
+            .enumerate()
+            .map(|(row, name)| {
+                record([
+                    ("row", Var::Num(row as f64)),
+                    ("name", Var::Text((*name).to_owned())),
+                ])
+            })
+            .collect();
+        vars.insert("names".to_owned(), Var::Records(names));
+
+        // The band following the column being read: one row while the block is
+        // being counted or scored, nothing at the question and at the report.
+        let cursor: Vec<Record> = match step.stage {
+            Stage::Build | Stage::Score => {
+                vec![record([("column", Var::Num((n - 1) as f64))])]
+            }
+            Stage::Ask | Stage::Report => Vec::new(),
+        };
+        vars.insert("cursor".to_owned(), Var::Records(cursor));
+
+        // The card's rows: the residues this column holds, plus the letter a
+        // query asks about that it never saw. Two inks per row — the letter's,
+        // which says which query lands on it, and the price's, which says
+        // whether the column has that residue at all.
+        let rows: Vec<(char, usize)> =
+            card.map_or_else(Vec::new, |column| example.card_rows(column));
+        let mut card_rows = Vec::with_capacity(rows.len());
+        for (row, (letter, votes)) in rows.iter().enumerate() {
+            let marker = card.and_then(|column| {
+                (0..QUERIES).find(|query| {
+                    row_of(&rows, example.query_letter(*query, column)) == Some(row)
+                })
+            });
+            card_rows.push(record([
+                ("row", Var::Num(row as f64)),
+                ("letter", Var::Text(letter.to_string())),
+                ("votes", Var::Num(*votes as f64)),
+                ("price", Var::Num(f64::from(profile::price(*votes)) / 100.0)),
+                // Which query lands on this row: none, the first, or a later
+                // one. The ink for the three is the picture's.
+                (
+                    "mark",
+                    Var::Num(match marker {
+                        None => 0.0,
+                        Some(0) => 1.0,
+                        Some(_) => 2.0,
+                    }),
+                ),
+                // A letter the column never held is the one that pays: it is the
+                // only negative price on the card, so it gets the alert colour
+                // rather than the ordinary text colour.
+                ("never", scene_figure::flag(*votes == 0)),
+            ]));
+        }
+        vars.insert("card".to_owned(), Var::Records(card_rows));
+
+        // One mark per query, parked beside the row its letter lands on.
+        let mut marks = Vec::new();
+        if let Some(column) = card {
+            for query in 0..QUERIES {
+                let Some(row) = row_of(&rows, example.query_letter(query, column))
+                else {
+                    continue;
+                };
+                marks.push(record([
+                    ("query", Var::Num(query as f64)),
+                    ("row", Var::Num(row as f64)),
+                    ("tag", Var::Text(example.queries[query].tag.to_owned())),
+                    ("first", scene_figure::flag(query == 0)),
+                ]));
+            }
+        }
+        vars.insert("marks".to_owned(), Var::Records(marks));
+
+        // The two query rows: their tag, their running total and the bar under
+        // it. The bar answers to the same ceiling on every tick, so the two
+        // lengths stay comparable from the first frame to the last.
+        let mut queries = Vec::with_capacity(QUERIES);
+        for (query, total) in step.totals.iter().enumerate() {
+            queries.push(record([
+                ("row", Var::Num(query as f64)),
+                ("tag", Var::Text(example.queries[query].tag.to_owned())),
+                ("total", Var::Num(f64::from(*total) / 100.0)),
+                ("first", scene_figure::flag(query == 0)),
+            ]));
+        }
+        vars.insert("queries".to_owned(), Var::Records(queries));
+
+        // Every letter of every query, sitting under the column it changes. A
+        // letter that has been scored is lit; one that has not stays dim, and a
+        // changed letter carries its query's colour — the block above it says
+        // what it used to be.
+        let mut query_letters = Vec::with_capacity(QUERIES * columns);
+        for query in 0..QUERIES {
+            for column in 0..columns {
+                let done = column < step.scored;
+                let changed =
+                    example.query_letter(query, column) != example.letter(0, column);
+                query_letters.push(record([
+                    ("query", Var::Num(query as f64)),
+                    ("column", Var::Num(column as f64)),
+                    (
+                        "letter",
+                        Var::Text(example.query_letter(query, column).to_string()),
+                    ),
+                    ("done", scene_figure::flag(done)),
+                    ("changed", scene_figure::flag(changed)),
+                    ("first", scene_figure::flag(query == 0)),
+                ]));
+            }
+        }
+        vars.insert("query_letters".to_owned(), Var::Records(query_letters));
+
+        // What each query takes from the column on show, as one line: the copy
+        // file has the two templates (leading item, every item after it) and
+        // `copy::chain` walks them, so the separator is the file's business.
+        // Both marks and both totals are written here whether or not this
+        // stage's sentence reads them: one sentence, two lines below, prints
+        // them.
+        let takes = copy::chain(
+            DIR,
+            "takes",
+            lang,
+            QUERIES,
+            |query, vars| {
+                let letter =
+                    card.map_or(' ', |column| example.query_letter(query, column));
+                let votes = card.map_or(0, |column| example.votes(column, letter));
+                let score = card.map_or(0, |column| example.column_score(query, column));
+                scene_figure::text(vars, "tag", example.queries[query].tag);
+                scene_figure::text(
+                    vars,
+                    &format!("tag{query}"),
+                    example.queries[query].tag,
+                );
+                scene_figure::text(vars, "letter", &letter.to_string());
+                scene_figure::num(vars, "votes", votes as f64);
+                scene_figure::num(vars, "score", f64::from(score) / 100.0);
+                scene_figure::num(
+                    vars,
+                    &format!("total{query}"),
+                    f64::from(step.totals[query]) / 100.0,
+                );
+            },
+            vars,
+        );
+        scene_figure::text(vars, "takes", &takes);
+
+        // How far apart the two totals are, in bits: the number the closing line
+        // says and the one the screen exists for.
+        let apart = step.totals[0].abs_diff(step.totals[1]);
+        scene_figure::num(vars, "apart", f64::from(apart) / 100.0);
+
+        // The closing line waits for the last column: printed from the first
+        // frame it would answer the question before it is asked.
+        let closing = match step.stage {
+            Stage::Report => closing_line(example, lang, vars),
+            _ => String::new(),
+        };
+        scene_figure::text(vars, "closing", &closing);
+    }
+}
+
+/// The column the card is showing: the one just built, or the one just scored.
+///
+/// At the report it parks on the column that decides the bill, so the last frame
+/// shows the same column the closing line names.
+fn card_column(example: &Example, step: &Step) -> Option<usize> {
+    match step.stage {
+        Stage::Ask => None,
+        Stage::Build => Some(step.built.saturating_sub(1)),
+        Stage::Score => Some(step.scored.saturating_sub(1)),
+        Stage::Report => Some(
+            example
+                .deciding_column()
+                .unwrap_or_else(|| step.scored.saturating_sub(1)),
+        ),
+    }
+}
+
+/// Which row of the card a letter occupies.
+fn row_of(rows: &[(char, usize)], letter: char) -> Option<usize> {
+    rows.iter().position(|(seen, _)| *seen == letter)
+}
+
+/// The letters of one column, as the block and the card both print them.
+fn letters_of(example: &Example, column: usize) -> String {
+    (0..example.rows.len())
+        .map(|row| example.letter(row, column))
+        .collect()
+}
+
+/// The last line: the two bills, side by side, and why counting cannot see the
+/// difference.
+fn closing_line(example: &Example, lang: Lang, vars: &mut Vars) -> String {
+    for query in 0..QUERIES {
+        let key = if query == 0 { "bill0" } else { "bill1" };
+        let bill = match worst_change(example, query) {
+            Some(column) => bill_of(example, query, column, lang, vars),
+            None => copy::say(DIR, "bill.none", lang, &*vars),
+        };
+        scene_figure::text(vars, key, &bill);
+    }
+    copy::say(DIR, "closing", lang, &*vars)
+}
+
+/// One change, said with its bill: `第 13 列 P→A 罚 2.32`.
+///
+/// Paying and not paying are two sentences: a bill of zero is not "0.00 paid",
+/// it is "costs nothing", and the file says so in its own words. The numbers
+/// live under `bill_…` names of their own — the column this bill is about is not
+/// the column the card is showing, and the line under the picture says that one.
+fn bill_of(
+    example: &Example,
+    query: usize,
+    column: usize,
+    lang: Lang,
+    vars: &mut Vars,
+) -> String {
+    let from = example.letter(0, column);
+    let to = example.query_letter(query, column);
+    let cost = profile::price(example.votes(column, from))
+        - example.column_score(query, column);
+    scene_figure::num(vars, "bill_n", (column + 1) as f64);
+    scene_figure::text(vars, "bill_from", &from.to_string());
+    scene_figure::text(vars, "bill_to", &to.to_string());
+    scene_figure::num(vars, "bill_cost", f64::from(cost) / 100.0);
+    copy::say(
+        DIR,
+        if cost == 0 { "bill.free" } else { "bill.paid" },
+        lang,
+        &*vars,
+    )
+}
+
+/// The one change in one query that costs the most.
+fn worst_change(example: &Example, query: usize) -> Option<usize> {
+    example.queries[query]
+        .changes
+        .iter()
+        .map(|(column, _)| *column)
+        .max_by_key(|column| {
+            profile::price(example.votes(*column, example.letter(0, *column)))
+                - example.column_score(query, *column)
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use crate::figure_check::{number_of, rows_of, text_of, vars_at};
+
+    use helixlang::P;
+    use helixplay_core::profile::EXAMPLES;
+
+    use crate::scene::Screen;
+
+    /// The shell's claims: every tick lands in a stage the file has a line
+    /// for, and the drawing compiles.
+    #[test]
+    fn the_shell_holds() {
+        crate::figure_check::audit::<Profile>();
+    }
+
+    /// The card reads the column just built, then the one just scored, and at
+    /// the report it parks on the column that decides the bill — so the last
+    /// frame shows the column the closing line names.
+    #[test]
+    fn the_card_follows_the_column_being_built_then_scored() {
+        let example = EXAMPLES[0];
+        let trace = profile::trace(example);
+        let card = |tick: usize| card_column(example, trace.step(tick));
+        assert_eq!(card(0), None);
+        assert_eq!(card(1), Some(0));
+        assert_eq!(card(18), Some(17));
+        assert_eq!(card(19), Some(0));
+        assert_eq!(card(36), Some(17));
+        assert_eq!(card(37), Some(12));
+    }
+
+    /// The closing line puts both bills side by side: the two columns cost
+    /// different amounts, and both bills are in the one sentence.
+    #[test]
+    fn the_closing_line_puts_both_bills_side_by_side() {
+        for index in 0..2 {
+            let state = State::at(index);
+            let last = state.trace.timeline_len() - 1;
+            let vars = vars_at(&state, last);
+            let closing = match vars.get("closing") {
+                Some(Var::Text(text)) => text.clone(),
+                _ => panic!("no closing line"),
+            };
+            let first = text_of(&vars, "bill0");
+            let second = text_of(&vars, "bill1");
+            assert!(!first.is_empty() && !second.is_empty());
+            assert_ne!(first, second, "the two queries are billed differently");
+            assert!(closing.contains(&first), "{closing} / {first}");
+            assert!(closing.contains(&second), "{closing} / {second}");
+        }
+    }
+
+    /// The marks sit on the card rows their letters land on. Column 13 is
+    /// `PPPP`, so the query that keeps `P` marks the first row — and the one that
+    /// changes it to `A` marks the row the column never held, which is the row
+    /// the card adds for exactly that letter.
+    #[test]
+    fn the_marks_sit_on_the_rows_the_queries_land_on() {
+        let state = State::at(0);
+        let rows = |column: usize| EXAMPLES[0].card_rows(column);
+        assert_eq!(row_of(&rows(12), 'P'), Some(0));
+        assert_eq!(row_of(&rows(12), 'A'), Some(1));
+        // Column 14 is `WTEA`: four residues with one vote each, so the card
+        // prints them in letter order and `W` is the last row.
+        assert_eq!(row_of(&rows(13), 'A'), Some(0));
+        assert_eq!(row_of(&rows(13), 'W'), Some(3));
+        // Tick 13 is column 13 being built.
+        let vars = vars_at(&state, 13);
+        let marks = rows_of(&vars, "marks");
+        assert_eq!(marks.len(), QUERIES);
+        let at = |query: usize| {
+            marks
+                .iter()
+                .find(|mark| number_of(mark, "query") == query as f64)
+                .map_or(-1.0, |mark| number_of(mark, "row"))
+        };
+        // `P13→A` is the one that changed this column, so it marks the row the
+        // column never held; `W14→A` still reads `P` here and marks the first.
+        assert_eq!(at(0), 1.0);
+        assert_eq!(at(1), 0.0);
+    }
+
+    /// A letter the column never held is the one that pays, and the card says so
+    /// with its own ink: the price of a zero-vote row is the alert colour, every
+    /// other price is ordinary text.
+    #[test]
+    fn the_letter_that_pays_is_the_one_the_column_never_held() {
+        let state = State::at(0);
+        // Column 13 (`PPPP`) never saw `A`, and both queries ask for it.
+        let vars = vars_at(&state, 13);
+        let card = rows_of(&vars, "card");
+        assert_eq!(
+            number_of(&card[0], "never"),
+            0.0,
+            "a held residue is an ordinary price"
+        );
+        let pays = card
+            .iter()
+            .find(|record| number_of(record, "votes") == 0.0)
+            .expect("a column of four identical residues has a row with no votes");
+        assert_eq!(number_of(pays, "never"), 1.0);
+        assert!(number_of(pays, "price") < 0.0);
+    }
+
+    /// The cursor band rides the column being read, and is not drawn at the
+    /// question or at the report.
+    #[test]
+    fn the_band_rides_the_column_being_read() {
+        let state = State::at(0);
+        assert!(rows_of(&vars_at(&state, 0), "cursor").is_empty());
+        let vars = vars_at(&state, 5);
+        let cursor = rows_of(&vars, "cursor");
+        assert_eq!(cursor.len(), 1);
+        assert_eq!(number_of(&cursor[0], "column"), 4.0);
+        assert_eq!(number_of(&vars, "n"), 5.0);
+        let last = state.trace.timeline_len() - 1;
+        assert!(rows_of(&vars_at(&state, last), "cursor").is_empty());
+    }
+
+    /// The statistics panel: how far the walk got, and where each query stands.
+    #[test]
+    fn the_statistics_carry_the_column_and_both_totals() {
+        let state = State::at(0);
+        let rows = state.stats(state.trace.timeline_len() - 1, Lang::Zh);
+        assert_eq!(rows.len(), 4);
+        assert!(rows[0].contains("18/18"), "{}", rows[0]);
+        assert!(rows[2].contains("+19.86"), "{}", rows[2]);
+        assert!(rows[3].contains("+22.18"), "{}", rows[3]);
+    }
+
+    /// The price ladder under the card is a sentence, but its five numbers are
+    /// the model's: a ladder that drifted from `price()` would have the card
+    /// paying out of a table the picture no longer agrees with.
+    #[test]
+    fn the_ladder_is_the_five_prices_the_model_computes() {
+        for lang in [Lang::Zh, Lang::En] {
+            let line = copy::lookup(DIR, "ladder", lang).expect("the ladder");
+            for (votes, price) in profile::prices().iter().enumerate() {
+                let step = format!(
+                    "{votes} {}",
+                    helixlang::printed(f64::from(*price) / 100.0, "bits")
+                );
+                assert!(line.contains(&step), "{line} does not carry {step}");
+            }
+        }
+    }
+
+    /// The three lines under the picture are the page's own footer baselines,
+    /// not three lines the scene worked out for itself.
+    #[test]
+    fn the_three_footers_take_the_page_s_lines() {
+        let frame = Frame::of(P::new(1600.0, 900.0), PAGE);
+        let state = State::at(0);
+        let figure = scene_figure::compile(DIR, &vars_at(&state, 1));
+        let mut lines = Vec::new();
+        for item in &figure.items {
+            if let helixlang::Item::Text { pos, .. } = item
+                && pos.x < frame.main.min.x + 8.0
+            {
+                lines.push(pos.y);
+            }
+        }
+        for (name, baseline) in [
+            ("arithmetic", frame.foot.strip),
+            ("note", frame.foot.note),
+            ("closing", frame.foot.closing),
+        ] {
+            assert!(
+                lines.iter().any(|y| (y - baseline).abs() < 0.01),
+                "no line on the {name} baseline: {lines:?}"
+            );
+        }
+    }
+}

@@ -17,28 +17,7 @@ use helixplay_core::codon::AminoAcid;
 
 use crate::Startup;
 
-/// Which of the two drawings is on screen.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Style {
-    /// Skeletal formula, black on transparent. Needs the paper plate.
-    #[default]
-    Skeletal,
-    /// Space-filling model, light on black. Reads on the glass as it is.
-    Model,
-}
-
-/// The choice belongs to the scene that shows the drawing, so it lives on the
-/// codon state rather than in a resource of its own: `--figure` and the bar's
-/// button write the same field.
-impl Style {
-    /// The other drawing, for the bar's button.
-    pub fn other(self) -> Style {
-        match self {
-            Style::Skeletal => Style::Model,
-            Style::Model => Style::Skeletal,
-        }
-    }
-}
+pub use helixplay_scenes::scene::codon::Style;
 
 /// A decoded drawing and the pixel size it was drawn at, so the HUD can keep
 /// the aspect ratio without waiting a frame for Bevy to measure the texture.

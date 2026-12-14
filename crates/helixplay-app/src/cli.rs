@@ -145,6 +145,26 @@ impl Options {
         Self::default()
     }
 
+    /// The four fields a run is started from, in the content's own terms.
+    ///
+    /// Everything the window needs — the flag names, the capture path, the
+    /// window size — stays here; the content crate is handed only ids and
+    /// numbers, and never sees a parser.
+    pub fn opening(&self) -> helixplay_scenes::Opening {
+        helixplay_scenes::Opening {
+            scene: self.scene.clone(),
+            example: self.example.clone(),
+            turn: self.turn.clone(),
+            param: self.param.clone(),
+            mode: self.mode.clone(),
+            view: self.view.clone(),
+            figure: self.figure.clone(),
+            distance: self.distance.clone(),
+            linkage: self.linkage.clone(),
+            k: self.k,
+        }
+    }
+
     /// True when the run writes files instead of showing a picture. Both the
     /// PNG capture and the SVG stills are background work: neither may paint
     /// over the screen or take the keyboard from whatever the user is doing.

@@ -33,13 +33,14 @@
 
 ## 项目结构
 
-两个 crate 加一个独立仓，边界是硬的：
+四个 crate 加一个独立仓，边界是硬的：
 
 - `crates/helixplay-core`：**纯算法，不依赖 Bevy**。序列、打分、比对、距离、聚类、内置样例。
   能在这个 crate 里测的东西不要放到 UI 里测。离线轨迹工具是这一包的 `examples/trace.rs`，
   它只用 `clap` 这条 dev-dependency，`[dependencies]` 仍然是空的。
 - `helixlang`（独立 git 仓，检出在本仓旁边 `../helixlang`；已发布 0.2.0 在 crates.io，
-  `helixplay-app` 写 `helixlang = "0.2.0"`，**不带 `path`**）：**图形语言，不依赖 Bevy，也不依赖
+  工作区写 `helixlang = { version = "0.2.0", default-features = false }`，**不带 `path`**）：
+  **图形语言，不依赖 Bevy，也不依赖
   本仓**。DSL 解析、IR、SVG / HTML / PDF 写出端、`math` 那一条到排版引擎的桥（`ratex`），外加
   命令行 `hxs`（`.hxs` → `.svg` / `.html` / `.pdf`）。规格在它自己仓的 `docs/HELIXLANG.md`，
   改语法先改它；本仓 `docs/HELIXLANG.md` 只是一页跳转说明。**本仓按发布包编**（`Cargo.lock`
@@ -50,16 +51,24 @@
   名字里没有 `helixplay` 是故意的：这套东西是通用的，本项目的 51 屏只是第一个用户，别往里加
   "场景""crate 内约定"这类只对这里有意义的规则。
   依赖只有排版引擎、`ttf-parser`、`pdf-writer`、`subsetter`（PDF 端嵌字与子集）与 `clap`
-  （后者只在 `cli` 特性下、只给 `hxs` 用）；**PDF 那两件不是可选的**，本仓不用 PDF 也得编它们，
+  （后者只在 `cli` 特性下、只给 `hxs` 用，**本仓把这条特性关掉**：默认开会让内容层依赖 `clap`）；
+  **PDF 那两件不是可选的**，本仓不用 PDF 也得编它们，
   `Cargo.lock` 里那两条也不许手删——删了 `--locked` 直接报 lock 待更新，不带就整段长回来。
   改语法或改 `svg.rs` 之后在那一仓先跑 `cargo test`：`tests/golden/` 里是逐字节基准
   （一张管布局 `tree.hxs`、一张管写出端 `primer.hxs`），变了会指到第一个不同的行。确认是有意
   的改动才用 `hxs` 重出那一份，别手改；新样例没配基准会被集合相等那条测试拦下。
   **发版之后改 IR 是破坏性改动**：一侧换了口径（`Paint`、`Dash`、`tips`、`anchor=`），另一侧
   当天就会红；先定版本再动。
+- `crates/helixplay-scenes`：**五十一屏的内容，零 Bevy、零 `clap`**。样例、轨迹到 `Vars`、
+  文案、版式槽位、`META` 与 object-safe 的 `Screen`；对外只交 `helixlang::Figure`。
+  `cargo tree -p helixplay-scenes` 里出现 `bevy` 或 `clap` 就是走错了层。
+- `crates/helixplay-bevy`：**Bevy 后端，只认 `helixlang::Figure`**。`ink` / `textgfx` /
+  `ui_font` / `reel`（`Still` / `mount` / `play`）。它不认识 `Model`、`META`、文案与 `core`；
+  `cargo tree -p helixplay-bevy` 里出现 `helixplay-core` 或 `helixplay-scenes` 就是走错了层。
 - `crates/helixplay-app`：Bevy 2D 视图、HUD、输入、时间段回放、截图。只做"怎么显示"。
 
-**边界判据**：能不能在没有窗口、没有 GPU 的情况下断言它对不对。能，就属于 core 或 helixlang。
+**边界判据**：能不能在没有窗口、没有 GPU 的情况下断言它对不对。能，就属于 core、helixlang
+或 scenes。
 
 不要为了放一个命令行工具再开 crate。工具当同一包里的 `bin` 或 example 就够，同一包的依赖全量
 参与链接，所以 core 的 example 天然是"没有 Bevy"的，这正是它需要的位置；`helixlang` 的 `hxs`

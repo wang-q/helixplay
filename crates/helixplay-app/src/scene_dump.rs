@@ -42,7 +42,7 @@ pub fn dump(
         if *waited >= GRACE_FRAMES {
             warn!(
                 "--stills: {} mounts no reel, so it has no stills to write",
-                demo.scene().meta().slug()
+                demo.meta().slug()
             );
             *written = true;
             exit.write(AppExit::error());
@@ -56,7 +56,7 @@ pub fn dump(
         exit.write(AppExit::error());
         return;
     }
-    let slug = demo.scene().meta().slug();
+    let slug = demo.meta().slug();
     for (index, still) in cel.stills().iter().enumerate() {
         let path = dir.join(format!("{slug}-{index:02}.svg"));
         if let Err(error) = std::fs::write(&path, svg::to_svg(&still.figure())) {

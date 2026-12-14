@@ -22,9 +22,10 @@
 | crate | 依赖 | 职责 | 进发布包 |
 | --- | --- | --- | --- |
 | `helixplay-core` | 无 | 序列、打分、比对、距离、聚类、内置样例 | 是（编译进去） |
-| `helixlang`（独立仓 `../helixlang`） | `ratex`、`ttf-parser`、`clap`（仅 `cli`） | 图形语言的解析、IR、SVG 写出、公式桥、树的布局（Newick）、命令行 `hxs` | 是（等渲染端接上） |
-| `helixplay-bevy` | `bevy`、`helixlang` | 中立图元 → mesh / 文字：`ink`、`textgfx`、`ui_font`、`reel` 已搬入 | 是 |
-| `helixplay-app` | `bevy`、`core`、`helixlang`、`helixplay-bevy` | 2D 视图、HUD、输入、回放时钟、截图 | 是 |
+| `helixlang`（独立仓 `../helixlang`） | `ratex`、`ttf-parser`、`pdf-writer`、`clap`（仅 `cli`，本仓关闭） | 图形语言的解析、IR、SVG / HTML / PDF 写出、公式桥、树的布局（Newick）、命令行 `hxs` | 是（等渲染端接上） |
+| `helixplay-scenes` | `core`、`helixlang` | 五十一屏：样例、轨迹到图的 `Vars`、文案、版式槽位、`META` 与 `Screen` 契约 | 是 |
+| `helixplay-bevy` | `bevy`、`helixlang` | 中立图元 → mesh / 文字：`ink`、`textgfx`、`ui_font`、`reel` | 是 |
+| `helixplay-app` | `bevy`、`core`、`helixlang`、`helixplay-scenes`、`helixplay-bevy` | 2D 视图、HUD、输入、回放时钟、截图 | 是 |
 
 `core` 不依赖 Bevy 是硬约束：物理/算法的正确性不能靠"跑起来看看"。
 
@@ -37,10 +38,9 @@
 在本仓、`hxs` 在 `helixlang` 仓）当各自仓的工具就够：它们只链接自己仓的依赖，"不碰 Bevy"照样成立。
 反过来，把工具塞进 `app` 当第二个 bin 会让它连 Bevy 一起编，这正是当初分家要避免的。
 
-**同一刀还没切到底**：`app` 里仍住着两层——内容（五十一屏的样子与说法）与后端（把它们画上
-屏幕的那一层）。目标与次序在 [`SPLIT.md`](SPLIT.md)：一份内容、Bevy 画得对，内容层不认识
-Bevy（PDF 那半上游已有，只当测试里的第二个消费者，不做出货口）。这张表是**现在**的边界，
-SPLIT 是**以后**的边界；两边不一致时，边界以本文为准、次序以那一页为准。
+**分家已经落地**：`helixplay-scenes`（内容，零 Bevy、零 `clap`）与 `helixplay-bevy`（后端，
+只认 `helixlang::Figure`）都已独立，`helixplay-app` 只剩窗口与外壳。次序与验收在
+[`SPLIT.md`](SPLIT.md)；这张表是**现在**的边界，SPLIT 是**次序**的账，两边不一致时以本文为准。
 
 ## 3. 数据模型
 
@@ -689,15 +689,14 @@ crates/helixplay-bevy/src/
                 内容层交 `helixlang::Figure`，`Still::of` 拆出句子；场景不再有 `sync`、
                 `Part` / `Shape` 命名表（判据见 `LESSONS.md` §144、§145）
 
-crates/helixplay-app/src/
-  main.rs       CLI 装配、窗口、相机、键盘动作、时钟、截图
-  keymap.rs     键位表：`Action`、`ROWS`（`KeyCode` → 动作 + 文案）、`pressed`
-  knobs.rs      右上统计面板里的场景旋钮：三个槽位、一条分隔线、悬停色、
-                步进按钮转 `Driver::turn`、滑块转 `Driver::slide`（轨道与填充由它自己画）
-  cli.rs        Options
-  playback.rs   Playback（tick / 步进 / 调速 / 进度）、速度档位与每屏的起始速度
-  theme.rs      调色板、玻璃常量、颜色插值
-  loc.rs        语言、`Phrase`、界面外壳文案（帮助 / 画廊 / 提示行）
+crates/helixplay-scenes/src/
+  lib.rs        内容层的门面：模块表，`STAT_LINES` / `KNOBS_MAX` / 速度档位
+  loc.rs        `Lang` / `Phrase`：两种语言与 `copy.*.txt` 的按键取值
+  font.rs       量字用的那份 Noto 子集（与后端内嵌同一文件，`helixlang::Font`）
+  layout.rs     Frame / Slot / Template：窗口切成槽位（`Outline` 留在宿主）
+  scene_phase.rs 阶段词表：一个词对一个变体（标签是宿主的 `loc::Key`）
+  scene_specimen.rs 样例的 id 与两种语言的名字
+  scene_script.rs 一屏的文案表：分页、面板、`$copy` / `$say`、统计行
   copy.rs       场景文案的外部来源：`assets/scenes/<场景>/copy.{zh,en}.txt` 的
                 登记表、解析（`key: text`）、按键取值与 `handout.N` 的顺序；
                 `say` 把一条带 `{name}` 洞的句子填成一句（洞从一袋 `Vars` 里取，
@@ -707,21 +706,20 @@ crates/helixplay-app/src/
                 2026-12-07 起 `draw` / `rebind` / `fingerprint` 已删，见 `LESSONS.md` §192）
                 （场景的形状不在这里读：一格多宽、列距、行距都是一屏 `figure.hxs` 的
                 `let`，2026-12-06 起 `layout.txt` 与 `scene_layout.rs` 已撤，见 `LESSONS.md` §167）
-  scene_dump.rs `--stills DIR` 把整条时间轴写成 SVG；胶片本身在 `helixplay-bevy`，这里只写文件。
-                场景只写 `fn still(...) -> Figure`，四个手画方法 2026-12-07 删了（§199）——
-                图都在 `figure.hxs` 里，留着手画就是留一条"同一张图两种写法"的路
+  scene_grid.rs 一张表三种屏（`dp` / `edit` / `align`）共用的格与光标
   scene_spectrum.rs 两个 k-mer 频谱屏共用的算术：`Plot<R>`（run、三个滑块、一袋数、
                 `figure.hxs` 的编译）与 `Reading`（场景 id、样例表、深度下限、第一处标注、
                 图例用哪一句）。`microbe` 与 `spectrum` 各自实现读法、各持一个 `Plot<R>`；
                 图与句子仍只有一份，在 `assets/scenes/spectrum/`
   scene_story.rs "走一遍"这一条：`Model` 声明这一屏的样例、run、版面、每拍句子与画法，
-                `Story<M>` 拿着 index / trace / plan / window / revision 实现 `Driver`。
-                同构的屏不必再手写一遍那十二个答案（样例 `fst`、`hwe`、`blosum`、
-                `lambda`、`phred`）。它和上面两个 `scene_*` 一样是共享件，不是一屏，
-                所以放在 `src/` 而不是 `scene/` 里
+                `Story<M>` 拿着 index / trace / plan / window / revision 实现 `Screen`
+                （object-safe 的那一层，宿主只认它）。同构的屏不必再手写一遍那十二个答案
+                （样例 `fst`、`hwe`、`blosum`、`lambda`、`phred`）
+  figure_check.rs（`cfg(test)`）外壳的检查：`audit`、文字池、记号不出页与探针
   scene/
-    mod.rs      注册表：Scene / Category / Phase、Driver 契约、Demo 资源、
-                重建系统、ViewPlugin、共享几何常量
+    mod.rs      注册表：`META`（id / 类别 / 版式 / 拼法 / 讲义）、`Screen` 契约、
+                `Opening`、`Knob`、`Catalog`（五十一屏的 `Box<dyn Screen>`）
+
     codon.rs    轮盘：文案与几何都在 `assets/scenes/codon/`（`copy.*.txt` 的键、
                 `figure.hxs` 的半径、每一格的两个角、每块字的字号与转向）；这里剩
                 轮盘的中心与半径（点击拾取读这一对数）、每块的色与字（核心的名字）、
@@ -924,7 +922,7 @@ assets/scenes/fst/
   copy.zh.txt      上屏的句子、讲义，以及读数卡与账本的行序、强调
   copy.en.txt
   figure.hxs       整张图，连版面都是它自己算的
-crates/helixplay-app/src/scene/fst.rs
+crates/helixplay-scenes/src/scene/fst.rs
                    这一屏的 `Model`：读 trace、拼字符串、交给图
 ```
 
@@ -974,6 +972,26 @@ votes=… | note=… | belief=… | result=…`），**没写的槽位就是这�
 
 **不搬位置，搬内容。** 想知道 `fst` 说了什么、长什么样，翻 `assets/scenes/fst/` 三个文件；
 `fst.rs` 里剩下的只有"这一拍是哪个阶段、算出了什么"——挑哪一句已经在 `say.<阶段>` 那张表里。
+
+crates/helixplay-app/src/
+  main.rs       CLI 装配、窗口、相机、键盘动作、时钟、截图
+  keymap.rs     键位表：`Action`、`ROWS`（`KeyCode` → 动作 + 文案）、`pressed`
+  knobs.rs      右上统计面板里的场景旋钮：三个槽位、一条分隔线、悬停色、
+                步进按钮转 `Screen::turn`、滑块转 `Screen::slide`（轨道与填充由它自己画）
+  cli.rs        Options；`Options::opening` 把内容层要的那几样复制成 `Opening`
+  playback.rs   Playback（tick / 步进 / 调速 / 进度），速度档位取自内容层的 `SPEEDS`
+  theme.rs      宿主常数：背景、玻璃、面板色（图里的颜色按名字取自 `helixlang` 的调色板）
+  loc.rs        `Key`、`Loc`、界面外壳文案；`Lang` / `Phrase` 从内容层再导出，
+                `category_label` / `phase_label` 把内容层的类别与阶段折成 `Key`
+  gallery.rs    左侧抽屉：`META` 的行、类别标题、展开与滚动
+  hud.rs        标题块、统计面板、进度条、帮助卡与讲义卡
+  figure.rs     氨基酸结构图（PNG，编进二进制）；`Style` 从内容的 `codon` 再导出
+  render/       毛玻璃 pass
+  scene/mod.rs  宿主那半边：`Demo(Catalog)` 资源、`ViewMarker`、`ViewPlugin`、重建
+                （`prepare` 一次，再逐拍 `figure` → `Still`）、`--outline`、加载字体
+  scene_dump.rs `--stills DIR` 把整条时间轴写成 SVG；胶片本身在 `helixplay-bevy`，这里只写文件。
+                场景只写 `fn still(...) -> Figure`，四个手画方法 2026-12-07 删了（§199）——
+                图都在 `figure.hxs` 里，留着手画就是留一条"同一张图两种写法"的路
 
 ## 5. 渲染
 

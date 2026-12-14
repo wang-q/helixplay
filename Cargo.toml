@@ -1,6 +1,7 @@
 [workspace]
 members = [
     "crates/helixplay-core",
+    "crates/helixplay-scenes",
     "crates/helixplay-bevy",
     "crates/helixplay-app",
 ]
@@ -28,10 +29,13 @@ bevy = { version = "0.20.1", default-features = false, features = [
 ] }
 clap = { version = "4.6", features = ["derive"] }
 helixplay-core = { path = "crates/helixplay-core" }
+helixplay-scenes = { path = "crates/helixplay-scenes" }
 # A separate repository and a published crate: the figure language, its CLI
 # and its tests. The version is the release this tree is written against; no
 # `path`, so the tree builds from crates.io rather than this machine's checkout.
-helixlang = "0.2.0"
+# Its `cli` feature is the `hxs` binary's argument parser, which this tree never
+# runs; off by default here so a content crate does not inherit `clap`.
+helixlang = { version = "0.2.0", default-features = false }
 
 [profile.dev]
 opt-level = 1

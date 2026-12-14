@@ -1,14 +1,17 @@
 //! HUD: the corner panel (caption, statistics, dials), the transport, the key
 //! hints, and the two cards.
 
+use helixplay_bevy::ui_font::UiFont;
+use helixplay_scenes::scene::codon;
+
 use crate::figure::{Figures, Style};
 use crate::gallery::GalleryState;
 use crate::keymap;
 use crate::knobs;
-use crate::loc::{Key, Lang, Loc, Phrase};
+use crate::loc::{Key, Lang, Loc, Phrase, phase_label};
 use crate::playback::Playback;
 use crate::render::GlassSurface;
-use crate::scene::{Demo, Scene, UiFont, codon};
+use crate::scene::Demo;
 use crate::theme;
 use crate::{Frame, Startup};
 use bevy::prelude::*;
@@ -21,7 +24,7 @@ use bevy::ui::{BorderRadius, UiRect};
 /// because clicking a wedge should show the whole amino acid card and not just
 /// the codon. Rows past the end are hidden, so the panel shrinks back on a
 /// scene change instead of leaving holes.
-pub const STAT_LINES: usize = 12;
+pub use helixplay_scenes::STAT_LINES;
 
 /// One text slot of the HUD.
 #[derive(Component, Clone, Copy, PartialEq, Eq)]
@@ -89,7 +92,7 @@ pub const HANDOUT_PARAS: usize = 4;
 /// `assets/scenes/` the paragraphs come from its files, which is why this
 /// returns them by value: the count is the text's, not a constant. Kept pure so
 /// the completeness test can walk every scene without a window.
-pub fn handout_paragraphs(scene: Scene) -> Vec<Phrase> {
+pub fn handout_paragraphs(scene: &helixplay_scenes::Meta) -> Vec<Phrase> {
     scene.handout()
 }
 
@@ -290,7 +293,7 @@ fn speed_text(playing: bool, speed: f32) -> String {
 /// The word is the phase's own row (`scene_phase::PHASES`): one table spells
 /// it, so a new phase needs no arm here.
 fn phase_text(demo: &Demo, tick: usize, len: usize, loc: &Loc) -> String {
-    let phase = loc.text(demo.phase(tick).label());
+    let phase = loc.text(phase_label(demo.phase(tick)));
     format!("{phase} · {}/{}", tick + 1, len)
 }
 
@@ -855,9 +858,9 @@ fn update(
             Slot::HandoutTitle => format!(
                 "{} · {}",
                 loc.text(Key::HandoutTitle),
-                demo.scene().name().get(loc.lang)
+                demo.meta().name.get(loc.lang)
             ),
-            Slot::HandoutPara(index) => handout_paragraphs(demo.scene())
+            Slot::HandoutPara(index) => handout_paragraphs(demo.meta())
                 .get(index)
                 .map_or_else(String::new, |phrase| phrase.get(loc.lang).to_owned()),
             Slot::HandoutFooter => loc.text(Key::HandoutFooter).to_owned(),
@@ -997,7 +1000,7 @@ fn paint_figure(
     let acid = state.map(|state| state.trace.codon.amino());
     let style = state.map_or(Style::default(), |state| state.trace.style);
     let picture = match (&figures, demo.scene(), acid) {
-        (Some(figures), Scene::Codon, Some(acid)) => figures.picture(acid, style),
+        (Some(figures), "codon", Some(acid)) => figures.picture(acid, style),
         _ => None,
     };
     let shown = if picture.is_some() {
@@ -1043,8 +1046,13 @@ fn paint_figure(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cli::Options;
     use crate::loc::Lang;
+    use helixplay_scenes::{Catalog, META, Opening};
+
+    /// A registry built from one command line, the way the host builds it.
+    fn catalog(options: Opening) -> Demo {
+        Demo(Catalog::new(&options))
+    }
 
     fn loc(lang: Lang) -> Loc {
         Loc { lang }
@@ -1075,25 +1083,25 @@ mod tests {
     /// wheel are still too, and their dials are on the glass.
     #[test]
     fn the_transport_pill_only_appears_on_a_replay() {
-        let still: Vec<Scene> = Scene::ALL
+        let still: Vec<&str> = META
             .iter()
-            .copied()
-            .filter(|scene| {
-                let demo = Demo::new(&Options {
-                    scene: Some(format!("{scene:?}").to_ascii_lowercase()),
+            .filter(|meta| {
+                let demo = catalog(Opening {
+                    scene: Some(meta.id.to_owned()),
                     ..Default::default()
                 });
                 !demo.replayable()
             })
+            .map(|meta| meta.id)
             .collect();
         assert!(still.len() > 1, "the pill hid on {still:?}");
-        assert!(still.contains(&Scene::Frames), "{still:?}");
-        assert!(still.contains(&Scene::Spectrum), "{still:?}");
+        assert!(still.contains(&"frames"), "{still:?}");
+        assert!(still.contains(&"spectrum"), "{still:?}");
     }
 
     #[test]
     fn phase_label_tracks_the_phase() {
-        let demo = Demo::new(&Options::default());
+        let demo = catalog(Opening::default());
         let zh = loc(Lang::Zh);
         assert!(phase_text(&demo, 0, demo.timeline_len(), &zh).starts_with("填表"));
         assert!(
@@ -1125,7 +1133,7 @@ mod tests {
 
     #[test]
     fn the_subtitle_names_the_scene_and_the_example() {
-        let demo = Demo::new(&Options {
+        let demo = catalog(Opening {
             scene: Some("change".to_owned()),
             example: Some("change-greedy".to_owned()),
             ..Default::default()
@@ -1141,7 +1149,7 @@ mod tests {
     /// is not.
     #[test]
     fn the_counter_counts_from_one_and_hides_when_there_is_one() {
-        let many = Demo::new(&Options {
+        let many = catalog(Opening {
             scene: Some("change".to_owned()),
             ..Default::default()
         });
@@ -1150,7 +1158,7 @@ mod tests {
         // position cannot be read as one more amount.
         let first = subtitle(&many, &loc(Lang::Zh));
         assert!(first.ends_with("1/3/5 凑 10（1/3）"), "{first}");
-        let one = Demo::new(&Options {
+        let one = catalog(Opening {
             scene: Some("wave".to_owned()),
             ..Default::default()
         });

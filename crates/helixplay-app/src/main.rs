@@ -8,27 +8,16 @@ use bevy::window::{
 };
 
 mod cli;
-mod copy;
 mod figure;
-#[cfg(test)]
-mod figure_check;
 mod gallery;
 mod hud;
 mod keymap;
 mod knobs;
-mod layout;
 mod loc;
 mod playback;
 mod render;
 mod scene;
 mod scene_dump;
-mod scene_figure;
-mod scene_grid;
-mod scene_phase;
-mod scene_script;
-mod scene_specimen;
-mod scene_spectrum;
-mod scene_story;
 mod theme;
 
 use cli::Options;
@@ -39,7 +28,7 @@ use keymap::Action;
 use loc::Loc;
 use playback::Playback;
 use render::GlassPlugin;
-use scene::{Demo, Scene, ViewPlugin};
+use scene::{Demo, Outline, ViewPlugin};
 
 /// Where `F12` puts the capture: the working directory, overwritten each time.
 /// The name is repeated in `loc::Key::ShotSaved`, which tells the reader where
@@ -75,7 +64,7 @@ pub enum Frame {
 /// `Termination`, and `--stills` on a screen with no reel exits non-zero.
 fn main() -> AppExit {
     let options = Options::from_env();
-    let demo = Demo::new(&options);
+    let demo = Demo(helixplay_scenes::Catalog::new(&options.opening()));
     if let Some(unknown) = demo.unknown_example.as_deref() {
         warn!("unknown example '{unknown}'; open with a built-in one instead");
     }
@@ -107,7 +96,7 @@ fn main() -> AppExit {
     .insert_resource(HelpOpen(options.help_card))
     .insert_resource(HandoutOpen(options.handout))
     .insert_resource(HudHidden(options.no_hud))
-    .insert_resource(layout::Outline(options.outline))
+    .insert_resource(Outline(options.outline))
     .add_plugins((
         ViewPlugin,
         HudPlugin,
@@ -367,7 +356,7 @@ fn codon_click(
     slots: knobs::Slots,
     mut demo: ResMut<Demo>,
 ) {
-    if demo.scene() != Scene::Codon || gallery.open || knobs::over_button(&slots) {
+    if demo.scene() != "codon" || gallery.open || knobs::over_button(&slots) {
         return;
     }
     if !buttons.just_pressed(MouseButton::Left) {
@@ -387,7 +376,7 @@ fn codon_click(
     };
     // Nothing to seek: the wheel is a still frame, so the click only picks
     // another codon.
-    demo.click(world);
+    demo.click(helixlang::P::new(world.x, world.y));
 }
 
 /// The first presented frame can take most of a second while shaders compile;
@@ -605,7 +594,7 @@ mod tests {
         use crate::cli::Options;
 
         let options = Options::parse_from(["helixplay"]);
-        let demo = Demo::new(&options);
+        let demo = Demo(helixplay_scenes::Catalog::new(&options.opening()));
         let playback = Playback::opening(demo.speed());
         let mut app = App::new();
         app.insert_resource(demo)

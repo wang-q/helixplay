@@ -1,89 +1,17 @@
-//! Language and the interface strings that are not tied to one scene.
+//! The interface's own words: help card, gallery, transport bar.
 //!
-//! Scene copy lives with its scene: either as consts in `scene/<name>.rs`,
-//! written in both languages next to the code that uses them, or — for a scene
-//! whose copy has moved — as `key: text` lines in
-//! `assets/scenes/<name>/copy.{zh,en}.txt`, reached through [`Phrase::asset`]
-//! and [`crate::copy`]. What stays here is the shell — the help card, the
-//! gallery, the transport bar — plus the two primitives every scene writes
-//! against: [`Lang`] and [`Phrase`].
+//! A scene's copy is not here — it belongs to the content crate — but the two
+//! primitives it writes against are, re-exported so both halves spell them the
+//! same way: [`Lang`] and [`Phrase`]. The section and phase headings are
+//! interface words even though the section and the phase are content, so the
+//! mapping from each to a [`Key`] lives here, in [`category_label`] and
+//! [`phase_label`].
 
 use bevy::prelude::Resource;
 
-/// UI language.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Lang {
-    /// Simplified Chinese.
-    #[default]
-    Zh,
-    /// English.
-    En,
-}
+pub use helixplay_scenes::{Lang, Phrase};
 
-/// One string in both languages.
-///
-/// A scene's copy is edited without touching Rust: [`Phrase::asset`] names a key
-/// in `assets/scenes/<dir>/copy.{zh,en}.txt`, and [`get`](Phrase::get) is the
-/// only way to reach the text. A key missing from either file is a panic with
-/// the path and the line in it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Phrase {
-    dir: &'static str,
-    key: &'static str,
-}
-
-impl Phrase {
-    /// Builds a phrase that reads `key` from `assets/scenes/<dir>/copy.*.txt`.
-    pub const fn asset(dir: &'static str, key: &'static str) -> Self {
-        assert!(!dir.is_empty(), "a phrase needs a directory");
-        assert!(!key.is_empty(), "a phrase needs a key");
-        Self { dir, key }
-    }
-
-    /// The text in `lang`.
-    ///
-    /// Panics when the key the files do not carry: a missing paragraph on
-    /// screen is worse than a stop with the file name.
-    pub fn get(&self, lang: Lang) -> &'static str {
-        self.resolved(lang).unwrap_or_else(|| {
-            panic!(
-                "assets/scenes/{}/copy.{}.txt has no `{}`",
-                self.dir,
-                match lang {
-                    Lang::Zh => "zh",
-                    Lang::En => "en",
-                },
-                self.key
-            )
-        })
-    }
-
-    /// The text in `lang`, or `None` when the file does not carry the key.
-    pub fn resolved(&self, lang: Lang) -> Option<&'static str> {
-        crate::copy::lookup(self.dir, self.key, lang)
-    }
-
-    /// The Chinese text, for the tests that compare against a literal.
-    #[cfg(test)]
-    pub fn zh(&self) -> &'static str {
-        self.get(Lang::Zh)
-    }
-
-    /// The English text, for the tests that compare against a literal.
-    #[cfg(test)]
-    pub fn en(&self) -> &'static str {
-        self.get(Lang::En)
-    }
-
-    /// The directory this phrase reads from.
-    ///
-    /// The screen's own name is the phrase every screen has, so its directory
-    /// is the directory: that is how `--scene`'s spellings are looked up
-    /// (`copy::answers_to`) without a `Meta` field repeating the path.
-    pub const fn asset_dir(&self) -> Option<&'static str> {
-        Some(self.dir)
-    }
-}
+use helixplay_scenes::{Category, Phase};
 
 /// Current language, shared by every text system.
 #[derive(Resource, Clone, Copy, Debug, Default)]
@@ -188,6 +116,75 @@ pub enum Key {
     HelpShot,
     HelpClose,
     ShotSaved,
+}
+
+/// The heading a gallery section prints.
+///
+/// The section is content; its word is the shell's, so the mapping lives here
+/// and not on the enum: `helixplay-scenes` does not know a `Key`.
+pub fn category_label(category: Category) -> Key {
+    match category {
+        Category::GeneticCode => Key::CategoryGeneticCode,
+        Category::Basics => Key::CategoryBasics,
+        Category::Mapping => Key::CategoryMapping,
+        Category::Pairwise => Key::CategoryPairwise,
+        Category::Phylogeny => Key::CategoryPhylogeny,
+        Category::Multiple => Key::CategoryMultiple,
+        Category::Survey => Key::CategorySurvey,
+        Category::Probability => Key::CategoryProbability,
+        Category::Variation => Key::CategoryVariation,
+        Category::Population => Key::CategoryPopulation,
+    }
+}
+
+/// The word the HUD prints beside the step counter for a phase.
+pub fn phase_label(phase: Phase) -> Key {
+    match phase {
+        Phase::Read => Key::PhaseRead,
+        Phase::Fill => Key::PhaseFill,
+        Phase::Build => Key::PhaseBuild,
+        Phase::Trace => Key::PhaseTrace,
+        Phase::Merge => Key::PhaseMerge,
+        Phase::Search => Key::PhaseSearch,
+        Phase::Sort => Key::PhaseSort,
+        Phase::Scan => Key::PhaseScan,
+        Phase::Seed => Key::PhaseSeed,
+        Phase::Assign => Key::PhaseAssign,
+        Phase::Recenter => Key::PhaseRecenter,
+        Phase::Walk => Key::PhaseWalk,
+        Phase::Count => Key::PhaseCount,
+        Phase::Test => Key::PhaseTest,
+        Phase::Insert => Key::PhaseInsert,
+        Phase::Consensus => Key::PhaseConsensus,
+        Phase::Climb => Key::PhaseClimb,
+        Phase::Join => Key::PhaseJoin,
+        Phase::Rank => Key::PhaseRank,
+        Phase::Prune => Key::PhasePrune,
+        Phase::Cut => Key::PhaseCut,
+        Phase::Sample => Key::PhaseSample,
+        Phase::Convert => Key::PhaseConvert,
+        Phase::Table => Key::PhaseTable,
+        Phase::Greedy => Key::PhaseGreedy,
+        Phase::Best => Key::PhaseBest,
+        Phase::Wave => Key::PhaseWave,
+        Phase::Rise => Key::PhaseRise,
+        Phase::Fall => Key::PhaseFall,
+        Phase::Narrow => Key::PhaseNarrow,
+        Phase::Nest => Key::PhaseNest,
+        Phase::Estimate => Key::PhaseEstimate,
+        Phase::Weigh => Key::PhaseWeigh,
+        Phase::Link => Key::PhaseLink,
+        Phase::Tally => Key::PhaseTally,
+        Phase::Score => Key::PhaseScore,
+        Phase::Spread => Key::PhaseSpread,
+        Phase::Seen => Key::PhaseSeen,
+        Phase::Order => Key::PhaseOrder,
+        Phase::Classify => Key::PhaseClassify,
+        Phase::Correct => Key::PhaseCorrect,
+        Phase::Ratio => Key::PhaseRatio,
+        Phase::Pool => Key::PhasePool,
+        Phase::Draw => Key::PhaseDraw,
+    }
 }
 
 impl Key {
@@ -524,5 +521,19 @@ mod tests {
         assert_eq!(Loc::from_option(Some("en")).lang, Lang::En);
         assert_eq!(Loc::from_option(Some("fr")).lang, Lang::Zh);
         assert_eq!(Loc::from_option(None).lang, Lang::Zh);
+    }
+
+    /// Every phase a copy file can name has a heading in both languages.
+    ///
+    /// The content crate owns the word, this crate owns its translation, and
+    /// the two lists are joined only here: a phase added on that side is a
+    /// missing label caught by this test, not a blank in the HUD.
+    #[test]
+    fn every_phase_has_a_label() {
+        for (word, phase) in helixplay_scenes::scene_phase::PHASES {
+            let key = phase_label(*phase);
+            assert!(!key.zh().is_empty(), "`{word}` has no Chinese label");
+            assert!(!key.en().is_empty(), "`{word}` has no English label");
+        }
     }
 }

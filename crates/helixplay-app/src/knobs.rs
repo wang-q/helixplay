@@ -456,9 +456,7 @@ fn fraction_at(slots: &Slots, index: usize) -> Option<f32> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cli::Options;
     use crate::loc::Lang;
-    use crate::scene::Scene;
 
     /// A bare app with the bar's slots and the resources `input` reads. No
     /// renderer, no window: the click path is the part that cannot be checked
@@ -480,21 +478,16 @@ mod tests {
         across: Option<f32>,
     ) -> App {
         let mut app = App::new();
-        app.insert_resource(Demo::new(&Options {
-            scene: Some(scene.to_owned()),
-            ..Default::default()
-        }))
+        app.insert_resource(Demo(helixplay_scenes::Catalog::new(
+            &helixplay_scenes::Opening {
+                scene: Some(scene.to_owned()),
+                ..Default::default()
+            },
+        )))
         .insert_resource(Loc::default())
         .insert_resource(HelpOpen(false))
         .insert_resource(HandoutOpen(false))
-        .insert_resource(GalleryState::opened(
-            false,
-            if scene == "spectrum" {
-                Scene::Spectrum
-            } else {
-                Scene::Align
-            },
-        ))
+        .insert_resource(GalleryState::opened(false, scene))
         .insert_resource(Playback::default())
         .init_resource::<ButtonInput<MouseButton>>()
         .add_systems(Update, input);

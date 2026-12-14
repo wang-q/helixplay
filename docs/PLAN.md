@@ -771,8 +771,9 @@ Compeau & Pevzner 的十一章分法与它基本同构）：
 
 1. **core**：`crates/helixplay-core/src/<name>.rs`，算法 + `EXAMPLES` + `trace()` +
    测试（含一条与穷举对照的），`lib.rs` 挂模块，`examples/trace.rs` 加子命令。
-2. **app**：`crates/helixplay-app/src/scene/<name>.rs`（META / 文案 / 布局 / 绘制 /
-   `sync`），注册表三处数组按 `Category` 连续排，新类别要同时在 `loc.rs` 加标签。
+2. **scenes**：`crates/helixplay-scenes/src/scene/<name>.rs`（`Model` / `Vars` / 文案 /
+   版式槽位 / `figure.hxs`），`META` 一行、`Catalog::new` 一个 box，注册表按 `Category`
+   连续排，新类别要同时在宿主 `loc.rs` 的 `category_label` 加一条。
 3. **文档**：`BASICS.md` 加一节、`README.md` 加条目、`ARCHITECTURE.md` §3.7 记时间轴
    形状（若新开）、`REFERENCE.md` 记素材出处、`HANDOFF.md` 更新一句话状态。
 4. **验收**：`cargo fmt --all --check`、`clippy --locked --workspace --all-targets
